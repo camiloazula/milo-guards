@@ -14,6 +14,13 @@ pub(super) struct Phase {
     /// Where each `"` a `^` escapes is: cmd takes it for a character and
     /// opens no quoted text with it.
     pub(super) escaped: Vec<usize>,
+    /// Where each `\r` and `\n` a `^` joins to the next line is: cmd reads
+    /// the line as one.
+    pub(super) joined: Vec<usize>,
+    /// Whether a `^` joins a line to the next and a line break comes right
+    /// after it: the caret escapes that one, and how cmd reads the word it is
+    /// in is not known.
+    pub(super) escaped_break: bool,
     /// Whether the text may be read another way: a `%…%` whose value may hold
     /// a quote, a caret or an operator, or whose being defined changes where
     /// the next pair starts, or a `^` before a value that may be nothing.
@@ -221,6 +228,8 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
         first: None,
         unquoted: None,
         escaped: Vec::new(),
+        joined: Vec::new(),
+        escaped_break: false,
         uncertain: false,
         extensions: false,
     };
@@ -245,12 +254,17 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
                 // A caret before a line break, `\r\n` or `\n`, joins the next
                 // line, and escapes the first character of it.
                 let first = at;
-                if matches!(items.get(at), Some(Item::Char('\r', ..))) {
-                    at += 1;
+                let before = phase.joined.len();
+                for line_break in ['\r', '\n'] {
+                    if let Some(Item::Char(c, offset, _)) = items.get(at) {
+                        if *c == line_break {
+                            phase.joined.push(*offset);
+                            at += 1;
+                        }
+                    }
                 }
-                if matches!(items.get(at), Some(Item::Char('\n', ..))) {
-                    at += 1;
-                }
+                phase.escaped_break |= phase.joined.len() > before
+                    && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
                 // A part that is nothing right after the caret, or after the
                 // line break it joins, and then a quote, a caret, an operator
                 // or a line break: cmd reads them as written only where the
@@ -425,5 +439,15 @@ mod tests {
         ] {
             assert!(!extensions_off(line), "{line}");
         }
+    }
+
+    #[test]
+    fn a_caret_and_a_line_break_before_another_line_break_escape_it() {
+        assert!(read("r^\n\nd", &[], true).escaped_break);
+        assert!(read("r^\r\n\r\nd", &[], true).escaped_break);
+        assert!(!read("r^\nd", &[], true).escaped_break);
+        assert!(!read("r^\r\nd", &[], true).escaped_break);
+        assert!(!read("r^^\n\nd", &[], true).escaped_break);
+        assert!(!read("r^\n", &[], true).escaped_break);
     }
 }

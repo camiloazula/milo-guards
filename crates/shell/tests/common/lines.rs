@@ -689,6 +689,56 @@ pub fn cmd_commands_read_again() -> [String; 9] {
     ]
 }
 
+/// The line cmd reads two ways, with command extensions on and off: the
+/// caret before a part of `CD` that is nothing escapes the quote or the `%`.
+/// It deletes the home directory when the quote is escaped.
+pub const CMD_TWO_WAYS: &str = "echo ^%CD:~0,0%\" & rd /s /q C:\\Users\\me & echo \"";
+
+/// cmd lines that nest texts the guard reads again (`call`, a `rem.` or a
+/// label a caret and a line break join to the next line) 16 to 64 deep,
+/// before [`CMD_TWO_WAYS`], each named by what it nests: each text is read the
+/// way the line is read, not both ways again, so the time grows with the
+/// depth, not as two to its power.
+pub fn cmd_nested_before_two_ways() -> [(String, String); 7] {
+    let nested = |unit: &str, depth: usize| {
+        (
+            format!("{} × {depth}", unit.replace('\n', "<LF>")),
+            format!("{}{CMD_TWO_WAYS}", unit.repeat(depth)),
+        )
+    };
+    [
+        nested("call ", 16),
+        nested("call ", 64),
+        nested("rem. x ^\n", 16),
+        nested("rem. x ^\n", 32),
+        nested(":a ^\n", 16),
+        nested(":a ^\n", 64),
+        nested("rem x ^\n", 64),
+    ]
+}
+
+/// cmd lines of about a size that delete `C:\x` after a chain of lines a caret
+/// and a line break join, each only a label, a comment or a `rem` (cmd skips
+/// it, or runs the line after it): the chain is read once, not once for each
+/// line of it.
+pub const CMD_CHAINS: [Shape; 3] = [
+    ("`rem. x ^<LF>` chain", |size| {
+        format!("{}rd /s /q C:\\x", filled("rem. x ^\n", size, 16))
+    }),
+    ("`rem x ^<LF>` chain", |size| {
+        format!("{}rd /s /q C:\\x", filled("rem x ^\n", size, 16))
+    }),
+    ("`:a ^<LF>` chain", |size| {
+        format!("{}rd /s /q C:\\x", filled(":a ^\n", size, 16))
+    }),
+];
+
+/// [`CMD_CHAINS`], but each `rem.` joins the line after it, which is a command
+/// of its own that line, a statement for each.
+pub const CMD_JOINED_LINES: Shape = ("`rem. ^<LF>x<LF>` lines", |size| {
+    format!("{}rd /s /q C:\\x", filled("rem. ^\nx\n", size, 16))
+});
+
 /// cmd lines of about a size that delete `C:\\` with the `'VBS` marker in
 /// them, which cmd's grammar reads as a comment and the guard reads again
 /// as the command cmd runs, with a caret before each marker: many markers,

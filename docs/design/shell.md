@@ -171,6 +171,34 @@ parsers are tree-sitter's bash, PowerShell and batch grammars.
   its first character, a quote among them, where the line is split at its
   operators too (`set x=^<LF>" & rd /s /q C:\Users\me` is two commands; a `^` in double quotes is a character, and a redirect after
   the value of a `set` creates or reads its file).
+- A caret and a line break inside a word join the lines: the word goes on
+  (`r^<LF>d /s /q C:\Users\me` is `rd`), where the grammar ends the word at
+  the break or reads the rest as a statement of its own. The grammar is
+  handed the line with the break a caret joins written as a space, and a
+  piece after it touches the one before it when only that caret and break
+  are between them, so the first word, the arguments and the carets taken off
+  all read as cmd reads them. A caret and a break followed by white space
+  or another break after a command's first word escape it, and the guard
+  cannot be sure how cmd then reads the word (`r^<LF> d` may be `rd`): the
+  line is `unknown`, and the word is still read as it ends at the white
+  space. A label, a `::` comment or a `rem` that holds a caret and a break is
+  one cmd may skip with the line after it or run that line as a command, and
+  the guard cannot tell which: the line is `unknown`, and the text after the
+  break is read again as a command, as it was before the lines were
+  joined. That holds for a `rem` however cmd takes it for the command: the
+  grammar reads `rem x` as a comment, but `rem.x`, `rem/x`, `rem,x`, `rem;x`,
+  `rem=x`, `@rem.x`, any case, and a name with carets (`r^em`) are a command
+  word, or a comment that ends before the delimiter, and the rest of the line
+  is skipped just the same. The text after the break is read as cmd's first
+  phase reads it (a quote a caret escapes is a character, a `%…%` is put in),
+  with the lines a caret joins read as one, not as it is written. Where the grammar cannot read the line with the lines joined (a
+  caret and a break at the start of a statement) it is read once more with
+  the lines apart, so what that finds is still found. A line in a chain of
+  them that holds only a label, a comment or a `rem` finds nothing when it is
+  read again, and the line after it is read from where it ends, so a chain is
+  read once, not once for each line of it (a line with a quote, a `%`, an
+  operator, a parenthesis or a `'VBS` marker in it, or one in a `( … )` block,
+  is read as before).
 - cmd puts in the value of each `%name%` before it reads the quotes, the
   carets and the operators, so the guard reads a line as cmd's first phase
   leaves it. On a command line a `%` that closes a name no variable has stays
@@ -192,7 +220,10 @@ parsers are tree-sitter's bash, PowerShell and batch grammars.
   followed by a quote, a caret, an operator or a line break
   (`^%CD:~0,0%"`) is read both ways, as the caret escapes that character or
   the `%`, even after `/e:on`: the line is `unknown`, and what each reading
-  finds is found. A caret before several parts that may each be nothing may
+  finds is found. The line is read both ways once, whole: each text the guard
+  reads again inside it (a `call`, a comment) is read the way the line is
+  being read and not both ways again, so a line costs twice one reading, not
+  twice for each such text inside it. A caret before several parts that may each be nothing may
   escape the first character after all of them, so the guard reads past the
   whole run, not its first part. Whether any other name is defined the line
   does not say, and a pair that is not one moves where the next starts, so a line is `unknown`

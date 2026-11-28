@@ -14,19 +14,20 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use common::lines::{
-    after, clients_after_a_big_group, cmd_commands_read_again, dash_c_chain, deep_traps,
-    distinct_folders, dotglob_loops, doubled_names, finds_in_finds_of_heavy_arguments,
-    input_redirects_over_many_units, listing_chain, long_alias, long_code, long_hidden_listings,
-    long_item_cmdlet_lines, long_ruby_code, many_definitions_that_may_not_run,
-    many_functions_that_move_the_line, names, names_set_many_times, nested_do_strings,
-    nested_outputs, numbered, one_function_defined_and_called_many_times, open_bracket_shapes,
-    open_brackets, redirects_and_substitutions, too_much_said, variable_chain, wide_traps,
-    wrapper_shapes, Shape, EXTENDED_GLOB, FIND_EXPRESSIONS, OUTPUT_SHAPES, PACKAGE_RUNNERS,
+    after, clients_after_a_big_group, cmd_commands_read_again, cmd_nested_before_two_ways,
+    dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
+    finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, listing_chain, long_alias,
+    long_code, long_hidden_listings, long_item_cmdlet_lines, long_ruby_code,
+    many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
+    names_set_many_times, nested_do_strings, nested_outputs, numbered,
+    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets,
+    redirects_and_substitutions, too_much_said, variable_chain, wide_traps, wrapper_shapes, Shape,
+    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, OUTPUT_SHAPES, PACKAGE_RUNNERS,
     VARIABLE_COPIES, VBS_MARKERS,
 };
 use common::{
-    assert_linear_by, assert_within, at, filled, head, linear_by, posix, steady_by, under, windows,
-    Maker, STAGE_SIZES, STEADY_SIZES,
+    assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
+    windows, Maker, STAGE_SIZES, STEADY_SIZES,
 };
 use milo_guards_shell::{classify, effect, explain, Paths, Protected, Secret, Shell};
 use noise::{paths_for, wide_lines, SHELLS};
@@ -572,6 +573,112 @@ fn cmd_lines_with_the_vbs_marker_are_read_in_linear_time() {
     for (what, line) in VBS_MARKERS {
         assert_linear(what, Shell::Cmd, &paths, line);
     }
+}
+
+/// Holds the time `took` of a line to at most `most` times the time `plain`
+/// of the same line without what is being checked, and `extra` besides, for
+/// a machine's timer: a slow or busy machine slows both alike, so its speed
+/// cancels out, and a fixed bound would measure it. Says what is wrong if
+/// not. It prints the share of the bound the line took (`report`).
+fn no_slower_than(
+    what: &str,
+    took: Duration,
+    plain: Duration,
+    most: u32,
+    extra: Duration,
+) -> Result<(), String> {
+    let bound = plain * most + extra;
+    report(
+        &format!("{took:.1?} of {bound:.1?}, {most} times {plain:.1?} and {extra:?}: {what}"),
+        took.as_secs_f64() / bound.as_secs_f64(),
+    );
+    if took <= bound {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what}: {took:?}, past {most} times the {plain:?} of the line without it, and {extra:?}"
+        ))
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn cmd_texts_read_again_before_a_line_read_two_ways_are_read_in_time() {
+    let _serial = serial();
+    // `^%CD:~0,0%"` is read both ways, with command extensions on and off. A
+    // text the guard reads again inside the line (a `call`, a `rem.` or a
+    // label a caret and a line break join to the next line) was read both
+    // ways again, and each such text in it again: each level doubled the
+    // time, up to a budget of work it stopped at, 40 to 130 ms for lines of
+    // 100 to 600 bytes, which a line without the texts takes a tenth of a
+    // millisecond or less. The line is read both ways once, whole, and each
+    // text inside it as the line is read, so the time grows with the depth,
+    // and each line takes at most thirty times as long, and 5 ms for the
+    // timer, as the line of the same length that reads each unit as a plain
+    // command or line (the caret a space, `call` an `echo`): about seven times
+    // at the most here, where the doubling read took over a hundred times.
+    let paths = paths_for(Shell::Cmd);
+    let plain = |line: &str| line.replace("^\n", " \n").replace("call ", "echo ");
+    let mut wrong = Vec::new();
+    for (what, line) in &cmd_nested_before_two_ways() {
+        let without = plain(line);
+        assert_eq!(without.len(), line.len(), "{what}");
+        if let Err(row) = no_slower_than(
+            &format!("{what} then the line read two ways"),
+            took(line, Shell::Cmd, &paths),
+            took(&without, Shell::Cmd, &paths),
+            30,
+            Duration::from_millis(5),
+        ) {
+            wrong.push(row);
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn chains_of_cmd_lines_a_caret_and_line_break_join_are_read_in_time() {
+    let _serial = serial();
+    // Each line of a chain of labels, comments and `rem` lines that a caret
+    // and a line break join was read again with all the lines after it, up
+    // to the budget of text read again: 40 ms for 2 KB, and about as much
+    // for 60 KB, so the time of two lengths of it shows nothing, as it grew
+    // no faster than a chain that is read once. The lines that hold only a
+    // label, a comment or a `rem` are passed over, and the chain is read
+    // once: it takes about four times as long for a line four times as long
+    // (`assert_linear`), and at 2 KB, where the budget is the most of the
+    // time, less than the chain of the same length whose lines no caret
+    // joins, which is a statement for each: at most twice as long, and 0.2 ms
+    // for the timer, not the ten or more times as long it took.
+    let paths = paths_for(Shell::Cmd);
+    let mut wrong = Vec::new();
+    for (what, line) in CMD_CHAINS {
+        assert_linear(what, Shell::Cmd, &paths, line);
+        let joined = line(2 * 1024);
+        let apart = joined.replace("^\n", " \n");
+        assert_eq!(apart.len(), joined.len(), "{what}");
+        if let Err(row) = no_slower_than(
+            &format!("{what} of 2 KB"),
+            took(&joined, Shell::Cmd, &paths),
+            took(&apart, Shell::Cmd, &paths),
+            2,
+            Duration::from_micros(200),
+        ) {
+            wrong.push(row);
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // A line joined to the one after it is read again on its own, as the
+    // command it may be: the statements are many, and each costs the same.
+    let (what, line) = CMD_JOINED_LINES;
+    assert_linear(what, Shell::Cmd, &paths, line);
 }
 
 #[test]
