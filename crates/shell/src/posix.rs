@@ -3958,14 +3958,13 @@ impl Walker<'_> {
                 // A value of a variable Ruby reads, written with the folder
                 // the line is in, is judged against every move of the line.
                 self.split.note_ruby_pwd(&name, source);
-                // An append to the one path a variable holds, which the line
-                // did not set, is only known when it runs.
-                let value = if appends && unit::names_one_path(&name) {
-                    Arg::Unknown(source.to_string())
+                let sure = self.split.sure();
+                if appends {
+                    let fish = self.split.dialect == Some("fish");
+                    self.split.note_append(&name, value, source, fish, sure);
                 } else {
-                    value
-                };
-                self.split.note_argument_variable(name, value);
+                    self.split.note_argument_variable_as(name, value, sure);
+                }
                 return;
             }
             if name == "NODE_OPTIONS" {
@@ -4203,17 +4202,19 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, written);
         }
         if terraform {
-            // An append to the one path a variable holds, which the line did
-            // not set, is only known when it runs.
             let appends = unit::text(&assignment, self.source)
                 .get(name.len()..)
                 .is_some_and(|rest| rest.starts_with("+="));
-            let value = if appends && unit::names_one_path(name) {
-                Arg::Unknown(unit::text(&assignment, self.source).to_string())
+            // A command's own value is not what the variable holds after it.
+            let sure = !scoped && self.split.sure();
+            if appends {
+                let source = unit::text(&assignment, self.source);
+                let fish = self.split.dialect == Some("fish");
+                self.split.note_append(name, value, source, fish, sure);
             } else {
-                value
-            };
-            self.split.note_argument_variable(name.to_string(), value);
+                self.split
+                    .note_argument_variable_as(name.to_string(), value, sure);
+            }
         } else if name == "PYTHONPATH" {
             self.split.python_path.push(value);
         } else if name == "NODE_OPTIONS" {

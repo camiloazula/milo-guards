@@ -1014,7 +1014,8 @@ pub(crate) struct VariablesMark {
 /// What a script that runs in this shell set (see [`Split::carry_since`]).
 #[derive(Debug, Default)]
 struct Carried {
-    variables: Vec<(String, Arg)>,
+    /// Each value with whether the line surely gave it.
+    variables: Vec<(String, Arg, bool)>,
     /// Whether the script set more of the values Ruby's tools read than are
     /// noted ([`Noted::ruby_overflow`]).
     overflow: (bool, bool),
@@ -1048,6 +1049,11 @@ pub(crate) struct Noted(Option<Rc<NotedValue>>);
 struct NotedValue {
     name: String,
     value: Arg,
+    /// Whether the line surely gave the variable the value: not in a branch,
+    /// a subshell, a function body, a loop or after `&&` or `||`, and not as
+    /// a command's own (see [`Split::sure`]). An append joins what a variable
+    /// holds only when the line surely gave it something to hold.
+    sure: bool,
     /// How many values the list holds up to this one.
     len: usize,
     before: Option<Rc<NotedValue>>,
@@ -1095,8 +1101,9 @@ impl Noted {
         self.0.as_ref().map_or(0, |value| value.len)
     }
 
-    /// Note one more value, after the others.
-    fn push(&mut self, name: String, value: Arg) {
+    /// Note one more value, after the others; whether the line `sure`ly
+    /// gives it.
+    fn push(&mut self, name: String, value: Arg, sure: bool) {
         let before = self.0.take();
         let len = before.as_ref().map_or(0, |value| value.len) + 1;
         let ruby_before = match &before {
@@ -1109,6 +1116,7 @@ impl Noted {
             ruby: matters_to_ruby(&name),
             name,
             value,
+            sure,
             len,
             before,
             ruby_before,
@@ -1119,7 +1127,7 @@ impl Noted {
     /// Mark that the line set more of the values Ruby's tools read than are
     /// noted ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]), from here on.
     fn mark_ruby_overflow(&mut self, bits: u8) {
-        self.push(String::new(), Arg::Known(String::new()));
+        self.push(String::new(), Arg::Known(String::new()), false);
         if let Some(last) = self.0.as_mut().and_then(Rc::get_mut) {
             last.overflow |= bits;
         }
@@ -1141,8 +1149,15 @@ impl Noted {
 
     /// Each value with its name, the last noted first.
     pub(crate) fn newest_first(&self) -> impl Iterator<Item = (&String, &Arg)> {
+        self.newest_sure_first()
+            .map(|(name, value, _)| (name, value))
+    }
+
+    /// Each value with its name and whether the line surely gave it, the
+    /// last noted first.
+    pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = (&String, &Arg, bool)> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
-            .map(|value| (&value.name, &value.value))
+            .map(|value| (&value.name, &value.value, value.sure))
     }
 
     /// The values of the variables Ruby's tools read for every program (the
@@ -1268,6 +1283,20 @@ const MOST_RUBY_PARTS_IN_ALL: usize = 32;
 const MOST_RUBY_PROJECTS: usize = 8;
 const MOST_OTHER_VALUES: usize = 4;
 const MOST_OTHER_BYTES: usize = 256;
+
+/// The most values of one variable an append (`NAME+=x`) is joined to: the
+/// newest ones; a variable the line gave more is joined to those and the
+/// append is also only known when it runs.
+const MOST_JOINED: usize = 8;
+
+/// How many values of any variable an append may look through, for each value
+/// the line noted before it, to find the ones its variable holds: a line of
+/// appends does not look back through every value of the line at each, so the
+/// work is linear in the line. An append looks back to the newest value its
+/// variable surely holds, so only a line that gave it none (or the same few
+/// values over and over, past the credit) goes back further; past the credit,
+/// there may be more than it joins.
+const SCANNED_PER_VALUE: usize = 64;
 
 /// The parts the readers judge of the value `text` of the variable `name`:
 /// the words of the options of `RUBYOPT` and the like, and the parts of each
@@ -1827,6 +1856,9 @@ pub(crate) struct Split {
     /// `local` outside a function, an option the guard does not know. A value
     /// it gives a variable is not surely what the variable holds after it.
     pub(crate) failing: usize,
+    /// How many values an append may still look through (see
+    /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
+    scan_credit: usize,
     /// The units and redirect writes added inside a function body or a loop.
     in_body: Vec<usize>,
     write_in_body: Vec<usize>,
@@ -2489,6 +2521,14 @@ impl Split {
     /// of the name was too: the readers count every value, so another adds
     /// nothing (`Set-Item Env:$n x` repeated).
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
+        let sure = self.sure();
+        self.note_argument_variable_as(name, value, sure);
+    }
+
+    /// [`Self::note_argument_variable`], with whether the line `sure`ly gives
+    /// the value (see [`Self::sure`]): a value a command is handed for itself
+    /// is not, for it is not what the variable holds after the command.
+    pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows: past a count of them set on one
         // line, the next ones are a value only known when it runs, which is
@@ -2496,24 +2536,27 @@ impl Split {
         if matters_to_ruby(&name) && self.note_ruby_value(&name, &value) {
             return;
         }
+        // The same value again adds nothing, unless it is the first time the
+        // line surely gives it.
         if self
             .argument_variables
-            .newest_first()
+            .newest_sure_first()
             .next()
-            .is_some_and(|(noted, last)| *noted == name && *last == value)
+            .is_some_and(|(noted, last, was)| *noted == name && *last == value && (was || !sure))
         {
             return;
         }
         if value.known().is_none()
             && self
                 .argument_variables
-                .newest_first()
-                .find(|(noted, _)| **noted == name)
-                .is_some_and(|(_, last)| last.known().is_none())
+                .newest_sure_first()
+                .find(|(noted, _, _)| **noted == name)
+                .is_some_and(|(_, last, was)| last.known().is_none() && (was || !sure))
         {
             return;
         }
-        self.argument_variables.push(name, value);
+        self.argument_variables.push(name, value, sure);
+        self.scan_credit = self.scan_credit.saturating_add(SCANNED_PER_VALUE);
     }
 
     /// Note the value `value` the line gives the variable `name`, wherever
@@ -2547,7 +2590,7 @@ impl Split {
             };
             if let Some(name) = name {
                 self.note_ruby_pwd(&name, value.text());
-                self.note_argument_variable(name, value);
+                self.note_argument_variable_as(name, value, sure);
             }
         }
     }
@@ -2584,11 +2627,11 @@ impl Split {
     /// command that ran it (see [`Self::restore_carried`]).
     pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
         let set = self.argument_variables.len().saturating_sub(mark.variables);
-        let mut variables: Vec<(String, Arg)> = self
+        let mut variables: Vec<(String, Arg, bool)> = self
             .argument_variables
-            .newest_first()
+            .newest_sure_first()
             .take(set)
-            .map(|(name, value)| (name.clone(), value.clone()))
+            .map(|(name, value, sure)| (name.clone(), value.clone(), sure))
             .collect();
         variables.reverse();
         let node_options = self
@@ -2630,8 +2673,8 @@ impl Split {
         let Some(carried) = self.carried.take() else {
             return;
         };
-        for (name, value) in carried.variables {
-            self.note_argument_variable(name, value);
+        for (name, value, sure) in carried.variables {
+            self.note_argument_variable_as(name, value, sure);
         }
         let (main, other) = carried.overflow;
         if main || other {
@@ -2643,6 +2686,102 @@ impl Split {
         self.python_path.extend(carried.python_path);
         if let Some(zip) = &carried.zip {
             self.zip_env.merge(zip);
+        }
+    }
+
+    /// Note `NAME+=appended`, written as `source`, for the variable `name`
+    /// of [`read_as_arguments`]: the text joins the end of each value the
+    /// line gave the variable (so what the two make is read, not the text
+    /// alone), and the value the line did not give is not known: an append
+    /// to the one path a variable holds is only known when it runs. A `list`
+    /// (fish's `set -a`) adds a word: the two are joined by a space.
+    ///
+    /// When the line does not surely give the variable a value before it (the
+    /// ones it gave are in a branch, a subshell, a function body, after `||`,
+    /// or are a command's own), the variable may hold none of them when the
+    /// append runs: the text alone is one more value, and what a command line
+    /// holds before it is a command line the guard cannot read.
+    ///
+    /// `sure` is whether the line surely gives the values it makes (see
+    /// [`Self::note_argument_variable_as`]).
+    pub(crate) fn note_append(
+        &mut self,
+        name: &str,
+        appended: Arg,
+        source: &str,
+        list: bool,
+        sure: bool,
+    ) {
+        if names_one_path(name) {
+            self.note_argument_variable_as(
+                name.to_string(),
+                Arg::Unknown(source.to_string()),
+                sure,
+            );
+            return;
+        }
+        let mut held: Vec<&Arg> = Vec::new();
+        let mut more = false;
+        let mut given = false;
+        let mut credit = self.scan_credit;
+        // Back to the newest value the line surely gave the variable: the
+        // ones before it are not what the variable holds. Only its own
+        // values count against the most joined; the credit is what is spent
+        // looking through the other variables' (see [`SCANNED_PER_VALUE`]).
+        for (noted, value, sure) in self.argument_variables.newest_sure_first() {
+            // The newest values may be the same few over and over (a joined
+            // value past the bytes is the same one each time), so the ninth
+            // distinct value may be as far back as the line is long: past
+            // the values read, there are more.
+            if credit == 0 {
+                more = true;
+                break;
+            }
+            credit -= 1;
+            if noted == name {
+                given |= sure;
+                if !held.contains(&value) {
+                    if held.len() == MOST_JOINED {
+                        more = true;
+                        break;
+                    }
+                    held.push(value);
+                }
+                if sure {
+                    break;
+                }
+            }
+        }
+        self.scan_credit = credit;
+        let mut values: Vec<Arg> = Vec::new();
+        values.extend(held.into_iter().map(|before| {
+            match (before.known(), appended.known()) {
+                // A fish list is joined by a space when it is exported.
+                (Some(before), Some(after))
+                    if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
+                {
+                    let space = if list { " " } else { "" };
+                    Arg::Known(format!("{before}{space}{after}"))
+                }
+                // A value joined past the bytes a line may hold in one is
+                // only known when it runs, as the values the line gave: each
+                // append of a line of them joins the ones before it, so the
+                // work would grow with the square of the line.
+                _ => Arg::Unknown(source.to_string()),
+            }
+        }));
+        if more {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        if !given {
+            values.push(appended);
+        }
+        // What an append that surely runs makes replaces the values before
+        // it, so the first of them is the one the line surely gives and the
+        // others are one more the variable may hold: the next append looks
+        // back to the first and no further.
+        for (at, value) in values.into_iter().enumerate() {
+            self.note_argument_variable_as(name.to_string(), value, sure && at == 0);
         }
     }
 

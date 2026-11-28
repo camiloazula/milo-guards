@@ -7561,7 +7561,14 @@ command's own, so the values the line gives them where terraform runs are read
 as arguments of `apply`: a prefix assignment (`TF_CLI_ARGS=-destroy terraform
 apply`), `env TF_CLI_ARGS=…` and `sudo TF_CLI_ARGS=…`, and an assignment or
 `export` earlier in the line, which may set a variable that is already
-exported. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
+exported. An append (`NAME+=x`) to a variable a program reads as arguments or a
+command (`TF_CLI_ARGS`, `GIT_SSH_COMMAND`, `PAGER`) is joined to each value
+the line gave it since it last surely gave it one (the values before that one
+are not what the variable holds; the values of other variables between are
+looked through at sixty-four for each value the line noted, so a line of
+appends is read in linear time, and past that there are more, and the append is
+also only known when it runs), so what the two make is read; the append to one
+path a variable holds is only known when it runs. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
 `read`, `mapfile` or `printf -v` may have set it. PowerShell's
 `$env:TF_CLI_ARGS = '…'` and cmd's `set TF_CLI_ARGS=…` and `set

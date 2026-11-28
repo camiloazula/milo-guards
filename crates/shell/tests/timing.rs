@@ -1864,6 +1864,72 @@ fn drives_devices_and_session_places_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
+    let _serial = serial();
+    // `NAME+=x` joins x to each of the values the line gave the variable (up
+    // to eight), and each value it makes is one the next append joins to: a
+    // line of appends made values as long as the line has appends, eight to
+    // each, so the work grew with the square of the line, and each program
+    // that reads them all (here sixteen of them) read the square of the line
+    // again. A value is not joined past the bytes a line may hold in one: it
+    // is only known when it runs.
+    let (shell, paths) = (Shell::Posix, posix());
+    for part in [
+        "TF_CLI_ARGS+=b; ",
+        "export TF_CLI_ARGS_apply+=bc; ",
+        "TF_CLI_ARGS+=bbbbbbbbbbbbbbbb; ",
+        "export TF_CLI_ARGS+=bbbbbbbbbbbbbbbb; ",
+    ] {
+        assert_linear(
+            &format!("{part}… terraform apply"),
+            shell,
+            &paths,
+            |size| format!("{}terraform apply", filled(part, size, 64)),
+        );
+        let applies = "terraform apply; ".repeat(16);
+        assert_linear(
+            &format!("{part}… terraform apply; x16"),
+            shell,
+            &paths,
+            |size| format!("{}{applies}", filled(part, size, applies.len() + 64)),
+        );
+    }
+    // An append looks back to the newest value the line surely gave its
+    // variable, through the values of other variables between, however many
+    // (a line of appends that may not run has no such value to stop at): the
+    // looking is paid for by the values the line noted, not once more for
+    // each append.
+    let names = [
+        "PAGER",
+        "EDITOR",
+        "VISUAL",
+        "GIT_PAGER",
+        "GIT_EDITOR",
+        "MANPAGER",
+        "SUDO_EDITOR",
+    ];
+    let others: String = (0..70)
+        .map(|at| [names[at % names.len()], "=a", &at.to_string(), "; "].concat())
+        .collect();
+    for part in [
+        "if c; then GIT_SSH_COMMAND+=b; fi; ",
+        "GIT_SSH_COMMAND=ssh; GIT_SSH_COMMAND+=' -o x'; ",
+        "if c; then export TF_CLI_ARGS+=b; fi; ",
+    ] {
+        assert_linear(
+            &format!("{others}{part}… git fetch"),
+            shell,
+            &paths,
+            |size| format!("{others}{}git fetch", filled(part, size, others.len() + 64)),
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once: as an output of

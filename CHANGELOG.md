@@ -27,6 +27,10 @@ a caller is here, what it changes inside a guard is in the commits.
   cmd's `call` is read through each `call` in front of it and its carets, and
   an unquoted `set` ends its value at `&` and `&&` and runs what follows in
   the same cmd, as the quoted one does.
+- `milo-guards-shell`: a value appended to a variable a program reads as
+  arguments or as a command (`NAME+=…`) is joined to each value the line gave
+  that variable since the line last surely gave it one, so the arguments or
+  the command the two make are the ones read, not the appended text alone.
 
 ## 0.3.4 (2026-11-29)
 

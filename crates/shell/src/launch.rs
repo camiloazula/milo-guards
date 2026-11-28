@@ -748,7 +748,8 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
         split.zip_env.set(name, &value, false, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
-        split.note_argument_variable(name, value);
+        // The wrapper's own, which the program has and the line does not.
+        split.note_argument_variable_as(name, value, false);
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
     let files = if key == "env" && unit.shell == Shell::Posix {
@@ -802,7 +803,8 @@ fn runs_from_input(
         split.zip_env.set(name, &value, false, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
-        split.note_argument_variable(name, value);
+        // The wrapper's own, which the program has and the line does not.
+        split.note_argument_variable_as(name, value, false);
     }
     let hands = replace.map_or(Hands::After, Hands::Where);
     unit = inner(unit, key, start, &hands);
