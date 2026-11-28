@@ -6,6 +6,28 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a value a line sets for a variable a later program
+  reads is no longer lost or hidden. A declaration behind an assignment or a
+  builtin (`export` or the like with a prefix assignment, or behind `command`),
+  what a script run in this shell sets (`eval`, PowerShell's `Invoke-Expression`)
+  and cmd's `call set` set the variable for the commands after them, as the
+  line's own declaration does. A command a variable names for `npx` and `npm
+  exec`, and the options `zip` reads, are read for every value the line may
+  give: one given in a branch, a subshell, a function body or after `&&` or
+  `||` no longer hides the one before it, and only a value the line surely
+  gives takes the place of the ones before it. A value the line gives only
+  where it may not run is one more the variable may hold, besides what the
+  environment gave it: `zip` may read `ZIP` when `ZIPOPT` is only set there.
+  A declaration that may fail sets nothing the line can count on: `local`
+  outside a function, `export`, `declare`, `typeset` or `readonly` given an
+  option the guard does not know, or a group or a command with a redirect
+  other than a close (`>&-`), a here-document, a here-string or a file
+  redirect to `/dev/null`: any other file, a word only known when it runs and
+  every copy of a descriptor (`>&2`, `2>&1`, `<&3`) may fail.
+  cmd's `call` is read through each `call` in front of it and its carets, and
+  an unquoted `set` ends its value at `&` and `&&` and runs what follows in
+  the same cmd, as the quoted one does.
+
 ## 0.3.4 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

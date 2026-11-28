@@ -1122,7 +1122,8 @@ impl Walker<'_> {
             // program starts loads it first.
             None if node_options => self.split.node_options.push(value),
             None => {
-                self.split.zip_env.set(&name, &value, true);
+                let sure = self.split.sure();
+                self.split.zip_env.set(&name, &value, true, sure);
             }
         }
     }
@@ -1219,7 +1220,8 @@ impl Walker<'_> {
             }
             for zip in ["ZIPOPT", "ZIP"] {
                 if is(zip) {
-                    self.split.zip_env.set(zip, &value, true);
+                    let sure = self.split.sure();
+                    self.split.zip_env.set(zip, &value, true, sure);
                 }
             }
         }
@@ -4052,7 +4054,8 @@ impl Walker<'_> {
                     self.split.node_options.push(value.clone());
                 }
                 startup::environment(self.split, Some(name), value.clone());
-                self.split.zip_env.set(name, &value, true);
+                let sure = self.split.sure();
+                self.split.zip_env.set(name, &value, true, sure);
             } else {
                 // A name only known when it runs may be `BASH_ENV`.
                 startup::environment(

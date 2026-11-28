@@ -140,6 +140,7 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     split.python_path.truncate(paths);
     split.zip_env = zip;
     split.truncate_argument_variables(variables);
+    split.restore_carried();
     split.environment = environment;
     split.unscope_hidden(outer);
 }
@@ -744,7 +745,7 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false);
+        split.zip_env.set(name, &value, false, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         split.note_argument_variable(name, value);
@@ -798,7 +799,7 @@ fn runs_from_input(
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false);
+        split.zip_env.set(name, &value, false, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         split.note_argument_variable(name, value);
@@ -1032,12 +1033,17 @@ fn add_script(
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
             }
+            let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
             } else {
                 split.launch(shell_at, source_of);
                 unit::script_in(split, &text, shell, depth + 1, here);
                 split.launch_done();
+            }
+            // What it set of the variables programs read stays set.
+            if let Some(mark) = mark {
+                split.carry_since(&mark);
             }
             split.dialect = outer_dialect;
             if let Some(place) = outer_dir {

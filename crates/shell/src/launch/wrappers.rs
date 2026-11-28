@@ -469,6 +469,35 @@ fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
     }
 }
 
+/// The most values of `npm_config_call` one runner reads, each a command it
+/// may run: a line that sets more of them is a command only known when it
+/// runs.
+const MOST_CALLS: usize = 8;
+
+/// What `npx` and `npm exec` run for the values the line gave
+/// `npm_config_call`, every one of them: the commands, each a reading of the
+/// runner, or a command only known when it runs past [`MOST_CALLS`] of them.
+/// `None` when the line gave none.
+fn npm_call_readings(shell: Shell, unit: &Unit) -> Option<Launch> {
+    let mut scripts: Vec<&Arg> = Vec::new();
+    for (name, script) in unit.argument_variables.iter() {
+        if unit::npm_call(name) && !scripts.contains(&script) {
+            if scripts.len() == MOST_CALLS {
+                let word = Arg::Unknown(script.text().to_string());
+                return Some(Launch::Unread(word));
+            }
+            scripts.push(script);
+        }
+    }
+    let mut launches = scripts
+        .into_iter()
+        .map(|script| Launch::Script(shell, script.clone(), Source::NONE));
+    let first = launches.next()?;
+    Some(launches.fold(first, |both, next| {
+        Launch::Either(Box::new(both), Box::new(next))
+    }))
+}
+
 /// The values `NODE_OPTIONS` is given by the wrapper's own arguments, the
 /// ones before the program at `start` (`env NODE_OPTIONS=… node`, `sudo
 /// NODE_OPTIONS=… node`, `time NODE_OPTIONS=… node`). One only known when
@@ -1673,19 +1702,10 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
             if let Some(script) = call_script(options, key == "npx") {
                 return runner_in(key, args, end, Launch::Script(shell, script, Source::NONE));
             }
-            // The `npm_config_call` the line sets is the same setting.
-            if let Some((_, script)) = unit
-                .argument_variables
-                .iter()
-                .rev()
-                .find(|(name, _)| unit::npm_call(name))
-            {
-                return runner_in(
-                    key,
-                    args,
-                    end,
-                    Launch::Script(shell, script.clone(), Source::NONE),
-                );
+            // The `npm_config_call` the line sets is the same setting: each
+            // value it may hold is a command that runs, so each is judged.
+            if let Some(launch) = npm_call_readings(shell, unit) {
+                return runner_in(key, args, end, launch);
             }
         }
         // `mise exec -c 'cmd'` runs a shell line.

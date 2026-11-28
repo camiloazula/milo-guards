@@ -502,8 +502,11 @@ off for npm (`uvx rimraf==1.0 ~`, `pipx run 'black[jupyter]'`). The command
 the line sets where they run (npm reads the name in any case, so
 `NPM_CONFIG_CALL` too), read as `-c` is: a prefix assignment, `env`, an
 assignment or `export` earlier in the line, PowerShell's `$env:` and cmd's
-`set`; a value only known when it runs is `unknown`. The line sets the value
-once and may run it many times (`npx; npx; …`), each a reading of the whole
+`set`; a value only known when it runs is `unknown`. Every value the line gives
+it is a command that may run, one set in a branch, a subshell or a function
+body, or in front of the runner, as well as the one before it, so each is read
+(past eight of them the command is only known when it runs). The line sets the
+value once and may run it many times (`npx; npx; …`), each a reading of the whole
 value, so those readings are bounded by the longest line (64 KiB), as they
 would be had the line written the command out each time; past it, the line
 is unreadable. `bun run -e`, `--eval`, `-p` and `--print` are `bun -e` and
@@ -1533,7 +1536,9 @@ and its findings are the line's, since the shell runs it as the same user.
   as bash keeps a subscript in 64 bits: `PS4[18446744073709551616]` is
   `PS4[0]`), after `export`,
   `declare`, `typeset` and the like (also quoted, `export "PS4=…"`, and
-  behind `builtin` and `command`: `builtin export PS4=…`; `command -v
+  behind `builtin` and `command`: `builtin export PS4=…`, and after an
+  assignment in front of it, `A=1 export PS4=…`, which the grammar reads as a
+  command and not a declaration; `command -v
   export PS4=…` only says what `export` is and sets nothing; the name of the
   variable is the word the shell makes of it, so `export "npm_config_call"=x`
   and `export npm\_config_call=x` set `npm_config_call`, and a name only known
@@ -1941,7 +1946,11 @@ nested script in a process of its own does not reach the rest of the line;
 `eval` runs in this shell, so its `cd` does, and so does the `cd` in a string
 PowerShell's `Invoke-Expression` runs (`iex 'cd C:\Windows'`), since the session
 has one location; in a pipeline only zsh runs the
-last stage in this shell, but, as for a `cd`, any stage counts. Where a `cd` went is
+last stage in this shell, but, as for a `cd`, any stage counts. So do the variables
+a program reads (`TF_CLI_ARGS`, `npm_config_call`, `ZIPOPT` and the rest): what an
+`eval` or an `iex` sets stays set for the commands after it, past the
+assignments and wrappers in front of the `eval` itself, and cmd's `call set X=y`
+sets `X` as `set` does (through each `call` in front of it, with its carets taken off); a script in a process of its own sets none. Where a `cd` went is
 unknown when its target is, and then so is every relative path after it.
 A script a program runs in a folder of its own choosing, which the line does
 not say (`git submodule foreach` runs its command in each submodule), is read
@@ -3323,9 +3332,20 @@ ZIPOPT=-m; zip …`, `ZIPOPT=-m; zip …`, since the variable may already be
 exported; `$env:ZIPOPT = '-m'` in PowerShell, `set ZIPOPT=-m` in cmd, in any
 case), is split as `zip` splits it, at white space, with a word that starts
 with `"` running to the next `"` and read without the quotes, and is read as
-`zip`'s first options. Each variable holds one value: an assignment replaces
-the one before it (`ZIPOPT+=…` adds to it), and one in front of a command is
-that command's only. `ZIP` is read too unless the line gives `ZIPOPT` a word,
+`zip`'s first options. A value the line surely gives (not in a branch, a
+subshell, a function body, a loop or after `&&` or `||`) replaces the ones
+before it (`ZIPOPT+=…` adds to each of them), and one in front of a command is
+that command's only; a value it may not give is one more the variable may hold,
+besides what the environment gave it when no value the line surely gave came
+before (the environment's own is not read, but `zip` reads `ZIP` when
+`ZIPOPT` holds nothing), and the options of every value held are read, up to
+eight of them (more is "gives zip options too long to read"). A value a
+declaration that may fail gives is no value the line surely gives (below, with
+`TF_CLI_ARGS`). An unquoted
+`set` in cmd ends its value at `&` and `&&` and what follows runs in the same
+cmd, so a second `set ZIPOPT=…` replaces the first, as the quoted one does; one
+after `||` may not run, and one before a `|` is a stage's of its own. `ZIP` is
+read too unless every `ZIPOPT` the line may give is a value of words it knows,
 so a `ZIPOPT` only known when it runs leaves both read. A value only known
 when it runs may hold any option: `unknown` ("gives zip options only known
 when it runs"), and so is one of more than 64 words or 1 KiB ("gives zip

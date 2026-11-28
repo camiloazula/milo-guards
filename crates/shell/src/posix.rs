@@ -1072,6 +1072,44 @@ fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     names
 }
 
+/// Whether `program`, one of the builtins that declare variables, may not set
+/// what it is given, so that a value the line gives a variable with it is not
+/// surely what the variable holds after: `local` outside a function fails (in
+/// a function the line is not sure of the body anyway), and so does a builtin
+/// that is given an option it does not know. Only the options that come
+/// before the names are read; the options of bash's builtins that only set an
+/// attribute are known, and `-f`, `-F` and `-p`, which name or print
+/// functions and variables instead of setting them, are not. A word only
+/// known when it runs, that is no assignment, may be an option.
+fn declaration_fails<'w>(program: &str, words: impl IntoIterator<Item = &'w Arg>) -> bool {
+    // The letters of the options, `-` and `+` (`+x` takes an attribute off).
+    let (minus, plus) = match program {
+        "local" => return true,
+        "export" => ("n", ""),
+        "declare" | "typeset" => ("aAgilrtux", "iltux"),
+        "readonly" => ("aA", ""),
+        _ => return true,
+    };
+    for word in words {
+        match word.known() {
+            Some("--") => return false,
+            Some("-" | "+") => return true,
+            Some(option) if option.starts_with(['-', '+']) => {
+                let (sign, letters) = option.split_at(1);
+                let known = if sign == "-" { minus } else { plus };
+                if !letters.chars().all(|letter| known.contains(letter)) {
+                    return true;
+                }
+            }
+            // A name or an assignment: the options are over.
+            Some(_) => return false,
+            None if word.text().contains('=') => return false,
+            None => return true,
+        }
+    }
+    false
+}
+
 /// The variables a builtin that is not an assignment sets: `printf -v
 /// NAME`, the array of `mapfile` and `readarray`, and the variable of
 /// `getopts`. Any word that is not an option may be one.
@@ -1971,6 +2009,43 @@ impl Walker<'_> {
     /// recurses through.
     #[inline(never)]
     fn declaration_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
+        // What it gives a variable is not surely what the variable holds
+        // when the declaration may fail (see [`declaration_fails`]).
+        let fails = self.declaration_may_fail(node);
+        self.split.failing += usize::from(fails);
+        self.declaration_read(node, stage, level);
+        self.split.failing -= usize::from(fails);
+    }
+
+    /// Whether the declaration `node` may fail (see [`declaration_fails`]).
+    fn declaration_may_fail(&self, node: Node<'_>) -> bool {
+        let Some(keyword) = node.child(0).filter(|keyword| !keyword.is_named()) else {
+            return false;
+        };
+        let mut cursor = node.walk();
+        let words = node
+            .named_children(&mut cursor)
+            .map(|child| match child.kind() {
+                "variable_assignment" => Arg::Unknown(unit::text(&child, self.source).to_string()),
+                _ => self.arg(child),
+            });
+        // Only the words up to the first name are read.
+        let mut options = Vec::new();
+        for word in words {
+            let name = word
+                .known()
+                .is_none_or(|text| !text.starts_with(['-', '+']))
+                || matches!(word.known(), Some("--"));
+            options.push(word);
+            if name {
+                break;
+            }
+        }
+        declaration_fails(unit::text(&keyword, self.source), &options)
+    }
+
+    /// [`Self::declaration_node`]'s reading of the declaration.
+    fn declaration_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.cut_children(node) {
             self.split.read_as_two(Some(node.kind()));
         }
@@ -2165,10 +2240,89 @@ impl Walker<'_> {
         // statement, and the commands it redirects hold it (see
         // `Split::hold_redirect`).
         self.split.enter_command(node.byte_range());
+        // When a redirect may fail the shell does not run the body, so what
+        // it gives a variable is not surely what the variable holds.
+        let fails = self.redirects_may_fail(node);
+        self.split.failing += usize::from(fails);
         self.redirected(node, stage, level);
+        self.split.failing -= usize::from(fails);
         self.split.leave_command();
         self.redirected = outer;
         self.lost = outer_lost;
+    }
+
+    /// Whether a redirect of the statement `node` may fail, so that the shell
+    /// does not run its body. Only three kinds are relied on not to: a close
+    /// (`>&-`, `3<&-`), a here-document or a here-string, and a file redirect
+    /// to `/dev/null`. Any other file may not exist or not be one the line
+    /// may open, a copy of a descriptor (`>&2`, `3>&1`) may be of one that is
+    /// closed (the line does not say which it closed or opened), and a word
+    /// only known when it runs may be anything.
+    fn redirects_may_fail(&self, node: Node<'_>) -> bool {
+        let mut cursor = node.walk();
+        let mut fails = false;
+        // A command holds the redirects written before its name, and any the
+        // grammar puts among its words, as children of its own.
+        let mut redirects: Vec<Node<'_>> = node
+            .children_by_field_name("redirect", &mut cursor)
+            .collect();
+        if node.kind() == "command" {
+            redirects.extend(node.named_children(&mut cursor).filter(|child| {
+                matches!(
+                    child.kind(),
+                    "file_redirect" | "heredoc_redirect" | "herestring_redirect"
+                )
+            }));
+        }
+        for redirect in redirects {
+            fails |= self.redirect_may_fail(redirect);
+            // The grammar holds the redirects that follow a here-document's
+            // in it (`cat <<EOF > out`).
+            let mut inner = redirect.walk();
+            for held in redirect.children_by_field_name("redirect", &mut inner) {
+                fails |= self.redirect_may_fail(held);
+            }
+        }
+        fails
+    }
+
+    /// Whether the redirect `redirect` may fail (see
+    /// [`Self::redirects_may_fail`]).
+    fn redirect_may_fail(&self, redirect: Node<'_>) -> bool {
+        // A descriptor the shell may not have to give (above 9, or a
+        // `{name}` it picks) may fail to open.
+        let numbered = redirect
+            .child_by_field_name("descriptor")
+            .is_none_or(|descriptor| {
+                unit::text(&descriptor, self.source)
+                    .parse::<u32>()
+                    .is_ok_and(|number| number <= 9)
+            });
+        if !numbered {
+            return true;
+        }
+        if redirect.kind() != "file_redirect" {
+            return false;
+        }
+        let mut cursor = redirect.walk();
+        let operator = redirect
+            .children(&mut cursor)
+            .find(|child| !child.is_named())
+            .map(|child| unit::text(&child, self.source));
+        // The close has no destination of its own.
+        if matches!(operator, Some(">&-" | "<&-")) {
+            return false;
+        }
+        let Some(destination) = redirect.child_by_field_name("destination") else {
+            return true;
+        };
+        match operator {
+            Some(">&" | "<&") => unit::text(&destination, self.source) != "-",
+            Some(">" | ">>" | ">|" | "<" | "&>" | "&>>") => {
+                self.arg(destination).known() != Some("/dev/null")
+            }
+            _ => true,
+        }
     }
 
     /// Words after the file of `redirect` that are no command's arguments
@@ -3273,8 +3427,11 @@ impl Walker<'_> {
         self.split.environment += environed;
         for assignment in assignments {
             self.value_spot(assignment);
-            self.node_options(assignment);
+            self.node_options(assignment, true);
         }
+        // What a script this command runs in this shell (`eval`) sets stays
+        // set past the assignments in front of the command.
+        let boundary = self.split.variables_mark();
         let before = self.split.qualify(qualified);
         // On Windows, Git Bash and MSYS2 hand a word that is `//` and a
         // name to a Windows program with one `/` off (`cmd //c` is `cmd /c`),
@@ -3339,10 +3496,12 @@ impl Walker<'_> {
         }
         self.split.environment -= environed;
         self.split.restore_qualified(before);
+        self.split.carry_since(&boundary);
         self.split.node_options.truncate(options);
         self.split.python_path.truncate(paths);
         self.split.zip_env = zip;
         self.split.truncate_argument_variables(terraform);
+        self.split.restore_carried();
         self.split.unscope_hidden(outer);
     }
 
@@ -3830,10 +3989,11 @@ impl Walker<'_> {
                 self.split.python_path.push(value);
                 return;
             }
+            let sure = self.split.sure();
             if appends {
-                self.split.zip_env.append(&name, &value);
+                self.split.zip_env.append(&name, &value, false, sure);
             } else {
-                self.split.zip_env.set(&name, &value, false);
+                self.split.zip_env.set(&name, &value, false, sure);
             }
         }
         match word.known() {
@@ -3847,9 +4007,10 @@ impl Walker<'_> {
                 } else if text == "PYTHONPATH" {
                     self.split.python_path.push(Arg::Unknown(text.to_string()));
                 } else if let Some((name, value)) = text.split_once('=') {
+                    let sure = self.split.sure();
                     self.split
                         .zip_env
-                        .set(name, &Arg::Known(value.to_string()), false);
+                        .set(name, &Arg::Known(value.to_string()), false, sure);
                 } else {
                     self.split.zip_env.export(text, text);
                 }
@@ -3866,9 +4027,10 @@ impl Walker<'_> {
             }
             None => match source.split_once('=') {
                 Some((name, _)) => {
+                    let sure = self.split.sure();
                     self.split
                         .zip_env
-                        .set(name, &Arg::Unknown(source.to_string()), false);
+                        .set(name, &Arg::Unknown(source.to_string()), false, sure);
                 }
                 None => {
                     self.split.zip_env.export(source, source);
@@ -3999,7 +4161,7 @@ impl Walker<'_> {
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
-        self.node_options(node);
+        self.node_options(node, false);
         // `BASH_ENV=f` on a line of its own, or after `export`, is the
         // file every shell started from here on runs.
         if let Some(file) = self.startup(node) {
@@ -4020,8 +4182,10 @@ impl Walker<'_> {
 
     /// Note the value `assignment` gives `NODE_OPTIONS`, `PYTHONPATH`,
     /// `ZIPOPT`, `ZIP`, `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` or
-    /// `npm_config_call`, when it is one of those variables'.
-    fn node_options(&mut self, assignment: Node<'_>) {
+    /// `npm_config_call`, when it is one of those variables'. A `scoped`
+    /// one is a command's own, in front of it: it takes the place of the
+    /// values before it for that command.
+    fn node_options(&mut self, assignment: Node<'_>, scoped: bool) {
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -4075,17 +4239,19 @@ impl Walker<'_> {
             let appends = unit::text(&assignment, self.source)
                 .get(name.len()..)
                 .is_some_and(|rest| rest.starts_with("+="));
+            let sure = scoped || self.split.sure();
             if appends {
-                self.split.zip_env.append(name, &value);
+                self.split.zip_env.append(name, &value, false, sure);
             } else {
-                self.split.zip_env.set(name, &value, false);
+                self.split.zip_env.set(name, &value, false, sure);
             }
         }
     }
 
-    /// `builtin export PS4=…`, `command declare PS4=…`: the same
-    /// assignments as `export` itself makes, behind the builtins that
-    /// run it.
+    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`:
+    /// the same assignments as `export` itself makes, behind the builtins
+    /// that run it and a prefix assignment, where the grammar reads the
+    /// statement as a command, not a declaration.
     fn declared(&mut self, program: Option<&str>, args: &[Arg]) {
         let mut at = 0;
         let mut name = program;
@@ -4106,12 +4272,10 @@ impl Walker<'_> {
             name = args.get(at).and_then(Arg::known);
             at += 1;
         }
-        if program != name
-            && matches!(
-                name,
-                Some("export" | "declare" | "typeset" | "local" | "readonly")
-            )
-        {
+        if matches!(
+            name,
+            Some("export" | "declare" | "typeset" | "local" | "readonly")
+        ) {
             // The words are values already, so the line can no longer say
             // whether `$PWD` was one of them: it is taken as if it was.
             let written = startup::Written {
@@ -4119,6 +4283,17 @@ impl Walker<'_> {
                 pwd: true,
             };
             self.startup_words(&args[at..], written);
+            // What the program the builtins run exports is exported, as
+            // the line's own `export` does (a statement the grammar reads
+            // as a declaration is read where the walk meets it): a
+            // command with a prefix assignment (`A=1 export X=y`) or a
+            // builtin in front (`command export X=y`) is not one.
+            let fails = name.is_none_or(|name| declaration_fails(name, &args[at..]));
+            self.split.failing += usize::from(fails);
+            for word in &args[at..] {
+                self.exported_word(word, word.text());
+            }
+            self.split.failing -= usize::from(fails);
         }
     }
 
@@ -4167,6 +4342,16 @@ impl Walker<'_> {
     /// expands its words and redirects before it runs: when it moves the line
     /// (`cd "$(cat ../x)"`), what they run starts where it does.
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
+        // A redirect before the name (`< f export X=y`) may fail, and then
+        // the shell does not run the command (see [`Self::redirects_may_fail`]).
+        let fails = self.redirects_may_fail(node);
+        self.split.failing += usize::from(fails);
+        self.command_read(node, stage, level);
+        self.split.failing -= usize::from(fails);
+    }
+
+    /// [`Self::command_node`]'s reading of the command.
+    fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.units.len();
         let repeats = self.split.repeats_open();
         self.enter_command(node);

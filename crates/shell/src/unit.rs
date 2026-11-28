@@ -1001,6 +1001,38 @@ pub(crate) fn git_config_variable(name: &str) -> bool {
         || index("GIT_CONFIG_VALUE_")
 }
 
+/// What the lists of the variables a program reads held at a point of the
+/// walk (see [`Split::variables_mark`]).
+pub(crate) struct VariablesMark {
+    variables: usize,
+    overflow: (bool, bool),
+    node_options: usize,
+    python_path: usize,
+    zip: crate::zipopt::ZipEnv,
+}
+
+/// What a script that runs in this shell set (see [`Split::carry_since`]).
+#[derive(Debug, Default)]
+struct Carried {
+    variables: Vec<(String, Arg)>,
+    /// Whether the script set more of the values Ruby's tools read than are
+    /// noted ([`Noted::ruby_overflow`]).
+    overflow: (bool, bool),
+    node_options: Vec<Arg>,
+    python_path: Vec<Arg>,
+    zip: Option<crate::zipopt::ZipEnv>,
+}
+
+impl Carried {
+    fn is_empty(&self) -> bool {
+        self.variables.is_empty()
+            && self.node_options.is_empty()
+            && self.python_path.is_empty()
+            && self.zip.is_none()
+            && self.overflow == (false, false)
+    }
+}
+
 /// The values the line gives the variables a program reads (see
 /// [`read_as_arguments`]), as a list each unit keeps as it was where the
 /// unit runs. It is persistent: a unit holds the list by a pointer, and
@@ -1620,9 +1652,13 @@ pub(crate) struct Split {
     /// looks, and runs its `sitecustomize` before any code it is given.
     pub(crate) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
-    /// reads them as options before its own. One value each, which an
-    /// assignment replaces.
+    /// reads them as options before its own. Each value the line may give
+    /// either (see [`crate::zipopt::ZipEnv`]).
     pub(crate) zip_env: crate::zipopt::ZipEnv,
+    /// What a script that runs in this shell (`eval`) set of the variables
+    /// above, for the unit that ran it to hand on: its own wrappers' values
+    /// are put back off after it, and these stay for the rest of the line.
+    carried: Option<Carried>,
     /// The values the variables of [`read_as_arguments`] are given for the
     /// program being added, by name, noted as `node_options` is: terraform
     /// reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as arguments of its
@@ -1785,6 +1821,12 @@ pub(crate) struct Split {
     /// stage or a script in a process of its own, whose definitions of a
     /// function do not reach the rest of the line.
     pub(crate) apart: usize,
+    /// How deep the line is inside a statement that may not run, or a
+    /// declaration that may not set what it is given, though the line reads
+    /// it as run: a redirect that may fail (a file the shell may not open),
+    /// `local` outside a function, an option the guard does not know. A value
+    /// it gives a variable is not surely what the variable holds after it.
+    pub(crate) failing: usize,
     /// The units and redirect writes added inside a function body or a loop.
     in_body: Vec<usize>,
     write_in_body: Vec<usize>,
@@ -2472,6 +2514,136 @@ impl Split {
             return;
         }
         self.argument_variables.push(name, value);
+    }
+
+    /// Note the value `value` the line gives the variable `name`, wherever
+    /// the guard keeps it for the programs after: the file a shell runs
+    /// first, `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the
+    /// variables of [`read_as_arguments`]. The name is read in any case when
+    /// `fold` (a Windows shell reads the names of variables so).
+    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool) {
+        let is = |full: &str| {
+            if fold {
+                name.eq_ignore_ascii_case(full)
+            } else {
+                name == full
+            }
+        };
+        if is("BASH_ENV") || is(startup::SH_ENV) {
+            startup::environment(self, Some(name), value);
+        } else if is("NODE_OPTIONS") {
+            self.node_options.push(value);
+        } else if is("PYTHONPATH") {
+            self.python_path.push(value);
+        } else {
+            let sure = self.sure();
+            if self.zip_env.set(name, &value, fold, sure) {
+                return;
+            }
+            let name = if fold {
+                argument_variable(name)
+            } else {
+                read_as_arguments(name).then(|| name.to_string())
+            };
+            if let Some(name) = name {
+                self.note_ruby_pwd(&name, value.text());
+                self.note_argument_variable(name, value);
+            }
+        }
+    }
+
+    /// Whether what the line does here is surely done, and for the rest of
+    /// the line: not on the right side of `&&` or `||`, in a branch, a
+    /// loop, a function body, a subshell or a command of its own. A value it
+    /// sets here takes the place of the ones before it; any other is one
+    /// more the variable may hold. A declaration that may fail and a
+    /// statement whose redirect may fail (see [`Split::failing`]) are not
+    /// sure either: the variable then holds what it did.
+    pub(crate) fn sure(&self) -> bool {
+        self.branches == 0
+            && self.apart == 0
+            && self.bodies == 0
+            && self.repeats == 0
+            && self.failing == 0
+    }
+
+    /// How many values each of the lists above holds now, to tell the ones a
+    /// script sets (see [`Self::carry_since`]).
+    pub(crate) fn variables_mark(&self) -> VariablesMark {
+        VariablesMark {
+            variables: self.argument_variables.len(),
+            overflow: self.argument_variables.ruby_overflow(),
+            node_options: self.node_options.len(),
+            python_path: self.python_path.len(),
+            zip: self.zip_env.clone(),
+        }
+    }
+
+    /// Keep what the script that runs in this shell set since `mark`: its
+    /// values stay for the rest of the line, past the wrappers of the
+    /// command that ran it (see [`Self::restore_carried`]).
+    pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
+        let set = self.argument_variables.len().saturating_sub(mark.variables);
+        let mut variables: Vec<(String, Arg)> = self
+            .argument_variables
+            .newest_first()
+            .take(set)
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        variables.reverse();
+        let node_options = self
+            .node_options
+            .values()
+            .get(mark.node_options..)
+            .unwrap_or_default()
+            .to_vec();
+        let python_path = self
+            .python_path
+            .get(mark.python_path..)
+            .unwrap_or_default()
+            .to_vec();
+        let zip = (self.zip_env != mark.zip).then(|| self.zip_env.clone());
+        let (main, other) = self.argument_variables.ruby_overflow();
+        let (was_main, was_other) = mark.overflow;
+        let kept = self.carried.get_or_insert_with(Carried::default);
+        kept.variables.extend(variables);
+        kept.overflow = (
+            kept.overflow.0 || (main && !was_main),
+            kept.overflow.1 || (other && !was_other),
+        );
+        kept.node_options.extend(node_options);
+        kept.python_path.extend(python_path);
+        if let Some(zip) = zip {
+            match &mut kept.zip {
+                Some(held) => held.merge(&zip),
+                none => *none = Some(zip),
+            }
+        }
+        if kept.is_empty() {
+            self.carried = None;
+        }
+    }
+
+    /// Note again what a script that ran in this shell set, once the
+    /// wrappers of the command that ran it have taken their own values off.
+    pub(crate) fn restore_carried(&mut self) {
+        let Some(carried) = self.carried.take() else {
+            return;
+        };
+        for (name, value) in carried.variables {
+            self.note_argument_variable(name, value);
+        }
+        let (main, other) = carried.overflow;
+        if main || other {
+            self.argument_variables.mark_ruby_overflow(
+                if main { OVERFLOW_MAIN } else { 0 } | if other { OVERFLOW_OTHER } else { 0 },
+            );
+        }
+        self.node_options.extend(carried.node_options);
+        self.python_path.extend(carried.python_path);
+        if let Some(zip) = &carried.zip {
+            self.zip_env.merge(zip);
+        }
     }
 
     /// Keep the first `len` of [`Split::argument_variables`]: those noted
