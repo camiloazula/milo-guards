@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `flock` reads its options as it does. A `-c`
+  (`--command`, or a prefix of it) among its own options, or straight after
+  the lock file, hands a line to a shell; a `-c` in the words of the command
+  after the lock file is that command's own, so the program is judged with
+  its own words. A word only known when it runs where the lock file would
+  stand may be options, so each reading is judged.
+
 ## 0.3.2 (2026-11-28)
 
 A patch release with security fixes. What the shell guard answers changes,

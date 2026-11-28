@@ -2500,16 +2500,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         key if unit.shell == Shell::Posix && key.starts_with('{') => {
             Launch::Opaque("starts a group whose commands cannot be read")
         }
-        "flock" if posix => option_value(args, "-c", "--command").map_or_else(
-            || {
-                runs(
-                    args,
-                    after_options(args, &["-w", "--timeout", "-E", "--conflict-exit-code"])
-                        .map(|file| file + 1),
-                )
-            },
-            |script| Launch::Script(Shell::Posix, script, Source::NONE),
-        ),
+        "flock" if posix => tools::flock(args),
         "taskset" if posix => runs(
             args,
             after_options(args, &["-c", "--cpu-list"]).map(|mask| mask + 1),

@@ -273,3 +273,70 @@ posix finds=unknown | echo ~ | xargs -ti sh -c 'rm -rf {}'
 posix finds=unknown | echo ~ | xargs -0ti sh -c 'rm -rf {}'
 posix finds=unknown | echo ~ | xargs --replace sh -c 'rm -rf {}'
 posix finds=unknown | echo ~ | xargs -tiX sh -c 'rm -rf X'
+
+# `flock` reads a `-c` among its own options, or straight after the lock
+# file, as a line for a shell; a `-c` further on is the command's own, so the
+# program after the lock file is judged with its own words.
+posix finds=delete reason="deletes your home directory" | flock -c 'rm -rf ~' /tmp/l
+posix finds=delete | flock -nc 'rm -rf ~' /tmp/l
+posix finds=delete | flock -n -c 'rm -rf ~' /tmp/l
+posix finds=delete | flock --command='rm -rf ~' /tmp/l
+posix finds=delete | flock --command 'rm -rf ~' /tmp/l
+posix finds=delete | flock --comm 'rm -rf ~' /tmp/l
+posix finds=delete | flock -w 5 -c 'rm -rf ~' /tmp/l
+posix finds=delete | flock -w5 --command='rm -rf ~' /tmp/l
+posix finds=delete | flock -E 3 -c 'rm -rf ~' /tmp/l
+posix finds=delete | flock -n -- /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock /tmp/l --command 'rm -rf ~'
+posix finds=unknown reason="runs a script only known when it runs" | flock -c "$CMD" /tmp/l
+posix safe | flock /tmp/l -c 'echo hi'
+posix safe | flock -n /tmp/l -c
+posix safe | flock -c
+
+# The `-c` of the program after the lock file is that program's: the
+# interpreter's code, git's setting.
+posix finds=delete reason="deletes your home directory" | flock /tmp/l python3 -c 'import shutil; shutil.rmtree("/home/me")'
+posix finds=delete | flock -n /tmp/l python3 -Sc 'import shutil; shutil.rmtree("/home/me")'
+posix finds=git_remote reason="rewrites or deletes branches on the remote" | flock /tmp/l git -c a=b push --force
+posix finds=git_remote | flock -w 5 /tmp/l git -c a=b push --force
+posix finds=delete | flock /tmp/l sh -c 'rm -rf ~'
+posix finds=delete | flock /tmp/l rm -c -rf ~
+posix finds=unknown | flock /tmp/l python3 -c 'print(1)'
+posix safe | flock /tmp/l git -c a=b status
+posix safe | flock -n /tmp/l sh -c 'echo hi'
+posix safe | flock /tmp/l cargo build
+
+# An option that takes a value takes `-c` as that value, and a word after the
+# lock file is no option of flock's.
+posix safe | flock -w -c /tmp/l ls
+posix finds=delete | flock -w -c /tmp/l rm -rf ~
+posix finds=delete | flock -- /tmp/l rm -rf ~
+posix safe | flock -x /tmp/l -n rm -rf ~
+posix safe | flock -u 9
+posix safe | flock -n 9
+posix safe | flock --timeout=5 /tmp/l ls
+
+# A word only known when it runs, where the lock file would stand, may be the
+# lock file or options of flock's (or nothing): each reading is judged, so a
+# `-c` after the real lock file is a line for a shell, and the command after
+# it runs.
+posix finds=delete reason="deletes your home directory" | flock $OPTS /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock ${OPTS} /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock $@ /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock $(opts) /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock -x $F /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock -w 1 $X /tmp/l -c 'rm -rf ~'
+posix finds=delete | flock $X echo -c 'rm -rf ~'
+posix finds=delete | flock "$X" echo -c 'rm -rf ~'
+posix finds=delete | flock $X /tmp/l rm -rf ~
+posix finds=delete | flock $X $Y /tmp/l rm -rf ~
+posix finds=delete | flock $X -n -c 'rm -rf ~' /tmp/l
+posix finds=delete | flock $X -w 1 /tmp/l rm -rf ~
+posix finds=delete | flock -n "$LOCK" rm -rf ~
+posix safe | flock $X /tmp/l make
+posix finds=unknown | flock $A $B $C /tmp/l make
+posix effect=unknown | flock -n $F /tmp/l ls
+posix safe | flock -n "$LOCK" ls
+posix safe | flock "$LOCK" make
+posix safe | flock -n "$LOCK" -c 'echo hi'

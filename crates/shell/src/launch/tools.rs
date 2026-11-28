@@ -178,6 +178,106 @@ pub(super) fn nsenter(args: &[Arg]) -> Launch {
     }
 }
 
+/// The options of util-linux's `flock`, as `getopt_long` reads them: it
+/// stops at the lock file, so a word after it is the command's own.
+const FLOCK_OPTIONS: Getopt = Getopt {
+    short: &[
+        ('c', "command"),
+        ('w', "timeout"),
+        ('E', "conflict-exit-code"),
+    ],
+    long: &[
+        ("shared", false),
+        ("exclusive", false),
+        ("unlock", false),
+        ("nb", false),
+        ("nonblock", false),
+        ("timeout", true),
+        ("wait", true),
+        ("conflict-exit-code", true),
+        ("no-fork", false),
+        ("close", false),
+        ("command", true),
+        ("verbose", false),
+        ("help", false),
+        ("version", false),
+    ],
+};
+
+/// How many words only known when it runs flock's options are read as
+/// possibly being, before the line is `unknown`: each is another reading.
+const FLOCK_UNKNOWNS: usize = 2;
+
+/// `flock [OPTIONS] FILE COMMAND…` runs the command after the lock file with
+/// its own words, and `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the
+/// options) hands a line to a shell. A `-c` is flock's only among its own
+/// options and straight after the file: in the command's words it is the
+/// command's (`flock f python3 -c …`, `flock f git -c a=b push`).
+///
+/// A word only known when it runs, where the lock file would stand
+/// (`flock $OPTS f -c …`), may be the lock file, or any options (a flag, an
+/// option and its value) or none: each reading is judged.
+pub(super) fn flock(args: &[Arg]) -> Launch {
+    let mut readings = Vec::new();
+    flock_from(args, 0, 0, &mut readings);
+    readings
+        .into_iter()
+        .reduce(|first, second| Launch::Either(Box::new(first), Box::new(second)))
+        .unwrap_or(Launch::Itself)
+}
+
+/// The readings of `args` from `from`, as options and then the lock file.
+fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Launch>) {
+    let rest = args.get(from..).unwrap_or_default();
+    let file = after_options_by(rest, |text, next| getopt(text, next, &FLOCK_OPTIONS).0)
+        .map(|at| at + from);
+    let reading = file.map_or(Launch::Itself, |file| flock_reading(args, from, file));
+    if !readings.contains(&reading) {
+        readings.push(reading);
+    }
+    let Some(file) = file else { return };
+    // The word where the lock file stands is only known when it runs: it may
+    // be options (and a value), so the file is after it.
+    if args[file].known().is_none() && file + 1 < args.len() {
+        if unknowns >= FLOCK_UNKNOWNS {
+            readings.push(Launch::Unread(args[file].clone()));
+            return;
+        }
+        flock_from(args, file + 1, unknowns + 1, readings);
+        if file + 2 < args.len() {
+            flock_from(args, file + 2, unknowns + 1, readings);
+        }
+    }
+}
+
+/// What `args` run when their options start at `from` and the lock file is
+/// the word at `file`.
+fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
+    let mut at = from;
+    while let Some(text) = args.get(at).and_then(Arg::known).filter(|_| at < file) {
+        if text == "--" || !text.starts_with('-') {
+            at += 1;
+            continue;
+        }
+        let (word, found) = getopt(text, args.get(at + 1), &FLOCK_OPTIONS);
+        if let Some(("command", line)) = found {
+            return line.map_or(Launch::Itself, |line| {
+                Launch::Script(Shell::Posix, line, Source::NONE)
+            });
+        }
+        at += if matches!(word, Word::Value) { 2 } else { 1 };
+    }
+    if matches!(
+        args.get(file + 1).and_then(Arg::known),
+        Some("-c" | "--command")
+    ) {
+        return args.get(file + 2).map_or(Launch::Itself, |line| {
+            Launch::Script(Shell::Posix, line.clone(), Source::NONE)
+        });
+    }
+    runs(args, Some(file + 1))
+}
+
 /// The options of `script` that take a value: util-linux's and the BSDs'
 /// (`-t time` on the BSDs and macOS). FreeBSD's `-F pipe` takes one too, and
 /// macOS's `-F` none: [`script`] reads it both ways.
