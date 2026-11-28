@@ -278,6 +278,25 @@ fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
     runs(args, Some(file + 1))
 }
 
+/// `cargo`'s own options that take a value, before its command.
+const CARGO_VALUES: [&str; 5] = ["-C", "--color", "--config", "-Z", "--explain"];
+
+/// `cargo COMMAND`: the command is the first word past an optional
+/// `+toolchain` and cargo's own options. One only known when it runs is
+/// any of cargo's, or a program it finds by that name.
+pub(super) fn cargo(args: &[Arg]) -> Launch {
+    let skip = usize::from(
+        args.first()
+            .and_then(Arg::known)
+            .is_some_and(|word| word.starts_with('+')),
+    );
+    let rest = args.get(skip..).unwrap_or_default();
+    match after_options(rest, &CARGO_VALUES).and_then(|at| rest.get(at)) {
+        Some(word) if word.known().is_none() => Launch::Unread(word.clone()),
+        _ => Launch::Itself,
+    }
+}
+
 /// The options of `script` that take a value: util-linux's and the BSDs'
 /// (`-t time` on the BSDs and macOS). FreeBSD's `-F pipe` takes one too, and
 /// macOS's `-F` none: [`script`] reads it both ways.

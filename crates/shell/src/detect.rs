@@ -34,6 +34,7 @@ mod code;
 mod compressors;
 mod data;
 mod editors;
+mod elsewhere;
 mod files;
 mod patches;
 mod processes;
@@ -1235,6 +1236,8 @@ impl Checker<'_> {
         self.send(at, unit, &key);
         self.data(at, unit, &key);
         self.resources(unit, &key);
+        self.mounts(unit, &key);
+        self.ssh_configuration(unit, &key);
         self.system(unit, &key);
         self.settings(at, unit, &key);
         self.code(unit, &key);

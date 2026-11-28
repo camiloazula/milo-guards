@@ -113,9 +113,11 @@ windows startup="a file a tool runs on its own" | LEFTHO~1.YML
 windows startup="a file a tool runs on its own" | JENKIN~1
 windows startup="a file a tool runs on its own" | VS1A2B~1\\tasks.json
 windows startup="a file a tool runs on its own" | src\\ENVRC~1
-# What Windows cannot read to a name is `Unknown`, not one.
-windows startup=none | .vscode\\tasks.json::$DATA
-windows startup=none | .envrc:s
+# A stream of one is that file. What Windows cannot read to a name is
+# `Unknown`, not one.
+windows startup="a file a tool runs on its own" | .vscode\\tasks.json::$DATA
+windows startup="a file a tool runs on its own" | .envrc:s
+windows startup=none | .envrc:s:t\\x
 windows startup=none | D:.envrc
 windows startup=none | .github\\workflows\\x \\y.yml
 # Plain names.

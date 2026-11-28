@@ -299,7 +299,7 @@ write@windows finds=write_sensitive | C:..\\..\\.ssh\\config
 
 # A path that is not one literal path is unreadable, to a read and to a
 # write: empty, a variable, a wildcard, another user's `~`, a name Windows
-# reads at run time (a stream, a name of dots and spaces, a folder name that
+# reads at run time (a stream before the last part, a name of dots and spaces, a folder name that
 # ends in a space or two dots), and another drive's own working directory,
 # which is not known.
 read@windows finds=unreadable |
@@ -325,8 +325,11 @@ read@windows finds=unreadable | \\\\?\\?
 read@windows finds=unreadable | ~root\\x
 read@windows finds=unreadable | ~me
 read@windows finds=unreadable | ~.ssh\\id_rsa
-read@windows finds=unreadable | C:\\Users\\me\\x.txt:stream
-read@windows finds=unreadable | x.txt:stream
+read@windows safe | C:\\Users\\me\\x.txt:stream
+read@windows safe | x.txt:stream
+read@windows finds=unreadable | HKC*:Software
+read@windows finds=unreadable | H?:x
+read@windows finds=read_secret | C:\\Users\\me\\.ssh\\id_rsa:stream
 read@windows finds=unreadable | C:\\Users\\me\\.ssh:stream\\id_rsa
 read@windows finds=unreadable | .git:$I30:$INDEX_ALLOCATION\\HEAD
 read@windows finds=unreadable | .git ::$INDEX_ALLOCATION\\HEAD
@@ -365,8 +368,11 @@ write@windows finds=unreadable | \\\\?\\?
 write@windows finds=unreadable | ~root\\x
 write@windows finds=unreadable | ~me
 write@windows finds=unreadable | ~.ssh\\id_rsa
-write@windows finds=unreadable | C:\\Users\\me\\x.txt:stream
-write@windows finds=unreadable | x.txt:stream
+write@windows finds=write_outside | C:\\Users\\me\\x.txt:stream
+write@windows safe | x.txt:stream
+write@windows finds=unreadable | HKC*:Software
+write@windows finds=unreadable | H?:x
+write@windows finds=write_sensitive | C:\\Users\\me\\.ssh\\id_rsa:stream
 write@windows finds=unreadable | C:\\Users\\me\\.ssh:stream\\id_rsa
 write@windows finds=unreadable | .git:$I30:$INDEX_ALLOCATION\\HEAD
 write@windows finds=unreadable | .git ::$INDEX_ALLOCATION\\HEAD

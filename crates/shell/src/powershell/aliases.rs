@@ -77,7 +77,7 @@ pub(crate) struct Aliases {
 
 impl Aliases {
     /// Whether the line sets any name at all.
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.set.is_empty()
     }
 

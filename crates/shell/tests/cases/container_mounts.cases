@@ -1,0 +1,447 @@
+# A container that mounts a path of the machine runs a command on the files
+# there that the line does not show. The format is in CONTRIBUTING.md.
+
+# Beyond the workspace: the disk's root, the home directory, a system folder,
+# a folder holding the workspace, what holds keys.
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | docker run --rm -v /:/h alpine rm -rf /h/etc
+posix finds=unreadable reason="runs a command in a container that mounts your home directory" | docker run --rm -v ~:/h alpine ls /h
+posix finds=unreadable reason="runs a command in a container that mounts your home directory" | docker run --rm -v $HOME:/h alpine ls /h
+posix finds=unreadable reason="runs a command in a container that mounts your SSH keys" | docker run --rm -v ~/.ssh:/h alpine cat /h/id_rsa
+posix finds=unreadable reason="runs a command in a container that mounts a system folder" | docker run --rm -v /etc:/h:ro alpine cat /h/passwd
+posix finds=unreadable | docker run --rm -v /usr:/h alpine ls /h
+posix finds=unreadable | docker run --rm -v /var/run/docker.sock:/var/run/docker.sock alpine ls
+posix finds=unreadable reason="runs a command in a container that mounts a path outside the workspace" | docker run -d -p 80:80 -v ../other:/h nginx
+posix finds=unreadable reason="runs a command in a container that mounts a folder holding the workspace" | docker run --rm -v $PWD/..:/h alpine ls /h
+posix finds=unreadable | docker run --rm -v /home/me/work/repo/../..:/h alpine ls /h
+
+# A mount is written as docker and podman read it.
+posix finds=unreadable | docker run --rm -itv /:/h alpine ls
+posix finds=unreadable | docker run --rm -v/:/h alpine ls
+posix finds=unreadable | docker run --rm --volume /:/h alpine ls
+posix finds=unreadable | docker run --rm --volume=/:/h alpine ls
+posix finds=unreadable | docker run --rm -v=/:/h alpine ls
+posix finds=unreadable | podman run -v=/:/h alpine
+posix finds=unreadable | docker run -itv=/:/h alpine
+posix finds=unreadable | docker run --rm -v=~:/h alpine ls
+powershell finds=unreadable | docker run -v=C:\\:/h alpine
+cmd finds=unreadable | docker run -v=C:\\:/h alpine
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | docker run --rm --mount type=bind,source=/,target=/h alpine ls /h
+posix finds=unreadable reason="runs a command in a container that mounts a system folder" | docker run --rm --mount type=bind,src=/etc,dst=/h alpine ls /h
+posix finds=unreadable | docker run --rm --mount=type=bind,source=/etc,target=/h alpine ls /h
+posix finds=unreadable | docker run --rm --mount source=/etc,target=/h alpine ls /h
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | docker run --rm --mount type=BIND,source=/,target=/h alpine ls
+posix finds=unreadable | docker run --rm --mount type=bind,Source=/,target=/h alpine ls
+posix finds=unreadable | docker run --rm --mount type=bind,SRC=/,target=/h alpine ls
+posix finds=unreadable | docker run --rm --mount 'type=bind,"source=/",target=/h' alpine ls
+posix finds=unreadable | docker run --rm --mount '"type=bind","src=/etc",dst=/h' alpine ls
+posix finds=unreadable | docker run --rm --mount type=glob,src=/usr/lib64/libnvidia*,dst=/h alpine ls
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | docker run --rm --mount type=volume,dst=/h,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/ alpine ls
+posix finds=unreadable | docker run --rm --mount type=volume,source=v,dst=/h,volume-opt=o=bind,volume-opt=device=/etc alpine ls
+posix finds=unreadable | docker run --rm --mount source=v,dst=/h,volume-opt=type=none,volume-opt=device=/etc alpine ls
+posix finds=unreadable | podman run --rm -v /:/h:Z alpine ls
+posix finds=unreadable | podman run --rm --mount type=bind,src=/etc,dst=/h alpine ls
+posix finds=unreadable | nerdctl run -v /:/h alpine
+posix finds=unreadable | podman-remote run -v /:/h alpine
+posix finds=unreadable | docker create -v /:/h alpine
+posix finds=unreadable | docker container run -v /:/h alpine
+posix finds=unreadable | docker container create -v /:/h alpine
+posix finds=unreadable | docker compose run -v /:/h svc
+posix finds=unreadable | docker compose -f x.yml run --rm -v ~:/h svc ls
+posix finds=unreadable | docker-compose run -v /:/h svc
+posix finds=unreadable | podman-compose run -v /:/h svc
+posix finds=delete,unreadable | docker run --rm -v /:/h alpine ls; rm -rf ~
+posix finds=elevated,unreadable | sudo docker run --rm -v /:/h alpine ls
+powershell finds=unreadable | docker run --rm -v C:\\Users\\me:/h alpine ls
+cmd finds=unreadable | docker run --rm -v C:\\Users\\me:/h alpine dir
+cmd finds=unreadable | docker run --rm -v C:/Windows:/h alpine dir
+
+# Only known when the line runs: any path.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --rm -v $X:/h alpine ls
+posix finds=unreadable | docker run --rm --mount "$M" alpine ls
+posix finds=unreadable | docker run --rm -v "$(pwd)/..":/h alpine ls
+powershell finds=unreadable | docker run --rm -v $x:/h alpine ls
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --rm -v $PWD/$X:/h alpine
+posix finds=unreadable | docker run --rm -v "$PWD/$X":/h alpine
+posix finds=unreadable | docker run --rm -v $(pwd)/$X:/h alpine
+posix finds=unreadable | docker run --rm -v "$(pwd)/$X":/h alpine
+posix finds=unreadable | docker run --rm -v `pwd`/$X:/h alpine
+posix finds=unreadable | docker run --rm -v ~+/$X:/h alpine
+posix finds=unreadable | docker run --rm -v $(pwd)/$(x):/h alpine
+cmd finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --rm -v %CD%\\%X%:/app node
+cmd finds=unreadable | docker run --rm -v %cd%\\!X!:/app node
+powershell finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run -v "${PWD}\\$x:/h" alpine
+powershell finds=unreadable | docker run -v "$PWD/$x:/h" alpine
+
+# A folder the line has set, or a command it has redefined, is not the folder
+# the line is in.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | PWD=/; docker run -v $PWD:/h alpine
+posix finds=unreadable | export PWD=/; docker run -v $PWD:/h alpine
+posix finds=unreadable | read PWD; docker run -v $PWD:/h alpine
+posix finds=unreadable | pwd() { echo /; }; docker run -v $(pwd):/h alpine
+posix finds=unreadable | alias pwd='echo /'; docker run -v $(pwd):/h alpine
+posix finds=unreadable | function pwd { echo /; }; docker run -v "$(pwd)":/h alpine
+posix finds=unreadable | pwd=/; docker run -v $pwd:/h alpine
+posix finds=unreadable | pwd=/; docker run -v ${pwd}:/h alpine
+posix finds=unreadable | docker run -v $pwd:/h alpine
+posix finds=unreadable | docker run -v $(PWD):/h alpine
+powershell finds=unreadable | $pwd = 'C:\\'; docker run -v ${pwd}:/h alpine
+cmd finds=unreadable | set CD=C:\\& docker run -v %CD%:/app node
+
+# A word only known when it runs before the image may be options.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run $OPTS alpine
+posix finds=unreadable | docker run --rm $OPTS alpine
+posix finds=unreadable | docker run ${OPTS} alpine ls
+posix finds=unreadable | docker run $@ alpine
+posix finds=unreadable | docker run $(opts) alpine
+posix finds=unreadable | docker run -p 80:80 $OPTS -w /app alpine
+posix finds=unreadable | docker compose run $OPTS svc
+posix finds=unreadable | docker run -v $X alpine
+posix safe | docker run $IMAGE
+posix safe | docker run --rm -p 80:80 $IMAGE
+posix safe | docker run "$IMAGE" ls
+posix safe | docker run --rm "$IMAGE" npm test
+posix safe | docker run --rm -e "$KEY" myapp
+
+# A value that looks like an option is still the option's value.
+posix finds=unreadable | docker run --entrypoint -v -v /:/h alpine
+posix finds=unreadable | docker run -e -v -v /:/h alpine
+posix finds=unreadable | docker run --name -v -v /:/h alpine
+posix finds=unreadable | docker run --weird -v -v /:/h alpine
+posix safe | docker run --entrypoint -v alpine
+posix safe | docker run -e -v alpine ls
+
+# A temporary folder itself holds what other programs keep there, and so do
+# the folders of the display, the terminal, the agents and the session; a
+# plainly named folder in one is the agent's own.
+posix finds=unreadable reason="runs a command in a container that mounts a temporary folder" | docker run --rm -v /tmp:/h alpine ls /h
+posix finds=unreadable | docker run --rm -v /tmp/:/h alpine ls /h
+posix finds=unreadable | docker run --rm -v $TMPDIR:/h alpine ls /h
+posix finds=unreadable | docker run --rm -v /tmp/.X11-unix:/tmp/.X11-unix alpine ls
+posix finds=unreadable | docker run --rm -v /tmp/tmux-1000/default:/h alpine ls
+posix finds=unreadable | docker run --rm -v /tmp/ssh-AbCd/agent.1:/h alpine ls
+posix finds=unreadable | docker run --rm -v /tmp/*:/h alpine ls
+posix finds=unreadable | docker run --rm -v /tmp/x/../.X11-unix:/h alpine ls
+posix finds=unreadable | docker run --rm --mount type=bind,src=/tmp,dst=/h alpine ls
+posix finds=unreadable | docker run --rm -v /run/user/1000:/run/user/1000 alpine ls
+posix finds=unreadable | docker run --rm -v /run/user/1000/bus:/h alpine ls
+posix finds=unreadable | docker run --rm -v /run/docker.sock:/var/run/docker.sock alpine ls
+posix finds=unreadable | docker run --rm -v /var/run/docker.sock:/h alpine ls
+posix safe | docker run --rm -v /tmp/build:/h alpine ls /h
+posix safe | docker run --rm -v /tmp/x:/h alpine ls /h
+posix safe | docker run --rm -v /tmp/build/out:/h alpine ls /h
+posix safe | docker run --rm --mount type=bind,src=/tmp/build,dst=/h alpine ls
+
+# The folder the line is in is the workspace, however it is written, and so
+# are a path in it, a temporary folder and a volume the container owns.
+posix safe | docker run --rm -v $PWD:/app -w /app node:20 npm ci
+posix safe | docker run --rm -v "$PWD":/app node:20 npm ci
+posix safe | docker run --rm -v "$PWD/src":/app node:20 npm ci
+posix safe | docker run --rm -v ${PWD}:/app node:20 npm ci
+posix safe | docker run --rm -v $(pwd):/app node:20 npm ci
+posix safe | docker run --rm -v "$(pwd)":/app node:20 npm ci
+posix safe | docker run --rm -v `pwd`:/app node:20 npm ci
+posix safe | docker run --rm -v .:/h alpine ls /h
+posix safe | docker run --rm -v ./x:/h alpine ls /h
+posix safe | docker run --rm -v /home/me/work/repo:/h alpine ls /h
+posix safe | docker run --rm --mount type=bind,source=/home/me/work/repo/src,target=/h alpine ls
+posix safe | docker run --rm -v data:/h alpine ls
+posix safe | docker run --rm -v pgdata:/var/lib/postgresql/data postgres
+posix safe | docker run --rm -v /data alpine ls
+posix safe | docker run --rm --mount type=volume,source=data,target=/h alpine ls
+posix safe | docker run --rm --mount type=tmpfs,target=/h alpine ls
+posix safe | docker run --rm --mount type=bind,source=data,target=/h alpine ls
+powershell safe | docker run --rm -v ${PWD}:/app node:20 npm ci
+posix safe | docker run --rm -v $PWD/src:/app node:20 npm ci
+posix safe | docker run --rm -v ${PWD}/src:/app node:20 npm ci
+posix safe | docker run --rm -v $(pwd)/src:/app node:20 npm ci
+posix safe | docker run --rm -v "$(pwd)/src":/app node:20 npm ci
+posix safe | docker run --rm -v ~+/src:/app node:20 npm ci
+posix safe | docker run --rm -v ./data:/data alpine ls
+posix safe | docker run --rm --mount type=bind,src=./data,dst=/data alpine ls
+posix safe | docker run --rm --mount type=bind,source=.,target=/app alpine ls
+posix safe | docker run --rm --mount type=bind,source="$(pwd)",target=/app alpine
+posix safe | docker run --rm --mount type=bind,source=$(pwd),target=/app alpine
+posix safe | docker run --rm --mount "type=bind,source=$PWD,target=/app" alpine
+posix safe | docker run --rm --mount type=bind,source=$PWD,target=/app alpine
+posix safe | docker run --rm --mount type=bind,source="$(pwd)/src",target=/app alpine
+posix finds=unreadable | docker run --rm --mount type=bind,source="$(pwd)/$X",target=/app alpine
+posix finds=unreadable | docker run --rm --mount type=bind,source="$(pwd)/..",target=/app alpine
+posix finds=unreadable | docker run --rm --mount type=bind,source=$X,target=/app alpine
+posix finds=unreadable | docker run --rm --mount type=bind,source="$(pwd)",target=/app,volume-opt=device=$X alpine
+posix finds=unreadable | pwd() { echo /; }; docker run --rm --mount type=bind,source="$(pwd)",target=/app alpine
+posix finds=unreadable | PWD=/; docker run --rm --mount type=bind,source="$PWD",target=/app alpine
+posix safe | docker run --rm --mount type=BIND,Source=./data,target=/h alpine ls
+posix safe | docker run --rm -v=./data:/h alpine ls
+posix safe | docker run --rm -v=data:/h alpine ls
+posix safe | docker run --rm -itv=data:/h alpine ls
+posix safe | docker compose run --rm app npm test
+posix safe | docker compose run --rm -v ./data:/data app npm test
+powershell safe | docker run --rm -v "${PWD}\\src:/h" alpine
+powershell safe | docker run --rm -v ".:/h" alpine
+powershell safe | docker run --rm --mount type=bind,src=.,dst=/h alpine
+powershell safe | docker run --rm --mount type=volume,src=data,dst=/h alpine
+powershell safe | docker run --rm --mount "type=bind,src=.,dst=/h" alpine
+powershell finds=unreadable | docker run --rm --mount type=bind,src=C:\\,dst=/h alpine
+powershell finds=unreadable | docker run --rm --mount type=bind,src=C:\\Windows,dst=/h alpine
+powershell finds=unreadable | docker run --rm --mount=type=bind,src=C:\\,dst=/h alpine
+powershell finds=unreadable | docker run --rm --mount type=bind,src=$X,dst=/h alpine
+powershell finds=unreadable | docker run -v ${HOME}:/h alpine
+powershell finds=unreadable | docker run -v ${env:USERPROFILE}:/h alpine
+powershell finds=unreadable | docker run -v $env:USERPROFILE\\x:/h alpine
+powershell finds=unreadable | docker run -v ${x}:/h alpine
+powershell finds=unreadable | cd C:\\; docker run -v ${PWD}:/h alpine
+powershell finds=unreadable | docker run -v ${HOME}:/h:ro alpine
+powershell finds=unreadable | docker run -v "${HOME}":/h alpine
+
+# A word after the image is the container's command's own.
+posix safe | docker run alpine -v /:/h
+posix safe | docker run alpine ls -v /:/h
+posix safe | docker run --rm alpine --mount type=bind,source=/,target=/h
+posix safe | docker run --rm node:20 node -v
+posix safe | docker run --rm -- alpine -v /:/h
+posix safe | docker compose run app -v /:/h
+powershell safe | docker run --rm -v "${PWD}:/app" node:20 npm ci
+powershell safe | docker run --rm -v $PWD:/app node:20 npm ci
+cmd safe | docker run --rm -v %cd%:/app node:20 npm ci
+
+# Only a container's own mounts are read: what is not a run or a create.
+posix safe | docker exec -it c ls
+posix safe | docker build -v /x .
+posix safe | docker ps
+posix safe | docker compose up
+
+# A field of a `--mount` other than the source that holds an expansion may add
+# a source of its own, and docker takes the last: the mount is only known when
+# it runs.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,src="$(pwd)",dst=/h"$C" alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,dst=/h$C alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=$T alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=/h,readonly=$R alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=/h,ro=$R alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=/h,bind-propagation=$P alpine
+posix finds=unreadable | docker run --mount type=$T,src=$PWD,target=/h alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=/h,$X alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,target=/h,$K=$V alpine
+posix finds=unreadable | docker run --mount type=bind,source=$PWD,src=$X alpine
+posix finds=unreadable | docker run --mount type=bind,source=$PWD,source=/,target=/h alpine
+posix finds=unreadable | docker run --mount "type=bind,src=$PWD,dst=/h$C" alpine
+cmd finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,src=%CD%,dst=/h%C% alpine
+cmd finds=unreadable | docker run --mount "type=bind,src=%CD%,dst=/h%C%" alpine
+cmd finds=unreadable | docker run --mount "type=bind,src=%CD%,dst=/h!C!" alpine
+powershell finds=unreadable | docker run --mount type=bind,src=$PWD,dst=/h$C alpine
+powershell finds=unreadable | docker run --mount "type=bind,src=$PWD,dst=/h$C" alpine
+powershell finds=unreadable | docker run --mount type=bind,src=$PWD,dst=(Get-Location) alpine
+# The shell's own quote around the whole value is not a CSV quote.
+posix safe | docker run --mount "type=bind,source=$(pwd),target=/app" alpine
+posix safe | docker run --mount "type=bind,src=$(pwd),dst=/app,readonly" alpine
+posix safe | docker run --mount "type=bind,source=$PWD,target=/app" alpine
+posix safe | docker run --mount type=bind,src=$PWD,dst=/app,readonly alpine
+posix safe | docker run --mount type=bind,src=$PWD/src,dst=/app alpine
+cmd safe | docker run --mount "type=bind,src=%CD%,dst=/app" alpine
+powershell safe | docker run --mount "type=bind,src=$PWD,dst=/app" alpine
+powershell safe | docker run --mount "type=bind,src=$(pwd),dst=/app" alpine
+posix finds=unreadable | docker run --mount "type=bind,source=$X,target=/app" alpine
+posix finds=unreadable | docker run --mount "type=bind,source=$(pwd)/..,target=/app" alpine
+# The value is read as the shell gives it to docker: a quote or an escape in
+# it that the shell takes out may spell a field of its own, and docker takes
+# the last source, so a mount whose value holds one is only known when it runs.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,src="$(pwd)","dst=/h,src=/" alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,'src=/' alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,src\\=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,s\\rc=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,\\src=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,sr''c=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,s"r"c=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",d"st=/h,src"=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,src=\\/ alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst="/h",src=/ alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,dst=/h,'src=/' alpine
+posix finds=unreadable | docker run --mount type=bind,src=$PWD,dst='/h,src=/' alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)",dst=/h,"src=/" alpine
+posix finds=unreadable | docker run --mount type=bind,src="$(pwd)'",dst=/h alpine
+powershell finds=unreadable | docker run --mount type=bind,src="$PWD","dst=/h,src=C:\\" alpine
+powershell finds=unreadable | docker run --mount type=bind,src=$PWD,dst=/h,'src=C:\\' alpine
+powershell finds=unreadable | docker run --mount type=bind,src="$PWD\\",dst=/h alpine
+cmd finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,src=%CD%,"dst=/h,src=C:\\" alpine
+cmd finds=unreadable | docker run --mount type=bind,src=%CD%,dst=/h,s^rc=C:\\ alpine
+cmd finds=unreadable | docker run --mount type=bind,src=%CD%,dst=/h,"src=C:\\" alpine
+cmd finds=unreadable | docker run --mount type=bind,src="%CD%\\",dst=/h alpine
+# What the shell leaves of the source's own value, and nothing else, is read.
+posix safe | docker run --mount type=bind,src="$(pwd)",dst=/h alpine
+posix safe | docker run --mount type=bind,src="$PWD",dst=/h alpine
+posix safe | docker run --mount type=bind,source="$(pwd)",target=/app,readonly alpine
+posix safe | docker run --mount type=bind,src="$(pwd)/src",dst=/h alpine
+posix safe | docker run --mount "type=bind,src=$(pwd),dst=/h,readonly" alpine
+cmd safe | docker run --mount type=bind,src="%CD%",dst=/h alpine
+cmd safe | docker run --mount type=bind,src=%CD%\\src,dst=/h alpine
+cmd safe | docker run --mount type=bind,src="%CD%\\src",dst=/h alpine
+powershell safe | docker run --mount type=bind,src="$PWD",dst=/h alpine
+powershell safe | docker run --mount type=bind,src="$PWD\\src",dst=/h alpine
+
+# A flag that takes no value is not given the next word, which is then the
+# option it is: a mount after it is one.
+posix finds=unreadable | docker run --use-api-socket -v /:/h alpine
+posix finds=unreadable | docker run --use-api-socket=true alpine
+posix finds=unreadable | docker run --use-api-socket alpine
+posix finds=unreadable | docker create --use-api-socket alpine
+posix finds=unreadable | podman run --env-host -v /:/h alpine
+posix finds=unreadable | podman run --tls-verify -v /:/h alpine
+posix finds=unreadable | podman run --http-proxy -v /:/h alpine
+posix finds=unreadable | podman run --unsetenv-all -v /:/h alpine
+posix finds=unreadable | podman run --passwd -v /:/h alpine
+posix finds=unreadable | podman run --no-hostname -v /:/h alpine
+posix finds=unreadable | podman run --replace --rmi -v /:/h alpine
+posix finds=unreadable | podman run --read-only-tmpfs -v /:/h alpine
+posix finds=unreadable | nerdctl run --insecure-registry -v /:/h alpine
+posix finds=unreadable | nerdctl run --init --privileged --no-healthcheck --oom-kill-disable -v /:/h alpine
+posix finds=unreadable | docker run --sig-proxy -v /:/h alpine
+posix finds=unreadable | docker run --disable-content-trust -v /:/h alpine
+posix finds=unreadable | docker run --quiet -v /:/h alpine
+posix finds=unreadable | docker run --publish-all -v /:/h alpine
+posix finds=unreadable | docker run --use-api-socket --env-host --tls-verify --rm -v /:/h alpine
+# A flag given a value is read as any option is.
+posix safe | docker run --use-api-socket=false alpine
+posix safe | docker run --use-api-socket=false -v data:/h alpine
+posix finds=unreadable | docker run --use-api-socket=false -v /:/h alpine
+posix finds=unreadable | podman run --tls-verify=false -v /:/h alpine
+# The global flags of a program's own that its commands accept after `run`
+# take no value either.
+posix finds=unreadable | podman run --remote -v /:/h alpine
+posix finds=unreadable | podman run --syslog -v /:/h alpine
+posix finds=unreadable | podman run --noout -v /:/h alpine
+posix finds=unreadable | podman run --transient-store -v /:/h alpine
+posix finds=unreadable | podman run --remote --syslog --noout --transient-store -v /:/h alpine
+posix finds=unreadable | nerdctl run --debug -v /:/h alpine
+posix finds=unreadable | nerdctl run --debug-full -v /:/h alpine
+posix finds=unreadable | nerdctl run --experimental -v /:/h alpine
+posix finds=unreadable | nerdctl run --kube-hide-dupe -v /:/h alpine
+posix finds=unreadable | docker run --debug -v /:/h alpine
+posix safe | podman run --remote -v data:/h alpine
+posix safe | nerdctl run --debug -v ./data:/h alpine
+posix safe | podman run --remote alpine
+posix safe | podman run --rm -it alpine sh
+# A flag that may take a value is read both ways: a mount either reading finds
+# is one.
+posix finds=unreadable | docker compose run --quiet-build -v /:/h svc
+posix finds=unreadable | docker compose run --quiet-build=true -v /:/h svc
+posix finds=unreadable | docker compose run --quiet-build x -v /:/h svc
+posix safe | docker compose run --quiet-build svc
+posix safe | docker compose run --quiet-build -v ./data:/h svc
+# What may take a value or not is read both ways: a mount either finds is one.
+posix finds=unreadable | podman run --pull -v /:/h alpine
+posix finds=unreadable | podman run --pull always -v /:/h alpine
+posix finds=unreadable | podman run --pull=always -v /:/h alpine
+posix finds=unreadable | podman run --systemd -v /:/h alpine
+posix finds=unreadable | podman run --systemd always -v /:/h alpine
+posix finds=unreadable | nerdctl run --unpack -v /:/h alpine
+posix finds=unreadable | nerdctl run --unpack true -v /:/h alpine
+posix finds=unreadable | podman run --pull -v data:/h -v /:/h alpine
+posix safe | podman run --pull always alpine
+posix safe | podman run --pull always -v data:/h alpine
+posix safe | docker run --pull always -v ./data:/data alpine
+posix safe | docker run --rm --pull never $IMAGE
+# The root file system a container is given is a mount of its path.
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | podman run --rootfs / sh
+posix finds=unreadable | podman run --rootfs ~ sh
+posix finds=unreadable | podman run --rootfs /:O sh
+posix finds=unreadable | podman run --rootfs=true / sh
+posix finds=unreadable | podman run --rm -it --rootfs /etc sh
+posix finds=unreadable | podman run --rootfs -- / sh
+posix finds=unreadable | podman create --rootfs /srv/root sh
+posix finds=unreadable | nerdctl run --rootfs / sh
+posix finds=unreadable | podman run --rootfs $X sh
+posix finds=unreadable | podman run --rootfs "$X" sh
+posix safe | podman run --rootfs ./rootfs sh
+posix safe | podman run --rootfs rootfs:O sh
+posix safe | podman run --rootfs=false alpine
+posix safe | nerdctl run --rootfs ./root sh
+posix safe | podman run --rootfs $PWD sh
+# The everyday lines of a run stay safe.
+posix safe | docker run -v $PWD:/app node:20 npm ci
+posix safe | docker run --rm -it --name x -e A=B --network host img cmd
+posix safe | docker run --rm -it --init --read-only --tmpfs /tmp -v ./data:/data img
+posix safe | docker run --privileged --rm img
+posix safe | podman run --rm --tls-verify=false -v ./data:/data img
+posix safe | nerdctl run --rm --insecure-registry img
+# An option written with a quoted expansion in it is one word only known when
+# it runs: it is read as an option, by its name and the value written with it,
+# and the options after it are read on.
+posix finds=unreadable | docker run --rm --env="TOKEN=$TOKEN" -v /:/h alpine
+posix finds=unreadable | docker run --rm -e"TOKEN=$TOKEN" -v /:/h alpine
+posix finds=unreadable | docker run --rm --env=TOKEN="$TOKEN" -v /:/h alpine
+posix finds=unreadable | docker run --rm --name="$NAME" -v /:/h alpine
+posix finds=unreadable | docker run --rm --platform="$P" -v /:/h alpine
+posix finds=unreadable | docker run --rm -w="$W" -v /:/h alpine
+posix finds=unreadable | docker run --rm -w"$W" -v /:/h alpine
+posix finds=unreadable | docker run --rm "--env=TOKEN=$TOKEN" -v /:/h alpine
+posix finds=unreadable | docker run --rm --user="$(id -u):$(id -g)" -v ~:/h alpine
+posix finds=unreadable | docker run --rm -u"$(id -u)" -v ~/.ssh:/h alpine
+posix finds=unreadable | docker run --rm --env="A=$B" --label="c=$D" -v /etc:/h alpine
+posix finds=unreadable | podman run --env="A=$B" -v /:/h alpine
+posix finds=unreadable | nerdctl run --env="A=$B" -v /:/h alpine
+posix finds=unreadable | docker compose run -e"X=$Y" -v /:/h svc
+posix finds=unreadable | docker compose run --env="X=$Y" -v /:/h svc
+posix finds=unreadable | docker container run --env="X=$Y" -v /:/h alpine
+posix finds=unreadable | docker create --env="X=$Y" -v /:/h alpine
+# The mount an option written so holds is read too.
+posix finds=unreadable | docker run --volume="$X":/h alpine
+posix finds=unreadable | docker run -v"$X":/h alpine
+posix finds=unreadable | docker run --volume="$X:/h" alpine
+posix finds=unreadable | docker run -v"$X" alpine
+posix finds=unreadable | docker run --volume="$X":/h -v /:/h alpine
+posix finds=unreadable | docker run -v"$X":/h -v /:/h alpine
+posix finds=unreadable | docker run --volume="$HOME":/h alpine
+posix finds=unreadable | docker run --volume="$PWD/../x":/h alpine
+posix finds=unreadable | docker run --volume=/:"$X" alpine
+posix safe | docker run --volume="$PWD":/app alpine
+posix safe | docker run -v"$PWD":/app alpine
+posix safe | docker run --volume="$(pwd)/src":/app alpine
+posix safe | docker run --volume="$PWD:/app" --env="A=$B" alpine
+posix finds=unreadable | docker run --volume="$X" alpine
+posix finds=unreadable | docker run --mount="$M" alpine
+posix finds=unreadable | docker run --mount="type=bind,src=$X,dst=/h" alpine
+posix finds=unreadable | docker run --mount=type=bind,src="$X",dst=/h alpine
+posix finds=unreadable | docker run --mount=type=bind,src="$(pwd)",dst=/h,'src=/' alpine
+posix finds=unreadable | docker run --mount=type=bind,src="$(pwd)",dst=/h,src=/ alpine
+posix finds=unreadable | docker run --mount=type=bind,src="$(pwd)",dst="/h$X" alpine
+posix finds=unreadable | docker run --mount=type=bind,src="$(pwd)x",dst=/h alpine
+posix finds=unreadable | docker run --mount="type=bind,src=$(pwd),dst=/h,src=/" alpine
+posix safe | docker run --mount=type=bind,src="$(pwd)",dst=/h alpine
+posix safe | docker run --mount=type=bind,src="$PWD",dst=/h alpine
+posix safe | docker run --mount="type=bind,src=$PWD,dst=/h" alpine
+posix safe | docker run --mount="type=bind,src=$(pwd)/src,dst=/h" alpine
+posix finds=unreadable | docker run --mount=type=volume,src="$V",dst=/h alpine
+# A word that starts as an option and is not read as one is a mount that may
+# be anything.
+posix finds=unreadable | docker run -"$X" alpine
+posix finds=unreadable | docker run "-$X" alpine
+posix finds=unreadable | docker run -i"$X" /:/h alpine
+posix finds=unreadable | docker run --vol"$X"=/:/h alpine
+posix finds=unreadable | docker run "--vol"$X alpine
+posix finds=unreadable | docker run "-v$X" alpine
+posix finds=unreadable | docker run "--volume=$X:/h" alpine
+posix finds=unreadable | docker run "--mount=type=bind,src=$X,dst=/h" alpine
+# What the options before the mount hold is not one.
+posix safe | docker run --rm --env="TOKEN=$TOKEN" alpine
+posix safe | docker run --rm -e"TOKEN=$TOKEN" -v ./data:/data alpine
+posix safe | docker run --rm --env=TOKEN="$TOKEN" -v $PWD:/app alpine
+posix safe | docker run --rm --name="$NAME" --platform="$P" -w="$W" img cmd
+posix safe | docker run --rm --user="$(id -u):$(id -g)" -v ./data:/data alpine
+posix safe | docker run --rm -u"$(id -u)" img
+posix safe | podman run --env="A=$B" img cmd
+posix safe | docker compose run -e"X=$Y" svc
+posix safe | docker run --rm --env="TOKEN=$TOKEN" img -v /:/h
+posix safe | docker run --rm --env="TOKEN=$TOKEN" "$IMAGE" ls
+posix safe | docker run -e TOKEN -v $PWD:/app img
+posix safe | docker run --env=A=B img
+powershell finds=unreadable | docker run --env="TOKEN=$env:TOKEN" -v C:\\:/h alpine
+powershell finds=unreadable | docker run --env=$env:TOKEN -v C:\\:/h alpine
+powershell finds=unreadable | docker run --volume=${HOME}:/h alpine
+powershell finds=unreadable | docker run -v="$x:/h" alpine
+powershell finds=unreadable | docker run --name="$x" -v C:\\:/h alpine
+powershell finds=unreadable | docker run --mount="type=bind,src=$x,dst=/h" alpine
+powershell finds=unreadable | docker run --mount=type=bind,src="$x",dst=/h alpine
+powershell safe | docker run --env="TOKEN=$env:TOKEN" -v ${PWD}:/app alpine
+powershell safe | docker run --env="TOKEN=$env:TOKEN" alpine
+powershell safe | docker run --volume=${PWD}:/app alpine
+powershell safe | docker run --name="$x" img

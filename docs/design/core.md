@@ -485,11 +485,17 @@ itself.
     `glob::reaches_git` below).
   - **Known only when it runs.** The path is `Unknown`, since the spelling
     does not say which name it is, when a part:
-    - holds a `:` below the drive or share: a stream of a file or folder
-      (`x.txt:stream`, `.git::$INDEX_ALLOCATION`). The drive (`C:`), the share
-      and the devices (`NUL:`) are read first; a shell's own provider prefix
-      (`HKLM:`) is the shell's, read before the path reaches core. One letter
-      and a colon is a drive, as Windows reads it;
+    - holds a `:` below the drive or share in a part before the last: a
+      stream of nothing a name can be told of. The drive
+      (`C:`), the share and the devices (`NUL:`) are read first; a shell's own
+      provider prefix (`HKLM:`) is the shell's, read before the path reaches
+      core. One letter and a colon is a drive, as Windows reads it. A stream
+      on the last part is no such path: it is judged where the path before it
+      lands (a stream of a file is that file to read, write or run, and one of
+      a folder is in that folder); a stream of nothing, of dots and spaces or
+      of a device is known only when it runs, and so is a name with a wildcard
+      before its first colon, which may be the pattern of a PowerShell drive's
+      name, not a stream;
     - is on a drive's own working directory, on a drive other than the
       working directory's (`D:x`, `D:`: a letter, a colon and no separator).
       Which folder that is depends on the process. On the drive the working

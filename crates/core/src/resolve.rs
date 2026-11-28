@@ -416,6 +416,41 @@ fn short_git(part: &str) -> bool {
     short_name(part, ".git")
 }
 
+/// A Windows path with the stream of its last part taken off
+/// (`x.txt:stream` is `x.txt`, `.git::$INDEX_ALLOCATION` is `.git`, and
+/// `${HOME}:x` is the home folder): a stream is a name of the file, or of
+/// the folder, it is a stream of, so it lands where that path does. `None`
+/// for a path with no stream on its last part, for a stream of nothing (a
+/// part that is no more than the stream), for a path whose name before the
+/// stream is a device, and for one with a wildcard before the first colon,
+/// which may be a pattern of a provider's drive.
+fn without_stream(path: Spelling<'_>, flavour: Flavour) -> Option<String> {
+    if flavour != Flavour::Windows {
+        return None;
+    }
+    let text = path.text();
+    let rest = match path {
+        Spelling::Home(rest) => rest,
+        Spelling::Plain(text) => windows_root(text).map_or(text, |(_, rest)| rest),
+    };
+    let base = text.len() - rest.len();
+    let last = rest.rfind(flavour.separators()).map_or(0, |at| at + 1);
+    let (name, _) = rest[last..].split_once(':')?;
+    // A wildcard before the first colon may be a pattern of a provider's drive
+    // (`HKC*:Software`): it is no stream of a file, and not known.
+    if rest[..last + name.len()].contains(['*', '?', '[']) {
+        return None;
+    }
+    // A stream of the home folder itself (`~:x`) names nothing before it.
+    let home = matches!(path, Spelling::Home(_)) && last == 0;
+    let nothing = name.bytes().all(|b| matches!(b, b'.' | b' '));
+    if nothing && !(home && name.is_empty()) {
+        return None;
+    }
+    let stripped = format!("{}{name}", &text[..base + last]);
+    (device(&stripped, flavour).is_none()).then_some(stripped)
+}
+
 /// Whether a Windows path is known only when it runs, because the spelling
 /// does not say which name it is: a stream (`x.txt:stream`,
 /// `.git::$INDEX_ALLOCATION`, a `:` in a part below the drive or share), or a
@@ -1691,8 +1726,10 @@ impl Resolver {
     /// Where `path` lands. It never answers [`Place::Registry`]: a path this
     /// spelled out is a file path, and the guard that reads the syntax around
     /// it says when it is not. It answers [`Place::Unknown`] only for a
-    /// Windows spelling that does not say which name it is (a stream such as
-    /// `x.txt:stream`, or a part before the last that ends in a space).
+    /// Windows spelling that does not say which name it is (a `:` in a part
+    /// before the last, or a part before the last that ends in a space). A
+    /// stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its
+    /// path does.
     #[must_use]
     pub fn place(&self, path: Spelling<'_>, flavour: Flavour) -> Place {
         self.place_hidden(path, flavour, false)
@@ -1822,6 +1859,10 @@ impl Resolver {
         }
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
+        let streamless = without_stream(path, flavour);
+        let path = streamless
+            .as_deref()
+            .map_or(path, |text| respell(path, text));
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
             return Vec::new();
         }
@@ -2292,6 +2333,11 @@ impl Resolver {
         // A long path (`\\?\C:\x`) is the plain path it names.
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
+        // A stream of a file is that file, and one of a folder is in it.
+        let streamless = without_stream(path, flavour);
+        let path = streamless
+            .as_deref()
+            .map_or(path, |text| respell(path, text));
         let text = path.text();
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
             places.push((Place::Unknown, None));
@@ -3391,6 +3437,10 @@ impl Resolver {
     fn resolved(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Loc> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
+        let streamless = without_stream(path, flavour);
+        let path = streamless
+            .as_deref()
+            .map_or(path, |text| respell(path, text));
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
             return Vec::new();
         }
@@ -5025,25 +5075,55 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_stream_suffix_is_known_only_when_it_runs() {
+    fn a_windows_stream_suffix_lands_where_its_path_does() {
         let paths = testing::windows();
+        let history = Place::Sensitive("the repository's history", Sensitivity::History);
+        let home = Place::Home { exact: true };
+        // A stream of a file is that file, and one of a folder is in it.
+        for (path, place) in [
+            ("notes:stream", Place::Inside),
+            ("xy::$DATA", Place::Inside),
+            (r"src\x.txt:stream:$DATA", Place::Inside),
+            (r"C:\Users\me\dev\repo\x:stream", Place::Inside),
+            (r"C:\Users\me:x", home),
+            (r"C:\Users\me::$DATA", home),
+            (r"C:x:stream", Place::Inside),
+            (".git::$INDEX_ALLOCATION", history),
+            (".git:$I30:$INDEX_ALLOCATION", history),
+            (r"\\server\share\x:stream", Place::Top("a top-level folder")),
+            (
+                r"C:\Users\me\.ssh\id_rsa:stream",
+                Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            ),
+        ] {
+            assert_eq!(at(&paths, path, WINDOWS), place, "{path}");
+        }
+        let resolver = Resolver::new(&paths);
+        assert_eq!(resolver.place(Spelling::Home(":x"), WINDOWS), home);
+        assert_eq!(resolver.place(Spelling::Home("::$DATA"), WINDOWS), home);
+        assert_eq!(
+            resolver.place(Spelling::Home(r"\.ssh\id_rsa:x"), WINDOWS),
+            Place::Sensitive("your SSH keys", Sensitivity::Secret)
+        );
+        // A `:` in a part before the last, and a stream of nothing or of a
+        // device, are known only when it runs; so is a stream's name that
+        // Windows cannot read, and a name with a wildcard before its colon,
+        // which may be a pattern of a provider's drive.
         for path in [
-            "notes:stream",
-            ".git::$INDEX_ALLOCATION",
-            ".git:$I30:$INDEX_ALLOCATION",
-            r"src\x:s\y",
-            r"C:\Users\me\dev\repo\x:stream",
-            r"C:x:stream",
-            r"\\server\share\x:stream",
-            "x::$DATA",
             "*.txt:stream",
+            "HKC*:Software",
+            "H?:x",
+            "a[b]:x",
+            r"src\*\x:stream",
+            r"src\x:s\y",
+            ":x",
+            "..:x",
+            " :x",
+            "NUL:x",
+            r"src\ :x",
+            r"C:\x:s\y",
         ] {
             assert_eq!(at(&paths, path, WINDOWS), Place::Unknown, "{path}");
-            assert_eq!(
-                Resolver::new(&paths).place(Spelling::Home(path), WINDOWS),
-                Place::Unknown,
-                "~/{path}"
-            );
         }
         // A drive or a share is no stream, and a device name keeps its colon.
         // One letter and a colon is a drive, as Windows reads it; with no
@@ -5062,8 +5142,7 @@ mod tests {
         }
         // A POSIX file name may hold a colon.
         assert_eq!(at(&testing::posix(), "x:stream", POSIX), Place::Inside);
-        // The same stream is the same script.
-        let resolver = Resolver::new(&paths);
+        // The same stream is the same script, and not the file it is of.
         let key = |path| resolver.key(Spelling::Plain(path), WINDOWS);
         assert_eq!(key("run.cmd:s"), key("RUN.cmd:S"));
         assert_ne!(key("run.cmd:s"), key("run.cmd"));
@@ -5406,7 +5485,7 @@ mod tests {
             protected
         );
         // A name Windows reads as another is judged as that name.
-        assert_eq!(at(&paths, r".agent\x:stream", WINDOWS), Place::Unknown);
+        assert_eq!(at(&paths, r".agent\x:stream", WINDOWS), protected);
     }
 
     #[test]

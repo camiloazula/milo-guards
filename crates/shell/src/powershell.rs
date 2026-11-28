@@ -1939,6 +1939,9 @@ impl Walker<'_> {
         // that starts with a comma goes on its list.
         let mut after_argument = false;
         let native = !program_key.as_deref().is_some_and(is_cmdlet);
+        // Where a colon between two words with no space on either side ends:
+        // a native program is handed `${HOME}:/app` as one word.
+        let mut colon: Option<usize> = None;
         // The words of the program and of each argument, in step with
         // `args`, for the first reading of the name.
         let keep = first && self.split.placing.is_some();
@@ -1951,6 +1954,7 @@ impl Walker<'_> {
             let mut cursor = elements.walk();
             for element in elements.named_children(&mut cursor) {
                 let before = args.len();
+                let glued = colon.take().is_some_and(|end| end == element.start_byte());
                 // Whether the element holds more than the word it is read as.
                 let mut apart = false;
                 'element: {
@@ -2038,8 +2042,16 @@ impl Walker<'_> {
                     }
                     match element.kind() {
                         "command_argument_sep" => {
-                            if unit::text(&element, self.source).contains(':') {
+                            let text = unit::text(&element, self.source);
+                            if text.contains(':') {
                                 attach_colon(&mut args);
+                                if native
+                                    && text == ":"
+                                    && after_argument
+                                    && last_end == Some(element.start_byte())
+                                {
+                                    colon = Some(element.end_byte());
+                                }
                             }
                         }
                         "redirection" | "comment" => {}
@@ -2108,6 +2120,22 @@ impl Walker<'_> {
                     }
                     last_end =
                         (element.kind() != "command_argument_sep").then(|| element.end_byte());
+                }
+                // `${HOME}:/app`: the word before, the colon and this one are
+                // one word, with the colon in it.
+                if glued && before > 0 && args.len() > before && shapes.len() == args.len() {
+                    let next = args.remove(before);
+                    shapes.remove(before);
+                    if let Some(word) = args.get_mut(before - 1) {
+                        *word = match (&*word, &next) {
+                            (Arg::Known(first), Arg::Known(second)) => {
+                                Arg::Known(format!("{first}:{second}"))
+                            }
+                            (first, second) => {
+                                Arg::Unknown(format!("{}:{}", first.text(), second.text()))
+                            }
+                        };
+                    }
                 }
                 // The words the element was read as, for the ranges of the
                 // line's findings: the element is one word when it was read

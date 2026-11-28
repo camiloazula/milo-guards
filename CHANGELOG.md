@@ -6,6 +6,42 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`, `milo-guards-shell`: a Windows path that ends in a
+  stream of a file or a folder is judged where the path before the stream
+  lands, as a stream of a file is that file to read, write or run and one of a
+  folder is in that folder; it was a place only known when it runs. A
+  PowerShell word of a variable, a colon and a name given to a program that is
+  not a cmdlet is one word, and a home directory written with a colon after it
+  is the home directory in a line of any shell. A wildcard before the first
+  colon may be a pattern of a PowerShell drive's name, not a stream of a file:
+  that path stays only known when it runs.
+- `milo-guards-shell`: a container that mounts a path of the machine (the
+  volume and mount options of `docker`, `podman` and `nerdctl`, for `run`,
+  `create` and compose's `run`) runs a command on those files that the line
+  does not show. A mount of a path beyond the workspace, or only known when it
+  runs, is `unreadable`; the workspace, a plainly named folder in a temporary
+  one and a volume that is not a path of the machine are not mounts of it, and
+  a temporary folder itself, the folders of the display, terminal and agents
+  in it, and a working directory the line sets or a `pwd` it redefines are.
+  The options are read as the container's program reads them, up to the image,
+  and `--mount` as docker reads it. A configuration file given to OpenSSH's
+  programs, or read by an `Include` setting, is a file the guard does not
+  read, and `unknown`; the log and the known hosts files they write are judged
+  where they land, and a setting only known when it runs may be either. A
+  mount whose field besides the source holds an expansion, or a quote or an
+  escape that the shell takes out (the field may then be a second source, and
+  docker takes the last), a flag of the run that takes no value (including the
+  global ones podman and nerdctl accept after `run` too), one that may take a
+  value or not, the Docker socket and a root file system a container is given
+  are read as the mount they are. An option written as one word with an
+  expansion in quotes in it is read by its name and the value written with it,
+  which is only known when the line runs, and the options after it are read
+  on, so a volume option after it is still a mount; a `--mount` value written
+  after an equals sign is read as one after a space is. A word that starts as
+  an option and is not read as one may be any, and is a path only known when it
+  runs. A subcommand of `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx` or one of
+  the runners of a project's environment (`poetry`, `pdm`, `hatch`, `conda`,
+  `pixi`, `pipenv`, `volta`) only known when it runs is `unknown`.
 - `milo-guards-shell`: the files `curl` and `wget` write besides the download
   are judged where they land, as a download's file is: the logs, the cookies,
   the traces, the saved headers and the state they keep between runs. Every

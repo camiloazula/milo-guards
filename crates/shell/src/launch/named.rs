@@ -6,7 +6,7 @@
 //! `man -P` are, and judged by every rule.
 
 use super::git::{global as git_global, is_long as git_long};
-use super::{shell_word, Launch};
+use super::{after_getopt, shell_word, Launch};
 use std::collections::HashSet;
 
 use crate::unit::{self, Arg, Split, Unit};
@@ -614,6 +614,153 @@ fn bisect_run(rest: &[Arg]) -> Option<Arg> {
     )
 }
 
+/// The short options of each of OpenSSH's programs that take a value.
+fn ssh_valued(key: &str) -> &'static str {
+    match key {
+        "scp" => "cDFiJloPSX",
+        "sftp" => "BbcDFiJloPRsSX",
+        "autossh" => "BbcDEeFIiJLlmMOoPpQRSWw",
+        "ssh-copy-id" => "iopFt",
+        "sshfs" => "oFp",
+        _ => "BbcDEeFIiJLlmOoPpQRSWw",
+    }
+}
+
+/// The words of OpenSSH's programs (and `sshfs`) that are read as their own
+/// options, each stretch of them apart: those of `ssh` are read before the
+/// host and then again after it, up to the command (`ssh -- host -F f` reads
+/// `-F f` afresh, as `ssh host -F f` does), those of `sshfs` anywhere, and
+/// the others' before their operands. `None` for any other program.
+fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [Arg]>> {
+    let valued = ssh_valued(key);
+    match key {
+        "ssh" | "slogin" | "autossh" => {
+            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            let rest = args.get(first + 1..).unwrap_or_default();
+            let end = after_getopt(rest, valued, &[]).unwrap_or(rest.len());
+            Some(vec![&args[..first.min(args.len())], &rest[..end]])
+        }
+        "scp" | "sftp" | "ssh-copy-id" => {
+            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            Some(vec![&args[..first.min(args.len())]])
+        }
+        "sshfs" => Some(vec![args]),
+        _ => None,
+    }
+}
+
+/// The values of the options `short` (a letter) of OpenSSH's programs,
+/// where each reads them.
+fn ssh_values(key: &str, args: &[Arg], short: &str) -> Vec<Arg> {
+    let valued = ssh_valued(key);
+    ssh_stretches(key, args)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|stretch| unit::option_values(stretch, short, &[], valued))
+        .collect()
+}
+
+/// The configuration file `-F` gives OpenSSH's programs, the last one given
+/// (`/dev/null` and `none`, which hold none, apart), or a file an `-o
+/// Include` reads.
+pub(crate) fn ssh_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
+    let file = ssh_values(key, args, "F")
+        .into_iter()
+        .next_back()
+        .filter(|file| {
+            file.known()
+                .is_none_or(|text| text != "/dev/null" && !text.eq_ignore_ascii_case("none"))
+        });
+    // A file an `Include` setting reads is read as the configuration is.
+    file.or_else(|| {
+        ssh_values(key, args, "o").iter().find_map(|setting| {
+            setting_values(key, setting, &["Include"])
+                .into_iter()
+                .next()
+        })
+    })
+}
+
+/// The values of the settings `keys` that the `-o` option `setting` of
+/// OpenSSH's programs gives (`sshfs`'s is a list of them). A setting only
+/// known when it runs may be one: its value, when its key is written out and
+/// is one of `keys`, and the whole of it when its key is not written out.
+fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
+    let list = |text: &str| -> Vec<String> {
+        if key == "sshfs" {
+            text.split(',').map(str::to_string).collect()
+        } else {
+            vec![text.to_string()]
+        }
+    };
+    if let Some(text) = setting.known() {
+        return list(text)
+            .iter()
+            .filter_map(|one| setting_of(one, keys).map(|value| Arg::Known(value.to_string())))
+            .collect();
+    }
+    let text = match setting {
+        Arg::Template { text, .. } => text.as_str(),
+        other => other.text(),
+    };
+    list(text.trim_start_matches(['"', '\'']))
+        .iter()
+        .filter_map(|one| {
+            let one = one.trim_start();
+            let name = one
+                .split(|c: char| c == '=' || c.is_whitespace())
+                .next()
+                .unwrap_or_default();
+            // A key written out is one of `keys` or no setting of theirs; one
+            // that is not may be any.
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) {
+                let value = setting_of(one, keys)?;
+                Some(Arg::Unknown(
+                    value.trim_end_matches(['"', '\'']).to_string(),
+                ))
+            } else {
+                Some(Arg::Unknown(one.to_string()))
+            }
+        })
+        .collect()
+}
+
+/// The files OpenSSH's programs write: the log `ssh -E` appends to, and the
+/// known hosts files a host is added to (`-o UserKnownHostsFile`, a list of
+/// files in white space; `none` is none).
+pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
+    let mut files = Vec::new();
+    if matches!(key, "ssh" | "slogin" | "autossh") {
+        files.extend(ssh_values(key, args, "E"));
+    }
+    for setting in ssh_values(key, args, "o") {
+        for value in setting_values(key, &setting, &["UserKnownHostsFile"]) {
+            let known = value.known().is_some();
+            // A list of files in white space; one only known when it runs
+            // may be any number of them, so it is read as one.
+            let words: Vec<&str> = if known {
+                value.text().split_whitespace().collect()
+            } else {
+                vec![value.text()]
+            };
+            files.extend(
+                words
+                    .into_iter()
+                    .map(|file| file.trim_matches(['"', '\'']))
+                    .filter(|file| !file.is_empty() && !file.eq_ignore_ascii_case("none"))
+                    .map(|file| {
+                        if known {
+                            Arg::Known(file.to_string())
+                        } else {
+                            Arg::Unknown(file.to_string())
+                        }
+                    }),
+            );
+        }
+    }
+    files
+}
+
 /// The `-o` settings of OpenSSH's programs that name a command it runs
 /// here, through the user's shell: `ProxyCommand`, `LocalCommand` and
 /// `KnownHostsCommand`, the name in any case and its value after `=` or
@@ -622,13 +769,7 @@ fn bisect_run(rest: &[Arg]) -> Option<Arg> {
 /// word is read, after the host too: OpenSSH reads its options there as
 /// well.
 fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
-    let valued = match key {
-        "scp" => "cDFiJloPSX",
-        "sftp" => "BbcDFiJloPRsSX",
-        "autossh" => "BbcDEeFIiJLlmMOoPpQRSWw",
-        "ssh-copy-id" => "iopFt",
-        _ => "BbcDEeFIiJLlmOoPpQRSWw",
-    };
+    let valued = ssh_valued(key);
     let mut commands: Vec<Arg> = values_of(args, Some('o'), |_| false, valued, &[])
         .iter()
         .filter_map(|setting| {
@@ -723,6 +864,12 @@ fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
 /// The command an ssh setting `KEY=VALUE` (or `KEY VALUE`) runs, when its
 /// key is one that names a command.
 fn ssh_setting(text: &str) -> Option<&str> {
+    setting_of(text, &["ProxyCommand", "LocalCommand", "KnownHostsCommand"])
+}
+
+/// The value of an ssh setting `KEY=VALUE` (or `KEY VALUE`) whose key is one
+/// of `keys`, in any case, unless it is empty or `none`.
+fn setting_of<'a>(text: &'a str, keys: &[&str]) -> Option<&'a str> {
     let text = text.trim_start();
     let end = text
         .find(|c: char| c == '=' || c.is_whitespace())
@@ -730,10 +877,8 @@ fn ssh_setting(text: &str) -> Option<&str> {
     let (name, rest) = text.split_at(end);
     let value = rest.trim_start();
     let value = value.strip_prefix('=').unwrap_or(value).trim_start();
-    let runs = ["ProxyCommand", "LocalCommand", "KnownHostsCommand"]
-        .iter()
-        .any(|key| key.eq_ignore_ascii_case(name));
-    (runs && !value.is_empty() && !value.eq_ignore_ascii_case("none")).then_some(value)
+    let named = keys.iter().any(|key| key.eq_ignore_ascii_case(name));
+    (named && !value.is_empty() && !value.eq_ignore_ascii_case("none")).then_some(value)
 }
 
 /// The program GNU `sort --compress-program=PROG` compresses its temporary

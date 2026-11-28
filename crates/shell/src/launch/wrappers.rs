@@ -1583,6 +1583,41 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
             }
         }
     }
+    // A runner's command is the first word past its own options: one only
+    // known when it runs may be `exec`, `dlx` or `run`. An option the list
+    // of a runner does not name may take the word after it, so that word is
+    // read as the command, which only makes the line riskier.
+    let command = match key {
+        "npm" => Some(Opts::Npm),
+        "pnpm" => Some(Opts::Pnpm),
+        "yarn" => Some(Opts::List(YARN_VALUES)),
+        "uv" => Some(Opts::List(UV_VALUES)),
+        "pipx" => Some(Opts::List(&[])),
+        "poetry" | "pdm" | "hatch" | "conda" | "mamba" | "micromamba" | "pixi" | "rye"
+        | "pipenv" | "volta" => packages::run_values(key).map(Opts::List),
+        _ => None,
+    };
+    if let Some(options) = command {
+        let mut at = options.after(args);
+        // pnpm's `recursive` is a spelling of `-r`: its command follows.
+        if key == "pnpm" {
+            if let Some(word) = at.and_then(|at| args.get(at)) {
+                if word
+                    .known()
+                    .is_some_and(|text| PNPM_RECURSIVE.contains(&text))
+                {
+                    at = at
+                        .zip(options.after(&args[at.unwrap_or_default() + 1..]))
+                        .map(|(at, next)| at + 1 + next);
+                }
+            }
+        }
+        if let Some(word) = at.and_then(|at| args.get(at)) {
+            if word.known().is_none() {
+                return Launch::Unread(word.clone());
+            }
+        }
+    }
     // A subcommand only known when it runs may be `exec`.
     if matches!(key, "bundle" | "bundler" | "rbenv" | "gem" | "asdf" | "rvm") {
         let values = packages::run_values(key).unwrap_or(match key {

@@ -80,7 +80,7 @@ powershell finds=delete | Remove-Item -Recurse C:\\Users\\me\\AppData\\Local\\Te
 cmd first=delete reason="deletes the repository's history" | rd /s /q .git.
 cmd first=delete reason="deletes the repository's history" | rd /s /q ".git "
 cmd first=delete reason="deletes the repository's history" | rd /s /q GIT~1
-cmd first=delete reason="deletes a path only known when it runs" | rd /s /q .git::$INDEX_ALLOCATION
+cmd first=delete reason="deletes the repository's history" | rd /s /q .git::$INDEX_ALLOCATION
 
 # A part before the last that Windows may trim is known only when it runs:
 # Windows reads `.` and `..` first, then drops one trailing dot from a part,
