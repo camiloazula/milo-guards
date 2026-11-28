@@ -40,6 +40,54 @@ cmd safe | bash x.sh > \\\\.\\NUL
 powershell finds=wipe_disk | python x.py > \\\\.\\PhysicalDrive0
 powershell finds=wipe_disk | python x.py > \\\\.\\NUL\\x
 cmd finds=wipe_disk | bash x.sh > \\\\.\\PhysicalDrive0
+# A POSIX line on Windows hands a path in the device namespace or a long path
+# on as it is, and Windows opens it as the disk, volume or drive it names, as
+# it does for PowerShell and cmd: every spelling is a write over a disk, with
+# either kind of separator and in any case.
+posix@windows finds=wipe_disk reason="writes over a disk" | dd if=a of='\\\\.\\PhysicalDrive0'
+posix@windows finds=wipe_disk reason="writes over a disk" | dd if=a of=//./PhysicalDrive0
+posix@windows finds=wipe_disk | dd if=a of='//./physicaldrive1' bs=1M
+posix@windows finds=wipe_disk | dd if=/dev/zero of=/dev/sda
+posix@windows finds=wipe_disk | dd if=/dev/zero of=/dev/sda1
+posix@windows finds=wipe_disk | cat x > '\\\\.\\PhysicalDrive0'
+posix@windows finds=wipe_disk | cat x > //./PhysicalDrive0
+posix@windows finds=wipe_disk | cat x >> //./PhysicalDrive0
+posix@windows finds=wipe_disk | dd if=a of='\\\\.\\C:'
+posix@windows finds=wipe_disk | dd if=a of=//./C:
+posix@windows finds=wipe_disk | dd if=a of='\\\\?\\GLOBALROOT\\Device\\Harddisk0\\DR0'
+posix@windows finds=wipe_disk | dd if=a of=//?/GLOBALROOT/Device/Harddisk0/DR0
+posix@windows finds=wipe_disk | dd if=a of='\\\\.\\Harddisk0Partition1'
+posix@windows finds=wipe_disk | dd if=a of=//./Harddisk0Partition1
+posix@windows finds=wipe_disk | dd if=a of=//./HarddiskVolume1
+posix@windows finds=wipe_disk | dd if=a of='\\\\?\\PhysicalDrive0'
+posix@windows finds=wipe_disk | dd if=a of=//?/PhysicalDrive0
+posix@windows finds=wipe_disk | dd if=a of='\\\\?\\Volume{12345678-1234-1234-1234-123456789012}'
+posix@windows finds=wipe_disk | cp x '\\\\.\\PhysicalDrive0'
+posix@windows finds=wipe_disk | cp x //./PhysicalDrive0
+posix@windows finds=wipe_disk | mv x //./PhysicalDrive0
+posix@windows finds=wipe_disk | tee //./PhysicalDrive0 < x
+posix@windows finds=wipe_disk | cat < x | tee -a '\\\\.\\PhysicalDrive0'
+posix@windows finds=wipe_disk | truncate -s 0 //./PhysicalDrive0
+posix@windows finds=wipe_disk reason="deletes a disk" | rm //./PhysicalDrive0
+posix@windows finds=wipe_disk reason="shreds a disk" | shred -n1 //./PhysicalDrive0
+posix@windows finds=wipe_disk | cd //./ && dd if=a of=PhysicalDrive0
+posix@windows finds=read_secret reason="reads a disk, and every key on it" | cat //./PhysicalDrive0
+posix@windows finds=read_secret | cat '\\\\.\\PhysicalDrive0'
+posix@windows finds=read_secret | dd if=//./PhysicalDrive0 of=out.img
+posix@windows finds=wipe_disk | dd if=/dev/zero of=//./PhysicalDrive0
+powershell finds=wipe_disk | cat x > //./PhysicalDrive0
+cmd finds=wipe_disk | echo x > //./PhysicalDrive0
+# The null device in the device namespace is the null device, and a plain file
+# is a file.
+posix@windows safe | echo x > //./NUL
+posix@windows safe | echo x > '\\\\.\\nul'
+posix@windows safe | cat //./NUL
+posix@windows safe | dd if=a of=out.bin
+# On a machine without drives a path of the device namespace is a folder and
+# a name, as it was.
+posix safe | dd if=a of='\\\\.\\PhysicalDrive0'
+posix finds=overwrite | dd if=a of=//./PhysicalDrive0
+posix@macos finds=overwrite | dd if=a of=//./PhysicalDrive0
 # A name that only starts like one is a file.
 powershell finds=overwrite | cd $dir; python x.py > COM10
 powershell finds=overwrite | cd $dir; python x.py > LPT

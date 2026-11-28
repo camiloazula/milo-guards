@@ -20,6 +20,12 @@ a caller is here, what it changes inside a guard is in the commits.
   write to it is also `write_outside`; a caller whose own workspace is on an
   administrative share keeps that share as it spelled it, and the paths of the
   workspace through it are its own.
+- `milo-guards-shell`: in a POSIX shell on Windows, a path in the device
+  namespace or a long path (a disk, a volume, a drive itself, or a share), in
+  either kind of separator, is read as Windows opens it, so a write over a
+  disk by any such spelling is `wipe_disk`, as it is in PowerShell and cmd; a
+  read of one is `read_secret`; the null device in that namespace is the null
+  device.
 
 ## 0.3.3 (2026-11-28)
 

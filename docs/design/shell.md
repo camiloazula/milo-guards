@@ -4096,15 +4096,18 @@ machine it is a relative name, as it was. Git Bash hands a word that is
 `cmd /c`, and so is every other program's `//X` switch its `/X`, for every
 program whose switches the guard reads; a share (`//server/share`) stays a
 share. A word `//C:/x` is the drive's `C:/x`, and a device or long path
-(`//./C:/x`, `//?/C:/x`) is handed on unchanged and opened by Windows as the
-drive's, so each is read as `cmd` reads it; `//./C:/x` is the drive's `C:/x`
+(`//./C:/x`, `//?/C:/x`) is handed on unchanged and opened by Windows as what
+it names, so each is read as `cmd` reads it: a drive's path, and a disk, a
+volume or a drive itself (the rest of the device namespace) is a disk, as
+`\\.\PhysicalDrive0` is in cmd and PowerShell; `//./C:/x` is the drive's `C:/x`
 in every rule. An administrative share on any server (`//localhost/C$/x`,
 `\\localhost\ADMIN$\x`, and as a long path
 `\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
 What is left: with the directories spelled as Git Bash spells them (`/c/…`),
 a word `C:/…` is still read as a relative name, and `scp C:/x host:` reads
-`C:` as scp's host. The cases are in `tests/cases/drives.cases`.
+`C:` as scp's host. The cases are in `tests/cases/drives.cases` and
+`tests/cases/devices.cases`.
 
 The links the caller has resolved are its to pass too, and core's to read
 ([Core](core.md#links)); a line is judged on each of

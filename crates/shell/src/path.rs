@@ -182,6 +182,19 @@ fn starts_with_drive(text: &str) -> bool {
     plain(text) || rest.is_some_and(plain)
 }
 
+/// Whether `text` starts with the prefix of the device namespace or of a long
+/// path (`//./`, `//?/`, `\\.\`, `\\?\`, either kind of separator): a disk
+/// (`//./PhysicalDrive0`), a volume, a drive (`//./C:`) or a share, which
+/// Windows opens as it is.
+fn starts_with_device_prefix(text: &str) -> bool {
+    let mut chars = text.chars();
+    let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    separator(chars.next())
+        && separator(chars.next())
+        && matches!(chars.next(), Some('.' | '?'))
+        && separator(chars.next())
+}
+
 /// The server, share and path of `text`, spelled from a share of a server
 /// (`//host/C$/x`, `\\host\ADMIN$\x`), as a Windows program is handed it. A
 /// long or device path to a share (`\\?\UNC\host\C$\x`) names the host after
@@ -538,14 +551,18 @@ impl Resolver {
 
     /// The shell whose spelling `text` is read in. On a Windows machine (the
     /// working directory on a drive), a POSIX word that starts with a drive
-    /// and a separator (`C:/Users/me`, `C:\Users\me`) is the Windows path:
-    /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
-    /// program. It is read as cmd reads a path, since it is one of Windows'.
+    /// and a separator (`C:/Users/me`, `C:\Users\me`), or with the prefix of
+    /// the device namespace or of a long path (a disk, a volume, a share), is
+    /// the Windows path: Git Bash, MSYS2 and Cygwin open it so, and hand it on
+    /// so to a Windows program. It is read as cmd reads a path, since it is
+    /// one of Windows'.
     /// Any other text is read as `shell` reads it.
     fn reading(&self, text: &str, shell: Shell) -> Shell {
         if shell == Shell::Posix
             && self.cwd_drive.is_some()
-            && (starts_with_drive(text) || starts_with_admin_share(text))
+            && (starts_with_drive(text)
+                || starts_with_admin_share(text)
+                || starts_with_device_prefix(text))
         {
             Shell::Cmd
         } else {
