@@ -6,6 +6,19 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.2 (2026-11-28)
+
+A patch release with security fixes. What the shell guard answers changes,
+and what a caller compiles against does not: the commands fish is given are
+read the way fish reads them, a line that was judged less serious than what it
+does is judged as what it does, and more lines are `unknown`. A variable
+assignment whose value is only known when it runs no longer hides the command
+after it (also after `time`, `!` and `env`, in any shell), and a word written
+like an assignment that the shell runs as a program is read as the program.
+Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.0: a false-alarm
+share of 0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 % in cmd), and
+no everyday answer moved.
+
 - `milo-guards-shell`: the commands fish is given (`fish -c`, `-C` and
   `--init-command`) are read the way fish reads them, not as POSIX does. An
   escape outside quotes that makes a letter, a digit or one of a few path
