@@ -1369,6 +1369,10 @@ pub(crate) struct Split {
     /// The length of the line, which the work the reader of its inline code
     /// may do is made for.
     pub(crate) line_len: usize,
+    /// Whether the line may start a cmd that has command extensions off
+    /// (`cmd /e:off`), where the variables cmd defines itself are not
+    /// defined.
+    pub(crate) extensions_off: bool,
     /// The work the reader of the line's inline code may do, shared by
     /// every reading of it (made at the first).
     #[cfg(feature = "inline")]
@@ -6245,6 +6249,7 @@ pub(crate) fn split(
     }
     start(&mut split, false, (drive, home_drive));
     split.line_len = command.len();
+    split.extensions_off = crate::cmd::extensions_off(command);
     split.kept.on = effect;
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts

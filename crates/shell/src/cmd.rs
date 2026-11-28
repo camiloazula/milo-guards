@@ -12,6 +12,10 @@ use crate::startup;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage, Unit};
 use crate::{Rule, Shell};
 
+mod percent;
+
+pub(crate) use percent::extensions_off;
+
 pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     // The grammar ends every statement at a line break.
     let ended = if text.ends_with('\n') {
@@ -47,16 +51,24 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // So the grammar is handed the text with each such quote written as a
     // letter, the same length, and the words are read from the text as
     // written, where the program gets its `"`.
-    let parsed = escaped_quotes_as_letters(text);
+    let phase = percent::read(text, &[], !split.extensions_off);
+    let parsed = escaped_quotes_as_letters(text, &phase.escaped);
     let Some(tree) = unit::parse(split, &parsed, &language, unit::Recovery::Cheap) else {
         return;
     };
     split.note_grammar(depth, &tree);
     split.text_read(!tree.root_node().has_error());
     assigned(split, tree.root_node(), text);
+    // A `%…%` whose value is only known when the line runs may bring a quote
+    // or an operator in, or start the next pair elsewhere, so the quotes and
+    // operators the line reads are not the ones it shows.
+    if phase.uncertain {
+        uncertain_phase(split);
+    }
     let mut walker = Walker {
         source: text,
         depth,
+        uncertain: phase.uncertain,
         input: false,
         tail: false,
         blocks: 0,
@@ -67,40 +79,44 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     };
     walker.walk(tree.root_node(), None, 0);
     walker.close_loops();
+    // A caret before a part of a variable that is nothing escapes the
+    // character after it only where cmd defines the variable, which command
+    // extensions off (set in the registry, no line shows it) make not so: the
+    // line is read once more as it is then, so what that finds is still found.
+    if phase.extensions {
+        let off = percent::read(text, &[], false);
+        walker.read_again(tree.root_node(), text, None, None, 0, Some(&off));
+    }
 }
 
-/// `text` with each `"` that a `^` escapes outside double quotes written
-/// as `x`: cmd takes that quote for a character and opens no quoted text
-/// with it, so the `&`, `|` and redirects after it still split the line.
-/// A `^^` is a caret, so the quote after it is a quote. A caret before a
-/// line break joins the next line and escapes its first character, so a
-/// quote there is a character too. Every byte stays where it was.
-fn escaped_quotes_as_letters(text: &str) -> String {
+/// Say that a `%…%` whose value is only known when the line runs may bring a
+/// quote or an operator in, or start the next pair elsewhere, so the quotes
+/// and operators the line reads are not the ones it shows.
+fn uncertain_phase(split: &mut Split) {
+    split.problem(
+        Rule::Unknown,
+        "holds a variable that may bring a quote or an operator only known when it runs",
+        None,
+    );
+}
+
+/// `text` with each `"` that a `^` escapes outside double quotes (`escaped`,
+/// where [`percent::read`] found them) written as `x`: cmd takes that quote
+/// for a character and opens no quoted text with it, so the `&`, `|` and
+/// redirects after it still split the line. A `^^` is a caret, so the quote
+/// after it is a quote. A caret before a line break joins the next line and
+/// escapes its first character, so a quote there is a character too, and one
+/// before a variable that is nothing escapes the character after it. Every
+/// byte stays where it was.
+fn escaped_quotes_as_letters(text: &str, escaped: &[usize]) -> String {
     let mut parsed = String::with_capacity(text.len());
-    let mut quoted = false;
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        parsed.push(c);
-        match c {
-            '"' => quoted = !quoted,
-            '^' if !quoted => {
-                // `^` and a line break, `\r\n` or `\n`: the escaped character
-                // is the one after it.
-                if chars.peek() == Some(&'\r') {
-                    parsed.extend(chars.next());
-                }
-                if chars.peek() == Some(&'\n') {
-                    parsed.extend(chars.next());
-                }
-                match chars.next() {
-                    Some('"') => parsed.push('x'),
-                    Some(next) => parsed.push(next),
-                    None => {}
-                }
-            }
-            _ => {}
-        }
+    let mut from = 0;
+    for &at in escaped {
+        parsed.push_str(&text[from..at]);
+        parsed.push('x');
+        from = at + 1;
     }
+    parsed.push_str(&text[from..]);
     parsed
 }
 
@@ -125,6 +141,9 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
 struct Walker<'a> {
     source: &'a str,
     depth: usize,
+    /// Whether the text was found to hold a `%…%` whose value may bring a
+    /// quote or an operator in, which is already said.
+    uncertain: bool,
     /// Whether the commands being walked have a file redirected onto their
     /// input (`python < x.py`, `(python) < x.py`).
     input: bool,
@@ -450,7 +469,8 @@ impl Walker<'_> {
             let command = self.source.get(from..node.end_byte()).unwrap_or_default();
             format!("{command}\n")
         };
-        self.read_again(node, &text, written, stage, level);
+        let phase = percent::read(&text, &[], !self.split.extensions_off);
+        self.read_again(node, &text, written, stage, level, Some(&phase));
         true
     }
 
@@ -458,6 +478,8 @@ impl Walker<'_> {
     /// as the rest of the statement `node` ends. The text split again
     /// counts against the line's budget of nested text. `written` is the
     /// part of the source it is with a line break after, when it is one.
+    /// `phase` is how cmd's first phase reads `text`, when the text is not
+    /// already as the grammar is handed it (see [`Self::read_text`]).
     fn read_again(
         &mut self,
         node: Node<'_>,
@@ -465,6 +487,7 @@ impl Walker<'_> {
         written: Option<&str>,
         stage: Option<Stage>,
         level: usize,
+        phase: Option<&percent::Phase>,
     ) {
         if !unit::read_again(
             self.split,
@@ -483,20 +506,35 @@ impl Walker<'_> {
                 None => self.split.begin_text(text, &[]),
             }
         }
-        self.read_text(node, text, stage, level);
+        self.read_text(node, text, stage, level, phase);
         self.split.end_text();
         self.split.leave_command();
     }
 
-    /// [`Self::read_again`], once the text is let be read.
-    fn read_text(&mut self, node: Node<'_>, text: &str, stage: Option<Stage>, level: usize) {
+    /// [`Self::read_again`], once the text is let be read. The grammar is
+    /// handed the text as `phase` reads it, with the quotes a caret escapes
+    /// written as letters, when there is one; the words are read from `text`.
+    fn read_text(
+        &mut self,
+        node: Node<'_>,
+        text: &str,
+        stage: Option<Stage>,
+        level: usize,
+        phase: Option<&percent::Phase>,
+    ) {
         let language = tree_sitter_batch::LANGUAGE.into();
-        if let Some(tree) = unit::parse(self.split, text, &language, unit::Recovery::Cheap) {
+        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, &phase.escaped));
+        let parsed = parsed.as_deref().unwrap_or(text);
+        if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
             self.split.text_read(!tree.root_node().has_error());
             assigned(self.split, tree.root_node(), text);
+            if phase.is_some_and(|phase| phase.uncertain) {
+                uncertain_phase(self.split);
+            }
             let mut walker = Walker {
                 source: text,
                 depth: self.depth,
+                uncertain: phase.is_some_and(|phase| phase.uncertain),
                 input: self.input,
                 tail: true,
                 blocks: self.blocks,
@@ -621,7 +659,11 @@ impl Walker<'_> {
             return;
         }
         match vbs_read(text) {
-            Some(again) => self.read_again(node, &format!("{again}\n"), None, None, level),
+            Some(again) => {
+                let again = format!("{again}\n");
+                let phase = percent::read(&again, &[], !self.split.extensions_off);
+                self.read_again(node, &again, None, None, level, Some(&phase));
+            }
             None => self
                 .split
                 .problem(Rule::Unreadable, "cannot be read in full", None),
@@ -1353,11 +1395,13 @@ impl Walker<'_> {
             // operators after it: the line is unknown, and what follows the
             // first operator outside them is read as written.
             Scan::Opaque(at) => {
-                self.split.problem(
-                    Rule::Unknown,
-                    "sets a value that holds a quote or an operator only known when it runs",
-                    Some(text),
-                );
+                if !self.uncertain {
+                    self.split.problem(
+                        Rule::Unknown,
+                        "sets a value that holds a quote or an operator only known when it runs",
+                        Some(text),
+                    );
+                }
                 at
             }
         };
@@ -1786,46 +1830,13 @@ enum Scan {
 
 /// Where the first of `found` outside double quotes (where a `^` is a
 /// character) and not escaped with `^` is, as cmd reads the text: it puts in
-/// the value of each `%…%` first.
+/// the value of each `%…%` first (see [`percent::read`]).
 fn unquoted_any(text: &str, found: &[char]) -> Scan {
-    let mut quoted = false;
-    let mut skip = 0;
-    let mut pair_end = 0;
-    let mut opaque = false;
-    let mut first = None;
-    let mut first_unquoted = None;
-    for (at, c) in text.char_indices() {
-        if at < pair_end {
-            continue;
-        }
-        if c == '%' {
-            if let Some(close) = text[at + 1..].find('%') {
-                let inner = &text[at + 1..at + 1 + close];
-                opaque |= inner.contains(['"', '^', '&', '|', '<', '>']);
-                pair_end = at + close + 2;
-                continue;
-            }
-        }
-        if found.contains(&c) {
-            first.get_or_insert(at);
-        }
-        if at < skip {
-            continue;
-        }
-        match c {
-            '"' => quoted = !quoted,
-            _ if quoted => {}
-            '^' => skip = at + 1 + caret_escapes(&text[at + 1..]),
-            _ if found.contains(&c) => {
-                first_unquoted.get_or_insert(at);
-            }
-            _ => {}
-        }
-    }
-    if opaque {
-        Scan::Opaque(first)
+    let phase = percent::read(text, found, true);
+    if phase.uncertain {
+        Scan::Opaque(phase.first)
     } else {
-        first_unquoted.map_or(Scan::Missing, Scan::Found)
+        phase.unquoted.map_or(Scan::Missing, Scan::Found)
     }
 }
 
