@@ -3,6 +3,7 @@
 
 use super::wrappers::{runner, runner_in, running, running_package, DELETERS};
 use super::{after_options, after_options_by, is_stdin, join, Launch, Word};
+use crate::fish::{self, Spelling};
 use crate::inline;
 use crate::located::Source;
 use crate::unit::{Arg, Reads, Unit};
@@ -658,6 +659,23 @@ fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     if codes.is_empty() {
         return unknown.map(Launch::Unread);
     }
+    // What fish reads in a way the grammar does not is spelled the grammar's
+    // way; what cannot be is read as written, and the line is unknown.
+    let mut unsure = false;
+    let codes: Vec<(Arg, Source)> = codes
+        .into_iter()
+        .map(|(code, source)| match &code {
+            Arg::Known(text) => match fish::to_posix(text) {
+                Spelling::Same => (code, source),
+                Spelling::Other(spelled) => (Arg::Known(spelled), Source::NONE),
+                Spelling::Unsure => {
+                    unsure = true;
+                    (code, source)
+                }
+            },
+            _ => (code, source),
+        })
+        .collect();
     let launch = if codes.len() == 1 && unknown.is_none() {
         let (code, source) = codes.into_iter().next()?;
         Launch::Script(Shell::Posix, code, source)
@@ -675,21 +693,31 @@ fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
             moves: false,
         }
     };
-    if given > 0 {
-        return Some(launch);
-    }
-    let mut script = None;
-    let mut then = generic_script(key, args, &mut script);
-    if let (Some(script), Launch::Itself) = (script, &then) {
-        if !script
-            .known()
-            .is_some_and(|text| text.starts_with(['/', '~']))
-        {
-            then = Launch::Unread(script);
+    let launch = if given > 0 {
+        launch
+    } else {
+        let mut script = None;
+        let mut then = generic_script(key, args, &mut script);
+        if let (Some(script), Launch::Itself) = (script, &then) {
+            if !script
+                .known()
+                .is_some_and(|text| text.starts_with(['/', '~']))
+            {
+                then = Launch::Unread(script);
+            }
         }
-    }
-    Some(Launch::Either(Box::new(launch), Box::new(then)))
+        Launch::Either(Box::new(launch), Box::new(then))
+    };
+    Some(if unsure {
+        Launch::Unsure(UNREAD_FISH, Box::new(launch))
+    } else {
+        launch
+    })
 }
+
+/// What a line says of a command fish is given that it reads in a way the
+/// grammar cannot be handed exactly.
+pub(super) const UNREAD_FISH: &str = "holds fish syntax the guard does not read";
 
 /// How a shell takes the rest of a word that has a letter taking a value.
 #[derive(Clone, Copy, PartialEq)]

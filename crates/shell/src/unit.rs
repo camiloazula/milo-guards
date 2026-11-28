@@ -103,6 +103,12 @@ pub(crate) struct Unit {
     pub(crate) shell: Shell,
     pub(crate) program: Arg,
     pub(crate) args: Vec<Arg>,
+    /// Which of `args` read as a `NAME=value` assignment but are not written
+    /// as one (`'X'=v`, `"X"=v`, `X\=v`, `{X,Y}=v`): the shell takes such a
+    /// word for the program, not for an assignment. Set where the words are
+    /// read, in step with `args`; empty when none is known to be, or when
+    /// `args` was changed since (see [`Unit::lookalike`]).
+    pub(crate) lookalikes: Vec<bool>,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
@@ -288,6 +294,7 @@ impl Unit {
             shell,
             program,
             args,
+            lookalikes: Vec::new(),
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -315,6 +322,26 @@ impl Unit {
             place: Placed::default(),
             words: Worded::default(),
             spelled: false,
+        }
+    }
+
+    /// Whether the argument at `at` reads as a `NAME=value` assignment but
+    /// is not written as one (see [`Unit::lookalikes`]): the program, where
+    /// a word that starts a command of its own steps over assignments.
+    pub(crate) fn lookalike(&self, at: usize) -> bool {
+        self.lookalikes.len() == self.args.len() && self.lookalikes.get(at).copied() == Some(true)
+    }
+
+    /// [`Unit::lookalikes`] of what is left of the unit when its first
+    /// `start` arguments come off and the one at `start` is the program.
+    pub(crate) fn lookalikes_after(&self, start: usize) -> Vec<bool> {
+        if self.lookalikes.len() == self.args.len() {
+            self.lookalikes
+                .get(start + 1..)
+                .unwrap_or_default()
+                .to_vec()
+        } else {
+            Vec::new()
         }
     }
 

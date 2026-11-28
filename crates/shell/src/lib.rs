@@ -56,6 +56,7 @@ mod dotglob;
 mod effect;
 mod explain;
 mod extended;
+mod fish;
 mod inline;
 mod launch;
 mod located;

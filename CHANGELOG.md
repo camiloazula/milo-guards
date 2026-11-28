@@ -6,6 +6,63 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the commands fish is given (`fish -c`, `-C` and
+  `--init-command`) are read the way fish reads them, not as POSIX does. An
+  escape outside quotes that makes a letter, a digit or one of a few path
+  characters is that character, so the program and the paths are the ones
+  fish runs; `\'` and `\\` in a single quote are a quote and a backslash,
+  so a quote ends where fish ends it; `(…)` is a command substitution, as
+  `$(…)` is, with fish's own code in it; `>|` is a pipe, so the command after
+  it runs and gets the output; and `>?` is a write and
+  `<?` a read. `begin`, `and`, `or` and `not` given a command run it, after
+  the variables they may be given first, which are the command's own;
+  `eval` reads its words as fish does, and so does the action of a `trap`
+  and the body of an `alias`, given as `NAME=BODY` or as fish's `NAME BODY`;
+  and `begin;` with the `end` that closes it is one group, so a pipe into or
+  out of it is a pipe into or out of the group. What the guard cannot spell
+  exactly (any other escape, a backtick, a quote or a substitution that is
+  not closed, an `&` in a word
+  before a character of the word, which fish before 3.4 reads as ending the
+  command, the other forms of a pipe) is `unknown`, `holds fish syntax the
+  guard does not read`, with the rest of the commands judged as before. `source` and `.` in fish's
+  commands read their input when they are given no file (or `-`, after `--`
+  or not), and a command whose output goes through `psub` is read as a
+  process substitution when it stands among commands and `psub` is given
+  nothing but its plain options, so what they run from a download is
+  `run_downloaded`, and from other input `run_input`, as for `bash`; a
+  `psub` in a double quote, or given arguments or a redirect, is `unknown`
+  and what it holds is judged besides.
+- `milo-guards-shell`: a variable assignment given to `time`, `!`, `begin`,
+  `and`, `or` or `not` before a command is the command's own whatever its
+  value is, one only known when it runs (a substitution, a variable) too, so
+  the command after it is read and judged, where it was taken for the
+  program. The line is `unknown` for such a variable besides, which may be
+  one the command reads. A fish `begin` or `end` that is quoted or escaped,
+  and a `begin` followed by a comment or a line continuation, are `unknown`,
+  as fish reads them as the keyword and the block cannot be told.
+- `milo-guards-shell`: a word whose name is quoted or escaped (`'X'=v`,
+  `"X"=v`, `X\=v`) is no assignment to `time`, `coproc`, `repeat`, `begin`, `and`, `or`
+  or `not`, as the shell and fish read it, however many of them come before it
+  (`not not 'X'=…`, `time ! time 'X'=…`, `coproc NAME { 'X'=…; }`): it is the
+  program, a path judged where it lands and a name that is no path
+  (`time 'X'=1 cmd`) `unknown`, where it was stepped over and the word after it
+  read as the program. `time`, `!` and `not` run by `command`, `env`, `nohup` or
+  `sudo` (`command time X=… cmd`) are programs and take no assignments: the
+  first word is the program, `unknown` when it is a name that reads as one.
+  `env` steps over an assignment whose value is only known
+  when it runs (`env X=$(f) rm -rf ~`, `env PATH=$PATH:/x make`) as it does
+  one it knows, so the command after it is read and judged, and the line is
+  `unknown` for the variable. A program that runs `time`, `!` or `not` as a
+  program (`timeout`, `xargs`, `stdbuf`, `flock`, `taskset`, `strace`,
+  `chroot`, `unbuffer`, `watch`, `find -exec`, and any other) is a wrapper
+  in front of a program of that name, which steps over no assignment: only
+  the words of the shell itself step over them after one another. In fish's
+  commands a word is an assignment only as fish takes it, a name of letters,
+  digits and `_` directly followed by `=`: `NAME+=v` and `NAME[i]=v` are the
+  program, and so is a word whose name holds an escape (`\x58=v`). A command
+  of `watch` that starts with `time` is read both as the shell's word and as
+  the program, as `sh -c` may be either.
+
 ## 0.3.1 (2026-11-28)
 
 A patch release with security fixes. What the shell guard answers for cmd

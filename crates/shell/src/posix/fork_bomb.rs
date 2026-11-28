@@ -358,7 +358,8 @@ impl Walker<'_> {
                 }
                 "noglob" | "nocorrect" | "-" if functions => at += 1,
                 "coproc" if functions => {
-                    let Launch::Runs(start) = launch::coproc(rest) else {
+                    let Launch::Runs(start) = launch::coproc(launch::Operands::of_values(rest))
+                    else {
                         return None;
                     };
                     forks = true;
