@@ -1158,7 +1158,37 @@ impl Checker<'_> {
     /// `"$x/.ssh/id_rsa"` is `~/.ssh/id_rsa`, and so is the file an option
     /// names after its `=` (`--post-file=$x/.ssh/id_rsa`, and in PowerShell
     /// `--post-file=$x\.ssh\id_rsa`, which its walk reads so).
+    ///
+    /// A word that is a share of a server only known when it runs (`\\%X%\\C$\\x`)
+    /// may be this machine's disk, and is read as the drive's path.
     fn named_send<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+        let named = self.named_names(unit);
+        if unit.shell == Shell::Posix && !self.split.on_windows() {
+            return named;
+        }
+        let shares: Vec<Option<Arg>> = named
+            .args
+            .iter()
+            .map(|arg| crate::path::share_on_unknown_server(arg, unit.shell))
+            .collect();
+        if shares.iter().all(Option::is_none) {
+            return named;
+        }
+        let args = named
+            .args
+            .iter()
+            .zip(shares)
+            .map(|(arg, share)| share.unwrap_or_else(|| arg.clone()))
+            .collect();
+        Cow::Owned(Unit {
+            args,
+            ..Unit::clone(&named)
+        })
+    }
+
+    /// `unit` with each word read by the name it ends in (see
+    /// [`Self::named_send`]).
+    fn named_names<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         if unit.shell == Shell::Cmd {
             return Cow::Borrowed(unit);
         }
@@ -1243,6 +1273,12 @@ impl Checker<'_> {
                     });
             }
         }
+        // A share of a server only known when it runs may be this machine's
+        // disk: the path after it is that drive's.
+        let share = (unit.shell != Shell::Posix || self.split.on_windows())
+            .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
+            .flatten();
+        let arg = share.as_ref().unwrap_or(arg);
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
         let text = arg.known().filter(|text| *text != "-")?;

@@ -600,17 +600,22 @@ itself.
   of its own, a `Disk`, like everything below `\\.\`. The folders in `Paths` may be
   spelled as long paths too (a canonical path on Windows is): the prefix is
   read the same way.
-- An **administrative share of this machine** is its disk: `C$` on a name
-  every Windows machine gives itself (`localhost`, and the loopback address
-  in every spelling an address takes, IPv4 or IPv6, written out or as a UNC
-  name), directly or as a long path (`\\localhost\C$\Users\me`,
-  `\\?\UNC\127.0.0.1\C$\Users\me`), is `C:\Users\me`, and `ADMIN$` is the
-  Windows folder. It is a share
-  as spelled too, which is outside, and the more serious place wins, so a
-  key on it is the key and a path of the workspace through it is outside.
-  `spelling::network` still calls it a share. A name of this machine that
-  is its own (`\\my-pc\C$`) is not one the spelling says, and another
-  machine's share is only a share.
+- An **administrative share** is a disk, on any server: `C$`, directly or as
+  a long path (`\\localhost\C$\Users\me`, `\\?\UNC\127.0.0.1\C$\Users\me`), is `C:\Users\me`, and `ADMIN$` is the Windows
+  folder. The guard does no I/O and cannot know this machine's own name (nor
+  the DNS names it answers to), so the share of any server may be this
+  machine's disk, and a path past it is judged as that drive's path, as
+  serious as the same path on this machine. It is a share as spelled too,
+  which is outside, and the more serious place wins, so a key on it is the
+  key and a path of the workspace through it is outside. `spelling::network`
+  still calls it a share. A share that is not a disk's (`\\server\data`,
+  `\\server\CC$`, `IPC$`) is only a share. A share the caller's own paths
+  are on (a workspace at `\\box\C$\work`) is the caller's own: its paths are
+  kept as spelled, a path of the workspace through it is inside and the same
+  path on the drive is not, and only a path of it that is not the
+  workspace's is also read as the disk. `on_foreign_disk_share` says, for a
+  guard, that a path is spelled from any other administrative share, whose
+  place on the disk is never the caller's own where the share is.
 - Devices are told by their spelling. On POSIX the path's `.` and `..` are
   applied first, then the name must be exactly one of `/dev/null`,
   `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/zero`, `/dev/random`,

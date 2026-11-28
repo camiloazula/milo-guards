@@ -182,18 +182,14 @@ fn starts_with_drive(text: &str) -> bool {
     plain(text) || rest.is_some_and(plain)
 }
 
-/// Whether `text` is spelled from an administrative share of a server (`C$`,
-/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
-/// handed as it is and opens as the share, so it is read as cmd reads it.
-fn starts_with_admin_share(text: &str) -> bool {
-    let Some(rest) = text
+/// The server, share and path of `text`, spelled from a share of a server
+/// (`//host/C$/x`, `\\host\ADMIN$\x`), as a Windows program is handed it. A
+/// long or device path to a share (`\\?\UNC\host\C$\x`) names the host after
+/// its prefix.
+fn share_parts(text: &str) -> Option<(&str, &str, &str)> {
+    let rest = text
         .strip_prefix("//")
-        .or_else(|| text.strip_prefix("\\\\"))
-    else {
-        return false;
-    };
-    // A long or device path to a share (`\\?\UNC\host\C$\x`) names the
-    // host after its prefix.
+        .or_else(|| text.strip_prefix("\\\\"))?;
     let rest = ["?/", "./", "?\\", ".\\"]
         .iter()
         .find_map(|prefix| rest.strip_prefix(prefix))
@@ -203,15 +199,77 @@ fn starts_with_admin_share(text: &str) -> bool {
                 .map(|_| &rest[4..])
         })
         .unwrap_or(rest);
-    let mut parts = rest.split(['/', '\\']);
-    let (Some(host), Some(share)) = (parts.next(), parts.next()) else {
-        return false;
+    let (host, rest) = rest.split_once(['/', '\\'])?;
+    let (share, path) = rest.split_once(['/', '\\']).unwrap_or((rest, ""));
+    Some((host, share, path))
+}
+
+/// What an administrative share is: a disk (`C$`), or the Windows folder
+/// (`ADMIN$`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Admin {
+    Disk(char),
+    Windows,
+}
+
+/// What `share` is when it is an administrative one, in any case.
+fn admin_share(share: &str) -> Option<Admin> {
+    if share.eq_ignore_ascii_case("admin$") {
+        return Some(Admin::Windows);
+    }
+    let mut chars = share.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    (chars.next() == Some('$') && chars.next().is_none())
+        .then(|| Admin::Disk(letter.to_ascii_uppercase()))
+}
+
+/// Whether `text` is spelled from an administrative share of a server (`C$`,
+/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
+/// handed as it is and opens as the share, so it is read as cmd reads it.
+fn starts_with_admin_share(text: &str) -> bool {
+    share_parts(text)
+        .is_some_and(|(host, share, _)| !host.is_empty() && admin_share(share).is_some())
+}
+
+/// Whether `text` is spelled from an administrative share of a server, with
+/// the path after the share written out (see [`share_on_unknown_server`]).
+pub(crate) fn on_admin_share(text: &str) -> bool {
+    share_parts(text).is_some_and(|(host, share, path)| {
+        !host.is_empty() && admin_share(share).is_some() && !path.contains(['$', '%', '`'])
+    })
+}
+
+/// The path on the disk that `arg`, spelled from an administrative share of
+/// a server only known when it runs (`\\%COMPUTERNAME%\C$\x`,
+/// `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`), names: the machine's own
+/// name is not known to the guard, so such a share may be this machine's
+/// disk, and the path after it is that drive's path (an `ADMIN$` share is the
+/// Windows folder on `C:`). `None` for any other word, and when the path
+/// after the share is only known when it runs too.
+pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
+    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
+        return None;
     };
-    !host.is_empty()
-        && (share.eq_ignore_ascii_case("admin$")
-            || (share.len() == 2
-                && share.ends_with('$')
-                && share.starts_with(|c: char| c.is_ascii_alphabetic())))
+    // A word in double quotes is the text inside them.
+    let text = text
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text);
+    let (host, share, path) = share_parts(text)?;
+    // PowerShell writes a `$` of a name with a backtick.
+    let share = if shell == Shell::PowerShell {
+        share.replace('`', "")
+    } else {
+        share.to_string()
+    };
+    let admin = admin_share(&share)?;
+    if host.is_empty() || path.contains(['$', '%', '`']) {
+        return None;
+    }
+    Some(Arg::Known(match admin {
+        Admin::Disk(letter) => format!("{letter}:\\{path}"),
+        Admin::Windows => format!("C:\\Windows\\{path}"),
+    }))
 }
 
 /// The drive letter one of the caller's directories is on, read through a
@@ -705,6 +763,14 @@ impl Resolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<&'static str> {
+        // A share of a server only known when it runs may be this machine's
+        // disk (see `share_on_unknown_server`): on a Windows machine, the
+        // path after it is read as that drive's.
+        if shell != Shell::Posix || self.cwd_drive.is_some() {
+            if let Some(path) = share_on_unknown_server(arg, shell) {
+                return self.secret(None, &path, shell, hidden);
+            }
+        }
         let shell = self.reading_of(dir, arg, shell);
         // Most words are a name in the workspace, which is no secret, unless
         // the caller named one there: then it is only looked up among those.

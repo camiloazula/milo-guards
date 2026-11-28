@@ -2366,6 +2366,12 @@ fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
     };
+    // A share of a server only known when it runs may be this machine's
+    // disk, which its name says (`//$HOST/C$/x`): the word stays as it is
+    // for the path model to read.
+    if path::on_admin_share(text) {
+        return Some(Arg::Known(text.clone()));
+    }
     let folder = format!("{}/", crate::posix::OPAQUE);
     if !text.contains(&folder) {
         return None;

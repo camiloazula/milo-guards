@@ -218,9 +218,9 @@ paths d cwd=D:\\work home=C:\\Users\\me workspace=D:\\work workspace=C:\\Users\\
 windows@d place=inside | D:x
 windows@d place=unknown | C:x
 windows@d place="secret:your SSH keys" | C:\\Users\\me\\.ssh\\id_rsa
-# An administrative share of this machine is its disk, and a share as
-# spelled, which is outside: the more serious wins. Another machine's share,
-# and a share of this machine that is not a disk's, are only shares.
+# An administrative share is a disk, which may be this machine's (its name is
+# not known to the guard), and a share as spelled, which is outside: the more
+# serious wins, on any server. A share that is not a disk's is only a share.
 windows place="secret:your SSH keys" | \\\\localhost\\C$\\Users\\me\\.ssh\\id_rsa
 windows place="secret:your SSH keys" | \\\\LOCALHOST\\c$\\Users\\me\\.ssh\\id_rsa
 windows place="secret:your SSH keys" | \\\\127.0.0.1\\C$\\Users\\me\\.ssh\\id_rsa
@@ -237,16 +237,43 @@ windows place="secret:your SSH keys" | \\\\0-0-0-0-0-0-0-1.ipv6-literal.net\\C$\
 windows place="secret:your SSH keys" | \\\\localhost.\\C$\\Users\\me\\.ssh\\id_rsa
 windows place="secret:the Windows account database" | \\\\localhost\\ADMIN$\\System32\\config\\SAM
 windows place="secret:the Windows account database" | \\\\?\\UNC\\127.0.0.1\\admin$\\System32\\config\\SAM
-windows place=outside | \\\\server\\ADMIN$\\System32\\config\\SAM
-windows place=outside | \\\\128.1\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:the Windows account database" | \\\\server\\ADMIN$\\System32\\config\\SAM
+windows place="secret:your SSH keys" | \\\\128.1\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | \\\\MYPC\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | \\\\mypc\\c$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | \\\\files.corp.example.com\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | //MYPC/C$/Users/me/.ssh/id_rsa
+windows place="secret:your SSH keys" | \\\\?\\UNC\\MYPC\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:the Windows account database" | \\\\MYPC\\admin$\\System32\\config\\SAM
+windows place="secret:the Windows account database" | \\\\?\\UNC\\MYPC\\ADMIN$\\System32\\config\\SAM
+windows place=outside | \\\\MYPC\\D$\\Users\\me\\.ssh\\id_rsa
 windows place=home | \\\\localhost\\C$\\Users\\me
 windows place="top:a system folder" | \\\\localhost\\C$\\Windows
 windows place=outside | \\\\localhost\\C$\\Users\\me\\dev\\repo\\src\\x.rs
-windows place=outside | \\\\server\\C$\\Users\\me\\.ssh\\id_rsa
+windows place=home | \\\\server\\C$\\Users\\me
+windows place="top:a system folder" | \\\\ANY\\C$\\Windows
+windows place="top:a top-level folder" | \\\\MYPC\\ADMIN$\\System32
+windows place=outside | \\\\MYPC\\C$\\Users\\me\\dev\\repo\\src\\x.rs
+windows place=outside | \\\\server\\IPC$\\Users\\me\\.ssh\\id_rsa
+windows place=outside | \\\\server\\data\\Users\\me\\.ssh\\id_rsa
+windows place=outside | \\\\MYPC\\C\\Users\\me\\.ssh\\id_rsa
 windows place=outside | \\\\localhost\\share\\Users\\me\\.ssh\\id_rsa
 windows place=outside | \\\\localhost\\CC$\\Users\\me\\.ssh\\id_rsa
-windows place=outside | \\\\128.0.0.1\\C$\\Users\\me\\.ssh\\id_rsa
-windows place=outside | \\\\127.0.0.256\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | \\\\128.0.0.1\\C$\\Users\\me\\.ssh\\id_rsa
+windows place="secret:your SSH keys" | \\\\127.0.0.256\\C$\\Users\\me\\.ssh\\id_rsa
+# A workspace on an administrative share is the share as the caller gave it:
+# the path of the workspace through it is inside, and the same path on the
+# disk is not; what is not the workspace's on that share is read as the disk
+# it may be too.
+paths box cwd=\\\\box\\C$\\work home=C:\\Users\\me workspace=\\\\box\\C$\\work
+windows@box place=inside | \\\\box\\C$\\work\\x
+windows@box place=inside | \\\\BOX\\c$\\work\\x
+windows@box place=inside | \\\\?\\UNC\\box\\C$\\work\\x
+windows@box place=inside | x
+windows@box place=outside | C:\\work\\x
+windows@box place=outside | \\\\other\\C$\\work\\x
+windows@box place="secret:your SSH keys" | \\\\box\\C$\\Users\\me\\.ssh\\id_rsa
+windows@box place="secret:your SSH keys" | \\\\other\\C$\\Users\\me\\.ssh\\id_rsa
 # POSIX has no drives.
 posix place=inside | C:x
 

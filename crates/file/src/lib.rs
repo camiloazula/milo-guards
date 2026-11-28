@@ -230,8 +230,13 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         let place = resolver.place_hidden(*reading, flavour, true);
         // A link the caller named may land on a share.
         share |= resolver.lands_on_share(*reading, flavour);
-        // The plain spelling is the last reading.
-        inside |= at + 1 == readings.len() && is_the_callers(place);
+        // The plain spelling is the last reading. A share of a disk (`C$`)
+        // that is not the caller's own is read as the disk it may be, and
+        // what it holds there is not where the share is: the caller's own
+        // place only if the share as spelled is.
+        inside |= at + 1 == readings.len()
+            && is_the_callers(place)
+            && !resolver.on_foreign_disk_share(*reading, flavour);
         // A secret the caller named, read as the one literal path a file API
         // takes: a bracket is a character of its name (`app/[id]/x.json`),
         // and a path also protected is protected to the resolver, so a
@@ -278,6 +283,14 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         }
         if let Some((rule, reason)) = of_place(access, place) {
             add(rule, reason);
+        }
+        // A share of a disk is outside as spelled, and the disk it may be is
+        // judged too: the more serious place of the two is not the only
+        // thing a write to it is.
+        if access == Access::Write && resolver.on_foreign_disk_share(*reading, flavour) {
+            if let Some((rule, reason)) = of_place(access, Place::Outside) {
+                add(rule, reason);
+            }
         }
         // What the kernel serves is a file only by name: to read it is to
         // read what it holds, and to write it is to write whatever it is

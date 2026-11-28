@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`, `milo-guards-shell`, `milo-guards-file`,
+  `milo-guards-script`: an administrative share of a drive or of the Windows
+  folder is read as that disk on any server, not only on the names every
+  machine gives itself: the guard cannot know this machine's own name, so the
+  path after the share is judged as that drive's path, a key or a credential
+  on it is read as one, and a system folder on it is one. In cmd, PowerShell
+  and a POSIX shell on Windows the same holds when the server is only known
+  when the line runs (an environment variable or a command). A share that is
+  not a disk's stays a share. A path spelled from such a share is still a
+  share whatever the disk holds there, so `milo-guards-file` reports
+  `network_share` for it even where the disk's path is the workspace's, and a
+  write to it is also `write_outside`; a caller whose own workspace is on an
+  administrative share keeps that share as it spelled it, and the paths of the
+  workspace through it are its own.
+
 ## 0.3.3 (2026-11-28)
 
 A patch release with security fixes. What the shell guard answers changes,

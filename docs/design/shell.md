@@ -4098,9 +4098,9 @@ program whose switches the guard reads; a share (`//server/share`) stays a
 share. A word `//C:/x` is the drive's `C:/x`, and a device or long path
 (`//./C:/x`, `//?/C:/x`) is handed on unchanged and opened by Windows as the
 drive's, so each is read as `cmd` reads it; `//./C:/x` is the drive's `C:/x`
-in every rule. An administrative share (`//localhost/C$/x`,
-`\\localhost\ADMIN$\x`, and as a long path `\\?\UNC\localhost\C$\x`) is
-read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
+in every rule. An administrative share on any server (`//localhost/C$/x`,
+`\\localhost\ADMIN$\x`, and as a long path
+`\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
 What is left: with the directories spelled as Git Bash spells them (`/c/…`),
 a word `C:/…` is still read as a relative name, and `scp C:/x host:` reads
@@ -5673,8 +5673,10 @@ the file and a write in it is judged where it lands.
 
 The file is judged by what it resolves to, as for every rule: `~`, `$HOME`,
 `${HOME}`, `..`, doubled separators, case (on every host), a Windows short
-name, a long path, a device path, an administrative share of this machine
-(`type \\localhost\C$\Users\me\.ssh\id_rsa` reads the key on `C:`), a Mac's
+name, a long path, a device path, an administrative share on any server
+(`type \\localhost\C$\Users\me\.ssh\id_rsa` reads the key on `C:`; the
+machine's own name is not known to the guard, so the share of a server only
+known when the line runs is read so too, for a key or a credential), a Mac's
 links to the root, another user's home, all by [core](core.md). The shell's
 syntax adds:
 
