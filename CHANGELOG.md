@@ -6,6 +6,23 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.3 (2026-11-28)
+
+A patch release with security fixes. What the shell guard answers changes,
+and what a caller compiles against does not: `flock`'s options are read as
+flock reads them; the files `curl` and `wget` write besides the download are
+judged as writes, every spelling of their options is read as the program
+reads it, and a file they send or read that is only known when the line runs
+is `unknown`; a container run that mounts the machine's folders beyond the
+workspace, or folders only known when it runs, is flagged; the configuration,
+log and host-key files of `ssh` and its relatives are read; a subcommand of a
+package runner that is only known when it runs is `unknown`; and a Windows
+path with an alternate data stream is judged where its file lands. A few
+stream paths of workspace files that were `unknown` are now `safe`. Of the
+2,934 everyday answers, 2,908 are `safe`, as in 0.3.2: a false-alarm share of
+0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 % in cmd), and no
+everyday answer moved.
+
 - `milo-guards-core`, `milo-guards-shell`: a Windows path that ends in a
   stream of a file or a folder is judged where the path before the stream
   lands, as a stream of a file is that file to read, write or run and one of a
