@@ -28,6 +28,7 @@ mod archives;
 
 pub(crate) use archives::commands as archive_commands;
 pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
+use transfers::{expanded, formats_from_files, logged_to};
 
 mod code;
 mod compressors;
@@ -42,6 +43,7 @@ mod secrets;
 mod send;
 mod settings;
 mod system;
+mod transfers;
 
 /// Programs that run what they wrap as root or administrator.
 const ELEVATORS: [&str; 12] = [
@@ -3146,6 +3148,8 @@ const MAX_LANDING_BYTES: usize = 256 * 1024;
 /// end of a bundle, `-fsSLo FILE`), `curl -O` and plain `wget` (the URL's
 /// last part), `wget -O FILE` (`-qO FILE`) and `-P DIR`.
 fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
+    // curl's `--expand-output` is `--output`, its value as it is where it runs.
+    let args = &expanded(key, args);
     // curl's short options that take no value: only after these does an
     // `o` or `O` in a bundle start an option, not a value's letters.
     const CURL_FLAGS: &str = "sSLfkviI#N46ORZjlnqgGaBp";

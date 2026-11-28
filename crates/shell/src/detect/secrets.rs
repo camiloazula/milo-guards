@@ -540,6 +540,7 @@ pub(super) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key == "curl" {
         files.extend(curl_variable_files(args));
     } else {
+        let args = &super::transfers::expanded(key, args);
         files.extend(option_values(
             args,
             "i",
@@ -555,8 +556,14 @@ pub(super) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// show: curl's `-K` (`--config`), wget's `--config`.
 pub(super) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let mut files = if key == "curl" {
+        // curl's `--expand-config` is `--config`, its value as it is where it
+        // runs.
+        let args = &super::transfers::expanded(key, args);
         option_values(args, "K", &["config"], super::send::CURL_VALUES)
     } else {
+        // wget's `--conf` is `--config`, and a value attached to its option
+        // is read as a word of its own.
+        let args = &super::transfers::expanded(key, args);
         option_values(args, "", &["config"], super::send::WGET_VALUES)
     };
     files.retain(|file| file.known() != Some("-"));
@@ -564,18 +571,72 @@ pub(super) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 }
 
 /// The files curl's `--variable name@file` reads into a variable, `-` the
-/// input. A value (`name=text`) with an `@` in its text is no file.
+/// input. A value (`name=text`) with an `@` in its text is no file. The value
+/// of a `--variable` or `--expand-variable` that is only known when it runs
+/// (`"$X"`, `k@"$F"`, or one that holds `{{`, which is expanded where the
+/// line runs) is read as it is written: a name that holds an expansion may be
+/// any `name@file`, so any file, and a file that holds one is a file only
+/// known when it runs.
 pub(super) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
+    let args = &super::transfers::expanded("curl", args);
     option_values(args, "", &["variable"], super::send::CURL_VALUES)
         .into_iter()
-        .filter_map(|value| {
-            let text = value.known()?;
-            let (name, file) = text.split_once('@')?;
-            // A name of its own before the `@`: `%NAME` imports one, and
-            // `name=text` sets one.
-            (!name.contains('=') && !file.is_empty()).then(|| Arg::Known(file.to_string()))
+        .filter_map(|value| match &value {
+            Arg::Unknown(_) | Arg::Template { .. } => {
+                let (text, template) = match &value {
+                    Arg::Template { text, .. } => (text.as_str(), true),
+                    other => {
+                        let text = other.text();
+                        let text = text
+                            .strip_prefix('"')
+                            .and_then(|inner| inner.strip_suffix('"'))
+                            .filter(|inner| !inner.contains('"'))
+                            .unwrap_or(text);
+                        (text, false)
+                    }
+                };
+                expanded_variable_file(text, template)
+            }
+            _ => {
+                let text = value.known()?;
+                let (name, file) = text.split_once('@')?;
+                // A name of its own before the `@`: `%NAME` imports one, and
+                // `name=text` sets one.
+                (!name.contains('=') && !file.is_empty()).then(|| Arg::Known(file.to_string()))
+            }
         })
         .collect()
+}
+
+/// The file a `--variable` value only known when it runs reads, as it is
+/// written: any file when the name before the first `=` or `@` holds an
+/// expansion (what it expands to may be `name@file`), else the part after an
+/// `@`, which holds one or is written out (`k@build.log`, when the value is
+/// a `template` the guard read: any other is not known past its text).
+/// `%NAME` imports a variable of the environment.
+fn expanded_variable_file(text: &str, template: bool) -> Option<Arg> {
+    if text.starts_with('%') {
+        return None;
+    }
+    let separator = text.find(['@', '=']);
+    let name = &text[..separator.unwrap_or(text.len())];
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Some(Arg::Unknown(text.to_string()));
+    }
+    let file = text[separator?..].strip_prefix('@')?;
+    if file.is_empty() {
+        return None;
+    }
+    Some(
+        if !template || file.contains(['$', '`', '%', '!', '(', '"', '\'', '{']) {
+            Arg::Unknown(file.to_string())
+        } else {
+            Arg::Known(file.to_string())
+        },
+    )
 }
 
 /// The files of the repository's history git shows by their path: `show`,

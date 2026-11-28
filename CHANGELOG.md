@@ -6,6 +6,24 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the files `curl` and `wget` write besides the download
+  are judged where they land, as a download's file is: the logs, the cookies,
+  the traces, the saved headers and the state they keep between runs. Every
+  spelling of the options of the two programs is read as the program reads
+  it: a value after the option's name, attached to it, or at the end of a
+  cluster, and a long option written as a start of its name that no other
+  option of the program shares. A format or a value that holds an expansion
+  may name any file, so it is a write to a file only known when the line runs,
+  and a format read from a file is `unknown`, as a configuration file is. The
+  `--expand-` options of curl are read as the options they expand. A file that
+  either program sends or reads, and that is only known when the line runs, is
+  `unknown` in every spelling: in any option that names a file to send, in
+  a form field, a header, an upload, a variable of curl's own, quoted or not,
+  with the value attached to the option or apart from it. A file written out
+  beside an expansion is the file it names, and one whose own name holds an
+  expansion is only known when it runs. The words of a function's parameters
+  and of a loop over words written out are read where they are given. A secret
+  that a file named for sending holds stays a secret sent.
 - `milo-guards-shell`: `flock` reads its options as it does. A `-c`
   (`--command`, or a prefix of it) among its own options, or straight after
   the lock file, hands a line to a shell; a `-c` in the words of the command

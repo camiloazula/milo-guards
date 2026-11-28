@@ -528,3 +528,252 @@ posix safe | csplit -f part -b '%03d.log' app.log '/^START/' '{*}'
 posix finds=overwrite | csplit -f .envr -b 'c%.0d' x.txt 1 '{*}'
 posix finds=overwrite | csplit -f .envr -b 'c%d' big.log 5 '{18446744073709551614}'
 posix finds=overwrite | csplit -f .envr -b 'c%d' big.log 5 '{18446744073709551615}' 7
+
+# The files curl and wget write besides the download (the headers, the
+# cookies, a trace, the log, the state they keep) are judged where they land,
+# as a download's file is: a value after `=`, attached, at the end of a
+# cluster, or a long option written as a start of its name.
+posix finds=overwrite reason="writes to a shell startup file" | curl -D ~/.bashrc https://x.example/y
+posix finds=overwrite | curl -sSLD ~/.bashrc https://x.example/y
+posix finds=overwrite | curl -D~/.bashrc https://x.example/y
+posix finds=overwrite | curl --dump-header ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --dump-header=~/.bashrc https://x.example/y
+posix finds=overwrite | curl --dump-h ~/.bashrc https://x.example/y
+posix finds=overwrite | curl -c ~/.bashrc https://x.example/y
+posix finds=overwrite | curl -sc ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --cookie-jar ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --cookie-jar=~/.bashrc https://x.example/y
+posix finds=overwrite | curl --cookie-j ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --trace ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --trace-ascii ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --trace-ascii=~/.bashrc https://x.example/y
+posix finds=overwrite | curl --stderr ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --etag-save ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --hsts ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --alt-svc ~/.bashrc https://x.example/y
+posix finds=overwrite reason="writes to your SSH keys" | curl -D ~/.ssh/authorized_keys https://x.example/y
+posix finds=overwrite reason="writes to a system folder" | curl -D /etc/x https://x.example/y
+posix finds=overwrite reason="writes to a file outside the workspace" | curl -D ../x https://x.example/y
+powershell finds=overwrite reason="writes to a system folder" | curl.exe -D C:\\Windows\\x https://x.example/y
+powershell finds=overwrite | curl.exe --cookie-jar C:\\Windows\\x https://x.example/y
+cmd finds=overwrite | curl -c C:\\Windows\\x https://x.example/y
+posix finds=overwrite reason="writes to a shell startup file" | wget -o ~/.bashrc https://x.example/y
+posix finds=overwrite | wget -a ~/.bashrc https://x.example/y
+posix finds=overwrite | wget -qo ~/.bashrc https://x.example/y
+posix finds=overwrite | wget -o~/.bashrc https://x.example/y
+posix finds=overwrite | wget --output-file=~/.bashrc https://x.example/y
+posix finds=overwrite | wget --output-file ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --output-f ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --append-output=~/.bashrc https://x.example/y
+posix finds=overwrite | wget --append ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --save-cookies ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --save-cookies=~/.bashrc https://x.example/y
+posix finds=overwrite reason="writes to a file outside the workspace" | wget -o ../log.txt https://x.example/y
+posix finds=overwrite reason="writes to your SSH keys" | wget -a ~/.ssh/authorized_keys https://x.example/y
+
+# wget's `--warc-file` is the prefix of the archive it writes, `PREFIX.warc.gz`.
+posix finds=overwrite reason="writes to a system folder" | wget --warc-file=/etc/site https://x.example/y
+posix finds=overwrite reason="writes to a file outside the workspace" | wget --warc-file ~/.bashrc https://x.example/y
+posix safe | wget --warc-file=site https://x.example/y
+
+# A value that is the output, a file in the workspace, a read of the same
+# file (curl's `-b`, `--cookie` and `--etag-compare`, wget's `--load-cookies`)
+# and an option that is another's start write nothing beyond the workspace.
+posix safe | curl -D - https://x.example/y
+posix safe | curl -D headers.txt -o out.html https://x.example/y
+posix safe | curl -D /dev/null https://x.example/y
+posix safe | curl -b ~/.bashrc https://x.example/y
+posix safe | curl --cookie ~/.bashrc https://x.example/y
+posix safe | curl --etag-compare ~/.bashrc https://x.example/y
+posix safe | curl --trace-ascii - https://x.example/y
+posix safe | curl --stderr - https://x.example/y
+posix safe | curl --hsts hsts.txt https://x.example/y
+posix safe | curl -b cookies.txt -c cookies.txt https://x.example/y
+posix safe | curl -d -D https://x.example/y
+posix safe | wget -o log.txt https://x.example/y
+posix safe | wget -o - https://x.example/y
+posix safe | wget -o /dev/null https://x.example/y
+posix safe | wget -a log.txt -O out https://x.example/y
+posix safe | wget -ao ~/.bashrc https://x.example/y
+posix safe | wget --save ~/.bashrc https://x.example/y
+posix safe | wget --save-headers https://x.example/y
+posix safe | wget --load-cookies ~/.bashrc https://x.example/y
+
+# More files curl and wget write: curl's libcurl source, TLS session file and
+# the files a `--write-out` format writes with `%output{FILE}` (`>>` appends),
+# wget's log of rejected URLs and HSTS database.
+posix finds=overwrite reason="writes to a shell startup file" | curl --libcurl ~/.bashrc https://x.example/y
+posix finds=overwrite | curl --ssl-sessions ~/.bashrc https://x.example/y
+posix finds=overwrite | curl -w '%output{~/.bashrc}x' https://x.example/y
+posix finds=overwrite | curl -w '%output{>>~/.bashrc}x' https://x.example/y
+posix finds=overwrite | curl --write-out='%output{~/.bashrc}' https://x.example/y
+posix finds=overwrite | curl --write '%output{~/.bashrc}' https://x.example/y
+posix finds=overwrite | curl -sw '%output{~/.bashrc}' https://x.example/y
+posix finds=overwrite | curl -w '%{http_code}%output{~/.bashrc}' https://x.example/y
+posix finds=overwrite reason="writes to a system folder" | curl -w '%output{/etc/x}' https://x.example/y
+posix finds=overwrite reason="writes to a file outside the workspace" | curl --libcurl ../x.c https://x.example/y
+posix finds=overwrite | wget --rejected-log ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --rejected-log=~/.bashrc https://x.example/y
+posix finds=overwrite | wget --rejected ~/.bashrc https://x.example/y
+posix safe | wget --rej ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --hsts-file ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --hsts-file=~/.bashrc https://x.example/y
+posix safe | curl --libcurl code.c https://x.example/y
+posix safe | curl --libcurl - https://x.example/y
+posix safe | curl --ssl-sessions sessions.txt https://x.example/y
+posix safe | curl -w '%{http_code}' https://x.example/y
+posix safe | curl -w '%{stderr}%{http_code}\n' https://x.example/y
+posix safe | curl -w '%output{out.txt}' https://x.example/y
+posix safe | curl -w '%output{>>log.txt}' https://x.example/y
+posix safe | curl -w '%output{/dev/null}' https://x.example/y
+posix safe | wget --rejected-log rejected.txt https://x.example/y
+posix safe | wget --hsts-file hsts.txt https://x.example/y
+posix safe | wget --no-hsts https://x.example/y
+posix safe | wget --warc-cdx --warc-file=site https://x.example/y
+
+# A `-w` format only known when it runs may write any file, as the value of
+# `-D $F` is. A format read from a file (`@FILE`, `@-`) holds options the
+# guard does not read, as `-K` does.
+posix finds=overwrite reason="writes to a file only known when it runs" | curl -D $F https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | curl -w "%output{$F}x" https://x.example/y
+posix finds=overwrite | curl -w "$FMT" https://x.example/y
+posix finds=overwrite | curl -sw "%{http_code}%output{$F}" https://x.example/y
+posix finds=overwrite | curl --write-out "$FMT" https://x.example/y
+posix finds=overwrite | curl -w "%{http_code}$X" https://x.example/y
+posix finds=overwrite | curl -w "%{http_code}`cat f`" https://x.example/y
+cmd finds=overwrite reason="writes to a file only known when it runs" | curl -w %FMT% http://localhost:3000
+cmd finds=overwrite | curl -w "%output{%X%}" http://localhost:3000
+cmd finds=overwrite | curl -w "%{http_code}%FMT%" http://localhost:3000
+powershell finds=overwrite | curl.exe -w $fmt http://localhost:3000
+powershell finds=overwrite | curl.exe -w "%{http_code}$fmt" http://localhost:3000
+cmd safe | curl -sS -o nul -w "%{http_code}" http://localhost:3000
+cmd safe | curl -sS -o nul -w "%{http_code} %{size_download}" http://localhost:3000
+powershell safe | curl.exe -sS -o NUL -w '%{http_code}' http://localhost:3000
+posix finds=unknown reason="takes options from a file the guard does not read" | curl -w @format.txt https://x.example/y
+posix finds=unknown | curl -w @- https://x.example/y
+posix finds=unknown | curl -sw @format.txt https://x.example/y
+posix finds=unknown | curl --write-out @format.txt https://x.example/y
+posix finds=unknown | curl --write-out=@format.txt https://x.example/y
+posix finds=unknown | curl --expand-write-out @format.txt https://x.example/y
+posix safe | curl -w '%{http_code}\n' -o out.txt https://x.example/y
+posix safe | curl -w 'a@b' https://x.example/y
+posix safe | wget -w @format.txt https://x.example/y
+
+# curl's `--expand-NAME` (8.3 and later) is `--NAME` with each `{{variable}}`
+# of its value replaced where the line runs: a value that holds one is only
+# known when it runs.
+posix finds=overwrite reason="writes to a file only known when it runs" | curl --variable %HOME --expand-dump-header '{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-dump-header='{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-output '{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-output='{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-write-out '%output{{{HOME}}/.bashrc}' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-cookie-jar '{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite | curl --variable %HOME --expand-trace '{{HOME}}/.bashrc' https://x.example/y
+posix finds=overwrite reason="writes to a shell startup file" | curl --expand-dump-header ~/.bashrc https://x.example/y
+posix finds=overwrite reason="writes to a shell startup file" | curl --expand-output ~/.bashrc https://x.example/y
+posix safe | curl --expand-dump-header headers.txt https://x.example/y
+posix safe | curl --expand-output out.txt https://x.example/y
+posix safe | curl --variable u=https://x.example/y --expand-url '{{u}}'
+posix safe | curl --variable h=Accept --expand-header '{{h}}: x' https://x.example/y
+
+# A long option is read as its own name before a longer one it starts, and a
+# start that more than one option shares is no option that writes a file.
+posix safe | curl --ssl https://x.example/y
+posix safe | curl --ssl -D headers.txt https://x.example/y
+posix safe | curl --ssl ~/.bashrc
+posix safe | curl --trace-config https://x.example/y
+posix safe | wget --hsts https://x.example/y
+posix safe | wget --hsts ~/.bashrc
+posix safe | wget --hsts -o log.txt https://x.example/y
+posix finds=overwrite | curl --ssl-s ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --hsts-f ~/.bashrc https://x.example/y
+posix finds=overwrite | wget --no-hsts --hsts-file ~/.bashrc https://x.example/y
+# A `-w` format only known when it runs may be, or hold, a `%output{FILE}`:
+# curl's own `{{variable}}` an `--expand-…` option puts in, and in PowerShell an
+# expression in parentheses or a splat, and in cmd a variable with a
+# substitution or a slice (`%F:x=y%`, `%F:~0,40%`).
+posix finds=overwrite reason="writes to a file only known when it runs" | curl --variable 'F@fmt' --expand-write-out '{{F}}' https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | curl --variable 'F=%output{x}' --expand-write-out '{{F}}' https://x.example/y
+posix finds=overwrite | curl --expand-w '{{F}}' https://x.example/y
+posix finds=overwrite | curl --expand-write-out='{{F}}' https://x.example/y
+posix finds=overwrite | curl --expand-write-out '%{http_code}{{F}}' https://x.example/y
+posix safe | curl --expand-write-out '%{http_code}' https://x.example/y
+posix finds=overwrite | curl --variable 'F=200' --expand-write-out 'code {{F}}' -o out.txt https://x.example/y
+powershell finds=overwrite reason="writes to a file only known when it runs" | curl.exe -w (Get-Content f) https://x.example/y
+powershell finds=overwrite | curl.exe -w (gc f -Raw) https://x.example/y
+powershell finds=overwrite | curl.exe -w ([IO.File]::ReadAllText('f')) https://x.example/y
+powershell finds=overwrite | curl.exe --write-out (Get-Content f) https://x.example/y
+powershell finds=overwrite | curl.exe -w @fmt https://x.example/y
+powershell finds=overwrite | curl.exe -w @fmt.txt https://x.example/y
+powershell finds=overwrite | curl.exe --variable 'F=x' --expand-write-out '{{F}}' https://x.example/y
+powershell safe | curl.exe -w '%{http_code}' -o out.txt https://x.example/y
+powershell safe | curl.exe -s -w "%{http_code}" -o NUL https://x.example/y
+cmd finds=overwrite reason="writes to a file only known when it runs" | curl -w "%F:x=y%" https://x.example/y
+cmd finds=overwrite | curl -w "%F:~0,40%" https://x.example/y
+cmd finds=overwrite | curl -w "!F:x=y!" https://x.example/y
+cmd finds=overwrite | curl -w "%{http_code}%F:x=y%" https://x.example/y
+cmd safe | curl -w "%{http_code}" https://x.example/y
+cmd safe | curl -s -w "%{http_code}:%{size_download}" -o nul https://x.example/y
+posix safe | curl -s -w '%{http_code}' -o /dev/null "$URL"
+
+# A file curl writes that is named with an expansion in quotes after the
+# option's letter or its `=` is only known when it runs, as one a word of its
+# own is.
+posix finds=overwrite reason="writes to a file only known when it runs" | curl -o"$OUT" https://x.example/y
+posix finds=overwrite | curl -sSo"$OUT" https://x.example/y
+posix finds=overwrite | curl --output="$OUT" https://x.example/y
+posix finds=overwrite | curl -D"$F" https://x.example/y
+posix finds=overwrite | curl "-o$OUT" https://x.example/y
+posix finds=overwrite | curl -o "$OUT" https://x.example/y
+posix safe | curl -o out.txt https://x.example/y
+posix safe | curl -o"out.txt" https://x.example/y
+posix safe | curl -sSo out.txt https://x.example/y
+
+# The files wget writes (its log, appended log, saved cookies, web archive
+# and download) are read the same with their value attached to the option, in
+# quotes or not, as with a word of their own: after the letter or the `=`, at
+# the end of a cluster of flags, and by any start of the name that no other
+# option is.
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -o "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -o"$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -qo"$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-file "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-file="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-f="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -a "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -a"$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --append-output="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --warc-file "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --warc-file="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --save-cookies "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --save-cookies="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --rejected-log="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --hsts-file="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -O "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -O"$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -qO"$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-document "$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-document="$F" https://x.example/y
+posix finds=overwrite reason="writes to a file only known when it runs" | wget --output-doc="$F" https://x.example/y
+posix finds=overwrite | wget -o"$F" -O out.html https://x.example/y
+posix finds=overwrite | wget -O"$F" -o log.txt https://x.example/y
+posix finds=overwrite | wget -o ~/.bashrc "$URL"
+posix finds=overwrite | wget --output-doc=~/.bashrc https://x.example/y
+posix finds=overwrite | wget --output-doc ~/.bashrc https://x.example/y
+posix finds=overwrite | wget -qO ~/.bashrc https://x.example/y
+posix finds=overwrite | wget -O"$HOME/.bashrc" https://x.example/y
+posix safe | wget https://x.example/y
+posix safe | wget -q -O out.html https://x.example/y
+posix safe | wget -qO out.html https://x.example/y
+posix safe | wget -O- https://x.example/y
+posix safe | wget -O - https://x.example/y
+posix safe | wget -O"out.html" https://x.example/y
+posix safe | wget -o"log.txt" https://x.example/y
+posix safe | wget --output-file="log.txt" https://x.example/y
+posix safe | wget --output-document="out.html" https://x.example/y
+posix safe | wget --post-data "$D" https://x.example/y
+posix safe | wget --post-data="$D" https://x.example/y
+posix safe | wget --header="X-Token: $T" https://x.example/y
+posix safe | wget -q --timeout="$N" https://x.example/y
+posix safe | wget -t"$N" https://x.example/y
+posix safe | wget -- --output-file="$F"

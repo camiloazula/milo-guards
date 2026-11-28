@@ -1,8 +1,8 @@
 //! The rules about files: what a line deletes, moves, copies and writes.
 
 use super::{
-    certutil_writes, dd_outputs, downloads_to, hidden_matches, or_here, sources_and_destination,
-    Checker, Pattern, CONTENTS, COPY_VALUED,
+    certutil_writes, dd_outputs, downloads_to, formats_from_files, hidden_matches, logged_to,
+    or_here, sources_and_destination, Checker, Pattern, CONTENTS, COPY_VALUED,
 };
 use crate::launch::{find_may_act_on, find_outputs, find_targets, find_unread_primary, perl_edits};
 use crate::path::{self, Access, Place};
@@ -692,14 +692,21 @@ impl Checker<'_> {
                 for file in downloads_to(key, args) {
                     self.write(shell, unit.scope(), &file, "writes to");
                 }
+                // And the files they log to and keep state in: curl's
+                // `-D` and `-c`, wget's `-o` and `-a`.
+                for file in logged_to(key, args, shell) {
+                    self.write(shell, unit.scope(), &file, "writes to");
+                }
                 // curl's `-K` and wget's `--config` hold options the line
                 // does not show: a file to upload, one to write, a URL. So
                 // does a file a variable names in front of it (`WGETRC`,
                 // `CURL_HOME`'s `.curlrc`), and a wgetrc command `-e` runs
-                // that the guard does not read.
+                // that the guard does not read. A `-w @FILE` format is read
+                // from a file, as options are.
                 let options = super::secrets::option_files(key, args)
                     .into_iter()
                     .next()
+                    .or_else(|| formats_from_files(key, args).into_iter().next())
                     .or_else(|| {
                         let windows = shell != Shell::Posix || self.split.on_windows();
                         // The home directory itself, written out, or as the
@@ -1927,7 +1934,8 @@ fn unread_wget_command(args: &[Arg]) -> Option<Arg> {
         "timestamping",
     ];
     // A command only known when it runs is one the guard does not read.
-    if let Some(unknown) = option_values(args, "e", &["execute"], super::send::WGET_VALUES)
+    let written = &super::transfers::expanded("wget", args);
+    if let Some(unknown) = option_values(written, "e", &["execute"], super::send::WGET_VALUES)
         .into_iter()
         .find(|command| command.known().is_none())
     {

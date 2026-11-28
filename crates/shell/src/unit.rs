@@ -7118,6 +7118,24 @@ pub(crate) fn unknown_start(arg: &Arg, shell: Shell) -> Option<String> {
     }
 }
 
+/// The text of a word only known when it runs that is an option, as it is
+/// written: what starts with a dash, or what is all in one pair of double
+/// quotes and starts with one inside them (`"--env=$X"`), quotes left in
+/// the rest. `None` for any other. Whether the word may be several is for
+/// [`may_split`] to say.
+pub(crate) fn written_option(arg: &Arg) -> Option<&str> {
+    if arg.known().is_some() {
+        return None;
+    }
+    let text = arg.text();
+    let text = text
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .filter(|inner| !inner.contains('"'))
+        .unwrap_or(text);
+    (text.len() > 1 && text.starts_with('-')).then_some(text)
+}
+
 /// The start of a POSIX word up to its first expansion, quotes taken off
 /// (see [`option_start`]). `None` when nothing is written before it and no
 /// default writes it out.
