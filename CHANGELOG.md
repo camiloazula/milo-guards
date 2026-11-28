@@ -6,6 +6,17 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.1 (2026-11-28)
+
+A patch release with security fixes. What the shell guard answers for cmd
+changes, and what a caller compiles against does not: a cmd line is read as
+cmd's first phase leaves it, a word that a caret and a line break run across
+is read as cmd joins it, and a line cmd may read two ways is `unknown`. Some
+answers are more serious than 0.3.0's: a line that was `safe` may now be a
+finding of its own or `unknown`. Of the 2,934 everyday answers, 2,908 are
+`safe`, as in 0.3.0: a false-alarm share of 0.9 % (0.3 % in a POSIX shell,
+none in PowerShell, 4.6 % in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: a cmd line is read as cmd's first phase leaves it, the
   one that puts in the value of each `%name%` before the quotes, carets and
   operators are read. A `%` that closes a name no variable has, or a name
