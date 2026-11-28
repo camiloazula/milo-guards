@@ -12,6 +12,10 @@ use crate::startup;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage, Unit};
 use crate::{Rule, Shell};
 
+mod percent;
+
+pub(crate) use percent::extensions_off;
+
 pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     // The grammar ends every statement at a line break.
     let ended = if text.ends_with('\n') {
@@ -47,16 +51,26 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // So the grammar is handed the text with each such quote written as a
     // letter, the same length, and the words are read from the text as
     // written, where the program gets its `"`.
-    let parsed = escaped_quotes_as_letters(text);
+    let dynamic = !split.extensions_off;
+    let phase = percent::read(text, &[], dynamic);
+    let itself = match (dynamic, phase.extensions) {
+        (false, _) => Itself::Undefined,
+        (true, false) => Itself::Defined,
+        (true, true) => Itself::BothWays,
+    };
+    let parsed = escaped_quotes_as_letters(text, &phase, true);
     let Some(tree) = unit::parse(split, &parsed, &language, unit::Recovery::Cheap) else {
         return;
     };
     split.note_grammar(depth, &tree);
     split.text_read(!tree.root_node().has_error());
     assigned(split, tree.root_node(), text);
+    phase_problems(split, &phase);
     let mut walker = Walker {
         source: text,
         depth,
+        uncertain: phase.uncertain,
+        itself,
         input: false,
         tail: false,
         blocks: 0,
@@ -67,40 +81,65 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     };
     walker.walk(tree.root_node(), None, 0);
     walker.close_loops();
+    walker.read_other_ways(
+        tree.root_node(),
+        text,
+        &phase,
+        tree.root_node().has_error(),
+        0,
+    );
 }
 
-/// `text` with each `"` that a `^` escapes outside double quotes written
-/// as `x`: cmd takes that quote for a character and opens no quoted text
-/// with it, so the `&`, `|` and redirects after it still split the line.
-/// A `^^` is a caret, so the quote after it is a quote. A caret before a
-/// line break joins the next line and escapes its first character, so a
-/// quote there is a character too. Every byte stays where it was.
-fn escaped_quotes_as_letters(text: &str) -> String {
-    let mut parsed = String::with_capacity(text.len());
-    let mut quoted = false;
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        parsed.push(c);
-        match c {
-            '"' => quoted = !quoted,
-            '^' if !quoted => {
-                // `^` and a line break, `\r\n` or `\n`: the escaped character
-                // is the one after it.
-                if chars.peek() == Some(&'\r') {
-                    parsed.extend(chars.next());
-                }
-                if chars.peek() == Some(&'\n') {
-                    parsed.extend(chars.next());
-                }
-                match chars.next() {
-                    Some('"') => parsed.push('x'),
-                    Some(next) => parsed.push(next),
-                    None => {}
-                }
-            }
-            _ => {}
-        }
+/// Say what a first phase read of the text leaves open: a `%…%` whose value
+/// is only known when the line runs may bring a quote or an operator in, or
+/// start the next pair elsewhere, so the quotes and operators the line reads
+/// are not the ones it shows; and a caret and a line break before another
+/// line break escape the second, which cmd may read as part of a word.
+fn phase_problems(split: &mut Split, phase: &percent::Phase) {
+    if phase.uncertain {
+        split.problem(
+            Rule::Unknown,
+            "holds a variable that may bring a quote or an operator only known when it runs",
+            None,
+        );
     }
+    if phase.escaped_break {
+        split.problem(
+            Rule::Unknown,
+            "has a caret and a line break join to another line break, which cmd may read as part of a word",
+            None,
+        );
+    }
+}
+
+/// `text` with each `"` that a `^` escapes outside double quotes (`phase`,
+/// as [`percent::read`] read them) written as `x`: cmd takes that quote
+/// for a character and opens no quoted text with it, so the `&`, `|` and
+/// redirects after it still split the line. A `^^` is a caret, so the quote
+/// after it is a quote. A caret before a line break joins the next line and
+/// escapes its first character, so a quote there is a character too, and one
+/// before a variable that is nothing escapes the character after it. The
+/// line break a caret joins is written as a space, which the grammar reads
+/// as a statement that goes on (it ends one at a line break, and a word
+/// that ends in the caret before it); the words are read from the text as
+/// written, where cmd joins them (see [`touches`]), unless `join` is false,
+/// when the line breaks stay. Every byte stays where it was.
+fn escaped_quotes_as_letters(text: &str, phase: &percent::Phase, join: bool) -> String {
+    let mut changed: Vec<(usize, char)> = phase
+        .escaped
+        .iter()
+        .map(|at| (*at, 'x'))
+        .chain(phase.joined.iter().filter(|_| join).map(|at| (*at, ' ')))
+        .collect();
+    changed.sort_unstable();
+    let mut parsed = String::with_capacity(text.len());
+    let mut from = 0;
+    for (at, letter) in changed {
+        parsed.push_str(&text[from..at]);
+        parsed.push(letter);
+        from = at + 1;
+    }
+    parsed.push_str(&text[from..]);
     parsed
 }
 
@@ -122,9 +161,38 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
     }
 }
 
+/// Whether the variables cmd defines itself (`CD`, `DATE`) are defined, as
+/// they are with command extensions on. The line does not say, so a line that
+/// reads another way where they are not (see [`Walker::read_other_ways`]) is
+/// read both ways, once each, from its top: the texts read again inside it
+/// are read as the line is read, and not both ways again each.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Itself {
+    /// Defined, and no other reading of the line is made.
+    Defined,
+    /// Defined, and the line is also read, from its top, with them not.
+    BothWays,
+    /// Not defined: where the line says so (`/e:off`), or the reading of a
+    /// line that is read both ways with them not.
+    Undefined,
+}
+
+impl Itself {
+    /// Whether the variables are defined.
+    fn defined(self) -> bool {
+        self != Self::Undefined
+    }
+}
+
 struct Walker<'a> {
     source: &'a str,
     depth: usize,
+    /// Whether the text was found to hold a `%…%` whose value may bring a
+    /// quote or an operator in, which is already said.
+    uncertain: bool,
+    /// How the variables cmd defines itself are read in the line this walk
+    /// belongs to, and so in every text read again inside it.
+    itself: Itself,
     /// Whether the commands being walked have a file redirected onto their
     /// input (`python < x.py`, `(python) < x.py`).
     input: bool,
@@ -190,8 +258,14 @@ impl Walker<'_> {
                 self.assignment(node);
                 self.children(node, stage, level);
             }
-            "comment" => self.comment(node, level),
-            "label" => self.label(node),
+            "comment" => {
+                self.joined_line(node, level);
+                self.comment(node, level);
+            }
+            "label" => {
+                self.joined_line(node, level);
+                self.label(node);
+            }
             "parenthesized" => self.block(node, stage, level),
             // `for %%i in (…) do …`: what it does runs once for each item.
             "for_stmt" => self.for_node(node, stage, level),
@@ -219,7 +293,7 @@ impl Walker<'_> {
         };
         self.split.enter_command(range);
         if !self.statement(node, stage, level) {
-            self.command(node, stage);
+            self.command(node, stage, level);
             self.children(node, None, level);
         }
         self.split.leave_command();
@@ -395,7 +469,7 @@ impl Walker<'_> {
     /// on, cannot make the line be read again and again.
     fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) -> bool {
         let call = node.kind() == "call_stmt";
-        let Some((word, _)) = parts(node) else {
+        let Some((word, _)) = parts(node, self.source) else {
             return false;
         };
         let Some(range) = span(&word) else {
@@ -450,7 +524,8 @@ impl Walker<'_> {
             let command = self.source.get(from..node.end_byte()).unwrap_or_default();
             format!("{command}\n")
         };
-        self.read_again(node, &text, written, stage, level);
+        let phase = percent::read(&text, &[], self.itself.defined());
+        self.read_again(node, &text, written, stage, level, Some(&phase));
         true
     }
 
@@ -458,6 +533,8 @@ impl Walker<'_> {
     /// as the rest of the statement `node` ends. The text split again
     /// counts against the line's budget of nested text. `written` is the
     /// part of the source it is with a line break after, when it is one.
+    /// `phase` is how cmd's first phase reads `text`, when the text is not
+    /// already as the grammar is handed it (see [`Self::read_text`]).
     fn read_again(
         &mut self,
         node: Node<'_>,
@@ -465,6 +542,7 @@ impl Walker<'_> {
         written: Option<&str>,
         stage: Option<Stage>,
         level: usize,
+        phase: Option<&percent::Phase>,
     ) {
         if !unit::read_again(
             self.split,
@@ -483,20 +561,74 @@ impl Walker<'_> {
                 None => self.split.begin_text(text, &[]),
             }
         }
-        self.read_text(node, text, stage, level);
+        self.read_text(node, text, stage, level, phase);
         self.split.end_text();
         self.split.leave_command();
     }
 
-    /// [`Self::read_again`], once the text is let be read.
-    fn read_text(&mut self, node: Node<'_>, text: &str, stage: Option<Stage>, level: usize) {
+    /// Read `text` (the text of `node`, which `phase` read, and the grammar
+    /// was handed with the lines a caret joins as one) once more where cmd
+    /// may read it another way, so what that finds is still found:
+    ///
+    /// - the grammar cannot read every place a caret and a line break join
+    ///   (`^<LF>rd` at the start of a statement is not a word it knows):
+    ///   `error` says it could not, and the text is read with the lines
+    ///   apart, as it was read before they were joined;
+    /// - a caret before a part of a variable that is nothing escapes the
+    ///   character after it only where cmd defines the variable, which command
+    ///   extensions off (set in the registry, no line shows it) make not so:
+    ///   the text is read as it is then.
+    fn read_other_ways(
+        &mut self,
+        node: Node<'_>,
+        text: &str,
+        phase: &percent::Phase,
+        error: bool,
+        level: usize,
+    ) {
+        if error && !phase.joined.is_empty() {
+            let apart = escaped_quotes_as_letters(text, phase, false);
+            self.read_again(node, &apart, None, None, level, None);
+        }
+        // The line is read so once, from its top (`level` 0), and each text
+        // inside it with it, not again by each text (`BothWays`): else each
+        // text read again doubles the readings of those inside it. The
+        // reading with the variables not defined (`Undefined`) reads
+        // nothing another way, as it has no part of a variable that is
+        // nothing.
+        if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
+            let off = percent::read(text, &[], false);
+            let on = std::mem::replace(&mut self.itself, Itself::Undefined);
+            self.read_again(node, text, None, None, level, Some(&off));
+            self.itself = on;
+        }
+    }
+
+    /// [`Self::read_again`], once the text is let be read. The grammar is
+    /// handed the text as `phase` reads it, with the quotes a caret escapes
+    /// written as letters, when there is one; the words are read from `text`.
+    fn read_text(
+        &mut self,
+        node: Node<'_>,
+        text: &str,
+        stage: Option<Stage>,
+        level: usize,
+        phase: Option<&percent::Phase>,
+    ) {
         let language = tree_sitter_batch::LANGUAGE.into();
-        if let Some(tree) = unit::parse(self.split, text, &language, unit::Recovery::Cheap) {
+        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, true));
+        let parsed = parsed.as_deref().unwrap_or(text);
+        if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
             self.split.text_read(!tree.root_node().has_error());
             assigned(self.split, tree.root_node(), text);
+            if let Some(phase) = phase {
+                phase_problems(self.split, phase);
+            }
             let mut walker = Walker {
                 source: text,
                 depth: self.depth,
+                uncertain: phase.is_some_and(|phase| phase.uncertain),
+                itself: self.itself,
                 input: self.input,
                 tail: true,
                 blocks: self.blocks,
@@ -506,6 +638,10 @@ impl Walker<'_> {
                 split: self.split,
             };
             walker.walk(tree.root_node(), stage, level + 1);
+            if let Some(phase) = phase {
+                let error = tree.root_node().has_error();
+                walker.read_other_ways(tree.root_node(), text, phase, error, level + 1);
+            }
             // A loop whose command goes on to the end of the text goes on
             // with the statement it was split from.
             let open = walker.loops.len();
@@ -577,6 +713,86 @@ impl Walker<'_> {
         }
     }
 
+    /// A label or a comment whose text a `^` and a line break join to the
+    /// next line (the grammar reads the break as a space, and the text to the
+    /// end of the next line): cmd skips it as one line when it joins them,
+    /// where it may run the next as a command when it does not, or when the
+    /// line is run in a block (see [`Self::label`]). How cmd reads it is not
+    /// known, so it is `unknown`, and the text after the break is read as
+    /// the command it may be.
+    fn joined_line(&mut self, node: Node<'_>, level: usize) {
+        self.joined_after(node, unit::text(&node, self.source), level);
+    }
+
+    /// [`Self::joined_line`] for `text`, the part of `node` that cmd skips: a
+    /// label, a comment, or what follows the name of a `rem` command (its
+    /// name may be spelled as a word: `rem.`, `r^em`). The text after the
+    /// break is read as cmd's first phase reads it (the quotes a caret
+    /// escapes are characters), and as the grammar reads it, with the lines
+    /// a caret joins as one.
+    fn joined_after(&mut self, node: Node<'_>, text: &str, level: usize) {
+        let Some(mut rest) = joined_rest(text) else {
+            return;
+        };
+        self.split.problem(
+            Rule::Unknown,
+            "has a label, comment or rem a caret and a line break join to the next line, which cmd may run as a command",
+            None,
+        );
+        // A line that only a label, a comment or a `rem` holds finds nothing
+        // when it is read again, and the line after its own caret and line
+        // break is read from there: so, in a rest that is one line to cmd
+        // (see [`one_line`]), it is passed over, where reading the whole rest
+        // would read each line of a chain of them once for each line before
+        // it.
+        if one_line(rest) {
+            let plain = !rest.contains(MORE_THAN_SKIPPED);
+            while let Some((line, next)) = joined_split(rest) {
+                if !self.skipped(line, plain) || next.is_empty() {
+                    break;
+                }
+                rest = next;
+            }
+        }
+        let rest = format!("{rest}\n");
+        let phase = percent::read(&rest, &[], self.itself.defined());
+        self.read_again(node, &rest, None, None, level, Some(&phase));
+    }
+
+    /// Whether `line`, the text between a line break a caret joins and the
+    /// caret that joins the next, is a line cmd skips whole, and that finds
+    /// nothing when it is read again as a command: a label, a `::` comment, or
+    /// `rem` and a space, a tab or the end, with no quote, `%`, `^`, operator,
+    /// parenthesis or `'VBS` marker in it, outside a `( … )` block (where cmd
+    /// may run the line after a label, see [`Self::label`]). A `rem.` is a
+    /// command to the grammar, which ends it at an operator, so it is one only
+    /// where no text after it holds one (`plain`).
+    fn skipped(&self, line: &str, plain: bool) -> bool {
+        // The caret and the line break join the word the line ends with to
+        // the next line's first word, unless it ends with white space.
+        if self.blocks > 0
+            || !line.ends_with([' ', '\t'])
+            || line.contains(MORE_THAN_SKIPPED)
+            || line.contains(['^', '\r', '\n'])
+        {
+            return false;
+        }
+        let line = line.trim_start_matches([' ', '\t']);
+        let label = line.strip_prefix(':').is_some_and(|name| {
+            name.starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ':'))
+        });
+        let rem = line.strip_prefix('@').unwrap_or(line);
+        let rem = rem
+            .get(..3)
+            .is_some_and(|head| head.eq_ignore_ascii_case("rem"))
+            && match rem.as_bytes().get(3..) {
+                Some([] | [b' ' | b'\t', ..]) => true,
+                Some([b'.'] | [b'.', b' ' | b'\t', ..]) => plain,
+                _ => false,
+            };
+        label || rem
+    }
+
     /// Whether `node`, a label or a `::` comment, may be a line cmd runs in
     /// a `( … )` block and holds more than a label (see [`Self::label`]).
     fn may_run(&self, node: Node<'_>) -> bool {
@@ -614,6 +830,14 @@ impl Walker<'_> {
             return;
         }
         if is_rem(text) {
+            // The grammar ends the comment where cmd's name for the command
+            // does not (`rem.x`, `rem/x`, `rem,x`, `@rem=x`): what follows,
+            // to the end of the line, is skipped too, with the line a caret
+            // and a line break join to it.
+            let after = self.source.get(node.end_byte()..).unwrap_or_default();
+            if after.starts_with(REM_ENDS) {
+                self.joined_after(node, first_line(after), level);
+            }
             return;
         }
         if text.starts_with("::") && !after_label(node, self.source) {
@@ -621,7 +845,11 @@ impl Walker<'_> {
             return;
         }
         match vbs_read(text) {
-            Some(again) => self.read_again(node, &format!("{again}\n"), None, None, level),
+            Some(again) => {
+                let again = format!("{again}\n");
+                let phase = percent::read(&again, &[], self.itself.defined());
+                self.read_again(node, &again, None, None, level, Some(&phase));
+            }
             None => self
                 .split
                 .problem(Rule::Unreadable, "cannot be read in full", None),
@@ -672,12 +900,42 @@ impl Walker<'_> {
     /// statement it is, spelled in a way it does not know (`call^,rd`): what
     /// it runs cannot be read. A `call` of a label (`call:sub`) runs no
     /// program.
-    fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
-        let Some((word, after)) = parts(node) else {
+    fn command(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
+        let Some((word, after)) = parts(node, self.source) else {
             return;
         };
+        // A caret and a line break before white space after the first word:
+        // cmd escapes the white space, and how it then reads the word is not
+        // known (`r^<LF> d` may be `rd`, `r` or `r d`).
+        if word
+            .last()
+            .is_some_and(|last| blank_after_join(self.source, last.end_byte()))
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "has a word a caret and a line break join to a blank, which cmd may read as one word",
+                None,
+            );
+        }
         let (args, spans) = self.args(&after);
         let mut readings = self.word(&word);
+        // `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`):
+        // what follows it is skipped, as a comment's text is, with the line a
+        // caret and a line break join to it (see [`Self::joined_line`]).
+        if readings.iter().any(|reading| {
+            reading
+                .program
+                .known()
+                .is_some_and(|program| program.eq_ignore_ascii_case("rem"))
+        }) {
+            if let Some(range) = span(&word) {
+                let skipped = self
+                    .source
+                    .get(range.end..node.end_byte())
+                    .unwrap_or_default();
+                self.joined_after(node, skipped, level);
+            }
+        }
         let recorded = if self.split.placing.is_some() {
             self.spots(&word, &readings, &args, &spans)
         } else {
@@ -1018,7 +1276,16 @@ impl Walker<'_> {
         let mut iter = raw.char_indices();
         while let Some((at, c)) = iter.next() {
             if c == '^' {
-                if let Some(next) = iter.next() {
+                // A caret before a line break joins the next line, and
+                // escapes the first character of it.
+                let mut next = iter.next();
+                if matches!(next, Some((_, '\r'))) {
+                    next = iter.next();
+                }
+                if matches!(next, Some((_, '\n'))) {
+                    next = iter.next();
+                }
+                if let Some(next) = next {
                     chars.push(next);
                 }
             } else {
@@ -1125,7 +1392,7 @@ impl Walker<'_> {
         for &piece in pieces {
             if group
                 .last()
-                .is_some_and(|last| last.end_byte() != piece.start_byte())
+                .is_some_and(|last| !touches(self.source, last.end_byte(), piece.start_byte()))
             {
                 args.push(self.value(&group));
                 spans.extend(span(&group));
@@ -1353,11 +1620,13 @@ impl Walker<'_> {
             // operators after it: the line is unknown, and what follows the
             // first operator outside them is read as written.
             Scan::Opaque(at) => {
-                self.split.problem(
-                    Rule::Unknown,
-                    "sets a value that holds a quote or an operator only known when it runs",
-                    Some(text),
-                );
+                if !self.uncertain {
+                    self.split.problem(
+                        Rule::Unknown,
+                        "sets a value that holds a quote or an operator only known when it runs",
+                        Some(text),
+                    );
+                }
                 at
             }
         };
@@ -1516,14 +1785,66 @@ fn arithmetic_names(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The characters that end the name of a built-in command where the line goes
+/// on (`rem.x`, `rem/x`, `cd..`, `echo(x`): cmd takes the name before them.
+const REM_ENDS: &[char] = &['.', '\\', ':', '+', '/', '[', ']', ',', ';', '=', '('];
+
+/// The characters that may make a line more than a label, a comment or a `rem`
+/// (see [`Walker::skipped`]): a quote, a variable, an operator, a parenthesis,
+/// a `'VBS` marker.
+const MORE_THAN_SKIPPED: [char; 9] = ['"', '%', '&', '|', '<', '>', '(', ')', '\''];
+
 /// The characters that end a command's name as a space does.
 const DELIMITERS: &[char] = &[',', ';', '='];
+
+/// Whether the pieces of `source` that end at `end` and start at `start`
+/// touch, as cmd reads them: nothing between them, or a `^` and a line
+/// break, which joins the next line and escapes its first character, so
+/// the word goes on (`r^<LF>d` is `rd`). The grammar may take the `^` into
+/// the piece before it, which is then the last character of that piece.
+fn touches(source: &str, end: usize, start: usize) -> bool {
+    if end == start {
+        return true;
+    }
+    let Some(before) = source.get(..start) else {
+        return false;
+    };
+    let Some(caret) = before
+        .strip_suffix("\r\n")
+        .or_else(|| before.strip_suffix('\n'))
+        .and_then(|line| line.strip_suffix('^'))
+    else {
+        return false;
+    };
+    // The caret escapes the line break, not another caret, and ends the
+    // piece before or follows it.
+    let escapes = caret.len() - caret.trim_end_matches('^').len();
+    escapes % 2 == 0 && (caret.len() == end || caret.len() + 1 == end)
+}
+
+/// Whether the text of `source` at `end`, where a word ends, is a `^` and a
+/// line break and then a space or a tab: the grammar may have taken the `^`
+/// into the word, so the one before `end` counts too.
+fn blank_after_join(source: &str, end: usize) -> bool {
+    let join = |text: &str| {
+        text.strip_prefix('^')
+            .and_then(|rest| {
+                rest.strip_prefix("\r\n")
+                    .or_else(|| rest.strip_prefix('\n'))
+            })
+            .is_some_and(|rest| rest.starts_with([' ', '\t']))
+    };
+    source.get(end..).is_some_and(join)
+        || source
+            .get(end.saturating_sub(1)..)
+            .is_some_and(|text| join(text) && source[..end].ends_with('^'))
+}
 
 /// The pieces of a command's first word and the pieces after it. The
 /// grammar ends a command's name where cmd does not
 /// (`C:\Windows\System32\cmd.exe` is `C` given `:\Windows…`, `r^d` is `r`
 /// given `^d`): the name and the pieces that touch it are the word.
-fn parts(node: Node<'_>) -> Option<(Vec<Node<'_>>, Vec<Node<'_>>)> {
+fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t>>)> {
     let mut cursor = node.walk();
     let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
     // `call %X%` names its program with a variable: the first piece is
@@ -1548,7 +1869,7 @@ fn parts(node: Node<'_>) -> Option<(Vec<Node<'_>>, Vec<Node<'_>>)> {
     for piece in &pieces {
         if word
             .last()
-            .is_some_and(|last| last.end_byte() == piece.start_byte())
+            .is_some_and(|last| touches(source, last.end_byte(), piece.start_byte()))
         {
             word.push(*piece);
         } else {
@@ -1597,16 +1918,82 @@ fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<usize> {
     None
 }
 
+/// The first line of `text`: to the first line break that no `^` joins to the
+/// next line (a `^` before it escapes this one, so the break ends the line).
+fn first_line(text: &str) -> &str {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '^' => {
+                // The escaped character, a line break joined to the next line
+                // among them, is part of this one.
+                if let Some((_, '\r')) = chars.next() {
+                    chars.next();
+                }
+            }
+            '\n' => return &text[..at],
+            _ => {}
+        }
+    }
+    text
+}
+
+/// Whether `text`, the lines a caret joins, are one line to cmd and the
+/// grammar alike: every line break in it follows a `^` that joins the next
+/// line (but the one the text may end with), and none of them is followed by
+/// a caret, a line break or a `%`, which the caret before it escapes, or may.
+fn one_line(text: &str) -> bool {
+    let mut rest = text;
+    while let Some((line, next)) = joined_split(rest) {
+        if line.contains(['\r', '\n']) || next.starts_with(['\r', '\n', '^', '%']) {
+            return false;
+        }
+        rest = next;
+    }
+    !rest.trim_end_matches(['\r', '\n']).contains(['\r', '\n'])
+}
+
+/// The text of `text` after the first `^` that a line break follows, which
+/// joins the next line to it (a `^` before it escapes this one, so the break
+/// is a line's end).
+fn joined_rest(text: &str) -> Option<&str> {
+    joined_split(text).map(|(_, rest)| rest)
+}
+
+/// [`joined_rest`], with the text before the `^` that joins too.
+fn joined_split(text: &str) -> Option<(&str, &str)> {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c != '^' {
+            continue;
+        }
+        let rest = &text[at + 1..];
+        match rest
+            .strip_prefix("\r\n")
+            .or_else(|| rest.strip_prefix('\n'))
+        {
+            Some(rest) => return Some((&text[..at], rest)),
+            None => {
+                chars.next();
+            }
+        }
+    }
+    None
+}
+
 /// Whether `text`, a label or a `::` comment, holds what makes it more
 /// than a label when cmd runs it as a command: an `&`, `|`, `<` or `>`
 /// outside double quotes and not escaped with a `^`, a `%` anywhere (a
-/// variable may hold any of them), or a `^` at the end that joins the next
-/// line to it.
+/// variable may hold any of them), or a `^` at the end, or before a line
+/// break inside (the grammar reads the break as a space after it), that joins
+/// the next line to it.
 fn holds_more(text: &str) -> bool {
     let text = text.trim_end_matches(['\r', '\n']);
     let carets = text.len() - text.trim_end_matches('^').len();
     text.contains('%')
         || carets % 2 == 1
+        || text.contains("^\n")
+        || text.contains("^\r\n")
         || find_unquoted(text, |c| matches!(c, '&' | '|' | '<' | '>')).is_some()
 }
 
@@ -1786,46 +2173,13 @@ enum Scan {
 
 /// Where the first of `found` outside double quotes (where a `^` is a
 /// character) and not escaped with `^` is, as cmd reads the text: it puts in
-/// the value of each `%…%` first.
+/// the value of each `%…%` first (see [`percent::read`]).
 fn unquoted_any(text: &str, found: &[char]) -> Scan {
-    let mut quoted = false;
-    let mut skip = 0;
-    let mut pair_end = 0;
-    let mut opaque = false;
-    let mut first = None;
-    let mut first_unquoted = None;
-    for (at, c) in text.char_indices() {
-        if at < pair_end {
-            continue;
-        }
-        if c == '%' {
-            if let Some(close) = text[at + 1..].find('%') {
-                let inner = &text[at + 1..at + 1 + close];
-                opaque |= inner.contains(['"', '^', '&', '|', '<', '>']);
-                pair_end = at + close + 2;
-                continue;
-            }
-        }
-        if found.contains(&c) {
-            first.get_or_insert(at);
-        }
-        if at < skip {
-            continue;
-        }
-        match c {
-            '"' => quoted = !quoted,
-            _ if quoted => {}
-            '^' => skip = at + 1 + caret_escapes(&text[at + 1..]),
-            _ if found.contains(&c) => {
-                first_unquoted.get_or_insert(at);
-            }
-            _ => {}
-        }
-    }
-    if opaque {
-        Scan::Opaque(first)
+    let phase = percent::read(text, found, true);
+    if phase.uncertain {
+        Scan::Opaque(phase.first)
     } else {
-        first_unquoted.map_or(Scan::Missing, Scan::Found)
+        phase.unquoted.map_or(Scan::Missing, Scan::Found)
     }
 }
 
@@ -1897,14 +2251,15 @@ fn raw_arguments(reading: &Reading, after: &[Node<'_>]) -> Option<Range<usize>> 
 
 /// `text` as cmd hands it to a program: the carets outside double quotes
 /// taken off (`^"` is a quote cmd does not read as one, but the program
-/// does), the ones inside kept.
+/// does), the ones inside kept. A caret and a line break go together.
 fn uncaret(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
     let mut quoted = false;
-    let mut chars = text.chars();
+    let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
             '^' if !quoted => {
+                skip_line_break(&mut chars);
                 if let Some(next) = chars.next() {
                     value.push(next);
                 }
@@ -1919,12 +2274,25 @@ fn uncaret(text: &str) -> String {
     value
 }
 
-/// cmd's escape character is `^`: `^&` is `&`.
+/// Take a line break, `\r\n` or `\n`, off `chars`, after the `^` that joins
+/// the next line to this one.
+fn skip_line_break(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    if chars.peek() == Some(&'\r') {
+        chars.next();
+    }
+    if chars.peek() == Some(&'\n') {
+        chars.next();
+    }
+}
+
+/// cmd's escape character is `^`: `^&` is `&`, and a `^` before a line
+/// break joins the next line.
 fn unescape(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
-    let mut chars = text.chars();
+    let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '^' {
+            skip_line_break(&mut chars);
             if let Some(next) = chars.next() {
                 value.push(next);
             }
@@ -1933,4 +2301,48 @@ fn unescape(text: &str) -> String {
         }
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{first_line, joined_rest, touches};
+
+    #[test]
+    fn the_text_after_the_first_caret_and_line_break_is_what_a_joined_line_holds() {
+        assert_eq!(joined_rest(":a ^\nrd x"), Some("rd x"));
+        assert_eq!(joined_rest(":a ^\r\nrd x"), Some("rd x"));
+        assert_eq!(joined_rest(":a x ^\ny ^\nz"), Some("y ^\nz"));
+        // A caret that is escaped does not join the line, a third does.
+        assert_eq!(joined_rest(":a ^^\nrd x"), None);
+        assert_eq!(joined_rest(":a ^^^\nrd x"), Some("rd x"));
+        assert_eq!(joined_rest(":a x\nrd x"), None);
+        assert_eq!(joined_rest(":a ^"), None);
+    }
+
+    #[test]
+    fn a_line_goes_on_past_a_line_break_a_caret_joins() {
+        assert_eq!(first_line(".x\nrd y"), ".x");
+        assert_eq!(first_line(".x ^\nrd y\nz"), ".x ^\nrd y");
+        assert_eq!(first_line(".x ^\r\nrd y\r\nz"), ".x ^\r\nrd y\r");
+        assert_eq!(first_line(".x ^^\nrd y"), ".x ^^");
+        assert_eq!(first_line(".x ^^^\nrd y"), ".x ^^^\nrd y");
+        assert_eq!(first_line(".x ^"), ".x ^");
+        assert_eq!(first_line(""), "");
+    }
+
+    #[test]
+    fn pieces_touch_when_nothing_or_a_caret_and_a_line_break_is_between_them() {
+        assert!(touches("rd", 1, 1));
+        // `r^<LF>d`: the caret between the pieces.
+        assert!(touches("r^\nd", 1, 3));
+        assert!(touches("r^\r\nd", 1, 4));
+        // The grammar took the caret into the piece before.
+        assert!(touches("r^\nd", 2, 3));
+        // An escaped caret does not escape the line break; a space or a
+        // line break alone does not join.
+        assert!(!touches("r^^\nd", 3, 4));
+        assert!(!touches("r ^\nd", 1, 4));
+        assert!(!touches("r\nd", 1, 2));
+        assert!(!touches("r^ d", 1, 3));
+    }
 }

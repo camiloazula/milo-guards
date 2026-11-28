@@ -14,7 +14,10 @@
 
 mod common;
 
-use common::lines::{after, cmd_commands_read_again, names_set_many_times};
+use common::lines::{
+    after, cmd_commands_read_again, cmd_nested_before_two_ways, names_set_many_times, CMD_CHAINS,
+    CMD_JOINED_LINES,
+};
 use common::windows;
 use milo_guards_shell::{classify, Rule, Shell};
 
@@ -33,6 +36,39 @@ fn cmd_commands_read_again_are_not_safe() {
             !classify(line, Shell::Cmd, &windows()).is_safe(),
             "{:?}",
             &line[..40]
+        );
+    }
+}
+
+#[test]
+fn cmd_texts_nested_before_a_line_read_two_ways_still_find_what_it_deletes() {
+    // Each is read again inside the line, and read the way the line is read,
+    // not both ways each time. Their time is in `tests/timing.rs`.
+    for (what, line) in &cmd_nested_before_two_ways() {
+        let assessment = classify(line, Shell::Cmd, &windows());
+        assert!(
+            assessment
+                .findings()
+                .iter()
+                .any(|finding| finding.rule == Rule::Delete),
+            "{what}: {assessment:?}"
+        );
+    }
+}
+
+#[test]
+fn chains_of_cmd_lines_a_caret_and_line_break_join_still_find_what_follows() {
+    // A chain of lines that hold only a label, a comment or a `rem` is read
+    // once, and the line after it is found. Their time is in
+    // `tests/timing.rs`.
+    for (what, line) in CMD_CHAINS.into_iter().chain([CMD_JOINED_LINES]) {
+        let assessment = classify(&line(4 * 1024), Shell::Cmd, &windows());
+        assert!(
+            assessment
+                .findings()
+                .iter()
+                .any(|finding| finding.rule == Rule::Delete),
+            "{what}: {assessment:?}"
         );
     }
 }

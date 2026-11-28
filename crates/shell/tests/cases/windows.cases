@@ -710,6 +710,161 @@ cmd finds=delete | set x=^\r\n" & rd /s /q C:\\Users\\me
 cmd finds=delete | set x=1^\n" & rd /s /q C:\\Users\\me
 cmd safe | set x=^\ny
 cmd safe | set x=^\nrd /s /q C:\\Users\\me
+# A caret and a line break inside a word join the lines: the word goes on
+# (`rd`), also where the grammar ends it at the break.
+cmd finds=delete | r^\nd /s /q C:\\Users\\me
+cmd finds=delete | r^\r\nd /s /q C:\\Users\\me
+cmd finds=delete | echo hi & r^\nd /s /q C:\\Users\\me
+cmd finds=delete | echo hi && r^\nd /s /q C:\\Users\\me
+cmd finds=delete | echo hi | r^\nd /s /q C:\\Users\\me
+cmd finds=delete | if 1==1 r^\nd /s /q C:\\Users\\me
+cmd finds=delete | (r^\nd /s /q C:\\Users\\me)
+cmd finds=delete | call r^\nd /s /q C:\\Users\\me
+cmd finds=delete | cmd /c r^\nd /s /q C:\\Users\\me
+cmd finds=delete | r^\nd^\n/s /q C:\\Users\\me
+cmd finds=delete | rd /s /q C:\\Users\\m^\ne
+cmd finds=delete | rd /s /q C:\\Use^\nrs\\me
+cmd finds=delete | del^\n C:\\Windows\\x
+cmd finds=stop_system | shut^\ndown /s
+cmd finds=stop_system | C:\\Windows\\System32\\shut^\ndown.exe /s
+# The white space a caret and a line break are followed by is escaped, and how
+# cmd then reads the word is not known.
+cmd finds=unknown | r^\n d /s /q C:\\Users\\me
+cmd finds=unknown | r^\r\n d /s /q C:\\Users\\me
+cmd finds=unknown | echo hi & r^\n d /s /q C:\\Users\\me
+cmd finds=unknown | r^\n\td /s /q C:\\Users\\me
+cmd finds=unknown | rd^\n /s /q C:\\Users\\me
+cmd safe | echo r^\n d
+cmd safe | re^\nm hi
+cmd safe | ec^\nho hi
+cmd safe | echo r^\nd /s /q C:\\Users\\me
+# The caret joins the next line to the first character of it, a caret among
+# them, and a caret that is escaped does not.
+cmd safe | r^\n^d /s /q C:\\Users\\me
+cmd safe | r^^\nd /s /q C:\\Users\\me
+cmd finds=delete | echo a^^\nrd /s /q C:\\Users\\me
+# A label, a `::` comment or a `rem` that ends in a caret and a line break may
+# join the next line to it, which cmd then skips with it, or run it as a
+# command: unknown, and the line after the break is read as the command it may
+# be.
+cmd finds=unknown,delete | :a ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | :a ^\r\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | :: x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo hi\n:a ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | (\n:a ^\nrd /s /q C:\\Users\\me\n)
+cmd finds=unknown,delete | :a ^\n & rd /s /q C:\\Users\\me
+cmd finds=unknown,unreadable,delete | (\n:a\n:b ^\n & rd /s /q C:\\\n)
+cmd finds=unknown,unreadable,delete | (\n:a\n:b ^\nx & rd /s /q C:\\\n)
+cmd finds=unknown,unreadable,delete | (\n:a\n:b ^\n && rd /s /q C:\\\n)
+cmd finds=unknown,unreadable,delete | (\necho a\n:b ^\n & rd /s /q C:\\\n)
+cmd finds=unknown | :a ^\necho hi
+cmd finds=unknown | rem ^\necho hi
+# The line after the break is read as cmd's first phase reads it: a quote a
+# caret escapes is a character, and opens no quoted text.
+cmd finds=unknown,delete | :a ^\nx ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | :a ^\nx ^%CD:~0,0%" & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | :a ^\nx ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | :: x ^\ny ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | rem x ^\ny ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | rem. x ^\ny ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | :a ^\nx ^\r\n" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | :a ^\nx ^%NOPE:~0,0%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | :a ^\nx ^" & echo hi & echo "
+cmd finds=unknown | :a ^\nx ^^" & echo hi
+cmd finds=unknown | :a ^\nx "a ^" & rd /s /q C:\\Users\\me & echo "
+cmd safe | :a\necho hi
+cmd safe | :: x\necho hi
+cmd safe | rem x\necho hi
+cmd safe | :a ^^\necho hi
+cmd safe | rem x ^^\necho hi
+# A `rem` that cmd reads as a command's word, any way it spells it, skips the
+# line as the comment does, and a caret and a line break may join the next
+# line to it: unknown, and the line after the break is read as the command it
+# may be.
+cmd finds=unknown,delete | rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | REM.x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo a & rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | r^em x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem/x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem,x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem;x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem=x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | @rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | @REM.x ^\r\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | re^m. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo hi && rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | (rem. x ^\nrd /s /q C:\\Users\\me)
+cmd finds=unknown,delete | if 1==1 rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | call rem. x ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem. x ^\n echo hi & rd /s /q C:\\Users\\me
+cmd finds=unknown | rem. x ^\necho hi
+cmd safe | rem. x
+cmd safe | rem. x\necho hi
+cmd finds=delete | REM.x ^^\nrd /s /q C:\\Users\\me
+cmd safe | :: x ^^\necho hi
+cmd safe | (\n:a\n:b\necho hi\n)
+cmd safe | (\necho a\n:b ^^\necho hi\n)
+# A chain of such lines is read once, not once for each line of it, and what
+# follows it is still found (the lines of a chain with an operator, a quote, a
+# `%` or a caret in them are read as they are).
+cmd finds=unknown,delete | :a ^\n:b ^\nrem x ^\n:: c ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem. x ^\nrem. y ^\n:a ^\nrd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem. x ^\nrem. y ^\n & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | rem. x ^\n:a & rd /s /q C:\\Users\\me ^\n
+cmd finds=unknown,delete | rem x ^\nrem y ^\nrem. z ^\necho ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | rem. x ^\nrem. y ^\nrem. z ^\ncall echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | rem x ^\n:a ^\n"echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | (\n:a ^\n:b ^\nrd /s /q C:\\Users\\me\n)
+cmd finds=unknown | rem x ^\nrem x ^\n echo hi
+# A line cmd reads both ways, with the variables it defines itself defined and
+# not, is read both ways once whole, whatever it holds `call` of: nested, it
+# is still read, and what is found in it.
+cmd finds=unknown,delete | call call call call call call call call call call call call call call call call echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+# A caret and a line break the grammar cannot read as a word (at the start of
+# a statement) are read once more with the lines apart, as before they were
+# joined.
+cmd finds=delete,unreadable | ^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | ^\r\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | echo hi & ^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | echo hi && ^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | echo hi\n^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | (^\nrd /s /q C:\\Users\\me)
+cmd finds=delete,unreadable | if 1==1 ^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | echo hi | ^\nrd /s /q C:\\Users\\me
+cmd finds=delete,unreadable | @^\nrd /s /q C:\\Users\\me
+# A caret and a line break that escape another line break into the word: how
+# cmd reads the word is not known.
+cmd finds=unknown | r^\n\nd /s /q C:\\Users\\me
+cmd finds=unknown | r^\r\n\r\nd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo a^\n\nrd /s /q C:\\Users\\me
+# A statement cmd reads again on its own (`call`, an `if` or `for` after an
+# operator, one spelled with carets) and a comment with `'VBS` are read as the
+# line is: a quote a caret escapes is a character, and a `%…%` is put in.
+cmd finds=delete | call echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo hi && call echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo hi && if 1==1 echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | ver && if 1==1 echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | ver && for %%i in (a) do echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | i^f 1==1 echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | f^or %%i in (a) do echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | ca^ll echo ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | call echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | call echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | ver && if 1==1 echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | ver && for %%i in (a) do echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | ca^ll echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | call echo ^%CD:~999,1%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo x 'VBS ^" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | echo x 'VBS ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd safe | call echo ^"hello^"
+cmd safe | call echo ^" & echo hi & echo ^"
+cmd safe | ver && if 1==1 echo ^" & echo hi & echo ^"
+cmd safe | ver && for %%i in (a) do echo ^" & echo hi & echo ^"
+cmd finds=delete | call echo "a ^" & rd /s /q C:\\Users\\me & echo "
+cmd safe | call echo ^^" & rd /s /q C:\\Users\\me & echo "
+cmd safe | ver && if 1==1 echo %PATH%
+cmd safe | call echo %CD:~0,0%x
 # A caret inside double quotes is a character, and the quote after it ends
 # them: the operators after that run.
 cmd finds=delete | set x="a^" & rd /s /q C:\\Users\\me
@@ -741,6 +896,121 @@ cmd finds=delete | set x="%CD:"=%" & rd /s /q C:\\Users\\me
 cmd finds=overwrite | set x=%CD:"=%>C:\\Users\\me\\.bashrc
 cmd safe | set x=%CD% & echo hi
 cmd safe | set x="%CD:~0,3%"
+# cmd puts in the values first, and a caret before one that is nothing escapes
+# the character after it: the quote after `%CD:~0,0%` is a character, and the
+# operators after it run. A part of a value that may be nothing, of a variable
+# that may not be defined, is read both ways: unknown.
+cmd finds=delete | set x=^%CD:~0,0%" & rd /s /q C:\\Users\\me
+cmd finds=delete | echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | set x=^%CD:~0,0%"&rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | set x=^%NOPE:~0,0%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%NOPE:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%CD:~0,1%" & rd /s /q C:\\Users\\me & echo "
+cmd safe | echo ^%CD%" & rd /s /q C:\\Users\\me & echo "
+cmd safe | echo ^%NOPE%" & rd /s /q C:\\Users\\me & echo "
+cmd safe | echo ^%CD:~0,0%x & echo hi
+# A caret before two or more parts that may each be nothing escapes the first
+# character after them, as it does before one.
+cmd finds=unknown | echo ^%CD:~999,1%%CD:~999,1%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | set x=^%CD:~999,1%%CD:~999,1%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~999%%CD:~999%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%DATE:~99,9%%TIME:~99,9%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | if 1==1 echo ^%CD:~999,1%%CD:~999,1%" & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~999,1%%CD:~999,1%%CD:~999,1%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%CD:~999,1%%CD:~0,0%%CD:~999,1%" & rd /s /q C:\\Users\\me & echo "
+cmd safe | echo ^%CD:~999,1%%CD:~999,1%x & echo hi
+# Only the variables cmd defines itself are known to be nothing for `:~N,0`:
+# any other may not be defined, and a name that is not stays in a command line
+# as it is.
+cmd finds=unknown | echo ^%HOMEDRIVE:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%PATH:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%USERPROFILE:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%COMSPEC:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%SystemRoot:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%TEMP:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%USERNAME:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%COMPUTERNAME:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%OS:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%HOMEPATH:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%USERDOMAIN:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%DATE:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%TIME:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%RANDOM:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%ERRORLEVEL:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%CMDEXTVERSION:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%HIGHESTNUMANODENUMBER:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=delete | echo ^%cd:~-3,0%" & rd /s /q C:\\Users\\me & echo "
+# The variables cmd defines itself are not defined with command extensions
+# off, which a launch may say.
+cmd finds=unknown | cmd /e:off /c echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | cmd /E:OFF /c echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | cmd /y /c echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+powershell finds=unknown | cmd /e:off /c 'echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "'
+powershell finds=delete | cmd /c 'echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "'
+cmd finds=delete | cmd /e:on /c echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me & echo "
+# Whether command extensions are on is not known from the line (the registry
+# sets them, and `/e:on` on a launch is the cmd that is started, not the one
+# that reads the line): a caret before a part that is nothing, of a variable
+# cmd defines itself, and then a quote, a caret or an operator, is read both
+# ways, as the caret escapes the character after it or the `%`.
+cmd finds=unknown,delete | echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | cmd /E:ON /c echo hi & echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo ^%CD:~0,0%" & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | echo ^%TIME:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | echo ^%CD:~0,0%%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | echo ^%CD:~0,0%^" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | echo ^%CD:~0,0%& rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | set x=^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | if 1==1 echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | (echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo ")
+powershell finds=unknown,delete | cmd /c 'echo ^%CD:~0,0%" " & rd /s /q C:\\Users\\me & echo "'
+cmd safe | echo ^%CD:~0,0%x & dir
+cmd safe | echo ^%CD:~0,0% x
+cmd safe | echo %CD:~0,0%" " & echo hi
+# A start number cmd may read another way (a sign, a zero before it) is not
+# known to leave nothing.
+cmd finds=unknown | echo ^%CD:~+0,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~08,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~-0,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~00,0%" " & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo ^%CD:~+0,0%" " & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo ^%CD:~0,00%" " & rd /s /q C:\\Users\\me & echo "
+# What a command line reads every day is still safe.
+cmd safe | echo %PATH%
+cmd safe | echo %DATE% %TIME%
+cmd safe | echo %DATE:~10,4%
+cmd safe | echo %CD:\\=/%
+cmd safe | dir "%ProgramFiles(x86)%"
+cmd safe | set "PATH=%PATH%;C:\\Program Files\\Git\\bin"
+cmd safe | echo 50%% done
+cmd safe | set /a X=5%%2
+cmd safe | echo %~dp0
+cmd safe | echo %1 %2
+cmd safe | echo %HOMEDRIVE:~0,0% done
+cmd safe | echo ^%PATH:~0,0%x
+# `%CMDCMDLINE%` is the line cmd was started with, quotes and all.
+cmd finds=unknown | echo %CMDCMDLINE%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | set x=%CMDCMDLINE%" & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo %cmdcmdline:~0,5%" & rd /s /q C:\\Users\\me & echo "
+# On a command line a `%` that closes a name no variable has starts the next
+# pair: `%%CD:"=%` is a `%` and the value of `CD` without its quotes, and so is
+# `%NOPE%CD:"=%` when `NOPE` is not defined, which the line does not say.
+cmd finds=unknown,delete | set x=%%CD:"=% & rd /s /q C:\\Users\\me
+cmd finds=unknown,delete | set x=%%CD:"=% & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo %%CD:"=% & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,delete | set x=%NOPE%CD:"=% & rd /s /q C:\\Users\\me
+cmd finds=unknown | echo %NOPE%CD:"=% & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown | echo %NOPE%%CD:"=% & rd /s /q C:\\Users\\me & echo "
+cmd finds=unknown,destroy_resources | set TF_CLI_ARGS=%%CD:"=% -destroy & terraform apply
+# A replacement can bring an operator in.
+cmd finds=unknown | echo %X:a=& rd /s /q C:\\Users\\me%
+# A name with white space in it is no variable, and plain pairs change nothing.
+cmd safe | echo 50% done & echo 60% done
+cmd safe | echo "%A%" "%B%"
+cmd safe | echo %A%"x"%B%
+cmd safe | for %%f in ("a b") do echo "%%f"
+cmd safe | echo "%A%" & echo "%B%"
 # A `^^` is a caret, and the quote after it opens quoted text.
 cmd safe | echo ^^" & rd /s /q C:\\Users\\me & echo "
 cmd safe | echo ^"hello^"

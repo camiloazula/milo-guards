@@ -170,9 +170,74 @@ parsers are tree-sitter's bash, PowerShell and batch grammars.
   a quote, and a caret before a line break joins the next line and escapes
   its first character, a quote among them, where the line is split at its
   operators too (`set x=^<LF>" & rd /s /q C:\Users\me` is two commands; a `^` in double quotes is a character, and a redirect after
-  the value of a `set` creates or reads its file; a `%…%` in the value that
-  holds a quote, a caret or an operator, which cmd puts its value in for
-  before it reads them, makes the line unknown).
+  the value of a `set` creates or reads its file).
+- A caret and a line break inside a word join the lines: the word goes on
+  (`r^<LF>d /s /q C:\Users\me` is `rd`), where the grammar ends the word at
+  the break or reads the rest as a statement of its own. The grammar is
+  handed the line with the break a caret joins written as a space, and a
+  piece after it touches the one before it when only that caret and break
+  are between them, so the first word, the arguments and the carets taken off
+  all read as cmd reads them. A caret and a break followed by white space
+  or another break after a command's first word escape it, and the guard
+  cannot be sure how cmd then reads the word (`r^<LF> d` may be `rd`): the
+  line is `unknown`, and the word is still read as it ends at the white
+  space. A label, a `::` comment or a `rem` that holds a caret and a break is
+  one cmd may skip with the line after it or run that line as a command, and
+  the guard cannot tell which: the line is `unknown`, and the text after the
+  break is read again as a command, as it was before the lines were
+  joined. That holds for a `rem` however cmd takes it for the command: the
+  grammar reads `rem x` as a comment, but `rem.x`, `rem/x`, `rem,x`, `rem;x`,
+  `rem=x`, `@rem.x`, any case, and a name with carets (`r^em`) are a command
+  word, or a comment that ends before the delimiter, and the rest of the line
+  is skipped just the same. The text after the break is read as cmd's first
+  phase reads it (a quote a caret escapes is a character, a `%…%` is put in),
+  with the lines a caret joins read as one, not as it is written. Where the grammar cannot read the line with the lines joined (a
+  caret and a break at the start of a statement) it is read once more with
+  the lines apart, so what that finds is still found. A line in a chain of
+  them that holds only a label, a comment or a `rem` finds nothing when it is
+  read again, and the line after it is read from where it ends, so a chain is
+  read once, not once for each line of it (a line with a quote, a `%`, an
+  operator, a parenthesis or a `'VBS` marker in it, or one in a `( … )` block,
+  is read as before).
+- cmd puts in the value of each `%name%` before it reads the quotes, the
+  carets and the operators, so the guard reads a line as cmd's first phase
+  leaves it. On a command line a `%` that closes a name no variable has stays
+  in the text and starts the next pair (`%%CD%` is a `%` and the value of
+  `CD`); no variable has an empty name or one with white space in it. A caret
+  before a part of a value that is nothing (`^%CD:~0,0%"`) escapes the
+  character after it, a quote among them. Only a variable cmd defines itself
+  (`CD`, `DATE`, `TIME`, `RANDOM`, `ERRORLEVEL`, `CMDEXTVERSION`,
+  `HIGHESTNUMANODENUMBER`) is known to be there, so only its `:~N,0` is
+  nothing, with `N` a `0` or digits after an optional `-` and no zero before
+  them (`:~+0,0`, `:~08,0` and `:~-0,0` are read another way, or not known to
+  be read as nothing); an ordinary variable (`PATH`, `HOMEDRIVE`,
+  `USERPROFILE`, `TEMP`) may not be defined, and a name no variable has stays
+  in a command line as it is. Those variables are not defined with command
+  extensions off, so a line that holds `/e:` before anything but `on`, or `/y`,
+  in any shell (a `cmd` launch among it), reads them as it does an ordinary
+  one. A line cannot say whether the cmd it is run in has them off, which
+  the registry sets, so a caret before a part of one that is nothing
+  followed by a quote, a caret, an operator or a line break
+  (`^%CD:~0,0%"`) is read both ways, as the caret escapes that character or
+  the `%`, even after `/e:on`: the line is `unknown`, and what each reading
+  finds is found. The line is read both ways once, whole: each text the guard
+  reads again inside it (a `call`, a comment) is read the way the line is
+  being read and not both ways again, so a line costs twice one reading, not
+  twice for each such text inside it. A caret before several parts that may each be nothing may
+  escape the first character after all of them, so the guard reads past the
+  whole run, not its first part. Whether any other name is defined the line
+  does not say, and a pair that is not one moves where the next starts, so a line is `unknown`
+  (on top of what is found in it read the other way) when one reading finds a
+  quote, a caret or an operator the other does not: a name or a replacement
+  with one in it (`%CD:"=%`, `%X:a=& rd x%`), `%CMDCMDLINE%`, which is the
+  line cmd was started with, a name that may start a pair where another
+  closed one (`%NOPE%CD:"=%`), and a caret before parts of a value that may
+  all be nothing when a quote or an operator follows them. This holds for
+  every command, not only the value of a `set`, and for the text of a
+  statement the guard reads again on its own (a `call`, an `if` or a `for`
+  after an operator or spelled with carets, a comment with `'VBS`): that text
+  is read as cmd's first phase leaves it too, a quote a caret escapes being a
+  character, not as it is written.
 - The batch grammar reads an `if` or a `for` only at the start of a line:
   after `&&`, `||` or `|` it is a command named `if` with its condition and
   body as arguments. The guard splits that command's text again on its own,
