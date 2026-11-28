@@ -253,10 +253,12 @@ A file API takes one literal path, so these are `unreadable`, never judged:
   reads a pattern: inside the workspace it is the agent's own and judged as a
   literal path, anywhere else it can name more than one file and is
   `unreadable`;
-- a path core cannot read to one name: a Windows stream (`x.txt:s`,
-  `.git::$INDEX_ALLOCATION`), a name of dots and spaces, a folder name that ends
+- a path core cannot read to one name: a Windows stream before the last part
+  of the path, a name of dots and spaces, a folder name that ends
   in a space, and a drive-relative path on a drive other than the working
-  directory's (`D:x`).
+  directory's (`D:x`). A stream of the last part is judged where its path is,
+  unless a wildcard comes before its colon, which may be a pattern of a
+  drive's name.
 
 ## Spellings it holds against
 

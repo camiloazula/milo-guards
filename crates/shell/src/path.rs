@@ -114,7 +114,10 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
         return Start::Plain;
     }
     if let Some(rest) = text.strip_prefix('~') {
-        return if rest.is_empty() || rest.starts_with(separators) {
+        // `~:x` is the home folder and a colon: a variable that names it,
+        // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's,
+        // and in a line of any shell it is read there, not as another user's.
+        return if rest.is_empty() || rest.starts_with(separators) || rest.starts_with(':') {
             Start::Home(rest)
         } else {
             Start::Unknown
@@ -745,7 +748,9 @@ impl Resolver {
         // a trailing space) is read for the file it is a name of; PowerShell
         // takes `id_rsa::$DATA` for a provider's path, which is outside.
         let mut file = None;
-        if matches!(place, Place::Unknown | Place::Outside) && shell != Shell::Posix {
+        if matches!(place, Place::Unknown | Place::Outside | Place::Protected(_))
+            && shell != Shell::Posix
+        {
             if let Some(named) = without_streams(text) {
                 place = self.place_of(&named, shell, hidden, Hold::Whole);
                 file = Some(named);

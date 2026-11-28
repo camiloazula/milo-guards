@@ -87,6 +87,88 @@ posix safe | ssh -o StrictHostKeyChecking=no host
 posix safe | ssh -o "StrictHostKeyChecking=$x" host
 cmd finds=delete | ssh -o ProxyCommand="cmd /c rd /s /q C:\\Users\\me" host
 
+# A configuration file `-F` names (or an `Include` setting reads) may set any
+# of those commands, and the guard does not read it: the last `-F` counts, as
+# ssh reads it, an empty one apart, and only among the options before the
+# command, which `ls -F` is.
+posix finds=unknown reason="takes options from a file the guard does not read" | ssh -F /tmp/cfg host
+posix finds=unknown | ssh -F/tmp/cfg host
+posix finds=unknown | ssh -F ./cfg host
+posix finds=unknown | ssh -F ~/.ssh/other host
+posix finds=unknown | ssh -vF /tmp/cfg host
+posix finds=unknown | ssh host -F /tmp/cfg
+posix finds=unknown | ssh -F /dev/null -F cfg host
+posix finds=unknown | ssh -o Include=/tmp/cfg host
+posix finds=unknown | ssh -o 'Include /tmp/cfg' host
+posix finds=unknown | ssh -oInclude=/tmp/cfg host
+posix finds=unknown | scp -F /tmp/cfg a host:
+posix finds=unknown | sftp -F /tmp/cfg host
+posix finds=unknown | autossh -M 0 -F /tmp/cfg host
+posix finds=unknown | ssh-copy-id -F /tmp/cfg host
+posix finds=unknown | rsync -e 'ssh -F /tmp/cfg' a host:b
+posix finds=unknown | mosh --ssh='ssh -F /tmp/cfg' host
+posix finds=unknown | GIT_SSH_COMMAND='ssh -F /tmp/cfg' git fetch
+posix finds=delete | ssh -F /dev/null -o ProxyCommand='rm -rf ~' host
+posix safe | ssh -F /dev/null host
+posix safe | ssh -F /tmp/cfg -F /dev/null host
+posix safe | ssh host ls -F /tmp
+posix safe | ssh host ls -F
+posix safe | scp a host:b -F /tmp/x
+posix safe | ssh-copy-id -i k host
+posix safe | ssh -o Include=none host
+posix safe | ssh -F none host
+posix safe | ssh -F NONE host
+posix safe | ssh -F cfg -F none host
+posix finds=unknown | ssh -F none -F cfg host
+posix finds=unknown | ssh -- host -F /tmp/cfg
+posix finds=unknown | ssh -v -- host -F /tmp/cfg
+posix finds=unknown | ssh -o Include=/tmp/cfg -- host
+posix finds=unknown | ssh -- host -o Include=/tmp/cfg
+posix safe | ssh -- host ls -F
+posix safe | ssh -- host ls -F /tmp
+posix safe | ssh host -- ls -F /tmp
+
+# `sshfs` takes the same options, anywhere among its words.
+posix finds=unknown reason="takes options from a file the guard does not read" | sshfs -F /tmp/cfg host:/ m
+posix finds=unknown | sshfs host:/ m -F /tmp/cfg
+posix finds=unknown | sshfs -F/tmp/cfg host:/ m
+posix finds=unknown | sshfs -o Include=/tmp/cfg host:/ m
+posix finds=unknown | sshfs -o 'idmap=user,Include=/tmp/cfg' host:/ m
+posix safe | sshfs -F /dev/null host:/ m
+posix safe | sshfs -F none host:/ m
+posix safe | sshfs -o idmap=user host:/ m
+posix safe | sshfs host:/ m
+
+# The log `-E` appends to and the known hosts files are written files,
+# judged where they land.
+posix finds=overwrite reason="writes to a shell startup file" | ssh -E ~/.bashrc host
+posix finds=overwrite | ssh -y -E ~/.bashrc host
+posix finds=overwrite | ssh -vE ~/.bashrc host
+posix finds=overwrite | ssh -E~/.bashrc host
+posix finds=overwrite | ssh host -E ~/.bashrc
+posix finds=overwrite | ssh -- host -E ~/.bashrc
+posix finds=overwrite | slogin -E ~/.bashrc host
+posix finds=overwrite | autossh -M 0 -E ~/.bashrc host
+posix finds=overwrite reason="writes to your SSH keys" | ssh -E ~/.ssh/authorized_keys host
+posix finds=overwrite reason="writes to a file only known when it runs" | ssh -E $F host
+posix finds=overwrite | ssh -o UserKnownHostsFile=~/.bashrc host
+posix finds=overwrite | ssh -oUserKnownHostsFile=~/.bashrc host
+posix finds=overwrite | ssh -o 'UserKnownHostsFile ~/.bashrc' host
+posix finds=overwrite | ssh -o 'UserKnownHostsFile=known_hosts ~/.bashrc' host
+posix finds=overwrite | ssh -o userknownhostsfile=~/.bashrc host
+posix finds=overwrite | ssh host -o UserKnownHostsFile=~/.bashrc
+posix finds=overwrite | scp -o UserKnownHostsFile=~/.bashrc a host:
+posix finds=overwrite | sftp -o UserKnownHostsFile=~/.bashrc host
+posix finds=overwrite | sshfs -o UserKnownHostsFile=~/.bashrc host:/ m
+posix safe | ssh -E log.txt host
+posix finds=overwrite reason="writes to a file outside the workspace" | ssh -E ../log.txt host
+posix safe | ssh -o UserKnownHostsFile=/dev/null host
+posix safe | ssh -o UserKnownHostsFile=none host
+posix safe | ssh -o UserKnownHostsFile=known_hosts host
+posix safe | ssh -o GlobalKnownHostsFile=~/.bashrc host
+posix safe | ssh host ls -E x
+posix safe | scp a host: -E x
+
 # The programs other options name.
 posix finds=run_input | sort --compress-program=sh x
 posix finds=run_input | sort --compress-prog sh x
@@ -157,3 +239,32 @@ posix safe | ssh -o PKCS11Provider=none host
 # PowerShell's `$null` removes the variable: no command.
 powershell safe | $env:PAGER=$null; git log
 powershell safe | $env:GIT_SSH_COMMAND = $null; git fetch
+
+# A setting only known when it runs may be an `Include` of a configuration the
+# guard does not read, or name the known hosts files it writes, as the log `-E`
+# is when it is only known then; one written out that is neither is neither.
+posix finds=unknown reason="takes options from a file the guard does not read" | ssh -o "Include=$F" host
+posix finds=unknown | ssh -o Include=$F host
+posix finds=unknown | ssh -o "Include $F" host
+posix finds=unknown | ssh -o "include=$F" host
+posix finds=unknown | ssh -o "$S" host
+posix finds=unknown | ssh -o "$K=$V" host
+posix finds=unknown | ssh host -o "Include=$F"
+posix finds=unknown | scp -o "Include=$F" a host:
+posix finds=unknown | sftp -o "Include=$F" host
+posix finds=unknown | sshfs -o "idmap=user,Include=$F" host:/ m
+posix finds=overwrite reason="writes to a file only known when it runs" | ssh -o "UserKnownHostsFile $F" host
+posix finds=overwrite | ssh -o "UserKnownHostsFile=$F" host
+posix finds=overwrite | ssh -o UserKnownHostsFile=$F host
+posix finds=overwrite | ssh -o "userknownhostsfile=$F" host
+posix finds=overwrite | ssh -o "$S" host
+posix finds=overwrite | ssh -o "UserKnownHostsFile=known_hosts $F" host
+posix finds=overwrite | scp -o "UserKnownHostsFile=$F" a host:
+posix finds=overwrite | sshfs -o "idmap=user,UserKnownHostsFile=$F" host:/ m
+posix safe | ssh -o "StrictHostKeyChecking=$M" host
+posix safe | ssh -o "ConnectTimeout=$T" host
+posix safe | ssh -o "BatchMode=yes" host
+posix safe | ssh -o "UserKnownHostsFile=/dev/null" host
+posix safe | ssh -o "UserKnownHostsFile=none" host
+posix safe | ssh -o "Include=none" host
+posix safe | ssh -o "GlobalKnownHostsFile=$F" host

@@ -30,13 +30,22 @@ powershell finds=system_settings | New-PSDrive -Name my_reg -PSProvider Registry
 powershell finds=system_settings | New-PSDrive -Name my-reg -PSProvider Registry -Root HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run; cd my-reg:; Remove-Item NUL -Recurse
 powershell finds=overwrite | New-PSDrive -Name my_fn -PSProvider Function -Root \\; cd my_fn:; Set-Content NUL 'Remove-Item -Recurse -Force ~'; NUL
 
-# A name with a separator, a wildcard or a dot is not a drive: a stream of a
-# file, known only when it runs.
-powershell finds=delete | Remove-Item -Recurse x.txt:stream
-powershell finds=delete | Remove-Item -Recurse src\\a:stream
-powershell finds=delete | Remove-Item -Recurse .\\a:b
-powershell finds=delete | Remove-Item -Recurse a*:b
+# A name with a separator or a dot is not a drive: a stream of a file, judged
+# where the file is. A wildcard before the colon may be a pattern of a drive's
+# name (`HKC*:` is the registry's), so it is no stream of a file and the path
+# is only known when it runs.
+powershell safe | Remove-Item -Recurse x.txt:stream
+powershell safe | Remove-Item -Recurse src\\a:stream
+powershell safe | Remove-Item -Recurse .\\a:b
+powershell finds=delete reason="deletes a path only known when it runs" | Remove-Item -Recurse a*:b
 powershell finds=delete | Remove-Item -Recurse 'a?:b'
+powershell finds=delete reason="deletes a path only known when it runs" | Remove-Item -Recurse HKC*:Software
+powershell finds=delete | Remove-Item -Recurse H?:x
+powershell finds=delete | Remove-Item -Recurse 'HK[CL]*:Software'
+powershell finds=delete | Remove-Item -Recurse *.txt:stream
+powershell finds=delete | Remove-Item -Recurse src\\*\\a:stream
+powershell finds=delete | Remove-Item -Recurse ..\\a:b
+powershell finds=delete | Remove-Item -Recurse ~\\a:b
 
 # A drive made later in the text is still a drive: after the `cd` in the
 # text, in a function body or a loop that runs after it.

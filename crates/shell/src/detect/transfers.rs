@@ -1,0 +1,736 @@
+//! The files `curl` and `wget` write besides the download: what they log, and
+//! the state they keep.
+
+use super::send;
+use crate::unit::{long_named, option_values, written_option, Arg};
+use crate::Shell;
+
+/// The short options of curl that take a value, so that a value's letters in
+/// a cluster are not read as options.
+const CURL_VALUED: &str = "AbcCdDeEFHKmoPQrtTuUwxXyYz";
+
+/// The long options of curl that name a file it writes.
+const CURL_LONG: [&str; 10] = [
+    "dump-header",
+    "cookie-jar",
+    "trace",
+    "trace-ascii",
+    "stderr",
+    "etag-save",
+    "hsts",
+    "alt-svc",
+    "libcurl",
+    "ssl-sessions",
+];
+
+/// The long option of curl whose format may write a file.
+const CURL_WRITE_OUT: &str = "write-out";
+
+/// The long options of wget that name a file it writes.
+const WGET_LONG: [&str; 5] = [
+    "output-file",
+    "append-output",
+    "save-cookies",
+    "rejected-log",
+    "hsts-file",
+];
+
+/// The long option of wget that names the prefix of the archive it writes.
+const WGET_WARC: &str = "warc-file";
+
+/// Every other long option of curl (8.x), so that a name written as the start
+/// of one is not read as the start of an option that writes a file: `--ssl`
+/// is its own option, not `--ssl-sessions`.
+const CURL_OTHER: &[&str] = &[
+    "abstract-unix-socket",
+    "anyauth",
+    "append",
+    "aws-sigv4",
+    "basic",
+    "ca-native",
+    "cacert",
+    "capath",
+    "cert",
+    "cert-status",
+    "cert-type",
+    "ciphers",
+    "compressed",
+    "compressed-ssh",
+    "config",
+    "connect-timeout",
+    "connect-to",
+    "continue-at",
+    "cookie",
+    "create-dirs",
+    "create-file-mode",
+    "crlf",
+    "crlfile",
+    "curves",
+    "data",
+    "data-ascii",
+    "data-binary",
+    "data-raw",
+    "data-urlencode",
+    "delegation",
+    "digest",
+    "digest-ie",
+    "disable",
+    "disable-eprt",
+    "disable-epsv",
+    "disallow-username-in-url",
+    "dns-interface",
+    "dns-ipv4-addr",
+    "dns-ipv6-addr",
+    "dns-servers",
+    "doh-cert-status",
+    "doh-insecure",
+    "doh-url",
+    "dump-ca-embed",
+    "ech",
+    "egd-file",
+    "engine",
+    "eprt",
+    "epsv",
+    "etag-compare",
+    "expect100-timeout",
+    "fail",
+    "fail-early",
+    "fail-with-body",
+    "false-start",
+    "follow",
+    "form",
+    "form-escape",
+    "form-string",
+    "ftp-account",
+    "ftp-alternative-to-user",
+    "ftp-create-dirs",
+    "ftp-method",
+    "ftp-pasv",
+    "ftp-port",
+    "ftp-pret",
+    "ftp-skip-pasv-ip",
+    "ftp-ssl-ccc",
+    "ftp-ssl-ccc-mode",
+    "ftp-ssl-control",
+    "get",
+    "globoff",
+    "happy-eyeballs-timeout-ms",
+    "haproxy-clientip",
+    "haproxy-protocol",
+    "head",
+    "header",
+    "help",
+    "hostpubmd5",
+    "hostpubsha256",
+    "http0.9",
+    "http1.0",
+    "http1.1",
+    "http2",
+    "http2-prior-knowledge",
+    "http3",
+    "http3-only",
+    "ignore-content-length",
+    "insecure",
+    "interface",
+    "ip-tos",
+    "ipfs-gateway",
+    "ipv4",
+    "ipv6",
+    "json",
+    "junk-session-cookies",
+    "keepalive-cnt",
+    "keepalive-time",
+    "key",
+    "key-type",
+    "krb",
+    "limit-rate",
+    "list-only",
+    "local-port",
+    "location",
+    "location-trusted",
+    "login-options",
+    "mail-auth",
+    "mail-from",
+    "mail-rcpt",
+    "mail-rcpt-allowfails",
+    "manual",
+    "max-filesize",
+    "max-redirs",
+    "max-time",
+    "metalink",
+    "mptcp",
+    "negotiate",
+    "netrc",
+    "netrc-file",
+    "netrc-optional",
+    "next",
+    "no-alpn",
+    "no-buffer",
+    "no-clobber",
+    "no-keepalive",
+    "no-npn",
+    "no-progress-meter",
+    "no-sessionid",
+    "noproxy",
+    "ntlm",
+    "ntlm-wb",
+    "oauth2-bearer",
+    "output",
+    "output-dir",
+    "parallel",
+    "parallel-immediate",
+    "parallel-max",
+    "parallel-max-host",
+    "pass",
+    "path-as-is",
+    "pinnedpubkey",
+    "post301",
+    "post302",
+    "post303",
+    "preproxy",
+    "progress-bar",
+    "proto",
+    "proto-default",
+    "proto-redir",
+    "proxy",
+    "proxy-anyauth",
+    "proxy-basic",
+    "proxy-ca-native",
+    "proxy-cacert",
+    "proxy-capath",
+    "proxy-cert",
+    "proxy-cert-type",
+    "proxy-ciphers",
+    "proxy-crlfile",
+    "proxy-digest",
+    "proxy-header",
+    "proxy-http2",
+    "proxy-insecure",
+    "proxy-key",
+    "proxy-key-type",
+    "proxy-negotiate",
+    "proxy-ntlm",
+    "proxy-pass",
+    "proxy-pinnedpubkey",
+    "proxy-service-name",
+    "proxy-ssl-allow-beast",
+    "proxy-ssl-auto-client-cert",
+    "proxy-tls13-ciphers",
+    "proxy-tlsauthtype",
+    "proxy-tlspassword",
+    "proxy-tlsuser",
+    "proxy-tlsv1",
+    "proxy-user",
+    "proxy1.0",
+    "proxytunnel",
+    "pubkey",
+    "quote",
+    "random-file",
+    "range",
+    "rate",
+    "raw",
+    "referer",
+    "remote-header-name",
+    "remote-name",
+    "remote-name-all",
+    "remote-time",
+    "remove-on-error",
+    "request",
+    "request-target",
+    "resolve",
+    "retry",
+    "retry-all-errors",
+    "retry-connrefused",
+    "retry-delay",
+    "retry-max-time",
+    "sasl-authzid",
+    "sasl-ir",
+    "service-name",
+    "show-error",
+    "show-headers",
+    "silent",
+    "skip-existing",
+    "socks4",
+    "socks4a",
+    "socks5",
+    "socks5-basic",
+    "socks5-gssapi",
+    "socks5-gssapi-nec",
+    "socks5-gssapi-service",
+    "socks5-hostname",
+    "speed-limit",
+    "speed-time",
+    "ssl",
+    "ssl-allow-beast",
+    "ssl-auto-client-cert",
+    "ssl-no-revoke",
+    "ssl-reqd",
+    "ssl-revoke-best-effort",
+    "sslv2",
+    "sslv3",
+    "styled-output",
+    "suppress-connect-headers",
+    "tcp-fastopen",
+    "tcp-nodelay",
+    "telnet-option",
+    "tftp-blksize",
+    "tftp-no-options",
+    "time-cond",
+    "tls-earlydata",
+    "tls-max",
+    "tls13-ciphers",
+    "tlsauthtype",
+    "tlspassword",
+    "tlsuser",
+    "tlsv1",
+    "tlsv1.0",
+    "tlsv1.1",
+    "tlsv1.2",
+    "tlsv1.3",
+    "tr-encoding",
+    "trace-config",
+    "trace-ids",
+    "trace-time",
+    "unix-socket",
+    "upload-file",
+    "upload-flags",
+    "url",
+    "url-query",
+    "use-ascii",
+    "user",
+    "user-agent",
+    "variable",
+    "verbose",
+    "version",
+    "vlan-priority",
+    "xattr",
+];
+
+/// Every other long option of wget, as [`CURL_OTHER`] is curl's. `hsts` is
+/// the boolean beside `hsts-file`.
+const WGET_OTHER: &[&str] = &[
+    "accept",
+    "accept-regex",
+    "adjust-extension",
+    "ask-password",
+    "auth-no-challenge",
+    "backup-converted",
+    "backups",
+    "base",
+    "bind-address",
+    "bind-dns-address",
+    "body-data",
+    "body-file",
+    "ca-certificate",
+    "ca-directory",
+    "cache",
+    "certificate",
+    "certificate-type",
+    "check-certificate",
+    "choose-config",
+    "ciphers",
+    "config",
+    "connect-timeout",
+    "content-disposition",
+    "content-on-error",
+    "continue",
+    "convert-file-only",
+    "convert-links",
+    "cookies",
+    "crl-file",
+    "cut-dirs",
+    "debug",
+    "default-page",
+    "delete-after",
+    "directories",
+    "directory-prefix",
+    "dns-cache",
+    "dns-servers",
+    "domains",
+    "dont-remove-listing",
+    "egd-file",
+    "exclude-directories",
+    "exclude-domains",
+    "execute",
+    "follow-ftp",
+    "follow-tags",
+    "force-directories",
+    "force-html",
+    "ftp-password",
+    "ftp-stmlf",
+    "ftp-user",
+    "ftps-clear-data-connection",
+    "ftps-fallback-to-ftp",
+    "ftps-implicit",
+    "ftps-resume-ssl",
+    "glob",
+    "header",
+    "help",
+    "hsts",
+    "html-extension",
+    "http-keep-alive",
+    "http-password",
+    "http-user",
+    "https-only",
+    "ignore-case",
+    "ignore-length",
+    "ignore-tags",
+    "include-directories",
+    "inet4-only",
+    "inet6-only",
+    "input-file",
+    "input-metalink",
+    "iri",
+    "keep-badhash",
+    "keep-session-cookies",
+    "level",
+    "limit-rate",
+    "load-cookies",
+    "local-encoding",
+    "max-redirect",
+    "metalink-index",
+    "metalink-over-http",
+    "method",
+    "mirror",
+    "netrc",
+    "output-document",
+    "page-requisites",
+    "passive-ftp",
+    "password",
+    "pinnedpubkey",
+    "post-data",
+    "post-file",
+    "prefer-family",
+    "preferred-location",
+    "preserve-permissions",
+    "private-key",
+    "private-key-type",
+    "progress",
+    "proxy",
+    "proxy-password",
+    "proxy-user",
+    "quiet",
+    "quota",
+    "random-file",
+    "random-wait",
+    "read-timeout",
+    "recursive",
+    "referer",
+    "regex-type",
+    "reject",
+    "reject-regex",
+    "relative",
+    "remote-encoding",
+    "remove-listing",
+    "report-speed",
+    "restrict-file-names",
+    "retr-symlinks",
+    "retry-connrefused",
+    "retry-on-host-error",
+    "retry-on-http-error",
+    "save-headers",
+    "secure-protocol",
+    "server-response",
+    "show-progress",
+    "span-hosts",
+    "spider",
+    "start-pos",
+    "strict-comments",
+    "timeout",
+    "timestamping",
+    "tries",
+    "trust-server-names",
+    "unlink",
+    "use-askpass",
+    "use-server-timestamps",
+    "user",
+    "user-agent",
+    "verbose",
+    "version",
+    "wait",
+    "waitretry",
+    "warc-cdx",
+    "warc-compression",
+    "warc-dedup",
+    "warc-digests",
+    "warc-header",
+    "warc-keep-log",
+    "warc-max-size",
+    "warc-tempdir",
+    "xattr",
+];
+
+/// The options of `key` as the program reads them, written one way: the
+/// option and its value as two words, the value only known when it runs
+/// where it is written as one word with the option (see [`attached_value`]).
+///
+/// For curl, `--expand-NAME` is `--NAME`, whose value (curl 8.3 and later) has
+/// each `{{variable}}` in it replaced where the line runs, so a value that
+/// holds one is only known when it runs; a form with `=` is split into the
+/// option and its value. For wget, each long option written as the start of
+/// its name is the option it names, as getopt reads it: by any start of its
+/// name that no other long option of wget is, and by its own name before any
+/// longer one it starts; options end at `--`. Anything else is as it was.
+pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
+    match key {
+        "curl" => curl_expanded(args),
+        "wget" => wget_expanded(args),
+        _ => args.to_vec(),
+    }
+}
+
+/// The options of curl, with each `--expand-NAME` read as `--NAME`.
+fn curl_expanded(args: &[Arg]) -> Vec<Arg> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let Some(rest) = arg.known().and_then(|text| text.strip_prefix("--expand-")) else {
+            match attached_value("curl", arg) {
+                Some((option, value)) => {
+                    out.push(Arg::Known(option));
+                    out.push(value);
+                }
+                None => out.push(arg.clone()),
+            }
+            continue;
+        };
+        let value = |text: &str| {
+            if text.contains("{{") {
+                Arg::Unknown(text.to_string())
+            } else {
+                Arg::Known(text.to_string())
+            }
+        };
+        if let Some((name, attached)) = rest.split_once('=') {
+            out.push(Arg::Known(format!("--{name}")));
+            out.push(value(attached));
+        } else {
+            out.push(Arg::Known(format!("--{rest}")));
+            match iter.next() {
+                Some(Arg::Known(next)) => out.push(value(next)),
+                Some(other) => out.push(other.clone()),
+                None => {}
+            }
+        }
+    }
+    out
+}
+
+/// Every long option of wget, by name.
+fn wget_names() -> Vec<&'static str> {
+    [WGET_LONG.as_slice(), &[WGET_WARC], WGET_OTHER].concat()
+}
+
+/// The options of wget, each long option by its whole name and each value
+/// attached to its option split from it.
+fn wget_expanded(args: &[Arg]) -> Vec<Arg> {
+    let names = wget_names();
+    let mut out = Vec::with_capacity(args.len());
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if arg.known() == Some("--") {
+            out.push(arg.clone());
+            out.extend(iter.by_ref().cloned());
+            break;
+        }
+        if let Some(text) = arg.known().and_then(|text| text.strip_prefix("--")) {
+            let (name, value) = text
+                .split_once('=')
+                .map_or((text, None), |(name, value)| (name, Some(value)));
+            out.push(match (long_named(name, &names), value) {
+                (Some(full), Some(value)) => Arg::Known(format!("--{full}={value}")),
+                (Some(full), None) => Arg::Known(format!("--{full}")),
+                (None, _) => arg.clone(),
+            });
+            continue;
+        }
+        match attached_value("wget", arg) {
+            Some((option, value)) => {
+                let name = option.strip_prefix("--");
+                let full = name.and_then(|name| long_named(name, &names));
+                out.push(Arg::Known(
+                    full.map_or(option.clone(), |full| format!("--{full}")),
+                ));
+                out.push(value);
+            }
+            None => out.push(arg.clone()),
+        }
+    }
+    out
+}
+
+/// An option of curl or wget written as one word that is only known when it
+/// runs (`-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, wget's
+/// `-O"$F"`, `-qo"$F"`, `--output-file="$F"`), as the option and its value as
+/// two words, the value as it is written and only known when it runs: the
+/// option is the same whether its value is a word of its own or attached to
+/// it. `None` for a word that is not an option with a value attached to it,
+/// or whose name is not all written.
+fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
+    let text = written_option(arg)?;
+    if let Some(long) = text.strip_prefix("--") {
+        let (name, value) = long.split_once('=')?;
+        let plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        return plain.then(|| (format!("--{name}"), Arg::Unknown(value.to_string())));
+    }
+    let (valued, sent) = if key == "curl" {
+        (send::CURL_VALUES, "dFTH")
+    } else {
+        (send::WGET_VALUES, "")
+    };
+    for (at, letter) in text.char_indices().skip(1) {
+        if !letter.is_ascii_alphanumeric() {
+            return None;
+        }
+        if valued.contains(letter) || sent.contains(letter) {
+            let end = at + letter.len_utf8();
+            let value = &text[end..];
+            return (!value.is_empty())
+                .then(|| (text[..end].to_string(), Arg::Unknown(value.to_string())));
+        }
+    }
+    None
+}
+
+/// The options of `key` with each long option of the files it writes that is
+/// written as the start of its name read as the whole, as getopt reads it:
+/// by any start of its name that no other option of the program is, and by
+/// its own name before any longer one it starts.
+fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
+    let curl = key == "curl";
+    let (writers, others) = if curl {
+        (
+            [CURL_LONG.as_slice(), &[CURL_WRITE_OUT]].concat(),
+            CURL_OTHER,
+        )
+    } else {
+        ([WGET_LONG.as_slice(), &[WGET_WARC]].concat(), WGET_OTHER)
+    };
+    args.iter()
+        .map(|arg| {
+            let Some(rest) = arg.known().and_then(|text| text.strip_prefix("--")) else {
+                return arg.clone();
+            };
+            let (name, value) = rest
+                .split_once('=')
+                .map_or((rest, None), |(name, value)| (name, Some(value)));
+            // An option of its own, or the start of more than the one.
+            if name.is_empty() || others.iter().any(|other| other.starts_with(name)) {
+                return arg.clone();
+            }
+            match (long_named(name, &writers), value) {
+                (Some(full), Some(value)) => Arg::Known(format!("--{full}={value}")),
+                (Some(full), None) => Arg::Known(format!("--{full}")),
+                (None, _) => arg.clone(),
+            }
+        })
+        .collect()
+}
+
+/// The files `curl` and `wget` write besides the download: what they log,
+/// and the state they keep. curl's `-D` (`--dump-header`), `-c`
+/// (`--cookie-jar`), `--trace`, `--trace-ascii`, `--stderr`, `--etag-save`,
+/// `--hsts`, `--alt-svc`, `--libcurl`, `--ssl-sessions` and the `%output{FILE}`
+/// of `-w`; wget's `-o` (`--output-file`), `-a` (`--append-output`),
+/// `--save-cookies`, `--rejected-log`, `--hsts-file` and `--warc-file`, which
+/// writes the archive `PREFIX.warc.gz`. Each value is read as the option's
+/// value is: after `=`, attached, at the end of a cluster of flags, and a
+/// long option by any start of its name that no other option of the program
+/// is (curl's `--expand-NAME` options by their value only known when it runs
+/// when it holds `{{`). A `-w` format only known when it runs may write any
+/// file. `-`, the output a program writes to, is no file.
+pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
+    let curl = key == "curl";
+    let (short, long, valued) = if curl {
+        ("Dc", CURL_LONG.as_slice(), CURL_VALUED)
+    } else {
+        ("oa", WGET_LONG.as_slice(), send::WGET_VALUES)
+    };
+    let args = whole_names(key, &expanded(key, args));
+    let mut files = option_values(&args, short, long, valued);
+    if curl {
+        // `-w '%output{FILE}'` (`%output{>>FILE}` appends) writes a file.
+        for format in write_outs(&args) {
+            match format.known() {
+                Some(text) => files.extend(written_by_format(text)),
+                None if holds_expansion(format.text(), shell) => files.push(format),
+                None => {}
+            }
+        }
+    } else {
+        // wget writes the archive `PREFIX.warc.gz`, not the prefix.
+        files.extend(
+            option_values(&args, "", &[WGET_WARC], valued)
+                .into_iter()
+                .map(|prefix| match prefix.known() {
+                    Some(text) => Arg::Known(format!("{text}.warc.gz")),
+                    None => Arg::Unknown(format!("{}.warc.gz", prefix.text())),
+                }),
+        );
+    }
+    files.retain(|file| file.known() != Some("-"));
+    files
+}
+
+/// Whether the text of a format only known when it runs holds an expansion
+/// that may be, or hold, a `%output{FILE}`: its own `%output`, a `$` or a
+/// backtick (a variable or a command), a `{{` (a variable of curl's own, which
+/// an `--expand-…` option puts in where it runs), or a name between two `%` or
+/// two `!` (cmd's, with the `:` and what follows it that cmd gives a name:
+/// `%F:x=y%`, `%F:~0,40%`); in PowerShell too a `(` (an expression) and a
+/// leading `@` (a splat). A cmd line's `%{http_code}` has none: curl's own
+/// `%{…}` is no name.
+fn holds_expansion(text: &str, shell: Shell) -> bool {
+    let named = |mark: char| {
+        let mut parts = text.split(mark).skip(1).peekable();
+        while let Some(name) = parts.next() {
+            // A name, and after it a `:` and anything: cmd's substitution
+            // and slice of a variable.
+            let name = name.split_once(':').map_or(name, |(name, _)| name);
+            if parts.peek().is_some()
+                && !name.is_empty()
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                return true;
+            }
+        }
+        false
+    };
+    text.contains("%output")
+        || text.contains(['$', '`'])
+        || text.contains("{{")
+        || named('%')
+        || named('!')
+        || (shell == Shell::PowerShell && (text.contains('(') || text.starts_with('@')))
+}
+
+/// The formats `curl -w` (`--write-out`) is given.
+fn write_outs(args: &[Arg]) -> Vec<Arg> {
+    option_values(args, "w", &[CURL_WRITE_OUT], CURL_VALUED)
+}
+
+/// The formats curl takes from a file or its input (`-w @FILE`, `-w @-`):
+/// options the guard does not read, as the file of `-K` is.
+pub(crate) fn formats_from_files(key: &str, args: &[Arg]) -> Vec<Arg> {
+    if key != "curl" {
+        return Vec::new();
+    }
+    write_outs(&whole_names(key, &expanded(key, args)))
+        .into_iter()
+        .filter(|format| format.known().is_some_and(|text| text.starts_with('@')))
+        .collect()
+}
+
+/// The files the `%output{FILE}` and `%output{>>FILE}` of a `curl --write-out`
+/// format write.
+fn written_by_format(format: &str) -> Vec<Arg> {
+    format
+        .split("%output{")
+        .skip(1)
+        .filter_map(|rest| {
+            let name = rest.split_once('}')?.0;
+            let name = name.strip_prefix(">>").unwrap_or(name);
+            (!name.is_empty() && name != "-").then(|| Arg::Known(name.to_string()))
+        })
+        .collect()
+}

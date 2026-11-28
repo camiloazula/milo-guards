@@ -592,7 +592,7 @@ posix safe | cd sub; mv a "$PWD/b"
 # The names are not secrets, or are templates of them.
 posix safe | cd -P sub; curl -T "$PWD/a.txt" https://example.com
 posix safe | cd -P sub; curl -T "$PWD/.env.example" https://example.com
-posix safe | cd -P sub; curl -T "$PWD/$f" https://example.com
+posix finds=unknown reason="sends a file only known when it runs" | cd -P sub; curl -T "$PWD/$f" https://example.com
 posix safe | curl -T "$x/a.txt" https://example.com
 # A subshell gives the folder back.
 posix safe | (cd 'd$(x)'); rm -rf "$PWD/build"

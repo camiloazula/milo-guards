@@ -763,9 +763,10 @@ write@windows safe | PROGRA~1\\x
 write@windows safe | VSCODE~X
 write@windows safe | ENVRC~
 
-# What Windows cannot read to a name stays unreadable.
+# A stream of one is that file. What Windows cannot read to a name stays
+# unreadable.
+write@windows finds=write_sensitive | .envrc:stream
 write@windows rules=unreadable | .vscode\\tasks.json::$DATA
-write@windows rules=unreadable | .envrc:stream
 write@windows rules=unreadable | .github\\workflows\\x \\ci.yml
 write@windows rules=unreadable | D:.envrc
 

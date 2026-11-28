@@ -43,7 +43,7 @@ pub(crate) use interpreters::{
     BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
-pub(crate) use named::{command_variable, is_command_variable};
+pub(crate) use named::{command_variable, is_command_variable, ssh_config_file, ssh_written_files};
 use wrappers::{
     cmd, env, env_sets, folder_option, getopt, in_folder, powershell, rsh, runner, start,
     start_process, tmux, xargs, Getopt,
@@ -2500,16 +2500,9 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         key if unit.shell == Shell::Posix && key.starts_with('{') => {
             Launch::Opaque("starts a group whose commands cannot be read")
         }
-        "flock" if posix => option_value(args, "-c", "--command").map_or_else(
-            || {
-                runs(
-                    args,
-                    after_options(args, &["-w", "--timeout", "-E", "--conflict-exit-code"])
-                        .map(|file| file + 1),
-                )
-            },
-            |script| Launch::Script(Shell::Posix, script, Source::NONE),
-        ),
+        "flock" if posix => tools::flock(args),
+        // `cargo $X` may be any command of cargo's, or a program it finds.
+        "cargo" => tools::cargo(args),
         "taskset" if posix => runs(
             args,
             after_options(args, &["-c", "--cpu-list"]).map(|mask| mask + 1),

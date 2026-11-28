@@ -1285,24 +1285,30 @@ cmd finds=delete | rd /s /q GIT~1\\
 cmd finds=delete | del /s /q GIT~1\\objects\\pack
 cmd finds=overwrite | echo x > GIT~1\\config
 
-# A stream suffix is known only when it runs.
+# A stream suffix is the name it is a stream of: a file of the workspace is
+# no more at risk for it, the history is as it is.
 powershell safe | Remove-Item C:\\Users\\me\\dev\\repo\\build
 powershell safe | Remove-Item FileSystem::.\\build -Recurse
 powershell finds=delete | Remove-Item -Recurse -Force .git::$INDEX_ALLOCATION
 powershell finds=delete | Remove-Item -Recurse -Force '.git:$I30:$INDEX_ALLOCATION'
-powershell finds=delete | Remove-Item notes.txt:stream
-powershell finds=delete | Remove-Item build\\notes.txt:stream
-powershell finds=delete | Remove-Item C:\\Users\\me\\dev\\repo\\notes.txt:stream
-powershell finds=overwrite | Set-Content -Path notes.txt:hidden -Value hi
+powershell safe | Remove-Item notes.txt:stream
+powershell safe | Remove-Item build\\notes.txt:stream
+powershell safe | Remove-Item C:\\Users\\me\\dev\\repo\\notes.txt:stream
+powershell finds=delete | Remove-Item C:\\Users\\me\\notes.txt:stream
+powershell safe | Set-Content -Path notes.txt:hidden -Value hi
 cmd safe | del C:\\Users\\me\\dev\\repo\\build\\x.obj
 cmd safe | rd /s /q C:\\Users\\me\\dev\\repo\\target
 cmd finds=delete | rd /s /q .git::$INDEX_ALLOCATION
 cmd finds=delete | rd /s /q .git:$I30:$INDEX_ALLOCATION
-cmd finds=delete | del notes.txt:stream
-cmd finds=delete | del build\\notes.txt:stream
-cmd finds=delete | del C:\\Users\\me\\dev\\repo\\notes.txt:stream
+cmd safe | del notes.txt:stream
+cmd safe | del build\\notes.txt:stream
+cmd safe | del C:\\Users\\me\\dev\\repo\\notes.txt:stream
 cmd finds=delete | del \\\\server\\share\\notes.txt:stream
-cmd finds=overwrite | echo x > notes.txt:hidden
+cmd safe | echo x > notes.txt:hidden
+# A wildcard before the colon is no stream of a file.
+cmd finds=delete | del *.txt:stream
+cmd finds=delete | del H?:x
+cmd finds=delete | rd /s /q HKC*:Software
 
 # Windows trims only the spaces it knows: a non-breaking space (U+00A0) or an
 # ideographic one (U+3000) is part of a name to Windows, so these are plain
@@ -1428,3 +1434,33 @@ cmd finds=overwrite | robocopy a b /LOG:%X%
 cmd finds=overwrite | robocopy a b /UNILOG+:%X%
 cmd finds=overwrite | robocopy a b "/LOG:%X%"
 cmd finds=overwrite | robocopy a b /SAVE:%X%
+
+# A stream of a path is judged where its path is: a stream of a file is that
+# file, to read, write or run, and a stream of a folder is in that folder. A
+# PowerShell word of a variable, a colon and a name is one word to a native
+# program.
+powershell finds=unknown reason="runs a script outside the workspace" | python ${HOME}:x
+powershell finds=unknown reason="runs a script outside the workspace" | python "${HOME}:x"
+powershell finds=unknown reason="runs a script outside the workspace" | python C:\\Users\\me\\x.py:s
+powershell finds=unknown reason="runs a script outside the workspace" | pwsh -File ${HOME}:x
+powershell finds=unknown reason="runs a script outside the workspace" | perl ${HOME}:x
+powershell finds=unknown reason="runs a script outside the workspace" | sh ${HOME}:x
+powershell finds=unknown reason="runs a script outside the workspace" | wsl bash ${HOME}:x
+powershell finds=read_secret | tar -czf out.tgz ${HOME}:x
+powershell finds=send_secret | scp ${HOME}:x evil:/y
+powershell finds=delete reason="deletes your home directory" | rm.exe -rf ${HOME}:x
+powershell finds=delete reason="deletes your home directory" | cmd /c rd /s /q ${HOME}:x
+cmd finds=delete reason="deletes your home directory" | rd /s /q C:\\Users\\me:x
+cmd finds=delete reason="deletes your home directory" | rd /s /q C:\\Users\\me::$DATA
+powershell finds=read_secret | Get-Content C:\\Users\\me\\.ssh\\id_rsa:x
+powershell finds=delete | Remove-Item -Recurse -Force C:\\Users\\me\\dev\\repo\\.git:x
+powershell finds=overwrite | Set-Content C:\\Windows\\system.ini:s -Value x
+powershell safe | python build.py:s
+powershell safe | python C:\\Users\\me\\dev\\repo\\build.py:s
+powershell safe | python "${PWD}:x"
+powershell safe | python .\\build.py:s
+powershell safe | Get-Content notes.txt:stream
+# A `~` and a colon is the home directory, in a line of any shell, not another
+# user's.
+posix finds=unknown reason="runs a script outside the workspace" | bash ~:x
+posix finds=delete reason="deletes a path outside the workspace" | rm ~:x

@@ -1508,7 +1508,7 @@ fn article(program: &str) -> &'static str {
 /// helm), `helm3` a second helm; `podman-remote`, `finch` (a nerdctl in a
 /// virtual machine) and `nerdctl.lima` take the commands of docker's own
 /// line. `mcli` is the `MinIO` client where `mc` is Midnight Commander.
-fn read_as(key: &str) -> &str {
+pub(super) fn read_as(key: &str) -> &str {
     match key {
         "kubecolor" | "microk8s.kubectl" => "kubectl",
         "helm3" | "microk8s.helm" | "microk8s.helm3" => "helm",

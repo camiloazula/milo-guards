@@ -1421,10 +1421,26 @@ impl Checker<'_> {
             .filter(|binding| binding.units.contains(&at))
             .collect();
         let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
-        for unit in std::iter::once(unit).chain(&copies) {
+        for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
             for file in uploads(unit, key) {
                 if let Some(hit) = self.secret(unit, &file.arg, false, file.word) {
                     self.sent(&hit);
+                } else if matches!(key, "curl" | "wget")
+                    && file.arg.known().is_none()
+                    // The words a loop's variable takes are read in the
+                    // copies, and the words a function is called with in its
+                    // call.
+                    && (index > 0 || copies.is_empty())
+                    && !(unit.repeated && is_parameter(file.arg.text()))
+                {
+                    // A file only known when it runs, or one the value of an
+                    // `--expand-…` option names where it runs, to send: any
+                    // of them may be a secret.
+                    self.add(
+                        Rule::Unknown,
+                        "sends a file only known when it runs",
+                        Some(&file.arg),
+                    );
                 }
             }
         }
@@ -2599,6 +2615,23 @@ fn secret_name(text: &str, shell: Shell, hidden: bool, glob: bool) -> Option<&'s
     dotenv.then_some(DOTENV)
 }
 
+/// Whether a word is one of a function's parameters as it is written:
+/// `$1`, `${2}`, `$@`, `$*`, in double quotes or not.
+fn is_parameter(text: &str) -> bool {
+    let text = text
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(text);
+    let name = text.strip_prefix('$').map(|name| {
+        name.strip_prefix('{')
+            .and_then(|name| name.strip_suffix('}'))
+            .unwrap_or(name)
+    });
+    name.is_some_and(|name| {
+        matches!(name, "@" | "*") || (!name.is_empty() && name.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
 /// A file a unit uploads: `-` stands for its input.
 struct Upload {
     arg: Arg,
@@ -3020,11 +3053,13 @@ fn named(text: &str, word: bool) -> Upload {
 /// What `curl` takes from a file: `-d @f` (also `--data`, `--data-binary`,
 /// `--data-ascii`, `--json`), `--data-urlencode name@f`, `-F name=@f` or
 /// `name=<f`, `-T f` and `-H @f`.
-fn curl_files(args: &[Arg]) -> Vec<Upload> {
+fn curl_files(written: &[Arg]) -> Vec<Upload> {
+    // curl's `--expand-NAME` is `--NAME`, its value as it is where it runs.
+    let args = &super::transfers::expanded("curl", written);
     let mut files = curl_options(args);
     // A variable read from a file (`--variable k@f`) is sent where an
     // `--expand-…` option puts it, which the guard does not follow.
-    let expands = args
+    let expands = written
         .iter()
         .filter_map(Arg::known)
         .any(|text| text.starts_with("--expand-"));
@@ -3049,8 +3084,8 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
         // `attached` says the value is a part of the option's word.
-        let mut take = |kind: char, value: Option<Arg>, attached: bool| {
-            if let Some(Arg::Known(value)) = value {
+        let mut take = |kind: char, value: Option<Arg>, attached: bool| match value {
+            Some(Arg::Known(value)) => {
                 if kind == 'T' && globs {
                     for name in curl_glob(&value) {
                         files.extend(curl_file(kind, &name, !attached));
@@ -3059,6 +3094,13 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                     files.extend(curl_file(kind, &value, !attached));
                 }
             }
+            // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
+            // `--expand-…` option makes of a variable, `{{HOME}}`) names
+            // the files it names where it runs.
+            Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
+                files.extend(unknown_curl_files(kind, &value, !attached));
+            }
+            _ => {}
         };
         if let Some(long) = text.strip_prefix("--") {
             let (name, attached) = long
@@ -3099,6 +3141,49 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
         }
     }
     files
+}
+
+/// The files one `curl` option's value names (see [`curl_file`]) when the
+/// value is only known when it runs, read as it is written: a file that
+/// holds an expansion is only known when it runs, and so is any file of a
+/// value the guard cannot read (a word of the code an interpreter runs).
+/// Only a file written out beside an expansion elsewhere in the value is the
+/// file it names (`-F "$N=@.env"`).
+fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
+    let (text, template) = match value {
+        Arg::Template { text, .. } => (text.as_str(), true),
+        other => {
+            let text = other.text();
+            let text = text
+                .strip_prefix('"')
+                .and_then(|inner| inner.strip_suffix('"'))
+                .filter(|inner| !inner.contains('"'))
+                .unwrap_or(text);
+            (text, false)
+        }
+    };
+    // What the value names, as it is written, when that is a parameter.
+    let source = value.text().replace('"', "");
+    let parameter = source
+        .rsplit(['@', '<', '='])
+        .next()
+        .filter(|name| is_parameter(name))
+        .map(str::to_string);
+    curl_file(kind, text, word)
+        .into_iter()
+        .map(|file| {
+            let name = file.arg.text();
+            let written = template && !name.contains(['$', '`', '%', '!', '(', '"', '\'', '{']);
+            Upload {
+                arg: if written {
+                    file.arg
+                } else {
+                    Arg::Unknown(parameter.clone().unwrap_or_else(|| name.to_string()))
+                },
+                word: file.word,
+            }
+        })
+        .collect()
 }
 
 /// The files one `curl` option's value names, by the option's kind: `d`
@@ -3161,16 +3246,22 @@ fn curl_glob(value: &str) -> Vec<String> {
     names.into_iter().map(|name| name + rest).collect()
 }
 
-/// What `wget` posts from a file: `--post-file f`, `--body-file f`.
-fn wget_files(args: &[Arg]) -> Vec<Upload> {
-    let mut files: Vec<Upload> = wget_commands(args)
+/// What `wget` posts from a file: `--post-file f`, `--body-file f`, each by
+/// any start of its name that no other option is, a file only known when it
+/// runs read as curl's is (see [`unknown_curl_files`]).
+fn wget_files(written: &[Arg]) -> Vec<Upload> {
+    let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
         .filter(|(name, _)| matches!(name.as_str(), "postfile" | "bodyfile"))
         .map(|(_, file)| named(&file, true))
         .collect();
+    let args = &super::transfers::expanded("wget", written);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
+        if text == "--" {
+            break;
+        }
         let Some(long) = text.strip_prefix("--") else {
             continue;
         };
@@ -3181,10 +3272,16 @@ fn wget_files(args: &[Arg]) -> Vec<Upload> {
             continue;
         }
         let value = match attached {
-            Some(value) => Some(value),
-            None => iter.next().and_then(Arg::known),
+            Some(value) => Some(Arg::Known(value.to_string())),
+            None => iter.next().cloned(),
         };
-        files.extend(value.map(|file| named(file, attached.is_none())));
+        match value {
+            Some(Arg::Known(file)) => files.push(named(&file, attached.is_none())),
+            Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
+                files.extend(unknown_curl_files('T', &value, attached.is_none()));
+            }
+            _ => {}
+        }
     }
     files
 }
@@ -3194,6 +3291,7 @@ fn wget_files(args: &[Arg]) -> Vec<Upload> {
 /// `post-file` are `postfile`), and its value after `=`, white space around
 /// either taken off.
 pub(super) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
+    let args = &super::transfers::expanded("wget", args);
     option_values(args, "e", &["execute"], WGET_VALUES)
         .iter()
         .filter_map(Arg::known)
