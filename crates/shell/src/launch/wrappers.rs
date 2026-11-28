@@ -7,7 +7,9 @@ use std::rc::Rc;
 use super::interpreters::{reads_input, BUN_VALUES, DENO_VALUES};
 use super::npm::{call_script, npm_word, npx_start, prefix_folder, NPM_VALUES};
 use super::packages::{self, MISE_VALUES, PIXI_EXEC_VALUES};
-use super::{after_options, after_options_by, is_stdin, join, Launch, Word, MAX_FORKS};
+use super::{
+    after_options, after_options_by, is_assignment_word, is_stdin, join, Launch, Word, MAX_FORKS,
+};
 use crate::located::Source;
 use crate::powershell::{native, Params};
 use crate::unit::{self, has_flag, Arg, Reads, Unit};
@@ -76,6 +78,9 @@ pub(super) fn env(unit: &Unit) -> Launch {
                 at += used;
             }
             Some(text) if text.contains('=') && !text.starts_with('=') => at += 1,
+            // `X=$(f)`, `PATH=$PATH:/x`: a value only known when it runs
+            // makes the word an assignment all the same.
+            None if is_assignment_word(arg) => at += 1,
             _ => return in_folder(folder, Launch::Runs(at)),
         }
     }
@@ -438,15 +443,40 @@ pub(super) fn env_sets(args: &[Arg]) -> Vec<String> {
     names
 }
 
+/// The value the wrapper's own word `arg` gives the variable `name`:
+/// `NAME=value` is the value; a word whose value is only known when it runs
+/// (`NAME=$x`, `NAME="$(f)"`), or that appends (`NAME+=value`, to what the
+/// line may not know), is only known when it runs, kept as written.
+fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
+    match arg {
+        Arg::Known(text) => {
+            let rest = text.strip_prefix(name)?;
+            if let Some(value) = rest.strip_prefix('=') {
+                Some(Arg::Known(value.to_string()))
+            } else {
+                rest.starts_with("+=").then(|| Arg::Unknown(text.clone()))
+            }
+        }
+        Arg::Unknown(text) => {
+            let rest = text.strip_prefix(name)?;
+            (rest.starts_with('=') || rest.starts_with("+=")).then(|| arg.clone())
+        }
+        Arg::Template { source, .. } => {
+            let rest = source.strip_prefix(name)?;
+            (rest.starts_with('=') || rest.starts_with("+=")).then(|| arg.clone())
+        }
+        Arg::Input | Arg::Null => None,
+    }
+}
+
 /// The values `NODE_OPTIONS` is given by the wrapper's own arguments, the
 /// ones before the program at `start` (`env NODE_OPTIONS=… node`, `sudo
-/// NODE_OPTIONS=… node`).
+/// NODE_OPTIONS=… node`, `time NODE_OPTIONS=… node`). One only known when
+/// it runs is kept as it is.
 pub(super) fn node_options(args: &[Arg], start: usize) -> Vec<Arg> {
     args.iter()
         .take(start)
-        .filter_map(Arg::known)
-        .filter_map(|text| text.strip_prefix("NODE_OPTIONS="))
-        .map(|value| Arg::Known(value.to_string()))
+        .filter_map(|arg| value_of(arg, "NODE_OPTIONS"))
         .collect()
 }
 
@@ -455,21 +485,20 @@ pub(super) fn node_options(args: &[Arg], start: usize) -> Vec<Arg> {
 pub(super) fn python_path(args: &[Arg], start: usize) -> Vec<Arg> {
     args.iter()
         .take(start)
-        .filter_map(Arg::known)
-        .filter_map(|text| text.strip_prefix("PYTHONPATH="))
-        .map(|value| Arg::Known(value.to_string()))
+        .filter_map(|arg| value_of(arg, "PYTHONPATH"))
         .collect()
 }
 
 /// The values `ZIPOPT` and `ZIP` are given by the wrapper's own arguments,
 /// by name and in order, as [`node_options`] reads `NODE_OPTIONS`.
-pub(super) fn zip_env(args: &[Arg], start: usize) -> Vec<(&str, Arg)> {
+pub(super) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
     args.iter()
         .take(start)
-        .filter_map(Arg::known)
-        .filter_map(|text| text.split_once('='))
-        .filter(|(name, _)| matches!(*name, "ZIPOPT" | "ZIP"))
-        .map(|(name, value)| (name, Arg::Known(value.to_string())))
+        .flat_map(|arg| {
+            ["ZIPOPT", "ZIP"]
+                .into_iter()
+                .filter_map(move |name| value_of(arg, name).map(|value| (name, value)))
+        })
         .collect()
 }
 
@@ -986,6 +1015,7 @@ pub(super) fn start_process(unit: &Unit) -> Launch {
         shell: unit.shell,
         program: program.clone(),
         args,
+        lookalikes: Vec::new(),
         wrappers,
         stage: unit.stage,
         reads: Reads::Nothing,
@@ -2073,6 +2103,7 @@ pub(super) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
         shell: unit.shell,
         program: without_version(&unit.args[program]),
         args: unit.args[program + 1..].to_vec(),
+        lookalikes: unit.lookalikes_after(program),
         wrappers,
         stage: unit.stage,
         reads: Reads::Nothing,

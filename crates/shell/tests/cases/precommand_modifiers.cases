@@ -182,6 +182,98 @@ posix finds=delete | time { rm -rf ~; }
 posix finds=delete | time -p { rm -rf ~; }
 posix finds=delete | time ! rm -rf ~
 posix finds=delete | time FOO=1 rm -rf ~
+# An assignment is the command's own whatever its value is, one only known
+# when it runs too; the variable it sets may be one that is read then, so the
+# line is unknown besides.
+posix finds=delete,unknown | time X=$(echo 1) rm -rf ~
+posix finds=delete,unknown | time X=$y rm -rf ~
+posix finds=delete,unknown | time X="$y" rm -rf ~
+posix finds=delete,unknown | time X=`echo 1` rm -rf ~
+posix finds=delete,unknown | time FOO=1 X=$(echo 1) Y=2 rm -rf ~
+posix finds=delete,unknown | time X+=$y rm -rf ~
+posix finds=delete,unknown | bash -c 'time X=$(echo 1) rm -rf ~'
+posix finds=delete | ! X=$(echo 1) rm -rf ~
+posix finds=delete | X=$(echo 1) rm -rf ~
+posix finds=unknown | time RUBYOPT=$X ruby x.rb
+posix finds=unknown | time NODE_OPTIONS=$X node -e 1
+posix finds=unknown | time X=$(date) make
+posix safe | X=$(date) make
+posix safe | time FOO=1 make
+# A word whose name is quoted or escaped is no assignment, in bash as in zsh:
+# it is the program, which is only known when it runs to the guard.
+posix finds=delete | time 'X'=/../bin/rm -rf ~
+posix finds=delete | time "X"=/../bin/rm -rf ~
+posix finds=delete | time X\\=/../bin/rm -rf ~
+posix finds=delete | time -p 'X'=/../bin/rm -rf ~
+posix finds=delete | time -o out 'X'=/../bin/rm -rf ~
+posix finds=delete | time FOO=1 'X'=/../bin/rm -rf ~
+posix finds=unknown | time "X=1" rm -rf ~
+posix finds=delete | ! 'X'=/../bin/rm -rf ~
+posix finds=delete | repeat 2 'X'=/../bin/rm -rf ~
+posix finds=delete | coproc 'X'=/../bin/rm -rf ~
+posix finds=delete | bash -c "time 'X'=/../bin/rm -rf ~"
+# At any depth: a word that starts a command of its own never steps over a
+# word that is no assignment, whatever comes before it.
+posix finds=delete | time time 'X'=/../bin/rm -rf ~
+posix finds=delete | time -p time -p 'X'=/../bin/rm -rf ~
+posix finds=delete | time ! time 'X'=/../bin/rm -rf ~
+posix finds=delete | time time X\\=/../bin/rm -rf ~
+posix finds=delete | time time FOO=1 'X'=/../bin/rm -rf ~
+posix finds=delete | time ! ! 'X'=/../bin/rm -rf ~
+posix finds=delete | ! time 'X'=/../bin/rm -rf ~
+posix finds=delete | time { 'X'=/../bin/rm -rf ~; }
+posix finds=delete | coproc NAME { 'X'=/../bin/rm -rf ~; }
+posix finds=delete | coproc { 'X'=/../bin/rm -rf ~; }
+posix finds=delete | repeat 2 time 'X'=/../bin/rm -rf ~
+posix finds=unknown | time time 'X'=1 make
+posix safe | time time FOO=1 make
+posix safe | time time X=/../bin/rm
+# The program a wrapper runs is no word of the shell's, and `time` that is
+# GNU's runs its first word as the program, no assignment among its words.
+posix finds=delete | command time X=/../bin/rm -rf ~
+posix finds=delete | env time X=/../bin/rm -rf ~
+posix finds=delete | nohup time X=/../bin/rm -rf ~
+posix finds=delete,elevated | sudo time X=/../bin/rm -rf ~
+posix finds=delete | command time -p X=/../bin/rm -rf ~
+posix finds=unknown | command time FOO=1 'X'=/../bin/rm -rf ~
+posix finds=unknown | command time X=1 make
+posix finds=unknown | env time X=1 make
+posix finds=unknown | nohup time X=1 make
+posix finds=unknown | sudo time X=1 make
+posix finds=unknown | command time FOO=1 rm -rf ~
+posix safe | command time make
+posix finds=elevated | sudo time -p make
+# What `time` takes the way the shell's does, and what it does not.
+posix safe | time X=1 make
+posix finds=delete | time -f "elapsed=%e" rm -rf ~
+posix finds=delete | time -o out X=1 rm -rf ~
+posix safe | env X=1 time make
+posix finds=delete,unknown | env X=$(f) time -p rm -rf ~
+# What comes after the program is no program: it is read as an argument is.
+posix safe | time make 'X'=1
+posix safe | time -p make "CC=gcc"
+posix safe | time -o out make "CC=gcc"
+posix safe | time FOO=1 make 'X'=1
+posix safe | time X="a b" make
+posix safe | time X+=1 make
+posix safe | command X=v rm -rf ~
+# `env` takes a word with a value only known when it runs for an assignment
+# too, as it does one with a value it knows: the program is the word after
+# them, and the line is unknown for the value.
+posix finds=delete,unknown | env X=$(f) rm -rf ~
+posix finds=delete,unknown | env X=$y rm -rf ~
+posix finds=delete,unknown | env X="$y" rm -rf ~
+posix finds=delete,unknown | env X=`f` rm -rf ~
+posix finds=delete,unknown | env FOO=1 X=$(f) Y=2 rm -rf ~
+posix finds=delete,unknown | env -i X=$(f) rm -rf ~
+posix finds=delete,unknown | env -- X=$(f) rm -rf ~
+posix finds=delete,unknown | env X+=$y rm -rf ~
+posix finds=unknown | env PATH=$PATH:/x make
+posix finds=unknown | env X=$(f) make
+posix finds=unknown | env $X rm -rf ~
+posix finds=unknown | env "$X"=1 rm -rf ~
+posix safe | env FOO=bar make
+posix safe | env FOO="a b" make
 posix finds=delete | ! { rm -rf ~; }
 posix finds=delete | ! { ls; rm -rf ~; }
 posix finds=delete | time { ls; rm -rf ~; }
@@ -225,3 +317,38 @@ posix finds=delete | repeat 3\ndo rm -rf ~\ndone
 posix safe | repeat 3; do ls; done
 posix finds=unreadable | do rm -rf ~
 posix finds=unreadable | then rm -rf ~
+
+# Any program that runs `time` makes it the GNU program, which runs its first
+# word as the program and steps over no assignment: only the shell's own
+# words (`time`, `!`, a group's `{`, `coproc`, zsh's `repeat`) leave it be.
+posix finds=delete | timeout 5 time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | xargs time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | stdbuf -o0 time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | find . -exec time X=/../../../../../../../../bin/rm -rf ~ \\;
+posix finds=delete | flock /tmp/l time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | taskset 1 time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | strace time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | chroot / time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | unbuffer time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | watch time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | nice time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | timeout 5 nice time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | time timeout 5 time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | timeout 5 time -p X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | timeout 5 ! X=/../../../../../../../../bin/rm -rf ~
+posix finds=unknown | timeout 5 time FOO=1 X=/../../../../../../../../bin/rm -rf ~
+posix finds=unknown | timeout 5 time X=1 make
+posix finds=unknown | xargs time X=1 make
+posix finds=unknown | find . -exec time X=1 make \\;
+posix safe | time time X=1 make
+posix safe | time ! X=1 make
+posix safe | nice X=1 make
+posix safe | timeout 5 make
+posix safe | xargs echo
+# `watch` hands its command to `sh -c`, where `time` may be the program (dash):
+# it is read both ways.
+posix finds=unknown | watch time X=1 make
+posix safe | watch time make
+posix safe | watch -n 5 time -p make
+posix finds=delete | watch -x time X=/../../../../../../../../bin/rm -rf ~
+posix finds=delete | watch -n 1 time X=/../../../../../../../../bin/rm -rf ~

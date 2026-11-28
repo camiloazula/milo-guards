@@ -297,8 +297,9 @@ parsers are tree-sitter's bash, PowerShell and batch grammars.
   `)` on four lines runs the `rd`. Without those it stays a label, which
   runs nothing; outside a block, and as the first statement of one, a label
   judges nothing.
-- Fish has no grammar here. Its line is read as POSIX, which is still safe:
-  what the grammar cannot parse comes back risky.
+- Fish has no grammar here. The commands it is given (`-c`, `-C`) are read
+  with the POSIX grammar after they are spelled the way POSIX reads what fish
+  reads (below), and what the grammar cannot parse comes back risky.
 - The bash grammar reads every word after the operator of a redirect as one
   more file (`rm 2>/dev/null -rf ~`, `command >out rm -rf ~`) and the shell
   only the first: the rest are arguments of the command, after the ones
@@ -583,9 +584,44 @@ The other words that start a command of their own are read the same way,
 since the grammar does not read a group or a negation after them either.
 bash's and zsh's `time` (after its `-p`) runs the command after it, past `{`,
 `!` and `NAME=value` words: `time { rm -rf ~; }`, `time ! rm -rf ~` and
-`time FOO=1 rm -rf ~` judge the `rm`. After `!` the grammar reads a group's
-`{` as a program; wherever `{` or `!` is a program, the command after it is
-what runs: `! { rm -rf ~; }` is `Delete`. zsh's `repeat
+`time FOO=1 rm -rf ~` judge the `rm`. A word has the shape of an assignment
+by how it is written (a name that is not quoted or escaped, an optional `+`,
+`=`), as the shell reads it, not by the value it makes: `'X'=v`, `"X"=v`,
+`X\=v` and `{X,Y}=v` are no assignment, the shell takes each for the program.
+The walk that reads a command says so for each argument, from the written
+word, in the unit's `lookalikes`, which goes with the arguments when a wrapper
+is taken off, and a word is stepped over only when it is not one: so at any
+depth, `not not 'X'=/bin/rm -rf ~`, `time ! time 'X'=…` and `coproc NAME {
+'X'=…; }` read the word as the program, a path judged where it lands
+(`Delete`), and a program that is no path (`time 'X'=1 cmd`) is `unknown`,
+where it was once stepped over and the word after it read as the program.
+`time`, `!`, `not` and the like after any wrapper that is not itself a word
+of the shell (`command time X=/bin/rm -rf ~`, `env`, `nohup`, `sudo`, `nice`,
+`timeout`, `xargs`, `stdbuf`, `flock`, `taskset`, `strace`, `chroot`,
+`unbuffer`, `watch`, `find -exec`, and so any program) are programs of that
+name, not the shell's: they step over nothing, and the first word is the
+program, so `X=/bin/rm` is `Delete` and `X=1` is `unknown`. The shell's own
+words, which step over assignments after one another, are `time`, `!`, a
+group's `{`, `coproc`, zsh's `repeat` and `do`, and fish's `begin`, `and`,
+`or` and `not`; fish's `command` and `builtin` are not among them. In fish's
+commands a word is an assignment only as fish takes it: a name of letters,
+digits and `_` directly followed by `=`, so `NAME+=v` and `NAME[i]=v` are
+the program, and a name with an escape in it (`\x58=v`) is spelled with a
+backslash (`\X=v`), which is no assignment to the grammar either. `watch`
+hands its command to `sh -c`, where `time` may be the program (dash), so a
+command of `watch` that starts with `time` is read both ways. So one
+whose value is only known when it runs (`X=$(f)`, `X="$y"`, `X=$y`) is stepped
+over as well, and the line is `unknown` for the variable, which the command
+may be given for the shell or the program to read (`time RUBYOPT=$X ruby
+x.rb`): `time X=$(echo 1) rm -rf ~` is `Delete` besides. A value of
+`NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP` given so, or appended to
+(`NAME+=…`), is handed to the command as a value only known when it runs.
+`env` steps over such a word too, and the line is `unknown` for it: `env
+X=$(f) rm -rf ~` is `Delete` besides, and `env PATH=$PATH:/x make` is
+`unknown`.
+After `!` the grammar reads a group's `{` as a program; wherever `{` or `!`
+is a program, the command after it is what runs: `! { rm -rf ~; }` is
+`Delete`. zsh's `repeat
 N` runs the command or group after its count (`repeat 3 rm -rf ~`, `repeat 3 {
 rm -rf ~; }`), or the list after `do` (`repeat 3 do rm -rf ~; done`), N
 times: it is read as a loop (see "Function bodies and loops" below). A loop,
@@ -5037,7 +5073,54 @@ each alone besides, as fish parses each on its own and the grammar reads a
 heredoc, a quote or a backtick across the joins of them, whatever the codes
 are; a line that gives fish more than 16 commands in all, nested ones too
 (each unit that gives it more than one), is unknown, since each is read
-twice. What follows the options is `$argv`, and with no `-c` fish goes on to
+twice. Each of them is spelled first the way the POSIX grammar reads what fish
+reads (`fish.rs`): outside quotes a backslash and a letter or a digit is an
+escape in fish (a hex, an octal or a Unicode one makes a character), and is
+the character it makes when that is a letter, a digit or one of
+`/ . - _ : @ + ,`; inside single quotes `\'` and `\\` are a quote and a
+backslash, which POSIX ends the quote at and keeps; `(…)` is a command
+substitution, as `$(…)` is, and holds fish's own code, so it is read as
+`$(…)` with that code spelled in turn; `>|`, `1>|` and `2>|` are a pipe of
+stdout or of stderr (`|` and `2>&1 |`), not a clobbering write; `>?` is a write and
+`<?` a read, as `>` and `<` are; and a command substitution that ends in
+`psub` on a pipe is the process substitution `<(…)` when it stands among
+commands (in a double quote POSIX reads `<(` as text) and `psub` is given
+nothing but its plain options (`-f`, `-F`, `-s` and a plain suffix), as
+`psub` expands what it is given and runs its redirects. What cannot be
+spelled that way exactly is not guessed: any other escape (a control
+character's, or one that makes a character with a meaning of its own to a
+shell, or no digit), a backtick, a quote or a substitution that is not
+closed, one nested past 32, a `#` after a redirect or a space other than a
+blank, an `&` in a word before a character of the word (fish 3.4 and later
+keep it in the word, an earlier fish ends the word there and backgrounds the
+command, and the guard cannot know which runs), a digit an escape makes in
+front of a redirect, the other forms of a
+pipe (`>>|`, `&>|`, a descriptor past 2), and a `psub` that is in a double
+quote or is given more make the line `unknown` for `holds fish syntax the
+guard does not read`, and what the grammar reads of the commands as written
+is judged besides. `source` and `.` given no file (or `-`, after `--` or
+not) read the commands of their input in fish, so a download piped to them
+is `run_downloaded` and other input is `run_input`, as for `bash`; one given
+`(… | psub)` is given `<(…)`, which is a download when what it runs
+downloads. `begin`, `and`, `or` and `not` given a command run it, after the
+`NAME=value` words they may be given first, which are its variables as they
+are for `time` (a variable the command is given is judged as it is on any
+command); `eval` reads its words as fish does, and so a `trap`'s action and
+the body of an `alias` (`alias NAME=BODY`, or fish's `alias NAME BODY`, after
+`-s`, `--save` and `--`): they are spelled in the same way, and what cannot be
+is unknown. `begin;` (or `begin` and a newline) among commands, with the
+`end` that closes it, is spelled the group `{ …; }`, so that a pipe into or
+out of the block is one into or out of the group; that is done only when
+every such block is closed where it opens (in the code, or in the one
+substitution), is not empty, and holds no other block (`if`, `for`, `while`,
+`switch`, `function`, a `begin` given a command or after `and`, `or` or
+`not`), and otherwise none is, and `begin` and `end` are read as the commands
+they look like. A `begin` or `end` that is quoted or escaped (`'end'`,
+`"end"`, `\x62egin`), and a `begin` followed by a comment or a backslash and
+a newline, are the keyword to fish and a command to the grammar, so a block
+that goes by them cannot be told from the words, and the line is `unknown`
+for the same reason. What follows the
+options is `$argv`, and with no `-c` fish goes on to
 run the script it is handed or to read its input, from where the `-C`
 commands leave it: a script named by a relative path is unknown, one from
 `/` or `~` is as it is. Its long

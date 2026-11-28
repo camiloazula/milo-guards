@@ -9,6 +9,7 @@ use std::rc::Rc;
 use crate::detect::STARTS_NOTHING;
 use crate::dotglob;
 use crate::extended;
+use crate::fish::{self, Spelling};
 use crate::inline::{self, Code, Language};
 use crate::located::Source;
 use crate::powershell::Params;
@@ -107,6 +108,10 @@ pub(super) enum Launch {
     Unread(Arg),
     /// It runs commands the grammar cannot read, said in the reason.
     Opaque(&'static str),
+    /// It is read as the inner launch says, as far as it can be, and the
+    /// line is unknown for the reason: what is read is not all it says
+    /// (fish syntax the guard cannot spell as POSIX).
+    Unsure(&'static str, Box<Launch>),
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
     Either(Box<Launch>, Box<Launch>),
@@ -188,9 +193,9 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
 /// that start a command of their own (`time`, `!`, `{`, zsh's `repeat`)
 /// hand it the assignments among `own`, the words before it (`time FOO=1
 /// cmd`).
-fn sets_environment(key: &str, own: &[Arg]) -> bool {
-    if starts_command(key) {
-        return own.iter().filter_map(Arg::known).any(is_assignment);
+fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<&str>) -> bool {
+    if starts_command(key, dialect) {
+        return (0..start).any(|at| assignment_at(unit, at, dialect == Some("fish")));
     }
     !matches!(
         key,
@@ -383,7 +388,11 @@ fn add_launched(
         // `repeat 3; do rm -rf build; done`: the `do` the walk read as the
         // list of the `repeat` before it runs the command after it.
         if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
-            given = Some(command_after(&unit.args, 0, true));
+            given = Some(command_after(
+                Operands::of(&unit, split.dialect == Some("fish")),
+                0,
+                true,
+            ));
         }
         // A command the line names for the program in a variable it sets or
         // an option (`GIT_SSH_COMMAND='…' git fetch`) runs besides, once for
@@ -403,7 +412,13 @@ fn add_launched(
         let launched = if let Some(launched) = given.take() {
             launched
         } else {
-            let launched = launch(&key, &unit, input);
+            let fish = split.dialect == Some("fish");
+            let launched = launch(&key, &unit, input, fish);
+            let launched = if fish {
+                fish_launch(&key, &unit, launched)
+            } else {
+                launched
+            };
             named::with_commands(split, &key, &unit, launched)
         };
         // A runner that sets a project up from a file outside the workspace
@@ -411,8 +426,10 @@ fn add_launched(
         // --project /x`).
         // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
         // word steps over are in front of the command after them.
-        if unit.shell == Shell::Posix && (key == "coproc" || key == "do" || starts_command(&key)) {
-            note_stepped_assignments(split, &unit.args);
+        if unit.shell == Shell::Posix
+            && (key == "coproc" || key == "do" || starts_command(&key, split.dialect))
+        {
+            note_stepped_assignments(split, &unit);
         }
         for (folder, windows_only) in wrappers::project_folders(&key, &unit) {
             split.project_file(&folder, unit.program.text(), unit.shell, windows_only);
@@ -434,8 +451,10 @@ fn add_launched(
         if split.kept.on && unit.shell != Shell::Cmd {
             let names = match key.as_str() {
                 "env" => env_sets(&unit.args),
-                key if unit.shell == Shell::Posix && (key == "coproc" || starts_command(key)) => {
-                    assigned_before(&unit.args, &launched)
+                key if unit.shell == Shell::Posix
+                    && (key == "coproc" || starts_command(key, split.dialect)) =>
+                {
+                    assigned_before(&unit, &launched, split.dialect == Some("fish"))
                 }
                 _ => Vec::new(),
             };
@@ -449,6 +468,11 @@ fn add_launched(
             // takes no more of the wrappers left for that.
             Launch::In(folder, shell, inner) => {
                 split.start_in(&folder, shell.unwrap_or(unit.shell));
+                add_launched(split, unit, depth, wrappers - used, Some(*inner));
+                return;
+            }
+            Launch::Unsure(reason, inner) => {
+                split.problem(Rule::Unknown, reason, Some(unit.program.text()));
                 add_launched(split, unit, depth, wrappers - used, Some(*inner));
                 return;
             }
@@ -655,6 +679,23 @@ fn add_launched(
     split.push(unit);
 }
 
+/// A variable the command is given a value only known when it runs for may
+/// be one the shell or the program reads (`time RUBYOPT=$X ruby x.rb`): the
+/// line is unknown, as a program only known when it runs was before the word
+/// was stepped over. `own` are the words before the command.
+fn unknown_assignment(split: &mut Split, own: &[Arg]) {
+    if let Some(arg) = own
+        .iter()
+        .find(|arg| arg.is_unknown() && is_assignment_word(arg))
+    {
+        split.problem(
+            Rule::Unknown,
+            "sets a variable for the command to a value only known when it runs",
+            Some(arg.text()),
+        );
+    }
+}
+
 /// What `unit`, a wrapper `key` that runs the program at `start` with the
 /// arguments after it (`sudo rm -rf x`, `env X=1 cmd`), runs, after noting
 /// what it hands that program. A function of its own, so that what it holds
@@ -669,7 +710,9 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
     // runs nothing.
     // So is the `done` that closes the list of a `do` the walk read as a
     // `repeat`'s (`repeat 3; do { …; }; done`).
-    if unit.shell == Shell::Posix && (key == "coproc" || key == "do" || starts_command(&key)) {
+    if unit.shell == Shell::Posix
+        && (key == "coproc" || key == "do" || starts_command(&key, split.dialect))
+    {
         // zsh's `repeat N` runs what comes after its count again and again:
         // a loop whose body the grammar does not see. Its body is a group
         // or a list after `do` when one follows the count, or else the
@@ -687,8 +730,13 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
             0
         };
         split.open_groups += program + coproc_groups(own);
+        unknown_assignment(split, own);
     }
-    split.environment += usize::from(sets_environment(&key, own));
+    // `env X=$(f) cmd`, `env PATH=$PATH:/x make`: as `time` does.
+    if key == "env" && unit.shell == Shell::Posix {
+        unknown_assignment(split, own);
+    }
+    split.environment += usize::from(sets_environment(&key, &unit, start, split.dialect));
     split
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
@@ -742,8 +790,7 @@ fn runs_from_input(
             split.redirect(at..at + 1, file, true);
         }
     }
-    let own = unit.args.get(..start).unwrap_or_default();
-    split.environment += usize::from(sets_environment(&key, own));
+    split.environment += usize::from(sets_environment(&key, &unit, start, split.dialect));
     split
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
@@ -759,6 +806,106 @@ fn runs_from_input(
     let hands = replace.map_or(Hands::After, Hands::Where);
     unit = inner(unit, key, start, &hands);
     unit
+}
+
+/// What the commands fish is given make of `key`, which `launch` read as
+/// POSIX does: `source` and `.` given no file (or `-`, after `--` or not)
+/// read their input, and one given a file after `--` runs it; `begin`, `and`,
+/// `or` and `not` run the command after the `NAME=value` words they are
+/// given; and `eval`, a `trap`'s action and an `alias`'s body are fish code,
+/// so they are spelled as the grammar reads them, or the line is unknown.
+fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
+    let args = &unit.args;
+    match key {
+        "source" | "." => {
+            let rest = match args.first() {
+                Some(Arg::Known(option)) if option == "--" => args.get(1..).unwrap_or_default(),
+                _ => args,
+            };
+            match rest.first() {
+                None => Launch::Reads(Reads::Shell),
+                Some(Arg::Known(file)) if is_stdin(file) => Launch::Reads(Reads::Shell),
+                Some(script) if rest.len() < args.len() && script.known().is_none() => {
+                    Launch::Script(Shell::Posix, script.clone(), Source::arg(script))
+                }
+                Some(_) => launched,
+            }
+        }
+        // fish takes `NAME=value` words before the command after each of
+        // them, as bash does after `time`.
+        "begin" | "and" | "or" | "not" if !args.is_empty() => {
+            command_after(Operands::of(unit, true), 0, false)
+        }
+        "eval" | "trap" => match launched {
+            Launch::Script(Shell::Posix, Arg::Known(text), source) => match fish::to_posix(&text) {
+                Spelling::Same => Launch::Script(Shell::Posix, Arg::Known(text), source),
+                Spelling::Other(spelled) => {
+                    Launch::Script(Shell::Posix, Arg::Known(spelled), Source::NONE)
+                }
+                Spelling::Unsure => Launch::Unsure(
+                    interpreters::UNREAD_FISH,
+                    Box::new(Launch::Script(Shell::Posix, Arg::Known(text), source)),
+                ),
+            },
+            other => other,
+        },
+        "alias" => fish_alias(args, launched),
+        _ => launched,
+    }
+}
+
+/// What fish's `alias` defines: `alias NAME=BODY` and `alias NAME BODY`,
+/// after the options `-s` and `--save` and the `--` that ends them. A first
+/// word with an `=`, or any number of words but two, is read as the POSIX
+/// `alias` reads it, which is more than fish does.
+fn fish_aliases(args: &[Arg]) -> Vec<(&str, &str)> {
+    let mut words = args;
+    while let Some((first, rest)) = words.split_first() {
+        match first.known() {
+            Some("-s" | "--save") => words = rest,
+            Some("--") => {
+                words = rest;
+                break;
+            }
+            _ => break,
+        }
+    }
+    if let [name, body] = words {
+        if let (Some(name), Some(body)) = (name.known(), body.known()) {
+            if !name.contains('=') {
+                return if name.is_empty() || name.starts_with('-') {
+                    Vec::new()
+                } else {
+                    vec![(name, body)]
+                };
+            }
+        }
+    }
+    aliases(words)
+}
+
+/// What fish's `alias` is read as: each body it defines is fish code, read
+/// where the alias is defined (see [`define_aliases`]), the first here to
+/// start the read; one that cannot be spelled as the grammar reads it makes
+/// the line unknown.
+fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
+    let definitions = fish_aliases(args);
+    let Some((_, first)) = definitions.first() else {
+        return launched;
+    };
+    let unsure = definitions
+        .iter()
+        .any(|(_, body)| fish::to_posix(body) == Spelling::Unsure);
+    let known = Launch::Script(Shell::Posix, Arg::Known((*first).to_string()), Source::NONE);
+    let launch = match unread_alias(args) {
+        Some(word) => Launch::Either(Box::new(known), Box::new(Launch::Unread(word.clone()))),
+        None => known,
+    };
+    if unsure {
+        Launch::Unsure(interpreters::UNREAD_FISH, Box::new(launch))
+    } else {
+        launch
+    }
 }
 
 /// The shell `key` is, when it is csh, tcsh or fish: the shells whose
@@ -935,25 +1082,35 @@ type Definition = (String, String, Option<(usize, usize)>);
 fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, depth: usize) {
     // Each name and value, and where the value is: the argument it is a
     // part of, by where it is in memory, and from where in it.
+    let fish = split.dialect == Some("fish");
     let definitions: Vec<Definition> = split
         .units
         .get(shell_at)
         .map(|alias| {
-            aliases(&alias.args)
-                .into_iter()
-                .map(|(name, value)| {
-                    let within = alias.args.iter().enumerate().find_map(|(at, arg)| {
-                        let word = arg.known()?;
-                        let offset =
-                            (value.as_ptr() as usize).checked_sub(word.as_ptr() as usize)?;
-                        (offset + value.len() <= word.len()).then_some((at, offset))
-                    });
-                    (name.to_string(), value.to_string(), within)
-                })
-                .collect()
+            if fish {
+                fish_aliases(&alias.args)
+            } else {
+                aliases(&alias.args)
+            }
+            .into_iter()
+            .map(|(name, value)| {
+                let within = alias.args.iter().enumerate().find_map(|(at, arg)| {
+                    let word = arg.known()?;
+                    let offset = (value.as_ptr() as usize).checked_sub(word.as_ptr() as usize)?;
+                    (offset + value.len() <= word.len()).then_some((at, offset))
+                });
+                (name.to_string(), value.to_string(), within)
+            })
+            .collect()
         })
         .unwrap_or_default();
     for (name, value, within) in definitions {
+        // What fish's alias holds is fish code, spelled as the grammar reads
+        // it; what cannot be is read as written, and the line is unknown.
+        let (value, within) = match fish.then(|| fish::to_posix(&value)) {
+            Some(Spelling::Other(spelled)) => (spelled, None),
+            _ => (value, within),
+        };
         // One the line surely runs, in this shell, takes the place of those
         // before it.
         let replaces = split.branches == 0 && split.repeats == 0 && split.apart == 0;
@@ -1076,6 +1233,17 @@ fn joined(used: &Unit, last: &Unit) -> Unit {
     let mut unit = used.clone();
     unit.program = last.program.clone();
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
+    // Which words only read as assignments, when both units know theirs.
+    unit.lookalikes =
+        if last.lookalikes.len() == last.args.len() && used.lookalikes.len() == used.args.len() {
+            last.lookalikes
+                .iter()
+                .chain(&used.lookalikes)
+                .copied()
+                .collect()
+        } else {
+            Vec::new()
+        };
     unit.wrappers.extend(last.wrappers.iter().cloned());
     unit
 }
@@ -2012,6 +2180,7 @@ enum Hands {
 /// The unit a wrapper named `key` runs: the program at `start`, handed what
 /// `hands` says.
 fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
+    let mut lookalikes = unit.lookalikes_after(start);
     let Unit {
         shell,
         args,
@@ -2025,8 +2194,8 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
         words,
         ..
     } = unit;
-    // What is left keeps its words; what the wrapper hands it after them
-    // has none.
+    // What is left keeps its words, and which of them only read as
+    // assignments; what the wrapper hands it after them has none.
     let mut words = words.after(start);
     if matches!(hands, Hands::After) {
         words.push(None);
@@ -2045,7 +2214,12 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
                 }
             }
         }
-        Hands::After => args.push(Arg::Input),
+        Hands::After => {
+            args.push(Arg::Input);
+            if !lookalikes.is_empty() {
+                lookalikes.push(false);
+            }
+        }
         Hands::Nothing => {}
     }
     wrappers.push(key);
@@ -2053,6 +2227,7 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
         shell,
         program,
         args,
+        lookalikes,
         wrappers,
         stage,
         reads: Reads::Nothing,
@@ -2085,7 +2260,7 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
 
 /// `input` is whether the program is handed an input of its own: a pipe, a
 /// file, or what the shell whose script runs it was handed (see [`fed`]).
-fn launch(key: &str, unit: &Unit, input: bool) -> Launch {
+fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
     let args = &unit.args;
     let posix = unit.shell != Shell::Cmd;
     // `rails`, `rake`, `spring rails`, `ruby bin/rails`: what they run, and the
@@ -2200,7 +2375,9 @@ fn launch(key: &str, unit: &Unit, input: bool) -> Launch {
                 getopt(text, next, &tools::TIME_OPTIONS).0
             });
             match start {
-                Some(start) if unit.shell == Shell::Posix => command_after(args, start, false),
+                Some(start) if unit.shell == Shell::Posix => {
+                    command_after(Operands::of(unit, fish), start, false)
+                }
                 start => runs(args, start),
             }
         }
@@ -2291,18 +2468,18 @@ fn launch(key: &str, unit: &Unit, input: bool) -> Launch {
         // a group may: `coproc { cmd; }`, `coproc NAME { cmd; }`. The
         // grammar has no `coproc`, so a group reads as the word `{` and the
         // commands after it, and what comes after is judged as it is.
-        "coproc" if unit.shell == Shell::Posix => coproc(args),
+        "coproc" if unit.shell == Shell::Posix => coproc(Operands::of(unit, fish)),
         // The grammar does not read a group or a negation after a word that
         // starts a command of its own (`time`, `!`, `coproc`, zsh's
         // `repeat`): `{` and `!` are then programs, and the command after
         // them is what runs (`! { cmd; }`).
         key if unit.shell == Shell::Posix && (key == "!" || opens_group(key)) => {
-            command_after(args, 0, false)
+            command_after(Operands::of(unit, fish), 0, false)
         }
         // zsh's `repeat N` runs the command or group after the count N
         // times, or the list between `do` and `done`.
         "repeat" if unit.shell == Shell::Posix => match args.first() {
-            Some(_) => command_after(args, 1, true),
+            Some(_) => command_after(Operands::of(unit, fish), 1, true),
             None => Launch::Itself,
         },
         // A loop, a conditional or a function the grammar cut into pieces
@@ -2417,11 +2594,21 @@ fn launch(key: &str, unit: &Unit, input: bool) -> Launch {
             let start = after_options(args, &["-n", "--interval"]);
             match start {
                 Some(start) if has_flag(args, Some('x'), Some("exec")) => Launch::Runs(start),
-                Some(start) => Launch::Script(
-                    Shell::Posix,
-                    join(&args[start..]),
-                    Source::joined(&args[start..]),
-                ),
+                Some(start) => {
+                    let script = Launch::Script(
+                        Shell::Posix,
+                        join(&args[start..]),
+                        Source::joined(&args[start..]),
+                    );
+                    // The text goes to `sh -c`, which is not always bash: in
+                    // dash `time` is the program, not the shell's word, and
+                    // its first word is the program. It is read both ways.
+                    if args.get(start).and_then(Arg::known) == Some("time") {
+                        Launch::Either(Box::new(script), Box::new(Launch::Runs(start)))
+                    } else {
+                        script
+                    }
+                }
                 None => Launch::Itself,
             }
         }
@@ -2750,8 +2937,8 @@ fn fed(unit: &Unit) -> bool {
 /// after it (`coproc while …; do …; done`, also inside a group) is cut into
 /// pieces by the grammar, its body behind the program `do`, so it is not
 /// read.
-pub(super) fn coproc(args: &[Arg]) -> Launch {
-    command_after(args, coproc_name(args), false)
+pub(super) fn coproc(words: Operands<'_>) -> Launch {
+    command_after(words, coproc_name(words.args), false)
 }
 
 /// How many words name a `coproc` (`coproc NAME { … }`): one or none. A
@@ -2798,37 +2985,53 @@ fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)> {
 /// into pieces by the grammar, its body behind the program `do`, so it is
 /// not read; nor is a group whose `{` is stuck to a word (`{rm`), a group
 /// zsh runs that the grammar reads as a program.
-fn command_after(args: &[Arg], mut at: usize, repeat: bool) -> Launch {
+fn command_after(words: Operands<'_>, mut at: usize, repeat: bool) -> Launch {
+    let args = words.args;
     let word = |at: usize| args.get(at).and_then(Arg::known);
-    while word(at).is_some_and(|text| {
-        opens_group(text) || text == "!" || is_assignment(text) || (repeat && text == "do")
-    }) {
+    // An assignment is stepped over whatever its value: one only known when
+    // it runs (`X=$(f)`, `X="$y"`) is the command's own too. A word that
+    // only reads as one, by its value (`'X'=v`), is the program, and so is
+    // a word given to the program a wrapper runs: `command time X=v cmd`
+    // runs a program named `X=v`.
+    while words.steps_over(at)
+        || word(at).is_some_and(|text| opens_group(text) || text == "!" || (repeat && text == "do"))
+    {
         at += 1;
     }
     if word(at).is_some_and(|text| COMPOUND.contains(&text)) {
         Launch::Opaque("starts a compound command that cannot be read")
     } else if word(at).is_some_and(stuck_group) {
         Launch::Opaque("starts a group whose commands cannot be read")
+    } else if word(at).is_some_and(|text| is_assignment(text) && !text.contains('/')) {
+        // A word that reads as an assignment and was not stepped over is a
+        // program of that name, which no one writes on purpose (`time
+        // 'X'=1 cmd`, `command time X=1 cmd`); the guard does not say
+        // the line is safe. A path (`X=/../bin/rm`) is judged where it lands.
+        Launch::Unsure(LOOKS_LIKE_ASSIGNMENT, Box::new(runs(args, Some(at))))
     } else {
         runs(args, Some(at))
     }
 }
 
+/// Why the line is unknown when the program is a word that reads as an
+/// assignment.
+const LOOKS_LIKE_ASSIGNMENT: &str = "runs a program named like a variable assignment";
+
 /// Note the command after the assignments a word that starts a command steps
 /// over (`time -p PATH=/tmp/e f`): it is a command with an assignment in front
 /// of it.
-fn note_stepped_assignments(split: &mut Split, args: &[Arg]) {
-    let Some(first) = args
-        .iter()
-        .take(8)
-        .position(|arg| arg.known().is_some_and(is_assignment))
-    else {
+fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
+    let fish = split.dialect == Some("fish");
+    let Some(first) = (0..unit.args.len().min(8)).find(|&at| assignment_at(unit, at, fish)) else {
         return;
     };
-    let words: Vec<&str> = args[first..]
+    let words: Vec<&str> = unit
+        .args
         .iter()
-        .filter_map(Arg::known)
-        .skip_while(|word| is_assignment(word))
+        .enumerate()
+        .skip(first)
+        .skip_while(|(at, _)| assignment_at(unit, *at, fish))
+        .filter_map(|(_, word)| word.known())
         .collect();
     split.note_prefixed(&words);
 }
@@ -2847,8 +3050,13 @@ fn coproc_groups(own: &[Arg]) -> usize {
 /// Whether `key` is a word that starts a command of its own, which the
 /// grammar reads as a program: bash's and zsh's `time`, `!`, the `{` of a
 /// group, zsh's `repeat`.
-fn starts_command(key: &str) -> bool {
-    matches!(key, "time" | "!" | "repeat") || opens_group(key)
+///
+/// fish's `begin`, `and`, `or` and `not` start one too: each runs the
+/// command after the `NAME=value` words it is given, as `time` does.
+fn starts_command(key: &str, dialect: Option<&str>) -> bool {
+    matches!(key, "time" | "!" | "repeat")
+        || opens_group(key)
+        || (dialect == Some("fish") && matches!(key, "begin" | "and" | "or" | "not"))
 }
 
 /// Whether `text` is a `{` stuck to a word (`{rm`), which zsh runs as a
@@ -2871,7 +3079,7 @@ pub(crate) fn opens_group(text: &str) -> bool {
 
 /// Whether `text` is a `NAME=value` assignment, which the shell takes off
 /// before the command (`NAME+=value` and `NAME[i]=value` too).
-fn is_assignment(text: &str) -> bool {
+pub(crate) fn is_assignment(text: &str) -> bool {
     let Some((name, _)) = text.split_once('=') else {
         return false;
     };
@@ -2883,19 +3091,124 @@ fn is_assignment(text: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Whether `text` is a `NAME=value` assignment to fish: a name of letters,
+/// digits and `_` directly followed by `=`. fish has no `NAME+=value` and no
+/// `NAME[i]=value` before a command; the word is the program.
+fn is_fish_assignment(text: &str) -> bool {
+    text.split_once('=').is_some_and(|(name, _)| {
+        name.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// Whether `arg` is a `NAME=value` assignment as it is written: a name that
+/// is not quoted, an optional `+`, an `=`, at the start of the word, and
+/// whatever value, one only known when it runs (`X=$(f)`, `X="$y"`, `X=$y`)
+/// included.
+pub(crate) fn is_assignment_word(arg: &Arg) -> bool {
+    match arg {
+        Arg::Known(text) => is_assignment(text),
+        Arg::Unknown(text) => is_assignment(text),
+        Arg::Template { source, .. } => is_assignment(source),
+        Arg::Input | Arg::Null => false,
+    }
+}
+
+/// Whether the argument at `at` of `unit` is a `NAME=value` assignment as
+/// it is written: not one that only reads as one by its value (`'X'=v`,
+/// `X\=v`, which the shell takes for the program). fish (`fish`) takes only
+/// a plain name before the `=`, which `+=` and `[i]=` are not.
+fn assignment_at(unit: &Unit, at: usize, fish: bool) -> bool {
+    unit.args.get(at).is_some_and(|arg| {
+        let word = if fish {
+            match arg {
+                Arg::Known(text) | Arg::Unknown(text) => is_fish_assignment(text),
+                Arg::Template { source, .. } => is_fish_assignment(source),
+                Arg::Input | Arg::Null => false,
+            }
+        } else {
+            is_assignment_word(arg)
+        };
+        word && !unit.lookalike(at)
+    })
+}
+
+/// Whether `wrapper`, a word taken off in front of a program, is a word of
+/// the shell itself, which runs the command after it and steps over its
+/// `NAME=value` words: `time`, `!`, a `{` that opens a group, `coproc`, zsh's
+/// `repeat` and its `do`, fish's `begin`, `and`, `or` and `not`. Any other
+/// wrapper (`command`, `env`, `sudo`, `timeout`, `xargs`, `find -exec`, ...)
+/// runs a program, and `time`, `!` or `not` after one is a program of that
+/// name, which takes no assignments: its first word is the program. fish's
+/// `command` and `builtin` are among those, and so is whatever the guard does
+/// not know.
+fn is_shell_word(wrapper: &str) -> bool {
+    matches!(
+        wrapper,
+        "time" | "!" | "coproc" | "repeat" | "do" | "begin" | "and" | "or" | "not"
+    ) || opens_group(wrapper)
+}
+
+/// The arguments of a word that starts a command of its own (`time`, `!`,
+/// `{`, `coproc`, fish's `not`), with what it needs to step over the words
+/// before the program: which of them are assignments as they are written
+/// (`fish`: as fish takes them), and whether the word is a program a wrapper
+/// runs, one that steps over nothing.
+#[derive(Clone, Copy)]
+pub(crate) struct Operands<'a> {
+    args: &'a [Arg],
+    unit: Option<&'a Unit>,
+    fish: bool,
+}
+
+impl<'a> Operands<'a> {
+    /// The arguments of `unit`, read as fish's when `fish`.
+    pub(crate) fn of(unit: &'a Unit, fish: bool) -> Self {
+        Self {
+            args: &unit.args,
+            unit: Some(unit),
+            fish,
+        }
+    }
+
+    /// `args`, of which nothing is known but their values.
+    pub(crate) fn of_values(args: &'a [Arg]) -> Self {
+        Self {
+            args,
+            unit: None,
+            fish: false,
+        }
+    }
+
+    /// Whether the word at `at` is one the word steps over: an assignment
+    /// as it is written, when the word is the shell's and every wrapper in
+    /// front of it is a word of the shell too, never a program's.
+    fn steps_over(&self, at: usize) -> bool {
+        match self.unit {
+            Some(unit) => {
+                assignment_at(unit, at, self.fish)
+                    && unit.wrappers.iter().all(|wrapper| is_shell_word(wrapper))
+            }
+            None => self.args.get(at).is_some_and(is_assignment_word),
+        }
+    }
+}
+
 /// The variables a `coproc`, `time`, `!` or `{` sets for the command it
 /// runs, the assignments before the program `launched` starts, for
 /// `effect`.
-fn assigned_before(args: &[Arg], launched: &Launch) -> Vec<String> {
+fn assigned_before(unit: &Unit, launched: &Launch, fish: bool) -> Vec<String> {
     let Launch::Runs(start) = *launched else {
         return Vec::new();
     };
-    args.get(..start)
-        .unwrap_or_default()
+    unit.args
         .iter()
-        .filter_map(Arg::known)
-        .filter(|text| is_assignment(text))
-        .filter_map(|text| text.split(['=', '+', '[']).next())
+        .enumerate()
+        .take(start)
+        .filter(|(at, _)| assignment_at(unit, *at, fish))
+        .filter_map(|(_, arg)| arg.text().split(['=', '+', '[']).next())
         .map(str::to_string)
         .collect()
 }

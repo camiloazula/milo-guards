@@ -1491,11 +1491,17 @@ struct Alt {
 fn spelled_arguments(
     args: &[Arg],
     words: &[Option<usize>],
+    looks: &[bool],
     before_lost: usize,
     alts: &[Alt],
     lost_alts: &[Option<Alt>],
-) -> (Vec<Arg>, Vec<Option<usize>>) {
+) -> (Vec<Arg>, Vec<Option<usize>>, Vec<bool>) {
     let (mut spelled, mut spots) = (Vec::new(), Vec::new());
+    // Which of `spelled` only read as assignments. The words a brace word is
+    // spelled out as all do: the shell takes its words off before it
+    // spells the list out, so none of them is one.
+    let mut spelled_looks = Vec::new();
+    let reads_as = |arg: &Arg| arg.known().is_some_and(launch::is_assignment);
     let mut alts = alts.iter().peekable();
     let mut skip = 0;
     for (at, arg) in args.iter().enumerate() {
@@ -1503,6 +1509,7 @@ fn spelled_arguments(
             if let Some(Some(alt)) = lost_alts.get(lost) {
                 spelled.extend(alt.args.iter().cloned());
                 spots.extend(alt.spots.iter().copied());
+                spelled_looks.extend(alt.args.iter().map(reads_as));
                 continue;
             }
         } else if skip > 0 {
@@ -1511,13 +1518,15 @@ fn spelled_arguments(
         } else if let Some(alt) = alts.next_if(|alt| alt.at == at) {
             spelled.extend(alt.args.iter().cloned());
             spots.extend(alt.spots.iter().copied());
+            spelled_looks.extend(alt.args.iter().map(reads_as));
             skip = alt.count - 1;
             continue;
         }
         spelled.push(arg.clone());
         spots.push(words.get(at).copied().flatten());
+        spelled_looks.push(looks.get(at).copied().unwrap_or(false));
     }
-    (spelled, spots)
+    (spelled, spots, spelled_looks)
 }
 
 /// The words after the file of a redirect on a statement (`rm 2>/dev/null
@@ -2947,6 +2956,9 @@ impl Walker<'_> {
         // and where the last of them ends.
         let mut alts: Vec<Alt> = Vec::new();
         let mut alt_until = 0;
+        // The arguments that read as an assignment but are not written as
+        // one (`'X'=v`), by where they stand in `args`.
+        let mut lookalikes: Vec<usize> = Vec::new();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
@@ -3044,6 +3056,9 @@ impl Walker<'_> {
                     alts.extend(alt);
                 }
                 let value = self.arg(arg);
+                if only_reads_as_assignment(&value, unit::text(&arg, self.source)) {
+                    lookalikes.push(args.len());
+                }
                 self.split
                     .note_ruby_pwd_word(&value, unit::text(&arg, self.source));
                 if let Some(reading) = self.zsh_reading(arg) {
@@ -3117,6 +3132,12 @@ impl Walker<'_> {
             each = last + 1;
         }
         if let Some(lost) = self.lost.as_ref().filter(|lost| lost.command == node.id()) {
+            for (at, (range, word)) in lost.ranges.iter().zip(&lost.words).enumerate() {
+                let written = self.source.get(range.clone()).unwrap_or_default();
+                if only_reads_as_assignment(word, written) {
+                    lookalikes.push(args.len() + at);
+                }
+            }
             args.extend(lost.words.iter().cloned());
             qualified |= lost.qualified;
             if self.split.placing.is_some() {
@@ -3274,13 +3295,20 @@ impl Walker<'_> {
         msys(&mut args);
         // The command read with the words the shell makes of its brace lists
         // in place of them, kept apart from the command as written.
+        let mut looks = vec![false; args.len()];
+        for at in &lookalikes {
+            if let Some(look) = looks.get_mut(*at) {
+                *look = true;
+            }
+        }
         let spelled_args = (!alts.is_empty() || lost_alts.iter().any(Option::is_some))
-            .then(|| spelled_arguments(&args, &words, before_lost, &alts, &lost_alts))
-            .map(|(mut spelled, spots)| {
+            .then(|| spelled_arguments(&args, &words, &looks, before_lost, &alts, &lost_alts))
+            .map(|(mut spelled, spots, looks)| {
                 msys(&mut spelled);
-                (spelled, spots)
+                (spelled, spots, looks)
             });
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
+        unit.lookalikes = looks;
         if self.split.placing.is_some() {
             // The arguments the grammar left out of the tree (a `-`) have
             // no word of their own.
@@ -3290,10 +3318,11 @@ impl Walker<'_> {
         unit.stdin = stdin;
         unit.startup = startup;
         let spelled = spelled_args
-            .filter(|(spelled, _)| *spelled != unit.args)
-            .map(|(spelled, mut spots)| {
+            .filter(|(spelled, _, _)| *spelled != unit.args)
+            .map(|(spelled, mut spots, looks)| {
                 let mut other = unit.clone();
                 other.args = spelled;
+                other.lookalikes = looks;
                 if self.split.placing.is_some() {
                     spots.resize(other.args.len(), None);
                     other.words = crate::located::Worded::new(program_word, spots);
@@ -5150,6 +5179,14 @@ fn unescape_quoted(text: &str) -> String {
         }
     }
     value
+}
+
+/// Whether `value`, the word written `written`, reads as a `NAME=value`
+/// assignment by its value and is not written as one: a name that is quoted
+/// or escaped (`'X'=v`, `"X"=v`, `X\=v`) is no assignment to the shell, which
+/// takes the word for the program (see [`crate::unit::Unit::lookalikes`]).
+fn only_reads_as_assignment(value: &Arg, written: &str) -> bool {
+    matches!(value, Arg::Known(text) if launch::is_assignment(text) && !launch::is_assignment(written))
 }
 
 #[cfg(test)]
