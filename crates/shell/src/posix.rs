@@ -3808,6 +3808,7 @@ impl Walker<'_> {
                 }
                 other
             });
+        let valued = self.split.valued_units(&unit);
         // Kept out of `add_readings` when there are none: its frame is not
         // added to the deepest walk of a nested line.
         if readings.is_empty() {
@@ -3815,6 +3816,9 @@ impl Walker<'_> {
             self.add_spelled(spelled);
         } else {
             self.add_readings(unit, readings, spelled);
+        }
+        for copy in valued {
+            self.add_valued(copy);
         }
         self.split.environment -= environed;
         self.split.restore_qualified(before);
@@ -3883,6 +3887,17 @@ impl Walker<'_> {
         let before = std::mem::replace(&mut self.split.spelled_reading, false);
         launch::add(self.split, unit, self.depth);
         self.split.spelled_reading = before;
+    }
+
+    /// Add `unit`, a command read with the values of its variables (see
+    /// [`Split::valued_units`]): read as a reading with the words of its brace
+    /// lists is, and what it would change twice is left out.
+    fn add_valued(&mut self, unit: Unit) {
+        let spelled = std::mem::replace(&mut self.split.spelled_reading, true);
+        let valued = std::mem::replace(&mut self.split.valued_reading, true);
+        launch::add(self.split, unit, self.depth);
+        self.split.spelled_reading = spelled;
+        self.split.valued_reading = valued;
     }
 
     /// Add `unit`, a command read with the words its brace lists make, if
@@ -5370,9 +5385,22 @@ impl Walker<'_> {
             _ => false,
         };
         if writes {
+            // The file as the values the line gives its variables make it.
+            let named = Unit::new(
+                Shell::Posix,
+                Arg::Known(String::new()),
+                vec![target.clone()],
+                None,
+            );
+            let valued = self.split.valued_units(&named);
             self.split.write_at(Shell::Posix, target, file);
             for reading in reading {
                 self.split.write(Shell::Posix, reading);
+            }
+            for copy in valued {
+                if let Some(each) = copy.args.into_iter().next() {
+                    self.split.write(Shell::Posix, each);
+                }
             }
         }
         self.split.restore_qualified(before);

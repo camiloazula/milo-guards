@@ -2944,6 +2944,62 @@ fn a_long_chain_of_variable_copies_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
+    let _serial = serial();
+    let paths = posix();
+    // Each command is read again with the values of the variables it
+    // expands, up to a count of readings for the line.
+    assert_linear_by(
+        "X=~/.ssh/id_rsa; cat $X; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = "X=~/.ssh/id_rsa; ";
+            format!("{head}{}", filled("cat $X; ", size, head.len()))
+        },
+    );
+    // A variable of many values (the guard keeps a few, and the rest are
+    // only known when they run), each command expanding it three times.
+    assert_linear_by(
+        "X=v0; X=v1; …; cat $X $X $X; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = numbered(40 * 8, |at| format!("X=v{at}; "));
+            format!("{head}{}", filled("cat $X $X $X; ", size, head.len()))
+        },
+    );
+    // Many variables, each with a value, each used once.
+    assert_linear_by(
+        "v0=~/a0; cat $v0; v1=~/a1; cat $v1; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| numbered(size, |at| format!("v{at}=~/a{at}; cat $v{at}; ")),
+    );
+    // Many variables, each with a value, then one long command that expands
+    // each once and goes on: what reading it again costs is in its words, so
+    // the guard counts them and stops past a count, which is no more than
+    // the line costs.
+    assert_linear_by(
+        "v0=a; …; v254=a; cat $v0 … $v254 x x …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = (0..255)
+                .map(|at| format!("v{at}=a; "))
+                .collect::<Vec<_>>()
+                .concat();
+            let used = (0..255)
+                .map(|at| format!("$v{at} "))
+                .collect::<Vec<_>>()
+                .concat();
+            let slack = head.len() + used.len() + 4;
+            format!("{head}cat {used}{}", filled("x ", size, slack))
+        },
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn a_wrapper_that_names_its_output_many_times_is_read_in_linear_time() {
     let _serial = serial();
     // Each of the lines above, of 64 KB and of 16 KB: the one takes about

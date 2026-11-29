@@ -245,6 +245,13 @@ impl Walker<'_> {
             stack.extend(at.named_children(&mut cursor));
         }
         if expands {
+            // A value that expands the home directory and nothing else is the
+            // path it spells.
+            if self.expands_only_home(node) {
+                if let Arg::Known(text) = self.arg(node) {
+                    return Value::Text(text);
+                }
+            }
             return Value::Unknown(written.to_string());
         }
         // The grammar may read a word with such a backslash apart
@@ -263,6 +270,26 @@ impl Walker<'_> {
             },
             _ => Value::Unknown(written.to_string()),
         }
+    }
+
+    /// Whether the only expansions in `node` are the home directory's
+    /// variable, `$HOME` or `${HOME}`, which the guard reads as `~` while the
+    /// line does not set it.
+    fn expands_only_home(&self, node: Node<'_>) -> bool {
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            if EXPANDING.contains(&at.kind()) {
+                if !matches!(at.kind(), "simple_expansion" | "expansion")
+                    || !matches!(unit::text(&at, self.source), "$HOME" | "${HOME}")
+                {
+                    return false;
+                }
+                continue;
+            }
+            let mut cursor = at.walk();
+            stack.extend(at.named_children(&mut cursor));
+        }
+        !self.split.reassigned("HOME")
     }
 
     /// Whether `node` is a parameter whose value is always a number, alone or
@@ -479,6 +506,22 @@ impl Walker<'_> {
         };
         let written = unit::text(&node, self.source).to_string();
         if SETTERS.contains(&program.as_str()) {
+            // What `printf -v NAME` puts in the variable, when the line
+            // writes it out, is a value besides the one only known when it
+            // runs (the variable may be an integer, which reads it as an
+            // expression).
+            if program == "printf" {
+                let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
+                if let Some((variable, from)) = super::printf_variable(&words) {
+                    if let (Some(name), Arg::Known(text)) = (
+                        variable.known(),
+                        super::printf_value(words.get(from..).unwrap_or_default()),
+                    ) {
+                        let name = name.split('[').next().unwrap_or_default().to_string();
+                        self.record(node, &name, Value::Text(text));
+                    }
+                }
+            }
             for name in self.set_names(&program, &args) {
                 let name = name.split('[').next().unwrap_or_default().to_string();
                 self.record(node, &name, Value::Unknown(written.clone()));

@@ -1809,6 +1809,19 @@ pub(crate) struct Split {
     /// words the shell makes of its brace lists, besides the one as the line
     /// writes it.
     pub(crate) spelled_reading: bool,
+    /// Whether the units being added are the reading of a command with the
+    /// values the line gives the variables it expands in place of them,
+    /// besides the one as the line writes it (and a spelled one too): what
+    /// changes the line or a variable is not read twice, and says nothing.
+    pub(crate) valued_reading: bool,
+    /// How many readings with the values of variables the line has added.
+    pub(crate) valued: usize,
+    /// How many words those readings (and the ones the guard stopped short
+    /// of making) read again.
+    valued_work: usize,
+    /// Whether the line has said it has more readings with the values of
+    /// variables than it makes.
+    valued_said: bool,
     /// The shell whose commands are being read, when the grammar reads them
     /// as POSIX ones and they are csh's, tcsh's or fish's (`"csh"`,
     /// `"tcsh"`, `"fish"`): its `setenv` and `set -x` export a variable as
@@ -2183,6 +2196,14 @@ pub(crate) struct Kept {
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(crate) changes: bool,
 }
+
+/// The most readings of a line's commands with the values it gives their
+/// variables (see [`Split::valued_units`]): past it the line is `unknown`.
+const MOST_VALUED: usize = 256;
+
+/// The most words those readings read again between them: past it the line is
+/// `unknown`.
+const MOST_VALUED_WORK: usize = 1 << 15;
 
 /// A `for` variable and the words it takes, over the units of the body.
 #[derive(Debug, Clone)]
@@ -3015,6 +3036,9 @@ impl Split {
                     || !unit.wrappers.is_empty();
             }
         }
+        // The move to a folder a value gives is one the line may make, not
+        // one it surely does.
+        unsure |= self.valued_reading && moved.is_some();
         if unit.shell == Shell::Cmd {
             // A program only known when it runs may be a drive switch.
             if unit.program.is_unknown() {
@@ -5863,6 +5887,56 @@ impl Split {
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
         if !std::mem::replace(&mut self.two_said, true) {
             self.problem(Rule::Unknown, "has a word the guard reads as two", target);
+        }
+    }
+
+    /// The command `unit` read with the values the line gives the variables
+    /// it expands in place of them, one reading for each combination of
+    /// values: a variable the line sets to a text is that text where the
+    /// command expands it. Every value the line gives it is read, wherever in
+    /// the line it is set; the command as written is read as well, as a
+    /// variable only known when it runs. More readings than a line may make,
+    /// and a word read with fewer values than the line gives, are `unknown`.
+    pub(crate) fn valued_units(&mut self, unit: &Unit) -> Vec<Unit> {
+        let held = crate::values::held(&self.values, &unit.args);
+        if held.lost {
+            self.too_many_values(Some(unit.program.text()));
+        }
+        let mut copies = Vec::new();
+        for group in &held.groups {
+            // What reading the command again costs is in its words, so what
+            // a line may spend on it is counted in them before any is made.
+            let readings = group.iter().fold(1_usize, |count, binding| {
+                count.saturating_mul(binding.words.len())
+            });
+            self.valued_work = self
+                .valued_work
+                .saturating_add(readings.saturating_mul(unit.args.len() + 1));
+            if self.valued_work > MOST_VALUED_WORK {
+                self.too_many_values(Some(unit.program.text()));
+                return Vec::new();
+            }
+            let enclosing: Vec<&Binding> = group.iter().collect();
+            copies
+                .extend(crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default());
+        }
+        self.valued += copies.len();
+        if self.valued > MOST_VALUED {
+            self.too_many_values(Some(unit.program.text()));
+            return Vec::new();
+        }
+        copies
+    }
+
+    /// Note that the line gives its commands more readings with the values of
+    /// their variables than the guard makes, once for the line.
+    pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
+        if !std::mem::replace(&mut self.valued_said, true) {
+            self.problem(
+                Rule::Unknown,
+                "reads more values of variables than the guard reads",
+                target,
+            );
         }
     }
 

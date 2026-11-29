@@ -21,6 +21,15 @@ a caller is here, what it changes inside a guard is in the commits.
   that holds it or sits below it, in a read, a send (a value of a curl option
   that reads a file included) and the folder a `cd` to one leads to, which is a
   folder only known when it runs. A name that is no key there is no finding.
+- `milo-guards-shell`: a value the line gives a variable is that value where a
+  command, a redirect's file or a `cd` expands the variable: the command is
+  read again with each value the line gives it, a key's path among them is a
+  read or a send of the key, and the command as written is read as before. A
+  value with blanks is the words the shell makes of it. A command that changes
+  the line or a variable is read as written only. A word read with fewer
+  values than the line gives, and a line that makes more readings than the
+  guard makes, are `unknown`.
+
 ## 0.3.5 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

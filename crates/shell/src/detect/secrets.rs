@@ -36,6 +36,29 @@ impl Checker<'_> {
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
+            // With the values the line gives the variables in the target.
+            let held = crate::values::held(&split.values, std::slice::from_ref(&read.target));
+            if held.lost {
+                self.add(
+                    Rule::Unknown,
+                    "reads more values of variables than the guard reads".to_string(),
+                    Some(&read.target),
+                );
+            }
+            for group in held.groups {
+                let held: Vec<&crate::unit::Binding> = group.iter().collect();
+                let target = Unit::new(
+                    read.shell,
+                    Arg::Known(String::new()),
+                    vec![read.target.clone()],
+                    None,
+                );
+                for copy in table::substituted(&target, &held).unwrap_or_default() {
+                    if let Some(each) = copy.args.first() {
+                        self.secret_in(&scope, each, &read.target, Reach::default());
+                    }
+                }
+            }
             if enclosing.is_empty() {
                 self.secret_in(&scope, &read.target, &read.target, Reach::default());
                 return;

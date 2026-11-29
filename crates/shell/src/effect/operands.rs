@@ -1414,16 +1414,16 @@ pub(super) fn inert(arg: &Arg) -> bool {
 }
 
 /// An expansion in the spelling of an argument.
-struct Expansion {
+pub(crate) struct Expansion {
     /// The variable, for `$name` and `${name}`; `None` for anything else
     /// (`$(…)`, `${x:-y}`, a backtick, `$1`).
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     /// Whether it stands inside double quotes.
     quoted: bool,
 }
 
 /// The expansions in `source`, outside single quotes and not escaped.
-fn expansions(source: &str) -> Vec<Expansion> {
+pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
     let chars: Vec<char> = source.chars().collect();
     let (mut single, mut double) = (false, false);
     let mut found = Vec::new();
@@ -1521,15 +1521,16 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
             })
             .collect();
         let mut changed = false;
+        let posix = unit.shell == Shell::Posix;
         let args: Vec<Arg> = unit
             .args
             .iter()
-            .map(|arg| {
-                substitute(arg, &pairs).map_or_else(
-                    || arg.clone(),
-                    |value| {
+            .flat_map(|arg| {
+                substitute(arg, &pairs, posix).map_or_else(
+                    || vec![arg.clone()],
+                    |words| {
                         changed = true;
-                        value
+                        words
                     },
                 )
             })
@@ -1537,8 +1538,21 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         if !changed {
             return None;
         }
+        // A value with blanks, expanded unquoted, is more words: the words
+        // of the unit are no longer in step with its arguments.
+        let split = args.len() != unit.args.len();
         copies.push(Unit {
             args,
+            lookalikes: if split {
+                Vec::new()
+            } else {
+                unit.lookalikes.clone()
+            },
+            words: if split {
+                crate::located::Worded::default()
+            } else {
+                unit.words.clone()
+            },
             ..unit.clone()
         });
         // The next combination, as an odometer.
@@ -1562,8 +1576,10 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
 
 /// `arg` with the loop variables in `pairs` replaced by their words, when
 /// every expansion in it is one of them and the rest is its text; `None`
-/// when it holds none, or any other.
-fn substitute(arg: &Arg, pairs: &[(&str, &str)]) -> Option<Arg> {
+/// when it holds none, or any other. A word with blanks in it, expanded
+/// outside quotes in a POSIX shell, is split at them into the words the shell
+/// makes of it (`posix`), so the word is more than one, or none.
+fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>> {
     let word = |name: &str| {
         pairs
             .iter()
@@ -1578,9 +1594,14 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)]) -> Option<Arg> {
             };
             let name = only.name.as_deref()?;
             let alone = *source == format!("${name}") || *source == format!("${{{name}}}");
-            word(name)
-                .filter(|_| alone)
-                .map(|word| Arg::Known(word.to_string()))
+            let word = word(name).filter(|_| alone)?;
+            Some(if posix && word.contains(char::is_whitespace) {
+                word.split_whitespace()
+                    .map(|part| Arg::Known(part.to_string()))
+                    .collect()
+            } else {
+                vec![Arg::Known(word.to_string())]
+            })
         }
         Arg::Template { text, source, .. } => {
             let found = expansions(source);
@@ -1588,13 +1609,30 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)]) -> Option<Arg> {
             if found.is_empty() || pieces.len() != found.len() + 1 {
                 return None;
             }
-            let mut value = String::new();
+            // The words the text makes, the first of them the one being
+            // written.
+            let mut made: Vec<String> = vec![String::new()];
+            let mut split = false;
             for (piece, expansion) in pieces.iter().zip(&found) {
-                value.push_str(piece);
-                value.push_str(word(expansion.name.as_deref()?)?);
+                made.last_mut()?.push_str(piece);
+                let value = word(expansion.name.as_deref()?)?;
+                if posix && !expansion.quoted && value.contains(char::is_whitespace) {
+                    split = true;
+                    for (at, part) in value.split(char::is_whitespace).enumerate() {
+                        if at > 0 {
+                            made.push(String::new());
+                        }
+                        made.last_mut()?.push_str(part);
+                    }
+                } else {
+                    made.last_mut()?.push_str(value);
+                }
             }
-            value.push_str(pieces.last()?);
-            Some(Arg::Known(value))
+            made.last_mut()?.push_str(pieces.last()?);
+            if split {
+                made.retain(|word| !word.is_empty());
+            }
+            Some(made.into_iter().map(Arg::Known).collect())
         }
         Arg::Known(_) | Arg::Input | Arg::Null => None,
     }
