@@ -2023,11 +2023,13 @@ pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                 );
             }
             let mut files = match dir {
-                Some(dir) if names.is_empty() => vec![Arg::Known(format!("{}/", dir.text()))],
+                Some(dir) if names.is_empty() => vec![match dir.known() {
+                    Some(dir) => Arg::Known(format!("{dir}/")),
+                    None => Arg::Unknown(format!("{}/", dir.text())),
+                }],
                 Some(dir) => names
                     .iter()
                     .map(|name| match (dir.known(), name.known()) {
-                        (_, Some(path)) if path.starts_with(['/', '~']) => name.clone(),
                         (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
                         _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
                     })
