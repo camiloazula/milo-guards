@@ -1,0 +1,82 @@
+# Every open issue carries one `size:` label (S, M, L) and one `priority:`
+# label (high, medium, low) (CONTRIBUTING.md, Reporting issues). The issue
+# forms ask for both; this workflow turns the form's answers into the labels
+# when an issue is opened or edited, and labels an issue that still lacks
+# one, or has two of a kind, `needs-triage`, with one comment that says
+# what is missing. It removes `needs-triage` once both are there. The issue's
+# text is read through the API and passed only as data, never into an
+# expression or a command line. Labels it adds start no new run.
+name: Issue labels
+
+on:
+  issues:
+    types: [opened, edited, reopened, labeled, unlabeled]
+
+concurrency:
+  group: issue-labels-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+# Least privilege: it writes labels and comments on issues, nothing else.
+permissions:
+  issues: write
+
+jobs:
+  labels:
+    if: github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Size and priority labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+          labels() { gh api "repos/$REPO/issues/$NUMBER" --jq '[.labels[].name]'; }
+          # The answer under a form's heading: the first line after it that is
+          # not blank, its first word lower-cased.
+          answer() {
+            gh api "repos/$REPO/issues/$NUMBER" --jq '.body // ""' \
+              | awk -v want="### $1" '
+                  found && NF { print tolower($1); exit }
+                  $0 == want { found = 1 }'
+          }
+          if [ "$ACTION" = opened ] || [ "$ACTION" = edited ] || [ "$ACTION" = reopened ]; then
+            size=$(answer Size)
+            priority=$(answer Priority)
+            have=$(labels)
+            case "$size" in
+              s|m|l)
+                if [ "$(jq '[.[] | select(startswith("size:"))] | length' <<<"$have")" = 0 ]; then
+                  gh issue edit "$NUMBER" --repo "$REPO" --add-label "size:$(tr '[:lower:]' '[:upper:]' <<<"$size")"
+                fi ;;
+            esac
+            case "$priority" in
+              high|medium|low)
+                if [ "$(jq '[.[] | select(startswith("priority:"))] | length' <<<"$have")" = 0 ]; then
+                  gh issue edit "$NUMBER" --repo "$REPO" --add-label "priority:$priority"
+                fi ;;
+            esac
+          fi
+          have=$(labels)
+          sizes=$(jq '[.[] | select(test("^size:(S|M|L)$"))] | length' <<<"$have")
+          priorities=$(jq '[.[] | select(test("^priority:(high|medium|low)$"))] | length' <<<"$have")
+          triage=$(jq 'index("needs-triage") != null' <<<"$have")
+          if [ "$sizes" = 1 ] && [ "$priorities" = 1 ]; then
+            if [ "$triage" = true ]; then
+              gh issue edit "$NUMBER" --repo "$REPO" --remove-label needs-triage
+            fi
+            exit 0
+          fi
+          if [ "$triage" = false ]; then
+            gh issue edit "$NUMBER" --repo "$REPO" --add-label needs-triage
+            marker='<!-- issue-labels -->'
+            said=$(gh api "repos/$REPO/issues/$NUMBER/comments" --paginate \
+              --jq "[.[] | select(.body | contains(\"$marker\"))] | length" | awk '{ n += $1 } END { print n + 0 }')
+            if [ "$said" = 0 ]; then
+              gh issue comment "$NUMBER" --repo "$REPO" --body "$marker
+          Every issue carries one \`size:\` label (S, M or L) and one \`priority:\` label (high, medium or low); this one has $sizes and $priorities. A maintainer will set them, or you can edit the issue's Size and Priority answers."
+            fi
+          fi

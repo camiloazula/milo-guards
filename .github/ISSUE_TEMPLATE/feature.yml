@@ -1,0 +1,38 @@
+name: Feature
+description: Something the guards or the tooling should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should do
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: How long the work takes. The Issue labels workflow turns this into a size label.
+      options:
+        - S (under a day)
+        - M (a few days)
+        - L (a week or more)
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: When it should be done. The Issue labels workflow turns this into a priority label.
+      options:
+        - high (do next)
+        - medium (after the high ones)
+        - low (if time allows)
+    validations:
+      required: true

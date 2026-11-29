@@ -889,6 +889,13 @@ Use GitHub issues for bugs and feature requests. For security vulnerabilities,
 including a line a guard judges safe that should not be, follow
 [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
+Every open issue carries one `size:` label (`S` under a day, `M` a few days,
+`L` a week or more) and one `priority:` label (`high`, `medium`, `low`). An
+issue starts from a form (`.github/ISSUE_TEMPLATE`), which asks for both, and
+the Issue labels workflow (`.github/workflows/issue-labels.yml`) turns the
+answers into the labels. An issue that still lacks one, or has two of a kind,
+is labelled `needs-triage` with a comment, until a maintainer sets them.
+
 ## License
 
 By contributing, you agree that your contributions are dual licensed under the
