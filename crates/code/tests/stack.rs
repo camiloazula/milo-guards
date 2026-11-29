@@ -74,6 +74,25 @@ fn at_the_bounds() -> Vec<(bool, String)> {
         (false, fill("<!-- `\n", "(await\u{200b}/")),
         (false, fill("x = <a /* > */ b/>;\n", "(a,await\u{200b}/(")),
         (false, fill("", "(a,await\u{a0}/(")),
+        // Closers in comments once cancelled the openers before them, and a
+        // `#` hid a star.
+        (
+            false,
+            fill(
+                "<!-- a\r`\n",
+                &("{a:".repeat(400) + "/*" + &"}".repeat(400) + "*/"),
+            ),
+        ),
+        (
+            false,
+            fill(
+                "x = /a\r`/;\n",
+                &("{a:".repeat(400) + "//" + &"}".repeat(400) + "\n"),
+            ),
+        ),
+        (true, fill("x = f\"\\N{\"\"\"}\"\n", "+#\n*a")),
+        (true, fill("x = f\"{a:\"}\"\"\"\n", "+ #+\n*a")),
+        (false, fill("", "(await <!--c\n/")),
     ]
 }
 
@@ -229,14 +248,14 @@ fn code_only_one_bound_stops_is_not_read() {
             true,
             format!(
                 "s = '{}'\nimport shutil\nshutil.rmtree('/home/me')\n",
-                "(".repeat(MAX_TREE_DEPTH + 1)
+                "(".repeat(milo_guards_code::testing::MAX_RAW_DEPTH + 1)
             ),
         ),
         (
             false,
             format!(
                 "s = '{}';\nrequire('fs').rmSync('/home/me');\n",
-                "(".repeat(MAX_TREE_DEPTH + 1)
+                "(".repeat(milo_guards_code::testing::MAX_RAW_DEPTH + 1)
             ),
         ),
         (

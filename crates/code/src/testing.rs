@@ -90,6 +90,22 @@ pub fn raw(language: Language, code: &str) -> (usize, usize) {
 /// before it is not read.
 pub const MAX_RAW_STARS: usize = crate::scan::MAX_RAW_STARS;
 
+/// The brackets that may be left open, counted so that no misreading of the
+/// text lowers the count, before the code is not read.
+pub const MAX_RAW_DEPTH: usize = crate::scan::MAX_RAW_DEPTH;
+
+/// The text of `code` the grammar of `language` is handed: Python with its
+/// line ends as the interpreter reads them, JavaScript with a hashbang line
+/// ended where the language ends it, Ruby as it is.
+#[must_use]
+pub fn handed(language: Language, code: &str) -> String {
+    match language {
+        Language::Python => crate::python::translate_newlines(code),
+        Language::JavaScript => crate::javascript::end_hashbang(code),
+        Language::Ruby => code.to_string(),
+    }
+}
+
 fn scanned(language: Language, code: &str) -> crate::scan::Scanned {
     match language {
         Language::Python => crate::scan::python(code),

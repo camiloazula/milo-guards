@@ -78,6 +78,25 @@ fn at_the_bounds() -> Vec<(bool, String)> {
         (false, fill("<!-- `\n", "(await\u{200b}/")),
         (false, fill("x = <a /* > */ b/>;\n", "(a,await\u{200b}/(")),
         (false, fill("", "(a,await\u{a0}/(")),
+        // Closers in comments once cancelled the openers before them, and a
+        // `#` hid a star.
+        (
+            false,
+            fill(
+                "<!-- a\r`\n",
+                &("{a:".repeat(400) + "/*" + &"}".repeat(400) + "*/"),
+            ),
+        ),
+        (
+            false,
+            fill(
+                "x = /a\r`/;\n",
+                &("{a:".repeat(400) + "//" + &"}".repeat(400) + "\n"),
+            ),
+        ),
+        (true, fill("x = f\"\\N{\"\"\"}\"\n", "+#\n*a")),
+        (true, fill("x = f\"{a:\"}\"\"\"\n", "+ #+\n*a")),
+        (false, fill("", "(await <!--c\n/")),
     ]
 }
 

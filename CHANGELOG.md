@@ -6,6 +6,20 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`: what the scan counts on the bytes of Python and
+  JavaScript before the parse (the brackets left open, the stars after an
+  operator, the `await`s before a `/`) never comes out less than what the
+  grammar reads, whatever a comment, a string, a template or a regular
+  expression holds. A closer inside a comment closes only what the comment
+  opened, a comment between an operator and its star is passed over, and an
+  `await` past an HTML-like comment is counted, so none of them hides what the
+  counts look for. The brackets counted so are bounded at 2,000
+  (`MAX_RAW_DEPTH`), where code nested less than that as the grammar reads it
+  is read as before; of 73,696 real files none is refused (the most deeply
+  nested counts 1,493). A test makes small code at random from every piece
+  that ever misled a reading and holds that the counts are never fewer than
+  those of the tree tree-sitter builds. The length limit stays 3 KiB.
+
 ## 0.3.8 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

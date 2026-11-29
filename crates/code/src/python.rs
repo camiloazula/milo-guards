@@ -170,7 +170,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
         let refusal = if scanned.backticks > 0 || scanned.marks > scan::MAX_STARS_AFTER_OPERATORS {
             Some(Refusal::Error)
         } else if scanned.depth > MAX_TREE_DEPTH
-            || scanned.raw_depth > MAX_TREE_DEPTH
+            || scanned.raw_depth > scan::MAX_RAW_DEPTH
             || scanned.raw_marks > scan::MAX_RAW_STARS
             || scanned.odd > scan::MAX_ODD_SPACES
         {
@@ -183,7 +183,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
 }
 
 /// `code` with CRLF and a lone CR read as a newline, as Python itself does.
-fn translate_newlines(code: &str) -> String {
+pub(crate) fn translate_newlines(code: &str) -> String {
     code.replace("\r\n", "\n").replace('\r', "\n")
 }
 

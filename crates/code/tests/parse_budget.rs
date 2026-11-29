@@ -670,7 +670,7 @@ fn what_hides_from_the_scan_of_the_text_is_counted_on_its_bytes() {
                 refused_unparsed(Python, &code, &format!("{head:?} {unit:?}, {kb} KB"));
             }
         }
-        let code = format!("{head}{}", "(".repeat(MAX_TREE_DEPTH + 1));
+        let code = format!("{head}{}", "(".repeat(testing::MAX_RAW_DEPTH + 1));
         refused_unparsed(Python, &code, &format!("{head:?} then brackets"));
     }
     let javascript_heads = [
@@ -695,7 +695,7 @@ fn what_hides_from_the_scan_of_the_text_is_counted_on_its_bytes() {
                 );
             }
         }
-        let code = format!("{head}{}", "(".repeat(MAX_TREE_DEPTH + 1));
+        let code = format!("{head}{}", "(".repeat(testing::MAX_RAW_DEPTH + 1));
         not_parsed(JavaScript, &code, &format!("{head:?} then brackets"));
     }
     // Real code is within the bounds counted on its bytes: the stars in its
@@ -717,6 +717,58 @@ fn javascript_conditionals_on_lines_of_their_own_are_read() {
     let (reading, work) = testing::read(JavaScript, &code);
     assert!(!work.stopped, "{work:?}");
     assert_eq!(shown(&reading.acts), "remove /home/me");
+}
+
+#[test]
+fn what_a_comment_holds_cancels_nothing_counted_before_it() {
+    // Closers in a comment once cancelled the openers before them on the
+    // bytes alone: after a head that misleads the reading of the text,
+    // `{a:` 400 times then `/*` and `}` 400 times and `*/`, repeated to
+    // 48 KB, nests some 12,000 blocks to the grammar and overflowed a thread
+    // of 1 MiB; and a `#` hid the star after it from the back-scan, so
+    // `+#\n*a` repeated behind a misleading head took 1.86 GB at 8 KB. Now
+    // an opener counts wherever it is and a closer in a comment closes only
+    // what the comment opened, and a star is looked for on both sides of a
+    // comment.
+    let unit = "{a:".repeat(400) + "/*" + &"}".repeat(400) + "*/";
+    for head in [
+        "<!-- a\r`\n",
+        "\n#!`\n",
+        "\u{feff}#!`\n",
+        "x = 'a\\\r\n`';\n",
+        "x = /a\r`/;\n",
+        "",
+    ] {
+        let code = fit(head, &unit, "", 48 * 1024);
+        let work = not_parsed(
+            JavaScript,
+            &code,
+            &format!("{head:?} blocks closed in comments"),
+        );
+        // Behind a head, the reading of the text sees none of the depth.
+        assert!(
+            head.is_empty() || work.depth <= MAX_TREE_DEPTH,
+            "{head:?}: {work:?}"
+        );
+    }
+    let balanced = "<!-- a\r`\n".to_string() + &unit.repeat(32) + &"}".repeat(12_800);
+    not_parsed(
+        JavaScript,
+        &balanced[..balanced.len().min(MAX_LEN)],
+        "balanced on the bytes",
+    );
+    for head in ["x = f\"\\N{\"\"\"}\"\n", "x = f\"{a:\"}\"\"\"\n", ""] {
+        for unit in ["+#\n*a", "-#\n*a", "+ #+\n*a", "+\\\n#\n*a"] {
+            for kb in [2, 8, 16] {
+                let code = fit(head, unit, "", kb * 1024);
+                refused_unparsed(Python, &code, &format!("{head:?} {unit:?}, {kb} KB"));
+            }
+        }
+    }
+    // An `await` past an HTML-like comment before a `/`.
+    let code = fit("", "(await <!--c\n/", "", 4 * 1024);
+    let work = not_parsed(JavaScript, &code, "await past an HTML-like comment");
+    assert!(work.marks > MAX_AWAITED_SLASHES, "{work:?}");
 }
 
 /// A literal of `count` elements made by `element`, between `open` and

@@ -529,21 +529,30 @@ is any run of `f`, `t`, `r`, `b` and `u` before its quote, as
 tree-sitter-python reads one, and in JavaScript `<!--` and `-->` where an
 operand goes start a comment to the end of the line, and a JSX tag may hold
 comments. Beside that reading, the costly marks and the depth are counted
-on the bytes alone, with no reading of strings, comments, escapes or regular
-expressions, so that no misreading of the text can hide them; code past
-either count's bound is refused. The scan only ever refuses code, which is
-then not parsed:
+on the bytes so that no misreading of a string, a comment, an escape or a
+regular expression can make them less than the grammar's (ten rounds of
+review each found one more detail of a lexer the reading of the text got
+otherwise than the grammar: a named escape whose braces hold quotes, a quote
+in a format spec, a backslash before a NUL, a CR in a regular expression, a
+BOM before a hashbang, closers in a comment, a comment between an operator
+and its star); code past either count's bound is refused. A test holds that
+claim against the grammar itself: for small code made at random from every
+piece that ever misled a reading (`tests/oracle.rs`, 3,000 cases in each
+language in every build; a million in each, outside the suite, found the
+last two such readings), the counts on the bytes are never fewer than the
+brackets, stars and `await`s in the tree tree-sitter builds, up to its
+first error. The scan only ever refuses code, which is then not parsed:
 
 | What the scan counts | Bound | What it stops |
 | --- | --- | --- |
 | the code's length | 3 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
 | the openers left open at once: brackets; in Python each string in a format string's field, and each field; in JavaScript each template and `${…}` field, and each JSX element and `{…}` in one | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, as deep as what is left open, as it merges the ways it reads the code |
-| on the bytes alone, the brackets (`(`, `[`, `{`) left open at once, strings and comments too, each closer closing one opener and the count never below none | 400 (`MAX_TREE_DEPTH`): past it, not read | the same, where the reading of the text was misled |
-| in JavaScript, on the bytes alone, the word `await` (wherever it stands, after a `.` or `...` too) followed, past anything that is not part of a name, by a `/`, in strings and comments too | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name and as the keyword, which the grammar merges at a cost that grows with what is left open |
-| in Python, a star (`*`, not `**`) after an operator (but an assignment, plain or augmented) or after `not`, `and`, `or`, `is`, `if`, `elif`, `else`, `while`, `with`, `assert`, `del` or `await`, in code and in format strings' fields | 4 (`MAX_STARS_AFTER_OPERATORS`): past it, code that does not parse | Python read two ways at once that never part; Python itself refuses such code |
-| in Python, on the bytes alone, a star or `**` after an operator (`==`, `!=`, `<=`, `>=` and `:=` among them, but not an assignment) or one of those keywords, past anything between them that is not part of a name, an operator or a bracket, in strings and comments too | 256 (`MAX_RAW_STARS`): past it, not read | the same, where the reading of the text was misled |
-| a space a grammar passes over that is not an ASCII space, tab, line end or form feed (Unicode's white space, the vertical tab, U+200B, U+2060 and U+FEFF but a byte-order mark at the start), outside the strings and comments | 4 (`MAX_ODD_SPACES`): past it, not read | a scan that reads such a space otherwise than the grammar does |
-| in Python, a backtick outside the strings and comments | any: code that does not parse (Python 3 reads none) | tree-sitter-python takes one for a string's quote |
+| the brackets (`(`, `[`, `{`) left open at once, counted so that no misreading lowers the count: every opener counts, in strings and comments too; a closer closes the last opener where the reading of the text saw code and no comment may be open by the bytes alone (after a `#`, `//`, `<!--` or `-->` on its line, or between `/*` and `*/`), and anywhere else only an opener of its kind with nothing between them that could start or end a string, a comment, a regular expression, a template's text or JSX | 2,000 (`MAX_RAW_DEPTH`): past it, not read | the same, where the reading of the text was misled: `{a:` 400 times, `/*`, `}` 400 times and `*/`, repeated behind a misleading head, nested 12,000 blocks to the grammar and overflowed a thread of 1 MiB; tree-sitter's parse overflowed one at some 11,000 blocks nested by labels, the least of any shape the other bounds let through |
+| in JavaScript, on the bytes alone, the word `await` (wherever it stands, after a `.` or `...` too) followed, past anything that is not part of a name, and past an HTML-like comment read both as one and as none, by a `/`, in strings and comments too | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name divided and as the keyword before a regular expression |
+| in Python, a star (`*`, not `**`) after an operator (but an assignment, plain or augmented) or after `not`, `and`, `or`, `is`, `if`, `elif`, `else`, `while`, `with`, `assert`, `del` or `await`, in code and in format strings' fields | 4 (`MAX_STARS_AFTER_OPERATORS`): past it, code that does not parse | Python read two ways at once that never part |
+| in Python, on the bytes alone, a star or `**` after an operator (`==`, `!=`, `<=`, `>=` and `:=` among them, but not an assignment) or one of those keywords, past anything between them that is not part of a name, an operator or a bracket (spaces of any kind, line ends, a NUL, a backslash, quotes) and past a comment (a line before that holds a `#` is read both as a comment and as none), in strings and comments too | 256 (`MAX_RAW_STARS`): past it, not read | the same, where the reading of the text was misled (`+#\n*a` repeated behind a misleading head took 1.86 GB at 8 KB); 256 such stars in the costliest shape cost 22 ms and 40 MB read whole |
+| a space a grammar passes over that is not an ASCII space, tab, line end or form feed (Unicode's white space, the vertical tab, U+200B, U+2060 and U+FEFF but a byte-order mark at the start), outside the strings and comments | 4 (`MAX_ODD_SPACES`): past it, not read | a scan that reads such a space otherwise than the grammar does: `+\u{200b}*a` once scanned as `+`, a name and `*`, and parsed as `+*a` (9 KB took 0.79 s and 1.03 GB); `await\u{200b}/` once read as no `await` before a `/` |
+| in Python, a backtick outside the strings and comments | any: code that does not parse (Python 3 reads none) | tree-sitter-python takes one for a string's quote: `` x = `'''` `` once hid every star after it behind a triple-quoted string the scan took to run to the end (3.9 KB took 0.6 s and 780 MB) |
 | in Ruby, the openers left open at once: brackets, the blocks a keyword opens to its `end` (`begin`, `do`, `def`, `class`, `module`, `case`, and `if`, `unless`, `while`, `until`, `for` where they start an expression, not where they end a statement: `x if y`, `return if y`; a loop's `do` is its own), each literal (a string, a symbol, a regular expression, a command string, a `%` literal), each `#{…}` field and the body of a heredoc, one at a time | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, the reader's walk and the strings it works out |
 | in Ruby, the literals open at once, one inside the other's `#{…}` | 64 (`MAX_RUBY_LITERALS`): past it, not read | tree-sitter-ruby's scanner keeps them in a state of 1 KB, five bytes each, and past some 200 keeps none and reads what follows as code |
 | in Ruby, how deep a `%` literal nests its own delimiter (`%q(((…)))`) | 200 (`MAX_RUBY_NESTING`): past it, not read | the scanner keeps the count in a byte, which comes back to nothing past 255 |
@@ -559,9 +568,9 @@ template, a block comment, a backslash or a `<`, which a line's end may not
 end. A conditional opens no level: no costly shape needs one. Of 73,696 real
 files (38,968 of Python and 34,846 of JavaScript, the corpus below and a
 second corpus), the most deeply nested as the text is read is JavaScript 48
-levels deep (Python 18); on the bytes alone 309 (`wasabi`'s
-`test_tables.py`, a table drawn in strings; JavaScript 220, `@lezer/python`'s
-tables); the most `await`s before a `/` one (in a comment of `redux`'s); the
+levels deep (Python 18); counted on the bytes 1,012 (pygments' JavaScript
+lexer, whose patterns hold brackets; JavaScript 1,493, a search index of
+Rust's documentation); the most `await`s before a `/` one (in a comment of `redux`'s); the
 most stars after an operator on the bytes alone 66 (CPython's
 `c-analyzer/cpython/_parser.py`), and none as the text is read; no file holds
 a space of those outside its strings and comments; and three copies of one

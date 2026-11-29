@@ -32,6 +32,16 @@ pub(crate) struct Scanned {
     pub(crate) raw_marks: usize,
 }
 
+/// How many brackets may be left open at once, counted so that no
+/// misreading of the text can make the count less than the grammar's (see
+/// [`raw_depth`]), before the code is not read. That count is higher than
+/// the grammar's in real code, whose strings and comments hold brackets
+/// (the most real code comes to is 1,493); tree-sitter's parse overflowed a thread
+/// of 1 MiB at 11,000 blocks nested by labels, with no more `await`s before
+/// a `/` than [`MAX_AWAITED_SLASHES`] allows (shapes with an `await` at
+/// each level overflow from some 2,200 levels, and need as many `await`s).
+pub(crate) const MAX_RAW_DEPTH: usize = 2000;
+
 /// How many stars after an operator (see [`raw_stars`]) Python may hold,
 /// counted on its bytes alone, before it is not read. Strings and comments
 /// count too (`c == '*'`, a list in a docstring): real code holds at most a
@@ -54,21 +64,80 @@ fn raw_name_at(code: &str, at: usize) -> bool {
     }
 }
 
-/// The most brackets (`(`, `[` and `{`) left open at once on the bytes of
-/// `text`, strings, comments and all, each closer closing one opener of any
-/// kind, and never below none.
-pub(crate) fn raw_depth(text: &[u8]) -> usize {
-    let mut depth: usize = 0;
-    let mut most = 0;
+/// The most brackets (`(`, `[` and `{`) left open at once in `text`,
+/// counted so that no misreading of it can make the count less than the
+/// grammar's. Every opener counts, in strings and comments too. A closer
+/// closes the last opener left open where the scan of the text read code
+/// (`code`) and no comment may be open by the bytes alone (in Python after
+/// a `#` on its line, in JavaScript after `//`, `<!--` or `-->` on its line,
+/// or between a `/*` and the next `*/`). Anywhere else it closes that
+/// opener only when it is of its kind and nothing between them could start
+/// or end a string, a comment, a regular expression, a template's text or
+/// JSX (a quote, a backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not
+/// ASCII): the grammar reads both as code, or both inside the same string or
+/// comment, whatever reading of the text came before.
+pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
+    // How many bytes before each that could start or end a string, a
+    // comment, a regular expression, a template's text or JSX.
+    let plain = |byte: u8| {
+        byte.is_ascii_alphanumeric() || b" \t\n\r_.,;:=+-*!?&|^%~@()[]{}".contains(&byte)
+    };
+    let mut marked = Vec::with_capacity(text.len() + 1);
+    marked.push(0usize);
     for &byte in text {
+        let last = marked.last().copied().unwrap_or(0);
+        marked.push(last + usize::from(!plain(byte)));
+    }
+    let mut open: Vec<(usize, u8)> = Vec::new();
+    let mut most = 0;
+    // Whether a comment may be open, to the line's end and to a `*/`.
+    let mut line_comment = false;
+    let mut block_comment = false;
+    let mut at = 0;
+    while at < text.len() {
+        let byte = text[at];
+        let mut step = 1;
         match byte {
-            b'(' | b'[' | b'{' => {
-                depth += 1;
-                most = most.max(depth);
+            b'\n' | b'\r' => line_comment = false,
+            b'#' if python => line_comment = true,
+            b'/' if !python && text.get(at + 1) == Some(&b'/') => line_comment = true,
+            b'/' if !python && text.get(at + 1) == Some(&b'*') => {
+                block_comment = true;
+                step = 2;
             }
-            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b'*' if !python && block_comment && text.get(at + 1) == Some(&b'/') => {
+                block_comment = false;
+                step = 2;
+            }
+            b'<' if !python && text[at..].starts_with(b"<!--") => line_comment = true,
+            b'-' if !python && text[at..].starts_with(b"-->") => line_comment = true,
             _ => {}
         }
+        if !python
+            && (text[at..].starts_with("\u{2028}".as_bytes())
+                || text[at..].starts_with("\u{2029}".as_bytes()))
+        {
+            line_comment = false;
+        }
+        match byte {
+            b'(' | b'[' | b'{' => {
+                open.push((at, byte));
+                most = most.max(open.len());
+            }
+            b')' | b']' | b'}' => {
+                let sure = code.get(at) == Some(&true) && !line_comment && !block_comment;
+                let close = match open.last() {
+                    Some(_) if sure => true,
+                    Some(&(from, kind)) => kind == opening(byte) && marked[at] == marked[from + 1],
+                    None => false,
+                };
+                if close {
+                    open.pop();
+                }
+            }
+            _ => {}
+        }
+        at += step;
     }
     most
 }
@@ -84,6 +153,37 @@ pub(crate) fn raw_depth(text: &[u8]) -> usize {
 /// stand before a star, and those are not counted.
 pub(crate) fn raw_stars(code: &str) -> usize {
     let text = code.as_bytes();
+    // Whether the byte at `j` is an operator, or ends a keyword, that a
+    // star may not follow.
+    let operator_at = |j: usize| match text[j] {
+        b'=' => {
+            let one = j.checked_sub(1).map(|i| text[i]);
+            let two = j.checked_sub(2).map(|i| text[i]);
+            match one {
+                Some(b'=' | b'!' | b':') => true,
+                Some(b'<') => two != Some(b'<'),
+                Some(b'>') => two != Some(b'>'),
+                _ => false,
+            }
+        }
+        b'+' | b'-' | b'*' | b'/' | b'%' | b'@' | b'&' | b'|' | b'^' | b'~' | b'<' | b'>'
+        | b'!' => true,
+        byte if byte.is_ascii_alphanumeric() || byte == b'_' => {
+            let mut start = j;
+            while start > 0 && (text[start - 1].is_ascii_alphanumeric() || text[start - 1] == b'_')
+            {
+                start -= 1;
+            }
+            let starts_word = start == 0 || !raw_name_at(code, start - 1);
+            starts_word && STARLESS_KEYWORDS.contains(&&text[start..=j])
+        }
+        _ => false,
+    };
+    let passed = |c: char| {
+        c.is_whitespace()
+            || matches!(c, '\0' | '\\' | '\'' | '"' | '`')
+            || (!c.is_ascii() && !c.is_alphanumeric())
+    };
     let mut count = 0;
     let mut at = 0;
     while at < text.len() && count <= MAX_RAW_STARS {
@@ -91,45 +191,38 @@ pub(crate) fn raw_stars(code: &str) -> usize {
             at += 1;
             continue;
         }
-        // Back over what is passed over.
+        // Back over what is passed over, and over a comment: past a line's
+        // end, a line that holds a `#` is read both ways, its last byte (no
+        // comment) and what stands before its first `#` (a comment), and
+        // the star counts if either is an operator.
+        let mut counted = false;
         let mut back = at;
-        let before = loop {
-            let Some(c) = code.get(..back).and_then(|head| head.chars().next_back()) else {
-                break None;
-            };
-            let passed = c.is_whitespace()
-                || matches!(c, '\0' | '\\' | '\'' | '"' | '`')
-                || (!c.is_ascii() && !c.is_alphanumeric());
-            if !passed {
-                break Some(back - c.len_utf8());
+        while let Some(c) = code.get(..back).and_then(|head| head.chars().next_back()) {
+            if c == '\n' || c == '\r' {
+                let end = back - 1;
+                let start = text[..end]
+                    .iter()
+                    .rposition(|&b| b == b'\n' || b == b'\r')
+                    .map_or(0, |i| i + 1);
+                if let Some(hash) = text[start..end].iter().position(|&b| b == b'#') {
+                    let last = code[start..end]
+                        .char_indices()
+                        .rev()
+                        .find(|&(_, c)| !passed(c))
+                        .map(|(i, _)| start + i);
+                    counted |= last.is_some_and(operator_at);
+                    back = start + hash;
+                    continue;
+                }
+                back = end;
+                continue;
+            }
+            if !passed(c) {
+                counted |= operator_at(back - c.len_utf8());
+                break;
             }
             back -= c.len_utf8();
-        };
-        let counted = before.is_some_and(|j| match text[j] {
-            b'=' => {
-                let one = j.checked_sub(1).map(|i| text[i]);
-                let two = j.checked_sub(2).map(|i| text[i]);
-                match one {
-                    Some(b'=' | b'!' | b':') => true,
-                    Some(b'<') => two != Some(b'<'),
-                    Some(b'>') => two != Some(b'>'),
-                    _ => false,
-                }
-            }
-            b'+' | b'-' | b'*' | b'/' | b'%' | b'@' | b'&' | b'|' | b'^' | b'~' | b'<' | b'>'
-            | b'!' => true,
-            byte if byte.is_ascii_alphanumeric() || byte == b'_' => {
-                let mut start = j;
-                while start > 0
-                    && (text[start - 1].is_ascii_alphanumeric() || text[start - 1] == b'_')
-                {
-                    start -= 1;
-                }
-                let starts_word = start == 0 || !raw_name_at(code, start - 1);
-                starts_word && STARLESS_KEYWORDS.contains(&&text[start..=j])
-            }
-            _ => false,
-        });
+        }
         if counted {
             count += 1;
         }
@@ -145,6 +238,26 @@ pub(crate) fn raw_stars(code: &str) -> usize {
 /// a string, a regular expression or a space can hide one.
 pub(crate) fn raw_awaits(code: &str) -> usize {
     let text = code.as_bytes();
+    // Whether a `/` comes from each byte on, past anything that is not part
+    // of a name; an HTML-like comment (`<!--`, `-->`) read both as one, to
+    // the line's end, and as none. Worked out from the end, so the whole is
+    // read once.
+    let mut slash = vec![false; text.len() + 1];
+    let mut line_end = text.len();
+    for at in (0..text.len()).rev() {
+        if matches!(text[at], b'\n' | b'\r') {
+            line_end = at;
+        }
+        slash[at] = if text[at] == b'/' {
+            true
+        } else if raw_name_at(code, at) {
+            false
+        } else if text[at..].starts_with(b"<!--") || text[at..].starts_with(b"-->") {
+            slash[at + 1] || slash[line_end]
+        } else {
+            slash[at + 1]
+        };
+    }
     let mut count = 0;
     let mut from = 0;
     while let Some(found) = text[from..].windows(5).position(|w| w == b"await") {
@@ -159,17 +272,12 @@ pub(crate) fn raw_awaits(code: &str) -> usize {
         {
             continue;
         }
-        let mut next = from;
-        while next < text.len() && text[next] != b'/' && !raw_name_at(code, next) {
-            next += 1;
-        }
-        if text.get(next) == Some(&b'/') {
+        if slash[from] {
             count += 1;
             if count > MAX_AWAITED_SLASHES {
                 break;
             }
         }
-        from = from.max(next);
     }
     count
 }
@@ -334,6 +442,8 @@ pub(crate) fn python(code: &str) -> Scanned {
     let mut assigned = false;
     let mut odd = 0;
     let mut backticks = 0;
+    // The bytes the scan reads as code.
+    let mut code_at = vec![false; text.len()];
     while at < text.len()
         && !stack.too_deep()
         && marks <= MAX_STARS_AFTER_OPERATORS
@@ -366,9 +476,11 @@ pub(crate) fn python(code: &str) -> Scanned {
                     word = b"";
                     continue;
                 }
-                if !triple && byte == b'\n' {
-                    stack.pop();
-                } else if format && byte == b'{' {
+                // A line's end does not end a string of one quote: Python
+                // takes it for an error, after which the reader reads
+                // nothing, and tree-sitter-python reads on past one that
+                // comes before anything else in the string (`'\n]'`).
+                if format && byte == b'{' {
                     if text.get(at + 1) == Some(&b'{') {
                         at += 1;
                     } else {
@@ -392,7 +504,7 @@ pub(crate) fn python(code: &str) -> Scanned {
                         stack.pop();
                         stack.pop();
                     }
-                    b'\n' | b'\'' | b'"' => {
+                    b'\'' | b'"' => {
                         // The string ends in it: its field and the string
                         // end with it.
                         stack.pop();
@@ -406,6 +518,7 @@ pub(crate) fn python(code: &str) -> Scanned {
             }
             _ => {}
         }
+        code_at[at] = true;
         if byte == b'#' {
             while at < text.len() && text[at] != b'\n' {
                 at += 1;
@@ -506,7 +619,7 @@ pub(crate) fn python(code: &str) -> Scanned {
         marks,
         odd,
         backticks,
-        raw_depth: raw_depth(text),
+        raw_depth: raw_depth(text, &code_at, true),
         raw_marks: raw_stars(code),
     }
 }
@@ -625,6 +738,8 @@ pub(crate) fn javascript(code: &str) -> Scanned {
     let mut head = false;
     let mut member = false;
     let mut odd = 0;
+    // The bytes the scan reads as code.
+    let mut code_at = vec![false; text.len()];
     let mut at = 0;
     if text.starts_with(b"#!") {
         while at < text.len() && !line_end(text, at) {
@@ -727,6 +842,7 @@ pub(crate) fn javascript(code: &str) -> Scanned {
             at += 1;
             continue;
         }
+        code_at[at] = true;
         let (blank_end, spaces) = blank(code, at);
         if blank_end > at {
             odd += spaces;
@@ -930,7 +1046,7 @@ pub(crate) fn javascript(code: &str) -> Scanned {
         marks,
         odd,
         backticks: 0,
-        raw_depth: raw_depth(text),
+        raw_depth: raw_depth(text, &code_at, false),
         raw_marks: marks,
     }
 }
@@ -1041,6 +1157,10 @@ mod tests {
         );
         assert_eq!(javascript("await // c\n'await /'").marks, 2);
         assert_eq!(
+            javascript("await <!--c\n/; await -->c\n/; await <!-- /").marks,
+            3
+        );
+        assert_eq!(
             javascript("(await x) / y; awaited / 2; await\u{200c}/").marks,
             0
         );
@@ -1060,6 +1180,8 @@ mod tests {
             ("x = f\"{a:\"}\"\"\"\n+*a", 1),
             ("f\"{lambda: +*a}\"", 1),
             ("not\u{200b}*a; c == '*'; x != *a", 3),
+            // Past a comment, read both as a comment and as none.
+            ("+#\n*a; -#\n*a; + #+\n*a; +\\\n#\n*a; f(a, # (\n*b)", 4),
             (
                 "print(*a); x = [*a, *b]; x += *a,; f(a, *b); a ** b; x <<= *a,",
                 0,
@@ -1067,13 +1189,25 @@ mod tests {
         ] {
             assert_eq!(python(code).raw_marks, count, "{code:?}");
         }
-        // Brackets, strings and comments alike, each closer closing one.
+        // Every opener counts; a closer in a comment, or in what the scan
+        // read as a string, closes only what was opened there.
         assert_eq!(python("'(((' # [[\n)").raw_depth, 5);
+        assert_eq!(python("f(a, '()', # )\nb)").raw_depth, 2);
         assert_eq!(javascript("f(a)[b]{c} ))) (").raw_depth, 1);
+        assert_eq!(javascript("{a:{a:/*}}*/").raw_depth, 2);
+        assert_eq!(javascript("{a:{a:// }}\n").raw_depth, 2);
+        assert_eq!(javascript("f('(', /* ) */ x) // )").raw_depth, 2);
+        // A closer the reading of the text took for code, in a comment that
+        // may be open by the bytes, closes nothing before it.
+        assert_eq!(javascript("x = /a\r`/;\n{a:{a:/*`}}*/{a:{a:").raw_depth, 4);
+        // Nor does one of another kind, nor one past a line's end in a
+        // string Python's grammar reads on with.
+        assert_eq!(python("s = '(]'\n(").raw_depth, 2);
+        assert_eq!(python("{{-'\n]'(").raw_depth, 3);
         // The scan of the text, misread by an escape, counts none of it.
         let blinded = "x = f\"\\N{\"\"\"}\"\n".to_string() + &"(".repeat(500);
         assert!(python(&blinded).depth < 4);
-        assert_eq!(python(&blinded).raw_depth, 500);
+        assert_eq!(python(&blinded).raw_depth, 501);
     }
 
     #[test]
