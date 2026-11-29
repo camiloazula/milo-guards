@@ -165,6 +165,14 @@ impl Checker<'_> {
     /// curl option that reads none does not.
     pub(super) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
         let (prefix, value) = before_file(arg, via)?;
+        // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
+        // option of curl's is read as the program reads it, not as a file of
+        // its own: the file it names is the option's, not an operand.
+        if prefix.is_empty()
+            && matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text) if text.starts_with('-'))
+        {
+            return None;
+        }
         crate::path::below_unknown_folder(
             &value,
             shell,
