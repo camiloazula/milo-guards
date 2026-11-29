@@ -408,7 +408,7 @@ fn judge(
     // folder a `cd` that may have failed left the line in stays one of them
     // for the units after it: the same file from the same folder is judged
     // once.
-    type Key<'s> = (Shell, Option<&'s Arg>, bool, &'s Arg, bool);
+    type Key<'s> = (Shell, Option<&'s Arg>, bool, &'s Arg, bool, bool);
     let mut judged: HashMap<Key<'_>, Vec<Finding>> = HashMap::new();
     // What the redirect being read found from the folders the walk has the
     // line in (the writes of one redirect come together, those first): from
@@ -424,6 +424,7 @@ fn judge(
             write.hidden,
             &write.target,
             write.also,
+            write.valued,
         );
         let found = if let Some(found) = judged.get(&key) {
             checker.found.extend_from_slice(found);
@@ -431,7 +432,17 @@ fn judge(
         } else {
             let before = checker.found.len();
             checker.write(write.shell, write.scope(), &write.target, "writes to");
-            if write.also {
+            if write.valued {
+                // The folder is only the one a value of a `cd` leads to,
+                // not one a `cd` that failed left the line in: what is
+                // found there is said as it is.
+                let others = checker.found.split_off(before);
+                for finding in others {
+                    if !plain.1.contains(&finding) && !checker.found[before..].contains(&finding) {
+                        checker.found.push(finding);
+                    }
+                }
+            } else if write.also {
                 let mine = std::mem::take(&mut plain.1);
                 checker.moved_off_from(&mine, before);
                 plain.1 = mine;

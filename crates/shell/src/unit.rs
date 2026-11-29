@@ -679,6 +679,11 @@ pub(crate) struct Write {
     /// reading of those folders, so it is not counted among the files
     /// written.
     pub(crate) also: bool,
+    /// Whether `dir`, one of those other folders, is only one because the
+    /// command as written leads somewhere a reading with a value of a `cd`
+    /// leads to as well (see [`Split::valued_others`]): no `cd` that failed
+    /// left the line there.
+    pub(crate) valued: bool,
 }
 
 impl Write {
@@ -3407,6 +3412,7 @@ impl Split {
                         place: unit.place.clone(),
                         spot: None,
                         also: false,
+                        valued: false,
                     }),
             );
         }
@@ -4449,6 +4455,7 @@ impl Split {
             if self.bodies > 0 {
                 self.write_in_body.push(self.writes.len());
             }
+            let valued = also && self.valued_other && self.elsewhere.contains(&dir);
             self.writes.push(Write {
                 shell,
                 target: target.clone(),
@@ -4457,6 +4464,7 @@ impl Split {
                 place: place.clone(),
                 spot,
                 also,
+                valued,
             });
         }
         // Whether the line may be in more than one folder where the redirect
@@ -4477,6 +4485,7 @@ impl Split {
                 place,
                 spot,
                 also: false,
+                valued: false,
             });
         }
     }
@@ -5049,6 +5058,7 @@ impl Split {
                         writes.push(Write {
                             dir: folder.clone(),
                             also: false,
+                            valued: false,
                             ..write.clone()
                         });
                     }

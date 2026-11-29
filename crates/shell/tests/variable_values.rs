@@ -50,3 +50,23 @@ fn a_command_that_reads_more_words_again_than_the_guard_reads_is_unknown() {
     let line = format!("{set}cat {all}{tail}");
     assert_eq!(rules(&line, Shell::Posix, &posix()), [Rule::Unknown]);
 }
+
+#[test]
+fn a_write_after_a_cd_to_a_value_does_not_say_a_cd_failed() {
+    for line in [
+        "D=/tmp; cd $D && echo x > .bashrc",
+        "D=/tmp; cd $D && echo x >> .ssh/authorized_keys",
+        "D=~; cd $D && echo x >> .bashrc",
+        "D=~; cd $D && echo x >> .ssh/authorized_keys",
+    ] {
+        let assessment = milo_guards_shell::classify(line, Shell::Posix, &posix());
+        assert!(!assessment.findings().is_empty(), "{line}");
+        for finding in assessment.findings() {
+            assert!(
+                !finding.reason.contains("a cd before it failed"),
+                "{line}: {}",
+                finding.reason
+            );
+        }
+    }
+}

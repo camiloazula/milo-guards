@@ -105,6 +105,10 @@ posix finds=read_secret reason="reads your SSH keys" | D=/tmp; cd "$D" && cat .s
 posix finds=read_secret reason="reads your SSH keys" | D=/tmp; pushd $D && cat .ssh/id_rsa
 posix finds=read_secret reason="reads your SSH keys" | D=/tmp; cd $D || exit; cat .ssh/id_rsa
 posix finds=read_secret reason="reads your SSH keys" | D=~/work/repo; cd $D && cat .ssh/id_rsa
+posix finds=overwrite reason="writes to a file only known when it runs" | D=/tmp; cd $D && echo x > .bashrc
+posix finds=overwrite reason="writes to a shell startup file" | D=~; cd $D && echo x >> .bashrc
+posix finds=overwrite reason="writes to a file only known when it runs" | D=/tmp; cd $D && echo x >> .ssh/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | D=~; cd $D && echo x >> .ssh/authorized_keys
 # A word read with fewer values than the line gives is unknown: a variable set
 # to more values than are kept, and a word whose variables are more than the
 # guard reads together or whose values make more readings than it reads.
