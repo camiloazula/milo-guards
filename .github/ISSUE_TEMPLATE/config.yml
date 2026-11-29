@@ -1,0 +1,7 @@
+# Every issue starts from a form, so each one says its size and priority
+# (CONTRIBUTING.md, Reporting issues). A security report goes to SECURITY.md.
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/camiloazula/milo-guards/security/advisories/new
+    about: A line a guard judges safe that is not, or any other vulnerability. Report it privately, as SECURITY.md says.
