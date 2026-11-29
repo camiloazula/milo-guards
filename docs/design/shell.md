@@ -6162,7 +6162,9 @@ A line is never safe because the guard gave up on it. These come back risky:
   is `unreadable`, "cannot be read in full": the grammar is handed the same
   word for every character of a length, so two delimiters that differ only
   there would end each other's body, and a command after the first would be
-  read as text. `<<` inside `$(( … ))`, `(( … ))`, a subscript (`a[1<<2]`,
+  read as text. The line is still read, with a blank written as a space, where
+  a library that reads it so ends the delimiter at it, and what the line does
+  beside such a here-document is found with that finding, never alone. `<<` inside `$(( … ))`, `(( … ))`, a subscript (`a[1<<2]`,
   `${a[1<<2]}`, `$[1<<2]`) or a group in one is a shift, and starts no
   here-document: the lines after it are code. The text is read once for this,
   with a stack and no recursion, so its cost grows with its length however

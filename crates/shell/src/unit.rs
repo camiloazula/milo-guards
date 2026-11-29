@@ -7380,18 +7380,22 @@ pub(crate) fn parse(
     let text = if text.is_ascii() {
         text
     } else if *language == tree_sitter_bash::LANGUAGE.into() {
-        match crate::classes::posix_varies(text) {
-            crate::classes::Varies::No => {}
+        hosted = match crate::classes::posix_varies(text) {
+            crate::classes::Varies::No => crate::classes::posix_stand_in(text),
             crate::classes::Varies::Unknown => {
                 split.problem(Rule::Unknown, crate::classes::VARIES, None);
+                crate::classes::posix_stand_in(text)
             }
-            // A text the grammar would read as another is read as none.
+            // A text the grammar would read as another is never safe, but
+            // what the line does beside the here-document is still found, so
+            // it is read all the same, with a blank read as a space where it
+            // may end the delimiter and the lines after the document are
+            // code.
             crate::classes::Varies::Unreadable => {
                 split.problem(Rule::Unreadable, "cannot be read in full", None);
-                return None;
+                crate::classes::posix_stand_in_spaced(text)
             }
-        }
-        hosted = crate::classes::posix_stand_in(text);
+        };
         hosted.as_ref()
     } else if *language == tree_sitter_powershell::LANGUAGE.into() {
         hosted = crate::classes::powershell_stand_in(text);

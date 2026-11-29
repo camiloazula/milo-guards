@@ -29,9 +29,12 @@
 //!   (zsh reads it as one where bash runs a command), is `unknown` as well.
 //!   A text whose here-document has a delimiter with a character past ASCII
 //!   in it is `unreadable`: two delimiters of a length would be one word to
-//!   the grammar. A letter, a name of a file, a word of another script or an
-//!   emoji is no such thing, and the line gets the answer of its ASCII twin
-//!   (see [`posix_varies`] and [`blank`]).
+//!   the grammar. The line is still read, with a blank written as a space
+//!   (see [`posix_stand_in_spaced`]), so what it does beside the
+//!   here-document is found with that finding, never alone. A letter, a name
+//!   of a file, a word of another script or an emoji is no such thing, and the
+//!   line gets the answer of its ASCII twin (see [`posix_varies`] and
+//!   [`blank`]).
 //! - A PowerShell text is written with the spaces that are not ASCII ones as
 //!   ASCII ones before the grammar sees it (`powershell::spelling`), and its
 //!   scanner asks only whether a character is a space, so only a character
@@ -57,6 +60,19 @@ pub(crate) const VARIES: &str = "holds a character that some systems read as a s
 /// library reads any of them as a space, a letter or a digit (not by the 16
 /// low bits of the last either: U+F600 is private use).
 pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
+    stand_in(text, false)
+}
+
+/// `text` as [`posix_stand_in`] writes it, but for a blank, which is written
+/// as an ASCII space once for each byte it has: the reading of a text whose
+/// here-document's delimiter holds a character past ASCII ([`Varies::Unreadable`]),
+/// where a library that reads a blank as a space ends the delimiter at it, so
+/// the lines after the document are read as code, the cautious reading.
+pub(crate) fn posix_stand_in_spaced(text: &str) -> Cow<'_, str> {
+    stand_in(text, true)
+}
+
+fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);
     }
@@ -70,6 +86,10 @@ pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
             name = (dollar || name) && (c.is_ascii_alphanumeric() || c == '_');
             dollar = c == '$';
             out.push(c);
+        } else if spaced && blank(c) {
+            name = false;
+            dollar = false;
+            out.extend(std::iter::repeat_n(' ', c.len_utf8()));
         } else if std::mem::take(&mut name) {
             dollar = false;
             out.push(match c.len_utf8() {
@@ -778,6 +798,12 @@ mod tests {
             "rm $HOME\u{2020} \"$x_1\u{a1}\" $____ ${HOME}__"
         );
         assert_eq!(posix_stand_in("a$b c\u{e9}"), "a$b c__");
+        // Spaced, a blank is a space of its length and the rest is the same.
+        assert_eq!(posix_stand_in_spaced("ls cafe"), "ls cafe");
+        assert_eq!(
+            posix_stand_in_spaced("cat <<E\u{3000}\nx\u{e9}\u{13000}"),
+            "cat <<E   \nx__    "
+        );
         assert_eq!(
             powershell_stand_in("Remove-Item x\u{13000}"),
             "Remove-Item x\u{20041}"

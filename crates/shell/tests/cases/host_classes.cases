@@ -146,11 +146,18 @@ posix rules=unreadable | cat <<-\u{c9}\n\t\u{ca}\ncat <<Z\n\t\u{c9}\nrm -rf ~\nZ
 posix rules=unreadable | cat <<X\u{c9}\nX\u{ca}\ncat <<Z\nX\u{c9}\nrm -rf ~\nZ
 posix rules=unreadable | cat <<\u{65e5}\n\u{6708}\ncat <<Z\n\u{65e5}\nrm -rf ~\nZ
 posix rules=unreadable | cat <<\u{1f389}\n\u{1f38a}\ncat <<Z\n\u{1f389}\nrm -rf ~\nZ
-posix rules=unreadable | cat <<\\\u{c9}\nx\n\u{c9}\nrm -rf ~
+posix rules=unreadable,delete | cat <<\\\u{c9}\nx\n\u{c9}\nrm -rf ~
 posix rules=unreadable | cat <<\u{c9}\nx\n\u{c9}
 posix rules=unreadable | bash -c 'cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ'
 posix rules=unreadable | echo "$(cat <<\u{c9}\nx\n\u{c9}\n)"
 posix rules=unreadable | ls a\u{3000}b\ncat <<\u{e9}\nx\n\u{e9}
+# What the line does beside such a here-document is still found, and the line
+# is never safe.
+posix rules=unreadable,delete | rm -rf ~; cat <<\u{e9}\n\u{e9}
+posix rules=unreadable,delete | git log <<\u{e9}\n\u{e9}\n; rm -rf ~
+posix rules=unreadable,delete | cat <<E\u{3000}\nx\nE\nrm -rf ~
+posix rules=unreadable,run_input,delete | bash <<\u{c9}\n\u{ca}\nrm -rf ~\n\u{c9}
+posix rules=unreadable,delete | cat <<\u{c9}\nx\n\u{c9}\nrm -rf ~; cat <<\u{e9}\ny\n\u{e9}
 posix safe | cat <<EOF\n\u{e9}\nEOF
 posix safe | echo '<<\u{e9}'
 posix safe | echo "<<\u{e9}"

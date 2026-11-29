@@ -34,7 +34,8 @@ a caller is here, what it changes inside a guard is in the commits.
   beside it is still found. A here-document whose delimiter holds a character
   past ASCII, quoted or not, is `unreadable`, as it was: the grammar is handed
   one word for the characters of a length, so two delimiters that differ only
-  there would end each other's body. `<<` inside arithmetic, a subscript or a
+  there would end each other's body. What the line does beside such a
+  here-document is still found, and the line is never safe. `<<` inside arithmetic, a subscript or a
   group in one is a shift and starts no here-document, so the lines after it
   are read as code. In PowerShell a character past U+FFFF is read as
   PowerShell reads it, a letter, on every host. The text is read once for
