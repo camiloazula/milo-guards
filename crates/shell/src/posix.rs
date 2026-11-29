@@ -10,7 +10,7 @@ use crate::dotglob;
 use crate::extended::{self, Reading};
 use crate::launch;
 use crate::startup;
-use crate::unit::{self, Arg, Defining, Flag, OpensFrom, Split, Stage, Unit};
+use crate::unit::{self, Arg, Attributes, Defining, Flag, OpensFrom, Split, Stage, Unit};
 use crate::{Rule, Shell};
 
 mod fork_bomb;
@@ -1223,12 +1223,16 @@ struct Declared {
     /// Whether an assignment to one later fails: `readonly`, `declare -r`,
     /// and `local`, which outside a function names no variable of the line.
     locks: bool,
-    /// Whether what is assigned to one is only known when it runs: the
+    /// What an assignment to one may give besides what it is given: the
     /// attributes of `declare` that change a value (`-l`, `-u`, `-i`, `-A`,
     /// `-n`).
-    opaque: bool,
-    /// `export -n`: the variables are no longer handed to the programs.
+    attributes: Option<Attributes>,
+    /// `export -n` and `declare +x`: the variables are no longer handed to
+    /// the programs.
     unexports: bool,
+    /// What each `declare -n NAME=TARGET` makes `NAME` stand for; `None` for
+    /// a target only known when it runs.
+    references: Vec<Option<String>>,
 }
 
 /// The variable a word of a declaration names, as the shell reads it:
@@ -1265,6 +1269,7 @@ fn plain_name(name: &str) -> Option<String> {
 /// does to the variables it names (see [`Declared`]).
 fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
     let mut flags = String::new();
+    let mut unflags = String::new();
     // A word only known when it runs, before the names, may be an option or
     // a name.
     let mut unsure = false;
@@ -1281,6 +1286,8 @@ fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
                     .filter(|rest| !rest.starts_with('-'))
                 {
                     flags.push_str(letters);
+                } else if let Some(letters) = option.strip_prefix('+') {
+                    unflags.push_str(letters);
                 }
                 at += 1;
             }
@@ -1289,7 +1296,7 @@ fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
             // option.
             None if word.text().contains('=') || plain_name(word.text()).is_some() => break,
             None => {
-                flags.push_str("rlu");
+                flags.push_str("rluA");
                 unsure = true;
                 at += 1;
             }
@@ -1300,18 +1307,37 @@ fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
         return Declared::default();
     }
     let attribute = matches!(program, "declare" | "typeset" | "local");
+    let named = words.get(at..).unwrap_or_default();
+    let mut names: Vec<Option<String>> = named
+        .iter()
+        .filter_map(declared_name)
+        .map(|name| name.0)
+        .collect();
+    // With no name after it, the word only known when it runs may be one.
+    if unsure && names.is_empty() {
+        names.push(None);
+    }
+    let attributes = Attributes {
+        lower: flags.contains('l'),
+        upper: flags.contains('u'),
+        other: flags.contains(['i', 'A', 'n', 'c']),
+    };
     Declared {
-        names: words
-            .get(at..)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(declared_name)
-            .map(|name| name.0)
-            .chain(unsure.then_some(None))
-            .collect(),
+        names,
         locks: matches!(program, "readonly" | "local") || (attribute && flags.contains('r')),
-        opaque: attribute && flags.contains(['l', 'u', 'i', 'A', 'n']),
-        unexports: program == "export" && flags.contains('n'),
+        attributes: (attribute && (attributes.lower || attributes.upper || attributes.other))
+            .then_some(attributes),
+        unexports: (program == "export" && flags.contains('n'))
+            || (attribute && unflags.contains('x')),
+        references: if attribute && flags.contains('n') {
+            named
+                .iter()
+                .filter_map(|word| word.text().split_once('='))
+                .map(|(_, target)| plain_name(target.trim_matches(['"', '\''])))
+                .collect()
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -2442,22 +2468,42 @@ impl Walker<'_> {
     /// programs are given (`export -n` of `ZIPOPT` leaves `ZIP` to read).
     fn declares(&mut self, effects: &Declared, before: bool) {
         if before {
-            if effects.opaque {
+            if effects.attributes.is_some() {
                 for name in &effects.names {
-                    self.split.lock(name.as_deref(), true);
+                    self.split.lock(name.as_deref(), effects.attributes);
                 }
             }
             return;
         }
+        for target in &effects.references {
+            self.refer(target.as_deref());
+        }
         if effects.locks || effects.unexports {
             for name in &effects.names {
-                self.split.lock(name.as_deref(), false);
+                self.split.lock(name.as_deref(), None);
             }
         }
         if effects.unexports {
             for name in &effects.names {
                 self.forget(name.as_deref());
             }
+        }
+    }
+
+    /// A variable `declare -n` makes another name stand for is assigned
+    /// through it, which the guard does not follow: what it holds is one
+    /// more value only known when it runs. `None` for a variable only known
+    /// when it runs.
+    fn refer(&mut self, target: Option<&str>) {
+        match target {
+            None => self.forget(None),
+            Some(name) if !startup::named_file(name) => {
+                let value = Arg::Unknown(format!("{name} through a reference"));
+                self.split.branches += 1;
+                self.split.note_variable(name, value, false, self.depth);
+                self.split.branches -= 1;
+            }
+            Some(_) => {}
         }
     }
 
@@ -4480,6 +4526,54 @@ impl Walker<'_> {
         self.exported_word(&word, source);
     }
 
+    /// Note the value `value` of the variable `name` that `export` or the
+    /// like gives, written `source`; whether it is one of the variables the
+    /// guard reads whole, and nothing else is to be read of the word.
+    fn exported_value(&mut self, name: &str, appends: bool, value: Arg, source: &str) -> bool {
+        if unit::read_as_arguments(name) {
+            // A value of a variable Ruby reads, written with the folder
+            // the line is in, is judged against every move of the line.
+            self.split.note_ruby_pwd(name, source);
+            let sure = self.split.sure_named(name);
+            if appends {
+                let fish = self.split.dialect == Some("fish");
+                self.split.note_append(name, value, source, fish, sure);
+            } else {
+                self.split
+                    .note_argument_variable_as(name.to_string(), value, sure);
+            }
+            return true;
+        }
+        if name == "NODE_OPTIONS" {
+            // An append adds to the value the line gave it, which may
+            // make an option of the two.
+            let value = if appends {
+                match (self.split.node_options.values().last(), &value) {
+                    (Some(Arg::Known(before)), Arg::Known(after)) => {
+                        Arg::Known(format!("{before}{after}"))
+                    }
+                    (None, _) => value,
+                    _ => Arg::Unknown(source.to_string()),
+                }
+            } else {
+                value
+            };
+            self.split.node_options.push(value);
+            return true;
+        }
+        if name == "PYTHONPATH" {
+            self.split.python_path.push(value);
+            return true;
+        }
+        let sure = self.split.sure_named(name);
+        if appends {
+            self.split.zip_env.append(name, &value, false, sure);
+        } else {
+            self.split.zip_env.set(name, &value, false, sure);
+        }
+        false
+    }
+
     /// The word `word`, written as `source`, that an `export` or the like
     /// is given: see [`Self::exported_options`].
     fn exported_word(&mut self, word: &Arg, source: &str) {
@@ -4527,50 +4621,14 @@ impl Walker<'_> {
                 );
                 return;
             }
-            let value = if self.split.is_opaque(&name) {
-                Arg::Unknown(source.to_string())
-            } else {
-                value
-            };
-            if unit::read_as_arguments(&name) {
-                // A value of a variable Ruby reads, written with the folder
-                // the line is in, is judged against every move of the line.
-                self.split.note_ruby_pwd(&name, source);
-                let sure = self.split.sure_named(&name);
-                if appends {
-                    let fish = self.split.dialect == Some("fish");
-                    self.split.note_append(&name, value, source, fish, sure);
-                } else {
-                    self.split.note_argument_variable_as(name, value, sure);
-                }
-                return;
+            // What an attribute of the variable may make of the value is one
+            // more it may hold, next to the value as written.
+            let mut done = false;
+            for value in self.split.attributed(&name, value, source) {
+                done = self.exported_value(&name, appends, value, source);
             }
-            if name == "NODE_OPTIONS" {
-                // An append adds to the value the line gave it, which may
-                // make an option of the two.
-                let value = if appends {
-                    match (self.split.node_options.values().last(), &value) {
-                        (Some(Arg::Known(before)), Arg::Known(after)) => {
-                            Arg::Known(format!("{before}{after}"))
-                        }
-                        (None, _) => value,
-                        _ => Arg::Unknown(source.to_string()),
-                    }
-                } else {
-                    value
-                };
-                self.split.node_options.push(value);
+            if done {
                 return;
-            }
-            if name == "PYTHONPATH" {
-                self.split.python_path.push(value);
-                return;
-            }
-            let sure = self.split.sure_named(&name);
-            if appends {
-                self.split.zip_env.append(&name, &value, false, sure);
-            } else {
-                self.split.zip_env.set(&name, &value, false, sure);
             }
         }
         match word.known() {
@@ -4583,15 +4641,7 @@ impl Walker<'_> {
                     self.split.python_path.push(Arg::Known(value.to_string()));
                 } else if text == "PYTHONPATH" {
                     self.split.python_path.push(Arg::Unknown(text.to_string()));
-                } else if let Some((name, value)) = text.split_once('=') {
-                    let sure = self.split.sure_named(name);
-                    let value = if self.split.is_opaque(name) {
-                        Arg::Unknown(source.to_string())
-                    } else {
-                        Arg::Known(value.to_string())
-                    };
-                    self.split.zip_env.set(name, &value, false, sure);
-                } else {
+                } else if !text.contains('=') {
                     self.split.zip_env.export(text, text);
                 }
             }
@@ -4607,7 +4657,7 @@ impl Walker<'_> {
             }
             None => match source.split_once('=') {
                 Some((name, _)) => {
-                    let sure = self.split.sure();
+                    let sure = self.split.sure_named(name);
                     self.split
                         .zip_env
                         .set(name, &Arg::Unknown(source.to_string()), false, sure);
@@ -4787,12 +4837,7 @@ impl Walker<'_> {
             return;
         }
         let right = assignment.child_by_field_name("value");
-        let mut value = right.map_or_else(|| Arg::Known(String::new()), |value| self.arg(value));
-        // What an attribute of the variable makes of the value (`declare
-        // -l`) is only known when it runs.
-        if self.split.is_opaque(name) {
-            value = Arg::Unknown(unit::text(&assignment, self.source).to_string());
-        }
+        let value = right.map_or_else(|| Arg::Known(String::new()), |value| self.arg(value));
         // A variable the line made read-only keeps what it held, and the
         // value it is given is one more it may hold.
         let locked = self.split.is_locked(name);
@@ -4802,50 +4847,55 @@ impl Walker<'_> {
             let written = unit::text(&assignment, self.source);
             self.split.note_ruby_pwd(name, written);
         }
-        if terraform {
-            let appends = unit::text(&assignment, self.source)
-                .get(name.len()..)
-                .is_some_and(|rest| rest.starts_with("+="));
-            // A command's own value is not what the variable holds after it.
-            let sure = !scoped && self.split.sure() && !locked;
-            if appends {
-                let source = unit::text(&assignment, self.source);
-                let fish = self.split.dialect == Some("fish");
-                self.split.note_append(name, value, source, fish, sure);
-            } else {
-                self.split
-                    .note_argument_variable_as(name.to_string(), value, sure);
-            }
-        } else if name == "PYTHONPATH" {
-            self.split.python_path.push(value);
-        } else if name == "NODE_OPTIONS" {
-            // `NODE_OPTIONS+=…` adds to the value the line gave it, which
-            // may make an option of the two (`--req` and `uire`).
-            let appends = unit::text(&assignment, self.source)
-                .get(name.len()..)
-                .is_some_and(|rest| rest.starts_with("+="));
-            let value = if appends {
-                match (self.split.node_options.values().last(), &value) {
-                    (Some(Arg::Known(before)), Arg::Known(after)) => {
-                        Arg::Known(format!("{before}{after}"))
-                    }
-                    (None, _) => value,
-                    _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
+        // What an attribute of the variable may make of the value is one more
+        // it may hold, next to the value as written.
+        let written = unit::text(&assignment, self.source);
+        for value in self.split.attributed(name, value, written) {
+            if terraform {
+                let appends = unit::text(&assignment, self.source)
+                    .get(name.len()..)
+                    .is_some_and(|rest| rest.starts_with("+="));
+                // A command's own value is not what the variable holds after it.
+                let sure = !scoped && self.split.sure() && !locked;
+                if appends {
+                    let source = unit::text(&assignment, self.source);
+                    let fish = self.split.dialect == Some("fish");
+                    self.split.note_append(name, value, source, fish, sure);
+                } else {
+                    self.split
+                        .note_argument_variable_as(name.to_string(), value, sure);
                 }
+            } else if name == "PYTHONPATH" {
+                self.split.python_path.push(value);
+            } else if name == "NODE_OPTIONS" {
+                // `NODE_OPTIONS+=…` adds to the value the line gave it, which
+                // may make an option of the two (`--req` and `uire`).
+                let appends = unit::text(&assignment, self.source)
+                    .get(name.len()..)
+                    .is_some_and(|rest| rest.starts_with("+="));
+                let value = if appends {
+                    match (self.split.node_options.values().last(), &value) {
+                        (Some(Arg::Known(before)), Arg::Known(after)) => {
+                            Arg::Known(format!("{before}{after}"))
+                        }
+                        (None, _) => value,
+                        _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
+                    }
+                } else {
+                    value
+                };
+                self.split.node_options.push(value);
             } else {
-                value
-            };
-            self.split.node_options.push(value);
-        } else {
-            // `ZIPOPT+=…` adds to the value the line gave it.
-            let appends = unit::text(&assignment, self.source)
-                .get(name.len()..)
-                .is_some_and(|rest| rest.starts_with("+="));
-            let sure = !locked && (scoped || self.split.sure());
-            if appends {
-                self.split.zip_env.append(name, &value, false, sure);
-            } else {
-                self.split.zip_env.set(name, &value, false, sure);
+                // `ZIPOPT+=…` adds to the value the line gave it.
+                let appends = unit::text(&assignment, self.source)
+                    .get(name.len()..)
+                    .is_some_and(|rest| rest.starts_with("+="));
+                let sure = !locked && (scoped || self.split.sure());
+                if appends {
+                    self.split.zip_env.append(name, &value, false, sure);
+                } else {
+                    self.split.zip_env.set(name, &value, false, sure);
+                }
             }
         }
     }

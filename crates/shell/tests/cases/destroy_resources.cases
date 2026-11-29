@@ -1604,17 +1604,19 @@ posix safe | kubectl apply -f "$FILE"
 
 # An attribute of `declare` that changes a value (`-l` and `-u` the case, `-i`
 # the number, `-A` the array, `-n` the name) makes what is given the variable,
-# in the declaration and after it, only known when it runs.
-posix finds=unknown | declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
-posix finds=unknown | typeset -lx TF_CLI_ARGS=-DESTROY; terraform apply
-posix finds=unknown | declare -l TF_CLI_ARGS; export TF_CLI_ARGS=-DESTROY; terraform apply
-posix finds=unknown | declare -l TF_CLI_ARGS; TF_CLI_ARGS=-DESTROY; export TF_CLI_ARGS; terraform apply
-posix finds=unknown | declare -ux TF_CLI_ARGS=-x; terraform apply
+# in the declaration and after it, one more value it may hold: the value as
+# written stays, the case the attribute gives it is added, and the others give
+# one only known when it runs.
+posix finds=destroy_resources | declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | typeset -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -l TF_CLI_ARGS; export TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -l TF_CLI_ARGS; TF_CLI_ARGS=-DESTROY; export TF_CLI_ARGS; terraform apply
+posix safe | declare -ux TF_CLI_ARGS=-x; terraform apply
 posix finds=unknown | declare -ix TF_CLI_ARGS=1; terraform apply
 posix finds=unknown | declare -nx TF_CLI_ARGS=X; terraform apply
 posix finds=unknown | declare -Ax TF_CLI_ARGS; terraform apply
-posix finds=unknown | builtin declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
-posix finds=unknown | declare -A TF_CLI_ARGS; TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -A TF_CLI_ARGS; TF_CLI_ARGS=-destroy; terraform apply
 posix safe | declare -x TF_CLI_ARGS=-no-color; terraform apply
 posix safe | declare -lx OTHER=-DESTROY; terraform apply
 

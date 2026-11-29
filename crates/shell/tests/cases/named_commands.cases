@@ -410,3 +410,13 @@ posix finds=delete | install --strip-p=rm -s a b
 posix safe | install -s --strip-program=strip a b
 posix safe | install -s a b
 posix safe | install -m 755 a b
+
+# An attribute of `declare`, or a declaration with a word only known when it
+# runs, gives a variable one more value and keeps the one written.
+posix finds=delete | declare -l GIT_SSH_COMMAND='rm -rf ~'; export GIT_SSH_COMMAND; git fetch
+posix finds=delete | declare -l "$N"; export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | declare $FLAGS; export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | local $v; export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | declare -u "$N"; export PAGER='rm -rf ~'; git log
+posix finds=delete | declare -l "$N"; export EDITOR='rm -rf ~'; git commit
+posix safe | declare -l X; export GIT_SSH_COMMAND='ssh -o BatchMode=yes'; git fetch
