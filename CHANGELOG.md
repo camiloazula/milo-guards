@@ -21,17 +21,24 @@ a caller is here, what it changes inside a guard is in the commits.
   `--separate-git-dir`), `git archive -o`, `git format-patch -o`, `git diff
   --output` and the commands that take its options, `git bundle create`,
   `s3cmd get`, `mc cp`, `s5cmd cp`, `az storage blob download --file`,
-  `kubectl cp` out of a pod and `gh release download -D` and `-O`. `sort
-  --files0-from=FILE` reads the file, and `install --strip-program=PROG` runs
-  the program as a command with arguments only known when it runs.
+  `kubectl cp` out of a pod and `gh release download -D` and `-O`. A copy
+  into a bucket, a storage account or a pod writes no local file, and the
+  repository's own config (`git config --file .git/config`) is judged by its
+  keys as `git config --local` is. `sort --files0-from=FILE` reads the file,
+  and `install --strip-program=PROG` runs the program as a command with
+  arguments only known when it runs.
 
 - `milo-guards-shell`: an assignment to a variable that was made read-only
   (`readonly`, `declare -r`, `typeset -r`, `local`) is one more value the
   variable may hold, and not the one it holds after, so a `ZIPOPT` or a
   `TF_CLI_ARGS` that was set first still counts. A variable given a `declare`
-  attribute that changes its value (`-l`, `-u`, `-i`, `-A`, `-n`) holds a
-  value only known when it runs from then on. `unset`, `export -n` and `env
-  -u` of `ZIPOPT` or `ZIP` leave what `zip` reads only known when it runs. A
+  attribute that changes its value (`-l`, `-u`, `-i`, `-A`, `-n`) holds, from
+  then on, the value it is given and one more: the letters of the value in the
+  case `-l` or `-u` sets, or for the others a value only known when it runs;
+  a declaration word only known when it runs may be any variable and takes
+  none of the values away. `unset`, `export -n`, `declare +x` and `env -u` of
+  `ZIPOPT` or `ZIP` leave what `zip` reads only known when it runs, and so does
+  `declare -n NAME=TARGET` of its target. A
   prefix assignment in front of a special builtin (`:`, `eval`, `export`,
   `set` and the others) stays set for the rest of the line, and the callback
   of `mapfile -C` (`readarray`) is judged as a command it runs.
@@ -39,7 +46,8 @@ a caller is here, what it changes inside a guard is in the commits.
 - `milo-guards-shell`: `source` and `.` run the file they are given in the
   shell itself, so a file outside the workspace and every temporary folder is
   `unknown`, "runs a script outside the workspace", as `bash FILE` is, and
-  one the same line writes is a script the line writes. A file in the
+  one the same line writes is a script the line writes. The file may follow a
+  `--`, or `-p` and the folders it is looked up in. A file in the
   workspace, a temporary file and an init script are judged as before.
 
 ## 0.3.7 (2026-11-29)

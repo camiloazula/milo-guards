@@ -4647,8 +4647,11 @@ guard does not know is not judged as a writer; these are the ones it knows.
   expansion, and an expansion where a command or a flag stands. An expansion
   inside a pattern, a replacement, an address or a name is read as plain text.
   A part ends at the first delimiter a backslash does not escape, as GNU `sed`
-  reads it, and not inside a bracket expression, as BSD's and POSIX's does:
-  the script is read both ways, and each way that makes sense
+  reads it, and not inside a bracket expression of a pattern (an address or the
+  pattern of `s`), as BSD's and POSIX's does: there `[:class:]`, `[.symbol.]`
+  and `[=class=]` are read whole and a backslash is a character like any
+  other, while a replacement and the parts of `y` hold no bracket expression.
+  The script is read both ways, and each way that makes sense
   counts, so the commands either finds are found.
 - **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
   start of the long name that no other long option of `sort` starts with)
@@ -4662,15 +4665,22 @@ guard does not know is not judged as a writer; these are the ones it knows.
   (`--output-directory`) writes in, the file `--output=FILE` of `diff`, `log`,
   `show` and the other commands that take a diff's options writes, and the file
   `bundle create` is given; a long option may be any start of its name, and
-  every path is read from the folder `-C` moves git to.
+  every path is read from the folder `-C` moves git to. The repository's own
+  config (`config --file .git/config`) is `config --local`'s, left to the rules
+  of the keys it sets.
 - **Copies out of a bucket, a storage account, a pod or a release** write the
   local file or folder they land in, as `aws s3 cp` does: `s3cmd get`, `mc cp`,
-  `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last operand (every
-  operand that is no address when an option may have taken one of them),
+  `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last operand, and the
+  last one an option that may take a value cannot have taken, when an option
+  stands after the destination; an option only shifts the operands after it, it
+  never makes a source the destination, and a copy whose destination is an
+  address (`s3://b/`) writes no local file,
   `az storage blob download --file` (`-f`) and `download-batch --destination`
-  (`-d`, `--dest`), `kubectl cp` and `oc cp` out of a pod (a path with the
-  pod's name and a `:` before it) the local operand, and `gh release download`
-  and `gh run download` their `-D` (`--dir`) folder and `-O` (`--output`) file.
+  (`-d`, `--dest`), when `download` is the subcommand and no other word,
+  `kubectl cp` and `oc cp` out of a pod (a path with the pod's name and a `:`
+  before it) the local operand, none when the pod's path is the destination,
+  and `gh release download` and `gh run download` their `-D` (`--dir`) folder
+  and `-O` (`--output`) file.
 - **`install --strip-program=PROG`** runs the program on each file it copies,
   as a command run with an argument only known when it runs (the program is
   one word, whatever it holds).
@@ -5215,7 +5225,8 @@ C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
 workspace". An init script (`sh /etc/init.d/ufw stop`) is judged as the
 program it is, `source` and `.` run the file in the
 shell itself, so a file outside the workspace is judged as `bash FILE` judges
-it (and one the line writes is a script the line writes), whichever shell
+it (and one the line writes is a script the line writes), the file standing
+after a `--`, or after `-p` and the folders it is looked up in, whichever shell
 (`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
 (`/dev/stdin`, `/dev/fd/0`) is the input's, which its own rules judge. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word
@@ -7834,11 +7845,15 @@ and the value it held stays one it may hold; a name only known when it runs
 may be any of them. A variable the line gave an attribute that changes the
 value it is given (`declare -l` and `-u` the case of its letters, `-i` the
 number it is made, `-A` the array, `-n` the name it stands for) holds, from
-the declaration on, a value only known when it runs, whatever is assigned to
-it, so a loader or an argument variable it names is `unknown`, never a
-value the line gave. `unset`, `export -n` and `env -u` take `ZIPOPT` and `ZIP`
-out of what `zip` is given, which leaves `zip` to read the other: what either
-holds is only known when it runs. A prefix assignment in front of a special
+the declaration on, the value it is assigned and one more: its letters in the
+other case, for `-l` and `-u`, and a value only known when it runs for the
+others, so the value as written is never lost. A word of the declaration only
+known when it runs may be any variable, and one before the names the options
+of them; it takes no value away either. `unset`, `export -n`, `declare +x`
+and `env -u` take `ZIPOPT` and `ZIP` out of what `zip` is given, which leaves
+`zip` to read the other: what either holds is only known when it runs, and the
+target of a `declare -n` is a variable that may be assigned through its
+name, so what it holds is one more value only known when it runs. A prefix assignment in front of a special
 builtin (`:`, `.`, `eval`, `exec`, `export`, `set`, `trap`, `unset` and the
 rest of POSIX's) outlives the command in a POSIX shell, so it is also one more
 value the variable may hold after it. `mapfile` and
