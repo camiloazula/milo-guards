@@ -704,8 +704,11 @@ word; and for a command's name, which the grammar then leaves as the rest of the
 word a prefix assignment's value or a redirect's file starts, so that the
 program is the first word after it (the words that come first and read as
 assignments are unknown, and a command left with no program is the
-no-op builtin). A piece that does not start with a name makes the word one only
-known when it runs. A name only partly known in a folder that holds keys is a
+no-op builtin; when a redirect that follows holds words after its file, which the
+grammar takes for more files of it, the first of them that is no assignment is the
+program and the rest are its arguments, and an assignment among them is not read as
+one: the line is unknown; a here-string's word is cut so too). A piece that does not
+start with a name makes the word one only known when it runs. A name only partly known in a folder that holds keys is a
 name in that folder, as one wholly unknown is. Where it cuts a word apart at an escaped
 blank after a quote, and drops the blank, the pieces are not joined: two nodes
 of a command (its program, arguments, redirects and the words after one) with
@@ -5809,10 +5812,13 @@ are read as a path in the home directory from each place they may start at
 is, for a read and for a send alike (`milo_guards_shell::Rule::ReadSecret`,
 `SendSecret`). The part is a variable of a POSIX shell, of cmd or of
 PowerShell, a user's name in a home path, or a directory stack entry; a path
-on a share of a server only known when it runs is a path on that share. What
+on a share of a server only known when it runs is a path on that share, in
+cmd and PowerShell and in a POSIX line that runs on Windows; in any other POSIX
+line `//` is a folder of the root, as `/` and `///` are. What
 an option or a program puts before the file in a word stays: an option's name
-and `=`, and, in a value of a curl option that reads a file from it, the mark
-that says so, as curl reads it. A name only partly known is a name in the
+and `=`, the letters of a short option of curl that has its value attached
+(`-T…`, `-sd@…`, `-Ff=@…`), and, in a value of a curl option that reads a file
+from it, the mark that says so, as curl reads it. A name only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
 read from it is read the same way. A name that is no key there is no finding.
@@ -5834,7 +5840,9 @@ one the line may be in. The command as written is read as well, since a
 variable only known when it runs is one the guard cannot judge, and an unread
 `$f` stays one. The same is read for the file a redirect names, whether it
 reads or writes. A value with blanks is split where it is expanded outside
-quotes, into the words the shell makes of it, and is one word inside them. A
+quotes, into the words the shell makes of it, and is one word inside them; a
+value of more than sixteen words is not read, and the word is read with fewer
+values than the line gives. A
 value only known when it runs (command output, `read`) has nothing to read; a
 variable set from another is only known when it runs. The words that expand
 variables are read with the values of those variables together when they are
@@ -5842,7 +5850,10 @@ few and their values make few readings, else each word with its own; a word
 read with fewer values than the line gives is `unknown`, and so is a line that
 makes more readings than the guard makes, or that makes them of more words
 than it reads again: the readings cost the time of the words they copy, once
-each.
+each, and those are counted after the values are split, before any copy is
+made. The reason of a finding that a reading with a value of a `cd` makes
+from the folder the command as written leads to is the finding's own, not one
+that says a `cd` failed or did not run.
 
 ### A folder read all the way down
 

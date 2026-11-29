@@ -13,19 +13,30 @@ a caller is here, what it changes inside a guard is in the commits.
   Every command, redirect and assignment that names such a path is judged as
   a path with a part only known when it runs; its range covers all of the
   word. A command that follows an assignment's value or a redirect's file cut
-  so is the command it is, with its own findings. A name only partly known in
+  so is the command it is, with its own findings; when a redirect that
+  follows holds words after its file, the first of them that is no assignment
+  is the command and the rest its arguments, and an assignment among them
+  makes the line `unknown`. A name only partly known in
   a folder that holds keys or credentials is a read of that folder, as a name
   wholly unknown is.
 - `milo-guards-shell`: a key's file below a folder only known when it runs is
   read as a key in the home directory, which that folder may be, or a folder
   that holds it or sits below it, in a read, a send (a value of a curl option
-  that reads a file included) and the folder a `cd` to one leads to, which is a
+  that reads a file included, with the option's letters attached to its value
+  as curl reads them) and the folder a `cd` to one leads to, which is a
   folder only known when it runs. A name that is no key there is no finding.
+  `//` before such a key is a folder of the root in a POSIX line, a share of a
+  server only when the line runs on Windows.
 - `milo-guards-shell`: a value the line gives a variable is that value where a
   command, a redirect's file or a `cd` expands the variable: the command is
   read again with each value the line gives it, a key's path among them is a
   read or a send of the key, and the command as written is read as before. A
-  value with blanks is the words the shell makes of it. A command that changes
+  value with blanks is the words the shell makes of it, and one of more than
+  sixteen words is not read: the word is read with fewer values than the line
+  gives. What a line may make of them is counted in the words the readings
+  come to, after the values are split. The reason of a finding from the
+  folder a `cd` to a variable's value leads to does not say that a `cd`
+  failed. A command that changes
   the line or a variable is read as written only. A word read with fewer
   values than the line gives, and a line that makes more readings than the
   guard makes, are `unknown`.
