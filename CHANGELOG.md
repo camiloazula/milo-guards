@@ -6,6 +6,17 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: an assignment to a variable that was made read-only
+  (`readonly`, `declare -r`, `typeset -r`, `local`) is one more value the
+  variable may hold, and not the one it holds after, so a `ZIPOPT` or a
+  `TF_CLI_ARGS` that was set first still counts. A variable given a `declare`
+  attribute that changes its value (`-l`, `-u`, `-i`, `-A`, `-n`) holds a
+  value only known when it runs from then on. `unset`, `export -n` and `env
+  -u` of `ZIPOPT` or `ZIP` leave what `zip` reads only known when it runs. A
+  prefix assignment in front of a special builtin (`:`, `eval`, `export`,
+  `set` and the others) stays set for the rest of the line, and the callback
+  of `mapfile -C` (`readarray`) is judged as a command it runs.
+
 - `milo-guards-shell`: `source` and `.` run the file they are given in the
   shell itself, so a file outside the workspace and every temporary folder is
   `unknown`, "runs a script outside the workspace", as `bash FILE` is, and

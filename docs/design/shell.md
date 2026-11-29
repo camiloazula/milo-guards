@@ -7780,7 +7780,24 @@ runs, a descriptor above 9 or a `{name}` the shell picks, and every copy of a
 descriptor (`>&2`, `2>&1`, `<&3`, `9>&8`), since the line does not track which
 descriptors are open: an `exec` may have closed one (`exec >&-`) or failed to
 open one (`exec 3</nonexistent`), and bash goes on after a failed `exec`
-redirect. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
+redirect. A variable the line made read-only (`readonly`, `declare -r`,
+`typeset -r`, and `local`) keeps what it held when an assignment after it
+fails, so the value that assignment gives is one more the variable may hold,
+and the value it held stays one it may hold; a name only known when it runs
+may be any of them. A variable the line gave an attribute that changes the
+value it is given (`declare -l` and `-u` the case of its letters, `-i` the
+number it is made, `-A` the array, `-n` the name it stands for) holds, from
+the declaration on, a value only known when it runs, whatever is assigned to
+it, so a loader or an argument variable it names is `unknown`, never a
+value the line gave. `unset`, `export -n` and `env -u` take `ZIPOPT` and `ZIP`
+out of what `zip` is given, which leaves `zip` to read the other: what either
+holds is only known when it runs. A prefix assignment in front of a special
+builtin (`:`, `.`, `eval`, `exec`, `export`, `set`, `trap`, `unset` and the
+rest of POSIX's) outlives the command in a POSIX shell, so it is also one more
+value the variable may hold after it, as `ZIPOPT=-m :; zip …` is. `mapfile` and
+`readarray` run the callback `-C` names (in a bundle, joined or as the next
+word) as a command, with arguments only known when it runs, as the hooks of
+`aria2c` are run. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
 `read`, `mapfile` or `printf -v` may have set it. Those three set such a variable
 themselves, also behind `builtin` and `command`: what `read` and `mapfile` put

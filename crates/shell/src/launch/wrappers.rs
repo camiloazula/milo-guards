@@ -531,6 +531,35 @@ pub(super) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
         .collect()
 }
 
+/// The variables `env` takes out of the environment of the program it runs
+/// with `-u` (`--unset`, in a bundle, with the value joined or as the next
+/// word, a long option by any start of its name), as [`env`] reads its
+/// options: the words before the program at `start`. A name only known when
+/// it runs is `None`, which may be any.
+pub(super) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
+    let mut names = Vec::new();
+    let mut at = 0;
+    while at < start {
+        let Some(text) = args.get(at).and_then(Arg::known) else {
+            at += 1;
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if text.len() < 2 || !text.starts_with('-') {
+            at += 1;
+            continue;
+        }
+        let (word, option) = getopt(text, args.get(at + 1), &ENV_OPTIONS);
+        if let Some(("unset", value)) = option {
+            names.push(value.and_then(|value| value.known().map(str::to_string)));
+        }
+        at += if matches!(word, Word::Value) { 2 } else { 1 };
+    }
+    names
+}
+
 /// The values `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` are given by the
 /// wrapper's own arguments, by name, as [`node_options`] reads
 /// `NODE_OPTIONS` (`env TF_CLI_ARGS=-destroy terraform apply`). One only

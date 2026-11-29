@@ -790,6 +790,12 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
     for (name, value) in wrappers::zip_env(&unit.args, start) {
         split.zip_env.set(name, &value, false, true);
     }
+    // `env -u ZIPOPT zip`: the variable is out of the program's environment.
+    if key == "env" {
+        for name in wrappers::env_unset(&unit.args, start) {
+            split.forget(name.as_deref(), true);
+        }
+    }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
         split.note_argument_variable_as(name, value, false);
@@ -1935,6 +1941,56 @@ fn aria2c(unit: &Unit) -> Launch {
     }
 }
 
+/// `mapfile -C CALLBACK` (`readarray`): bash evaluates the callback as a
+/// command each time it has read as many lines as `-c` says, with the index
+/// of the next element and the line as its arguments, which are only known
+/// when it runs. The options are read as bash reads them: a letter that takes
+/// a value (`d n O s u C c`) takes the rest of its word or the next one.
+#[inline(never)]
+fn mapfile(args: &[Arg]) -> Launch {
+    let mut commands = Vec::new();
+    let mut at = 0;
+    while let Some(text) = args.get(at).and_then(Arg::known) {
+        if text == "--" || !text.starts_with('-') || text.len() < 2 {
+            break;
+        }
+        at += 1;
+        for (place, letter) in text.char_indices().skip(1) {
+            if !"dnOsuCc".contains(letter) {
+                continue;
+            }
+            let rest = &text[place + letter.len_utf8()..];
+            let value = if rest.is_empty() {
+                at += 1;
+                args.get(at - 1)
+            } else {
+                None
+            };
+            if letter == 'C' {
+                commands.push(match (value, rest) {
+                    (Some(value), _) => value.clone(),
+                    (None, rest) => Arg::Known(rest.to_string()),
+                });
+            }
+            break;
+        }
+    }
+    if commands.is_empty() {
+        return Launch::Itself;
+    }
+    Launch::Commands {
+        shell: Shell::Posix,
+        commands: commands
+            .into_iter()
+            .map(|callback| match callback.known() {
+                Some(text) => Arg::Known(format!("{text} \"$MAPFILE_ARGS\"")),
+                None => Arg::Unknown(callback.text().to_string()),
+            })
+            .collect(),
+        moves: false,
+    }
+}
+
 /// What an archiver that may run commands through a shell besides does:
 /// itself alone, or with the commands its arguments give.
 #[inline(never)]
@@ -2724,6 +2780,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         // on a POSIX system, and `cmd` on Windows.
         "tar" | "gtar" | "bsdtar" | "zip" => archiver(key, unit),
         "aria2c" => aria2c(unit),
+        "mapfile" | "readarray" if posix => mapfile(&unit.args),
         "split" if unit.shell == Shell::Posix => split_filter(args),
         "git" => git::launch(args),
         "bun" => bun(unit, input),

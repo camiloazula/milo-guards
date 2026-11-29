@@ -1991,6 +1991,18 @@ pub(crate) struct Split {
     /// `local` outside a function, an option the guard does not know. A value
     /// it gives a variable is not surely what the variable holds after it.
     pub(crate) failing: usize,
+    /// The variables the line made read-only, whose later assignments fail
+    /// (`readonly`, `declare -r`), so what an assignment gives one is not
+    /// surely what it holds after.
+    locked: HashSet<String>,
+    /// The variables the line gave an attribute that changes what an
+    /// assignment gives them (`declare -l`, `-u`, `-i`, `-A`, `-n`), or took
+    /// out of the environment the programs are started in (`export -n`):
+    /// what is assigned to one is only known when it runs.
+    opaque: HashSet<String>,
+    /// Whether a declaration named a variable only known when it runs, which
+    /// may be any variable of the two lists above.
+    locked_any: bool,
     /// How many values an append may still look through (see
     /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
     scan_credit: usize,
@@ -2730,7 +2742,12 @@ impl Split {
         } else if is("PYTHONPATH") {
             self.python_path.push(value);
         } else {
-            let sure = self.sure();
+            let sure = self.sure_named(name);
+            let value = if self.is_opaque(name) {
+                Arg::Unknown(value.text().to_string())
+            } else {
+                value
+            };
             if self.zip_env.set(name, &value, fold, sure) {
                 return;
             }
@@ -2759,6 +2776,70 @@ impl Split {
             && self.bodies == 0
             && self.repeats == 0
             && self.failing == 0
+    }
+
+    /// [`Self::sure`] for a value the line gives the variable `name`: not
+    /// sure either when the line made `name` read-only or gave it an
+    /// attribute (see [`Self::lock`]), whose assignments may fail or give
+    /// another value.
+    pub(crate) fn sure_named(&self, name: &str) -> bool {
+        self.sure() && !self.is_locked(name)
+    }
+
+    /// Whether an assignment to `name` may not set what it is given.
+    pub(crate) fn is_locked(&self, name: &str) -> bool {
+        self.locked_any || self.locked.contains(name) || self.is_opaque(name)
+    }
+
+    /// Whether what is assigned to `name` is only known when it runs.
+    pub(crate) fn is_opaque(&self, name: &str) -> bool {
+        self.opaque.contains(name) || self.opaque.contains("")
+    }
+
+    /// The variable `name` is no longer what the line set it to, or no longer
+    /// given to programs (`unset`, `export -n`, `env -u`): `zip` reads `ZIP`
+    /// instead of an unset `ZIPOPT`, so what either holds is only known when
+    /// it runs, and a name only known when it runs (`None`) may be one. `sure`
+    /// when the line surely does it, for the program only.
+    pub(crate) fn forget(&mut self, name: Option<&str>, sure: bool) {
+        for zip in ["ZIPOPT", "ZIP"] {
+            if name.is_none_or(|name| name == zip) {
+                let value = Arg::Unknown(format!("unset {zip}"));
+                self.zip_env.set(zip, &value, false, sure);
+            }
+        }
+    }
+
+    /// The most variables a line makes read-only or gives an attribute one by
+    /// one: past it a variable may be any of them.
+    const MOST_LOCKED: usize = 256;
+
+    /// From here on an assignment to `name` may not set what it is given:
+    /// `readonly NAME` and `declare -r` make it fail, and with `opaque` the
+    /// attributes of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it a value
+    /// only known when it runs. A `name` only known when it runs is any
+    /// variable.
+    pub(crate) fn lock(&mut self, name: Option<&str>, opaque: bool) {
+        let Some(name) = name else {
+            self.locked_any = true;
+            if opaque {
+                self.opaque.insert(String::new());
+            }
+            return;
+        };
+        let set = if opaque {
+            &mut self.opaque
+        } else {
+            &mut self.locked
+        };
+        if set.len() >= Self::MOST_LOCKED {
+            self.locked_any = true;
+            if opaque {
+                self.opaque.insert(String::new());
+            }
+        } else {
+            set.insert(name.to_string());
+        }
     }
 
     /// How many values each of the lists above holds now, to tell the ones a
