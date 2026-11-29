@@ -145,6 +145,34 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     split.unscope_hidden(outer);
 }
 
+/// Whether the program the `Start-Process` unit `unit` starts may start node,
+/// so that a `NODE_OPTIONS` among the variables it is given reaches a node:
+/// node itself, a runner of its packages, a shell (`cmd`, `powershell`,
+/// `pwsh`, `bash`, `sh` and the rest, by name or path, with or without
+/// `.exe`), a wrapper that runs the program after it (`env`, `sudo`, `wsl`,
+/// `timeout`, `xargs` and the others [`launch`] reads) and a program only
+/// known when it runs. Any other program is the program the rules judge, and
+/// starts nothing the guard reads.
+pub(crate) fn starts_node(unit: &Unit) -> bool {
+    let Launch::Replace(started) = start_process(unit) else {
+        return true;
+    };
+    let Some(key) = started.key() else {
+        return true;
+    };
+    is_node(&key)
+        || matches!(
+            key.as_str(),
+            "npm" | "npx" | "pnpm" | "pnpx" | "pnx" | "yarn" | "bunx" | "corepack"
+        )
+        || is_shell(&key)
+        || matches!(key.as_str(), "cmd" | "powershell" | "pwsh")
+        || !matches!(
+            launch(&key, &started, false, false),
+            Launch::Itself | Launch::Reads(_) | Launch::Inline(..)
+        )
+}
+
 /// Whether `script`, which the runner `key` of `unit` runs, is the value of
 /// a variable the line sets (`npm_config_call`), not text of its own.
 fn runs_variable(key: &str, unit: &Unit, script: &Arg) -> bool {
@@ -2366,7 +2394,9 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         "su" => option_value(args, "-c", "--command").map_or(Launch::Itself, |script| {
             Launch::Script(Shell::Posix, script, Source::NONE)
         }),
-        "env" if posix => env(unit),
+        // Git for Windows ships `env.exe`: cmd and PowerShell run it as a
+        // wrapper too.
+        "env" => env(unit),
         "nice" if posix => runs(args, after_options(args, &["-n", "--adjustment"])),
         "ionice" if posix => runs(
             args,

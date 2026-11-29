@@ -176,6 +176,12 @@ cmd finds=delete | op run -- rd /s /q C:\\Users\\me
 cmd finds=delete | infisical run --env prod -- rd /s /q C:\\Users\\me
 cmd finds=unreadable | doppler run --frobnicate x rd /s /q C:\\Users\\me
 cmd safe | doppler run -- npm test
+# Git for Windows ships `env.exe`, which runs the program after its options.
+cmd finds=delete | env rm -rf C:\\Users\\me
+cmd finds=delete | env FOO=1 rm -rf C:\\Users\\me
+cmd finds=delete | env.exe -i rm -rf C:\\Users\\me
+cmd finds=destroy_resources | env TF_CLI_ARGS=-destroy terraform apply
+cmd safe | env FOO=1 echo hi
 cmd safe | doppler run -- dir
 powershell finds=delete | doppler run -- Remove-Item -Recurse -Force ~
 powershell safe | doppler run -- npm test

@@ -913,6 +913,29 @@ cmd safe | set ZIPOPT=-m && set ZIPOPT=-q && zip -r x.zip C:\\Users\\me
 cmd safe | set "ZIPOPT=-m" & set "ZIPOPT=-q" & zip -r x.zip C:\\Users\\me
 cmd finds=delete | set ZIPOPT=-m || set ZIPOPT=-q & zip -r x.zip C:\\Users\\me
 cmd finds=delete | set ZIPOPT=-m & set ZIPOPT=-q | zip -r x.zip C:\\Users\\me
+# Only `-v NAME` and `-vNAME`, before the format, make `printf` set a variable:
+# `--` ends the options, any other word that starts with `-` before the format
+# is an invalid option and it sets nothing.
+posix finds=delete | export ZIPOPT=-m; printf -- -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf %s -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf '%s\\n' -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -x %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -v ZIPOPT2 -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -vZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT -- %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -- -v x; printf -v ZIPOPT %s -q; zip -r x.zip ~
+# An element of an array is not the variable: the variable may hold what it did.
+posix finds=delete | export ZIPOPT=-m; printf -v 'ZIPOPT[1]' %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; read -r 'ZIPOPT[1]'; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; mapfile 'ZIPOPT[1]' < f; zip -r x.zip ~
+# `printf` may set the options of `zip` through a word only known when it runs.
+posix finds=read_secret,unknown | export ZIPOPT=-q; printf "$o" ZIPOPT %s -m; zip -r x.zip ~
+posix finds=read_secret,unknown | printf $o ZIP %s -m; zip -r x.zip ~
+posix finds=read_secret | export ZIPOPT=-q; printf "$o" x %s -m; zip -r x.zip ~
 
 # `7z a -sdel` (and `u`) deletes the members it archives. With no name after
 # the archive's it packs, and deletes, everything in the folder; a switch

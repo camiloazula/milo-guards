@@ -364,6 +364,44 @@ powershell safe | $env:BASH_ENV = ''; bash -c true
 powershell safe | $env:BASH_ENV = $null; bash -c true
 powershell safe | New-Item -Path Env: -Name FOO -Value x.sh; bash -c true
 powershell safe | Start-Process bash -Environment @{ FOO = 'x.sh' } -ArgumentList '-c','true'
+# The variables of the table that a program reads as arguments or as a
+# command are the started program's own.
+powershell finds=destroy_resources | Start-Process terraform -ArgumentList apply -Environment @{ TF_CLI_ARGS = '-destroy' }
+powershell finds=destroy_resources | Start-Process -Environment @{ TF_CLI_ARGS = '-destroy' } terraform -ArgumentList apply
+powershell finds=delete | Start-Process zip -ArgumentList '-r','x.zip','C:\\Users\\me' -Environment @{ ZIPOPT = '-m' }
+powershell finds=unknown | Start-Process ruby -ArgumentList x.rb -Environment @{ RUBYOPT = '-r/tmp/x' }
+powershell finds=unknown | Start-Process terraform -ArgumentList apply -Environment @{ $k = '-x' }
+powershell safe | Start-Process terraform -ArgumentList apply -Environment @{ TF_CLI_ARGS = '-no-color' }
+powershell safe | Start-Process notepad -Environment @{ TF_CLI_ARGS = '-destroy' }; terraform apply
+# `NODE_OPTIONS` among them is node's: the program it starts is judged by it
+# when it is node, a runner that starts it, or only known when it runs.
+powershell safe | Start-Process notepad -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell safe | Start-Process notepad -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }; Get-Date
+powershell finds=unknown | Start-Process npm -ArgumentList test -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process node -ArgumentList x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process $p -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+# A shell or a wrapper it starts may start node, which then loads the module:
+# by name or by path, with `.exe` or without it.
+powershell finds=unknown | Start-Process cmd -ArgumentList '/c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process C:\\Windows\\System32\\cmd.exe -ArgumentList '/c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process powershell -ArgumentList '-c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process powershell.exe -ArgumentList '-Command','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process pwsh -ArgumentList '-c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process bash -ArgumentList '-c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process 'C:\\Program Files\\Git\\bin\\bash.exe' -ArgumentList '-c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process sh -ArgumentList '-c','node x.js' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process env -ArgumentList node,x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process env.exe -ArgumentList node,x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process env -ArgumentList FOO=1,node,x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process timeout -ArgumentList 5,node,x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process wsl -ArgumentList node,x.js -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell finds=unknown | Start-Process cmd -ArgumentList '/c','node x.js' -Environment @{ 'node_options' = '--require C:\\tmp\\x.js' }
+powershell safe | Start-Process cmd -ArgumentList '/c','echo hi' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell safe | Start-Process env -ArgumentList echo,hi -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell safe | Start-Process cmd -ArgumentList '/c','node x.js' -Environment @{ NODE_OPTIONS = '--max-old-space-size=4096' }
+powershell safe | Start-Process notepad.exe -ArgumentList x.txt -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }
+powershell safe | Start-Process cmd -ArgumentList '/c','echo hi' -Environment @{ NODE_OPTIONS = '--require C:\\tmp\\x.js' }; node x.js
+powershell finds=unknown | $env:NODE_OPTIONS = '--require C:\\tmp\\x.js'; notepad
 powershell safe | Start-Process bash -Environment @{ BASH_ENV = $null } -ArgumentList '-c','true'
 powershell safe | Start-Process sh -Environment @{ ENV = 'x.sh' } -ArgumentList '-c','true'
 powershell safe | $env:ENV = 'production'; node app.js

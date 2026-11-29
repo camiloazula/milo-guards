@@ -7600,7 +7600,33 @@ descriptors are open: an `exec` may have closed one (`exec >&-`) or failed to
 open one (`exec 3</nonexistent`), and bash goes on after a failed `exec`
 redirect. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
-`read`, `mapfile` or `printf -v` may have set it. PowerShell's
+`read`, `mapfile` or `printf -v` may have set it. Those three set such a variable
+themselves, also behind `builtin` and `command`: what `read` and `mapfile` put
+in it is only known when it runs, and what `printf -v` puts in it is what it
+prints when its format is plain text, `%s` and `%%` and every word it is given
+is known, and only known when it runs otherwise (and always when the format
+repeated for the words it has no place for would be longer than the longest
+line); a name only known when it runs may be any variable. `printf` sets a
+variable as bash reads its options: only the words before the format are
+options, `--` ends them, `-v NAME` and `-vNAME` set the variable (the last of
+them), and any other word that starts with `-` before the format is an invalid
+option, so `printf` sets nothing; a word before the format that is only known
+when it runs may be `-v` (`printf "$o" NAME %s x` with `o=-v`), so the line is
+`unknown` ("sets a variable only known when it runs") when a name and a format
+follow it and the name is only known when it runs or one the guard keeps the
+value of; the element of an array (`NAME[1]`), for
+`printf -v`, `read` and `mapfile`, is not surely the variable, which may hold
+what it did. `builtin` takes a `--` before the name of the builtin it runs, as
+`command` takes its options. Git for Windows' `env.exe` is read as `env` is in cmd and
+PowerShell, and the variables of the table a PowerShell `Start-Process
+-Environment` is given are read as the started program's own, `NODE_OPTIONS`
+among them for node, a runner that starts it (`npm`, `npx`, `pnpm`, `yarn`,
+`corepack`), a shell (`cmd`, `powershell`, `pwsh`, `bash`, `sh` and the other
+shells, by name or by path, with or without `.exe`), a wrapper that runs the
+program after it (`env`, `wsl`, `timeout`, `xargs` and the others the guard
+reads) and a program only known when it runs; any other program starts nothing
+the guard reads, and `Start-Process notepad -Environment @{ NODE_OPTIONS = … }`
+is read as `notepad` alone. PowerShell's
 `$env:TF_CLI_ARGS = '…'` and cmd's `set TF_CLI_ARGS=…` and `set
 "TF_CLI_ARGS=…"` are read the same, their names in any case, as Windows reads
 them; `Set-Item` or `New-Item` of `env:` (a wildcard name too),

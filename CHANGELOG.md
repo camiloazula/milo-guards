@@ -39,6 +39,23 @@ a caller is here, what it changes inside a guard is in the commits.
   a command the guard cannot read, and is `unknown`.
 - `milo-guards-shell`: fish's `builtin set` sets a variable as `set` does, as
   `builtin export` and `command export` set one in a POSIX shell.
+- `milo-guards-shell`: a variable a program reads that `read`, `mapfile` or
+  `printf -v` sets is the value they give it (what `printf` prints, where
+  that is known) or one only known when it runs, as it is for an `export`
+  of it. `printf` sets a variable only as bash reads its options: `-v NAME`
+  or `-vNAME` before the format (a word that starts with `-` before it is an
+  invalid option, and sets nothing), and the element of an array is not the
+  variable. A word before the format that is only known when it runs may be
+  `-v`: the line is `unknown` ("sets a variable only known when it runs")
+  when a name and a format come after it and the name is only known when it
+  runs or is a variable a program reads. What it prints is not built past the
+  longest line. `builtin` takes a `--` before the name it runs. cmd reads Git for Windows' `env` as the
+  wrapper it is, and the variables in the table of PowerShell's `Start-Process
+  -Environment` are read as the started program's own: `NODE_OPTIONS` among
+  them is judged for node, a runner that starts it, a shell (`cmd`,
+  `powershell`, `pwsh`, `bash`, `sh` and the like) or a wrapper that starts
+  programs (`env`, `wsl`, `timeout`, `xargs` and the like), or a program only
+  known when it runs.
 
 ## 0.3.4 (2026-11-29)
 

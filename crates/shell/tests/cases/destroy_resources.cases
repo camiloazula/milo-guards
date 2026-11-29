@@ -831,10 +831,48 @@ posix finds=destroy_resources | TF_CLI_ARGS=-destroy TF_CLI_ARGS_apply=$X terraf
 posix finds=destroy_resources | TF_CLI_ARGS=$X terraform apply -destroy
 posix finds=destroy_resources | TF_CLI_ARGS=-destroy; export TF_CLI_ARGS; terraform apply
 posix finds=unknown | read -r TF_CLI_ARGS <<< -destroy; export TF_CLI_ARGS; terraform apply
-posix finds=unknown | printf -v TF_CLI_ARGS %s -destroy; export TF_CLI_ARGS; terraform apply
+posix finds=destroy_resources | printf -v TF_CLI_ARGS %s -destroy; export TF_CLI_ARGS; terraform apply
 posix finds=unknown | mapfile TF_CLI_ARGS < f; export TF_CLI_ARGS; terraform apply
 posix finds=unknown | declare -x TF_CLI_ARGS; terraform apply
 posix finds=unknown | typeset -x TF_CLI_ARGS_apply; terraform apply
+# `read`, `mapfile` and `printf -v` set the variable too: to what is read in
+# (only known when it runs), or to what `printf` prints, when that is known.
+posix finds=unknown | read TF_CLI_ARGS; terraform apply
+posix finds=unknown | read -r TF_CLI_ARGS; terraform apply
+posix finds=unknown | mapfile TF_CLI_ARGS < f; terraform apply
+posix finds=unknown | builtin read TF_CLI_ARGS; terraform apply
+posix finds=unknown | command read TF_CLI_ARGS; terraform apply
+posix finds=unknown | export TF_CLI_ARGS=-no-color; read TF_CLI_ARGS; terraform apply
+posix finds=unknown | printf -v TF_CLI_ARGS %d 5; terraform apply
+posix finds=unknown | printf -v TF_CLI_ARGS %s "$x"; terraform apply
+posix finds=unknown | read -r "$name"; terraform apply
+posix finds=destroy_resources | printf -v TF_CLI_ARGS %s -destroy; terraform apply
+posix finds=destroy_resources | printf -vTF_CLI_ARGS %s -destroy; terraform apply
+posix finds=destroy_resources | printf -v TF_CLI_ARGS -- %s -destroy; terraform apply
+posix finds=destroy_resources | printf -v TF_CLI_ARGS '%s %s' -no-color -destroy; terraform apply
+posix finds=destroy_resources | builtin printf -v TF_CLI_ARGS %s -destroy; terraform apply
+posix finds=destroy_resources | export TF_CLI_ARGS=-destroy; read line; terraform apply
+posix safe | printf -v TF_CLI_ARGS %s -no-color; terraform apply
+posix safe | printf -v TF_CLI_ARGS '%s-%s' -no color; terraform apply
+posix safe | read -r line; terraform apply
+posix safe | printf -v out %s -destroy; terraform apply
+# A word before the format that is only known when it runs may be `-v`: the
+# variable after it is then set to what the line does not show.
+posix finds=unknown | printf "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix finds=unknown | o=-v; printf $o TF_CLI_ARGS %s -destroy; terraform apply
+posix finds=unknown | printf $o TF_CLI_ARGS_apply %s -destroy; terraform apply
+posix finds=unknown | printf "$o" 'TF_CLI_ARGS[1]' %s -destroy; terraform apply
+posix finds=unknown | printf "$o" "$n" %s -destroy; terraform apply
+posix finds=unknown | printf -v out "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix finds=unknown | builtin printf "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix safe | printf -v out %s x "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix safe | printf "$o" x %s -destroy; terraform apply
+posix safe | printf "$fmt\n" hello; terraform apply
+posix safe | printf "$o" TF_CLI_ARGS; terraform apply
+posix safe | printf %s "$o" TF_CLI_ARGS x; terraform apply
+posix safe | printf -- "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix safe | printf -x "$o" TF_CLI_ARGS %s -destroy; terraform apply
+posix safe | printf '%s\n' "$o" TF_CLI_ARGS %s -destroy; terraform apply
 # A value a command sets that is not a declaration of the line (a prefix
 # assignment in front of `export`, a builtin in front of it) or that a script
 # run in this shell sets (`eval`) is set for the rest of the line; a script in
@@ -890,6 +928,16 @@ posix safe | export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
 posix safe | { TF_CLI_ARGS=x; } > /dev/null; export TF_CLI_ARGS+=-destroy; terraform apply
 posix safe | { TF_CLI_ARGS=x; } 2> /dev/null; export TF_CLI_ARGS+=-destroy; terraform apply
 posix safe | export TF_CLI_ARGS=x 2> /dev/null; export TF_CLI_ARGS+=-destroy; terraform apply
+# A redirect written before a command's name is the command's own, and may
+# fail as one after a statement does: the shell then does not run the builtin.
+posix finds=destroy_resources | < /nonexistent export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources | >&3 export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources | A=1 </nonexistent export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources | >&3 command export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources | < /nonexistent printf -v TF_CLI_ARGS %s x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources | < /nonexistent eval 'TF_CLI_ARGS=x'; export TF_CLI_ARGS+=-destroy; terraform apply
+posix finds=destroy_resources,overwrite | 2>/nonexistent/f declare -x TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
+posix safe | 2>/dev/null export TF_CLI_ARGS=x; export TF_CLI_ARGS+=-destroy; terraform apply
 # A redirect is relied on not to fail only when it is a close, a
 # here-document or here-string, or a file redirect to `/dev/null`. Every copy
 # of a descriptor (`>&3`, `2>&1`, `9>&8`), whichever the line opened or closed,
@@ -962,6 +1010,10 @@ posix finds=destroy_resources | f() { local TF_CLI_ARGS=-destroy; }; f; export T
 posix finds=destroy_resources | command export TF_CLI_ARGS=-destroy; terraform apply
 posix finds=destroy_resources | builtin export TF_CLI_ARGS=-destroy; terraform apply
 posix finds=destroy_resources | builtin builtin export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin -- export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin -- builtin export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | command builtin -- export TF_CLI_ARGS=-destroy; terraform apply
+posix safe | builtin -- export TF_CLI_ARGS=-no-color; terraform apply
 posix finds=destroy_resources | command command export TF_CLI_ARGS=-destroy; terraform apply
 posix finds=destroy_resources | command -p export TF_CLI_ARGS=-destroy; terraform apply
 posix finds=destroy_resources | builtin declare -x TF_CLI_ARGS=-destroy; terraform apply

@@ -1110,6 +1110,182 @@ fn declaration_fails<'w>(program: &str, words: impl IntoIterator<Item = &'w Arg>
     false
 }
 
+/// The builtin `program` is once the `builtin` and `command` in front of it
+/// are off, and where its own words start in `args` (`builtin` takes a `--`
+/// before the name, as `command` takes its options); `None` for `command -v`
+/// and `-V`, which only say what a name is.
+fn behind_builtins<'a>(
+    program: Option<&'a str>,
+    args: &'a [Arg],
+) -> Option<(Option<&'a str>, usize)> {
+    let mut at = 0;
+    let mut name = program;
+    while matches!(name, Some("builtin" | "command")) {
+        if name == Some("command") {
+            while let Some(flags) = args
+                .get(at)
+                .and_then(Arg::known)
+                .filter(|word| word.starts_with('-'))
+            {
+                if flags.contains(['v', 'V']) {
+                    return None;
+                }
+                at += 1;
+            }
+        }
+        if name == Some("builtin") && args.get(at).and_then(Arg::known) == Some("--") {
+            at += 1;
+        }
+        name = args.get(at).and_then(Arg::known);
+        at += 1;
+    }
+    Some((name, at.min(args.len())))
+}
+
+/// The variable `printf` sets, and where its format starts in `words` (the
+/// words after `printf`), as bash reads them: only the words before the
+/// format are options, `--` ends them, and `-v NAME` or `-vNAME` is the one
+/// that sets a variable (the last of them is the one). Any other word before
+/// the format that starts with `-` is an invalid option, and `printf` then
+/// sets nothing, as it does with no `-v` and with no format, so `None`. The
+/// first word that is not an option, or that is only known when it runs, is
+/// the format.
+fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
+    let mut variable = None;
+    let mut at = 0;
+    while let Some(text) = words.get(at).and_then(Arg::known) {
+        if text == "--" {
+            at += 1;
+            break;
+        }
+        if !text.starts_with('-') || text == "-" {
+            break;
+        }
+        match text.strip_prefix("-v") {
+            Some("") => {
+                variable = Some(words.get(at + 1)?.clone());
+                at += 2;
+            }
+            Some(name) => {
+                variable = Some(Arg::Known(name.to_string()));
+                at += 1;
+            }
+            None => return None,
+        }
+    }
+    // With no format, `printf` only says how it is used.
+    variable
+        .filter(|_| at < words.len())
+        .map(|variable| (variable, at))
+}
+
+/// The word before the format of `printf` that is only known when it runs, when
+/// it may be `-v` and so make `printf` set the variable the word after it names
+/// (`printf "$o" NAME %s x`, with `o=-v`): given the words after `printf`, the
+/// first word of its options that is only known when it runs, when a name and a
+/// format follow it and the name is one only known when it runs, or one a
+/// program reads ([`reads_variable`]). The words before it are read as
+/// [`printf_variable`] reads them.
+fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
+    let mut at = 0;
+    loop {
+        let word = words.get(at)?;
+        let Some(text) = word.known() else {
+            let name = words.get(at + 1)?;
+            words.get(at + 2)?;
+            return name.known().is_none_or(reads_variable).then_some(word);
+        };
+        if text == "--" || text == "-" || !text.starts_with('-') {
+            return None;
+        }
+        match text.strip_prefix("-v") {
+            Some("") => at += 2,
+            Some(_) => at += 1,
+            None => return None,
+        }
+    }
+}
+
+/// Whether the variable `name` (an element of an array is the variable) is one
+/// that the guard keeps the value of for the programs after it: the file a shell
+/// runs first, a function a bash imports, `NODE_OPTIONS`, `PYTHONPATH`, the
+/// options of `zip` and the variables a program reads as arguments or as a
+/// command.
+fn reads_variable(name: &str) -> bool {
+    let name = name.split('[').next().unwrap_or(name);
+    startup::named_file(name)
+        || startup::function_variable(name, false)
+        || matches!(name, "NODE_OPTIONS" | "PYTHONPATH" | "ZIPOPT" | "ZIP")
+        || unit::read_as_arguments(name)
+}
+
+/// What `printf` puts in the variable of `-v NAME`, given the words after the
+/// options (see [`printf_variable`]): its format and what it prints for them
+/// when every word is known and the format is plain text, `%s` and `%%`;
+/// otherwise only known when it runs.
+fn printf_value(words: &[Arg]) -> Arg {
+    let mut texts = Vec::new();
+    for word in words {
+        match word.known() {
+            Some(text) => texts.push(text),
+            None => return Arg::Unknown(word.text().to_string()),
+        }
+    }
+    let Some((format, given)) = texts.split_first() else {
+        return Arg::Unknown(String::new());
+    };
+    printf_text(format, given).map_or_else(|| Arg::Unknown(format.to_string()), Arg::Known)
+}
+
+/// The text `printf FORMAT WORDS…` prints, when `format` holds no escape and
+/// no conversion but `%s` and `%%`: the format again for the words it did not
+/// use, and an empty string for a word it lacks. What it prints is the format
+/// as many times as it takes for the words, so a format and words of a line
+/// that make more than the longest line (`unit::MAX_LEN`) are not printed
+/// here: `None`, only known when it runs, before any of it is built.
+fn printf_text(format: &str, words: &[&str]) -> Option<String> {
+    if format.contains('\\') {
+        return None;
+    }
+    // Each part of the format: its text and whether a word follows it.
+    let mut parts: Vec<(String, bool)> = Vec::new();
+    let mut text = String::new();
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            text.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('%') => text.push('%'),
+            Some('s') => parts.push((std::mem::take(&mut text), true)),
+            _ => return None,
+        }
+    }
+    parts.push((text, false));
+    let slots = parts.iter().filter(|(_, word)| *word).count();
+    let passes = if slots == 0 {
+        1
+    } else {
+        words.len().div_ceil(slots).max(1)
+    };
+    if passes.saturating_mul(format.len()) > unit::MAX_LEN {
+        return None;
+    }
+    let mut out = String::new();
+    let mut next = 0;
+    for _ in 0..passes {
+        for (text, word) in &parts {
+            out.push_str(text);
+            if *word {
+                out.push_str(words.get(next).copied().unwrap_or_default());
+                next += 1;
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The variables a builtin that is not an assignment sets: `printf -v
 /// NAME`, the array of `mapfile` and `readarray`, and the variable of
 /// `getopts`. Any word that is not an option may be one.
@@ -3382,6 +3558,7 @@ impl Walker<'_> {
             }
         }
         self.declared(program.known(), &args);
+        self.set_by_builtin(program.known(), &args);
         self.foreign_export(program.known(), &args);
         // `GLOBIGNORE=x bash -c '…'`: the shell it starts has the option.
         let mut cursor = node.walk();
@@ -4265,25 +4442,9 @@ impl Walker<'_> {
     /// that run it and a prefix assignment, where the grammar reads the
     /// statement as a command, not a declaration.
     fn declared(&mut self, program: Option<&str>, args: &[Arg]) {
-        let mut at = 0;
-        let mut name = program;
-        while matches!(name, Some("builtin" | "command")) {
-            if name == Some("command") {
-                while let Some(flags) = args
-                    .get(at)
-                    .and_then(Arg::known)
-                    .filter(|word| word.starts_with('-'))
-                {
-                    // `command -v export …` only says what `export` is.
-                    if flags.contains(['v', 'V']) {
-                        return;
-                    }
-                    at += 1;
-                }
-            }
-            name = args.get(at).and_then(Arg::known);
-            at += 1;
-        }
+        let Some((name, at)) = behind_builtins(program, args) else {
+            return;
+        };
         if matches!(
             name,
             Some("export" | "declare" | "typeset" | "local" | "readonly")
@@ -4306,6 +4467,69 @@ impl Walker<'_> {
                 self.exported_word(word, word.text());
             }
             self.split.failing -= usize::from(fails);
+        }
+    }
+
+    /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
+    /// and `command` too: the variable is set to what the line does not show
+    /// (what is read in), or to what `printf` prints when the guard can tell.
+    /// A name only known when it runs may be any variable.
+    fn set_by_builtin(&mut self, program: Option<&str>, args: &[Arg]) {
+        let Some((name, at)) = behind_builtins(program, args) else {
+            return;
+        };
+        let words = args.get(at..).unwrap_or_default();
+        match name {
+            Some("read" | "mapfile" | "readarray") => {
+                for word in words
+                    .iter()
+                    .filter(|word| word.known().is_none_or(|text| !text.starts_with('-')))
+                {
+                    self.set_by_reading(word, Arg::Unknown(word.text().to_string()));
+                }
+            }
+            Some("printf") => {
+                if let Some((variable, from)) = printf_variable(words) {
+                    let value = printf_value(words.get(from..).unwrap_or_default());
+                    self.set_by_reading(&variable, value);
+                }
+                // A word that is only known when it runs, before the format,
+                // may be `-v`: the variable after it is set to what the line
+                // does not show.
+                if let Some(word) = printf_option_unknown(words) {
+                    self.split.problem(
+                        Rule::Unknown,
+                        "sets a variable only known when it runs",
+                        Some(word.text()),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Note that the variable `word` names is set to `value` by a builtin.
+    fn set_by_reading(&mut self, word: &Arg, value: Arg) {
+        let Some(text) = word.known() else {
+            self.split.problem(
+                Rule::Unknown,
+                "sets a variable only known when it runs",
+                Some(word.text()),
+            );
+            return;
+        };
+        // One element of an array (`NAME[1]`) is not the variable itself: the
+        // variable holds what it did, or is the array, so it is not surely
+        // given the value.
+        let (name, element) = text
+            .split_once('[')
+            .map_or((text, false), |(name, _)| (name, true));
+        // The file a shell runs first is read where it is set (see
+        // [`startup::read_into`]).
+        if !startup::named_file(name) {
+            self.split.branches += usize::from(element);
+            self.split.note_variable(name, value, false);
+            self.split.branches -= usize::from(element);
         }
     }
 

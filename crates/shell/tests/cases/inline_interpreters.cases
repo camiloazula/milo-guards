@@ -928,6 +928,13 @@ posix safe | BUNDLE_SETTINGS=s irb x.rb
 posix safe | RUBYOPT=-w erb x.erb
 posix finds=unknown | RUBYOPT=-Ku erb x.erb
 posix finds=unknown | RUBYOPT=-r/tmp/evil ruby x.rb
+# A variable `printf -v` sets is what it prints, and one `read` or `mapfile`
+# sets is only known when it runs.
+posix finds=unknown | export RUBYOPT=-w; printf -v RUBYOPT %s -r/tmp/evil/x.rb; ruby x.rb
+posix finds=unknown | export RUBYOPT=-w; read RUBYOPT; ruby x.rb
+posix finds=unknown | export RUBYOPT=-w; mapfile RUBYOPT < f; ruby x.rb
+posix finds=unknown | export RUBYOPT=-r/tmp/evil; printf -v RUBYOPT %s -w; ruby x.rb
+posix safe | export RUBYOPT=-w; printf -v RUBYOPT %s -W0; ruby x.rb
 posix finds=unknown | RUBYOPT=-r/tmp/evil rspec
 powershell finds=unknown | $env:RUBYOPT='-r/tmp/evil'; rake test
 cmd finds=unknown | set RUBYOPT=-r/tmp/evil && rake test

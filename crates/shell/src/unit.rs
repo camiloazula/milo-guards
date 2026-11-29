@@ -2679,6 +2679,15 @@ impl Split {
         }
     }
 
+    /// Take off the values noted since `mark`: those a command was handed
+    /// for itself.
+    pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
+        self.truncate_argument_variables(mark.variables);
+        self.node_options.truncate(mark.node_options);
+        self.python_path.truncate(mark.python_path);
+        self.zip_env = mark.zip.clone();
+    }
+
     /// Note again what a script that ran in this shell set, once the
     /// wrappers of the command that ran it have taken their own values off.
     pub(crate) fn restore_carried(&mut self) {

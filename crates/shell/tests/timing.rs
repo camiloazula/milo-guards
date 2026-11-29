@@ -1930,6 +1930,34 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() {
+    let _serial = serial();
+    // `printf -v NAME FORMAT WORDS…` prints the format again for each word
+    // it has no place for, so a format of half the line and as many words as
+    // fit in the other half print the square of the line. What a variable a
+    // program reads is given by it is not built past the length limit: the
+    // value is only known when it runs.
+    let (shell, paths) = (Shell::Posix, posix());
+    for name in ["TF_CLI_ARGS", "ZIPOPT"] {
+        let head = format!("printf -v {name} '");
+        assert_linear(
+            &format!("printf -v {name} '<format>%s' a a …"),
+            shell,
+            &paths,
+            |size| {
+                let format = "A".repeat(size / 2 - 64);
+                let words = filled("a ", size / 2, 64);
+                format!("{head}{format}%s' {words}; terraform apply")
+            },
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once: as an output of
