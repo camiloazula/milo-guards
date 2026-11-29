@@ -7563,12 +7563,42 @@ apply`), `env TF_CLI_ARGS=…` and `sudo TF_CLI_ARGS=…`, and an assignment or
 `export` earlier in the line, which may set a variable that is already
 exported. An append (`NAME+=x`) to a variable a program reads as arguments or a
 command (`TF_CLI_ARGS`, `GIT_SSH_COMMAND`, `PAGER`) is joined to each value
-the line gave it since it last surely gave it one (the values before that one
-are not what the variable holds; the values of other variables between are
-looked through at sixty-four for each value the line noted, so a line of
-appends is read in linear time, and past that there are more, and the append is
-also only known when it runs), so what the two make is read; the append to one
-path a variable holds is only known when it runs. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
+the line gave it since it last surely gave it one, the newest eight distinct
+ones (the values before that one are not what the variable holds; the values of
+other variables between are looked through at sixty-four for each value the
+line noted, so a line of appends is read in linear time, and past that there
+are more, and the append is also only known when it runs), so what the two make
+is read, and a value it makes past 256 bytes is only known when it runs, so a line of appends does not make values as long as the
+line; the append to one path a variable
+holds is only known when it runs, and so is the append to a command line the
+line did not give in full (`unknown`; what is appended is still read as a
+command line). Each value is noted with whether the line surely gave it (not in
+a branch, a subshell, a function body, a loop, after `&&` or `||`, or as a
+command's own, or by a declaration or a statement that may fail): when none of
+the values the variable holds is, the append may be to what the environment gave
+it, so the appended text alone is one more value of it, and a command line
+before it is one the guard cannot read. The values an append that surely runs
+makes are the ones the line surely gives from then on: the next append is
+joined to them and to none before. A declaration that may fail sets
+nothing the line can count on: `local` outside a function (bash and dash refuse
+it; in a function body the line is not sure of anything), `export`, `declare`,
+`typeset` and `readonly` given an option the guard does not know (it knows `-n`
+of `export`, `-a`, `-A`, `-g`, `-i`, `-l`, `-r`, `-t`, `-u` and `-x` of `declare`
+and `typeset` and `+i`, `+l`, `+t`, `+u` and `+x`, `-a` and `-A` of `readonly`;
+not `-f`, `-F` or `-p`, which name or print instead of setting), or a word only
+known when it runs that is no assignment, which may be an option, read up to the
+first name. A statement whose redirect may fail is not run (the shell does not run
+a group, a command or a declaration whose redirect fails), so what it gives a
+variable is not surely what the variable holds after it. Only three redirects are relied on not to fail: a close (`>&-`, `<&-`, `3>&-`,
+`0<&-`), a here-document or a here-string, and a file redirect (`>`, `>>`,
+`>|`, `<`, `&>`, `&>>`) to exactly `/dev/null`, each on a descriptor 0 to 9 or
+none. Every other one may: a file (it may not exist, or not be one the line
+may open, `/dev/stdout` and `/dev/stderr` included), a word only known when it
+runs, a descriptor above 9 or a `{name}` the shell picks, and every copy of a
+descriptor (`>&2`, `2>&1`, `<&3`, `9>&8`), since the line does not track which
+descriptors are open: an `exec` may have closed one (`exec >&-`) or failed to
+open one (`exec 3</nonexistent`), and bash goes on after a failed `exec`
+redirect. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
 `read`, `mapfile` or `printf -v` may have set it. PowerShell's
 `$env:TF_CLI_ARGS = '…'` and cmd's `set TF_CLI_ARGS=…` and `set

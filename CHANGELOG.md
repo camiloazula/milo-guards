@@ -30,7 +30,13 @@ a caller is here, what it changes inside a guard is in the commits.
 - `milo-guards-shell`: a value appended to a variable a program reads as
   arguments or as a command (`NAME+=…`) is joined to each value the line gave
   that variable since the line last surely gave it one, so the arguments or
-  the command the two make are the ones read, not the appended text alone.
+  the command the two make are the ones read, not the appended text alone. An append to a variable the line did not
+  surely give a value (its values are in a branch, a subshell, a function body,
+  after `||` or a command's own) is also the appended text alone. A value an
+  append makes past 256 bytes is only known when it runs, so a line of many
+  appends is read in time that grows with its length. An append to a
+  command a variable names that the line did not give in full adds arguments to
+  a command the guard cannot read, and is `unknown`.
 
 ## 0.3.4 (2026-11-29)
 

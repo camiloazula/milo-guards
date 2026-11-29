@@ -1237,6 +1237,18 @@ pub(crate) fn names_one_path(name: &str) -> bool {
         })
 }
 
+/// Whether the variable `name` holds a command line (or the program of one)
+/// that a program runs: npm's [`npm_call`], the editor, pager and shell
+/// `psql` runs ([`PSQL_PROGRAMS`]), and the commands other programs run that
+/// a variable names (`GIT_SSH_COMMAND`, `LESSOPEN`), but not the libraries a
+/// loader loads.
+pub(crate) fn holds_command_line(name: &str) -> bool {
+    npm_call(name)
+        || PSQL_PROGRAMS.contains(&name)
+        || (crate::launch::is_command_variable(name)
+            && !matches!(name, "LD_PRELOAD" | "LD_AUDIT" | "DYLD_INSERT_LIBRARIES"))
+}
+
 /// The variables that name a file of options a download tool reads, or the
 /// folder it looks for one in: wget's `WGETRC` and `SYSTEM_WGETRC`, the
 /// folders of curl's `.curlrc` and `curlrc` (`CURL_HOME`, `XDG_CONFIG_HOME`,
@@ -2754,6 +2766,12 @@ impl Split {
         }
         self.scan_credit = credit;
         let mut values: Vec<Arg> = Vec::new();
+        // What the variable holds when none of the values the line gave it
+        // is the one it has: the append is to what the environment gave it,
+        // which the guard cannot read for a command line.
+        if !given && holds_command_line(name) {
+            values.push(Arg::Unknown(source.to_string()));
+        }
         values.extend(held.into_iter().map(|before| {
             match (before.known(), appended.known()) {
                 // A fish list is joined by a space when it is exported.
