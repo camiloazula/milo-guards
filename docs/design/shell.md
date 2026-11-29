@@ -693,7 +693,20 @@ would not as written, except that a command left with no words that autocd
 would take for a folder (`ls {,}` is `ls`) leaves it in a folder only known
 when it runs. The words of a list that the grammar cuts in two where the pieces
 touch (a substitution in backticks inside it, an escape after its `{`) are
-joined, also after the file of a redirect. Where it cuts a word apart at an escaped
+joined, also after the file of a redirect. A word that holds a variable, more text
+and then a second variable followed by more text is cut in two as well, at the
+`$` of the second variable: the first piece ends in that bare `$` and the
+next node, which touches it, starts with the variable's name. The pieces are one
+word, a template whose second variable is a part only known when it runs, as a
+word with one variable is. That holds for an argument, for a redirect's file and
+for the value of a variable a command sets, with its range over all of the
+word; and for a command's name, which the grammar then leaves as the rest of the
+word a prefix assignment's value or a redirect's file starts, so that the
+program is the first word after it (the words that come first and read as
+assignments are unknown, and a command left with no program is the
+no-op builtin). A piece that does not start with a name makes the word one only
+known when it runs. A name only partly known in a folder that holds keys is a
+name in that folder, as one wholly unknown is. Where it cuts a word apart at an escaped
 blank after a quote, and drops the blank, the pieces are not joined: two nodes
 of a command (its program, arguments, redirects and the words after one) with
 `\` and a blank between them, in one pass over the gaps and with no model of

@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a word that holds a variable, more text and then a
+  second variable followed by more text is read as the one word it is, a path
+  with a part only known when it runs, where the grammar cut it in two and the
+  guard judged the first piece alone and the second as an operand of its own.
+  Every command, redirect and assignment that names such a path is judged as
+  a path with a part only known when it runs; its range covers all of the
+  word. A command that follows an assignment's value or a redirect's file cut
+  so is the command it is, with its own findings. A name only partly known in
+  a folder that holds keys or credentials is a read of that folder, as a name
+  wholly unknown is.
 ## 0.3.5 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

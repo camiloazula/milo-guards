@@ -234,6 +234,16 @@ impl Checker<'_> {
                 }
             }
         }
+        // A name that only partly is known, below a folder that holds keys,
+        // is a name in the folder it starts in, whatever the rest is.
+        if let Some(folder) = partial_folder(arg, scope.shell).filter(|_| !reach.recursive) {
+            if let Some(words) = self
+                .resolver
+                .secret(scope.dir, &folder, scope.shell, scope.hidden)
+            {
+                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+            }
+        }
     }
 
     /// What the stage before `unit` hands it: the places a listing found,
@@ -863,6 +873,26 @@ fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
         other => vec![other.clone()],
     };
     listed.into_iter().flat_map(homes).collect()
+}
+
+/// The folder a word is a name in when the name is only partly known when
+/// the line runs: what is written up to the last separator before the part
+/// that is not. `None` for any other word, and for one whose
+/// name is wholly unknown, which [`candidates`] reads.
+fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
+    let Arg::Template { text, .. } = arg else {
+        return None;
+    };
+    if shell != Shell::Posix {
+        return None;
+    }
+    let known = text.find(crate::posix::OPAQUE).map(|at| &text[..at])?;
+    if known.ends_with('/') {
+        return None;
+    }
+    known
+        .rfind('/')
+        .map(|at| Arg::Known(known[..=at].to_string()))
 }
 
 /// The arguments of a unit in a POSIX shell with each brace list spelled out

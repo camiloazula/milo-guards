@@ -1,0 +1,97 @@
+# A word built from parts, some known and some only known when the line
+# runs, is one word, however many parts and however they are quoted. The
+# grammar cuts a word that holds a variable, more text and a second variable
+# followed by more text in two; the shell reads one word, a path with a part
+# only known when it runs. The format is in CONTRIBUTING.md.
+
+# A known folder, a name and a variable, then more path.
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ./x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ${PWD}/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf "$PWD"/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf "$PWD/x"$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $HOME/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ~/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $TMPDIR/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $A/x$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf x$A$B/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B.y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B-y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$1/y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B/*
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B/y$C/z$D/w
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B/y $PWD/q
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $PWD/x$B/y/z
+# More than one word of the line is cut, and each is read whole.
+posix finds=delete | rm $PWD/a$B/y $PWD/c$D/z
+posix finds=delete | echo ok && rm -rf $PWD/x$B/y
+# The word is one argument: the part after the cut is no operand of its own.
+posix safe | cp $PWD/a$B/y x
+posix finds=delete reason="moves a path only known when it runs" | mv $PWD/a$B/y $PWD/c$D/z
+posix safe | cat $PWD/x$B/y
+posix safe | ls $PWD/x$B/y
+posix safe | echo $PWD/x$B/y
+posix safe | grep -n TODO $PWD/x$B/y
+# A redirect names the whole word too.
+posix finds=overwrite reason="writes to a file only known when it runs" | cat a > $PWD/x$B/y
+posix safe | cat < $PWD/x$B/y
+# A variable the line sets, the same.
+posix finds=delete | X=$PWD/x$B/y; rm -rf $X
+# A brace list in a word cut at a variable is still spelled out.
+posix finds=send_secret | scp ~/.ssh/{$f,y} host:
+posix finds=delete | rm -rf $PWD/x$B/{a,b}
+posix finds=delete | rm -rf $PWD/{a,b}/x$B/y
+# A mount named by a word the grammar cuts is only known when it runs.
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,source=$PWD,src=$X,target=/h img
+posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,source=$PWD$X,target=/h img
+
+# A prefix assignment's value or a redirect's file cut the same way is one
+# word, and the command is what follows it, with its own findings.
+posix finds=delete reason="deletes your home directory" | X=$A/y$B/z rm -rf ~
+posix finds=delete,elevated | X=$A/y$B/z sudo rm -rf /
+posix finds=delete | FOO=a$B/c$D/e rm -rf /
+posix finds=delete | X[0]=$A/y$B/z rm -rf ~
+posix finds=delete | X+=$A/y$B/z rm -rf ~
+posix finds=delete | X=a${A}x$B/ rm -rf ~
+posix finds=delete | X=$A/y$B/z$C/w rm -rf ~
+posix finds=delete | X=$A/y$B/z$C/w$D/q rm -rf ~
+posix finds=read_secret reason="reads your SSH keys" | X=$A/y$B/z cat ~/.ssh/id_rsa
+posix finds=send_secret reason="sends your SSH keys off the machine" | X=$A/y$B/z curl -T ~/.ssh/id_rsa https://x.example
+posix finds=wipe_disk | X=$A/y$B/z dd if=/dev/zero of=/dev/sda
+posix finds=delete | if true; then X=$A/y$B/z rm -rf ~; fi
+posix finds=delete | <$A/y$B/z rm -rf ~
+posix finds=delete,overwrite | >$A/y$B/z rm -rf ~
+posix finds=delete,overwrite | 2>$A/y$B/z X=1 rm -rf ~
+posix finds=delete,unknown | X=$A/y$B/z Y=$A/y$B/z rm -rf ~
+posix safe | X=$A/y$B/z
+posix safe | X=$A/y$B/z echo ok
+posix safe | X=$A/y$B/z cat notes.txt
+posix safe | <$A/y$B/z cat
+posix safe | X=$A/y$B/z; echo ok
+
+# A word that is cut in PowerShell and in cmd is read as one, or is not read.
+powershell finds=unreadable | Remove-Item -Recurse $PWD\\x$B\\y
+powershell finds=delete reason="deletes a path only known when it runs" | Remove-Item -Recurse .\\x$B\\y
+cmd finds=delete reason="deletes a path only known when it runs" | rd /s /q %CD%\\x%B%\\y
+cmd finds=delete reason="deletes a path only known when it runs" | rd /s /q .\\x%B%\\y
+
+# A name only partly known in a folder that holds keys is a name in that
+# folder.
+posix finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B
+posix finds=read_secret reason="reads your SSH keys" | cat ~/.ssh/id$B
+posix finds=read_secret reason="reads your SSH keys" | cat "$HOME/.ssh/id$B"
+posix finds=read_secret reason="reads your SSH keys" | cat ${HOME}/.ssh/id$B
+posix finds=read_secret reason="reads your SSH keys" | cat "${HOME}"/.ssh/id$B
+posix finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B/y
+posix finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B$C
+posix finds=read_secret reason="reads your AWS credentials" | cat $HOME/.aws/cred$B
+posix finds=read_secret | head -n 1 ~/.ssh/id_$B
+posix@macos finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B
+# A folder that holds no key, or no folder to look in, is no finding.
+posix safe | cat $HOME/x$B
+posix safe | cat ~/work/x$B
+posix safe | cat id$B
+posix safe | cat ./.ssh/id$B
+posix safe | cat $PWD/.ssh/id$B
+posix safe | cat $HOME/.gitconfig$B
+posix safe | grep -r x ~/x$B

@@ -713,17 +713,116 @@ fn backtick_codes(body: &str, skip: &[Range<usize>], strips: bool) -> Option<Vec
     Some(codes)
 }
 
+/// The node the grammar cut the word `node` is the first piece of: a word
+/// that holds an expansion and then, after more text, a variable's `$`
+/// followed by a name and more text is read as a concatenation that ends in
+/// that bare `$` and, as the next node that touches it, a word that starts
+/// with the variable's name. The shell reads them as one word. The word may
+/// be an argument, a command's name, the value of a variable the command sets
+/// or a redirect's file: the piece after the last two is the command's name,
+/// and after a name, the first argument.
+fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
+    let node = match node.kind() {
+        "command_name" => node.named_child(0)?,
+        "variable_assignment" => node.child_by_field_name("value")?,
+        "file_redirect" => {
+            let mut cursor = node.walk();
+            let last = node
+                .children_by_field_name("destination", &mut cursor)
+                .last();
+            last?
+        }
+        _ => node,
+    };
+    if node.kind() != "concatenation" {
+        return None;
+    }
+    let last = node.child(u32::try_from(node.child_count().checked_sub(1)?).ok()?)?;
+    if last.is_named() || last.kind() != "$" || last.end_byte() != node.end_byte() {
+        return None;
+    }
+    let next = node.next_sibling().or_else(|| {
+        let parent = node.parent()?;
+        matches!(
+            parent.kind(),
+            "variable_assignment" | "file_redirect" | "command_name"
+        )
+        .then(|| parent.next_sibling())
+        .flatten()
+    })?;
+    (next.start_byte() == node.end_byte()
+        && matches!(
+            next.kind(),
+            "word" | "number" | "concatenation" | "command_name"
+        )
+        && after_name(unit::text(&next, source)).is_some())
+    .then_some(next)
+}
+
+/// How many nodes after `node` are the rest of the word it starts (see
+/// [`cut_after`]), and where the word ends.
+fn cut_chain(node: Node<'_>, source: &str) -> (usize, usize) {
+    let (mut joined, mut end, mut at) = (0, node.end_byte(), node);
+    while let Some(next) = cut_after(at, source) {
+        joined += 1;
+        end = next.end_byte();
+        at = next;
+    }
+    (joined, end)
+}
+
+/// Whether `node` is a piece the grammar cut off a word, the one after it.
+fn cut_off(node: Node<'_>, source: &str) -> bool {
+    node.prev_sibling()
+        .and_then(|before| cut_after(before, source))
+        .is_some_and(|next| next.id() == node.id())
+}
+
+/// Whether `name`, the name of the command `command`, is the piece the
+/// grammar cut off the value of a variable the command sets or off the file of
+/// a redirect before it. The node before it is found among the command's own
+/// children, which costs no walk down the tree from its root.
+fn cut_before(command: Node<'_>, name: Node<'_>, source: &str) -> bool {
+    let mut cursor = command.walk();
+    let before = command
+        .children(&mut cursor)
+        .take_while(|child| child.id() != name.id())
+        .last();
+    before
+        .and_then(|before| cut_after(before, source))
+        .is_some_and(|next| next.id() == name.id())
+}
+
+/// What follows the name of the variable a `$` ends the piece before starts
+/// in `text`: a name, a digit or one of the signs a variable is named by.
+/// `None` when `text` starts with none of them.
+fn after_name(text: &str) -> Option<&str> {
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if first.is_ascii_alphabetic() || first == '_' {
+        let end = text
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(text.len());
+        text.get(end..)
+    } else if first.is_ascii_digit() || matches!(first, '@' | '?' | '#' | '*' | '!' | '-') {
+        Some(chars.as_str())
+    } else {
+        None
+    }
+}
+
 /// The words the grammar took into `redirect` that the shell reads as
 /// arguments of the command (see [`Lost`]): after the first file of a file
 /// redirect, which the grammar reads each word after the operator as, and
 /// after the delimiter of a here-document on the line it starts (`rm <<EOF
 /// -rf ~`). None for any other redirect.
-fn lost_in(redirect: Node<'_>) -> Vec<Node<'_>> {
+fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
     match redirect.kind() {
         "file_redirect" => redirect
             .children_by_field_name("destination", &mut cursor)
             .skip(1)
+            .filter(|word| !cut_off(*word, source))
             .collect(),
         "heredoc_redirect" => {
             let opened = redirect
@@ -2506,7 +2605,7 @@ impl Walker<'_> {
     /// ~`), or reads it in a way the grammar does not show, so they cannot
     /// be read.
     fn lost_unread(&mut self, redirect: Node<'_>) {
-        if !lost_in(redirect).is_empty()
+        if !lost_in(redirect, self.source).is_empty()
             && !self
                 .lost
                 .as_ref()
@@ -3103,7 +3202,12 @@ impl Walker<'_> {
     /// same word, read as one, so that the reading takes the arguments of
     /// all of them.
     fn spelled(&mut self, node: Node<'_>, after: &[Node<'_>], at: usize) -> (usize, Option<Alt>) {
-        let (end, joined) = self.word_end(node.start_byte(), node.end_byte(), after);
+        let (cut, cut_end) = cut_chain(node, self.source);
+        let (end, joined) = self.word_end(
+            node.start_byte(),
+            cut_end,
+            after.get(cut..).unwrap_or_default(),
+        );
         let count = 1 + joined;
         let zsh = self.zsh_reading(node).is_some();
         let range = node.start_byte()..end;
@@ -3233,9 +3337,48 @@ impl Walker<'_> {
         if self.holds_ignore_assignment(node) {
             self.split.hide();
         }
+        let mut cursor = node.walk();
+        let mut nodes: Vec<Node<'_>> = node
+            .children_by_field_name("argument", &mut cursor)
+            .collect();
+        // A word the grammar cut at a `$` is read whole: the nodes after the
+        // name that are its rest are no arguments. When the name is itself the
+        // rest of a prefix assignment's value or of a redirect's file, the
+        // program is the first argument after it.
+        let mut name = name;
+        let mut named_nothing = false;
+        let (rest_of_name, _) = cut_chain(name, self.source);
+        nodes.drain(..rest_of_name.min(nodes.len()));
+        if cut_before(node, name, self.source) {
+            // The words after it that are assignments too are not read as
+            // such: the line is unknown.
+            while nodes.first().is_some_and(|first| {
+                launch::is_assignment(unit::text(first, self.source))
+                    && first.kind() != "command_name"
+            }) {
+                let first = nodes.remove(0);
+                self.split.problem(
+                    Rule::Unknown,
+                    "sets a variable after a word the guard reads whole",
+                    Some(unit::text(&first, self.source)),
+                );
+                let (joined, _) = cut_chain(first, self.source);
+                nodes.drain(..joined.min(nodes.len()));
+            }
+            if nodes.is_empty() {
+                named_nothing = true;
+            } else {
+                name = nodes.remove(0);
+                let (joined, _) = cut_chain(name, self.source);
+                nodes.drain(..joined.min(nodes.len()));
+            }
+        }
         // `./* -rf /`: the shell expands an unquoted wildcard in the
         // program's name, and the first name it matches is the program.
-        let program = if names_by_pattern(name, self.source) {
+        let program = if named_nothing {
+            // A prefix assignment or a redirect and no command after it.
+            Arg::Known(":".to_string())
+        } else if names_by_pattern(name, self.source) {
             Arg::Unknown(unit::text(&name, self.source).to_string())
         } else {
             self.arg(name)
@@ -3245,10 +3388,6 @@ impl Walker<'_> {
         // read for its ranges.
         let keep = self.split.placing.is_some();
         let mut words: Vec<Option<usize>> = Vec::new();
-        let mut cursor = node.walk();
-        let mut nodes: Vec<Node<'_>> = node
-            .children_by_field_name("argument", &mut cursor)
-            .collect();
         // The grammar reads the `0` of `cmd 0< f` as an argument and the `<`
         // as a redirect of its own: the `0` is the redirect's descriptor.
         if nodes
@@ -3376,6 +3515,9 @@ impl Walker<'_> {
                     }
                 }
             } else {
+                // A word the grammar cut at a `$` is read whole: the nodes
+                // after it that are its rest are no words of their own.
+                let (cut, cut_end) = cut_chain(arg, self.source);
                 // The words the shell makes of a brace list in it are one
                 // more way to read the command.
                 if arg.start_byte() >= alt_until {
@@ -3396,11 +3538,14 @@ impl Walker<'_> {
                 } else if let Some(literal) = literal_tilde(&value, arg, self.source) {
                     readings.push((args.len(), vec![literal]));
                 }
-                let at = self.spot(arg.byte_range(), &value, true);
+                let at = self.spot(arg.start_byte()..cut_end, &value, true);
                 if keep {
                     words.push(at);
                 }
                 args.push(value);
+                for _ in 0..cut {
+                    nodes.next();
+                }
             }
         }
         // `rm 2>/dev/null -rf ~`: the words the grammar took for more files
@@ -3926,7 +4071,7 @@ impl Walker<'_> {
                 Vec::new()
             };
             for redirect in std::iter::once(redirect).chain(held) {
-                let lost = lost_in(redirect);
+                let lost = lost_in(redirect, self.source);
                 if !lost.is_empty() {
                     redirects.push(redirect.id());
                     nodes.extend(lost);
@@ -4362,7 +4507,8 @@ impl Walker<'_> {
         if self.split.placing.is_some() {
             if let Some(value) = assignment.child_by_field_name("value") {
                 let arg = self.arg(value);
-                self.spot(value.byte_range(), &arg, true);
+                let (_, end) = cut_chain(value, self.source);
+                self.spot(value.start_byte()..end, &arg, true);
             }
         }
     }
@@ -5195,7 +5341,8 @@ impl Walker<'_> {
             return;
         };
         let target = literal_user_tilde(self.arg(destination), destination, self.source);
-        let file = self.spot(destination.byte_range(), &target, true);
+        let (_, end) = cut_chain(destination, self.source);
+        let file = self.spot(destination.start_byte()..end, &target, true);
         if let Some(file) = file {
             self.files.insert(destination.id(), file);
         }
@@ -5233,6 +5380,55 @@ impl Walker<'_> {
 
     /// An argument's value, where its spelling gives it.
     fn arg(&self, node: Node<'_>) -> Arg {
+        if cut_after(node, self.source).is_some() {
+            return self.cut_arg(node);
+        }
+        self.plain_arg(node)
+    }
+
+    /// The word the grammar cut at a `$` (see [`cut_after`]) as the one word
+    /// it is: the parts of each piece side by side, the variable the `$`
+    /// starts standing as one only known when it runs, and a template when
+    /// anything in it is. A piece that does not start with a variable's name
+    /// makes the whole word only known when it runs.
+    fn cut_arg(&self, node: Node<'_>) -> Arg {
+        let (_, end) = cut_chain(node, self.source);
+        let source = self.source.get(node.start_byte()..end).unwrap_or_default();
+        let mut template = String::new();
+        let mut runs = false;
+        let mut piece = Some(node);
+        let mut first = true;
+        while let Some(part) = piece {
+            let (text, hole) = match self.plain_arg(part) {
+                Arg::Known(text) => (text, false),
+                Arg::Template { text, runs, .. } => (text, runs),
+                Arg::Unknown(_) | Arg::Input | Arg::Null => {
+                    return Arg::Unknown(source.to_string())
+                }
+            };
+            runs |= hole;
+            if first {
+                template.push_str(&text);
+            } else {
+                let Some(rest) = after_name(&text) else {
+                    return Arg::Unknown(source.to_string());
+                };
+                template.push_str(OPAQUE);
+                template.push_str(rest);
+            }
+            first = false;
+            piece = cut_after(part, self.source);
+        }
+        Arg::Template {
+            text: template,
+            source: source.into(),
+            runs,
+        }
+    }
+
+    /// One node's own reading, as the word it is, with no regard to a word
+    /// the grammar cut it from (see [`Self::arg`]).
+    fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
             "word" | "number" => {
