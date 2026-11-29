@@ -2993,6 +2993,27 @@ fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
             format!("{head}cat {used}{}", filled("x ", size, slack))
         },
     );
+    // A value of many blank-separated words, expanded many times in a
+    // command: the words the copies come to are what is counted, so the
+    // guard makes no copy of as many words as the value has times the line
+    // expands it (the value, and the times, grow with the line).
+    assert_linear_by(
+        "X='a a …'; cat $X $X …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = format!("X='{}'; cat ", "a ".repeat(size / 8));
+            format!("{head}{}", filled("$X ", size, head.len()))
+        },
+    );
+    // A value of a few words.
+    assert_linear_by(
+        "X='a a … a'; cat $X $X …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = format!("X='{}'; cat ", "a ".repeat(16));
+            format!("{head}{}", filled("$X ", size, head.len()))
+        },
+    );
 }
 
 #[test]

@@ -5904,14 +5904,15 @@ impl Split {
         }
         let mut copies = Vec::new();
         for group in &held.groups {
-            // What reading the command again costs is in its words, so what
-            // a line may spend on it is counted in them before any is made.
+            // What reading the command again costs is in the words it comes
+            // to once the values are split, so what a line may spend on it is
+            // counted in those before any copy is made.
             let readings = group.iter().fold(1_usize, |count, binding| {
                 count.saturating_mul(binding.words.len())
             });
             self.valued_work = self
                 .valued_work
-                .saturating_add(readings.saturating_mul(unit.args.len() + 1));
+                .saturating_add(readings.saturating_mul(words));
             if self.valued_work > MOST_VALUED_WORK {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
@@ -5926,6 +5927,10 @@ impl Split {
             return Vec::new();
         }
         copies
+            let posix = unit.shell == Shell::Posix;
+            let words = unit.args.iter().fold(1_usize, |count, arg| {
+                count.saturating_add(crate::effect::operands::most_words(arg, &group, posix))
+            });
     }
 
     /// Note that the line gives its commands more readings with the values of

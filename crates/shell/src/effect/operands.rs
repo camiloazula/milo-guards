@@ -1574,6 +1574,38 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     }
 }
 
+/// The most words `arg` comes to when the variables in `group` are replaced
+/// by their values, one of them in each place: the word itself when it is
+/// read as written, and for each expansion outside quotes the words its
+/// longest value splits into.
+pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
+    let source: &str = match arg {
+        Arg::Unknown(source) => source,
+        Arg::Template { source, .. } => source,
+        Arg::Known(_) | Arg::Input | Arg::Null => return 1,
+    };
+    let mut words = 1_usize;
+    for expansion in expansions(source) {
+        let Some(binding) = expansion
+            .name
+            .as_deref()
+            .and_then(|name| group.iter().find(|binding| binding.variable == name))
+        else {
+            return 1;
+        };
+        if posix && !expansion.quoted {
+            let longest = binding
+                .words
+                .iter()
+                .map(|value| value.split(char::is_whitespace).count())
+                .max()
+                .unwrap_or(1);
+            words = words.saturating_add(longest.saturating_sub(1));
+        }
+    }
+    words
+}
+
 /// `arg` with the loop variables in `pairs` replaced by their words, when
 /// every expansion in it is one of them and the rest is its text; `None`
 /// when it holds none, or any other. A word with blanks in it, expanded

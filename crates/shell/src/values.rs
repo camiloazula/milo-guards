@@ -267,6 +267,10 @@ const MOST_HELD_NAMES: usize = 3;
 /// The most readings the values of those make together.
 const MOST_HELD_READINGS: usize = 64;
 
+/// The most words one value is read as when a command expands it outside
+/// quotes: a value that splits into more is not read, and the word is `lost`.
+const MOST_SPLIT: usize = 16;
+
 /// What the line gives the variables a command's words expand.
 #[derive(Debug, Default)]
 pub(crate) struct Held {
@@ -317,10 +321,19 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
             } else {
                 let index = values.kept(&name).and_then(|(texts, dropped)| {
                     held.lost |= dropped;
+                    // A value that splits into more words than are read is
+                    // not read, and the word is `lost`.
+                    let all = texts.len();
+                    let texts: Vec<String> = texts
+                        .iter()
+                        .filter(|text| text.split_whitespace().count() <= MOST_SPLIT)
+                        .cloned()
+                        .collect();
+                    held.lost |= texts.len() != all;
                     (!texts.is_empty()).then(|| {
                         bindings.push(unit::Binding {
                             variable: name.clone(),
-                            words: texts.to_vec(),
+                            words: texts,
                             units: 0..0,
                             reads: 0..0,
                         });
