@@ -26,51 +26,80 @@ pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     }
 }
 
-/// The last operand after the command word `verbs` names, when two follow
-/// it: where a copy from a bucket lands, or any operand that may be it when
-/// an option that may take a value comes before them.
+/// The local file a copy `verbs` names writes: the operands after the
+/// command word, when two follow it, where the last is the one that lands
+/// (see [`landing`]).
 fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
-    let (words, unsure) = words(args);
+    let words = words(args);
     let Some(at) = words
         .iter()
-        .position(|word| word.known().is_some_and(|word| verbs.contains(&word)))
+        .position(|word| word.arg.known().is_some_and(|word| verbs.contains(&word)))
     else {
         return Vec::new();
     };
-    let operands = &words[at + 1..];
+    landing(&words[at + 1..], is_remote)
+}
+
+/// Where the last operand of `operands` lands, the one a copy writes, unless
+/// it is `remote`, which is an upload: the last word, and the last that no
+/// option of unknown arity may have taken as its value, which an option after
+/// the destination makes of the last word. An option only shifts what follows
+/// it, never makes a source the destination.
+fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
+    let Some(last) = operands.last() else {
+        return Vec::new();
+    };
     if operands.len() < 2 {
         return Vec::new();
     }
-    let places = if unsure {
-        operands.to_vec()
-    } else {
-        operands.last().cloned().into_iter().collect()
+    let Some(kept) = operands.iter().rev().find(|word| !word.shifted) else {
+        return Vec::new();
     };
+    if remote(&kept.arg) {
+        return Vec::new();
+    }
+    let mut places = vec![kept.arg.clone()];
+    if !remote(&last.arg) && last.arg != kept.arg {
+        places.push(last.arg.clone());
+    }
     places
-        .into_iter()
-        .filter(|place| !is_remote(place))
-        .collect()
 }
 
-/// The words of `args` that are no options, and whether an option the guard
-/// does not know the arity of may have taken one of them: any option that is
-/// not a flag by itself.
-fn words(args: &[Arg]) -> (Vec<Arg>, bool) {
+/// A word of a command that is no option, and whether an option the guard does
+/// not know the arity of comes right before it, which may have taken it as its
+/// value.
+struct Word {
+    arg: Arg,
+    shifted: bool,
+}
+
+/// The words of `args` that are no options: any option that is not a flag by
+/// itself may take the word after it.
+fn words(args: &[Arg]) -> Vec<Word> {
     let mut words = Vec::new();
-    let mut unsure = false;
+    let mut shifted = false;
     let mut ended = false;
     for arg in args {
         match arg.known() {
-            Some("--") if !ended => ended = true,
+            Some("--") if !ended => {
+                ended = true;
+                shifted = false;
+            }
             Some(text) if !ended && text.len() > 1 && text.starts_with('-') => {
                 // An option that has its value joined (`--x=y`, `-xy`) takes
                 // none of the words; `-r` and `--recursive` alone may.
-                unsure |= !text.contains('=');
+                shifted = !text.contains('=');
             }
-            _ => words.push(arg.clone()),
+            _ => {
+                words.push(Word {
+                    arg: arg.clone(),
+                    shifted,
+                });
+                shifted = false;
+            }
         }
     }
-    (words, unsure)
+    words
 }
 
 /// Whether a word names a place on another machine: an address with a scheme
@@ -83,11 +112,23 @@ fn is_remote(arg: &Arg) -> bool {
 /// `az storage blob download-batch -d D`: the file or folder the download
 /// writes.
 fn azure(args: &[Arg]) -> Vec<Arg> {
-    let (words, _) = words(args);
-    let download = words.iter().any(|word| {
-        word.known()
-            .is_some_and(|word| word == "download" || word == "download-batch")
-    }) && words.iter().any(|word| word.known() == Some("storage"));
+    let words = words(args);
+    let words: Vec<&str> = words.iter().filter_map(|word| word.arg.known()).collect();
+    // `download` is the subcommand, after the service and its kind (`storage
+    // blob`, `storage fs file`), not any word: it may be the value of an
+    // option (`-n download`).
+    let download = words
+        .iter()
+        .position(|word| *word == "storage")
+        .is_some_and(|at| {
+            let verb = at
+                + if words.get(at + 1) == Some(&"fs") {
+                    3
+                } else {
+                    2
+                };
+            matches!(words.get(verb), Some(&("download" | "download-batch")))
+        });
     if !download {
         return Vec::new();
     }
@@ -102,28 +143,21 @@ fn azure(args: &[Arg]) -> Vec<Arg> {
 /// `kubectl cp POD:PATH LOCAL`: the local file or folder a copy out of a pod
 /// writes (a pod's path starts with its name and a `:`).
 fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
-    let (words, unsure) = words(args);
-    let Some(at) = words.iter().position(|word| word.known() == Some("cp")) else {
+    let words = words(args);
+    let Some(at) = words.iter().position(|word| word.arg.known() == Some("cp")) else {
         return Vec::new();
     };
     // `kubectl` itself takes options before the verb, and `cp` may be the
-    // value of one: it is the verb only as the first word.
-    if at != 0 && !unsure {
+    // value of one: it is the verb only as the first word, or after a word an
+    // option may have taken.
+    if words[..at].iter().any(|word| !word.shifted) {
         return Vec::new();
     }
     let operands = &words[at + 1..];
-    if operands.len() < 2 || !operands.iter().any(is_pod_path) {
+    if !operands.iter().any(|word| is_pod_path(&word.arg)) {
         return Vec::new();
     }
-    let places: Vec<Arg> = if unsure {
-        operands.to_vec()
-    } else {
-        operands.last().cloned().into_iter().collect()
-    };
-    places
-        .into_iter()
-        .filter(|place| !is_pod_path(place))
-        .collect()
+    landing(operands, is_pod_path)
 }
 
 /// Whether a word is a pod's path, `[NAMESPACE/]POD:PATH`: a `:` before any
@@ -139,11 +173,11 @@ fn is_pod_path(arg: &Arg) -> bool {
 /// `gh release download -D DIR -O FILE` (`--dir`, `--output`), and `gh run
 /// download -D DIR`.
 fn github(args: &[Arg]) -> Vec<Arg> {
-    let (words, _) = words(args);
+    let words = words(args);
     let download = matches!(
         (
-            words.first().and_then(Arg::known),
-            words.get(1).and_then(Arg::known),
+            words.first().and_then(|word| word.arg.known()),
+            words.get(1).and_then(|word| word.arg.known()),
         ),
         (Some("release" | "run"), Some("download"))
     );
@@ -222,10 +256,17 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
 
 /// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
 /// only reads: with a read option (`--get`, `--list`), the verb `get` or
-/// `list`, or no value to give a key.
+/// `list`, or no value to give a key. The repository's own config
+/// (`.git/config`) is `--local`'s.
 fn config_file(rest: &[Arg]) -> Vec<Arg> {
     let rest = whole(rest, &["file", "get", "get-all", "get-regexp", "list"]);
-    let files = option_values(&rest, "f", &["file"], "");
+    // The repository's own config is `--local`'s, which the rules of the
+    // keys judge.
+    let mut files = option_values(&rest, "f", &["file"], "");
+    files.retain(|file| {
+        let text = file.known().map(|text| text.trim_start_matches("./"));
+        text != Some(".git/config")
+    });
     if files.is_empty() {
         return files;
     }

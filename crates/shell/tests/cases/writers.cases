@@ -1180,3 +1180,35 @@ posix safe | gh release download v1 -D out
 posix safe | gh release download v1 -O out.tgz
 posix safe | gh release download v1 -O -
 posix safe | gh release view v1
+
+# A copy to a bucket, a storage account or a pod writes no local file: the
+# last operand is the destination, and an option that may take a value shifts
+# the operands after it, never makes a source the destination.
+posix safe | kubectl cp -n default ~/data.sql mypod:/tmp/
+posix safe | kubectl -n default cp ~/data.sql mypod:/tmp/
+posix safe | kubectl cp ~/data.sql mypod:/tmp/ -c app
+posix safe | kubectl cp ~/data.sql ns/mypod:/tmp/ --container app
+posix safe | mc cp -r ~/data play/b/
+posix safe | mc cp --recursive ~/data play/b/
+posix safe | s5cmd cp -n ~/x s3://b/
+posix safe | s5cmd cp --acl public-read ~/x s3://b/
+posix safe | s5cmd cp ~/x s3://b/ --acl public-read
+posix safe | s3cmd put -r ~/data s3://b/
+posix safe | az storage blob upload -c c -n download -f ~/x.txt
+posix safe | az storage blob upload -n download -f ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | kubectl cp -n default pod:/x ~/.bashrc
+posix finds=overwrite | kubectl -n default cp pod:/x ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x ~/.bashrc -c app
+posix finds=overwrite | mc cp -r myminio/b/ ~/.ssh
+posix finds=overwrite | mc cp --recursive s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd cp --acl public-read s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd cp s3://b/k ~/.bashrc --acl public-read
+posix finds=overwrite | s5cmd cp -n s3://b/k ~/.bashrc
+posix finds=overwrite | az storage fs file download -f ~/.bashrc -p x
+
+# The config of the repository itself is `--local`'s, judged by its keys.
+posix safe | git config -f .git/config user.name x
+posix safe | git config --file .git/config remote.origin.url https://x/y
+posix safe | git config -f ./.git/config user.name x
+posix finds=overwrite | git config -f ../other/.git/config user.name x
+posix finds=system_settings | git config -f .git/config core.hooksPath .githooks
