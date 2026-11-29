@@ -194,9 +194,7 @@ fn a_pattern_is_the_folder_it_expands_in() {
             ("cat src/*.rs src/*.toml", Some(&["/home/me/work/repo/src"])),
             // A part that starts with a dot can also pick `..`.
             ("cat .*/x", Some(&[ROOT, "/home/me/work/repo/.."])),
-            // A character a library may class otherwise makes the line
-            // unknown, which names no place.
-            ("cat é*", None),
+            ("cat é*", Some(&[ROOT])),
         ],
     );
 }

@@ -942,7 +942,7 @@ posix@workspace_folder finds=overwrite | git --work-tree=. checkout HEAD -- .
 # A name a search's entry stands as, written on the line, is read as one:
 # it fails closed.
 posix@workspace_folder finds=delete | rm ./…
-posix@workspace_folder finds=delete reason="deletes the whole workspace" | rm ./⋯
+posix@workspace_folder first=delete reason="deletes the whole workspace" | rm ./⋯
 
 # Nothing changes without protected paths: the same lines are as they were,
 # with the guard's own words.
@@ -982,7 +982,7 @@ posix safe | git reset --merge main
 posix safe | git bisect start HEAD v1
 posix safe | git bisect good
 posix safe | git checkout 'HEAD^{/fix*}'
-posix rules=unknown | rm ./…
+posix safe | rm ./…
 posix first=overwrite reason="patches a shell startup file" | patch -u ~/.bashrc fix.diff
 posix finds=overwrite | patch -u /etc/hosts fix.diff
 posix finds=overwrite | patch -r ~/.bashrc -d src -p1 < p.diff

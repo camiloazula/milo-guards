@@ -718,7 +718,7 @@ fn characters_a_library_may_class_are_read_in_linear_time() {
     // Each row: a head, the unit repeated and a tail.
     let rows = [
         ("words past ASCII", "ls ", "caf\u{e9} ", ""),
-        ("spaces past ASCII", "ls ", "a\u{3000}", ""),
+        ("letters past ASCII", "ls ", "a\u{3b1}\u{65e5} ", ""),
         (
             "quoted text past ASCII",
             "echo \"",
@@ -763,7 +763,7 @@ fn characters_a_library_may_class_are_read_in_linear_time() {
         };
         let (ascii, wide) = (
             took(&nested("a"), Shell::Posix, &paths),
-            took(&nested("\u{3000}"), Shell::Posix, &paths),
+            took(&nested("\u{e9}"), Shell::Posix, &paths),
         );
         assert!(
             no_slower_than(

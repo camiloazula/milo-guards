@@ -1,71 +1,107 @@
-# A character past ASCII is a space, a letter or a digit to some C libraries
-# and none to others, and a grammar's scanner asks the library, so the guard
-# hands no grammar one and its answer is the same on every host. A line that
-# holds one where a scanner may ask (outside quotes, comments and escapes,
-# inside a substitution wherever it stands, and where it starts a run of text
-# or a line of a here-document) is `unknown`; what the line does beside it is
-# still found. The format is in CONTRIBUTING.md.
+# A space or a blank past ASCII is a space to some C libraries and none to
+# others (a letter or a digit likewise), and a grammar's scanner asks the
+# library, so the guard hands no grammar one: the grammar is given a name's
+# character of the same length, and its answer is the same on every host. A
+# line that holds a blank where a scanner may ask (outside quotes, comments
+# and escapes, inside a substitution wherever it stands, and where it starts a
+# run of text or a line of a here-document), or a character past ASCII in the
+# name of an assignment (zsh reads it as one where bash runs a command), is
+# `unknown`; what the line does beside it is still found. Any other character
+# past ASCII (a letter, a word of another script, an emoji) gets the answer of
+# its ASCII twin. The format is in CONTRIBUTING.md.
 
-# Outside quotes.
-posix rules=unknown | ls caf\u{e9}
+# Letters, names of files, other scripts and emoji are no such thing.
+posix safe | ls caf\u{e9}
+posix safe | cat \u{65e5}\u{672c}\u{8a9e}.txt
+posix safe | mkdir \u{dc}n\u{ef}code && cd \u{dc}n\u{ef}code
+posix safe | echo h\u{e9}llo
+posix safe | echo \u{1f389} \u{2026} \u{663}
+posix safe | echo a#caf\u{e9}
+posix safe | echo \\\u{e9}
+posix safe | echo "\u{e9}"
+posix safe | echo "$\u{e9}"
+posix safe | echo "${HOME}\u{e9}"
+posix safe | echo "$(ls caf\u{e9})"
+posix safe | echo "`ls caf\u{e9}`"
+posix safe | cat <<EOF\n\u{e9}x\n$(ls \u{e9})\nEOF
+posix safe | cat <<'EOF'\n\u{e9}x\nEOF
+posix safe | curl http://x/?q=\u{e9}
+posix safe | echo --name=\u{e9}
+posix safe | bash -c 'ls caf\u{e9}'
+posix finds=delete | rm -rf ~/caf\u{e9}
+posix finds=delete | rm -rf ~ && ls caf\u{e9}
+
+# A blank outside quotes.
 posix rules=unknown | ls \u{3000}
 posix rules=unknown | ls \u{a0}x
 posix rules=unknown | ls \u{2028}x
+posix rules=unknown | ls \u{200b}
+posix rules=unknown | ls \u{feff}x
 posix rules=unknown | ls \u{13000}
 posix rules=unknown | rm\u{3000}-rf ~
-posix rules=unknown | echo a#caf\u{e9}
-posix rules=unknown | echo \\\u{e9}
+posix rules=unknown | echo a#x\u{3000}
+posix rules=unknown | echo \\\u{3000}
 posix finds=delete,unknown | x=\u{3000}1 rm -rf ~
 posix finds=delete,unknown | rm -rf ~\u{3000}
-posix finds=delete,unknown | rm -rf ~ && ls caf\u{e9}
+posix finds=delete,unknown | rm -rf ~ && ls \u{a0}
 
-# Inside quotes, comments and runs of text it is text.
-posix safe | echo 'caf\u{e9}'
+# A character past ASCII in the name of an assignment, where a command's name
+# or a prefix assignment may stand.
+posix finds=delete,unknown | \u{e9}=1 rm -rf ~
+posix finds=delete,unknown | x=1 caf\u{e9}=2 rm -rf ~
+posix finds=delete,unknown | ls; \u{e9}+=1 rm -rf ~
+posix finds=delete,unknown | echo "$(\u{e9}=1 rm -rf ~)"
+posix finds=unknown | if true; then \u{e9}=1; fi
+posix safe | echo \u{e9}=1
+posix safe | x=\u{e9} ls
+posix safe | ls caf\u{e9}.txt=1
+
+# Inside quotes, comments and runs of text a blank is text.
 posix safe | echo 'x\u{3000}1 rm -rf ~'
-posix safe | echo "caf\u{e9}"
 posix safe | echo "a\u{3000}b"
-posix safe | echo "$HOME/caf\u{e9}"
-posix safe | echo $'caf\u{e9}'
-posix safe | echo hi # caf\u{e9}
+posix safe | echo "$HOME/a\u{3000}b"
+posix safe | echo $'a\u{3000}b'
+posix safe | echo hi # a\u{3000}b
 posix safe | git commit -m "Fix caf\u{e9} \u{2014} not a bug"
 # Where a run of text starts, after the quote, an expansion or a `$`, it is
 # asked about.
-posix rules=unknown | echo "\u{e9}"
-posix rules=unknown | echo "$\u{e9}"
+posix rules=unknown | echo "\u{3000}"
+posix rules=unknown | echo "$\u{3000}"
 posix rules=unknown | echo "$HOME\u{3000}x"
 posix rules=unknown | echo "$(ls)\u{3000}x"
-posix rules=unknown | echo "a\\\u{e9}"
+posix rules=unknown | echo "a\\\u{3000}"
 
 # Code inside quotes is code.
 posix rules=unknown | echo "$(ls \u{3000})"
-posix rules=unknown | echo "`ls caf\u{e9}`"
-posix rules=unknown | echo "${HOME:-\u{e9}}"
+posix rules=unknown | echo "`ls a\u{a0}b`"
+posix rules=unknown | echo "${HOME:-\u{3000}}"
 posix rules=unknown | echo "$((1\u{3000}+1))"
 posix finds=delete,unknown | echo "$(a=\u{3000}1 rm -rf ~)"
 posix finds=delete,unknown | echo "x $(rm -rf ~)\u{3000}"
 posix finds=delete,unknown | x="`a=\u{3000}1 rm -rf ~`"
-posix safe | echo "$(echo 'caf\u{e9}')"
+posix safe | echo "$(echo 'a\u{3000}')"
 
 # Here-documents: an unquoted body is text with code in it, a quoted one is
-# text, and a line that starts with one is asked about in either.
-posix safe | cat <<EOF\ncaf\u{e9}\nEOF
-posix safe | cat <<'EOF'\ncaf\u{e9}\nEOF
-posix safe | cat <<-'EOF'\n\tcaf\u{e9}\n\tEOF
+# text, and a line that starts with a blank is asked about in either.
+posix safe | cat <<EOF\na\u{3000}b\nEOF
+posix safe | cat <<'EOF'\na\u{3000}b\nEOF
+posix safe | cat <<-'EOF'\n\ta\u{3000}\n\tEOF
 posix rules=unknown | cat <<EOF\n$(ls \u{3000})\nEOF
 posix finds=delete,unknown | cat <<EOF\n$(a=\u{3000}1 rm -rf ~)\nEOF
 posix safe | cat <<'EOF'\n$(ls \u{3000})\nEOF
 posix rules=unknown | cat <<EOF\n\u{3000}x\nEOF
 posix rules=unknown | cat <<'EOF'\n\u{3000}x\nEOF
-posix rules=unknown | cat <<EOF\n$\u{e9}\nEOF
+posix rules=unknown | cat <<EOF\n$\u{3000}\nEOF
 posix rules=unknown,unreadable | cat <<EOF\u{3000}\nx\nEOF
-posix rules=unknown | cat <<EOF\nx\nEOF\nls caf\u{e9}
+posix rules=unknown | cat <<EOF\nx\nEOF\nls \u{3000}
 
 # A script a line runs is read the same way, at every level.
-posix rules=unknown | bash -c 'ls caf\u{e9}'
-posix rules=unknown | bash -c "ls caf\u{e9}"
+posix rules=unknown | bash -c 'ls \u{3000}'
+posix rules=unknown | bash -c "ls \u{a0}"
 posix finds=delete,unknown | eval 'x=\u{3000}1 rm -rf ~'
+posix finds=delete,unknown | eval '\u{e9}=1 rm -rf ~'
 posix finds=delete,unknown | bash -c 'bash -c "x=\u{3000}1 rm -rf ~"'
-posix safe | bash -c 'echo "caf\u{e9}"'
+posix safe | bash -c 'echo "a\u{3000}"'
 
 # JavaScript a line gives `node` is read by the code reader, which does not
 # read code that holds one where its scanner may ask.

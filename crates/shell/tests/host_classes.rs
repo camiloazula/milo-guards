@@ -20,26 +20,32 @@ fn every_case_holds() {
     common::cases::check("host_classes");
 }
 
-/// A character of each length a library may class as a space, a letter, a
-/// digit or none, with ones whose low 16 bits are a space (U+13000, U+1F000
-/// and U+2F000 stand for U+3000, U+F000 and U+F000 to Microsoft's library).
-const CHARACTERS: &[&str] = &[
+/// A character past ASCII that some C library may read as a space or a blank,
+/// of each length, with ones whose low 16 bits are one (U+13000 for U+3000,
+/// to Microsoft's library).
+const BLANKS: &[&str] = &[
     "\u{85}",
     "\u{a0}",
-    "\u{e9}",
-    "\u{ff}",
     "\u{1680}",
     "\u{2003}",
     "\u{2028}",
     "\u{200b}",
     "\u{2060}",
     "\u{3000}",
+    "\u{feff}",
+    "\u{13000}",
+];
+
+/// Letters, digits, marks, symbols and emoji of each length, which no
+/// library is asked to read as a space.
+const OTHERS: &[&str] = &[
+    "\u{e9}",
+    "\u{ff}",
     "\u{663}",
     "\u{3b1}",
     "\u{65e5}",
     "\u{2026}",
-    "\u{feff}",
-    "\u{13000}",
+    "\u{301}",
     "\u{1d7d8}",
     "\u{1f389}",
     "\u{20041}",
@@ -56,7 +62,7 @@ fn rules(line: &str) -> Vec<Rule> {
 }
 
 /// Where a character stands in each line below, and whether the line is
-/// unknown for it: the place is outside quotes, in the code of a quoted
+/// unknown for a blank there: outside quotes, in the code of a quoted
 /// substitution, where a run of text starts and in a here-document.
 const PLACES: &[(&str, bool)] = &[
     ("ls a{c}b", true),
@@ -75,12 +81,12 @@ const PLACES: &[(&str, bool)] = &[
 ];
 
 #[test]
-fn every_character_of_every_class_gives_one_answer() {
+fn every_blank_gives_one_answer() {
     for (place, unknown) in PLACES {
         // The same answer for each character of one length, as the grammar
         // is handed the same text for each.
         let mut answers: Vec<(usize, Vec<Rule>)> = Vec::new();
-        for character in CHARACTERS {
+        for character in BLANKS {
             let line = place.replace("{c}", character);
             let got = rules(&line);
             assert_eq!(got.contains(&Rule::Unknown), *unknown, "{line:?} {got:?}");
@@ -96,9 +102,31 @@ fn every_character_of_every_class_gives_one_answer() {
 }
 
 #[test]
-fn what_a_line_does_beside_one_is_found_whatever_stands_there() {
-    for character in CHARACTERS {
-        let got = rules(&format!("x={character}1 rm -rf ~"));
-        assert_eq!(got, [Rule::Unknown, Rule::Delete], "{character:?}");
+fn any_other_character_gives_the_answer_of_its_ascii_twin() {
+    for (place, _) in PLACES {
+        let twin = rules(&place.replace("{c}", "a"));
+        for character in OTHERS {
+            let line = place.replace("{c}", character);
+            assert_eq!(rules(&line), twin, "{line:?}");
+        }
+    }
+}
+
+#[test]
+fn a_name_before_an_equals_sign_with_one_is_unknown_and_the_line_is_still_read() {
+    for character in BLANKS.iter().chain(OTHERS) {
+        for line in [
+            format!("{character}=1 rm -rf ~"),
+            format!("ca{character}=1 rm -rf ~"),
+            format!("x=1 {character}=2 rm -rf ~"),
+        ] {
+            assert_eq!(rules(&line), [Rule::Unknown, Rule::Delete], "{line:?}");
+        }
+        // Where no name is, it is a word.
+        let line = format!("echo {character}=1");
+        assert_eq!(
+            rules(&line).contains(&Rule::Unknown),
+            BLANKS.contains(character)
+        );
     }
 }

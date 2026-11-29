@@ -14,18 +14,24 @@ a caller is here, what it changes inside a guard is in the commits.
   past U+FFFF), so the same line was read one way on one host and another way
   on the next. A POSIX text (the line, and each script and piece of code in
   it) is now handed to the grammar with every character past ASCII written as
-  a name's character of its length, the words are read from the text as
-  written, and the line is `unknown`, "holds a character that some systems
-  read as a space or a letter", where a scanner may ask about one: outside
-  quotes, comments and escapes, inside a substitution, a backtick or an
-  expansion wherever it stands (in double quotes and an unquoted
-  here-document too), where a run of text in double quotes or a body starts,
-  and where a line of a here-document's body starts. Inside single quotes, a
-  comment or a run of text it is text, and no answer moves. What the line does
-  beside it is still found. In PowerShell a character past U+FFFF is read as
-  PowerShell reads it, a letter, on every host. The text is read once for
-  this, so its cost grows with its length however its quotes, substitutions
-  and here-documents nest.
+  a name's character of its length, and the words are read from the text as
+  written, so a letter, a name of a file, a word of another script or an
+  emoji gets the answer of its ASCII twin, with no new `unknown`. The line is
+  `unknown`, "holds a character that some systems read as a space or a
+  letter", where it holds a space or blank some library reads as one (Unicode's
+  white space past ASCII, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a
+  character past U+FFFF whose low 16 bits are one) where a scanner may ask
+  about it: outside quotes, comments and escapes, inside a substitution, a
+  backtick or an expansion wherever it stands (in double quotes and an
+  unquoted here-document too), where a run of text in double quotes or a body
+  starts, and where a line of a here-document's body starts; and where a
+  character past ASCII stands in the name of an assignment (a word before its
+  first `=`, where a command's name or a prefix assignment may stand), which
+  zsh reads as one where bash runs a command. What the line does beside it is
+  still found. In PowerShell a character past U+FFFF is read as PowerShell
+  reads it, a letter, on every host. The text is read once for this, so its
+  cost grows with its length however its quotes, substitutions and
+  here-documents nest.
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: JavaScript
   that holds a character past ASCII where its grammar's scanner may ask the
   host's C library about it (outside strings, templates' text, regular
