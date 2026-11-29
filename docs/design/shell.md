@@ -4627,6 +4627,65 @@ guard does not know is not judged as a writer; these are the ones it knows.
   parameters as the write cmdlets are (`Export-Csv out.csv ';'` takes `;` as
   the delimiter). `ConvertTo-Json | Set-Content` and `Out-File` are the write
   cmdlets' already.
+- **A `sed` script** is split only as far as it takes to find what it runs,
+  writes and reads besides editing: its addresses, its commands and their
+  flags, the text of `a`, `i` and `c`, and the parts of `s` and `y` between
+  their delimiters. The `e` command and the `e` flag of `s` run a command,
+  which is `unknown`, "runs a command the guard does not read"; `w` and `W`
+  and the `w` flag of `s` write the file they are given, to the end of the
+  line, judged where it lands as any write is (`/dev/stdout` and the
+  workspace stay safe); `r` and `R` read the file they are given, judged as
+  any read is, a key among them. The script is the first operand, or each
+  `-e` (`--expression`, joined to its option or not, in a bundle, the long name
+  by any start of it), joined with a new line between them. A script a file
+  holds (`-f`, `--file`) is `unknown`, "runs a sed script the guard does not
+  read", and so is one the guard cannot split cleanly, "runs a sed script the
+  guard cannot read": a delimiter of `s` or `y` that is not one of the
+  usual punctuation, a part that ends in a new line a backslash escapes, a
+  command the guard does not know, anything after a command but a `;`, a `}`
+  or a comment, an `s` whose `w` has no file, a script that is wholly an
+  expansion, and an expansion where a command or a flag stands. An expansion
+  inside a pattern, a replacement, an address or a name is read as plain text.
+  A part ends at the first delimiter a backslash does not escape, as GNU `sed`
+  reads it, and not inside a bracket expression of a pattern (an address or the
+  pattern of `s`), as BSD's and POSIX's does: there `[:class:]`, `[.symbol.]`
+  and `[=class=]` are read whole and a backslash is a character like any
+  other, while a replacement and the parts of `y` hold no bracket expression.
+  The script is read both ways, and each way that makes sense
+  counts, so the commands either finds are found.
+- **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
+  start of the long name that no other long option of `sort` starts with)
+  writes the file; `--files0-from=FILE` reads the file, as a key or any other
+  file is read.
+- **`git`** writes the file `config --file FILE` (also `-f`) is given when it
+  sets, adds or removes a value (not with `--get`, `--list`, `get`, `list` or
+  a key alone), the folder `clone` is given after the repository, which is
+  every operand but the first (and the one `--separate-git-dir` names), the
+  file `archive -o` (`--output`) writes, the folder `format-patch -o`
+  (`--output-directory`) writes in, the file `--output=FILE` of `diff`, `log`,
+  `show` and the other commands that take a diff's options writes, and the file
+  `bundle create` is given; a long option may be any start of its name, and
+  every path is read from the folder `-C` moves git to. The repository's own
+  config (`config --file .git/config`) is `config --local`'s, left to the rules
+  of the keys it sets.
+- **Copies out of a bucket, a storage account, a pod or a release** write the
+  local file or folder they land in, as `aws s3 cp` does: `s3cmd get`, `mc cp`,
+  `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last operand, and the
+  last one an option that may take a value cannot have taken, when an option
+  stands after the destination; an option only shifts the operands after it, it
+  never makes a source the destination, and a copy whose destination is an
+  address (`s3://b/`) writes no local file,
+  `az storage blob download --file` (`-f`) and `download-batch --destination`
+  (`-d`, `--dest`), when `download` is the subcommand and no other word,
+  `kubectl cp` and `oc cp` out of a pod (a path with the pod's name and a `:`
+  before it) the local operand, and the last word too when an option stands
+  between the operands (it may be a flag that takes no value, with the
+  destination after it), none when the pod's path is the destination,
+  and `gh release download` and `gh run download` their `-D` (`--dir`) folder
+  and `-O` (`--output`) file.
+- **`install --strip-program=PROG`** runs the program on each file it copies,
+  as a command run with an argument only known when it runs (the program is
+  one word, whatever it holds).
 - **`sponge FILE`** (`-a` too) writes what it read to each operand.
 - **`awk -i inplace`**: gawk's `inplace` library (`-i inplace`, `-iinplace`,
   `--include[=]inplace`, `inplace.awk`, or `@include "inplace"` in the
@@ -5166,8 +5225,11 @@ and temporary folder, as written from the working directory (`bash
 ~/.ssh/x`, `python3 /opt/x.py`, `bash ../other/x.sh`, `powershell -File
 C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
 workspace". An init script (`sh /etc/init.d/ufw stop`) is judged as the
-program it is, `source` and `.` (`source ~/.nvm/nvm.sh`) read the
-shell's own settings, judged as reads, and a script read from the input
+program it is, `source` and `.` run the file in the
+shell itself, so a file outside the workspace is judged as `bash FILE` judges
+it (and one the line writes is a script the line writes), the file standing
+after a `--`, or after `-p` and the folders it is looked up in, whichever shell
+(`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
 (`/dev/stdin`, `/dev/fd/0`) is the input's, which its own rules judge. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word
 after its options is the command or an argument, and a command whose
@@ -7778,7 +7840,29 @@ runs, a descriptor above 9 or a `{name}` the shell picks, and every copy of a
 descriptor (`>&2`, `2>&1`, `<&3`, `9>&8`), since the line does not track which
 descriptors are open: an `exec` may have closed one (`exec >&-`) or failed to
 open one (`exec 3</nonexistent`), and bash goes on after a failed `exec`
-redirect. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
+redirect. A variable the line made read-only (`readonly`, `declare -r`,
+`typeset -r`, and `local`) keeps what it held when an assignment after it
+fails, so the value that assignment gives is one more the variable may hold,
+and the value it held stays one it may hold; a name only known when it runs
+may be any of them. A variable the line gave an attribute that changes the
+value it is given (`declare -l` and `-u` the case of its letters, `-i` the
+number it is made, `-A` the array, `-n` the name it stands for) holds, from
+the declaration on, the value it is assigned and one more: its letters in the
+other case, for `-l` and `-u`, and a value only known when it runs for the
+others, so the value as written is never lost. A word of the declaration only
+known when it runs may be any variable, and one before the names the options
+of them; it takes no value away either. `unset`, `export -n`, `declare +x`
+and `env -u` take `ZIPOPT` and `ZIP` out of what `zip` is given, which leaves
+`zip` to read the other: what either holds is only known when it runs, and the
+target of a `declare -n` is a variable that may be assigned through its
+name, so what it holds is one more value only known when it runs; so is the
+variable a plain name is assigned to a nameref (`declare -n R; R=ZIPOPT`). A prefix assignment in front of a special
+builtin (`:`, `.`, `eval`, `exec`, `export`, `set`, `trap`, `unset` and the
+rest of POSIX's) outlives the command in a POSIX shell, so it is also one more
+value the variable may hold after it. `mapfile` and
+`readarray` run the callback `-C` names (in a bundle, joined or as the next
+word) as a command, with arguments only known when it runs, as the hooks of
+`aria2c` are run. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
 `read`, `mapfile` or `printf -v` may have set it. Those three set such a variable
 themselves, also behind `builtin` and `command`: what `read` and `mapfile` put

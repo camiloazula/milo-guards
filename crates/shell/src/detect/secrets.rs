@@ -606,6 +606,15 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "rg" | "diff" | "sort"
         | "less" => {
             let mut places = table::path_places(unit, key);
+            // The file `sort --files0-from` reads the names of its files from.
+            if key == "sort" {
+                places.extend(
+                    option_values(args, "", &["files0-from"], "ktST")
+                        .into_iter()
+                        .filter(|file| file.known() != Some("-"))
+                        .map(Cow::Owned),
+                );
+            }
             // A search that goes down into folders and is given none is of
             // the working directory, unless a pipeline gives it its text.
             if places.is_empty() && recursive(unit, key) && !from_pipe(unit) {
@@ -621,7 +630,7 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             places
         }
         // `source FILE` runs what the file holds.
-        "source" | "." => args.first().map(Cow::Borrowed).into_iter().collect(),
+        "source" | "." => crate::launch::sourced(args),
         "dd" => args
             .iter()
             .filter_map(|arg| arg.known()?.strip_prefix("if="))
@@ -671,6 +680,13 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             .map(Cow::Owned)
             .into_iter()
             .collect(),
+        // The files a script reads with `r` and `R`, besides the ones it is
+        // given to edit.
+        "sed" => {
+            let mut places = table::extra_paths(unit, key).unwrap_or_default();
+            places.extend(crate::sed::read(args).reads.into_iter().map(Cow::Owned));
+            places
+        }
         _ => table::extra_paths(unit, key).unwrap_or_default(),
     }
 }

@@ -1559,6 +1559,38 @@ impl NodeOptions {
     }
 }
 
+/// What the attributes of `declare` may make of the values a variable is
+/// given.
+#[derive(Debug, Clone, Copy, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each attribute is a separate fact `declare` gives a variable"
+)]
+pub(crate) struct Attributes {
+    /// `-l`: the value is lowered.
+    pub(crate) lower: bool,
+    /// `-u`: the value is raised.
+    pub(crate) upper: bool,
+    /// `-i`, `-A`, `-c` and `-n`, or an option only known when it runs:
+    /// the value is another one, only known when it runs.
+    pub(crate) other: bool,
+    /// `-n`: the variable is another name for the one it is given, and an
+    /// assignment to it names that one.
+    pub(crate) reference: bool,
+}
+
+impl Attributes {
+    /// Both of the attributes.
+    fn with(self, other: Self) -> Self {
+        Self {
+            lower: self.lower || other.lower,
+            upper: self.upper || other.upper,
+            other: self.other || other.other,
+            reference: self.reference || other.reference,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -1991,6 +2023,18 @@ pub(crate) struct Split {
     /// `local` outside a function, an option the guard does not know. A value
     /// it gives a variable is not surely what the variable holds after it.
     pub(crate) failing: usize,
+    /// The variables the line made read-only, whose later assignments fail
+    /// (`readonly`, `declare -r`), so what an assignment gives one is not
+    /// surely what it holds after.
+    locked: HashSet<String>,
+    /// The variables the line gave an attribute that changes what an
+    /// assignment gives them (`declare -l`, `-u`, `-i`, `-A`, `-n`): what is
+    /// assigned to one is one more value it may hold, next to the value as
+    /// written (see [`Self::attributed`]).
+    attributes: HashMap<String, Attributes>,
+    /// Whether a declaration named a variable only known when it runs, which
+    /// may be any variable of the two lists above.
+    locked_any: bool,
     /// How many values an append may still look through (see
     /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
     scan_credit: usize,
@@ -2730,18 +2774,21 @@ impl Split {
         } else if is("PYTHONPATH") {
             self.python_path.push(value);
         } else {
-            let sure = self.sure();
-            if self.zip_env.set(name, &value, fold, sure) {
-                return;
-            }
-            let name = if fold {
+            let sure = self.sure_named(name);
+            let argument = if fold {
                 argument_variable(name)
             } else {
                 read_as_arguments(name).then(|| name.to_string())
             };
-            if let Some(name) = name {
-                self.note_ruby_pwd(&name, value.text());
-                self.note_argument_variable_as(name, value, sure);
+            let source = value.text().to_string();
+            for value in self.attributed(name, value, &source) {
+                if self.zip_env.set(name, &value, fold, sure) {
+                    continue;
+                }
+                if let Some(name) = &argument {
+                    self.note_ruby_pwd(name, value.text());
+                    self.note_argument_variable_as(name.clone(), value, sure);
+                }
             }
         }
     }
@@ -2759,6 +2806,110 @@ impl Split {
             && self.bodies == 0
             && self.repeats == 0
             && self.failing == 0
+    }
+
+    /// [`Self::sure`] for a value the line gives the variable `name`: not
+    /// sure either when the line made `name` read-only or gave it an
+    /// attribute (see [`Self::lock`]), whose assignments may fail or give
+    /// another value.
+    pub(crate) fn sure_named(&self, name: &str) -> bool {
+        self.sure() && !self.is_locked(name)
+    }
+
+    /// Whether an assignment to `name` may not set what it is given.
+    pub(crate) fn is_locked(&self, name: &str) -> bool {
+        self.locked_any || self.locked.contains(name) || self.attributes_of(name).is_some()
+    }
+
+    /// Whether the line made `name` a nameref (`declare -n`, `typeset -n`,
+    /// `local -n`), or a variable only known when it runs, which may be it.
+    pub(crate) fn is_reference(&self, name: &str) -> bool {
+        self.attributes_of(name)
+            .is_some_and(|attributes| attributes.reference)
+    }
+
+    /// The attributes the line gave `name`, and the ones it gave a variable
+    /// only known when it runs, which may be it.
+    fn attributes_of(&self, name: &str) -> Option<Attributes> {
+        match (self.attributes.get(name), self.attributes.get("")) {
+            (Some(one), Some(any)) => Some(one.with(*any)),
+            (one, any) => one.or(any).copied(),
+        }
+    }
+
+    /// The values an assignment of `value`, written `source`, may give
+    /// `name`: the value as written, which stays one it may hold, and what
+    /// the attributes of the variable may make of it (`declare -l` lowers
+    /// it, `-u` raises it, the others give a value only known when it runs).
+    pub(crate) fn attributed(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
+        let Some(attributes) = self.attributes_of(name) else {
+            return vec![value];
+        };
+        let mut values = Vec::new();
+        if let Arg::Known(text) = &value {
+            if attributes.lower {
+                values.push(Arg::Known(text.to_lowercase()));
+            }
+            if attributes.upper {
+                values.push(Arg::Known(text.to_uppercase()));
+            }
+        }
+        if attributes.other {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        values.retain(|made| *made != value);
+        values.insert(0, value);
+        values.dedup();
+        values
+    }
+
+    /// The variable `name` is no longer what the line set it to, or no longer
+    /// given to programs (`unset`, `export -n`, `env -u`): `zip` reads `ZIP`
+    /// instead of an unset `ZIPOPT`, so what either holds is only known when
+    /// it runs, and a name only known when it runs (`None`) may be one. `sure`
+    /// when the line surely does it, for the program only.
+    pub(crate) fn forget(&mut self, name: Option<&str>, sure: bool) {
+        for zip in ["ZIPOPT", "ZIP"] {
+            if name.is_none_or(|name| name == zip) {
+                let value = Arg::Unknown(format!("unset {zip}"));
+                self.zip_env.set(zip, &value, false, sure);
+            }
+        }
+    }
+
+    /// The most variables a line makes read-only or gives an attribute one by
+    /// one: past it a variable may be any of them.
+    const MOST_LOCKED: usize = 256;
+
+    /// From here on an assignment to `name` may not set what it is given:
+    /// `readonly NAME` and `declare -r` make it fail, and with `attributes`
+    /// the ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another
+    /// value too (see [`Self::attributed`]). A `name` only known when it
+    /// runs is any variable.
+    pub(crate) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
+        let held = if attributes.is_some() {
+            self.attributes.len()
+        } else {
+            self.locked.len()
+        };
+        let Some(name) = name.filter(|_| held < Self::MOST_LOCKED) else {
+            self.locked_any = true;
+            if let Some(attributes) = attributes {
+                self.add_attributes(String::new(), attributes);
+            }
+            return;
+        };
+        match attributes {
+            Some(attributes) => self.add_attributes(name.to_string(), attributes),
+            None => {
+                self.locked.insert(name.to_string());
+            }
+        }
+    }
+
+    fn add_attributes(&mut self, name: String, attributes: Attributes) {
+        let held = self.attributes.entry(name).or_default();
+        *held = held.with(attributes);
     }
 
     /// How many values each of the lists above holds now, to tell the ones a

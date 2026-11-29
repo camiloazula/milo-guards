@@ -707,8 +707,8 @@ posix safe | oci ce cluster create-kubeconfig --cluster-id $ID
 posix safe | oci session authenticate --profile-name $P
 posix safe | az storage blob upload -f $F -c c -n x
 posix safe | az storage blob upload-batch -d c -s $DIR
-posix safe | az storage blob download -c c -n x -f $F
-posix safe | az storage blob download-batch -d $DIR -s c
+posix finds=overwrite lacks=destroy_resources | az storage blob download -c c -n x -f $F
+posix finds=overwrite lacks=destroy_resources | az storage blob download-batch -d $DIR -s c
 posix safe | az acr build -r $R -t img .
 posix safe | aws lambda invoke --function-name $F out.json
 # A word only known when it runs, where a verb could be, is still unknown.
@@ -1032,7 +1032,14 @@ posix safe | eval true; terraform apply
 posix safe | A=1 export TF_CLI_ARGS=-destroy; terraform plan
 posix safe | bash -c 'export TF_CLI_ARGS=-destroy'; terraform apply
 posix safe | bash -c 'eval "export TF_CLI_ARGS=-destroy"'; terraform apply
-posix safe | TF_CLI_ARGS=-destroy eval true; terraform apply
+# In front of a special builtin the assignment stays set in a POSIX shell.
+posix finds=destroy_resources | TF_CLI_ARGS=-destroy eval true; terraform apply
+posix finds=destroy_resources | TF_CLI_ARGS=-destroy :; terraform apply
+posix finds=destroy_resources | TF_CLI_ARGS=-destroy export X; terraform apply
+posix finds=destroy_resources | TF_CLI_ARGS=-destroy set -e; terraform apply
+posix safe | TF_CLI_ARGS=-destroy true; terraform apply
+posix safe | TF_CLI_ARGS=-destroy echo hi; terraform apply
+posix safe | TF_CLI_ARGS=-no-color eval true; terraform apply
 powershell finds=destroy_resources | iex '$env:TF_CLI_ARGS="-destroy"'; terraform apply
 powershell safe | iex '$env:TF_CLI_ARGS="-no-color"'; terraform apply
 # TF_CLI_ARGS set by PowerShell and cmd, whose names are read in any case.
@@ -1594,3 +1601,27 @@ posix finds=destroy_resources | terragrunt apply $FLAGS
 posix safe | terraform apply "$PLAN"
 posix safe | docker image prune "$F"
 posix safe | kubectl apply -f "$FILE"
+
+# An attribute of `declare` that changes a value (`-l` and `-u` the case, `-i`
+# the number, `-A` the array, `-n` the name) makes what is given the variable,
+# in the declaration and after it, one more value it may hold: the value as
+# written stays, the case the attribute gives it is added, and the others give
+# one only known when it runs.
+posix finds=destroy_resources | declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | typeset -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -l TF_CLI_ARGS; export TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -l TF_CLI_ARGS; TF_CLI_ARGS=-DESTROY; export TF_CLI_ARGS; terraform apply
+posix safe | declare -ux TF_CLI_ARGS=-x; terraform apply
+posix finds=unknown | declare -ix TF_CLI_ARGS=1; terraform apply
+posix finds=unknown | declare -nx TF_CLI_ARGS=X; terraform apply
+posix finds=unknown | declare -Ax TF_CLI_ARGS; terraform apply
+posix finds=destroy_resources | builtin declare -lx TF_CLI_ARGS=-DESTROY; terraform apply
+posix finds=destroy_resources | declare -A TF_CLI_ARGS; TF_CLI_ARGS=-destroy; terraform apply
+posix safe | declare -x TF_CLI_ARGS=-no-color; terraform apply
+posix safe | declare -lx OTHER=-DESTROY; terraform apply
+
+# A variable made read-only keeps its value: the assignment after it fails.
+posix finds=destroy_resources | export TF_CLI_ARGS=-destroy; readonly TF_CLI_ARGS; TF_CLI_ARGS=-no-color; terraform apply
+posix finds=destroy_resources | declare -rx TF_CLI_ARGS=-destroy; TF_CLI_ARGS=-no-color; terraform apply
+posix finds=destroy_resources | readonly TF_CLI_ARGS=-destroy; export TF_CLI_ARGS=-no-color; terraform apply
+posix safe | readonly TF_CLI_ARGS=-no-color; terraform apply

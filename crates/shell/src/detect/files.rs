@@ -522,6 +522,33 @@ impl Checker<'_> {
                         checker.write(shell, unit.scope(), file, "edits");
                     }
                 });
+                // The commands of the script that run a program or write a
+                // file; one it cannot split or read is not read.
+                let acts = crate::sed::read(args);
+                if let Some(script) = acts.runs {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a command the guard does not read",
+                        Some(script),
+                    );
+                }
+                if let Some(file) = acts.script_file {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a sed script the guard does not read",
+                        Some(file),
+                    );
+                }
+                if let Some(script) = acts.unread {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a sed script the guard cannot read",
+                        Some(script),
+                    );
+                }
+                for file in &acts.writes {
+                    self.write(shell, unit.scope(), file, "writes to");
+                }
             }
             "perl" if shell == Shell::Posix => {
                 for file in perl_edits(args).unwrap_or_default() {
@@ -806,6 +833,16 @@ impl Checker<'_> {
                 let params = Params::cmdlet(args, own);
                 for file in item_paths(unit, &params, &["path", "literalpath"]) {
                     self.write(shell, unit.scope(), file, "writes to");
+                }
+            }
+            // The file or folder a few programs write that their line names:
+            // `sort -o`, git's `archive -o` and `clone`, a copy out of a
+            // bucket or a pod.
+            "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
+                if key != "sort" || shell == Shell::Posix =>
+            {
+                for file in super::saves::saved_files(key, args, shell) {
+                    self.write(shell, unit.scope(), &file, "writes to");
                 }
             }
             // `sponge FILE` writes what it read to the file.

@@ -41,6 +41,7 @@ mod patches;
 mod processes;
 mod regex;
 mod resources;
+mod saves;
 mod secrets;
 mod send;
 mod settings;
@@ -2146,10 +2147,9 @@ impl Checker<'_> {
             };
             let before = self.found.len();
             self.runs_written(unit, script, unit.dir.as_ref());
-            // `source` and `.` read the shell's own settings (`source
-            // ~/.nvm/nvm.sh`) as often as anything; what they read is judged
-            // as a read.
-            if self.found.len() == before && !matches!(key, "source" | ".") {
+            // `source` and `.` run the file in the shell itself, so a file
+            // outside the workspace is judged as `bash FILE` judges it.
+            if self.found.len() == before {
                 self.runs_outside(
                     unit,
                     script,
@@ -3718,6 +3718,9 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
     if is_shell(key) {
         return shell_scripts(key, args);
     }
+    if matches!(key, "source" | ".") {
+        return crate::launch::sourced(args);
+    }
     script_operand(key, args, shell).into_iter().collect()
 }
 
@@ -3725,7 +3728,7 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
 /// word for a letter it does not know (see [`shell_scripts`]).
 fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Option<Cow<'a, Arg>> {
     if matches!(key, "source" | ".") {
-        return args.first().map(Cow::Borrowed);
+        return crate::launch::sourced(args).into_iter().next();
     }
     // `uv run file.py` runs Python on the file.
     if key == "uv" {

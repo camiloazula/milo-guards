@@ -6,6 +6,70 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.8 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: `source` and `.` of a file outside the
+workspace are judged as the same file given to `bash`; a variable made
+read-only keeps its value, an attribute that changes a value is followed or
+makes it only known when it runs, a reference makes its target only known
+when it runs, the variables zip reads are followed when they are removed, a
+prefix before a special builtin stays set, and `mapfile -C` runs its
+callback; `sort -o`, git's commands that write a file or folder and the
+downloads of `s3cmd`, `mc`, `s5cmd`, `az`, `kubectl cp`, `oc cp` and `gh`
+write the file they name, an upload writing nothing local; `install
+--strip-program` runs its program; and a sed script is read far enough to
+find what it runs, writes and reads. Of the 2,934 everyday answers, 2,908 are
+`safe`, as in 0.3.7: a false-alarm share of 0.9 % (0.3 % in a POSIX shell,
+none in PowerShell, 4.6 % in cmd), and no everyday answer moved.
+
+- `milo-guards-shell`: the script of a `sed` is split far enough to find the
+  commands that run a program or write or read a file. The `e` command and the
+  `e` flag of `s` are `unknown`, "runs a command the guard does not read"; `w`
+  and `W` and the `w` flag of `s` write their file, judged where it lands as
+  any write is; `r` and `R` read theirs, as any read is. A script a file holds
+  (`-f`) and a script the guard cannot split cleanly are `unknown`.
+
+- `milo-guards-shell`: more programs are read as writers of the file their
+  line names, each judged where it lands as any write is (beyond the
+  workspace, a startup file, a key folder or a protected path is `overwrite`,
+  and a file in the workspace stays safe): `sort -o` (`--output`, by any start
+  of its name), `git config --file`, `git clone` (the folder, and
+  `--separate-git-dir`), `git archive -o`, `git format-patch -o`, `git diff
+  --output` and the commands that take its options, `git bundle create`,
+  `s3cmd get`, `mc cp`, `s5cmd cp`, `az storage blob download --file`,
+  `kubectl cp` out of a pod and `gh release download -D` and `-O`. A copy
+  into a bucket, a storage account or a pod writes no local file, but a copy
+  out of a pod with an option after its pod's path judges the last word too (the
+  option may take no value), and the repository's own config
+  (`git config --file .git/config`) is judged by its keys as `git config --local` is. `sort --files0-from=FILE` reads the file,
+  and `install --strip-program=PROG` runs the program as a command with
+  arguments only known when it runs.
+
+- `milo-guards-shell`: an assignment to a variable that was made read-only
+  (`readonly`, `declare -r`, `typeset -r`, `local`) is one more value the
+  variable may hold, and not the one it holds after, so a `ZIPOPT` or a
+  `TF_CLI_ARGS` that was set first still counts. A variable given a `declare`
+  attribute that changes its value (`-l`, `-u`, `-i`, `-A`, `-n`) holds, from
+  then on, the value it is given and one more: the letters of the value in the
+  case `-l` or `-u` sets, or for the others a value only known when it runs;
+  a declaration word only known when it runs may be any variable and takes
+  none of the values away. `unset`, `export -n`, `declare +x` and `env -u` of
+  `ZIPOPT` or `ZIP` leave what `zip` reads only known when it runs, and so does
+  `declare -n NAME=TARGET` of its target, and so does an assignment of a
+  plain name to a variable the line declared a nameref with `declare`,
+  `typeset` or `local`. A
+  prefix assignment in front of a special builtin (`:`, `eval`, `export`,
+  `set` and the others) stays set for the rest of the line, and the callback
+  of `mapfile -C` (`readarray`) is judged as a command it runs.
+
+- `milo-guards-shell`: `source` and `.` run the file they are given in the
+  shell itself, so a file outside the workspace and every temporary folder is
+  `unknown`, "runs a script outside the workspace", as `bash FILE` is, and
+  one the same line writes is a script the line writes. The file may follow a
+  `--`, or `-p` and the folders it is looked up in. A file in the
+  workspace, a temporary file and an init script are judged as before.
+
 ## 0.3.7 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

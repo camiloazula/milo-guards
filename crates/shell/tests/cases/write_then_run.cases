@@ -676,6 +676,13 @@ posix safe | echo x > s.rb && ruby -r json main.rb
 posix safe | echo x > s.pm && perl -Ms main.pl
 posix safe | echo x > s.php && php -d memory_limit=1G x.php
 
+# `source` and `.` run the file in the shell itself, so a file the line writes
+# is a script it runs, as it is for `bash FILE`.
+posix finds=unknown reason="runs a script the same line writes" | echo hi > x.sh; source x.sh
+posix finds=unknown reason="runs a script the same line writes" | echo hi > x.sh; . ./x.sh
+posix finds=unknown reason="runs a script the same line writes" | printf 'x' >> env.sh && source env.sh
+posix safe | echo hi > x.sh; source y.sh
+
 # A file a database client writes (`.output`, `.once`, `.backup`, `\o`,
 # `\g`, `psql -o`, `mysql --tee`, however it is given the command) is a
 # file the line writes, as a redirect's is: a run of it is a script nobody
@@ -749,3 +756,5 @@ posix safe | sqlite3 x.db 'select 1'; sh run.sh
 posix safe | sqlite3 x.db '.output sub/run.sh' 'select 1'; sh run.sh
 posix safe | docker exec db psql -o run.sh -c 'select 1'; sh run.sh
 posix safe | ssh host psql -o run.sh -c 'select\s1'; sh run.sh
+posix finds=unknown | echo x > e.sh; . -- e.sh
+posix finds=unknown | echo x > e.sh; source -- e.sh

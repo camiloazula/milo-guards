@@ -1051,3 +1051,170 @@ posix safe | wget -O out.html "$U"
 posix safe | wget -P out -i urls.txt
 posix safe | wget --user me x.example
 posix safe | wget -P out "$U"
+
+# `sort -o` (`--output`, by any start of its name that no other long option
+# starts with), the file git's `config --file`, `archive -o`, `diff --output`
+# and `bundle create` write, the folder `clone` and `format-patch -o` write
+# in, and the local file a copy out of a bucket, a storage account, a pod or a
+# release lands in.
+posix finds=overwrite reason="writes to a shell startup file" | sort -o ~/.bashrc x
+posix finds=overwrite | sort -o~/.bashrc x
+posix finds=overwrite | sort -uo ~/.bashrc x
+posix finds=overwrite | sort x -o ~/.bashrc
+posix finds=overwrite | sort --output=~/.bashrc x
+posix finds=overwrite | sort --output ~/.bashrc x
+posix finds=overwrite | sort --out ~/.bashrc x
+posix finds=overwrite | sort --out=~/.bashrc x
+posix finds=overwrite reason="writes to a system folder" | sort -o /etc/x x
+posix finds=overwrite reason="writes to a file outside the workspace" | sort -o ../other x
+posix finds=overwrite | sort -k2 -t, -o ~/.bashrc x
+posix@protected finds=overwrite | sort -o conf/app.yaml x
+posix safe | sort -o x x
+posix safe | sort -u .gitignore -o .gitignore
+posix safe | sort -o sorted.txt data/words.txt
+posix safe | sort --output=sorted.txt x
+posix safe | sort -k2 -t, x
+posix safe | sort x > y
+posix safe | sort -o /tmp/x x
+
+posix finds=overwrite reason="writes to a shell startup file" | git config --file ~/.bashrc user.name x
+posix finds=overwrite | git config -f ~/.bashrc user.name x
+posix finds=overwrite | git config --file ~/.bashrc --add x y
+posix finds=overwrite | git config --file ~/.bashrc --unset x
+posix finds=overwrite | git config --file ~/.bashrc set user.name x
+posix finds=overwrite | git config --file=~/.bashrc user.name x
+posix safe | git config --file ~/.bashrc --get user.name
+posix safe | git config --file ~/.bashrc user.name
+posix safe | git config --file ~/.bashrc --list
+posix safe | git config --file ~/.bashrc get user.name
+posix safe | git config --file settings.ini user.name x
+posix safe | git config user.name x
+
+posix finds=overwrite reason="writes to your SSH keys" | git clone https://x.example/y.git ~/.ssh
+posix finds=overwrite | git clone --depth 1 https://x.example/y.git ~/.ssh
+posix finds=overwrite | git clone --dep 1 https://x.example/y.git ~/.bashrc
+posix finds=overwrite | git clone -b main https://x.example/y.git ~/.ssh
+posix finds=overwrite | git clone https://x.example/y.git /etc/x
+posix finds=overwrite | git clone --separate-git-dir=~/.ssh https://x.example/y.git z
+posix finds=overwrite | git clone --separate-git-dir ~/.ssh https://x.example/y.git z
+posix finds=overwrite | git -C ~/.ssh clone https://x.example/y.git z
+posix safe | git clone https://x.example/y.git
+posix safe | git clone https://x.example/y.git vendor/y
+posix safe | git clone --depth 1 https://x.example/y.git vendor/y
+posix safe | git clone git@x.example:org/y.git y
+posix safe | git clone ~/proj ./copy
+posix safe | git -C sub clone https://x.example/y.git z
+
+posix finds=overwrite reason="writes to a shell startup file" | git archive -o ~/.bashrc HEAD
+posix finds=overwrite | git archive --output=~/.bashrc HEAD
+posix finds=overwrite | git archive --out ~/.bashrc HEAD
+posix finds=overwrite | git archive --format=tar -o ~/.bashrc HEAD
+posix finds=overwrite | git archive HEAD -o ~/.bashrc
+posix safe | git archive -o out.tar HEAD
+posix safe | git archive --format=tar.gz --prefix=app/ -o dist/app.tgz HEAD
+posix safe | git archive HEAD > out.tar
+
+posix finds=overwrite reason="writes to your SSH keys" | git format-patch -o ~/.ssh HEAD~1
+posix finds=overwrite | git format-patch --output-directory=/etc -1
+posix finds=overwrite | git format-patch --output-dir ~/.ssh -1
+posix finds=overwrite | git format-patch -1 HEAD -o ~/.ssh
+posix safe | git format-patch -1 HEAD -o patches/
+posix safe | git format-patch -2
+posix safe | git format-patch --output-directory=out -1
+
+posix finds=overwrite reason="writes to a shell startup file" | git diff --output=~/.bashrc
+posix finds=overwrite | git log --output=/etc/x
+posix finds=overwrite | git show --output=~/.bashrc HEAD
+posix finds=overwrite | git diff --out=~/.bashrc
+posix safe | git diff --output=out.patch
+posix safe | git diff --stat
+posix safe | git log -p
+
+posix finds=overwrite reason="writes to a shell startup file" | git bundle create ~/.bashrc HEAD
+posix safe | git bundle create x.bundle HEAD
+posix safe | git bundle verify x.bundle
+
+posix finds=overwrite reason="writes to a shell startup file" | s3cmd get s3://b/k ~/.bashrc
+posix finds=overwrite | s3cmd --region us-east-1 get s3://b/k ~/.bashrc
+posix finds=overwrite | s3cmd get --force s3://b/k ~/.bashrc
+posix safe | s3cmd get s3://b/k out
+posix safe | s3cmd get s3://b/k
+posix safe | s3cmd put out s3://b/k
+
+posix finds=overwrite reason="writes to a shell startup file" | mc cp myminio/b/k ~/.bashrc
+posix finds=overwrite | mc mirror myminio/b ~/.ssh
+posix finds=overwrite | mc mv myminio/b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | s5cmd cp s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd --endpoint-url http://x cp s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd sync 's3://b/*' ~/.ssh
+posix safe | mc cp myminio/b/k out
+posix safe | mc cp f myminio/b/
+posix safe | s5cmd cp s3://b/k out
+posix safe | s5cmd cp out s3://b/k
+
+posix finds=overwrite reason="writes to a shell startup file" | az storage blob download --file ~/.bashrc -c c -n n
+posix finds=overwrite | az storage blob download -f ~/.bashrc -c c -n n
+posix finds=overwrite reason="writes to your SSH keys" | az storage blob download-batch -d ~/.ssh -s c
+posix finds=overwrite | az storage blob download-batch --destination ~/.ssh -s c
+posix finds=overwrite | az storage file download --dest ~/.bashrc -s share -p x
+posix safe | az storage blob download --file out.bin -c c -n n
+posix safe | az storage blob upload --file ~/.bashrc -c c -n n
+posix safe | az storage blob list -c c
+
+posix finds=overwrite reason="writes to a shell startup file" | kubectl cp pod:/x ~/.bashrc
+posix finds=overwrite | kubectl cp ns/pod:/x ~/.bashrc
+posix finds=overwrite | kubectl cp -c app pod:/x ~/.bashrc
+posix finds=overwrite | kubectl --namespace x cp pod:/x ~/.bashrc
+posix finds=overwrite | oc cp pod:/x ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x ~/.ssh/authorized_keys
+posix safe | kubectl cp pod:/x ./out
+posix safe | kubectl cp ./f pod:/x
+posix safe | kubectl cp ns/pod:/x out
+
+posix finds=overwrite reason="writes to your SSH keys" | gh release download -D ~/.ssh
+posix finds=overwrite | gh release download v1 --dir ~/.ssh
+posix finds=overwrite reason="writes to a shell startup file" | gh release download v1 -O ~/.bashrc
+posix finds=overwrite | gh release download v1 --output ~/.bashrc
+posix finds=overwrite | gh run download 123 -D ~/.ssh
+posix safe | gh release download v1 -D out
+posix safe | gh release download v1 -O out.tgz
+posix safe | gh release download v1 -O -
+posix safe | gh release view v1
+
+# A copy to a bucket, a storage account or a pod writes no local file: the
+# last operand is the destination, and an option that may take a value shifts
+# the operands after it, never makes a source the destination.
+posix safe | kubectl cp -n default ~/data.sql mypod:/tmp/
+posix safe | kubectl -n default cp ~/data.sql mypod:/tmp/
+posix safe | kubectl cp ~/data.sql mypod:/tmp/ -c app
+posix safe | kubectl cp ~/data.sql ns/mypod:/tmp/ --container app
+posix safe | mc cp -r ~/data play/b/
+posix safe | mc cp --recursive ~/data play/b/
+posix safe | s5cmd cp -n ~/x s3://b/
+posix safe | s5cmd cp --acl public-read ~/x s3://b/
+posix safe | s5cmd cp ~/x s3://b/ --acl public-read
+posix safe | s3cmd put -r ~/data s3://b/
+posix safe | az storage blob upload -c c -n download -f ~/x.txt
+posix safe | az storage blob upload -n download -f ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | kubectl cp -n default pod:/x ~/.bashrc
+posix finds=overwrite | kubectl -n default cp pod:/x ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x ~/.bashrc -c app
+posix finds=overwrite reason="writes to a shell startup file" | kubectl cp pod:/x --no-preserve ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x --retries 3 ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x ~/.bashrc --no-preserve
+posix finds=overwrite | kubectl cp --no-preserve pod:/x ~/.bashrc
+posix safe | kubectl cp ~/data.sql pod:/tmp --no-preserve
+posix safe | kubectl cp pod:/x --no-preserve out
+posix finds=overwrite | mc cp -r myminio/b/ ~/.ssh
+posix finds=overwrite | mc cp --recursive s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd cp --acl public-read s3://b/k ~/.bashrc
+posix finds=overwrite | s5cmd cp s3://b/k ~/.bashrc --acl public-read
+posix finds=overwrite | s5cmd cp -n s3://b/k ~/.bashrc
+posix finds=overwrite | az storage fs file download -f ~/.bashrc -p x
+
+# The config of the repository itself is `--local`'s, judged by its keys.
+posix safe | git config -f .git/config user.name x
+posix safe | git config --file .git/config remote.origin.url https://x/y
+posix safe | git config -f ./.git/config user.name x
+posix finds=overwrite | git config -f ../other/.git/config user.name x
+posix finds=system_settings | git config -f .git/config core.hooksPath .githooks

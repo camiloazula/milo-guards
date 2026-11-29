@@ -1414,3 +1414,85 @@ posix safe | bsdcpio -idm < a.cpio
 posix safe | bsdcpio -idm -D build < a.cpio
 posix safe | python3 -m tarfile --filter data -e a.tar
 posix safe | python3 -m tarfile --filter=tar -e a.tar build
+
+# An assignment to a variable the line made read-only fails, so the variable
+# keeps what it held, and what the assignment gives is one more value it may
+# hold. A name only known when it runs may be any.
+posix finds=delete | export ZIPOPT=-m; readonly ZIPOPT; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | readonly ZIPOPT=-m; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | declare -r ZIPOPT=-m; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | typeset -r ZIPOPT=-m; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | declare -rx ZIPOPT=-m; export ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; declare -r ZIPOPT; export ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; readonly "$N"; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; builtin readonly ZIPOPT; ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; local ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | readonly ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; readonly OTHER; ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; declare -x OTHER=1; ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; ZIPOPT=-q; zip -r x.zip ~
+
+# A variable `export -n` or `unset` takes out, and `env -u` takes out for the
+# program, is not what the line set it to: `zip` reads `ZIP` when `ZIPOPT` is
+# not there.
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; export -n ZIPOPT; zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; unset ZIPOPT; zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; unset -v ZIPOPT; zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; builtin unset ZIPOPT; zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; env -u ZIPOPT zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; env -uZIPOPT zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; env --unset=ZIPOPT zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; env --unset ZIPOPT zip -r x.zip ~
+posix finds=delete,unknown | export ZIP=-m ZIPOPT=-q; env -i -u ZIPOPT zip -r x.zip ~
+posix finds=unknown reason="gives zip options only known when it runs" | unset ZIPOPT; zip -r x.zip src
+posix finds=unknown | env -u ZIPOPT zip -r x.zip src
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; unset OTHER; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIP=-m ZIPOPT=-q; env -u OTHER zip -r x.zip ~
+
+# A prefix assignment in front of a special builtin stays set in a POSIX
+# shell, as one more value the variable may hold.
+posix finds=delete | ZIPOPT=-m :; zip -r x.zip ~
+posix finds=delete | ZIPOPT=-m export FOO; zip -r x.zip ~
+posix finds=delete | ZIPOPT=-m eval true; zip -r x.zip ~
+posix finds=delete | ZIPOPT=-m set -e; zip -r x.zip ~
+posix finds=read_secret lacks=delete | ZIPOPT=-m true; zip -r x.zip ~
+posix finds=read_secret lacks=delete | ZIPOPT=-m echo hi; zip -r x.zip ~
+
+# An attribute of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) makes what is
+# assigned one more value the variable may hold, next to the value as written,
+# and `-l` and `-u` give the value in the case they set: a declaration, or a
+# word of one only known when it runs, takes none of the other values away.
+posix finds=read_secret,delete | declare -l ZIPOPT=-m; zip -r x.zip ~
+posix finds=read_secret,delete | declare -l ZIPOPT=-m; export ZIPOPT; zip -r x.zip ~
+posix finds=read_secret,delete | export ZIPOPT=-m; declare -l ZIPOPT; zip -r x.zip ~
+posix finds=delete | declare -l ZIPOPT; export ZIPOPT=-M; zip -r x.zip ~
+posix finds=delete | declare -u ZIPOPT=-m; export ZIPOPT; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-q; declare -u ZIPOPT; ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | declare -i ZIPOPT=-m; export ZIPOPT; zip -r x.zip ~
+posix finds=delete | declare -l "$N"; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | local -l "$N"; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | declare $FLAGS X; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | declare $FLAGS; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | local $v; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | f() { local "$@"; }; export ZIPOPT=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete | declare -l ZIPOPT=-q; zip -r x.zip ~
+posix safe | declare -l ZIPOPT=-q; zip -r x.zip src
+
+# A declaration `+x` takes the variable out of what programs are given, as
+# `export -n` does, and a name another is made to stand for (`declare -n`) is
+# assigned through that name, which is one more value only known when it runs.
+posix finds=delete | export ZIP=-m ZIPOPT=-q; declare +x ZIPOPT; zip -r x.zip ~
+posix finds=delete | export ZIP=-m ZIPOPT=-q; typeset +x ZIPOPT; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; local -n R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; typeset -n R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | declare -n R=ZIPOPT; export R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; typeset -n R; R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; f() { local -n R; R=ZIPOPT; R=-m; }; f; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; export R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; R=$1; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare -n R; R=OTHER; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare -n R=OTHER; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare +x OTHER; zip -r x.zip ~

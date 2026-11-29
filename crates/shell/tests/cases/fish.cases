@@ -394,3 +394,11 @@ posix safe | fish -c 'not X=/../bin/rm -rf ~'
 posix safe | fish -c 'not X=1 \\x74rue'
 posix safe | fish -c 'not X=1 true \\x58=1'
 posix safe | fish -c 'echo \\x58=1'
+
+# `source` runs the file in the shell itself, judged as `bash FILE` is: a file
+# outside the workspace is not the workspace's own code, in fish and zsh too.
+posix finds=unknown reason="runs a script outside the workspace" | fish -c 'source /opt/evil.fish'
+posix finds=unknown reason="runs a script outside the workspace" | fish -c '. ~/x.fish'
+posix finds=unknown reason="runs a script outside the workspace" | zsh -c 'source ~/x.zsh'
+posix safe | fish -c 'source ./x.fish'
+posix safe | zsh -c 'source ./x.zsh'

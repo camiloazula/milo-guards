@@ -14,10 +14,10 @@ posix finds=unknown reason="runs a script outside the workspace" | bash ~user
 posix@macos finds=unknown reason="runs a script outside the workspace" | sh ~other/x.sh
 posix finds=unknown reason="runs a script outside the workspace" | bash /root/x
 posix finds=unknown reason="runs a script outside the workspace" | bash ~me/x
-# Reading shell settings is a read, as for any file beyond the workspace.
-posix safe | source ~u/.bashrc
-posix safe | . ~u/.bashrc
-posix safe | source /home/u/.bashrc
+# `source` runs the file in the shell itself, as `bash FILE` does.
+posix finds=unknown reason="runs a script outside the workspace" | source ~u/.bashrc
+posix finds=unknown reason="runs a script outside the workspace" | . ~u/.bashrc
+posix finds=unknown reason="runs a script outside the workspace" | source /home/u/.bashrc
 # A script of the workspace, and a user's own folder, are not it.
 posix safe | bash x
 posix safe | bash ./x.sh
