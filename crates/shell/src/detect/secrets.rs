@@ -680,6 +680,13 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             .map(Cow::Owned)
             .into_iter()
             .collect(),
+        // The files a script reads with `r` and `R`, besides the ones it is
+        // given to edit.
+        "sed" => {
+            let mut places = table::extra_paths(unit, key).unwrap_or_default();
+            places.extend(crate::sed::read(args).reads.into_iter().map(Cow::Owned));
+            places
+        }
         _ => table::extra_paths(unit, key).unwrap_or_default(),
     }
 }

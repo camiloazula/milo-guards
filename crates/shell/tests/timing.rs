@@ -4480,3 +4480,87 @@ fn commands_variables_and_options_name_are_read_in_linear_time() {
         )
     });
 }
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_long_sed_script_is_read_in_linear_time() {
+    let _serial = serial();
+    // The script is split once for each way a delimiter may end a part, and
+    // each command it finds is judged once: a script of many commands, many
+    // files it writes (each a different one, or the same), many words that
+    // are expansions, many brackets and many `-e` scripts.
+    let posix = paths_for(Shell::Posix);
+    let distinct = |each: fn(usize) -> String| {
+        move |size: usize| {
+            let mut script = String::new();
+            for at in 0.. {
+                let next = each(at);
+                if script.len() + next.len() + 16 > size {
+                    break;
+                }
+                script.push_str(&next);
+            }
+            format!("sed -n '{script}p' f")
+        }
+    };
+    assert_linear(
+        "sed 's/a/b/;s/a/b/;…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|_| "s/a/b/;".to_string()),
+    );
+    assert_linear(
+        "sed 'w outN\\nw outM\\n…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|at| format!("w out{at}\n")),
+    );
+    assert_linear(
+        "sed 'w out\\nw out\\n…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|_| "w out\n".to_string()),
+    );
+    assert_linear(
+        "sed 'r inN\\nr inM\\n…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|at| format!("r in{at}\n")),
+    );
+    assert_linear(
+        "sed 's/[a/]*[/]/b/;…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|_| "s/[a/]*[/]/b/;".to_string()),
+    );
+    assert_linear(
+        "sed 's/[^/]*$//;…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|_| "s/[^/]*$//;".to_string()),
+    );
+    assert_linear("sed \"s/$a/$b/;…\" f", Shell::Posix, &posix, |size| {
+        let part = "s/$a/$b/;";
+        format!("sed \"{}p\" f", filled(part, size, 16))
+    });
+    // A line of many words is read to a count of them, and no further.
+    let held = steady_by(
+        "sed -e 's/a/b/' -e 's/a/b/' … f",
+        &STEADY_SIZES,
+        |line| took(line, Shell::Posix, &posix),
+        |size| format!("sed {}f", filled("-e 's/a/b/' ", size, 12)),
+    );
+    assert!(held.is_ok(), "{}", held.err().unwrap_or_default());
+    assert_linear("sed '1{1{1{…' f", Shell::Posix, &posix, |size| {
+        format!("sed '{}p' f", filled("1{", size, 16))
+    });
+    assert_linear(
+        "sed 'a text\\n…' f",
+        Shell::Posix,
+        &posix,
+        distinct(|_| "a text\n".to_string()),
+    );
+}

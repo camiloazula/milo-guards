@@ -522,6 +522,33 @@ impl Checker<'_> {
                         checker.write(shell, unit.scope(), file, "edits");
                     }
                 });
+                // The commands of the script that run a program or write a
+                // file; one it cannot split or read is not read.
+                let acts = crate::sed::read(args);
+                if let Some(script) = acts.runs {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a command the guard does not read",
+                        Some(script),
+                    );
+                }
+                if let Some(file) = acts.script_file {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a sed script the guard does not read",
+                        Some(file),
+                    );
+                }
+                if let Some(script) = acts.unread {
+                    self.add(
+                        Rule::Unknown,
+                        "runs a sed script the guard cannot read",
+                        Some(script),
+                    );
+                }
+                for file in &acts.writes {
+                    self.write(shell, unit.scope(), file, "writes to");
+                }
             }
             "perl" if shell == Shell::Posix => {
                 for file in perl_edits(args).unwrap_or_default() {

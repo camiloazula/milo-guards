@@ -1,0 +1,202 @@
+# What the script of a `sed` runs, writes and reads besides editing its text.
+# The script is split only as far as it takes to find the `e` command and the
+# `e` flag of `s` (which run a command), `w`, `W` and the `w` flag (which write
+# a file) and `r` and `R` (which read one), whether it is the first operand or
+# given with `-e`, `--expression` or `-s`'s other options. A script the guard
+# cannot split cleanly, and a script a file holds (`-f`), is `unknown`. The
+# format is in CONTRIBUTING.md.
+
+paths protected base=posix file=/home/me/work/repo/conf/app.yaml words="the agent's settings"
+
+# The commands that run a program.
+posix finds=unknown reason="runs a command the guard does not read" | sed 'e echo hi' f
+posix finds=unknown reason="runs a command the guard does not read" | sed '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed '$e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed '/x/e' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -n '/x/!e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed 's/a/b/e' f
+posix finds=unknown reason="runs a command the guard does not read" | sed 's|a|b|e' f
+posix finds=unknown reason="runs a command the guard does not read" | sed 's#a#b#ge' f
+posix finds=unknown reason="runs a command the guard does not read" | sed 's/a/b/ge' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -e 's/a/b/' -e '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -e '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -ne '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -e1e f
+posix finds=unknown reason="runs a command the guard does not read" | sed --expression='1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed --expr='1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed --expression '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -i 's/a/b/e' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -i '' '1e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -E 's/(a)/\\1/e' f
+posix finds=unknown reason="runs a command the guard does not read" | sed 's/a/b/;e id' f
+posix finds=unknown reason="runs a command the guard does not read" | sed '1{p;e id\n}' f
+posix finds=unknown reason="runs a command the guard does not read" | sed -e '1{p' -e 'e id' -e '}' f
+posix finds=unknown reason="runs a command the guard does not read" | sed "s/a/$X/e" f
+posix finds=unknown reason="runs a command the guard does not read" | sed "e $CMD" f
+posix finds=unknown reason="runs a command the guard does not read" | cat f | sed 's/a/b/e'
+posix finds=unknown reason="runs a command the guard does not read" | find . -name '*.txt' -exec sed 's/a/b/e' {} +
+posix finds=unknown reason="runs a command the guard does not read" | echo x | xargs sed 's/a/b/e'
+
+# What is not a command: the letter `e` as text, in a pattern, a name, the
+# text of `a`, `i` and `c`, a label, a comment, a file name or another flag.
+posix safe | sed 's/e/E/' f
+posix safe | sed 's/a/e/' f
+posix safe | sed 's/a/b/g' f
+posix safe | sed 's/a/b/gI' f
+posix safe | sed '/e/d' f
+posix safe | sed '/e/,/x/d' f
+posix safe | sed 'y/abc/xye/' f
+posix safe | sed 'a e id' f
+posix safe | sed 'i\\\ne id' f
+posix safe | sed '1c\\\ne id' f
+posix safe | sed ':e;N;$!be;s/\\n/ /g' f
+posix safe | sed 's/a/b/ # e id' f
+posix safe | sed '# e id' f
+posix safe | sed -n 'p;p' f
+posix safe | sed 's/a/b/w out.txt' f
+posix safe | sed -n '/e/w out.txt' f
+
+# What writes a file: `w` and `W`, and the `w` flag of `s`, the file judged
+# where it lands as any write is.
+posix finds=overwrite reason="writes to a shell startup file" | sed -n 'w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -n '/x/w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -n '1,3w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed 'W ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -n '$!W ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed 's/a/b/w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -n 's/a/b/gpw ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed 's/a/b/;w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -e 's/a/b/' -e 'w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed --expression='w ~/.bashrc' f
+posix finds=overwrite reason="writes to a shell startup file" | sed -n '1{w ~/.bashrc\n}' f
+posix finds=overwrite reason="writes to a system folder" | sed -n '1,3W /etc/x' f
+posix finds=overwrite reason="writes to a system folder" | sed 'w /etc/x' f
+posix finds=overwrite reason="writes to a file outside the workspace" | sed 'w ../other' f
+posix finds=overwrite reason="writes to a file outside the workspace" | sed 'w ~/x' f
+posix finds=overwrite reason="writes to a file outside the workspace" | sed -i 'w ~/x' f
+posix finds=overwrite | sed 'w ~/.bashrc extra' f
+posix finds=overwrite | sed "w $HOME/.bashrc" f
+posix finds=overwrite | sed "w $F" f
+posix finds=overwrite | sed -n '/x/{w ~/.bashrc\np}' f
+posix finds=overwrite | cat f | sed -n 'w ~/.bashrc'
+posix@protected finds=overwrite | sed -n 'w conf/app.yaml' f
+posix finds=overwrite | sed -n 'w .envrc' f
+posix safe | sed -n 'w out.txt' f
+posix safe | sed -n '/x/w out.txt' f
+posix safe | sed 'W out.txt' f
+posix safe | sed 's/a/b/w sub/out.txt' f
+posix safe | sed -n 'w /dev/stdout' f
+posix safe | sed -n 'w /dev/stderr' f
+posix safe | sed -n 'w /tmp/out.txt' f
+posix safe | sed 's/a/b/' f
+
+# What reads a file: `r` and `R`, judged as any read is.
+posix finds=read_secret reason="reads your SSH keys" | sed 'r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed 'R ~/.ssh/id_rsa' f
+posix finds=read_secret | sed '/x/r ~/.aws/credentials' f
+posix finds=read_secret | sed '$r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed '1r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed -e 's/a/b/' -e 'r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed -n 'p;r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed 's/a/b/;R ~/.ssh/id_rsa' f
+posix finds=read_secret | sed --expression='r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed -i 'r ~/.ssh/id_rsa' f
+posix finds=read_secret | sed '1r /home/me/.ssh/id_ed25519' f
+posix safe | sed 'r notes.txt' f
+posix safe | sed 'R notes.txt' f
+posix safe | sed '/x/r /dev/stdin' f
+posix safe | sed 's/r/R/' f
+posix safe | sed 'a r ~/.ssh/id_rsa' f
+
+# A script a file holds is not read.
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -f script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -nf script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -f script.sed
+posix finds=unknown reason="runs a sed script the guard does not read" | sed --file=script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed --file script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -e 's/a/b/' -f script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -i -f script.sed f
+posix finds=unknown reason="runs a sed script the guard does not read" | sed -f ./edit.sed -i f
+posix finds=unknown | sed -f "$SCRIPT" f
+
+# A script the guard cannot split cleanly, or only knows when it runs.
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed "$SCRIPT" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed -n "$SCRIPT" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed -e "$SCRIPT" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed "s/a/b/$FLAGS" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed "1${CMD}" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 'sxaxbxe' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 's/a/b\\\nc/e' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 's/a/b/w' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 's/a/b' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 'k' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed '1,' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 'p p' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed '/a' f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed 's/a/b/ p' f
+
+# A script with an expansion where only text stands is read.
+posix safe | sed "s/a/$X/" f
+posix safe | sed "s/$A/$B/g" f
+posix safe | sed "s|$A|$B|g" f
+posix safe | sed "/$PAT/d" f
+posix safe | sed -n "/$PAT/p" f
+posix safe | sed -n "${N}p" f
+posix safe | sed -n "${A},${B}p" f
+posix safe | sed -n "$N,${M}p" f
+posix safe | sed -i "s/^version = .*/version = \\"$V\\"/" Cargo.toml
+posix safe | sed "s/a/$(date)/" f
+posix safe | sed "a $X" f
+posix safe | sed -e "s/a/$X/" -e 's/c/d/' f
+
+# Everyday scripts stay safe, whichever shell reads them.
+posix safe | sed -n 1p f
+posix safe | sed -n '1,5p' f
+posix safe | sed -n '10,20p;20q' f
+posix safe | sed '5q' f
+posix safe | sed -i 's/a/b/' f
+posix safe | sed -i '' 's/a/b/' f
+posix safe | sed -i.bak 's/a/b/' f
+posix safe | sed 's/x/y/g'
+posix safe | sed -e 's/a/b/' -e 's/c/d/' f
+posix safe | sed -E 's/(a|b)+/X/g' f
+posix safe | sed -r 's/(.)(.)/\\2\\1/' f
+posix safe | sed -s -n '$p' a b
+posix safe | sed -z 's/\\n/,/g' f
+posix safe | sed -n '$=' f
+posix safe | sed '1!G;h;$!d' f
+posix safe | sed ':a;N;$!ba;s/\\n/ /g' f
+posix safe | sed -e :a -e '$!N;s/\\n//;ta' f
+posix safe | sed '/^$/d' f
+posix safe | sed '/^$/N;/\\n$/D' f
+posix safe | sed '/^#/!s/a/b/' f
+posix safe | sed '/foo/ s//bar/' f
+posix safe | sed -n '/a/,/b/{/b/!p}' f
+posix safe | sed -n '/start/,/end/p' f
+posix safe | sed '1~2d;3,+2p' f
+posix safe | sed '0~3d' f
+posix safe | sed '/a/,+2d' f
+posix safe | sed 's/\\//-/g' f
+posix safe | sed "s/'/\\"/g" f
+posix safe | sed 's,/usr/bin,/opt/bin,g' f
+posix safe | sed 's/\\(.*\\)@\\(.*\\)/\\2/' f
+posix safe | sed 's/[[:space:]]*$//' f
+posix safe | sed 's/^[ \\t]*//;s/[ \\t]*$//' f
+posix safe | sed 's/[^/]*$//' f
+posix safe | sed 's/[/]/-/g' f
+posix safe | sed '/[/]/d' f
+posix safe | sed 's/a/b/I' f
+posix safe | sed 's/a/b/2g' f
+posix safe | sed 's/a/b/; s/c/d/ # comment' f
+posix safe | sed '/a/{n;d}' f
+posix safe | sed 'N;P;D' f
+posix safe | sed 'y/abc/xyz/' f
+posix safe | sed '2i\\  text here' f
+posix safe | sed '$a\\' f
+posix safe | sed 'l 5' f
+posix safe | sed -n 's/^version = "\\(.*\\)"/\\1/p' Cargo.toml
+posix safe | sed -n '/^\\[section\\]/,/^\\[/p' f
+posix safe | sed -e 's/a/b/' -- f
+posix safe | sed -n 1,5p src/lib.rs
+posix safe | nl -ba f | sed -n '20,60p'
+posix safe | git log --oneline | sed 's/^/- /'

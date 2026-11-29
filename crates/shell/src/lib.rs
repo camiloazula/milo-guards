@@ -65,6 +65,7 @@ mod path;
 mod posix;
 mod powershell;
 mod said;
+mod sed;
 mod startup;
 mod tangled;
 #[cfg(feature = "testing")]

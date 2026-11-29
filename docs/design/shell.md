@@ -4627,6 +4627,29 @@ guard does not know is not judged as a writer; these are the ones it knows.
   parameters as the write cmdlets are (`Export-Csv out.csv ';'` takes `;` as
   the delimiter). `ConvertTo-Json | Set-Content` and `Out-File` are the write
   cmdlets' already.
+- **A `sed` script** is split only as far as it takes to find what it runs,
+  writes and reads besides editing: its addresses, its commands and their
+  flags, the text of `a`, `i` and `c`, and the parts of `s` and `y` between
+  their delimiters. The `e` command and the `e` flag of `s` run a command,
+  which is `unknown`, "runs a command the guard does not read"; `w` and `W`
+  and the `w` flag of `s` write the file they are given, to the end of the
+  line, judged where it lands as any write is (`/dev/stdout` and the
+  workspace stay safe); `r` and `R` read the file they are given, judged as
+  any read is, a key among them. The script is the first operand, or each
+  `-e` (`--expression`, joined to its option or not, in a bundle, the long name
+  by any start of it), joined with a new line between them. A script a file
+  holds (`-f`, `--file`) is `unknown`, "runs a sed script the guard does not
+  read", and so is one the guard cannot split cleanly, "runs a sed script the
+  guard cannot read": a delimiter of `s` or `y` that is not one of the
+  usual punctuation, a part that ends in a new line a backslash escapes, a
+  command the guard does not know, anything after a command but a `;`, a `}`
+  or a comment, an `s` whose `w` has no file, a script that is wholly an
+  expansion, and an expansion where a command or a flag stands. An expansion
+  inside a pattern, a replacement, an address or a name is read as plain text.
+  A part ends at the first delimiter a backslash does not escape, as GNU `sed`
+  reads it, and not inside a bracket expression, as BSD's and POSIX's does
+  (`s/[^/]*$//`): the script is read both ways, and each way that makes sense
+  counts, so the commands either finds are found.
 - **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
   start of the long name that no other long option of `sort` starts with)
   writes the file; `--files0-from=FILE` reads the file, as a key or any other
