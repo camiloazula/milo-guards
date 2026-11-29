@@ -28,7 +28,7 @@ mod archives;
 
 pub(crate) use archives::commands as archive_commands;
 pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
-pub(crate) use transfers::aria2c_hooks;
+pub(crate) use transfers::{aria2c_hooks, curl_long_names};
 use transfers::{expanded, formats_from_files, logged_to};
 
 mod code;

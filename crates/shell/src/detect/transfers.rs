@@ -740,6 +740,22 @@ pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
+/// The long options of curl that start with the name of one it reads a file
+/// with, and that it has added since 8.5, the last version that takes any
+/// start of the name of an option: a start of such a name is read as the
+/// older option, which the older curl takes it for.
+const CURL_NEWER: [&str; 1] = ["upload-flags"];
+
+/// Every long option of curl whose start curl 8.5 and before take for it: the
+/// whole of its names the guard knows, but the options added since.
+pub(crate) fn curl_long_names() -> Vec<&'static str> {
+    [CURL_LONG.as_slice(), &[CURL_WRITE_OUT], CURL_OTHER]
+        .concat()
+        .into_iter()
+        .filter(|name| !CURL_NEWER.contains(name))
+        .collect()
+}
+
 /// The options of curl, with each `--expand-NAME` read as `--NAME`.
 fn curl_expanded(args: &[Arg]) -> Vec<Arg> {
     let mut out = Vec::with_capacity(args.len());

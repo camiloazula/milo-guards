@@ -4718,7 +4718,12 @@ GNU programs whose options the guard reads in the same way (`cp`, `mv`, `ln`,
 where a long option that takes a value only after `=` takes no word of its
 own): the start of the name of an option that names a folder or a file they
 write, read or take their words from (and `sed`'s option to edit in place) is
-that option; the other starts of names are read as before. A start of the names of
+that option, and so is the start of the name of curl's options that read or
+send a file or take options from one (`--config`, `--data*`, `--form`,
+`--header`, `--json`, `--upload-file`, `--variable`), among the names of the
+curl that takes a start of a name (before 8.6); the other starts of names are
+read as before. A word only known when it runs that holds such an option and
+its value is read as the option. A start of the names of
 more than one option is none of them, as the program refuses it. `rm`, `split`,
 `csplit`, `sort`, `less`, `file` and `git` are read by a start of a name of
 their own, `rsync`, `find`, `dd` and the OpenSSH programs do not take one,

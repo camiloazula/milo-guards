@@ -65,7 +65,12 @@ a caller is here, what it changes inside a guard is in the commits.
   read or take their words from, and `sed`'s option to edit in place, are read
   when they are written as the start of the option's name, as `getopt_long`
   reads them: the files are judged as they are when the option is written
-  whole. A start of the names of two options is neither. `xargs` finds the
+  whole. A start of the names of two options is neither. The long options of
+  `curl` that read or send a file, or take options from one (`--config`,
+  `--data`, `--data-binary`, `--data-urlencode`, `--form`, `--header`,
+  `--json`, `--upload-file` and `--variable`), are read the same way (for the curl
+  that takes a start of a name), and so is a word of any of these programs
+  that holds such an option and a value only known when it runs. `xargs` finds the
   command its input is handed to past a long option written as the start of
   its name, and past one whose value is optional, which takes no word of its
   own.

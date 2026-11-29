@@ -8,7 +8,10 @@
 //! some of them (`tar`'s and `grep`'s) with the reading of a name the guard
 //! does not know, which is the riskier one.
 
-use crate::unit::{long_named, Arg};
+use std::borrow::Cow;
+
+use crate::detect::curl_long_names;
+use crate::unit::{long_named, written_option, Arg};
 
 /// The long options of GNU `cp`.
 const CP: &[&str] = &[
@@ -413,23 +416,43 @@ const TAR: &[&str] = &[
     "zstd",
 ];
 
+/// The long options of curl whose value names a file it reads, sends or takes
+/// its options from, and that the guard reads by their whole names only. The
+/// files it writes are read by their starts elsewhere.
+const CURL_READ: &[&str] = &[
+    "config",
+    "data",
+    "data-ascii",
+    "data-binary",
+    "data-urlencode",
+    "form",
+    "header",
+    "json",
+    "upload-file",
+    "variable",
+];
+
 /// The long options the guard knows of the program `key`, when it reads them
 /// as `getopt_long` does, and those of them it reads by their whole name
 /// only: the one that names the folder a copy lands in, `sed`'s script and
-/// option to edit in place, the patterns and files of patterns of `grep`, and the files
-/// `diff` and `tar` take their words from.
-fn table(key: &str) -> Option<(&'static [&'static str], &'static [&'static str])> {
-    match key {
-        "cp" => Some((CP, &["target-directory"])),
-        "mv" => Some((MV, &["target-directory"])),
-        "ln" => Some((LN, &["target-directory"])),
-        "install" => Some((INSTALL, &["target-directory"])),
-        "sed" => Some((SED, &["expression", "file", "in-place"])),
-        "grep" | "egrep" | "fgrep" => Some((GREP, &["exclude-from", "file", "regexp"])),
-        "diff" => Some((DIFF, &["exclude-from", "from-file", "to-file"])),
-        "tar" | "gtar" => Some((TAR, &["exclude-from", "files-from"])),
-        _ => None,
-    }
+/// option to edit in place, the patterns and files of patterns of `grep`, the
+/// files `diff` and `tar` take their words from, and the files curl reads,
+/// sends and takes its options from.
+fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static str])> {
+    let (all, rewritten): (&'static [&'static str], &'static [&'static str]) = match key {
+        "cp" => (CP, &["target-directory"]),
+        "mv" => (MV, &["target-directory"]),
+        "ln" => (LN, &["target-directory"]),
+        "install" => (INSTALL, &["target-directory"]),
+        "sed" => (SED, &["expression", "file", "in-place"]),
+        "grep" | "egrep" | "fgrep" => (GREP, &["exclude-from", "file", "regexp"]),
+        "diff" => (DIFF, &["exclude-from", "from-file", "to-file"]),
+        "tar" | "gtar" => (TAR, &["exclude-from", "files-from"]),
+        // curl's: the files it reads and sends, and takes its options from.
+        "curl" => return Some((Cow::Owned(curl_long_names()), CURL_READ)),
+        _ => return None,
+    };
+    Some((Cow::Borrowed(all), rewritten))
 }
 
 /// The arguments of `key` with each long option written as the start of the
@@ -447,7 +470,8 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
             if ended {
                 return arg.clone();
             }
-            let Some(text) = arg.known() else {
+            // A word only known when it runs is an option as it is written.
+            let Some(text) = arg.known().or_else(|| written_option(arg)) else {
                 return arg.clone();
             };
             if text == "--" {
@@ -460,13 +484,18 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
             let (name, value) = rest
                 .split_once('=')
                 .map_or((rest, None), |(name, value)| (name, Some(value)));
-            match long_named(name, all) {
+            match long_named(name, &all) {
                 Some(full) if full != name && rewritten.contains(&full) => {
                     changed = true;
-                    Arg::Known(match value {
+                    let text = match value {
                         Some(value) => format!("--{full}={value}"),
                         None => format!("--{full}"),
-                    })
+                    };
+                    if arg.known().is_some() {
+                        Arg::Known(text)
+                    } else {
+                        Arg::Unknown(text)
+                    }
                 }
                 _ => arg.clone(),
             }
@@ -511,10 +540,29 @@ mod tests {
     }
 
     #[test]
+    fn a_start_of_one_option_of_curl_is_the_option() {
+        let read = whole("curl", &known(&["--conf=x", "--data-bin", "@y"])).unwrap_or_default();
+        assert_eq!(read, known(&["--config=x", "--data-binary", "@y"]));
+        let read = whole("curl", &[Arg::Unknown("--upload-f=$F".to_string())]);
+        assert_eq!(
+            read,
+            Some(vec![Arg::Unknown("--upload-file=$F".to_string())])
+        );
+        // Two options, and an option that reads no file.
+        assert!(whole("curl", &known(&["--con", "--data-", "--form-s"])).is_none());
+    }
+
+    #[test]
     fn options_end_at_two_dashes_and_other_programs_are_left_alone() {
         assert!(whole("cp", &known(&["--", "--target=/x"])).is_none());
         assert!(whole("ls", &known(&["--target=/x"])).is_none());
-        assert!(whole("cp", &[Arg::Unknown("--target=$D".to_string())]).is_none());
+        // A value only known when it runs is a part of the option's word.
+        let read = whole("cp", &[Arg::Unknown("--target=$D".to_string())]);
+        assert_eq!(
+            read,
+            Some(vec![Arg::Unknown("--target-directory=$D".to_string())])
+        );
+        assert!(whole("cp", &[Arg::Unknown("$D".to_string())]).is_none());
     }
 
     #[test]
