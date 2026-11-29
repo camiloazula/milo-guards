@@ -6,6 +6,89 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.5 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: the values a line sets for a variable a
+later program reads are kept through wrappers, `eval`, cmd's `call set`,
+PowerShell's ways of setting one and the table of `Start-Process`, and every
+value the line may give is judged; an append is joined to each value the line
+gave, and an append to a value the line did not surely set, or to a command
+line, is `unknown`; `read`, `mapfile`, `readarray` and `printf -v` set the
+variables they name; a function put in the environment for a bash is read as
+code; a version manager's variable that points outside the workspace is
+`unknown`; and a value is surely set only when nothing may stop it, which a
+declaration bash rejects and a redirect that may fail can. A few answers became
+`safe` on purpose: an assignment the line surely makes replaces an earlier
+value, and a version manager's own default home is no folder outside the
+workspace. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.4: a
+false-alarm share of 0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 %
+in cmd), and no everyday answer moved.
+
+- `milo-guards-shell`: a value a line sets for a variable a later program
+  reads is no longer lost or hidden. A declaration behind an assignment or a
+  builtin (`export` or the like with a prefix assignment, or behind `command`),
+  what a script run in this shell sets (`eval`, PowerShell's `Invoke-Expression`)
+  and cmd's `call set` set the variable for the commands after them, as the
+  line's own declaration does. A command a variable names for `npx` and `npm
+  exec`, and the options `zip` reads, are read for every value the line may
+  give: one given in a branch, a subshell, a function body or after `&&` or
+  `||` no longer hides the one before it, and only a value the line surely
+  gives takes the place of the ones before it. A value the line gives only
+  where it may not run is one more the variable may hold, besides what the
+  environment gave it: `zip` may read `ZIP` when `ZIPOPT` is only set there.
+  A declaration that may fail sets nothing the line can count on: `local`
+  outside a function, `export`, `declare`, `typeset` or `readonly` given an
+  option the guard does not know, or a group or a command with a redirect
+  other than a close (`>&-`), a here-document, a here-string or a file
+  redirect to `/dev/null`: any other file, a word only known when it runs and
+  every copy of a descriptor (`>&2`, `2>&1`, `<&3`) may fail.
+  cmd's `call` is read through each `call` in front of it and its carets, and
+  an unquoted `set` ends its value at `&` and `&&` and runs what follows in
+  the same cmd, as the quoted one does.
+- `milo-guards-shell`: a value appended to a variable a program reads as
+  arguments or as a command (`NAME+=…`) is joined to each value the line gave
+  that variable since the line last surely gave it one, so the arguments or
+  the command the two make are the ones read, not the appended text alone. An append to a variable the line did not
+  surely give a value (its values are in a branch, a subshell, a function body,
+  after `||` or a command's own) is also the appended text alone. A value an
+  append makes past 256 bytes is only known when it runs, so a line of many
+  appends is read in time that grows with its length. An append to a
+  command a variable names that the line did not give in full adds arguments to
+  a command the guard cannot read, and is `unknown`.
+- `milo-guards-shell`: fish's `builtin set` sets a variable as `set` does, as
+  `builtin export` and `command export` set one in a POSIX shell.
+- `milo-guards-shell`: a variable a program reads that `read`, `mapfile` or
+  `printf -v` sets is the value they give it (what `printf` prints, where
+  that is known) or one only known when it runs, as it is for an `export`
+  of it. `printf` sets a variable only as bash reads its options: `-v NAME`
+  or `-vNAME` before the format (a word that starts with `-` before it is an
+  invalid option, and sets nothing), and the element of an array is not the
+  variable. A word before the format that is only known when it runs may be
+  `-v`: the line is `unknown` ("sets a variable only known when it runs")
+  when a name and a format come after it and the name is only known when it
+  runs or is a variable a program reads. What it prints is not built past the
+  longest line. `builtin` takes a `--` before the name it runs. cmd reads Git for Windows' `env` as the
+  wrapper it is, and the variables in the table of PowerShell's `Start-Process
+  -Environment` are read as the started program's own: `NODE_OPTIONS` among
+  them is judged for node, a runner that starts it, a shell (`cmd`,
+  `powershell`, `pwsh`, `bash`, `sh` and the like) or a wrapper that starts
+  programs (`env`, `wsl`, `timeout`, `xargs` and the like), or a program only
+  known when it runs.
+- `milo-guards-shell`: a function a line puts in the environment for a bash to
+  import (a `BASH_FUNC_` variable, or the macOS bash 3.2's `__BASH_FUNC<…>()`,
+  set by PowerShell and cmd too) is read as the definition it is, and one
+  that cannot be read is `unknown`. The variables the version managers read to
+  pick a program and where to look for it (`rbenv`, `pyenv`, `nodenv`,
+  `goenv`, `asdf`, `mise`, `sdkman` and `nvm`) are read as the variables Ruby
+  loads code through are: a folder outside the workspace, or a value only
+  known when the line runs, is `unknown`. The folder each manager is in
+  without its variable is not outside the workspace, and the folders of `nvm`
+  and `sdkman` are judged for the scripts a line sources and for the shell
+  functions `nvm` and `sdk` that run what the folder holds (`NVM_DIR` for
+  `nvm`, `SDKMAN_DIR` and `SDKMAN_CANDIDATES_DIR` for `sdk`), not for every
+  program.
+
 ## 0.3.4 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

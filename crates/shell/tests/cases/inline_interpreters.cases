@@ -928,6 +928,79 @@ posix safe | BUNDLE_SETTINGS=s irb x.rb
 posix safe | RUBYOPT=-w erb x.erb
 posix finds=unknown | RUBYOPT=-Ku erb x.erb
 posix finds=unknown | RUBYOPT=-r/tmp/evil ruby x.rb
+# The variables of the version managers whose shims run a program say which
+# program and where to look for it: outside the workspace, or only known
+# when it runs, is unknown.
+posix finds=unknown reason="runs a program a version manager takes from outside the workspace" | RBENV_ROOT=/tmp/x rbenv exec ruby x.rb
+posix finds=unknown | RBENV_VERSION=../.. ruby x.rb
+posix finds=unknown | export RBENV_ROOT=/tmp/x; ruby x.rb
+posix finds=unknown | env PYENV_ROOT=/tmp/x python x.py
+posix finds=unknown | PYENV_VERSION=$v python x.py
+posix finds=unknown | NODENV_VERSION=/tmp/x node x.js
+posix finds=unknown | GOENV_ROOT=/tmp/x go run x.go
+posix finds=unknown | ASDF_RUBY_VERSION=path:/tmp/x ruby x.rb
+posix finds=unknown | ASDF_DATA_DIR=/tmp/x ruby x.rb
+posix finds=unknown | MISE_DATA_DIR=/tmp/m mise exec -- ruby x.rb
+# `NVM_DIR` and the folders of `sdkman` hold scripts a line sources, which no
+# program reads: they are judged for the scripts it sources.
+posix safe | SDKMAN_DIR=/tmp/s java -version
+posix safe | NVM_DIR=/tmp/n node x.js
+posix safe | export NVM_DIR=/tmp/n; node x.js
+posix finds=unknown | export NVM_DIR=/tmp/n; . "$NVM_DIR/nvm.sh"
+posix finds=unknown | export NVM_DIR=/tmp/n; source "$NVM_DIR/nvm.sh"
+posix finds=unknown | export SDKMAN_DIR=/tmp/s; . "$SDKMAN_DIR/bin/sdkman-init.sh"
+posix finds=unknown | NVM_DIR=/tmp/n bash -c '. "$NVM_DIR/nvm.sh"'
+# The shell functions `nvm` and `sdk` read the folder their variable names, and
+# run what it holds, as `.` and `source` do.
+posix finds=unknown | export NVM_DIR=/tmp/evil; nvm use 18; node x.js
+posix finds=unknown | NVM_DIR=/tmp/evil nvm use 18
+posix finds=unknown | export NVM_DIR=/tmp/evil; nvm ls
+posix finds=unknown | export SDKMAN_DIR=/tmp/evil; sdk use java 17
+posix finds=unknown | export SDKMAN_CANDIDATES_DIR=/tmp/evil; sdk use java 17
+posix finds=unknown | NVM_DIR=$d nvm use 18
+posix finds=unknown | export NVM_DIR=/tmp/evil; /usr/local/bin/nvm use 18
+posix safe | export NVM_DIR="$HOME/.nvm"; nvm use 18; node x.js
+posix safe | export NVM_DIR=~/.nvm; nvm use 18
+posix safe | export SDKMAN_DIR="$HOME/.sdkman"; sdk use java 17
+posix safe | NVM_DIR=./.nvm nvm use 18
+posix safe | export NVM_DIR=/tmp/evil; sdk use java 17
+posix safe | export SDKMAN_DIR=/tmp/evil; nvm use 18
+posix safe | export NVM_DIR=/tmp/evil; node x.js
+posix safe | export SDKMAN_DIR=/tmp/evil; java -version
+# The folder a manager is in without its variable is no other one, a folder
+# outside the workspace that is not it stays unknown.
+posix safe | export PYENV_ROOT="$HOME/.pyenv"; git status
+posix safe | export PYENV_ROOT=~/.pyenv; git status
+posix safe | export PYENV_ROOT=/home/me/.pyenv; git status
+posix safe | export PYENV_ROOT="$HOME/.pyenv"; python x.py
+posix safe | export RBENV_ROOT="$HOME/.rbenv"; ruby x.rb
+posix safe | export NODENV_ROOT="$HOME/.nodenv"; node x.js
+posix safe | export GOENV_ROOT="$HOME/.goenv"; go run x.go
+posix safe | ASDF_DIR=$HOME/.asdf asdf current
+posix safe | export ASDF_DATA_DIR="$HOME/.asdf"; ruby x.rb
+posix safe | export MISE_DATA_DIR="$HOME/.local/share/mise"; mise ls
+posix safe | export NVM_DIR="$HOME/.nvm"; node x.js
+posix safe | export SDKMAN_DIR="$HOME/.sdkman"; java -version
+posix finds=unknown | export PYENV_ROOT="$HOME/.pyenv/../x"; git status
+posix finds=unknown | export PYENV_ROOT="$HOME/.rbenv"; git status
+posix finds=unknown | export PYENV_ROOT=/tmp/x; git status
+posix finds=unknown | export PYENV_ROOT=~/pyenv; git status
+posix finds=unknown | export RBENV_ROOT=/opt/rbenv; ruby x.rb
+posix safe | export PYENV_VERSION=3.12; python x.py
+posix safe | RBENV_VERSION=3.2.0 ruby -v
+posix safe | RBENV_VERSION=3.2.0 ruby x.rb
+posix safe | PYENV_VERSION=3.11 python x.py
+posix safe | NVM_DIR=./.nvm node x.js
+posix safe | rbenv_root=/tmp/x ruby x.rb
+powershell finds=unknown | $env:RBENV_ROOT='C:\\tmp'; ruby x.rb
+cmd finds=unknown | set rbenv_root=C:\\tmp&& ruby x.rb
+# A variable `printf -v` sets is what it prints, and one `read` or `mapfile`
+# sets is only known when it runs.
+posix finds=unknown | export RUBYOPT=-w; printf -v RUBYOPT %s -r/tmp/evil/x.rb; ruby x.rb
+posix finds=unknown | export RUBYOPT=-w; read RUBYOPT; ruby x.rb
+posix finds=unknown | export RUBYOPT=-w; mapfile RUBYOPT < f; ruby x.rb
+posix finds=unknown | export RUBYOPT=-r/tmp/evil; printf -v RUBYOPT %s -w; ruby x.rb
+posix safe | export RUBYOPT=-w; printf -v RUBYOPT %s -W0; ruby x.rb
 posix finds=unknown | RUBYOPT=-r/tmp/evil rspec
 powershell finds=unknown | $env:RUBYOPT='-r/tmp/evil'; rake test
 cmd finds=unknown | set RUBYOPT=-r/tmp/evil && rake test

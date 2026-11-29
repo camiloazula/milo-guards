@@ -502,8 +502,11 @@ off for npm (`uvx rimraf==1.0 ~`, `pipx run 'black[jupyter]'`). The command
 the line sets where they run (npm reads the name in any case, so
 `NPM_CONFIG_CALL` too), read as `-c` is: a prefix assignment, `env`, an
 assignment or `export` earlier in the line, PowerShell's `$env:` and cmd's
-`set`; a value only known when it runs is `unknown`. The line sets the value
-once and may run it many times (`npx; npx; …`), each a reading of the whole
+`set`; a value only known when it runs is `unknown`. Every value the line gives
+it is a command that may run, one set in a branch, a subshell or a function
+body, or in front of the runner, as well as the one before it, so each is read
+(past eight of them the command is only known when it runs). The line sets the
+value once and may run it many times (`npx; npx; …`), each a reading of the whole
 value, so those readings are bounded by the longest line (64 KiB), as they
 would be had the line written the command out each time; past it, the line
 is unreadable. `bun run -e`, `--eval`, `-p` and `--print` are `bun -e` and
@@ -1533,7 +1536,9 @@ and its findings are the line's, since the shell runs it as the same user.
   as bash keeps a subscript in 64 bits: `PS4[18446744073709551616]` is
   `PS4[0]`), after `export`,
   `declare`, `typeset` and the like (also quoted, `export "PS4=…"`, and
-  behind `builtin` and `command`: `builtin export PS4=…`; `command -v
+  behind `builtin` and `command`: `builtin export PS4=…`, and after an
+  assignment in front of it, `A=1 export PS4=…`, which the grammar reads as a
+  command and not a declaration; `command -v
   export PS4=…` only says what `export` is and sets nothing; the name of the
   variable is the word the shell makes of it, so `export "npm_config_call"=x`
   and `export npm\_config_call=x` set `npm_config_call`, and a name only known
@@ -1941,7 +1946,11 @@ nested script in a process of its own does not reach the rest of the line;
 `eval` runs in this shell, so its `cd` does, and so does the `cd` in a string
 PowerShell's `Invoke-Expression` runs (`iex 'cd C:\Windows'`), since the session
 has one location; in a pipeline only zsh runs the
-last stage in this shell, but, as for a `cd`, any stage counts. Where a `cd` went is
+last stage in this shell, but, as for a `cd`, any stage counts. So do the variables
+a program reads (`TF_CLI_ARGS`, `npm_config_call`, `ZIPOPT` and the rest): what an
+`eval` or an `iex` sets stays set for the commands after it, past the
+assignments and wrappers in front of the `eval` itself, and cmd's `call set X=y`
+sets `X` as `set` does (through each `call` in front of it, with its carets taken off); a script in a process of its own sets none. Where a `cd` went is
 unknown when its target is, and then so is every relative path after it.
 A script a program runs in a folder of its own choosing, which the line does
 not say (`git submodule foreach` runs its command in each submodule), is read
@@ -3323,9 +3332,20 @@ ZIPOPT=-m; zip …`, `ZIPOPT=-m; zip …`, since the variable may already be
 exported; `$env:ZIPOPT = '-m'` in PowerShell, `set ZIPOPT=-m` in cmd, in any
 case), is split as `zip` splits it, at white space, with a word that starts
 with `"` running to the next `"` and read without the quotes, and is read as
-`zip`'s first options. Each variable holds one value: an assignment replaces
-the one before it (`ZIPOPT+=…` adds to it), and one in front of a command is
-that command's only. `ZIP` is read too unless the line gives `ZIPOPT` a word,
+`zip`'s first options. A value the line surely gives (not in a branch, a
+subshell, a function body, a loop or after `&&` or `||`) replaces the ones
+before it (`ZIPOPT+=…` adds to each of them), and one in front of a command is
+that command's only; a value it may not give is one more the variable may hold,
+besides what the environment gave it when no value the line surely gave came
+before (the environment's own is not read, but `zip` reads `ZIP` when
+`ZIPOPT` holds nothing), and the options of every value held are read, up to
+eight of them (more is "gives zip options too long to read"). A value a
+declaration that may fail gives is no value the line surely gives (below, with
+`TF_CLI_ARGS`). An unquoted
+`set` in cmd ends its value at `&` and `&&` and what follows runs in the same
+cmd, so a second `set ZIPOPT=…` replaces the first, as the quoted one does; one
+after `||` may not run, and one before a `|` is a stage's of its own. `ZIP` is
+read too unless every `ZIPOPT` the line may give is a value of words it knows,
 so a `ZIPOPT` only known when it runs leaves both read. A value only known
 when it runs may hold any option: `unknown` ("gives zip options only known
 when it runs"), and so is one of more than 64 words or 1 KiB ("gives zip
@@ -5231,12 +5251,32 @@ does not read, `unknown`. `rails runner` (`r`), `rails console` (`c`) and `pry`
 run Ruby the guard does not read, `unknown`; `rubyw`, `ruby-3.3` and `jirb` are
 read as `ruby` and `irb` are.
 
+A variable named `BASH_FUNC_name%%` (an older bash: `BASH_FUNC_name()`; the bash
+3.2 of macOS: `__BASH_FUNC<name>()`) holds a function (`() { … }`) every bash
+that starts with it in its environment defines: the line that sets it (a prefix
+assignment, `env`, `export`, PowerShell's `${env:BASH_FUNC_name%%}`, `Set-Item`,
+`SetEnvironmentVariable` and `Start-Process -Environment`, cmd's `set`) is read
+with the definition `name() { … }`, so its commands are judged, and a name or a
+body the guard cannot read is `unknown`; a variable set to nothing holds none.
+
 What the line sets in the environment of any program is code a Ruby it
 starts loads, which is not on the line: `RUBYOPT`, `RAKEOPT` (rake's),
 `RUBYLIB`, `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG`,
 `BUNDLE_SETTINGS`, `BUNDLE_USER_CONFIG`, `BUNDLE_USER_HOME`,
 `RUBYGEMS_GEMDEPS`, `GEMRC`, and JRuby's `JRUBY_OPTS` and TruffleRuby's
-`TRUFFLERUBYOPT` (options, as `RUBYOPT` is), set on the line or exported (Windows reads
+`TRUFFLERUBYOPT` (options, as `RUBYOPT` is), and the variables the version
+managers' shims read to pick the program they run and where to look for it
+(those that start with `RBENV_`, `PYENV_`, `NODENV_`, `GOENV_`, `ASDF_` or
+`MISE_`, and `SDKMAN_DIR`, `SDKMAN_CANDIDATES_DIR` and `NVM_DIR`: a version
+such as `3.2.0` is a name in the workspace, a folder or a `path:` outside it is
+`unknown`, "runs a program a version manager takes from outside the workspace"),
+set on the line or exported: the folder a manager is in without the variable
+(`$HOME/.pyenv`, `.rbenv`, `.nodenv`, `.goenv`, `.asdf`, `.local/share/mise`,
+`.sdkman`, `.nvm`, and `~/` spellings of them, or a folder in it) is not
+outside the workspace for its own variables, and `NVM_DIR` and `SDKMAN_DIR`
+(and its candidates folder) are judged for the scripts a line sources (`.` and
+`source`) and for the shell functions that run what the folder holds (`nvm` for
+`NVM_DIR`, `sdk` for the sdkman folders), and not for any other program (Windows reads
 their names in any case, so a POSIX shell on a Windows machine does:
 `rubylib=/tmp rake` is `unknown` there and safe on a POSIX machine). The folders and
 files they name are judged by where they are (`RUBYLIB=lib` is safe, `RUBYLIB=/tmp/x`
@@ -7541,9 +7581,72 @@ command's own, so the values the line gives them where terraform runs are read
 as arguments of `apply`: a prefix assignment (`TF_CLI_ARGS=-destroy terraform
 apply`), `env TF_CLI_ARGS=…` and `sudo TF_CLI_ARGS=…`, and an assignment or
 `export` earlier in the line, which may set a variable that is already
-exported. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
+exported. An append (`NAME+=x`) to a variable a program reads as arguments or a
+command (`TF_CLI_ARGS`, `GIT_SSH_COMMAND`, `PAGER`) is joined to each value
+the line gave it since it last surely gave it one, the newest eight distinct
+ones (the values before that one are not what the variable holds; the values of
+other variables between are looked through at sixty-four for each value the
+line noted, so a line of appends is read in linear time, and past that there
+are more, and the append is also only known when it runs), so what the two make
+is read, and a value it makes past 256 bytes is only known when it runs, so a line of appends does not make values as long as the
+line; the append to one path a variable
+holds is only known when it runs, and so is the append to a command line the
+line did not give in full (`unknown`; what is appended is still read as a
+command line). Each value is noted with whether the line surely gave it (not in
+a branch, a subshell, a function body, a loop, after `&&` or `||`, or as a
+command's own, or by a declaration or a statement that may fail): when none of
+the values the variable holds is, the append may be to what the environment gave
+it, so the appended text alone is one more value of it, and a command line
+before it is one the guard cannot read. The values an append that surely runs
+makes are the ones the line surely gives from then on: the next append is
+joined to them and to none before. A declaration that may fail sets
+nothing the line can count on: `local` outside a function (bash and dash refuse
+it; in a function body the line is not sure of anything), `export`, `declare`,
+`typeset` and `readonly` given an option the guard does not know (it knows `-n`
+of `export`, `-a`, `-A`, `-g`, `-i`, `-l`, `-r`, `-t`, `-u` and `-x` of `declare`
+and `typeset` and `+i`, `+l`, `+t`, `+u` and `+x`, `-a` and `-A` of `readonly`;
+not `-f`, `-F` or `-p`, which name or print instead of setting), or a word only
+known when it runs that is no assignment, which may be an option, read up to the
+first name. A statement whose redirect may fail is not run (the shell does not run
+a group, a command or a declaration whose redirect fails), so what it gives a
+variable is not surely what the variable holds after it. Only three redirects are relied on not to fail: a close (`>&-`, `<&-`, `3>&-`,
+`0<&-`), a here-document or a here-string, and a file redirect (`>`, `>>`,
+`>|`, `<`, `&>`, `&>>`) to exactly `/dev/null`, each on a descriptor 0 to 9 or
+none. Every other one may: a file (it may not exist, or not be one the line
+may open, `/dev/stdout` and `/dev/stderr` included), a word only known when it
+runs, a descriptor above 9 or a `{name}` the shell picks, and every copy of a
+descriptor (`>&2`, `2>&1`, `<&3`, `9>&8`), since the line does not track which
+descriptors are open: an `exec` may have closed one (`exec >&-`) or failed to
+open one (`exec 3</nonexistent`), and bash goes on after a failed `exec`
+redirect. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a
 name the line gave no value it reads is a value only known when it runs, since
-`read`, `mapfile` or `printf -v` may have set it. PowerShell's
+`read`, `mapfile` or `printf -v` may have set it. Those three set such a variable
+themselves, also behind `builtin` and `command`: what `read` and `mapfile` put
+in it is only known when it runs, and what `printf -v` puts in it is what it
+prints when its format is plain text, `%s` and `%%` and every word it is given
+is known, and only known when it runs otherwise (and always when the format
+repeated for the words it has no place for would be longer than the longest
+line); a name only known when it runs may be any variable. `printf` sets a
+variable as bash reads its options: only the words before the format are
+options, `--` ends them, `-v NAME` and `-vNAME` set the variable (the last of
+them), and any other word that starts with `-` before the format is an invalid
+option, so `printf` sets nothing; a word before the format that is only known
+when it runs may be `-v` (`printf "$o" NAME %s x` with `o=-v`), so the line is
+`unknown` ("sets a variable only known when it runs") when a name and a format
+follow it and the name is only known when it runs or one the guard keeps the
+value of; the element of an array (`NAME[1]`), for
+`printf -v`, `read` and `mapfile`, is not surely the variable, which may hold
+what it did. `builtin` takes a `--` before the name of the builtin it runs, as
+`command` takes its options. Git for Windows' `env.exe` is read as `env` is in cmd and
+PowerShell, and the variables of the table a PowerShell `Start-Process
+-Environment` is given are read as the started program's own, `NODE_OPTIONS`
+among them for node, a runner that starts it (`npm`, `npx`, `pnpm`, `yarn`,
+`corepack`), a shell (`cmd`, `powershell`, `pwsh`, `bash`, `sh` and the other
+shells, by name or by path, with or without `.exe`), a wrapper that runs the
+program after it (`env`, `wsl`, `timeout`, `xargs` and the others the guard
+reads) and a program only known when it runs; any other program starts nothing
+the guard reads, and `Start-Process notepad -Environment @{ NODE_OPTIONS = … }`
+is read as `notepad` alone. PowerShell's
 `$env:TF_CLI_ARGS = '…'` and cmd's `set TF_CLI_ARGS=…` and `set
 "TF_CLI_ARGS=…"` are read the same, their names in any case, as Windows reads
 them; `Set-Item` or `New-Item` of `env:` (a wildcard name too),

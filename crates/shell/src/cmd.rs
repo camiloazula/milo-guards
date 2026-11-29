@@ -292,6 +292,9 @@ impl Walker<'_> {
             _ => node.byte_range(),
         };
         self.split.enter_command(range);
+        if node.kind() == "call_stmt" {
+            self.called_set(unit::text(&node, self.source));
+        }
         if !self.statement(node, stage, level) {
             self.command(node, stage, level);
             self.children(node, None, level);
@@ -1611,9 +1614,19 @@ impl Walker<'_> {
     /// `|`, and at a redirect, which it makes: `set x=1 > f` creates `f`.
     /// What follows is split again, so nothing hides in a value.
     fn assignment(&mut self, node: Node<'_>) {
-        self.tf_cli_args(node);
         let text = unit::text(&node, self.source);
-        let at = match unquoted_any(text, &['&', '|', '<', '>']) {
+        let scan = unquoted_any(text, &['&', '|', '<', '>']);
+        // A `set` before a `|` is a stage of a pipeline, which runs in a cmd
+        // of its own: what it sets is not the line's.
+        let piped = matches!(
+            scan,
+            Scan::Found(at) | Scan::Opaque(Some(at))
+                if text[at..].starts_with('|') && !text[at..].starts_with("||")
+        );
+        self.split.apart += usize::from(piped);
+        self.tf_cli_args(node);
+        self.split.apart -= usize::from(piped);
+        let at = match scan {
             Scan::Found(at) => Some(at),
             Scan::Missing => None,
             // The value holds a `%…%` that may change the quotes and the
@@ -1643,13 +1656,83 @@ impl Walker<'_> {
             }
             let rest = text[at..].trim_start_matches(['&', '|', ' ', '\t']);
             if !rest.is_empty() {
-                unit::script(self.split, rest, Shell::Cmd, self.depth + 1);
+                // `&` and `&&` run what follows in this cmd, after the `set`
+                // (which always succeeds), as the grammar's own statements
+                // do for the quoted form; `||` only when it failed, and a
+                // pipe's stages are cmds of their own.
+                let or = text[at..].starts_with("||");
+                let piped = !or && text[at..].starts_with('|');
+                self.split.branches += usize::from(or);
+                unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, !piped);
+                self.split.branches -= usize::from(or);
             }
         }
     }
 }
 
 impl Walker<'_> {
+    /// `call set NAME=value`: `call` runs the line it is given in this
+    /// cmd, so the variable is set as `set` sets it (`call call set` is two
+    /// of them, and the carets are taken off as for `set`). The text `raw` is
+    /// the statement: a switch (`/a`, `/p`) or a value with a variable cmd
+    /// expands (`%X%`, `!X!`) is only known when it runs, and so is a name
+    /// written with one.
+    fn called_set(&mut self, raw: &str) {
+        let decoded = unescape(raw);
+        let mut rest = decoded.as_str();
+        let mut calls = 0;
+        // Each `call` in front of the line runs what follows it.
+        while let Some(after) = rest
+            .get(..4)
+            .filter(|word| word.eq_ignore_ascii_case("call"))
+            .and_then(|_| rest.get(4..))
+            .filter(|after| after.is_empty() || after.starts_with([' ', '\t']))
+        {
+            rest = after.trim_start();
+            calls += 1;
+        }
+        let Some(rest) = (calls > 0)
+            .then_some(rest)
+            .filter(|rest| {
+                rest.get(..3)
+                    .is_some_and(|word| word.eq_ignore_ascii_case("set"))
+            })
+            .and_then(|rest| rest.get(3..))
+            .filter(|rest| rest.starts_with([' ', '\t']))
+        else {
+            return;
+        };
+        let rest = rest.trim();
+        let switched = rest.starts_with('/');
+        let rest = if switched {
+            rest.trim_start_matches(|c: char| !c.is_whitespace())
+        } else {
+            rest
+        };
+        let text = rest.replace('"', "");
+        let unknown = Arg::Unknown(raw.to_string());
+        let Some((name, value)) = text.trim().split_once('=') else {
+            // `call set /p NAME` and the like: the name may be any.
+            self.split
+                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+            startup::environment(self.split, None, unknown, self.depth);
+            return;
+        };
+        let (name, value) = (name.trim(), value.trim());
+        if name.contains(['%', '!']) {
+            self.split
+                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+            startup::environment(self.split, None, unknown, self.depth);
+            return;
+        }
+        let value = if switched || value.contains(['%', '!', '&', '|', '<', '>']) {
+            unknown
+        } else {
+            Arg::Known(value.to_string())
+        };
+        self.split.note_variable(name, value, true, self.depth);
+    }
+
     /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`:
     /// terraform reads the value as arguments of its command, in any later
     /// command that runs it, as `zip` reads `ZIPOPT` (and `ZIP`) as options. cmd reads the names of variables in any case.
@@ -1679,7 +1762,12 @@ impl Walker<'_> {
             let text = unit::text(sum, self.source);
             for name in arithmetic_names(text) {
                 if startup::named_file(name) {
-                    startup::environment(self.split, Some(name), Arg::Unknown(source.to_string()));
+                    startup::environment(
+                        self.split,
+                        Some(name),
+                        Arg::Unknown(source.to_string()),
+                        self.depth,
+                    );
                 }
             }
             return;
@@ -1689,7 +1777,12 @@ impl Walker<'_> {
             .iter()
             .any(|child| child.kind() == "variable_reference")
         {
-            startup::environment(self.split, None, Arg::Unknown(source.to_string()));
+            startup::environment(
+                self.split,
+                None,
+                Arg::Unknown(source.to_string()),
+                self.depth,
+            );
         }
         let Some(written_name) = children
             .iter()
@@ -1703,7 +1796,10 @@ impl Walker<'_> {
         let node_options = written_name.eq_ignore_ascii_case("NODE_OPTIONS");
         let terraform = unit::argument_variable(written_name);
         let startup = startup::named_file(written_name);
-        if !zip && !node_options && terraform.is_none() && !startup {
+        // `set "BASH_FUNC_f%%=() { … }"`: a function a bash the line starts
+        // defines.
+        let function = startup::function_variable(written_name, true);
+        if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
         let plain = children.iter().all(|child| {
@@ -1743,8 +1839,18 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, source);
         }
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.
-        if startup {
-            startup::environment(self.split, Some(written_name), value);
+        if startup || function {
+            // The grammar reads a name up to a `%`: the `%%` that ends the
+            // name of a function is part of it as written.
+            let name = source
+                .trim_start()
+                .get(3..)
+                .map(|rest| rest.trim_start().trim_start_matches('"'))
+                .and_then(|rest| rest.split_once('='))
+                .map(|(spelled, _)| spelled.trim())
+                .filter(|spelled| function && spelled.starts_with(written_name))
+                .unwrap_or(written_name);
+            startup::environment(self.split, Some(name), value, self.depth);
             return;
         }
         match terraform {
@@ -1753,7 +1859,8 @@ impl Walker<'_> {
             // command starts loads it first.
             None if node_options => self.split.node_options.push(value),
             None => {
-                self.split.zip_env.set(written_name, &value, true);
+                let sure = self.split.sure();
+                self.split.zip_env.set(written_name, &value, true, sure);
             }
         }
     }

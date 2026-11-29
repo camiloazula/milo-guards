@@ -46,6 +46,9 @@ bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered 
 bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { cd sub; } <<< x
 bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { cd sub; } <> ../../.ssh/id_rsa
 
+# grammar_rejects: an assignment alone with a redirect after it, which the grammar does not read: the guard still reads the assignment and the line after it.
+bash grammar_rejects versions=5.3 reason="an assignment alone with a redirect after it, which the grammar does not read: the guard still reads the assignment and the line after it" | TF_CLI_ARGS=x < /nonexistent; export TF_CLI_ARGS+=-destroy; terraform apply
+
 # grammar_rejects: parameter expansions nested ten deep, which bash 3.2 does not check while it parses: the guard answers unreadable.
 bash grammar_rejects versions=3.2,5.3 reason="parameter expansions nested ten deep, which bash 3.2 does not check while it parses: the guard answers unreadable" | ${a${a${a${a${a${a${a${a${a${a}}}}}}}}}}${a${a${a${a${a${a${a${a${a${a}}}}}}}}}}
 

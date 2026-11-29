@@ -1097,6 +1097,26 @@ posix safe | npm_config_call='rm -rf ~' npm install
 powershell finds=delete | $env:npm_config_call = 'rd /s /q C:\\Users\\me'; npx
 powershell finds=delete | $env:NPM_CONFIG_CALL = 'rd /s /q C:\\Users\\me'; npm exec
 cmd finds=delete | set npm_config_call=rd /s /q C:\\Users\\me&& npx
+# Every command the line may give `npm_config_call` runs: one set in a branch,
+# a subshell, a function or in front of the runner does not hide the one
+# before it.
+posix finds=delete | export npm_config_call='rm -rf ~'; (npm_config_call=ls); npx
+posix finds=delete | export npm_config_call='rm -rf ~'; if c; then export npm_config_call=ls; fi; npx
+posix finds=delete | export npm_config_call='rm -rf ~'; npm_config_call=ls export A; npx
+posix finds=delete | export npm_config_call='rm -rf ~'; npm_config_call=ls npx
+posix finds=delete | if c; then npm_config_call='rm -rf ~'; fi; npx
+posix finds=delete | f() { export npm_config_call='rm -rf ~'; }; f; npx
+posix finds=delete | eval 'export npm_config_call="rm -rf ~"'; npx
+posix finds=delete | A=1 export npm_config_call='rm -rf ~'; npx
+posix finds=delete | export npm_config_call='echo hi'; npm_config_call='rm -rf ~' npx
+posix safe | export npm_config_call='echo a'; export npm_config_call='echo b'; npx
+posix safe | export npm_config_call='echo a'; (npm_config_call='echo b'); npx
+posix safe | bash -c 'export npm_config_call="rm -rf ~"'; npx
+# What the line gave only where it may not have run is not what the variable
+# holds when the append runs: the text alone is one more value.
+posix finds=delete | (npm_config_call=x); export npm_config_call+='rm -rf ~'; npx
+posix finds=delete | if c; then export npm_config_call=x; fi; export npm_config_call+='rm -rf ~'; npx
+posix safe | export npm_config_call='echo a'; (npm_config_call=x); export npm_config_call+=' b'; npx
 # Inline code given through a runner is read as the interpreter's.
 posix finds=delete | yarn node -e 'require("fs").rmSync("/home/me",{recursive:true})'
 posix finds=delete | bun run -e "require('fs').rmSync('/home/me', {recursive:true})"

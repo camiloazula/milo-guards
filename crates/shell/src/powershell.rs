@@ -1071,7 +1071,10 @@ impl Walker<'_> {
         let node_options = name.eq_ignore_ascii_case("NODE_OPTIONS");
         let terraform = unit::argument_variable(name);
         let startup = startup::named_file(name);
-        if !zip && !node_options && terraform.is_none() && !startup {
+        // `${env:BASH_FUNC_f%%} = '() { … }'`: a function a bash the line
+        // starts defines.
+        let function = startup::function_variable(name, true);
+        if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
         let name = name.to_string();
@@ -1095,6 +1098,7 @@ impl Walker<'_> {
                     // does `$env:PAGER = $null` (a command a program runs).
                     Arg::Null
                         if startup
+                            || function
                             || terraform
                                 .as_deref()
                                 .is_some_and(|name| launch::command_variable(name).is_some()) =>
@@ -1112,8 +1116,8 @@ impl Walker<'_> {
         }
         // `$env:BASH_ENV = 'x.sh'`: a bash the line starts runs the file
         // first.
-        if startup {
-            startup::environment(self.split, Some(&name), value);
+        if startup || function {
+            startup::environment(self.split, Some(&name), value, self.depth);
             return;
         }
         match terraform {
@@ -1122,7 +1126,8 @@ impl Walker<'_> {
             // program starts loads it first.
             None if node_options => self.split.node_options.push(value),
             None => {
-                self.split.zip_env.set(&name, &value, true);
+                let sure = self.split.sure();
+                self.split.zip_env.set(&name, &value, true, sure);
             }
         }
     }
@@ -1181,46 +1186,61 @@ impl Walker<'_> {
             };
             let name = name.as_str();
             let value = Arg::Unknown(text.to_string());
-            // A name only known when it runs may be any of them.
-            let unknown = arg.known().is_none();
-            let pattern = name.contains(['*', '?', '[']);
-            let is = |special: &str| {
-                unknown
-                    || special.eq_ignore_ascii_case(name)
-                    || (pattern && glob::matches(name, special, Flavour::Windows, true))
-            };
-            let mut argument = unit::argument_variable(name);
-            if argument.is_none() && (unknown || pattern) {
-                argument = Some("TF_CLI_ARGS".to_string());
+            self.env_name_unread(name, arg.known().is_none(), &value, true);
+        }
+    }
+
+    /// A variable the guard does not read the value of is set to `value`
+    /// (`Set-Item`, `New-Item`, a table of `Start-Process`): the name written
+    /// `name`, or only known when it runs (`unknown`, and any variable may be
+    /// it), which may be a wildcard. The file a shell runs first
+    /// (`BASH_ENV`) is noted for every shell the line starts when `startup`.
+    fn env_name_unread(&mut self, name: &str, unknown: bool, value: &Arg, startup: bool) {
+        let pattern = name.contains(['*', '?', '[']);
+        let is = |special: &str| {
+            unknown
+                || special.eq_ignore_ascii_case(name)
+                || (pattern && glob::matches(name, special, Flavour::Windows, true))
+        };
+        let mut argument = unit::argument_variable(name);
+        if argument.is_none() && (unknown || pattern) {
+            argument = Some("TF_CLI_ARGS".to_string());
+        }
+        if let Some(name) = argument {
+            self.split.note_argument_variable(name, value.clone());
+        }
+        if is("npm_config_call") && !unit::npm_call(name) {
+            self.split
+                .note_argument_variable("npm_config_call".to_string(), value.clone());
+        }
+        // A name only known when it runs may be the config git reads.
+        if is(unit::GIT_CONFIG_PARAMETERS)
+            && !unit::GIT_CONFIG_PARAMETERS.eq_ignore_ascii_case(name)
+        {
+            self.split
+                .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
+        }
+        if is("NODE_OPTIONS") {
+            self.split.node_options.push(value.clone());
+        }
+        // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
+        // file first.
+        for variable in ["BASH_ENV", startup::SH_ENV] {
+            if startup && is(variable) {
+                startup::environment(self.split, Some(variable), value.clone(), self.depth);
             }
-            if let Some(name) = argument {
-                self.split.note_argument_variable(name, value.clone());
-            }
-            if is("npm_config_call") && !unit::npm_call(name) {
-                self.split
-                    .note_argument_variable("npm_config_call".to_string(), value.clone());
-            }
-            // A name only known when it runs may be the config git reads.
-            if is(unit::GIT_CONFIG_PARAMETERS)
-                && !unit::GIT_CONFIG_PARAMETERS.eq_ignore_ascii_case(name)
-            {
-                self.split
-                    .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
-            }
-            if is("NODE_OPTIONS") {
-                self.split.node_options.push(value.clone());
-            }
-            // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
-            // file first.
-            for variable in ["BASH_ENV", startup::SH_ENV] {
-                if is(variable) {
-                    startup::environment(self.split, Some(variable), value.clone());
-                }
-            }
-            for zip in ["ZIPOPT", "ZIP"] {
-                if is(zip) {
-                    self.split.zip_env.set(zip, &value, true);
-                }
+        }
+        // `Set-Item Env:BASH_FUNC_f%% …`: a function a bash it starts
+        // defines, of a body the guard does not read (a wildcard may match
+        // the name of one).
+        if startup && (startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%"))) {
+            let name = if pattern { "BASH_FUNC_f%%" } else { name };
+            startup::environment(self.split, Some(name), value.clone(), self.depth);
+        }
+        for zip in ["ZIPOPT", "ZIP"] {
+            if is(zip) {
+                let sure = self.split.sure();
+                self.split.zip_env.set(zip, value, true, sure);
             }
         }
     }
@@ -1289,7 +1309,23 @@ impl Walker<'_> {
                 set.push((name, value));
             }
         }
+        // `NODE_OPTIONS` is node's: the program it starts is judged by it
+        // when it is node, a runner that starts it, a shell or a wrapper
+        // that starts programs, or only known when it runs.
+        let starts_node = launch::starts_node(unit);
         for (name, value) in set {
+            // The program it starts reads the others from its environment
+            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
+            // name only known when it runs may be any of them.
+            match &name {
+                Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
+                Some(name) if !startup::named_file(name) => {
+                    self.split
+                        .note_variable(name, value.clone(), true, self.depth);
+                }
+                Some(_) => {}
+                None => self.env_name_unread("", true, &value, false),
+            }
             if let Some(entry) = startup::entry(self.split, name.as_deref(), value) {
                 if !startup::push(&mut unit.startup, entry.clone()) {
                     self.split.add_startup(entry);
@@ -2217,9 +2253,12 @@ impl Walker<'_> {
                 );
             }
         }
-        if key.as_deref() == Some("start-process") {
+        // The variables of its table are the started program's only.
+        let scope = (key.as_deref() == Some("start-process")).then(|| {
+            let scope = self.split.variables_mark();
             self.start_environment(node, &mut unit);
-        }
+            scope
+        });
         // `Start-Process -RedirectStandardOutput f` writes the program's
         // output to `f`, as a redirect does.
         if key.as_deref() == Some("start-process") {
@@ -2235,6 +2274,9 @@ impl Walker<'_> {
         }
         let at = unit.stage;
         launch::add(self.split, unit, self.depth);
+        if let Some(scope) = scope {
+            self.split.leave_variables(&scope);
+        }
         if stops {
             // `ForEach-Object Kill` stops each process it is handed, as a
             // `Stop-Process` that is given them does.
@@ -4051,14 +4093,16 @@ impl Walker<'_> {
                 if name.eq_ignore_ascii_case("NODE_OPTIONS") {
                     self.split.node_options.push(value.clone());
                 }
-                startup::environment(self.split, Some(name), value.clone());
-                self.split.zip_env.set(name, &value, true);
+                startup::environment(self.split, Some(name), value.clone(), self.depth);
+                let sure = self.split.sure();
+                self.split.zip_env.set(name, &value, true, sure);
             } else {
                 // A name only known when it runs may be `BASH_ENV`.
                 startup::environment(
                     self.split,
                     None,
                     Arg::Unknown(unit::text(&node, self.source).to_string()),
+                    self.depth,
                 );
             }
             let name = match named {

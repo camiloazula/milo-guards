@@ -1953,12 +1953,48 @@ impl Checker<'_> {
                     }
                 },
                 _ => {
+                    let manager = loader == crate::unit::VERSION_MANAGER;
+                    // The folders of `nvm` and `sdkman` hold the scripts a
+                    // line sources and the shell functions `nvm` and `sdk`
+                    // run; no other program reads them.
+                    if manager
+                        && crate::unit::manager_sources(name)
+                        && !crate::unit::manager_reads(name, key)
+                    {
+                        continue;
+                    }
+                    let why = if manager {
+                        MANAGER_OUTSIDE
+                    } else {
+                        LOADS_OUTSIDE
+                    };
                     for path in text.split(separator).filter(|path| !path.is_empty()) {
+                        // The folder a manager is in without the variable is
+                        // no other one.
+                        if manager && self.in_manager_home(unit, name, path) {
+                            continue;
+                        }
                         let path = Arg::Known(path.to_string());
-                        self.runs_outside(unit, &path, false, LOADS_OUTSIDE, true);
+                        self.runs_outside(unit, &path, false, why, true);
                     }
                 }
             }
+        }
+    }
+
+    /// Whether `path`, the value of the version manager's variable `name`, is
+    /// the folder the manager keeps its programs in by default, or in it
+    /// (`$HOME/.pyenv`).
+    fn in_manager_home(&self, unit: &Unit, name: &str, path: &str) -> bool {
+        let Some(home) = crate::unit::manager_home(name) else {
+            return false;
+        };
+        match (
+            self.resolver.absolute(path, unit.shell),
+            self.resolver.absolute(home, unit.shell),
+        ) {
+            (Some(path), Some(home)) => path.starts_with(home),
+            _ => false,
         }
     }
 
@@ -3439,6 +3475,11 @@ const LOADS_THROUGH: &str = "loads code through the environment that the guard d
 /// Why a library, a load path or a project file outside the workspace is
 /// code the guard does not read.
 const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
+
+/// Why a folder a version manager is pointed at outside the workspace is
+/// code the guard does not read: the shim it runs hands the program to what
+/// is there.
+const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
 /// What `RUBYOPT`, a list of the switches Ruby takes, loads: each library
 /// its `-r` and `--require` name, and each list of folders its `-I` does, as

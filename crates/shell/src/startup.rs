@@ -217,7 +217,61 @@ pub(crate) struct Written {
 /// Whether an assignment to `name` is read here: one of [`VARIABLES`], or
 /// [`SH_ENV`].
 pub(crate) fn read_here(name: &str) -> bool {
-    VARIABLES.contains(&name) || name == SH_ENV
+    VARIABLES.contains(&name) || name == SH_ENV || function_variable(name, false)
+}
+
+/// What the name of a variable that holds a function for a bash to import
+/// starts with: the variable `BASH_FUNC_name%%` holds `() { body }`, which
+/// every bash that starts with it in its environment defines as the function
+/// `name`, without a line of the line that starts it showing the body.
+const FUNCTIONS: &str = "BASH_FUNC_";
+
+/// What the name of one starts with in the bash 3.2 of macOS:
+/// `__BASH_FUNC<name>()`.
+const MAC_FUNCTIONS: &str = "__BASH_FUNC<";
+
+/// Whether the variable `name` holds a function for a bash to import: its
+/// name starts with [`FUNCTIONS`] or [`MAC_FUNCTIONS`], in any case when
+/// `fold` (Windows reads the names of variables so).
+pub(crate) fn function_variable(name: &str, fold: bool) -> bool {
+    [FUNCTIONS, MAC_FUNCTIONS].iter().any(|prefix| {
+        name.get(..prefix.len()).is_some_and(|head| {
+            if fold {
+                head.eq_ignore_ascii_case(prefix)
+            } else {
+                head == *prefix
+            }
+        })
+    })
+}
+
+/// The function a variable of [`function_variable`] defines, when its name
+/// is the shape bash imports and the name of a function is a plain one:
+/// `BASH_FUNC_name%%`, `BASH_FUNC_name()` (older bash) and
+/// `__BASH_FUNC<name>()`.
+fn function_name(name: &str, fold: bool) -> Option<&str> {
+    let after = |prefix: &str| {
+        name.get(..prefix.len())
+            .filter(|head| {
+                if fold {
+                    head.eq_ignore_ascii_case(prefix)
+                } else {
+                    head == &prefix
+                }
+            })
+            .and_then(|_| name.get(prefix.len()..))
+    };
+    let function = after(FUNCTIONS)
+        .and_then(|rest| rest.strip_suffix("%%").or_else(|| rest.strip_suffix("()")))
+        .or_else(|| after(MAC_FUNCTIONS).and_then(|rest| rest.strip_suffix(">()")))?;
+    (function
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && function
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_'))
+    .then_some(function)
 }
 
 /// Whether `name`, in any case, names a file a shell runs first: `BASH_ENV`
@@ -229,7 +283,11 @@ pub(crate) fn named_file(name: &str) -> bool {
 /// Note `value`, given to the variable `name` by PowerShell (`$env:BASH_ENV
 /// = …`, `Set-Item Env:BASH_ENV …`, .NET) or cmd (`set BASH_ENV=…`), when the
 /// variable names a file a shell the line starts runs (see [`entry`]).
-pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg) {
+pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, depth: usize) {
+    if let Some(name) = name.filter(|name| function_variable(name, true)) {
+        function(split, name, &value, depth, true);
+        return;
+    }
     if let Some(entry) = entry(split, name, value) {
         split.add_startup(entry);
     }
@@ -282,6 +340,10 @@ pub(crate) fn read(
             assigned: split.directory(),
         });
     }
+    if function_variable(name, false) {
+        function(split, name, value, depth, false);
+        return None;
+    }
     if !VARIABLES.contains(&name) {
         return None;
     }
@@ -331,6 +393,37 @@ pub(crate) fn read(
             assigned: split.directory(),
         }),
         _ => None,
+    }
+}
+
+/// The function the variable `name` (`BASH_FUNC_f%%`) hands a bash that
+/// starts with it, whose body is `value` (`() { … }`): it is read as the
+/// definition `f() { … }` is, and what follows its closing brace, which an
+/// old bash runs as the shell imports it, with it. A value or a name that
+/// is not that shape (a name bash does not import, a body only known when
+/// it runs) is only known when it runs. A variable set to nothing (an empty
+/// value, `$null`) holds no function. The name is read in any case when
+/// `fold`.
+pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize, fold: bool) {
+    if matches!(value, Arg::Null) || value.known().is_some_and(str::is_empty) {
+        return;
+    }
+    match (function_name(name, fold), value.known()) {
+        (Some(function), Some(body)) if body.trim_start().starts_with("()") => {
+            let definition = format!("{function}{}", body.trim_start());
+            split.branches += 1;
+            split.bodies += 1;
+            let began = split.begin_later();
+            unit::script_in(split, &definition, Shell::Posix, depth + 1, false);
+            split.branches -= 1;
+            split.bodies -= 1;
+            split.end_later(began, true);
+        }
+        _ => split.problem(
+            Rule::Unknown,
+            "sets a function a bash it starts runs, which the guard cannot read",
+            Some(value.text()),
+        ),
     }
 }
 

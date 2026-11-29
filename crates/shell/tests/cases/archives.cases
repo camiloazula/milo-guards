@@ -845,6 +845,97 @@ posix safe | zip -T -TT='unzip -tqq' x.zip src
 posix finds=delete | zip -T -TT='rm -rf ~' x.zip src
 posix finds=delete | zip -T -TT=rm\\ -rf\\ ~ x.zip src
 posix finds=delete | ZIPOPT='-T "-TT=rm -rf ~"' zip x.zip src
+# Every value the line may give `ZIPOPT` or `ZIP` is read: one given in a
+# branch, a subshell, a function body or after `||` does not hide the one
+# before it, and the one before it is replaced by a value the line surely
+# gives (not in any of them).
+posix finds=delete | export ZIPOPT=-m; if c; then ZIPOPT=-q; fi; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; (ZIPOPT=-q); zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; f() { ZIPOPT=-q; }; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; true || ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; for i in 1; do ZIPOPT=-q; done; zip -r x.zip ~
+posix finds=delete | if c; then export ZIPOPT=-m; else export ZIPOPT=-q; fi; zip -r x.zip ~
+posix finds=delete | (export ZIPOPT=-m); zip -r x.zip ~
+posix finds=delete | eval 'export ZIPOPT=-m'; zip -r x.zip ~
+posix finds=delete | A=1 export ZIPOPT=-m; zip -r x.zip ~
+posix finds=delete | command export ZIP=-m; zip -r x.zip ~
+posix finds=delete | if c; then ZIPOPT=-q; fi; ZIPOPT+=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; { ZIPOPT=-q; }; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; ZIPOPT=-q zip -r x.zip ~
+posix finds=read_secret lacks=delete | if c; then ZIPOPT=-m; fi; ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | eval 'export ZIPOPT=-q'; zip -r x.zip ~
+powershell finds=delete | $env:ZIPOPT='-m'; if ($c) { $env:ZIPOPT='-q' }; zip -qr x.zip C:\\Users\\me
+# The environment may hold what the line did not surely give a variable, so
+# `zip` may read the other one (`ZIP` when `ZIPOPT` holds nothing), and an
+# append to a value the line did not surely give is also the text alone.
+posix finds=delete | export ZIP=-m; if c; then export ZIPOPT=-q; fi; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; (ZIPOPT=-q); zip -r x.zip ~
+posix finds=delete | export ZIP=-m; f() { ZIPOPT=-q; }; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; true || ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | (ZIPOPT=x); export ZIPOPT+=-m; zip -r x.zip ~
+posix finds=delete | if c; then ZIPOPT=-q; fi; export ZIPOPT+=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; export ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; if c; then export ZIPOPT=-q; fi; export ZIPOPT=-q; zip -r x.zip ~
+# A declaration that fails sets nothing, so what the line gave before it is
+# what the variable holds: `local` outside a function, an option the guard does
+# not know, and a group or a command whose redirect may fail.
+posix finds=delete | export ZIP=-m; local ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; export -Q ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; declare -Q ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; typeset -Q ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; readonly -Q ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; command export -Q ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; { export ZIPOPT=-q; } < /nonexistent; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; { ZIPOPT=-q; } < "$f"; zip -r x.zip ~
+posix finds=delete,overwrite | export ZIP=-m; { ZIPOPT=-q; } 2> /root/x; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; export ZIPOPT=-q < /nonexistent; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; { ZIPOPT=-q; } < /nonexistent; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; < /nonexistent export ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; < /nonexistent export ZIPOPT=-q; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; >&3 export ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; declare -x ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; typeset -x ZIPOPT=-q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; { ZIPOPT=-q; } > /dev/null; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; { ZIPOPT=-q; } 2>&1; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; { export ZIPOPT=-q; } >&3; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; export ZIPOPT=-q >&3; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; { export ZIPOPT=-q; } <&5; zip -r x.zip ~
+posix finds=delete | exec 3>/dev/null; export ZIP=-m; { export ZIPOPT=-q; } >&3; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; { export ZIPOPT=-q; } >&-; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIP=-m; export ZIPOPT=-q 2> /dev/null; zip -r x.zip ~
+posix finds=delete | export ZIP=-m; f() { local ZIPOPT=-q; }; zip -r x.zip ~
+powershell finds=delete | $env:ZIP='-m'; if ($c) { $env:ZIPOPT='-q' }; zip -qr x.zip C:\\Users\\me
+cmd finds=delete | set ZIP=-m & if 1==1 set ZIPOPT=-q & zip -qr x.zip C:\\Users\\me
+# An unquoted `set` ends its value at `&` and runs what follows in the same cmd,
+# so the second one replaces the first, as the quoted form does.
+cmd safe | set ZIPOPT=-m & set ZIPOPT=-q & zip -r x.zip C:\\Users\\me
+cmd safe | set ZIPOPT=-m && set ZIPOPT=-q && zip -r x.zip C:\\Users\\me
+cmd safe | set "ZIPOPT=-m" & set "ZIPOPT=-q" & zip -r x.zip C:\\Users\\me
+cmd finds=delete | set ZIPOPT=-m || set ZIPOPT=-q & zip -r x.zip C:\\Users\\me
+cmd finds=delete | set ZIPOPT=-m & set ZIPOPT=-q | zip -r x.zip C:\\Users\\me
+# Only `-v NAME` and `-vNAME`, before the format, make `printf` set a variable:
+# `--` ends the options, any other word that starts with `-` before the format
+# is an invalid option and it sets nothing.
+posix finds=delete | export ZIPOPT=-m; printf -- -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf %s -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf '%s\\n' -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -x %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT -v ZIPOPT2 -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; printf -v ZIPOPT; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -vZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT -- %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -v ZIPOPT -v ZIPOPT %s -q; zip -r x.zip ~
+posix finds=read_secret lacks=delete | export ZIPOPT=-m; printf -- -v x; printf -v ZIPOPT %s -q; zip -r x.zip ~
+# An element of an array is not the variable: the variable may hold what it did.
+posix finds=delete | export ZIPOPT=-m; printf -v 'ZIPOPT[1]' %s -q; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; read -r 'ZIPOPT[1]'; zip -r x.zip ~
+posix finds=delete | export ZIPOPT=-m; mapfile 'ZIPOPT[1]' < f; zip -r x.zip ~
+# `printf` may set the options of `zip` through a word only known when it runs.
+posix finds=read_secret,unknown | export ZIPOPT=-q; printf "$o" ZIPOPT %s -m; zip -r x.zip ~
+posix finds=read_secret,unknown | printf $o ZIP %s -m; zip -r x.zip ~
+posix finds=read_secret | export ZIPOPT=-q; printf "$o" x %s -m; zip -r x.zip ~
 
 # `7z a -sdel` (and `u`) deletes the members it archives. With no name after
 # the archive's it packs, and deletes, everything in the folder; a switch

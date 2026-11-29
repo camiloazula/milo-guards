@@ -10,6 +10,66 @@ posix finds=delete reason="deletes your home directory" | GIT_SSH_COMMAND='rm -r
 posix finds=delete | export GIT_SSH_COMMAND='rm -rf ~'; git fetch
 posix finds=delete | env GIT_SSH_COMMAND='rm -rf ~' git fetch
 posix finds=delete | GIT_SSH_COMMAND='rm -rf ~'; export GIT_SSH_COMMAND; git fetch
+# A value appended to what the line gave the variable (`NAME+=x`) is joined to
+# it: the command the two make is the one that runs.
+posix finds=delete | export GIT_SSH_COMMAND='rm -r'; export GIT_SSH_COMMAND+='f ~'; git fetch
+posix finds=delete | GIT_SSH_COMMAND='rm -r'; GIT_SSH_COMMAND+='f ~'; export GIT_SSH_COMMAND; git fetch
+posix finds=delete | export PAGER='rm -r'; export PAGER+='f ~'; git log
+posix finds=delete | builtin export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | command export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | A=1 export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | export GIT_SSH_COMMAND="rm -r"; if c; then GIT_SSH_COMMAND+='f ~'; fi; git fetch
+posix safe | export GIT_SSH_COMMAND='ssh -o'; export GIT_SSH_COMMAND+=' BatchMode=yes'; git fetch
+# A value the line gave only where it may not have run (a branch, a subshell, a
+# function body, after `||`, a command's own) is not what the variable holds
+# when the append runs: the appended text alone is one more value.
+posix finds=delete | (GIT_SSH_COMMAND=x); export GIT_SSH_COMMAND+='rm -rf ~'; git fetch
+posix finds=delete | if c; then export GIT_SSH_COMMAND=x; fi; export GIT_SSH_COMMAND+='rm -rf ~'; git fetch
+posix finds=delete | f() { PAGER=x; }; export PAGER+='rm -rf ~'; git log
+posix finds=delete | true || PAGER=x; export PAGER+='rm -rf ~'; git log
+posix finds=delete | PAGER=x git log; export PAGER+='rm -rf ~'; git log
+posix safe | export PAGER=cat; (PAGER=y); export PAGER+=' -R'; git log
+posix safe | export PAGER=cat; if c; then PAGER=y; fi; export PAGER+=' -R'; git log
+# An append looks back to the newest value the line surely gave its variable, and
+# no further; the values of other variables between do not make it unknown, however
+# many (a line of them is read in time that grows with its length).
+posix safe | EDITOR=a1; VISUAL=a2; GIT_PAGER=a3; GIT_EDITOR=a4; MANPAGER=a5; SUDO_EDITOR=a6; PAGER=a7; EDITOR=a8; VISUAL=a9; GIT_PAGER=a10; GIT_EDITOR=a11; MANPAGER=a12; SUDO_EDITOR=a13; PAGER=a14; EDITOR=a15; VISUAL=a16; GIT_PAGER=a17; GIT_EDITOR=a18; MANPAGER=a19; SUDO_EDITOR=a20; PAGER=a21; EDITOR=a22; VISUAL=a23; GIT_PAGER=a24; GIT_EDITOR=a25; MANPAGER=a26; SUDO_EDITOR=a27; PAGER=a28; EDITOR=a29; VISUAL=a30; GIT_PAGER=a31; GIT_EDITOR=a32; MANPAGER=a33; SUDO_EDITOR=a34; PAGER=a35; EDITOR=a36; VISUAL=a37; GIT_PAGER=a38; GIT_EDITOR=a39; MANPAGER=a40; SUDO_EDITOR=a41; PAGER=a42; EDITOR=a43; VISUAL=a44; GIT_PAGER=a45; GIT_EDITOR=a46; MANPAGER=a47; SUDO_EDITOR=a48; PAGER=a49; EDITOR=a50; VISUAL=a51; GIT_PAGER=a52; GIT_EDITOR=a53; MANPAGER=a54; SUDO_EDITOR=a55; PAGER=a56; EDITOR=a57; VISUAL=a58; GIT_PAGER=a59; GIT_EDITOR=a60; MANPAGER=a61; SUDO_EDITOR=a62; PAGER=a63; EDITOR=a64; VISUAL=a65; GIT_PAGER=a66; GIT_EDITOR=a67; MANPAGER=a68; SUDO_EDITOR=a69; PAGER=a70; GIT_SSH_COMMAND=ssh; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix safe | GIT_SSH_COMMAND=ssh; EDITOR=a1; VISUAL=a2; GIT_PAGER=a3; GIT_EDITOR=a4; MANPAGER=a5; SUDO_EDITOR=a6; PAGER=a7; EDITOR=a8; VISUAL=a9; GIT_PAGER=a10; GIT_EDITOR=a11; MANPAGER=a12; SUDO_EDITOR=a13; PAGER=a14; EDITOR=a15; VISUAL=a16; GIT_PAGER=a17; GIT_EDITOR=a18; MANPAGER=a19; SUDO_EDITOR=a20; PAGER=a21; EDITOR=a22; VISUAL=a23; GIT_PAGER=a24; GIT_EDITOR=a25; MANPAGER=a26; SUDO_EDITOR=a27; PAGER=a28; EDITOR=a29; VISUAL=a30; GIT_PAGER=a31; GIT_EDITOR=a32; MANPAGER=a33; SUDO_EDITOR=a34; PAGER=a35; EDITOR=a36; VISUAL=a37; GIT_PAGER=a38; GIT_EDITOR=a39; MANPAGER=a40; SUDO_EDITOR=a41; PAGER=a42; EDITOR=a43; VISUAL=a44; GIT_PAGER=a45; GIT_EDITOR=a46; MANPAGER=a47; SUDO_EDITOR=a48; PAGER=a49; EDITOR=a50; VISUAL=a51; GIT_PAGER=a52; GIT_EDITOR=a53; MANPAGER=a54; SUDO_EDITOR=a55; PAGER=a56; EDITOR=a57; VISUAL=a58; GIT_PAGER=a59; GIT_EDITOR=a60; MANPAGER=a61; SUDO_EDITOR=a62; PAGER=a63; EDITOR=a64; VISUAL=a65; GIT_PAGER=a66; GIT_EDITOR=a67; MANPAGER=a68; SUDO_EDITOR=a69; PAGER=a70; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix safe | export GIT_SSH_COMMAND=ssh; EDITOR=a1; VISUAL=a2; GIT_PAGER=a3; GIT_EDITOR=a4; MANPAGER=a5; SUDO_EDITOR=a6; PAGER=a7; EDITOR=a8; VISUAL=a9; GIT_PAGER=a10; GIT_EDITOR=a11; MANPAGER=a12; SUDO_EDITOR=a13; PAGER=a14; EDITOR=a15; VISUAL=a16; GIT_PAGER=a17; GIT_EDITOR=a18; MANPAGER=a19; SUDO_EDITOR=a20; PAGER=a21; EDITOR=a22; VISUAL=a23; GIT_PAGER=a24; GIT_EDITOR=a25; MANPAGER=a26; SUDO_EDITOR=a27; PAGER=a28; EDITOR=a29; VISUAL=a30; GIT_PAGER=a31; GIT_EDITOR=a32; MANPAGER=a33; SUDO_EDITOR=a34; PAGER=a35; EDITOR=a36; VISUAL=a37; GIT_PAGER=a38; GIT_EDITOR=a39; MANPAGER=a40; SUDO_EDITOR=a41; PAGER=a42; EDITOR=a43; VISUAL=a44; GIT_PAGER=a45; GIT_EDITOR=a46; MANPAGER=a47; SUDO_EDITOR=a48; PAGER=a49; EDITOR=a50; VISUAL=a51; GIT_PAGER=a52; GIT_EDITOR=a53; MANPAGER=a54; SUDO_EDITOR=a55; PAGER=a56; EDITOR=a57; VISUAL=a58; GIT_PAGER=a59; GIT_EDITOR=a60; MANPAGER=a61; SUDO_EDITOR=a62; PAGER=a63; EDITOR=a64; VISUAL=a65; GIT_PAGER=a66; GIT_EDITOR=a67; MANPAGER=a68; SUDO_EDITOR=a69; PAGER=a70; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=delete | GIT_SSH_COMMAND='rm -r'; EDITOR=a1; VISUAL=a2; GIT_PAGER=a3; GIT_EDITOR=a4; MANPAGER=a5; SUDO_EDITOR=a6; PAGER=a7; EDITOR=a8; VISUAL=a9; GIT_PAGER=a10; GIT_EDITOR=a11; MANPAGER=a12; SUDO_EDITOR=a13; PAGER=a14; EDITOR=a15; VISUAL=a16; GIT_PAGER=a17; GIT_EDITOR=a18; MANPAGER=a19; SUDO_EDITOR=a20; PAGER=a21; EDITOR=a22; VISUAL=a23; GIT_PAGER=a24; GIT_EDITOR=a25; MANPAGER=a26; SUDO_EDITOR=a27; PAGER=a28; EDITOR=a29; VISUAL=a30; GIT_PAGER=a31; GIT_EDITOR=a32; MANPAGER=a33; SUDO_EDITOR=a34; PAGER=a35; EDITOR=a36; VISUAL=a37; GIT_PAGER=a38; GIT_EDITOR=a39; MANPAGER=a40; SUDO_EDITOR=a41; PAGER=a42; EDITOR=a43; VISUAL=a44; GIT_PAGER=a45; GIT_EDITOR=a46; MANPAGER=a47; SUDO_EDITOR=a48; PAGER=a49; EDITOR=a50; VISUAL=a51; GIT_PAGER=a52; GIT_EDITOR=a53; MANPAGER=a54; SUDO_EDITOR=a55; PAGER=a56; EDITOR=a57; VISUAL=a58; GIT_PAGER=a59; GIT_EDITOR=a60; MANPAGER=a61; SUDO_EDITOR=a62; PAGER=a63; EDITOR=a64; VISUAL=a65; GIT_PAGER=a66; GIT_EDITOR=a67; MANPAGER=a68; SUDO_EDITOR=a69; PAGER=a70; GIT_SSH_COMMAND+='f ~'; git fetch
+# An append to a command line the line did not give in full adds arguments to
+# a command the guard cannot read: `unknown`, and what is appended is still
+# read as a command line.
+posix finds=unknown | export GIT_SSH_COMMAND+=" -o ProxyCommand='rm -rf ~'"; git fetch
+posix finds=unknown | export EDITOR+=" -c '!rm -rf ~'"; git commit
+posix finds=unknown | GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | PAGER+=' -R' git log
+posix finds=unknown | export VISUAL+=' -w'; crontab -e
+posix finds=unknown | export npm_config_call+=' x'; npx
+posix finds=unknown | if c; then export GIT_SSH_COMMAND=ssh; fi; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | (PAGER=less); export PAGER+=' -R'; git log
+posix finds=unknown | if c; then export npm_config_call=echo; fi; export npm_config_call+=' x'; npx
+posix finds=unknown | true || GIT_SSH_COMMAND=ssh; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | EDITOR=a1; VISUAL=a2; GIT_PAGER=a3; GIT_EDITOR=a4; MANPAGER=a5; SUDO_EDITOR=a6; PAGER=a7; EDITOR=a8; VISUAL=a9; GIT_PAGER=a10; GIT_EDITOR=a11; MANPAGER=a12; SUDO_EDITOR=a13; PAGER=a14; EDITOR=a15; VISUAL=a16; GIT_PAGER=a17; GIT_EDITOR=a18; MANPAGER=a19; SUDO_EDITOR=a20; PAGER=a21; EDITOR=a22; VISUAL=a23; GIT_PAGER=a24; GIT_EDITOR=a25; MANPAGER=a26; SUDO_EDITOR=a27; PAGER=a28; EDITOR=a29; VISUAL=a30; GIT_PAGER=a31; GIT_EDITOR=a32; MANPAGER=a33; SUDO_EDITOR=a34; PAGER=a35; EDITOR=a36; VISUAL=a37; GIT_PAGER=a38; GIT_EDITOR=a39; MANPAGER=a40; SUDO_EDITOR=a41; PAGER=a42; EDITOR=a43; VISUAL=a44; GIT_PAGER=a45; GIT_EDITOR=a46; MANPAGER=a47; SUDO_EDITOR=a48; PAGER=a49; EDITOR=a50; VISUAL=a51; GIT_PAGER=a52; GIT_EDITOR=a53; MANPAGER=a54; SUDO_EDITOR=a55; PAGER=a56; EDITOR=a57; VISUAL=a58; GIT_PAGER=a59; GIT_EDITOR=a60; MANPAGER=a61; SUDO_EDITOR=a62; PAGER=a63; EDITOR=a64; VISUAL=a65; GIT_PAGER=a66; GIT_EDITOR=a67; MANPAGER=a68; SUDO_EDITOR=a69; PAGER=a70; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=delete,unknown | export GIT_SSH_COMMAND+='; rm -rf ~'; git fetch
+posix finds=delete,unknown | export PAGER+=' | rm -rf ~'; git log
+posix safe | export TF_CLI_ARGS+=' -no-color'; terraform apply
+posix safe | export GIT_SSH_COMMAND='ssh'; GIT_SSH_COMMAND+=' -o x'; git fetch
+# What a declaration that fails (`local` outside a function, an option the
+# guard does not know) or a group whose redirect may fail was given is not
+# what the variable holds when the append runs.
+posix finds=unknown | local GIT_SSH_COMMAND=ssh; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | export -Q GIT_SSH_COMMAND=ssh; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | declare -Q GIT_SSH_COMMAND=ssh; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | { GIT_SSH_COMMAND=ssh; } < /nonexistent; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | { GIT_SSH_COMMAND=ssh; } < "$f"; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=unknown | export GIT_SSH_COMMAND=ssh 2> /root/x; export GIT_SSH_COMMAND+=' -o x'; git fetch
+posix finds=delete | local GIT_SSH_COMMAND=x; export GIT_SSH_COMMAND+='rm -rf ~'; git fetch
+posix finds=delete | export -Q GIT_SSH_COMMAND=x; export GIT_SSH_COMMAND+='rm -rf ~'; git fetch
+posix safe | declare -x GIT_SSH_COMMAND=ssh; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix safe | export GIT_SSH_COMMAND=ssh; { GIT_SSH_COMMAND=ssh; } > /dev/null; GIT_SSH_COMMAND+=' -o x'; git fetch
+posix safe | export GIT_SSH_COMMAND=ssh; export GIT_SSH_COMMAND+=' -o x' 2>&1; git fetch
+posix finds=unknown | X=$(f); export GIT_SSH_COMMAND='ssh'; GIT_SSH_COMMAND+=$X; git fetch
 posix finds=delete | GIT_PAGER='rm -rf ~' git log
 posix finds=delete | PAGER='rm -rf ~' git log
 posix finds=delete | GIT_EDITOR='rm -rf ~' git commit

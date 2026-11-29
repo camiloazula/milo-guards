@@ -1001,6 +1001,39 @@ pub(crate) fn git_config_variable(name: &str) -> bool {
         || index("GIT_CONFIG_VALUE_")
 }
 
+/// What the lists of the variables a program reads held at a point of the
+/// walk (see [`Split::variables_mark`]).
+pub(crate) struct VariablesMark {
+    variables: usize,
+    overflow: (bool, bool),
+    node_options: usize,
+    python_path: usize,
+    zip: crate::zipopt::ZipEnv,
+}
+
+/// What a script that runs in this shell set (see [`Split::carry_since`]).
+#[derive(Debug, Default)]
+struct Carried {
+    /// Each value with whether the line surely gave it.
+    variables: Vec<(String, Arg, bool)>,
+    /// Whether the script set more of the values Ruby's tools read than are
+    /// noted ([`Noted::ruby_overflow`]).
+    overflow: (bool, bool),
+    node_options: Vec<Arg>,
+    python_path: Vec<Arg>,
+    zip: Option<crate::zipopt::ZipEnv>,
+}
+
+impl Carried {
+    fn is_empty(&self) -> bool {
+        self.variables.is_empty()
+            && self.node_options.is_empty()
+            && self.python_path.is_empty()
+            && self.zip.is_none()
+            && self.overflow == (false, false)
+    }
+}
+
 /// The values the line gives the variables a program reads (see
 /// [`read_as_arguments`]), as a list each unit keeps as it was where the
 /// unit runs. It is persistent: a unit holds the list by a pointer, and
@@ -1016,6 +1049,11 @@ pub(crate) struct Noted(Option<Rc<NotedValue>>);
 struct NotedValue {
     name: String,
     value: Arg,
+    /// Whether the line surely gave the variable the value: not in a branch,
+    /// a subshell, a function body, a loop or after `&&` or `||`, and not as
+    /// a command's own (see [`Split::sure`]). An append joins what a variable
+    /// holds only when the line surely gave it something to hold.
+    sure: bool,
     /// How many values the list holds up to this one.
     len: usize,
     before: Option<Rc<NotedValue>>,
@@ -1063,8 +1101,9 @@ impl Noted {
         self.0.as_ref().map_or(0, |value| value.len)
     }
 
-    /// Note one more value, after the others.
-    fn push(&mut self, name: String, value: Arg) {
+    /// Note one more value, after the others; whether the line `sure`ly
+    /// gives it.
+    fn push(&mut self, name: String, value: Arg, sure: bool) {
         let before = self.0.take();
         let len = before.as_ref().map_or(0, |value| value.len) + 1;
         let ruby_before = match &before {
@@ -1077,6 +1116,7 @@ impl Noted {
             ruby: matters_to_ruby(&name),
             name,
             value,
+            sure,
             len,
             before,
             ruby_before,
@@ -1087,7 +1127,7 @@ impl Noted {
     /// Mark that the line set more of the values Ruby's tools read than are
     /// noted ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]), from here on.
     fn mark_ruby_overflow(&mut self, bits: u8) {
-        self.push(String::new(), Arg::Known(String::new()));
+        self.push(String::new(), Arg::Known(String::new()), false);
         if let Some(last) = self.0.as_mut().and_then(Rc::get_mut) {
             last.overflow |= bits;
         }
@@ -1109,8 +1149,15 @@ impl Noted {
 
     /// Each value with its name, the last noted first.
     pub(crate) fn newest_first(&self) -> impl Iterator<Item = (&String, &Arg)> {
+        self.newest_sure_first()
+            .map(|(name, value, _)| (name, value))
+    }
+
+    /// Each value with its name and whether the line surely gave it, the
+    /// last noted first.
+    pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = (&String, &Arg, bool)> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
-            .map(|value| (&value.name, &value.value))
+            .map(|value| (&value.name, &value.value, value.sure))
     }
 
     /// The values of the variables Ruby's tools read for every program (the
@@ -1190,6 +1237,18 @@ pub(crate) fn names_one_path(name: &str) -> bool {
         })
 }
 
+/// Whether the variable `name` holds a command line (or the program of one)
+/// that a program runs: npm's [`npm_call`], the editor, pager and shell
+/// `psql` runs ([`PSQL_PROGRAMS`]), and the commands other programs run that
+/// a variable names (`GIT_SSH_COMMAND`, `LESSOPEN`), but not the libraries a
+/// loader loads.
+pub(crate) fn holds_command_line(name: &str) -> bool {
+    npm_call(name)
+        || PSQL_PROGRAMS.contains(&name)
+        || (crate::launch::is_command_variable(name)
+            && !matches!(name, "LD_PRELOAD" | "LD_AUDIT" | "DYLD_INSERT_LIBRARIES"))
+}
+
 /// The variables that name a file of options a download tool reads, or the
 /// folder it looks for one in: wget's `WGETRC` and `SYSTEM_WGETRC`, the
 /// folders of curl's `.curlrc` and `curlrc` (`CURL_HOME`, `XDG_CONFIG_HOME`,
@@ -1212,13 +1271,95 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 7] = [
 /// `any_case` (a Windows shell, or a Windows machine, reads the names of
 /// variables so), and as written otherwise.
 pub(crate) fn ruby_loader(name: &str, any_case: bool) -> Option<&'static str> {
-    RUBY_LOADERS.into_iter().find(|loader| {
-        if any_case {
-            loader.eq_ignore_ascii_case(name)
-        } else {
-            *loader == name
-        }
-    })
+    RUBY_LOADERS
+        .into_iter()
+        .find(|loader| {
+            if any_case {
+                loader.eq_ignore_ascii_case(name)
+            } else {
+                *loader == name
+            }
+        })
+        .or_else(|| version_manager(name, any_case).then_some(VERSION_MANAGER))
+}
+
+/// What [`ruby_loader`] says of a variable a version manager reads.
+pub(crate) const VERSION_MANAGER: &str = "VERSION_MANAGER";
+
+/// Whether `name` is a variable a version manager reads to pick the
+/// interpreter its shims run, the folders it looks in and the hooks it runs:
+/// those of `rbenv`, `pyenv`, `nodenv`, `goenv`, `asdf` and `mise`, each
+/// with the prefix its variables share, and `SDKMAN_DIR` and `NVM_DIR`. A
+/// program on the `PATH` may be one of their shims, which runs what the
+/// variables name, so they are read as the variables Ruby loads code through
+/// are: for every program.
+fn version_manager(name: &str, any_case: bool) -> bool {
+    const PREFIXES: [&str; 6] = ["RBENV_", "PYENV_", "NODENV_", "GOENV_", "ASDF_", "MISE_"];
+    const NAMES: [&str; 3] = ["SDKMAN_DIR", "SDKMAN_CANDIDATES_DIR", "NVM_DIR"];
+    let starts = |prefix: &str| {
+        name.get(..prefix.len()).is_some_and(|head| {
+            if any_case {
+                head.eq_ignore_ascii_case(prefix)
+            } else {
+                head == prefix
+            }
+        })
+    };
+    PREFIXES.iter().any(|prefix| starts(prefix))
+        || NAMES.iter().any(|full| {
+            if any_case {
+                full.eq_ignore_ascii_case(name)
+            } else {
+                *full == name
+            }
+        })
+}
+
+/// The folder the version manager whose variable `name` is keeps its
+/// programs in by default, as a path under the home folder: a variable that
+/// names it names where the manager already is, as the one it is without the
+/// variable.
+pub(crate) fn manager_home(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_uppercase();
+    [
+        ("RBENV_", "~/.rbenv"),
+        ("PYENV_", "~/.pyenv"),
+        ("NODENV_", "~/.nodenv"),
+        ("GOENV_", "~/.goenv"),
+        ("ASDF_", "~/.asdf"),
+        ("MISE_", "~/.local/share/mise"),
+        ("SDKMAN_", "~/.sdkman"),
+        ("NVM_DIR", "~/.nvm"),
+    ]
+    .into_iter()
+    .find(|(prefix, _)| name.starts_with(prefix))
+    .map(|(_, home)| home)
+}
+
+/// Whether the variable `name` of a version manager names a folder whose
+/// scripts a line sources (`. "$NVM_DIR/nvm.sh"`) or whose shell function runs
+/// (`nvm`, `sdk`) and no program reads it: `NVM_DIR` and the folders of
+/// `sdkman`. It is judged for the programs that read it ([`manager_reads`]),
+/// not for every program.
+pub(crate) fn manager_sources(name: &str) -> bool {
+    ["NVM_DIR", "SDKMAN_DIR", "SDKMAN_CANDIDATES_DIR"]
+        .iter()
+        .any(|sourced| sourced.eq_ignore_ascii_case(name))
+}
+
+/// Whether the program `key` reads the variable `name` of [`manager_sources`]:
+/// the scripts of its folder are the ones `.` and `source` read, and the shell
+/// functions `nvm` (`NVM_DIR`) and `sdk` (`SDKMAN_DIR` and the candidates'
+/// folder) read the folder to run what it holds.
+pub(crate) fn manager_reads(name: &str, key: &str) -> bool {
+    match key {
+        "source" | "." => true,
+        "nvm" => name.eq_ignore_ascii_case("NVM_DIR"),
+        "sdk" => name
+            .get(..7)
+            .is_some_and(|head| head.eq_ignore_ascii_case("SDKMAN_")),
+        _ => false,
+    }
 }
 
 /// The most values of the variables Ruby loads code through (and of
@@ -1236,6 +1377,20 @@ const MOST_RUBY_PARTS_IN_ALL: usize = 32;
 const MOST_RUBY_PROJECTS: usize = 8;
 const MOST_OTHER_VALUES: usize = 4;
 const MOST_OTHER_BYTES: usize = 256;
+
+/// The most values of one variable an append (`NAME+=x`) is joined to: the
+/// newest ones; a variable the line gave more is joined to those and the
+/// append is also only known when it runs.
+const MOST_JOINED: usize = 8;
+
+/// How many values of any variable an append may look through, for each value
+/// the line noted before it, to find the ones its variable holds: a line of
+/// appends does not look back through every value of the line at each, so the
+/// work is linear in the line. An append looks back to the newest value its
+/// variable surely holds, so only a line that gave it none (or the same few
+/// values over and over, past the credit) goes back further; past the credit,
+/// there may be more than it joins.
+const SCANNED_PER_VALUE: usize = 64;
 
 /// The parts the readers judge of the value `text` of the variable `name`:
 /// the words of the options of `RUBYOPT` and the like, and the parts of each
@@ -1299,7 +1454,12 @@ pub(crate) fn argument_variable(name: &str) -> Option<String> {
         return Some("LOCATION".to_string());
     }
     if let Some(loader) = ruby_loader(name, true) {
-        return Some(loader.to_string());
+        // A version manager's variables are many: the name is the one read.
+        return Some(if loader == VERSION_MANAGER {
+            name.to_ascii_uppercase()
+        } else {
+            loader.to_string()
+        });
     }
     if npm_call(name) {
         return Some("npm_config_call".to_string());
@@ -1620,9 +1780,13 @@ pub(crate) struct Split {
     /// looks, and runs its `sitecustomize` before any code it is given.
     pub(crate) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
-    /// reads them as options before its own. One value each, which an
-    /// assignment replaces.
+    /// reads them as options before its own. Each value the line may give
+    /// either (see [`crate::zipopt::ZipEnv`]).
     pub(crate) zip_env: crate::zipopt::ZipEnv,
+    /// What a script that runs in this shell (`eval`) set of the variables
+    /// above, for the unit that ran it to hand on: its own wrappers' values
+    /// are put back off after it, and these stay for the rest of the line.
+    carried: Option<Carried>,
     /// The values the variables of [`read_as_arguments`] are given for the
     /// program being added, by name, noted as `node_options` is: terraform
     /// reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as arguments of its
@@ -1785,6 +1949,15 @@ pub(crate) struct Split {
     /// stage or a script in a process of its own, whose definitions of a
     /// function do not reach the rest of the line.
     pub(crate) apart: usize,
+    /// How deep the line is inside a statement that may not run, or a
+    /// declaration that may not set what it is given, though the line reads
+    /// it as run: a redirect that may fail (a file the shell may not open),
+    /// `local` outside a function, an option the guard does not know. A value
+    /// it gives a variable is not surely what the variable holds after it.
+    pub(crate) failing: usize,
+    /// How many values an append may still look through (see
+    /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
+    scan_credit: usize,
     /// The units and redirect writes added inside a function body or a loop.
     in_body: Vec<usize>,
     write_in_body: Vec<usize>,
@@ -2447,6 +2620,14 @@ impl Split {
     /// of the name was too: the readers count every value, so another adds
     /// nothing (`Set-Item Env:$n x` repeated).
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
+        let sure = self.sure();
+        self.note_argument_variable_as(name, value, sure);
+    }
+
+    /// [`Self::note_argument_variable`], with whether the line `sure`ly gives
+    /// the value (see [`Self::sure`]): a value a command is handed for itself
+    /// is not, for it is not what the variable holds after the command.
+    pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows: past a count of them set on one
         // line, the next ones are a value only known when it runs, which is
@@ -2454,24 +2635,270 @@ impl Split {
         if matters_to_ruby(&name) && self.note_ruby_value(&name, &value) {
             return;
         }
+        // The same value again adds nothing, unless it is the first time the
+        // line surely gives it.
         if self
             .argument_variables
-            .newest_first()
+            .newest_sure_first()
             .next()
-            .is_some_and(|(noted, last)| *noted == name && *last == value)
+            .is_some_and(|(noted, last, was)| *noted == name && *last == value && (was || !sure))
         {
             return;
         }
         if value.known().is_none()
             && self
                 .argument_variables
-                .newest_first()
-                .find(|(noted, _)| **noted == name)
-                .is_some_and(|(_, last)| last.known().is_none())
+                .newest_sure_first()
+                .find(|(noted, _, _)| **noted == name)
+                .is_some_and(|(_, last, was)| last.known().is_none() && (was || !sure))
         {
             return;
         }
-        self.argument_variables.push(name, value);
+        self.argument_variables.push(name, value, sure);
+        self.scan_credit = self.scan_credit.saturating_add(SCANNED_PER_VALUE);
+    }
+
+    /// Note the value `value` the line gives the variable `name`, wherever
+    /// the guard keeps it for the programs after: the file a shell runs
+    /// first, `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the
+    /// variables of [`read_as_arguments`]. The name is read in any case when
+    /// `fold` (a Windows shell reads the names of variables so).
+    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool, depth: usize) {
+        let is = |full: &str| {
+            if fold {
+                name.eq_ignore_ascii_case(full)
+            } else {
+                name == full
+            }
+        };
+        if is("BASH_ENV") || is(startup::SH_ENV) {
+            startup::environment(self, Some(name), value, depth);
+        } else if startup::function_variable(name, fold) {
+            startup::function(self, name, &value, depth, fold);
+        } else if is("NODE_OPTIONS") {
+            self.node_options.push(value);
+        } else if is("PYTHONPATH") {
+            self.python_path.push(value);
+        } else {
+            let sure = self.sure();
+            if self.zip_env.set(name, &value, fold, sure) {
+                return;
+            }
+            let name = if fold {
+                argument_variable(name)
+            } else {
+                read_as_arguments(name).then(|| name.to_string())
+            };
+            if let Some(name) = name {
+                self.note_ruby_pwd(&name, value.text());
+                self.note_argument_variable_as(name, value, sure);
+            }
+        }
+    }
+
+    /// Whether what the line does here is surely done, and for the rest of
+    /// the line: not on the right side of `&&` or `||`, in a branch, a
+    /// loop, a function body, a subshell or a command of its own. A value it
+    /// sets here takes the place of the ones before it; any other is one
+    /// more the variable may hold. A declaration that may fail and a
+    /// statement whose redirect may fail (see [`Split::failing`]) are not
+    /// sure either: the variable then holds what it did.
+    pub(crate) fn sure(&self) -> bool {
+        self.branches == 0
+            && self.apart == 0
+            && self.bodies == 0
+            && self.repeats == 0
+            && self.failing == 0
+    }
+
+    /// How many values each of the lists above holds now, to tell the ones a
+    /// script sets (see [`Self::carry_since`]).
+    pub(crate) fn variables_mark(&self) -> VariablesMark {
+        VariablesMark {
+            variables: self.argument_variables.len(),
+            overflow: self.argument_variables.ruby_overflow(),
+            node_options: self.node_options.len(),
+            python_path: self.python_path.len(),
+            zip: self.zip_env.clone(),
+        }
+    }
+
+    /// Keep what the script that runs in this shell set since `mark`: its
+    /// values stay for the rest of the line, past the wrappers of the
+    /// command that ran it (see [`Self::restore_carried`]).
+    pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
+        let set = self.argument_variables.len().saturating_sub(mark.variables);
+        let mut variables: Vec<(String, Arg, bool)> = self
+            .argument_variables
+            .newest_sure_first()
+            .take(set)
+            .map(|(name, value, sure)| (name.clone(), value.clone(), sure))
+            .collect();
+        variables.reverse();
+        let node_options = self
+            .node_options
+            .values()
+            .get(mark.node_options..)
+            .unwrap_or_default()
+            .to_vec();
+        let python_path = self
+            .python_path
+            .get(mark.python_path..)
+            .unwrap_or_default()
+            .to_vec();
+        let zip = (self.zip_env != mark.zip).then(|| self.zip_env.clone());
+        let (main, other) = self.argument_variables.ruby_overflow();
+        let (was_main, was_other) = mark.overflow;
+        let kept = self.carried.get_or_insert_with(Carried::default);
+        kept.variables.extend(variables);
+        kept.overflow = (
+            kept.overflow.0 || (main && !was_main),
+            kept.overflow.1 || (other && !was_other),
+        );
+        kept.node_options.extend(node_options);
+        kept.python_path.extend(python_path);
+        if let Some(zip) = zip {
+            match &mut kept.zip {
+                Some(held) => held.merge(&zip),
+                none => *none = Some(zip),
+            }
+        }
+        if kept.is_empty() {
+            self.carried = None;
+        }
+    }
+
+    /// Take off the values noted since `mark`: those a command was handed
+    /// for itself.
+    pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
+        self.truncate_argument_variables(mark.variables);
+        self.node_options.truncate(mark.node_options);
+        self.python_path.truncate(mark.python_path);
+        self.zip_env = mark.zip.clone();
+    }
+
+    /// Note again what a script that ran in this shell set, once the
+    /// wrappers of the command that ran it have taken their own values off.
+    pub(crate) fn restore_carried(&mut self) {
+        let Some(carried) = self.carried.take() else {
+            return;
+        };
+        for (name, value, sure) in carried.variables {
+            self.note_argument_variable_as(name, value, sure);
+        }
+        let (main, other) = carried.overflow;
+        if main || other {
+            self.argument_variables.mark_ruby_overflow(
+                if main { OVERFLOW_MAIN } else { 0 } | if other { OVERFLOW_OTHER } else { 0 },
+            );
+        }
+        self.node_options.extend(carried.node_options);
+        self.python_path.extend(carried.python_path);
+        if let Some(zip) = &carried.zip {
+            self.zip_env.merge(zip);
+        }
+    }
+
+    /// Note `NAME+=appended`, written as `source`, for the variable `name`
+    /// of [`read_as_arguments`]: the text joins the end of each value the
+    /// line gave the variable (so what the two make is read, not the text
+    /// alone), and the value the line did not give is not known: an append
+    /// to the one path a variable holds is only known when it runs. A `list`
+    /// (fish's `set -a`) adds a word: the two are joined by a space.
+    ///
+    /// When the line does not surely give the variable a value before it (the
+    /// ones it gave are in a branch, a subshell, a function body, after `||`,
+    /// or are a command's own), the variable may hold none of them when the
+    /// append runs: the text alone is one more value, and what a command line
+    /// holds before it is a command line the guard cannot read.
+    ///
+    /// `sure` is whether the line surely gives the values it makes (see
+    /// [`Self::note_argument_variable_as`]).
+    pub(crate) fn note_append(
+        &mut self,
+        name: &str,
+        appended: Arg,
+        source: &str,
+        list: bool,
+        sure: bool,
+    ) {
+        if names_one_path(name) {
+            self.note_argument_variable_as(
+                name.to_string(),
+                Arg::Unknown(source.to_string()),
+                sure,
+            );
+            return;
+        }
+        let mut held: Vec<&Arg> = Vec::new();
+        let mut more = false;
+        let mut given = false;
+        let mut credit = self.scan_credit;
+        // Back to the newest value the line surely gave the variable: the
+        // ones before it are not what the variable holds. Only its own
+        // values count against the most joined; the credit is what is spent
+        // looking through the other variables' (see [`SCANNED_PER_VALUE`]).
+        for (noted, value, sure) in self.argument_variables.newest_sure_first() {
+            // The newest values may be the same few over and over (a joined
+            // value past the bytes is the same one each time), so the ninth
+            // distinct value may be as far back as the line is long: past
+            // the values read, there are more.
+            if credit == 0 {
+                more = true;
+                break;
+            }
+            credit -= 1;
+            if noted == name {
+                given |= sure;
+                if !held.contains(&value) {
+                    if held.len() == MOST_JOINED {
+                        more = true;
+                        break;
+                    }
+                    held.push(value);
+                }
+                if sure {
+                    break;
+                }
+            }
+        }
+        self.scan_credit = credit;
+        let mut values: Vec<Arg> = Vec::new();
+        // What the variable holds when none of the values the line gave it
+        // is the one it has: the append is to what the environment gave it,
+        // which the guard cannot read for a command line.
+        if !given && holds_command_line(name) {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        values.extend(held.into_iter().map(|before| {
+            match (before.known(), appended.known()) {
+                // A fish list is joined by a space when it is exported.
+                (Some(before), Some(after))
+                    if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
+                {
+                    let space = if list { " " } else { "" };
+                    Arg::Known(format!("{before}{space}{after}"))
+                }
+                // A value joined past the bytes a line may hold in one is
+                // only known when it runs, as the values the line gave: each
+                // append of a line of them joins the ones before it, so the
+                // work would grow with the square of the line.
+                _ => Arg::Unknown(source.to_string()),
+            }
+        }));
+        if more {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        if !given {
+            values.push(appended);
+        }
+        // What an append that surely runs makes replaces the values before
+        // it, so the first of them is the one the line surely gives and the
+        // others are one more the variable may hold: the next append looks
+        // back to the first and no further.
+        for (at, value) in values.into_iter().enumerate() {
+            self.note_argument_variable_as(name.to_string(), value, sure && at == 0);
+        }
     }
 
     /// Keep the first `len` of [`Split::argument_variables`]: those noted
