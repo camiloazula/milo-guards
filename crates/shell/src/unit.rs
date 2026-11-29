@@ -1822,6 +1822,15 @@ pub(crate) struct Split {
     /// Whether the line has said it has more readings with the values of
     /// variables than it makes.
     valued_said: bool,
+    /// Whether the other folder the line may be in, since the last `cd` it
+    /// made, is only the one the command as written leads to: a reading with
+    /// a value of a `cd` that has no other reason to leave the line where it
+    /// was.
+    valued_other: bool,
+    /// The units the line may be in another folder for, only because of that
+    /// (see [`Self::valued_other`]), by their place in `units`: a finding
+    /// from there does not say a `cd` failed or did not run.
+    pub(crate) valued_others: HashSet<usize>,
     /// The shell whose commands are being read, when the grammar reads them
     /// as POSIX ones and they are csh's, tcsh's or fish's (`"csh"`,
     /// `"tcsh"`, `"fish"`): its `setenv` and `set -x` export a variable as
@@ -3036,9 +3045,14 @@ impl Split {
                     || !unit.wrappers.is_empty();
             }
         }
-        // The move to a folder a value gives is one the line may make, not
-        // one it surely does.
-        unsure |= self.valued_reading && moved.is_some();
+        // The move a reading with a value makes leaves the line where the
+        // command as written left it too, which is not a `cd` that failed.
+        if moved.is_some() {
+            let forced = self.valued_reading && !unsure;
+            let alone = self.elsewhere.is_empty() && !self.adrift;
+            self.valued_other = forced && (alone || self.valued_other);
+            unsure |= forced;
+        }
         if unit.shell == Shell::Cmd {
             // A program only known when it runs may be a drive switch.
             if unit.program.is_unknown() {
@@ -3075,6 +3089,9 @@ impl Split {
             self.move_line(&target, unit.shell, unsure);
         }
         unit.spelled = self.spelled_reading;
+        if self.valued_other {
+            self.valued_others.insert(self.units.len());
+        }
         self.sets_environment |= sets_environment(&unit)
             || (self.dialect.is_some() && unit.key().is_some_and(|key| key == "setenv"));
         self.units.push(unit);
@@ -5910,6 +5927,10 @@ impl Split {
             let readings = group.iter().fold(1_usize, |count, binding| {
                 count.saturating_mul(binding.words.len())
             });
+            let posix = unit.shell == Shell::Posix;
+            let words = unit.args.iter().fold(1_usize, |count, arg| {
+                count.saturating_add(crate::effect::operands::most_words(arg, &group, posix))
+            });
             self.valued_work = self
                 .valued_work
                 .saturating_add(readings.saturating_mul(words));
@@ -5927,10 +5948,6 @@ impl Split {
             return Vec::new();
         }
         copies
-            let posix = unit.shell == Shell::Posix;
-            let words = unit.args.iter().fold(1_usize, |count, arg| {
-                count.saturating_add(crate::effect::operands::most_words(arg, &group, posix))
-            });
     }
 
     /// Note that the line gives its commands more readings with the values of

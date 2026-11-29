@@ -355,10 +355,24 @@ fn judge(
         // there too. A run of a file the line wrote is judged from each of
         // them already.
         let own = checker.found.len();
-        for dir in unit.moved_off() {
+        // The other folder the line may be in only because the command as
+        // written leads somewhere a reading with a value leads to as well is
+        // not one a `cd` that failed left it in: what is found there is
+        // said as it is.
+        let valued = split.valued_others.contains(&at);
+        let (quiet, moved): (Vec<_>, Vec<_>) = unit
+            .moved_off()
+            .into_iter()
+            .partition(|dir| valued && unit.elsewhere.contains(dir));
+        for dir in moved {
             checker.unit(at, &unit.in_folder(dir), false);
         }
         checker.moved_off(before, own);
+        for dir in quiet {
+            let mine = checker.found.len();
+            checker.unit(at, &unit.in_folder(dir), false);
+            checker.once(before, mine);
+        }
         // A loop or a function body may run it again from another folder,
         // one the walk knows or one only known when it runs: what that finds
         // is said as it is.
