@@ -332,6 +332,13 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   piece after piece of code each read whole within the bounds of one parse,
   which the one budget adds up. Python the grammar reads two ways at once
   holds a star where Python allows none, and is code that does not parse.
+- **Read by the host.** JavaScript's grammar asks the host's C library
+  whether a character past ASCII is a space, a letter or a digit, and the
+  libraries disagree, so code that holds one where the grammar's scanner may
+  ask (outside strings, templates' text, regular expressions and comments;
+  everywhere after a place the reader cannot tell code from them) is not
+  read: `unreadable`, "holds a character that some systems read as a space
+  or a letter", on every host. Python's grammar asks the library nothing.
 - **Empty.** Code that is empty or only a comment holds no statement, so it
   is not read whole: `unknown`.
 

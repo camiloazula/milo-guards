@@ -30,6 +30,10 @@ pub(crate) struct Scanned {
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
+    /// The characters past ASCII JavaScript holds where its grammar's
+    /// scanner may ask the host's C library about them (see
+    /// [`host::javascript`]): code that holds any is not read.
+    pub(crate) classed: usize,
 }
 
 /// How many brackets may be left open at once, counted so that no
@@ -621,6 +625,7 @@ pub(crate) fn python(code: &str) -> Scanned {
         backticks,
         raw_depth: raw_depth(text, &code_at, true),
         raw_marks: raw_stars(code),
+        classed: 0,
     }
 }
 
@@ -1048,7 +1053,18 @@ pub(crate) fn javascript(code: &str) -> Scanned {
         backticks: 0,
         raw_depth: raw_depth(text, &code_at, false),
         raw_marks: marks,
+        classed: host::javascript(code),
     }
+}
+
+mod host;
+
+/// Why the reader does not read JavaScript `code` that holds a character a
+/// grammar's scanner reads by the host's C library, in words, or `None` when
+/// it holds none.
+pub(crate) fn javascript_refusal(code: &str) -> Option<&'static str> {
+    (host::javascript(code) > 0)
+        .then_some("holds a character that some systems read as a space or a letter")
 }
 
 #[cfg(feature = "ruby")]

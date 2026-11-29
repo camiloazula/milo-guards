@@ -6150,7 +6150,8 @@ A line is never safe because the guard gave up on it. These come back risky:
   whose low 16 bits Microsoft's table classes as a space counts: it is
   handed to the grammar as U+20041, which no library classes as a space,
   and read as PowerShell reads it, a letter. cmd's and Python's grammars ask
-  the library nothing.
+  the library nothing; the code reader does not read JavaScript that holds
+  one where its scanner may ask (see [Code](code.md#the-budget)).
   `tests/host_classes.rs` holds every character of a class to one answer.
 - A POSIX line that holds a control character a terminal acts on,
   `unreadable`, "holds a control character a terminal acts on": every C0

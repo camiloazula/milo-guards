@@ -67,6 +67,17 @@ posix finds=delete,unknown | eval 'x=\u{3000}1 rm -rf ~'
 posix finds=delete,unknown | bash -c 'bash -c "x=\u{3000}1 rm -rf ~"'
 posix safe | bash -c 'echo "caf\u{e9}"'
 
+# JavaScript a line gives `node` is read by the code reader, which does not
+# read code that holds one where its scanner may ask.
+posix finds=unknown | node -e 'x\u{3000}= 1'
+posix finds=unknown | node -e 'a;\u{a0}b'
+posix finds=unknown | node -e 'const caf\u{e9} = 1'
+posix finds=unknown | node -e 'console.log(`${x\u{3000}}`)'
+posix safe | node -e 'console.log("caf\u{e9}")'
+posix safe | node -e 'console.log(`caf\u{e9} ${1}`)'
+posix safe | node -e '/* caf\u{e9} */ console.log(1) // \u{3000}'
+posix safe | python3 -c 'print("caf\u{e9}")'
+
 # PowerShell writes a space that is not an ASCII one as one before the
 # grammar sees it; a character past U+FFFF that Microsoft's library reads as
 # a space by its low 16 bits is read as the letter PowerShell reads it as.

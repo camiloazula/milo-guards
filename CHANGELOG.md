@@ -26,6 +26,16 @@ a caller is here, what it changes inside a guard is in the commits.
   PowerShell reads it, a letter, on every host. The text is read once for
   this, so its cost grows with its length however its quotes, substitutions
   and here-documents nest.
+- `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: JavaScript
+  that holds a character past ASCII where its grammar's scanner may ask the
+  host's C library about it (outside strings, templates' text, regular
+  expressions and comments, and everywhere after a place the reader cannot
+  tell code from them) is not read, on every host: `read` gives an `Unread`
+  alone, `parses` says no, `refusal` gives the reason, the script guard says
+  `unreadable`, "holds a character that some systems read as a space or a
+  letter", and the shell guard says `unknown` of the inline code, as for any
+  code it does not read. Up to four spaces past ASCII outside strings were
+  read before; none is now.
 - `milo-guards-code`: what the scan counts on the bytes of Python and
   JavaScript before the parse (the brackets left open, the stars after an
   operator, the `await`s before a `/`) never comes out less than what the

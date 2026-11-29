@@ -40,3 +40,10 @@ ruby finds=unreadable lacks=run_program reason="has an escape Ruby reads longer 
 ruby finds=unreadable lacks=run_program reason="has an escape Ruby reads longer than the grammar" | x = "\\M-\\C-"; y = "; system('touch /tmp/pwn'); z = "; w = 1 #"
 ruby finds=unreadable lacks=run_program reason="has an escape Ruby reads longer than the grammar" | x = "\\c\\M-"; y = "; system('touch /tmp/pwn'); z = "; w = 1 #"
 ruby finds=unreadable lacks=delete reason="has an escape Ruby reads longer than the grammar" | x = "#$\\\\\\\\c"; y = "; File.delete('/home/me'); z = "; w = 1 #"
+# JavaScript that holds a character past ASCII where its scanner may ask the
+# host's C library about it (a space, a letter) is not read, so the same code
+# is judged the same on every host. A string, a template's text, a regular
+# expression and a comment hold them as text.
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | require('fs').rmSync('/home/me');\u{a0}
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x\u{3000}= 1; require('fs').rmSync('/home/me')
+javascript rules=unreadable lacks=delete | const caf\u{e9} = 1; require('fs').rmSync('/home/me')

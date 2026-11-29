@@ -1,0 +1,303 @@
+//! Where JavaScript holds a character its grammar's scanner reads by the C
+//! library of the host.
+//!
+//! tree-sitter-javascript's scanner asks the C library whether a character is
+//! a space, a letter or a digit (`iswspace`, `iswalpha`, `iswdigit`) at the
+//! start of a token, after a statement, in the text of JSX and in the lookahead
+//! of an automatic semicolon, and the libraries disagree past ASCII: glibc's
+//! and Apple's C locale class no other character, musl's and Microsoft's class
+//! Unicode's, each by its own table, and Microsoft's reads a character past
+//! U+FFFF by its low 16 bits. The same code could then be read one way on one
+//! host and another way on the next, so code that holds such a character where
+//! the scanner may ask is not read, and the reader's answer is the same on
+//! every host.
+//!
+//! The scanner asks nothing inside the token of a string, of a template's
+//! text, of a regular expression or of a comment: those are the places a
+//! character past ASCII may stand. Anything else counts, so where the scan
+//! cannot tell code from a regular expression (a `/` after a `)`, a `]`, a
+//! `}`, `++`, `--` or a keyword that may end a value), or from JSX (a `<`
+//! where an operand goes), and where an HTML-like comment may start, every
+//! character past ASCII after it counts.
+
+/// What the last token that is not white space was.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Last {
+    /// Nothing, or an operator or a keyword after which an operand goes: a
+    /// `/` starts a regular expression.
+    Operand,
+    /// A name, a number, a string, a template or a regular expression: a `/`
+    /// divides.
+    Value,
+    /// Something a `/` may follow either way (`)`, `]`, `}`, `++`, `--`,
+    /// `await`).
+    Either,
+}
+
+/// What the scan is reading at a point of the code.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// Code, and how many `{` it is inside of a template's `${`.
+    Code(usize),
+    Quote(char),
+    Template,
+    Line,
+    Block,
+    Regex {
+        class: bool,
+    },
+}
+
+/// Whether `c` ends a line in JavaScript.
+fn line_end(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// The keywords after which JavaScript reads an operand: a `/` after one
+/// starts a regular expression.
+const OPERAND_KEYWORDS: [&str; 14] = [
+    "return",
+    "typeof",
+    "instanceof",
+    "in",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "case",
+    "do",
+    "else",
+    "extends",
+    "export",
+    "default",
+];
+
+/// How many characters past ASCII JavaScript `code` holds where the grammar's
+/// scanner may ask the C library about them (see the module's documentation):
+/// outside strings, templates' text, regular expressions and comments, and
+/// everywhere after a place the scan cannot tell code from them. Linear in the
+/// length of the code, with no recursion.
+pub(crate) fn javascript(code: &str) -> usize {
+    if code.is_ascii() {
+        return 0;
+    }
+    let chars: Vec<char> = code.chars().collect();
+    let mut stack = vec![State::Code(0)];
+    let mut found = 0;
+    // Whether the scan is past a place it cannot tell code from the rest.
+    let mut loose = false;
+    let mut last = Last::Operand;
+    let mut word = String::new();
+    // Whether only white space came since the line began.
+    let mut first = true;
+    let mut i = 0;
+    if code.starts_with("#!") {
+        stack.push(State::Line);
+    }
+    while let Some(&c) = chars.get(i) {
+        let next = chars.get(i + 1).copied();
+        let state = stack.last().copied().unwrap_or(State::Code(0));
+        if loose {
+            found += usize::from(!c.is_ascii());
+            i += 1;
+            continue;
+        }
+        match state {
+            State::Quote(open) => match c {
+                '\\' => i += 1,
+                c if c == open => {
+                    stack.pop();
+                    last = Last::Value;
+                }
+                '\n' | '\r' => {
+                    // A string does not run past a line.
+                    stack.pop();
+                    last = Last::Value;
+                    first = true;
+                }
+                _ => {}
+            },
+            State::Template => match c {
+                '\\' => i += 1,
+                '`' => {
+                    stack.pop();
+                    last = Last::Value;
+                }
+                '$' if next == Some('{') => {
+                    stack.push(State::Code(1));
+                    last = Last::Operand;
+                    i += 1;
+                }
+                _ => {}
+            },
+            State::Line => {
+                if line_end(c) {
+                    stack.pop();
+                    found += usize::from(!c.is_ascii());
+                    first = true;
+                }
+            }
+            State::Block => {
+                if c == '*' && next == Some('/') {
+                    stack.pop();
+                    i += 1;
+                }
+            }
+            State::Regex { class } => match c {
+                '\\' => i += 1,
+                '[' => {
+                    stack.pop();
+                    stack.push(State::Regex { class: true });
+                }
+                ']' if class => {
+                    stack.pop();
+                    stack.push(State::Regex { class: false });
+                }
+                '/' if !class => {
+                    stack.pop();
+                    last = Last::Value;
+                }
+                c if line_end(c) => {
+                    // A regular expression does not run past a line.
+                    stack.pop();
+                    last = Last::Value;
+                    first = true;
+                }
+                _ => {}
+            },
+            State::Code(depth) => {
+                let at_line_start = first;
+                if !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
+                    word.clear();
+                }
+                if line_end(c) {
+                    first = true;
+                } else if !c.is_whitespace() {
+                    first = false;
+                }
+                if !c.is_ascii() {
+                    found += 1;
+                    // A name, as far as the scan needs to know.
+                    last = Last::Value;
+                    i += 1;
+                    continue;
+                }
+                match c {
+                    '\'' | '"' => stack.push(State::Quote(c)),
+                    '`' => stack.push(State::Template),
+                    '/' if next == Some('/') => {
+                        stack.push(State::Line);
+                        i += 1;
+                    }
+                    '/' if next == Some('*') => {
+                        stack.push(State::Block);
+                        i += 1;
+                    }
+                    '/' => match last {
+                        Last::Operand => stack.push(State::Regex { class: false }),
+                        Last::Value => last = Last::Operand,
+                        Last::Either => loose = true,
+                    },
+                    '{' if depth > 0 => {
+                        stack.pop();
+                        stack.push(State::Code(depth + 1));
+                        last = Last::Operand;
+                    }
+                    '}' if depth == 1 => {
+                        // The end of a template's `${ … }`.
+                        stack.pop();
+                    }
+                    '}' if depth > 1 => {
+                        stack.pop();
+                        stack.push(State::Code(depth - 1));
+                        last = Last::Either;
+                    }
+                    ')' | ']' | '}' => last = Last::Either,
+                    '<' if i_starts(&chars, i, "<!--") => loose = true,
+                    '-' if i_starts(&chars, i, "-->") => loose = true,
+                    '<' if next.is_some_and(|b| {
+                        b.is_ascii_alphabetic() || matches!(b, '_' | '$' | '>' | '/')
+                    }) && (last != Last::Value || at_line_start) =>
+                    {
+                        // JSX.
+                        loose = true;
+                    }
+                    '+' | '-' if next == Some(c) => {
+                        last = Last::Either;
+                        i += 1;
+                    }
+                    c if c.is_ascii_alphanumeric() || c == '_' || c == '$' => {
+                        word.push(c);
+                        let ends = next
+                            .is_none_or(|n| !(n.is_ascii_alphanumeric() || n == '_' || n == '$'));
+                        if ends {
+                            last = if OPERAND_KEYWORDS.contains(&word.as_str()) {
+                                Last::Operand
+                            } else if matches!(word.as_str(), "await" | "yield" | "of" | "let") {
+                                Last::Either
+                            } else {
+                                Last::Value
+                            };
+                        }
+                    }
+                    c if c.is_whitespace() => {}
+                    '.' if next.is_some_and(|n| n.is_ascii_digit()) => last = Last::Value,
+                    _ => last = Last::Operand,
+                }
+            }
+        }
+        i += 1;
+    }
+    found
+}
+
+/// Whether `chars` holds `needle` at `at`.
+fn i_starts(chars: &[char], at: usize, needle: &str) -> bool {
+    needle
+        .chars()
+        .enumerate()
+        .all(|(offset, c)| chars.get(at + offset) == Some(&c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_character_past_ascii_in_code_counts() {
+        assert_eq!(javascript("x\u{3000}= 1"), 1);
+        assert_eq!(javascript("caf\u{e9} = 1"), 1);
+        assert_eq!(javascript("a;\u{a0}b"), 1);
+        assert_eq!(javascript("a\u{2028}b"), 1);
+        assert_eq!(javascript("\u{feff}a"), 1);
+        assert_eq!(javascript("x = `${y\u{3000}}`"), 1);
+        assert_eq!(javascript("x = `a${`b${c\u{3000}}`}`"), 1);
+    }
+
+    #[test]
+    fn strings_templates_comments_and_expressions_hold_them() {
+        assert_eq!(javascript("console.log('caf\u{e9}')"), 0);
+        assert_eq!(javascript("console.log(\"\u{3000}\")"), 0);
+        assert_eq!(javascript("console.log(`caf\u{e9} ${x}`)"), 0);
+        assert_eq!(javascript("x // caf\u{e9}\ny"), 0);
+        assert_eq!(javascript("x /* caf\u{e9}\n\u{3000} */ y"), 0);
+        assert_eq!(javascript("x = /caf\u{e9}\u{3000}/.test(y)"), 0);
+        assert_eq!(javascript("x = 1 / 2; 'caf\u{e9}'"), 0);
+        assert_eq!(javascript("#!/usr/bin/env node\u{2028}x"), 1);
+        assert_eq!(javascript("#!/usr/bin/env caf\u{e9}\nx"), 0);
+        // A line break ends a comment, and the character after it is code.
+        assert_eq!(javascript("x // a\u{2028}\u{3000}"), 2);
+    }
+
+    #[test]
+    fn where_code_cannot_be_told_from_the_rest_every_character_counts() {
+        assert_eq!(javascript("f(a) / b; 'caf\u{e9}'"), 1);
+        assert_eq!(javascript("if (a) /x/.test(b); 'caf\u{e9}'"), 1);
+        assert_eq!(javascript("a++ / 2; 'caf\u{e9}'"), 1);
+        assert_eq!(javascript("x = <a>caf\u{e9}</a>"), 1);
+        assert_eq!(javascript("<!-- a\n'caf\u{e9}'"), 1);
+        assert_eq!(javascript("a\n<b>'caf\u{e9}'"), 1);
+        assert_eq!(javascript("a < b; 'caf\u{e9}'"), 0);
+        assert_eq!(javascript("await / 2; 'caf\u{e9}'"), 1);
+    }
+}

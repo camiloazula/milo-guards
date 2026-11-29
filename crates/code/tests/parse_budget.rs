@@ -613,6 +613,13 @@ fn code_with_spaces_only_its_grammar_passes_over_is_not_read() {
         };
         for language in [Python, JavaScript] {
             let line = format!("x = 1 +{space}2\n");
+            // JavaScript's scanner asks the host's C library about such a
+            // space, and the libraries disagree past ASCII: one is enough
+            // for it not to be read (see `tests/host_classes.rs`).
+            if language == JavaScript && !space.is_ascii() {
+                not_parsed(language, &(line + tail(language)), "one");
+                continue;
+            }
             let four = line.repeat(4) + tail(language);
             // Read, and the delete found where the grammar takes the space
             // for one (tree-sitter-python takes no Unicode space but a few).

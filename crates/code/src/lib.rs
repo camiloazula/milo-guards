@@ -348,14 +348,17 @@ pub fn parses(language: Language, code: &str) -> bool {
 /// it is code the grammar reads otherwise than the language does, or past
 /// what the grammar's scanner keeps: a heredoc's word it cannot hold, an
 /// embedded document it ends elsewhere, an escape the language reads longer,
-/// more literals and heredocs than it holds. Only Ruby has such a reason;
-/// code that is stopped for the work its parse would take, or that nests
-/// too deeply, has none, and is told by [`Budget`] being spent.
+/// more literals and heredocs than it holds (Ruby), or, in JavaScript, a
+/// character past ASCII where the grammar's scanner may ask the host's C
+/// library about it, which the libraries class differently. Code that is
+/// stopped for the work its parse would take, or that nests too deeply, has
+/// none, and is told by [`Budget`] being spent.
 #[must_use]
 pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
     match language {
         #[cfg(feature = "ruby")]
         Language::Ruby => scan::ruby_refusal(code),
+        Language::JavaScript => scan::javascript_refusal(code),
         _ => {
             let _ = code;
             None

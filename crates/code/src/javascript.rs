@@ -139,7 +139,8 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
             let refused = scanned.depth > MAX_TREE_DEPTH
                 || scanned.raw_depth > scan::MAX_RAW_DEPTH
                 || scanned.marks > scan::MAX_AWAITED_SLASHES
-                || scanned.odd > scan::MAX_ODD_SPACES;
+                || scanned.odd > scan::MAX_ODD_SPACES
+                || scanned.classed > 0;
             (scanned, refused.then_some(Refusal::Stopped))
         },
     )
