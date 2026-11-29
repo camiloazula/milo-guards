@@ -7,9 +7,10 @@ a caller is here, what it changes inside a guard is in the commits.
 ## Unreleased
 
 - `milo-guards-shell`: the Python for Windows that opens no console (its own
-  name and its launcher's), and the builds of Python of another kind (the one
-  without the global lock, a debug build, and a version with a console-less
-  suffix), are read as Python: the code they are given inline is read, and a
+  name and its launcher's, and the macOS framework's with the version after
+  it), and the builds of Python of another kind (the one without the global
+  lock, a debug build of Windows or of Debian, and a version with a
+  console-less suffix), are read as Python: the code they are given inline is read, and a
   script they run outside the workspace is `unknown`, as for the other names of
   Python.
 - `milo-guards-shell`: `aria2c` is read as the program it is. The programs

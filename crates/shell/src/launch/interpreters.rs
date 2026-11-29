@@ -98,9 +98,10 @@ pub(crate) const INTERPRETERS: [&str; 26] = [
 /// Whether `key` is the interpreter named in [`INTERPRETERS`] or one of its
 /// other names: a Python of a version (`python3.12`, `pypy3.10`,
 /// `ipython3`), one for Windows that has no console (`pythonw`,
-/// `python3.12w`, `pyw`) or a build of another kind (`python3.13t`,
-/// `python3.12d`), `graalpy` and `micropython`, and the other programs of
-/// ts-node (`ts-node-esm`, `ts-node-script`).
+/// `python3.12w`, `pythonw3`, `pyw`) or a build of another kind
+/// (`python3.13t`, `python3.12d`, `python_d`, `python3-dbg`), `graalpy` and
+/// `micropython`, and the other programs of ts-node (`ts-node-esm`,
+/// `ts-node-script`).
 pub(crate) fn is_interpreter(key: &str) -> bool {
     INTERPRETERS.contains(&key)
         || is_ruby(key)
@@ -116,9 +117,23 @@ pub(crate) fn is_interpreter(key: &str) -> bool {
 /// Whether `key` is `name` and a version, and the letters of the kind of
 /// build a Python has: `w` for the one of Windows with no console, `t` for
 /// the one without the global lock, `d` for a debug build and `m` for one
-/// with `pymalloc` (`python3.12w`, `python3.13t`, `pypy3w`).
+/// with `pymalloc` (`python3.12w`, `python3.13t`, `pypy3w`); the `w` may be
+/// before the version (the framework build of macOS, `pythonw3.12`), and a
+/// debug build may be named by its suffix (`python_d` of Windows,
+/// `python3-dbg` of Debian).
 fn versioned_build(key: &str, name: &str) -> bool {
-    versioned(key.trim_end_matches(['w', 't', 'd', 'm']), name)
+    let key = key
+        .strip_suffix("-dbg")
+        .or_else(|| key.strip_suffix("_d"))
+        .unwrap_or(key)
+        .trim_end_matches(['w', 't', 'd', 'm']);
+    let Some(rest) = key.strip_prefix(name) else {
+        return false;
+    };
+    let version = rest.strip_prefix('w').unwrap_or(rest);
+    version.is_empty()
+        || (version.starts_with(|c: char| c.is_ascii_digit())
+            && version.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 /// Whether `key` is `name`, or `name` and a version (`python3.12`,

@@ -545,6 +545,19 @@ posix finds=delete | python3w -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | python3.13t -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | python3.12d -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | pypy3w -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pythonw3 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pythonw3.12 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python_d -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python_d.exe -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pythonw_d -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3-dbg -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3.12-dbg -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=unknown | pythonw3 ~/x.py
+posix finds=unknown | python3-dbg ~/x.py
+posix safe | pythonw3 -c "print(1)"
+posix safe | python_d -c "print(1)"
+posix safe | python3.12-dbg -c "print(1)"
+posix safe | pythonw3 x.py
 posix finds=unknown | pythonw
 posix finds=unknown | pyw -3
 posix safe | pythonw -c "print(1)"
