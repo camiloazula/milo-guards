@@ -57,7 +57,8 @@ a caller is here, what it changes inside a guard is in the commits.
   return and a line feed is one escape in a string; a regular expression ends
   at a line feed and no other line break), a tag named past ASCII is JSX, and
   a hashbang is a comment after a byte-order mark, white space or comments, so
-  none of them leaves code read as text. A letter, an identifier, an emoji or
+  none of them leaves code read as text. A byte-order mark that starts the
+  code is read, unless an HTML-like comment follows it after white space. A letter, an identifier, an emoji or
   a word of another script anywhere else (`this.état`, `Math.π`) is read as
   its ASCII twin is. Up to four such spaces outside strings were read before;
   none is now.
@@ -68,8 +69,9 @@ a caller is here, what it changes inside a guard is in the commits.
   closes only what the comment opened, a comment between an operator and its
   star is passed over, an `await` past an HTML-like comment is counted, a
   string runs past a backslash and a carriage return and a line feed, an
-  HTML-like comment past a carriage return, a Python format specification
-  ends at its closing brace and never at a quote, and a hashbang is a comment
+  HTML-like comment runs past a carriage return and ends at a line feed,
+  U+2028 or U+2029, a Python format specification ends at its closing brace
+  and never at a quote, and a hashbang is a comment
   after white space and comments too. The brackets counted so are bounded at
   2,000 (`MAX_RAW_DEPTH`), where code nested less than that as the grammar
   reads it is read as before; of 73,696 real files none was refused when this
