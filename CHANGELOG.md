@@ -6,6 +6,25 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.5 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: the values a line sets for a variable a
+later program reads are kept through wrappers, `eval`, cmd's `call set`,
+PowerShell's ways of setting one and the table of `Start-Process`, and every
+value the line may give is judged; an append is joined to each value the line
+gave, and an append to a value the line did not surely set, or to a command
+line, is `unknown`; `read`, `mapfile`, `readarray` and `printf -v` set the
+variables they name; a function put in the environment for a bash is read as
+code; a version manager's variable that points outside the workspace is
+`unknown`; and a value is surely set only when nothing may stop it, which a
+declaration bash rejects and a redirect that may fail can. A few answers became
+`safe` on purpose: an assignment the line surely makes replaces an earlier
+value, and a version manager's own default home is no folder outside the
+workspace. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.4: a
+false-alarm share of 0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 %
+in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: a value a line sets for a variable a later program
   reads is no longer lost or hidden. A declaration behind an assignment or a
   builtin (`export` or the like with a prefix assignment, or behind `command`),
