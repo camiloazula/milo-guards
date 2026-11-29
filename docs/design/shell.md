@@ -5841,8 +5841,9 @@ variable only known when it runs is one the guard cannot judge, and an unread
 `$f` stays one. The same is read for the file a redirect names, whether it
 reads or writes. A value with blanks is split where it is expanded outside
 quotes, into the words the shell makes of it, and is one word inside them; a
-value of more than sixteen words is not read, and the word is read with fewer
-values than the line gives. A
+value of more than sixteen words that a command expands outside quotes is not
+read, and the word is read with fewer values than the line gives; inside quotes
+it is one word, whatever it holds. A
 value only known when it runs (command output, `read`) has nothing to read; a
 variable set from another is only known when it runs. The words that expand
 variables are read with the values of those variables together when they are
@@ -5852,8 +5853,9 @@ makes more readings than the guard makes, or that makes them of more words
 than it reads again: the readings cost the time of the words they copy, once
 each, and those are counted after the values are split, before any copy is
 made. The reason of a finding that a reading with a value of a `cd` makes
-from the folder the command as written leads to is the finding's own, not one
-that says a `cd` failed or did not run.
+from the folder the command as written leads to, and a write a redirect on it
+makes there, is the finding's own, not one that says a `cd` failed or did not
+run.
 
 ### A folder read all the way down
 

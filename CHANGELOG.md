@@ -24,7 +24,9 @@ a caller is here, what it changes inside a guard is in the commits.
   that holds it or sits below it, in a read, a send (a value of a curl option
   that reads a file included, with the option's letters attached to its value
   as curl reads them) and the folder a `cd` to one leads to, which is a
-  folder only known when it runs. A name that is no key there is no finding.
+  folder only known when it runs. A name that is no key there is no finding,
+  and nor is the file another program's option names with it attached
+  (`scp -i$d/.ssh/id_rsa`), which is as the option with a space.
   `//` before such a key is a folder of the root in a POSIX line, a share of a
   server only when the line runs on Windows.
 - `milo-guards-shell`: a value the line gives a variable is that value where a
@@ -32,11 +34,12 @@ a caller is here, what it changes inside a guard is in the commits.
   read again with each value the line gives it, a key's path among them is a
   read or a send of the key, and the command as written is read as before. A
   value with blanks is the words the shell makes of it, and one of more than
-  sixteen words is not read: the word is read with fewer values than the line
-  gives. What a line may make of them is counted in the words the readings
+  sixteen words that a command expands outside quotes is not read: the word is
+  read with fewer values than the line gives. Inside quotes the value is one
+  word, however many words it holds. What a line may make of them is counted in the words the readings
   come to, after the values are split. The reason of a finding from the
-  folder a `cd` to a variable's value leads to does not say that a `cd`
-  failed. A command that changes
+  folder a `cd` to a variable's value leads to, a write among them, does not
+  say that a `cd` failed. A command that changes
   the line or a variable is read as written only. A word read with fewer
   values than the line gives, and a line that makes more readings than the
   guard makes, are `unknown`.
