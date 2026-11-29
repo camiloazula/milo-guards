@@ -14,51 +14,70 @@ a caller is here, what it changes inside a guard is in the commits.
   past U+FFFF), so the same line was read one way on one host and another way
   on the next. A POSIX text (the line, and each script and piece of code in
   it) is now handed to the grammar with every character past ASCII written as
-  a name's character of its length, and the words are read from the text as
-  written, so a letter, a name of a file, a word of another script or an
-  emoji gets the answer of its ASCII twin, with no new `unknown`. The line is
-  `unknown`, "holds a character that some systems read as a space or a
-  letter", where it holds a space or blank some library reads as one (Unicode's
-  white space past ASCII, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a
-  character past U+FFFF whose low 16 bits are one) where a scanner may ask
-  about it: outside quotes, comments and escapes, inside a substitution, a
-  backtick or an expansion wherever it stands (in double quotes and an
-  unquoted here-document too), where a run of text in double quotes or a body
-  starts, and where a line of a here-document's body starts; and where a
-  character past ASCII stands in the name of an assignment (a word before its
-  first `=`, where a command's name or a prefix assignment may stand), which
-  zsh reads as one where bash runs a command. What the line does beside it is
-  still found. In PowerShell a character past U+FFFF is read as PowerShell
-  reads it, a letter, on every host. The text is read once for this, so its
-  cost grows with its length however its quotes, substitutions and
-  here-documents nest.
+  a name's character of its length (as a character that is no name's, of its
+  length, right after the letters, digits and `_` of a `$NAME`, where a shell
+  ends the name), and the words are read from the text as written, so a
+  letter, a name of a file, a word of another script or an emoji gets the
+  answer of its ASCII twin, with no new `unknown`, and a target never shows
+  what the grammar was handed. The line is `unknown`, "holds a character that
+  some systems read as a space or a letter", where it holds a space or blank
+  some library reads as one (Unicode's white space past ASCII, U+180E, U+200B
+  to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are
+  one of them or an ASCII white space) where a scanner may ask about it:
+  outside quotes, comments and escapes, inside a substitution, a backtick or
+  an expansion wherever it stands (in double quotes and an unquoted
+  here-document too), in double quotes and a here-document's body right after
+  an expansion or a `$`, and where a line of a here-document's body starts;
+  and where a character past ASCII stands in the name of an assignment (a
+  word before its first `=`, where a command's name or a prefix assignment may
+  stand), which zsh reads as one where bash runs a command. What the line does
+  beside it is still found. A here-document whose delimiter holds a character
+  past ASCII, quoted or not, is `unreadable`, as it was: the grammar is handed
+  one word for the characters of a length, so two delimiters that differ only
+  there would end each other's body. `<<` inside arithmetic, a subscript or a
+  group in one is a shift and starts no here-document, so the lines after it
+  are read as code. In PowerShell a character past U+FFFF is read as
+  PowerShell reads it, a letter, on every host. The text is read once for
+  this, so its cost grows with its length however its quotes, substitutions
+  and here-documents nest.
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: JavaScript
   that holds a space or a blank past ASCII (Unicode's white space, U+180E,
   U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16
-  bits are one) where its grammar's scanner may ask the host's C library about
-  it (outside strings, templates' text, regular expressions and comments, and
-  everywhere after a place the reader cannot tell code from them), or any
-  character past ASCII right after a `.`, `?.`, `in` or `instanceof`, where
-  the scanner asks of a digit or a letter, is not read, on every host: `read`
+  bits are one of them or an ASCII white space) where its grammar's scanner
+  may ask the host's C library about it (outside strings, templates' text,
+  regular expressions and comments, and everywhere after a place the reader
+  cannot tell code from them), or any character past ASCII right after a
+  `?.`, or after a `.`, `in` or `instanceof` that starts a line, where the
+  scanner asks of a digit or a letter, is not read, on every host: `read`
   gives an `Unread` alone, `parses` says no, `refusal` gives the reason, the
   script guard says `unreadable`, "holds a character that some systems read as
   a space or a letter", and the shell guard says `unknown` of the inline code,
-  as for any code it does not read. A letter, an identifier, an emoji or a
-  word of another script anywhere else is read as its ASCII twin is. Up to four
-  such spaces outside strings were read before; none is now.
+  as for any code it does not read. A string, a template and a regular
+  expression end where the grammar ends them (a backslash and a carriage
+  return and a line feed is one escape in a string; a regular expression ends
+  at a line feed and no other line break), a tag named past ASCII is JSX, and
+  a hashbang is a comment after a byte-order mark, white space or comments, so
+  none of them leaves code read as text. A letter, an identifier, an emoji or
+  a word of another script anywhere else (`this.état`, `Math.π`) is read as
+  its ASCII twin is. Up to four such spaces outside strings were read before;
+  none is now.
 - `milo-guards-code`: what the scan counts on the bytes of Python and
   JavaScript before the parse (the brackets left open, the stars after an
-  operator, the `await`s before a `/`) never comes out less than what the
-  grammar reads, whatever a comment, a string, a template or a regular
-  expression holds. A closer inside a comment closes only what the comment
-  opened, a comment between an operator and its star is passed over, and an
-  `await` past an HTML-like comment is counted, so none of them hides what the
-  counts look for. The brackets counted so are bounded at 2,000
-  (`MAX_RAW_DEPTH`), where code nested less than that as the grammar reads it
-  is read as before; of 73,696 real files none is refused (the most deeply
-  nested counts 1,493). A test makes small code at random from every piece
-  that ever misled a reading and holds that the counts are never fewer than
-  those of the tree tree-sitter builds. The length limit stays 3 KiB.
+  operator, the `await`s before a `/`) is counted so that what once hid it
+  cannot make it less than the grammar reads: a closer inside a comment
+  closes only what the comment opened, a comment between an operator and its
+  star is passed over, an `await` past an HTML-like comment is counted, a
+  string runs past a backslash and a carriage return and a line feed, an
+  HTML-like comment past a carriage return, a Python format specification
+  ends at its closing brace and never at a quote, and a hashbang is a comment
+  after white space and comments too. The brackets counted so are bounded at
+  2,000 (`MAX_RAW_DEPTH`), where code nested less than that as the grammar
+  reads it is read as before; of 73,696 real files none was refused when this
+  was measured (the most deeply nested counted 1,493). A test makes small code
+  at random from every piece that ever misled a reading and holds that the
+  counts are never fewer than those of the tree tree-sitter builds: it finds
+  the readings those pieces can reach, and does not prove there is none. The
+  length limit stays 3 KiB.
 
 ## 0.3.8 (2026-11-29)
 

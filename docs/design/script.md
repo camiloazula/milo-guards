@@ -333,17 +333,19 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   which the one budget adds up. Python the grammar reads two ways at once
   holds a star where Python allows none, and is code that does not parse.
 - **Read by the host.** JavaScript's grammar asks the host's C library
-  whether a character past ASCII is a space, and after `in`, `instanceof`
-  and a `.` whether it is a letter or a digit, and the libraries disagree, so
-  code that holds a space or a blank past ASCII (Unicode's white space,
-  U+180E, U+200B to U+200D, U+2060, U+FEFF) where the grammar's scanner may
-  ask (outside strings, templates' text, regular expressions and comments;
-  everywhere after a place the reader cannot tell code from them), or any
-  character past ASCII right after one of those words, is not read:
-  `unreadable`, "holds a character that some systems read as a space or a
-  letter", on every host. A letter, an identifier, an emoji or a word of
-  another script anywhere else is read as its ASCII twin is. Python's
-  grammar asks the library nothing.
+  whether a character past ASCII is a space, and after a `?.`, a line that
+  starts with `.`, `in` or `instanceof` whether it is a digit or a letter,
+  and the libraries disagree, so code that holds a space or a blank past
+  ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and
+  a character past U+FFFF whose low 16 bits are one of them or an ASCII white
+  space) where the grammar's scanner may ask (outside strings, templates'
+  text, regular expressions and comments, which end where the grammar ends
+  them; everywhere after a place the reader cannot tell code from them), or
+  any character past ASCII at those places, is not read: `unreadable`, "holds
+  a character that some systems read as a space or a letter", on every host.
+  A letter, an identifier, an emoji or a word of another script anywhere else
+  (`this.état`, `Math.π`, `[...éléments]`) is read as its ASCII twin is.
+  Python's grammar asks the library nothing.
 - **Empty.** Code that is empty or only a comment holds no statement, so it
   is not read whole: `unknown`.
 
