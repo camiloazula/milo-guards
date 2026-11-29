@@ -137,9 +137,10 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
         |code| {
             let scanned = scan::javascript(code);
             let refused = scanned.depth > MAX_TREE_DEPTH
-                || scanned.raw_depth > MAX_TREE_DEPTH
+                || scanned.raw_depth > scan::MAX_RAW_DEPTH
                 || scanned.marks > scan::MAX_AWAITED_SLASHES
-                || scanned.odd > scan::MAX_ODD_SPACES;
+                || scanned.odd > scan::MAX_ODD_SPACES
+                || scanned.classed > 0;
             (scanned, refused.then_some(Refusal::Stopped))
         },
     )
@@ -149,7 +150,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
 /// it: at any line terminator, which is `\r`, U+2028 and U+2029 as well as
 /// `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
 /// another terminator would be read as part of the comment, and not read.
-fn end_hashbang(code: &str) -> String {
+pub(crate) fn end_hashbang(code: &str) -> String {
     if code.starts_with("#!") {
         if let Some((at, terminator)) = code
             .char_indices()

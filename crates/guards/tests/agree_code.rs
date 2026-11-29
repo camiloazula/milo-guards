@@ -142,7 +142,7 @@ const WINDOWS_MAPPED: &[(&str, &str, &str, &str)] = &[];
 /// that does not parse, and code the reader stops on past the work its
 /// grammar may do, is `unreadable` to the script guard, as such a line is to
 /// the shell guard, and `unknown` to the shell guard's inline reading.
-const MAPPED: [(&str, &str, &str, &str); 6] = [
+const MAPPED: [(&str, &str, &str, &str); 7] = [
     (
         "unreadable",
         "does not parse",
@@ -176,6 +176,12 @@ const MAPPED: [(&str, &str, &str, &str); 6] = [
     (
         "unreadable",
         "has an escape Ruby reads longer than the grammar",
+        "unknown",
+        "runs code the guard does not read",
+    ),
+    (
+        "unreadable",
+        "holds a character that some systems read as a space or a letter",
         "unknown",
         "runs code the guard does not read",
     ),

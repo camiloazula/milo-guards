@@ -72,3 +72,5 @@ ruby finds=delete reason="deletes your home directory" | FileUtils.rm_rf(Dir.hom
 ruby finds=delete | File.delete('/home/me/x')
 ruby finds=delete | Pathname.new('/home/me').rmtree
 ruby finds=delete | Dir.chdir('/home')\nFileUtils.rm_r('me')
+# What a name past ASCII beside it does not hide is found.
+javascript finds=delete lacks=unreadable | let \u{540d}\u{524d} = 2; require('fs').rmSync('/home/me')

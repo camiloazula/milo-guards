@@ -7371,6 +7371,38 @@ pub(crate) fn parse(
     } else {
         text
     };
+    // A grammar's scanner asks the host's C library whether a character past
+    // ASCII is a space or a letter, and the libraries disagree: the grammar
+    // is handed none of them (see [`crate::classes`]), written as ASCII or
+    // as a letter of the same length, and a text that holds one where a
+    // scanner asks is `unknown`. The walk reads the text as written.
+    let hosted;
+    let text = if text.is_ascii() {
+        text
+    } else if *language == tree_sitter_bash::LANGUAGE.into() {
+        hosted = match crate::classes::posix_varies(text) {
+            crate::classes::Varies::No => crate::classes::posix_stand_in(text),
+            crate::classes::Varies::Unknown => {
+                split.problem(Rule::Unknown, crate::classes::VARIES, None);
+                crate::classes::posix_stand_in(text)
+            }
+            // A text the grammar would read as another is never safe, but
+            // what the line does beside the here-document is still found, so
+            // it is read all the same, with a blank read as a space where it
+            // may end the delimiter and the lines after the document are
+            // code.
+            crate::classes::Varies::Unreadable => {
+                split.problem(Rule::Unreadable, "cannot be read in full", None);
+                crate::classes::posix_stand_in_spaced(text)
+            }
+        };
+        hosted.as_ref()
+    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
+        hosted = crate::classes::powershell_stand_in(text);
+        hosted.as_ref()
+    } else {
+        text
+    };
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.

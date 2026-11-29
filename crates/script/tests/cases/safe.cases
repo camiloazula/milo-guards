@@ -42,3 +42,9 @@ ruby safe | puts 'a-b'.split('-').join(',')
 ruby safe | x = 2\nputs(x.even? ? 'even' : 'odd')
 ruby safe | File.write('out.txt', 'x')
 ruby safe | puts File.read('README.md')
+# A character past ASCII in a string, a template's text or a comment is text.
+javascript safe | console.log('caf\u{e9}\u{3000}') // \u{a0}
+javascript safe | console.log(`caf\u{e9} ${1}`)
+# A name past ASCII outside a string is read as its ASCII twin is, and is not
+# refused (see `unknown.cases` and `delete.cases`).
+javascript safe | const cafe = 1; console.log(cafe)

@@ -1,7 +1,7 @@
 //! The scan of Ruby code before its parse (see [`ruby`]), behind the
 //! crate's `ruby` feature.
 
-use super::{name_byte, opening, raw_depth, Next, Scanned};
+use super::{name_byte, opening, Next, Scanned};
 use crate::unit::MAX_TREE_DEPTH;
 
 /// The most Ruby literals (strings, symbols, regular expressions, command
@@ -1335,6 +1335,25 @@ fn restart_heredoc(scan: &mut RubyScan, text: &[u8], at: &mut usize) {
         }
         End::Not => {}
     }
+}
+
+/// The most brackets (`(`, `[`, `{`) left open at once in `text`, counted on
+/// its bytes alone: every opener counts, in strings and comments too, and a
+/// closer closes one opener, the count never below none.
+fn raw_depth(text: &[u8]) -> usize {
+    let mut depth: usize = 0;
+    let mut most = 0;
+    for &byte in text {
+        match byte {
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                most = most.max(depth);
+            }
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    most
 }
 
 #[cfg(test)]

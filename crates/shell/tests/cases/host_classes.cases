@@ -1,0 +1,198 @@
+# A space or a blank past ASCII is a space to some C libraries and none to
+# others (a letter or a digit likewise), and a grammar's scanner asks the
+# library, so the guard hands no grammar one: the grammar is given a name's
+# character of the same length, and its answer is the same on every host. A
+# line that holds a blank where a scanner may ask (outside quotes, comments
+# and escapes, inside a substitution wherever it stands, and where it starts a
+# run of text or a line of a here-document), or a character past ASCII in the
+# name of an assignment (zsh reads it as one where bash runs a command), is
+# `unknown`; what the line does beside it is still found. Any other character
+# past ASCII (a letter, a word of another script, an emoji) gets the answer of
+# its ASCII twin. The format is in CONTRIBUTING.md.
+
+# Letters, names of files, other scripts and emoji are no such thing.
+posix safe | ls caf\u{e9}
+posix safe | cat \u{65e5}\u{672c}\u{8a9e}.txt
+posix safe | mkdir \u{dc}n\u{ef}code && cd \u{dc}n\u{ef}code
+posix safe | echo h\u{e9}llo
+posix safe | echo \u{1f389} \u{2026} \u{663}
+posix safe | echo a#caf\u{e9}
+posix safe | echo \\\u{e9}
+posix safe | echo "\u{e9}"
+posix safe | echo "$\u{e9}"
+posix safe | echo "${HOME}\u{e9}"
+posix safe | echo "$(ls caf\u{e9})"
+posix safe | echo "`ls caf\u{e9}`"
+posix safe | cat <<EOF\n\u{e9}x\n$(ls \u{e9})\nEOF
+posix safe | cat <<'EOF'\n\u{e9}x\nEOF
+posix safe | curl http://x/?q=\u{e9}
+posix safe | echo --name=\u{e9}
+posix safe | bash -c 'ls caf\u{e9}'
+posix finds=delete | rm -rf ~/caf\u{e9}
+posix finds=delete | rm -rf ~ && ls caf\u{e9}
+
+# A blank outside quotes.
+posix rules=unknown | ls \u{3000}
+posix rules=unknown | ls \u{a0}x
+posix rules=unknown | ls \u{2028}x
+posix rules=unknown | ls \u{200b}
+posix rules=unknown | ls \u{feff}x
+posix rules=unknown | ls \u{13000}
+posix rules=unknown | rm\u{3000}-rf ~
+posix rules=unknown | echo a#x\u{3000}
+posix rules=unknown | echo \\\u{3000}
+posix finds=delete,unknown | x=\u{3000}1 rm -rf ~
+posix finds=delete,unknown | rm -rf ~\u{3000}
+posix finds=delete,unknown | rm -rf ~ && ls \u{a0}
+
+# A character past ASCII in the name of an assignment, where a command's name
+# or a prefix assignment may stand.
+posix finds=delete,unknown | \u{e9}=1 rm -rf ~
+posix finds=delete,unknown | x=1 caf\u{e9}=2 rm -rf ~
+posix finds=delete,unknown | ls; \u{e9}+=1 rm -rf ~
+posix finds=delete,unknown | echo "$(\u{e9}=1 rm -rf ~)"
+posix finds=unknown | if true; then \u{e9}=1; fi
+posix safe | echo \u{e9}=1
+posix safe | x=\u{e9} ls
+posix safe | ls caf\u{e9}.txt=1
+
+# Inside quotes, comments and runs of text a blank is text.
+posix safe | echo 'x\u{3000}1 rm -rf ~'
+posix safe | echo "a\u{3000}b"
+posix safe | echo "$HOME/a\u{3000}b"
+posix safe | echo $'a\u{3000}b'
+posix safe | echo hi # a\u{3000}b
+posix safe | git commit -m "Fix caf\u{e9} \u{2014} not a bug"
+# Where a run of text goes on (after the quote, an escape or a line break) the
+# scanner is not asked; right after an expansion or a `$` it is.
+posix safe | echo "\u{3000}"
+posix safe | echo "\u{a0}"
+posix safe | echo "\u{2003}x"
+posix safe | printf '%s\n' "\u{2003}x"
+posix safe | echo "\u{a0}$HOME"
+posix safe | echo "a\\\u{3000}"
+posix safe | echo "$HOME \u{3000}x"
+posix safe | echo "a\n\u{a0}b"
+posix safe | echo "$(ls)'\u{a0}'"
+posix rules=unknown | echo "$\u{3000}"
+posix rules=unknown | echo "$HOME\u{3000}x"
+posix rules=unknown | echo "$USER\u{a0}!"
+posix rules=unknown | echo "$(ls)\u{3000}x"
+posix rules=unknown | echo "${HOME}\u{3000}x"
+posix rules=unknown | echo "$((1))\u{3000}x"
+posix rules=unknown | echo "`ls`\u{3000}x"
+
+# Code inside quotes is code.
+posix rules=unknown | echo "$(ls \u{3000})"
+posix rules=unknown | echo "`ls a\u{a0}b`"
+posix rules=unknown | echo "${HOME:-\u{3000}}"
+posix rules=unknown | echo "$((1\u{3000}+1))"
+posix finds=delete,unknown | echo "$(a=\u{3000}1 rm -rf ~)"
+posix finds=delete,unknown | echo "x $(rm -rf ~)\u{3000}"
+posix finds=delete,unknown | x="`a=\u{3000}1 rm -rf ~`"
+posix safe | echo "$(echo 'a\u{3000}')"
+
+# Here-documents: an unquoted body is text with code in it, a quoted one is
+# text, and a line that starts with a blank is asked about in either.
+posix safe | cat <<EOF\na\u{3000}b\nEOF
+posix safe | cat <<'EOF'\na\u{3000}b\nEOF
+posix safe | cat <<-'EOF'\n\ta\u{3000}\n\tEOF
+posix rules=unknown | cat <<EOF\n$(ls \u{3000})\nEOF
+posix finds=delete,unknown | cat <<EOF\n$(a=\u{3000}1 rm -rf ~)\nEOF
+posix safe | cat <<'EOF'\n$(ls \u{3000})\nEOF
+posix rules=unknown | cat <<EOF\n\u{3000}x\nEOF
+posix rules=unknown | cat <<'EOF'\n\u{3000}x\nEOF
+posix rules=unknown | cat <<EOF\n$\u{3000}\nEOF
+posix rules=unreadable | cat <<EOF\u{3000}\nx\nEOF
+posix rules=unknown | cat <<EOF\nx\nEOF\nls \u{3000}
+
+# A script a line runs is read the same way, at every level.
+posix rules=unknown | bash -c 'ls \u{3000}'
+posix rules=unknown | bash -c "ls \u{a0}"
+posix finds=delete,unknown | eval 'x=\u{3000}1 rm -rf ~'
+posix finds=delete,unknown | eval '\u{e9}=1 rm -rf ~'
+posix finds=delete,unknown | bash -c 'bash -c "x=\u{3000}1 rm -rf ~"'
+posix safe | bash -c 'echo "a\u{3000}"'
+
+# JavaScript a line gives `node` is read by the code reader, which does not
+# read code that holds a blank where its scanner may ask; a name past ASCII is
+# read as its ASCII twin is.
+posix finds=unknown | node -e 'x\u{3000}= 1'
+posix finds=unknown | node -e 'a;\u{a0}b'
+posix finds=unknown reason="runs code the guard does not read fully" | node -e 'const caf\u{e9} = 1'
+posix finds=unknown reason="runs code the guard does not read fully" | node -e 'let \u{540d}\u{524d} = 2'
+posix finds=delete | node -e 'let \u{540d}\u{524d} = 2; require("fs").rmSync("/home/me")'
+posix safe | node -e 'console.log("a\u{3000}")'
+posix finds=unknown | node -e 'console.log(`${x\u{3000}}`)'
+posix safe | node -e 'console.log("caf\u{e9}")'
+posix safe | node -e 'console.log(`caf\u{e9} ${1}`)'
+posix safe | node -e '/* caf\u{e9} */ console.log(1) // \u{3000}'
+posix safe | python3 -c 'print("caf\u{e9}")'
+
+# PowerShell writes a space that is not an ASCII one as one before the
+# grammar sees it; a character past U+FFFF that Microsoft's library reads as
+# a space by its low 16 bits is read as the letter PowerShell reads it as.
+powershell finds=delete | Remove-Item -Recurse C:\\Windows\u{13000}
+powershell finds=delete | Remove-Item\u{a0}-Recurse\u{a0}C:\\Windows
+powershell safe | Write-Host \u{1f389}
+
+# A here-document's delimiter with a character past ASCII in it is read as
+# no other of its length would be: the grammar is handed the same word for
+# two of them, so the line is unreadable, quoted or not.
+posix rules=unreadable | cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<'\u{c9}'\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<"\u{c9}"\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<-\u{c9}\n\t\u{ca}\ncat <<Z\n\t\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<X\u{c9}\nX\u{ca}\ncat <<Z\nX\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<\u{65e5}\n\u{6708}\ncat <<Z\n\u{65e5}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<\u{1f389}\n\u{1f38a}\ncat <<Z\n\u{1f389}\nrm -rf ~\nZ
+posix rules=unreadable,delete | cat <<\\\u{c9}\nx\n\u{c9}\nrm -rf ~
+posix rules=unreadable | cat <<\u{c9}\nx\n\u{c9}
+posix rules=unreadable | bash -c 'cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ'
+posix rules=unreadable | echo "$(cat <<\u{c9}\nx\n\u{c9}\n)"
+posix rules=unreadable | ls a\u{3000}b\ncat <<\u{e9}\nx\n\u{e9}
+# What the line does beside such a here-document is still found, and the line
+# is never safe.
+posix rules=unreadable,delete | rm -rf ~; cat <<\u{e9}\n\u{e9}
+posix rules=unreadable,delete | git log <<\u{e9}\n\u{e9}\n; rm -rf ~
+posix rules=unreadable,delete | cat <<E\u{3000}\nx\nE\nrm -rf ~
+posix rules=unreadable,run_input,delete | bash <<\u{c9}\n\u{ca}\nrm -rf ~\n\u{c9}
+posix rules=unreadable,delete | cat <<\u{c9}\nx\n\u{c9}\nrm -rf ~; cat <<\u{e9}\ny\n\u{e9}
+posix safe | cat <<EOF\n\u{e9}\nEOF
+posix safe | echo '<<\u{e9}'
+posix safe | echo "<<\u{e9}"
+posix finds=delete | cat <<A\n\u{e9}\nA\nrm -rf ~
+
+# A `$NAME` ends at a character past ASCII, as a shell ends it: the walk reads
+# the name and what follows it, and the target never shows what the grammar is
+# handed.
+posix finds=delete reason="deletes a path only known when it runs" range="\"$HOME\u{2026}\"" | rm -rf "$HOME\u{2026}"
+posix finds=delete reason="deletes a path only known when it runs" range="$HOME\u{2026}" | rm -rf $HOME\u{2026}
+posix finds=delete range="$HOME\u{2026}/\u{e9}" | rm -rf $HOME\u{2026}/\u{e9}
+posix finds=delete range="/tmp/x$1\u{1f389}" | rm -rf /tmp/x$1\u{1f389}
+posix finds=delete range="${HOME}\u{e9}" | rm -rf ${HOME}\u{e9}
+posix finds=delete range="~/donn\u{e9}es" | rm -rf ~/donn\u{e9}es
+posix safe | echo $\u{e9}
+
+# `<<` in arithmetic or a subscript is a shift, and opens no here-document:
+# the next line is code, and a blank in it is asked about.
+posix rules=unknown | (( (1<<2) ))\nrm\u{3000}-rf ~
+posix rules=unknown | echo $(( (1<<2) ))\nrm\u{3000}-rf ~
+posix rules=unknown | [[ 1 -lt $(( (1<<2) )) ]]\nrm\u{3000}-rf ~
+posix rules=unknown | echo ${a[1<<2]}\nrm\u{3000}-rf ~
+posix rules=unknown | arr[1<<2]=1\nrm\u{3000}-rf ~
+posix rules=unknown | echo $[1<<2]\nls a\u{3000}b
+posix rules=unknown | echo "$(( (1<<2) ))"\nrm\u{3000}-rf ~
+posix finds=unknown | echo $(( (1<<2) ))\necho hi\u{3000}>\u{3000}~/.bashrc
+posix finds=unknown | echo $(( (1<<2) ))\necho hi\u{a0}>\u{a0}~/.bashrc
+posix rules=unknown | x=$(( ((1<<2)) ))\nls a\u{3000}b
+posix safe | echo $(( (1<<2) ))\nls cafe
+posix safe | cat <<E\na\u{3000}b\nE\nls
+
+# A character past U+FFFF whose low 16 bits are white space is read as it by
+# Microsoft's library.
+posix rules=unknown | rm -rf\u{10020}~
+posix rules=unknown | rm -rf\u{10009}~
+posix rules=unknown | rm -rf\u{1000d}~
+posix rules=unknown | ls \u{10020}
+posix safe | ls caf\u{10041}

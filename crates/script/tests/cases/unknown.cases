@@ -62,3 +62,11 @@ ruby finds=unknown | send(:system, 'ls')
 # A shebang's switches are applied by Ruby when it runs a file.
 ruby finds=unknown | #!ruby -r/tmp/evil\nputs 1
 ruby finds=unknown | #!/usr/bin/env ruby -I/tmp -rjson\nputs 1
+# A name past ASCII outside a string is read, and not understood (a name is
+# plain ASCII in the strict subset); it is never refused.
+javascript finds=unknown lacks=unreadable reason="runs code the guard does not read fully" | const caf\u{e9} = 1; console.log(caf\u{e9})
+javascript finds=unknown lacks=unreadable reason="runs code the guard does not read fully" | let \u{540d}\u{524d} = 2; console.log(\u{540d}\u{524d})
+# A name past ASCII after a dot, a spread or `in` is read as its ASCII twin is.
+javascript finds=unknown lacks=unreadable reason="runs code the guard does not read fully" | this.\u{e9}tat = 1
+javascript finds=unknown lacks=unreadable reason="runs code the guard does not read fully" | console.log(Math.\u{3c0})
+javascript finds=unknown lacks=unreadable reason="runs code the guard does not read fully" | const \u{e9}l\u{e9}ments = [1]; console.log([...\u{e9}l\u{e9}ments])
