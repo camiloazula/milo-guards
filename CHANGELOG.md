@@ -25,8 +25,9 @@ a caller is here, what it changes inside a guard is in the commits.
   that reads a file included, with the option's letters attached to its value
   as curl reads them) and the folder a `cd` to one leads to, which is a
   folder only known when it runs. A name that is no key there is no finding,
-  and nor is the file another program's option names with it attached
-  (`scp -i$d/.ssh/id_rsa`), which is as the option with a space.
+  and nor is the file an option of another program than curl names with it
+  attached to the option: such a word is not read as a file of its own
+  (curl's attached options are read with their option).
   `//` before such a key is a folder of the root in a POSIX line, a share of a
   server only when the line runs on Windows.
 - `milo-guards-shell`: a value the line gives a variable is that value where a
