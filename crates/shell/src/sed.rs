@@ -10,8 +10,10 @@
 //!
 //! GNU `sed` ends the part of an `s` or `y` at the first delimiter that no
 //! backslash escapes, and BSD's, like POSIX, not inside a bracket
-//! expression (`s/[^/]*$//`). The script is split both ways and each way
-//! that makes sense counts: what either finds is found.
+//! expression of a pattern (`s/[^/]*$//`), where a backslash is a character
+//! like any other and `[:class:]`, `[.symbol.]` and `[=class=]` are read
+//! whole. The script is split both ways and each way that makes sense
+//! counts: what either finds is found.
 
 use std::collections::HashSet;
 
@@ -24,7 +26,7 @@ use crate::unit::Arg;
 const HOLE: char = '\u{1}';
 
 /// The delimiters of `s` and `y` that are read: any other is unusual.
-const DELIMITERS: &str = "/|,#:@%!_-+=~^.'\"";
+const DELIMITERS: &str = "/|,#:;@%!_-+=~^.?*<>&'\"";
 
 /// What the script of a `sed` line does besides editing its text.
 #[derive(Debug, Default)]
@@ -426,7 +428,7 @@ impl Reading<'_> {
             }
             Some('/') => {
                 self.at += 1;
-                self.pattern('/')?;
+                self.pattern('/', true)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -436,7 +438,7 @@ impl Reading<'_> {
                 if !DELIMITERS.contains(delimiter) {
                     return None;
                 }
-                self.pattern(delimiter)?;
+                self.pattern(delimiter, true)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -451,10 +453,9 @@ impl Reading<'_> {
     }
 
     /// Past one part that a `delimiter` ends: a backslash escapes the next
-    /// character, and a bracket expression holds the delimiter, if this
-    /// reading says so. An escaped new line is not read.
-    fn pattern(&mut self, delimiter: char) -> Option<()> {
-        let mut bracket = false;
+    /// character, and a bracket expression of a `regex` holds the
+    /// delimiter, if this reading says so. An escaped new line is not read.
+    fn pattern(&mut self, delimiter: char, regex: bool) -> Option<()> {
         while let Some(c) = self.take() {
             match c {
                 '\\' => {
@@ -464,19 +465,42 @@ impl Reading<'_> {
                     }
                 }
                 '\n' => return None,
-                '[' if self.brackets && !bracket => {
-                    bracket = true;
-                    // `[^]…]` and `[]…]` hold a `]` first.
-                    if self.peek() == Some('^') {
-                        self.at += 1;
+                '[' if regex && self.brackets => self.bracket()?,
+                c if c == delimiter => return Some(()),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Past a bracket expression, its `[` read: a `^` and a `]` first belong
+    /// to it, `[:class:]`, `[.symbol.]` and `[=class=]` are read whole, and a
+    /// backslash is a character like any other.
+    fn bracket(&mut self) -> Option<()> {
+        if self.peek() == Some('^') {
+            self.at += 1;
+        }
+        if self.peek() == Some(']') {
+            self.at += 1;
+        }
+        while let Some(c) = self.take() {
+            match c {
+                ']' => return Some(()),
+                '\n' => return None,
+                '[' if matches!(self.peek(), Some(':' | '.' | '=')) => {
+                    let kind = self.take()?;
+                    let mut last = ' ';
+                    loop {
+                        let c = self.take()?;
+                        if c == '\n' {
+                            return None;
+                        }
+                        if c == ']' && last == kind {
+                            break;
+                        }
+                        last = c;
                     }
-                    if self.peek() == Some(']') {
-                        self.at += 1;
-                    }
-                    continue;
                 }
-                ']' if bracket => bracket = false,
-                c if c == delimiter && !bracket => return Some(()),
                 _ => {}
             }
         }
@@ -491,8 +515,8 @@ impl Reading<'_> {
 
     fn substitute(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter)?;
-        self.pattern(delimiter)?;
+        self.pattern(delimiter, true)?;
+        self.pattern(delimiter, false)?;
         loop {
             match self.peek() {
                 Some('g' | 'p' | 'i' | 'I' | 'm' | 'M' | '0'..='9') => self.at += 1,
@@ -514,8 +538,8 @@ impl Reading<'_> {
 
     fn transliterate(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter)?;
-        self.pattern(delimiter)?;
+        self.pattern(delimiter, false)?;
+        self.pattern(delimiter, false)?;
         self.end()
     }
 

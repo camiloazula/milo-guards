@@ -199,3 +199,29 @@ posix safe | sed -n '/^\\[section\\]/,/^\\[/p' f
 posix safe | sed -e 's/a/b/' -- f
 posix safe | nl -ba f | sed -n '20,60p'
 posix safe | git log --oneline | sed 's/^/- /'
+
+# Any character both sed's take may delimit `s` and `y`.
+posix safe | sed 's;a;b;' file.txt
+posix safe | sed 's?a?b?' file.txt
+posix safe | sed 's*a*b*' file.txt
+posix safe | sed 's<a<b<' file.txt
+posix safe | sed 's>a>b>' file.txt
+posix safe | sed 's&a&b&' file.txt
+posix safe | sed 'y;abc;xyz;' file.txt
+cmd safe | sed "s;a;b;" f
+posix finds=overwrite reason="writes to a shell startup file" | sed 's;a;b;w ~/.bashrc' f
+posix finds=overwrite | sed 's?a?b?w ~/.bashrc' f
+posix finds=overwrite | sed 's*a*b*w ~/.bashrc' f
+
+# BSD's reading of a bracket expression of a pattern: `[:class:]`,
+# `[.symbol.]` and `[=class=]` are read whole, a backslash is a character,
+# and a replacement or the parts of `y` hold no bracket expression.
+posix finds=overwrite reason="writes to a shell startup file" | sed 's/[[:space:]/]/g;#/w ~/.bashrc' f
+posix finds=overwrite | sed 's|[[:space:]|]|g;#|w ~/.bashrc' f
+posix finds=overwrite | sed 's/[[.slash.]/]/g;#/w ~/.bashrc' f
+posix finds=overwrite | sed 's/[[=a=]/]/g;#/w ~/.bashrc' f
+posix finds=overwrite | sed 's|[|]|[|w ~/x;]|g' f
+posix finds=overwrite | sed 's/[\\]/]/w ~/.bashrc' f
+posix finds=overwrite | sed 's/a/[/w ~/.bashrc' f
+posix safe | sed 's/[[:alpha:]/]*//' f
+posix safe | sed 's/[\\]/x/' f
