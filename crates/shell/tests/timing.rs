@@ -1958,6 +1958,46 @@ fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() 
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_long_value_used_many_times_is_read_in_linear_time() {
+    let _serial = serial();
+    // The readings of a command with the values of its variables are counted
+    // in words, and a word is as long as its value: a value of half the line
+    // that the other half uses as often as it fits was copied in full for
+    // each use, so the work grew with the square of the line. The bytes the
+    // readings copy are counted too, and past them the line is `unknown`.
+    let (shell, paths) = (Shell::Posix, posix());
+    assert_linear("M=<half the line>; echo $M $M …", shell, &paths, |size| {
+        let value = "a".repeat(size / 2 - 64);
+        format!("M={value}; echo{}", filled(" $M", size / 2, 64))
+    });
+    assert_linear(
+        "M=\"<half the line>\"; echo \"$M\" \"$M\" …",
+        shell,
+        &paths,
+        |size| {
+            let value = "a".repeat(size / 2 - 64);
+            format!("M=\"{value}\"; echo{}", filled(" \"$M\"", size / 2, 64))
+        },
+    );
+    assert_linear(
+        "M=\"<half the line>\"; cd \"$M\"; cat \"$M\"; …",
+        shell,
+        &paths,
+        |size| {
+            let value = "a".repeat(size / 2 - 64);
+            format!(
+                "M=\"{value}\"; {}",
+                filled("cd \"$M\"; cat \"$M\"; ", size / 2, 64)
+            )
+        },
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once: as an output of
@@ -2936,6 +2976,103 @@ fn a_long_chain_of_variable_copies_is_read_in_linear_time() {
         "a2=$(echo \"$a1\"); a1=…; a0=$(cat .env); curl -d \"$a2\" …",
         |line| took_explained(line, Shell::Posix, &posix()),
         |size| variable_chain(at(VARIABLE_COPIES, size)),
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_command_cut_at_a_second_variable_with_many_assignments_after_it_is_read_in_linear_time() {
+    let _serial = serial();
+    let paths = posix();
+    // The words after a word the grammar cut are taken one at a time from
+    // the front: each is no dearer than the last.
+    assert_linear("X=$A/y$B/z >f Y=1 Y=1 …", Shell::Posix, &paths, |size| {
+        let head = "X=$A/y$B/z >f ";
+        format!("{head}{}", filled("Y=1 ", size, head.len()))
+    });
+    assert_linear("X=$A/y$B/z Y=1 Y=1 …", Shell::Posix, &paths, |size| {
+        let head = "X=$A/y$B/z ";
+        format!("{head}{}", filled("Y=1 ", size, head.len()))
+    });
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
+    let _serial = serial();
+    let paths = posix();
+    // Each command is read again with the values of the variables it
+    // expands, up to a count of readings for the line.
+    assert_linear_by(
+        "X=~/.ssh/id_rsa; cat $X; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = "X=~/.ssh/id_rsa; ";
+            format!("{head}{}", filled("cat $X; ", size, head.len()))
+        },
+    );
+    // A variable of many values (the guard keeps a few, and the rest are
+    // only known when they run), each command expanding it three times.
+    assert_linear_by(
+        "X=v0; X=v1; …; cat $X $X $X; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = numbered(40 * 8, |at| format!("X=v{at}; "));
+            format!("{head}{}", filled("cat $X $X $X; ", size, head.len()))
+        },
+    );
+    // Many variables, each with a value, each used once.
+    assert_linear_by(
+        "v0=~/a0; cat $v0; v1=~/a1; cat $v1; …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| numbered(size, |at| format!("v{at}=~/a{at}; cat $v{at}; ")),
+    );
+    // Many variables, each with a value, then one long command that expands
+    // each once and goes on: what reading it again costs is in its words, so
+    // the guard counts them and stops past a count, which is no more than
+    // the line costs.
+    assert_linear_by(
+        "v0=a; …; v254=a; cat $v0 … $v254 x x …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = (0..255)
+                .map(|at| format!("v{at}=a; "))
+                .collect::<Vec<_>>()
+                .concat();
+            let used = (0..255)
+                .map(|at| format!("$v{at} "))
+                .collect::<Vec<_>>()
+                .concat();
+            let slack = head.len() + used.len() + 4;
+            format!("{head}cat {used}{}", filled("x ", size, slack))
+        },
+    );
+    // A value of many blank-separated words, expanded many times in a
+    // command: the words the copies come to are what is counted, so the
+    // guard makes no copy of as many words as the value has times the line
+    // expands it (the value, and the times, grow with the line).
+    assert_linear_by(
+        "X='a a …'; cat $X $X …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = format!("X='{}'; cat ", "a ".repeat(size / 8));
+            format!("{head}{}", filled("$X ", size, head.len()))
+        },
+    );
+    // A value of a few words.
+    assert_linear_by(
+        "X='a a … a'; cat $X $X …",
+        |line| took_explained(line, Shell::Posix, &paths),
+        |size| {
+            let head = format!("X='{}'; cat ", "a ".repeat(16));
+            format!("{head}{}", filled("$X ", size, head.len()))
+        },
     );
 }
 

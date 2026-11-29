@@ -355,10 +355,24 @@ fn judge(
         // there too. A run of a file the line wrote is judged from each of
         // them already.
         let own = checker.found.len();
-        for dir in unit.moved_off() {
+        // The other folder the line may be in only because the command as
+        // written leads somewhere a reading with a value leads to as well is
+        // not one a `cd` that failed left it in: what is found there is
+        // said as it is.
+        let valued = split.valued_others.contains(&at);
+        let (quiet, moved): (Vec<_>, Vec<_>) = unit
+            .moved_off()
+            .into_iter()
+            .partition(|dir| valued && unit.elsewhere.contains(dir));
+        for dir in moved {
             checker.unit(at, &unit.in_folder(dir), false);
         }
         checker.moved_off(before, own);
+        for dir in quiet {
+            let mine = checker.found.len();
+            checker.unit(at, &unit.in_folder(dir), false);
+            checker.once(before, mine);
+        }
         // A loop or a function body may run it again from another folder,
         // one the walk knows or one only known when it runs: what that finds
         // is said as it is.
@@ -394,7 +408,7 @@ fn judge(
     // folder a `cd` that may have failed left the line in stays one of them
     // for the units after it: the same file from the same folder is judged
     // once.
-    type Key<'s> = (Shell, Option<&'s Arg>, bool, &'s Arg, bool);
+    type Key<'s> = (Shell, Option<&'s Arg>, bool, &'s Arg, bool, bool);
     let mut judged: HashMap<Key<'_>, Vec<Finding>> = HashMap::new();
     // What the redirect being read found from the folders the walk has the
     // line in (the writes of one redirect come together, those first): from
@@ -410,6 +424,7 @@ fn judge(
             write.hidden,
             &write.target,
             write.also,
+            write.valued,
         );
         let found = if let Some(found) = judged.get(&key) {
             checker.found.extend_from_slice(found);
@@ -417,7 +432,17 @@ fn judge(
         } else {
             let before = checker.found.len();
             checker.write(write.shell, write.scope(), &write.target, "writes to");
-            if write.also {
+            if write.valued {
+                // The folder is only the one a value of a `cd` leads to,
+                // not one a `cd` that failed left the line in: what is
+                // found there is said as it is.
+                let others = checker.found.split_off(before);
+                for finding in others {
+                    if !plain.1.contains(&finding) && !checker.found[before..].contains(&finding) {
+                        checker.found.push(finding);
+                    }
+                }
+            } else if write.also {
                 let mine = std::mem::take(&mut plain.1);
                 checker.moved_off_from(&mine, before);
                 plain.1 = mine;

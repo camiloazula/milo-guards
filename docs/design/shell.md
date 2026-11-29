@@ -693,7 +693,23 @@ would not as written, except that a command left with no words that autocd
 would take for a folder (`ls {,}` is `ls`) leaves it in a folder only known
 when it runs. The words of a list that the grammar cuts in two where the pieces
 touch (a substitution in backticks inside it, an escape after its `{`) are
-joined, also after the file of a redirect. Where it cuts a word apart at an escaped
+joined, also after the file of a redirect. A word that holds a variable, more text
+and then a second variable followed by more text is cut in two as well, at the
+`$` of the second variable: the first piece ends in that bare `$` and the
+next node, which touches it, starts with the variable's name. The pieces are one
+word, a template whose second variable is a part only known when it runs, as a
+word with one variable is. That holds for an argument, for a redirect's file and
+for the value of a variable a command sets, with its range over all of the
+word; and for a command's name, which the grammar then leaves as the rest of the
+word a prefix assignment's value or a redirect's file starts, so that the
+program is the first word after it (the words that come first and read as
+assignments are unknown, and a command left with no program is the
+no-op builtin; when a redirect that follows holds words after its file, which the
+grammar takes for more files of it, the first of them that is no assignment is the
+program and the rest are its arguments, and an assignment among them is not read as
+one: the line is unknown; a here-string's word is cut so too). A piece that does not
+start with a name makes the word one only known when it runs. A name only partly known in a folder that holds keys is a
+name in that folder, as one wholly unknown is. Where it cuts a word apart at an escaped
 blank after a quote, and drops the blank, the pieces are not joined: two nodes
 of a command (its program, arguments, redirects and the words after one) with
 `\` and a blank between them, in one pass over the gaps and with no model of
@@ -4189,7 +4205,10 @@ judged as it was. The cases are in `tests/cases/resolved_links.cases`.
   working directory, as `./~user` is, and no home at all. `~-`, `~+2`,
   `~-2` and `~2` are directory stack entries, folders only known when it
   runs that may be the home directory, so a key or a credential under one is
-  read as one. `~+` is
+  read as one, in a read and in a send, and so is one that follows a folder
+  only known when it runs of any other kind: the folder may be the home
+  directory, or one that holds it or sits below it (see
+  [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs)). `~+` is
   `$PWD`, and read as `$PWD` is: the working directory (`cat
   ~+/../../.ssh/id_rsa` reads the home directory's key), or a folder only
   known when it runs after a `cd` the guard cannot follow.
@@ -5782,6 +5801,63 @@ syntax adds:
   `x=$(< ~/.ssh/id_rsa)` read the key. In cmd the target is read as cmd reads
   it, with its quotes off: `more < "%USERPROFILE%\.ssh\id_rsa"` is the key.
 
+### Keys below a folder only known when it runs
+
+A key's file below a folder only known when it runs is a key in the home
+directory, which that folder may be, or a folder that holds it or sits below
+it. The names after the first part of the path that is only known when it runs
+are read as a path in the home directory from each place they may start at
+(all of them, the ones after the last such part, and the last few), with the
+`..` that climb out of it dropped, and judged as a path in the home directory
+is, for a read and for a send alike (`milo_guards_shell::Rule::ReadSecret`,
+`SendSecret`). The part is a variable of a POSIX shell, of cmd or of
+PowerShell, a user's name in a home path, or a directory stack entry; a path
+on a share of a server only known when it runs is a path on that share, in
+cmd and PowerShell and in a POSIX line that runs on Windows; in any other POSIX
+line `//` is a folder of the root, as `/` and `///` are. What
+an option or a program puts before the file in a word stays: an option's name
+and `=`, the letters of a short option of curl that has its value attached
+(`-T…`, `-sd@…`, `-Ff=@…`), and, in a value of a curl option that reads a file
+from it, the mark that says so, as curl reads it. A name only partly known is a name in the
+folder written before it, and the word is read as that folder is. The folder
+a `cd` to such a word leads to is a folder only known when it runs, and a name
+read from it is read the same way. A name that is no key there is no finding.
+
+### Variables the line sets
+
+A value the line gives a variable in text is that text where a command
+expands the variable: an assignment, `export`, `declare`, `readonly`,
+`local`, what `printf -v` prints, and a value that expands the home
+directory and nothing else. The line is read for the values it gives each
+variable before it is walked (every value counts, wherever in the line it is
+set, as for the code a value holds), and a command that expands a variable
+that has some is read again for each combination of the values in place of the
+variables, as a reading with the words of a brace list is: what it finds that
+the command as written found too is said once. A command that changes the line
+or a variable (`export`, `eval`) is read as written only; one that moves the
+line (`cd`, `pushd`) is read with each value too, and the folder it leads to is
+one the line may be in. The command as written is read as well, since a
+variable only known when it runs is one the guard cannot judge, and an unread
+`$f` stays one. The same is read for the file a redirect names, whether it
+reads or writes. A value with blanks is split where it is expanded outside
+quotes, into the words the shell makes of it, and is one word inside them; a
+value of more than sixteen words that a command expands outside quotes is not
+read, and the word is read with fewer values than the line gives; inside quotes
+it is one word, whatever it holds. A
+value only known when it runs (command output, `read`) has nothing to read; a
+variable set from another is only known when it runs. The words that expand
+variables are read with the values of those variables together when they are
+few and their values make few readings, else each word with its own; a word
+read with fewer values than the line gives is `unknown`, and so is a line that
+makes more readings than the guard makes, or that makes them of more words
+than it reads again, or that copies more bytes than it reads (a long value
+that a command uses many times is copied for each use): the readings cost the
+time of the words they copy, once each, and the bytes of them, and those are
+counted after the values are split, before any copy is made. The reason of a finding that a reading with a value of a `cd` makes
+from the folder the command as written leads to, and a write a redirect on it
+makes there, is the finding's own, not one that says a `cd` failed or did not
+run.
+
 ### A folder read all the way down
 
 A program that goes through every folder below the one it is given holds the
@@ -5798,11 +5874,15 @@ keys in it`. Another folder that holds a key without being one (`~/.config`,
 
 ### What is not a finding
 
-- **A file known only when the line runs.** `cat $f`, `cat "$(pwd)/x"`, `cat
-  "$X/.ssh/id_rsa"`, `cat ~/${NAME}`, `Get-Content
+- **A file known only when the line runs.** `cat $f`, `cat "$(pwd)/x"`,
+  `cat ~/${NAME}`, `Get-Content
   (Join-Path …)`, a PowerShell string with a variable the guard cannot name, a
-  path in a variable the line sets (`k=~/.ssh/id_rsa; cat $k`), and a
-  .NET read given such a path (`[IO.File]::ReadAllText($p)`). A .NET read of
+  path in a variable the line sets to something other than text it writes out,
+  and a .NET read given such a path (`[IO.File]::ReadAllText($p)`). A key
+  below a folder only known when it runs is a finding, though (see
+  [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs)),
+  and so is a variable the line sets to the path of a key in text (see
+  [Variables the line sets](#variables-the-line-sets)). A .NET read of
   a path written out (`[IO.File]::ReadAllText("$HOME\.ssh\id_rsa")`,
   `ReadAllLines`, `ReadAllBytes`, `ReadLines`, `OpenRead`, `OpenText`) is read
   as a `Get-Content` of it. The guard does not guess a value,

@@ -36,6 +36,29 @@ impl Checker<'_> {
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
+            // With the values the line gives the variables in the target.
+            let held = crate::values::held(&split.values, std::slice::from_ref(&read.target));
+            if held.lost {
+                self.add(
+                    Rule::Unknown,
+                    "reads more values of variables than the guard reads".to_string(),
+                    Some(&read.target),
+                );
+            }
+            for group in held.groups {
+                let held: Vec<&crate::unit::Binding> = group.iter().collect();
+                let target = Unit::new(
+                    read.shell,
+                    Arg::Known(String::new()),
+                    vec![read.target.clone()],
+                    None,
+                );
+                for copy in table::substituted(&target, &held).unwrap_or_default() {
+                    if let Some(each) = copy.args.first() {
+                        self.secret_in(&scope, each, &read.target, Reach::default());
+                    }
+                }
+            }
             if enclosing.is_empty() {
                 self.secret_in(&scope, &read.target, &read.target, Reach::default());
                 return;
@@ -96,6 +119,20 @@ impl Checker<'_> {
         if !opens(unit.shell, key) {
             return;
         }
+        // A key below a folder only known when it runs is a key in the home
+        // directory, which that folder may be: read besides the words as
+        // they are, as a POSIX word is read by the name it ends in.
+        if unit.shell == Shell::Posix {
+            if let Cow::Owned(homed) = self.homed_unit(unit) {
+                self.read_named(at, &homed, key);
+            }
+        }
+        self.read_named(at, unit, key);
+    }
+
+    /// The files `unit` opens, with each word that names a file under a
+    /// folder only known when it runs read by its name.
+    fn read_named(&mut self, at: usize, unit: &Unit, key: &str) {
         // A file named under a folder only known when it runs is read by
         // its name (`cat "$x/.env"`).
         let named = super::named(unit);
@@ -116,6 +153,78 @@ impl Checker<'_> {
             }
             None => self.opened_by(unit, key),
         }
+    }
+
+    /// `arg` as the path in the home directory it may be, when it is a name
+    /// below a folder only known when it runs and that path is a key or a
+    /// credential (see [`crate::path::below_unknown_folder`]): the folder is
+    /// any folder, the home directory or one that holds it or sits below it
+    /// among them. What stands before the file in the word, an option's name
+    /// and `=` and what curl puts before the name of a file in a value (see
+    /// [`Via`]), stays. Nothing when the word names no file, as a value of a
+    /// curl option that reads none does not.
+    pub(super) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
+        let (prefix, value) = before_file(arg, via)?;
+        // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
+        // option of curl's is read as the program reads it, not as a file of
+        // its own: the file it names is the option's, not an operand.
+        if prefix.is_empty()
+            && matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text) if text.starts_with('-'))
+        {
+            return None;
+        }
+        crate::path::below_unknown_folder(
+            &value,
+            shell,
+            shell != Shell::Posix || self.split.on_windows(),
+        )
+        .into_iter()
+        .filter(|home| !home.contains(crate::posix::OPAQUE))
+        .map(Arg::Known)
+        .find(|home| self.resolver.secret(None, home, shell, hidden).is_some())
+        .map(|home| match home {
+            Arg::Known(text) if !prefix.is_empty() => Arg::Known(format!("{prefix}{text}")),
+            home => home,
+        })
+    }
+
+    /// The paths in the home directory `arg` may be a name below (see
+    /// [`Self::homed`]), a name only partly known in them read as the folder
+    /// it is a name in, whatever the rest is.
+    fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
+        crate::path::below_unknown_folder(arg, shell, windows)
+            .into_iter()
+            .filter_map(|home| match home.find(crate::posix::OPAQUE) {
+                None => Some(Arg::Known(home)),
+                Some(at) => home
+                    .get(..at)
+                    .and_then(|known| known.rfind(['/', '\\']).map(|end| &known[..=end]))
+                    .map(|folder| Arg::Known(folder.to_string())),
+            })
+            .collect()
+    }
+
+    /// `unit` with each word that is a key below a folder only known when it
+    /// runs as the path in the home directory it may be (see [`Self::homed`]).
+    pub(super) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+        let homes: Vec<Option<Arg>> = unit
+            .args
+            .iter()
+            .map(|arg| self.homed(arg, unit.shell, unit.hidden, Via::Read))
+            .collect();
+        if homes.iter().all(Option::is_none) {
+            return Cow::Borrowed(unit);
+        }
+        let args = unit
+            .args
+            .iter()
+            .zip(homes)
+            .map(|(arg, home)| home.unwrap_or_else(|| arg.clone()))
+            .collect();
+        Cow::Owned(Unit {
+            args,
+            ..Unit::clone(unit)
+        })
     }
 
     fn opened_by(&mut self, unit: &Unit, key: &str) {
@@ -168,6 +277,15 @@ impl Checker<'_> {
     /// Judge one place a read lands on, and add the finding. `written` is
     /// the argument it came from (what a pipeline handed on is not one).
     fn secret_in(&mut self, scope: &Scope<'_>, arg: &Arg, written: &Arg, reach: Reach) {
+        // A key below a folder only known when it runs is a key in the home
+        // directory, which that folder may be.
+        let windows = scope.shell != Shell::Posix || self.split.on_windows();
+        for home in Self::home_places(arg, scope.shell, windows) {
+            if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {
+                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                return;
+            }
+        }
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
         // Most words are one path as written.
@@ -232,6 +350,16 @@ impl Checker<'_> {
                     );
                     return;
                 }
+            }
+        }
+        // A name that only partly is known, below a folder that holds keys,
+        // is a name in the folder it starts in, whatever the rest is.
+        if let Some(folder) = partial_folder(arg, scope.shell).filter(|_| !reach.recursive) {
+            if let Some(words) = self
+                .resolver
+                .secret(scope.dir, &folder, scope.shell, scope.hidden)
+            {
+                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
             }
         }
     }
@@ -865,6 +993,26 @@ fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
     listed.into_iter().flat_map(homes).collect()
 }
 
+/// The folder a word is a name in when the name is only partly known when
+/// the line runs: what is written up to the last separator before the part
+/// that is not. `None` for any other word, and for one whose
+/// name is wholly unknown, which [`candidates`] reads.
+fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
+    let Arg::Template { text, .. } = arg else {
+        return None;
+    };
+    if shell != Shell::Posix {
+        return None;
+    }
+    let known = text.find(crate::posix::OPAQUE).map(|at| &text[..at])?;
+    if known.ends_with('/') {
+        return None;
+    }
+    known
+        .rfind('/')
+        .map(|at| Arg::Known(known[..=at].to_string()))
+}
+
 /// The arguments of a unit in a POSIX shell with each brace list spelled out
 /// into the words it makes, which is what the program is given (`cp
 /// ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two); `None` when none
@@ -944,4 +1092,180 @@ fn homes(arg: Arg) -> Vec<Arg> {
     } else {
         found
     }
+}
+
+/// How the word of a unit is read by the program it is given to.
+#[derive(Clone, Copy)]
+pub(super) enum Via {
+    /// A word as it is, for a program that may read a mark in it (`f=@…`,
+    /// `f@…`): all that is written before the part that holds the variable
+    /// stays.
+    Plain,
+    /// A word as it is, for a program that opens the file it names: a name
+    /// and `=` before the variable (`if=$d/…`) stays, and what follows `=`
+    /// is the file.
+    Read,
+    /// A word of curl: the value of an option that reads a file from its
+    /// value (`-d`, `-F`, `--data-urlencode`, `-H`, each by its kind as curl
+    /// reads it, see [`curl_kind`]) or any other word, whose kind is `None`.
+    Curl(Option<char>),
+}
+
+/// The kind of file-reading option the curl word `option` is, by the letter
+/// of `curl_file`: `d` for `-d` and the options that read data like it, `u`
+/// for `--data-urlencode`, `F` for a form field, `H` for a header; `None`
+/// for any other, `-T` among them (it names the file as a word of its own).
+pub(super) fn curl_kind(option: &str) -> Option<char> {
+    match option {
+        "--data" | "--data-binary" | "--data-ascii" | "--json" => Some('d'),
+        "--data-urlencode" => Some('u'),
+        "--form" => Some('F'),
+        "--header" => Some('H'),
+        long if long.starts_with("--") => None,
+        short => {
+            let bundle = short.strip_prefix('-')?;
+            let at = bundle.find(['d', 'F', 'T', 'H'])?;
+            match bundle.get(at..at + 1)? {
+                "d" => Some('d'),
+                "F" => Some('F'),
+                "H" => Some('H'),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// A short option of curl with the value attached to it (`-T…`, `-sd@…`,
+/// `-Ff=@…`) as the letters up to the letter of the option that reads a file
+/// (see [`curl_kind`]) and the value after it. Nothing for any other word, and
+/// for an option written with `=` after the letter, which is read at the `=`.
+fn attached_short(text: &str) -> Option<(&str, &str)> {
+    if text.starts_with("--") {
+        return None;
+    }
+    let bundle = text.strip_prefix('-')?;
+    let at = bundle.find(['d', 'F', 'T', 'H'])?;
+    let (option, value) = text.split_at(at + 2);
+    (!value.is_empty() && !value.starts_with('=')).then_some((option, value))
+}
+
+/// What stands before the file `arg` names, and the rest of the word: an
+/// option's name and `=` (`--post-file=…`), and, in a value of a curl option
+/// that reads a file from it, what marks the file (`@`, `name=@`, `name=<`,
+/// `name@`), put back as the mark with any name. Nothing when the value of
+/// such an option has no mark, so names no file.
+fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
+    let mut prefix = String::new();
+    let mut word = arg.clone();
+    let mut kind = match via {
+        Via::Curl(kind) => kind,
+        Via::Plain | Via::Read => None,
+    };
+    if let Arg::Template { text, .. } | Arg::Unknown(text) = arg {
+        // A short option of curl with its value attached (`-T…`, `-d@…`,
+        // `-sd@…`, `-Ff=@…`): the option's letters stay before the file, as
+        // curl reads them.
+        let attached = matches!(via, Via::Curl(_))
+            .then(|| attached_short(text))
+            .flatten();
+        if let Some((option, value)) = attached {
+            kind = curl_kind(option);
+            prefix = option.to_string();
+            word = match arg {
+                Arg::Template { .. } => Arg::Template {
+                    text: value.to_string(),
+                    source: value.into(),
+                    runs: false,
+                },
+                _ => Arg::Unknown(value.to_string()),
+            };
+        } else if !text.starts_with('-')
+            && matches!(via, Via::Plain | Via::Read)
+            && matches!(arg, Arg::Template { .. })
+        {
+            // An operand with a name before the variable (`if=$d/…`,
+            // `f=@$d/…`, `f@$d/…`): the name stays, as the program reads the
+            // operand, and for a program that reads a mark in it (see
+            // [`Via::Plain`]) all that is written before the part that holds
+            // the variable, its mark among it. (A value of a curl option is
+            // read below, by its own marks.)
+            let head = text
+                .find(crate::posix::OPAQUE)
+                .and_then(|variable| text.get(..variable))
+                .unwrap_or_default();
+            let named = head
+                .find('=')
+                .filter(|equals| !head.get(..*equals).unwrap_or(head).contains(['/', '\\']));
+            let marked = matches!(via, Via::Plain);
+            let keep = match (named, head.contains(['/', '\\'])) {
+                (Some(_), false) if marked => head.len(),
+                (Some(equals), _) => equals + 1,
+                (None, false) if marked && head.contains('@') => head.len(),
+                (None, _) => 0,
+            };
+            if let (Some(before), Some(value)) = (text.get(..keep), text.get(keep..)) {
+                if !before.is_empty() {
+                    prefix = before.to_string();
+                    word = Arg::Template {
+                        text: value.to_string(),
+                        source: value.into(),
+                        runs: false,
+                    };
+                }
+            }
+        } else if text.starts_with('-') {
+            if let Some((option, value)) = text.split_once('=') {
+                if matches!(via, Via::Curl(_)) {
+                    kind = curl_kind(option);
+                }
+                prefix = format!("{option}=");
+                word = match arg {
+                    Arg::Template { .. } => Arg::Template {
+                        text: value.to_string(),
+                        source: value.into(),
+                        runs: false,
+                    },
+                    _ => Arg::Unknown(value.to_string()),
+                };
+            }
+        }
+    }
+    let Some(kind) = kind else {
+        return Some((prefix, word));
+    };
+    let (text, template) = match &word {
+        Arg::Template { text, .. } => (text.as_str(), true),
+        Arg::Unknown(source) => (source.trim_matches(['"', '\'']), false),
+        _ => return None,
+    };
+    let (mark, rest) = match kind {
+        'd' | 'H' => ("@", text.strip_prefix('@')?),
+        'u' => {
+            let (name, rest) = text.split_once('@')?;
+            if name.contains('=') {
+                return None;
+            }
+            ("f@", rest)
+        }
+        'F' => {
+            let (_, field) = text.split_once('=')?;
+            match field.chars().next()? {
+                '@' => ("f=@", field.get(1..)?),
+                '<' => ("f=<", field.get(1..)?),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    prefix.push_str(mark);
+    let rest = if template {
+        Arg::Template {
+            text: rest.to_string(),
+            source: rest.into(),
+            runs: false,
+        }
+    } else {
+        Arg::Unknown(rest.to_string())
+    };
+    Some((prefix, rest))
 }

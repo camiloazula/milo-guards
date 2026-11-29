@@ -679,6 +679,11 @@ pub(crate) struct Write {
     /// reading of those folders, so it is not counted among the files
     /// written.
     pub(crate) also: bool,
+    /// Whether `dir`, one of those other folders, is only one because the
+    /// command as written leads somewhere a reading with a value of a `cd`
+    /// leads to as well (see [`Split::valued_others`]): no `cd` that failed
+    /// left the line there.
+    pub(crate) valued: bool,
 }
 
 impl Write {
@@ -1809,6 +1814,30 @@ pub(crate) struct Split {
     /// words the shell makes of its brace lists, besides the one as the line
     /// writes it.
     pub(crate) spelled_reading: bool,
+    /// Whether the units being added are the reading of a command with the
+    /// values the line gives the variables it expands in place of them,
+    /// besides the one as the line writes it (and a spelled one too): what
+    /// changes the line or a variable is not read twice, and says nothing.
+    pub(crate) valued_reading: bool,
+    /// How many readings with the values of variables the line has added.
+    pub(crate) valued: usize,
+    /// How many words those readings (and the ones the guard stopped short
+    /// of making) read again.
+    valued_work: usize,
+    /// How many bytes those readings copy.
+    valued_bytes: usize,
+    /// Whether the line has said it has more readings with the values of
+    /// variables than it makes.
+    valued_said: bool,
+    /// Whether the other folder the line may be in, since the last `cd` it
+    /// made, is only the one the command as written leads to: a reading with
+    /// a value of a `cd` that has no other reason to leave the line where it
+    /// was.
+    valued_other: bool,
+    /// The units the line may be in another folder for, only because of that
+    /// (see [`Self::valued_other`]), by their place in `units`: a finding
+    /// from there does not say a `cd` failed or did not run.
+    pub(crate) valued_others: HashSet<usize>,
     /// The shell whose commands are being read, when the grammar reads them
     /// as POSIX ones and they are csh's, tcsh's or fish's (`"csh"`,
     /// `"tcsh"`, `"fish"`): its `setenv` and `set -x` export a variable as
@@ -2183,6 +2212,20 @@ pub(crate) struct Kept {
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(crate) changes: bool,
 }
+
+/// The most readings of a line's commands with the values it gives their
+/// variables (see [`Split::valued_units`]): past it the line is `unknown`.
+const MOST_VALUED: usize = 256;
+
+/// The most words those readings read again between them: past it the line is
+/// `unknown`.
+const MOST_VALUED_WORK: usize = 1 << 15;
+
+/// The most bytes those readings copy between them, the text of each word and
+/// each value in it: past it the line is `unknown`. The words are counted as
+/// well ([`MOST_VALUED_WORK`]), but a long value used many times is copied in
+/// full each time.
+const MOST_VALUED_BYTES: usize = 1 << 18;
 
 /// A `for` variable and the words it takes, over the units of the body.
 #[derive(Debug, Clone)]
@@ -3015,6 +3058,14 @@ impl Split {
                     || !unit.wrappers.is_empty();
             }
         }
+        // The move a reading with a value makes leaves the line where the
+        // command as written left it too, which is not a `cd` that failed.
+        if moved.is_some() {
+            let forced = self.valued_reading && !unsure;
+            let alone = self.elsewhere.is_empty() && !self.adrift;
+            self.valued_other = forced && (alone || self.valued_other);
+            unsure |= forced;
+        }
         if unit.shell == Shell::Cmd {
             // A program only known when it runs may be a drive switch.
             if unit.program.is_unknown() {
@@ -3051,6 +3102,9 @@ impl Split {
             self.move_line(&target, unit.shell, unsure);
         }
         unit.spelled = self.spelled_reading;
+        if self.valued_other {
+            self.valued_others.insert(self.units.len());
+        }
         self.sets_environment |= sets_environment(&unit)
             || (self.dialect.is_some() && unit.key().is_some_and(|key| key == "setenv"));
         self.units.push(unit);
@@ -3366,6 +3420,7 @@ impl Split {
                         place: unit.place.clone(),
                         spot: None,
                         also: false,
+                        valued: false,
                     }),
             );
         }
@@ -4408,6 +4463,7 @@ impl Split {
             if self.bodies > 0 {
                 self.write_in_body.push(self.writes.len());
             }
+            let valued = also && self.valued_other && self.elsewhere.contains(&dir);
             self.writes.push(Write {
                 shell,
                 target: target.clone(),
@@ -4416,6 +4472,7 @@ impl Split {
                 place: place.clone(),
                 spot,
                 also,
+                valued,
             });
         }
         // Whether the line may be in more than one folder where the redirect
@@ -4436,6 +4493,7 @@ impl Split {
                 place,
                 spot,
                 also: false,
+                valued: false,
             });
         }
     }
@@ -5008,6 +5066,7 @@ impl Split {
                         writes.push(Write {
                             dir: folder.clone(),
                             also: false,
+                            valued: false,
                             ..write.clone()
                         });
                     }
@@ -5866,6 +5925,72 @@ impl Split {
         }
     }
 
+    /// The command `unit` read with the values the line gives the variables
+    /// it expands in place of them, one reading for each combination of
+    /// values: a variable the line sets to a text is that text where the
+    /// command expands it. Every value the line gives it is read, wherever in
+    /// the line it is set; the command as written is read as well, as a
+    /// variable only known when it runs. More readings than a line may make,
+    /// and a word read with fewer values than the line gives, are `unknown`.
+    pub(crate) fn valued_units(&mut self, unit: &Unit) -> Vec<Unit> {
+        let held = crate::values::held(&self.values, &unit.args);
+        if held.lost {
+            self.too_many_values(Some(unit.program.text()));
+        }
+        let mut copies = Vec::new();
+        for group in &held.groups {
+            // What reading the command again costs is in the words it comes
+            // to once the values are split, so what a line may spend on it is
+            // counted in those before any copy is made.
+            let readings = group.iter().fold(1_usize, |count, binding| {
+                count.saturating_mul(binding.words.len())
+            });
+            // The bytes are counted before the words: a long value that a command
+            // uses many times is copied, and read for its words, in full for
+            // each use.
+            let bytes = unit.args.iter().fold(0_usize, |count, arg| {
+                count.saturating_add(crate::effect::operands::most_bytes(arg, group, readings))
+            });
+            self.valued_bytes = self.valued_bytes.saturating_add(bytes);
+            if self.valued_bytes > MOST_VALUED_BYTES {
+                self.too_many_values(Some(unit.program.text()));
+                return Vec::new();
+            }
+            let posix = unit.shell == Shell::Posix;
+            let words = unit.args.iter().fold(1_usize, |count, arg| {
+                count.saturating_add(crate::effect::operands::most_words(arg, group, posix))
+            });
+            self.valued_work = self
+                .valued_work
+                .saturating_add(readings.saturating_mul(words));
+            if self.valued_work > MOST_VALUED_WORK {
+                self.too_many_values(Some(unit.program.text()));
+                return Vec::new();
+            }
+            let enclosing: Vec<&Binding> = group.iter().collect();
+            copies
+                .extend(crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default());
+        }
+        self.valued += copies.len();
+        if self.valued > MOST_VALUED {
+            self.too_many_values(Some(unit.program.text()));
+            return Vec::new();
+        }
+        copies
+    }
+
+    /// Note that the line gives its commands more readings with the values of
+    /// their variables than the guard makes, once for the line.
+    pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
+        if !std::mem::replace(&mut self.valued_said, true) {
+            self.problem(
+                Rule::Unknown,
+                "reads more values of variables than the guard reads",
+                target,
+            );
+        }
+    }
+
     /// Note a word the guard does not spell out: a brace list it cannot read,
     /// or one in a command it reads as written only. Said once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
@@ -6301,6 +6426,10 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     match (unit.shell, key.as_str()) {
         (Shell::Posix, "cd" | "chdir") => match operands(&unit.args, &[]).first() {
             Some(Arg::Known(dash)) if dash == "-" => Some(Arg::Unknown(dash.clone())),
+            // A directory stack entry is a folder only known when it runs.
+            Some(Arg::Known(entry)) if crate::path::stack_home(entry).is_some() => {
+                Some(Arg::Unknown(entry.clone()))
+            }
             Some(target) => Some((*target).clone()),
             None => Some(Arg::Known("~".to_string())),
         },
@@ -6421,6 +6550,8 @@ fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
             stays |= flags.is_some_and(|flags| flags.contains('n'));
         } else if text.starts_with(['-', '+']) {
             // A stack index, `-` (the folder before), or an option unknown.
+            return then(stays, Arg::Unknown(text.to_string()));
+        } else if crate::path::stack_home(text).is_some() {
             return then(stays, Arg::Unknown(text.to_string()));
         } else {
             return then(stays, arg.clone());

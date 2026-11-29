@@ -8,7 +8,8 @@
 //! `send_secret`, in `send_secret.rs`.
 //!
 //! The lines and their answers are in `tests/cases/read_secret.cases`; here
-//! is the target a finding names.
+//! are the target a finding names, and the key below a folder only known when
+//! it runs that is many names long.
 
 mod common;
 
@@ -43,4 +44,27 @@ fn a_finding_names_its_argument() {
             .unwrap_or_else(|| panic!("no read_secret finding: {line}"));
         assert_eq!(finding.target.as_deref(), Some(target), "{line}");
     }
+}
+
+/// A key's file below a folder only known when it runs is read as one in the
+/// home directory however many names come before it, and a `cd` to a folder
+/// that long is no slower to read a name from.
+#[test]
+fn a_key_below_a_long_path_only_known_when_it_runs_is_read() {
+    let paths = posix();
+    let long = "a/".repeat(3_000);
+    for line in [
+        format!("cat \"$X/{long}.ssh/id_rsa\""),
+        format!("cat \"${{X}}/{long}x$Y/{long}.ssh/id_rsa\""),
+        format!("cd \"$X/{long}\" && cat .ssh/id_rsa"),
+    ] {
+        let rules: Vec<Rule> = classify(&line, Shell::Posix, &paths)
+            .findings()
+            .iter()
+            .map(|finding| finding.rule)
+            .collect();
+        assert_eq!(rules, [Rule::ReadSecret], "{}", &line[..40]);
+    }
+    let safe = format!("cat \"$X/{long}notes.txt\"");
+    assert!(classify(&safe, Shell::Posix, &paths).is_safe());
 }

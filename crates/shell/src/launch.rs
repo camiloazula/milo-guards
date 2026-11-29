@@ -383,8 +383,16 @@ fn add_launched(
         // not of one whose own change to the line they would make again or
         // undo (an option it sets, a variable, a folder, a name it defines):
         // it is read as written, and a list in it is unknown.
-        if split.spelled_reading && keeps_its_words(&key, &unit) {
-            split.unspelled(Some(unit.program.text()));
+        // A move to a folder a variable holds is read with each value, as one
+        // the line may make.
+        let moves = matches!(key.as_str(), "cd" | "chdir" | "pushd");
+        if split.spelled_reading && keeps_its_words(&key, &unit) && !(split.valued_reading && moves)
+        {
+            // The reading with the values of variables is no list the guard
+            // fails to spell out: it only is not made twice.
+            if !split.valued_reading {
+                split.unspelled(Some(unit.program.text()));
+            }
             return;
         }
         // `ZIPOPT=-m zip …`: zip reads its options from there first, on
