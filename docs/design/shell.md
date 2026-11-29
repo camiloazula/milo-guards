@@ -3899,7 +3899,9 @@ does not show, and a rule takes the worst it may be:
   wholly only known then (`dd if=a "$OUT"`), and one that may split into
   words (`bs=$B`) may each name a disk, so each is `wipe_disk`, "writes over
   a disk or file only known when it runs", as an unknown output of `cp` is
-  `overwrite`. So is a known `of=` after a `cd` the guard cannot follow.
+  `overwrite`. So is a known `of=` after a `cd` the guard cannot follow, and
+  one in another user's home directory (`of=~user/x`), which a system may keep
+  anywhere.
   `dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a
   of=out.bin` stay safe.
 - **Words a value splits into.** A value that may split into several words
@@ -4096,15 +4098,18 @@ machine it is a relative name, as it was. Git Bash hands a word that is
 `cmd /c`, and so is every other program's `//X` switch its `/X`, for every
 program whose switches the guard reads; a share (`//server/share`) stays a
 share. A word `//C:/x` is the drive's `C:/x`, and a device or long path
-(`//./C:/x`, `//?/C:/x`) is handed on unchanged and opened by Windows as the
-drive's, so each is read as `cmd` reads it; `//./C:/x` is the drive's `C:/x`
-in every rule. An administrative share (`//localhost/C$/x`,
-`\\localhost\ADMIN$\x`, and as a long path `\\?\UNC\localhost\C$\x`) is
-read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
+(`//./C:/x`, `//?/C:/x`) is handed on unchanged and opened by Windows as what
+it names, so each is read as `cmd` reads it: a drive's path, and a disk, a
+volume or a drive itself (the rest of the device namespace) is a disk, as
+`\\.\PhysicalDrive0` is in cmd and PowerShell; `//./C:/x` is the drive's `C:/x`
+in every rule. An administrative share on any server (`//localhost/C$/x`,
+`\\localhost\ADMIN$\x`, and as a long path
+`\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
 What is left: with the directories spelled as Git Bash spells them (`/c/…`),
 a word `C:/…` is still read as a relative name, and `scp C:/x host:` reads
-`C:` as scp's host. The cases are in `tests/cases/drives.cases`.
+`C:` as scp's host. The cases are in `tests/cases/drives.cases` and
+`tests/cases/devices.cases`.
 
 The links the caller has resolved are its to pass too, and core's to read
 ([Core](core.md#links)); a line is judged on each of
@@ -4148,10 +4153,26 @@ plain name there is looked up in full. Without a link named, every line is
 judged as it was. The cases are in `tests/cases/resolved_links.cases`.
 
 - `~` is the home directory. `~user` is another user's, which the spelling
-  does not say, so it is unknown. `~+` is `$PWD`, and read as `$PWD` is: the
-  working directory (`cat ~+/../../.ssh/id_rsa` reads the home directory's
-  key), or a folder only known when it runs after a `cd` the guard cannot
-  follow.
+  does not say and a system keeps wherever it likes: in a POSIX shell it is
+  read as each place it may be (`/home/user`, `/Users/user`, and for `root`
+  also `/root` and `/var/root`), and lands where the most serious of them
+  does, so a script, a delete or a write under it is beyond the workspace, and
+  a key or a startup file in it is read as one; the most serious of the
+  places is the one it lands in, whatever order a system lists them in. The
+  caller's own home directory spelled with its name (`~me` for `/home/me`,
+  and without regard to case on a Mac and on Windows) is `~`, so a path of
+  the workspace under it is the workspace. A line that only reads it is
+  still `unknown` for `effect`, which cannot name it as a path, and an `of=`
+  of `dd` that names it is `wipe_disk` as one only known when it runs is: a
+  system may keep a user's home in `/dev`. A `~` the shell leaves as it is
+  before a user's name (`\~user`, `~"user"`, `~'user'`) is a name in the
+  working directory, as `./~user` is, and no home at all. `~-`, `~+2`,
+  `~-2` and `~2` are directory stack entries, folders only known when it
+  runs that may be the home directory, so a key or a credential under one is
+  read as one. `~+` is
+  `$PWD`, and read as `$PWD` is: the working directory (`cat
+  ~+/../../.ssh/id_rsa` reads the home directory's key), or a folder only
+  known when it runs after a `cd` the guard cannot follow.
 - A `~` the shell leaves as it is, quoted or escaped (`cat "~/../.env"`,
   `\~/x`, `'~'/x`, `$'~'/x`), hands the program a name in the working
   directory (`./~/../.env`, the workspace's `.env`); a program that expands
@@ -5673,8 +5694,10 @@ the file and a write in it is judged where it lands.
 
 The file is judged by what it resolves to, as for every rule: `~`, `$HOME`,
 `${HOME}`, `..`, doubled separators, case (on every host), a Windows short
-name, a long path, a device path, an administrative share of this machine
-(`type \\localhost\C$\Users\me\.ssh\id_rsa` reads the key on `C:`), a Mac's
+name, a long path, a device path, an administrative share on any server
+(`type \\localhost\C$\Users\me\.ssh\id_rsa` reads the key on `C:`; the
+machine's own name is not known to the guard, so the share of a server only
+known when the line runs is read so too, for a key or a credential), a Mac's
 links to the root, another user's home, all by [core](core.md). The shell's
 syntax adds:
 
@@ -5698,7 +5721,8 @@ syntax adds:
   PowerShell wildcard matches a leading dot. `cat ~/.*` reads every dot file
   in the home directory, which includes `.netrc`.
 - `~alice/.ssh/id_rsa` is read as `/home/alice/.ssh/id_rsa` and
-  `/Users/alice/.ssh/id_rsa`, and `~root` also as `/root` and `/var/root`.
+  `/Users/alice/.ssh/id_rsa`, and `~root` also as `/root` and `/var/root`, for
+  every rule that places a path (`tests/cases/other_homes.cases`).
 - A word that only ends in something known when the line runs lands in the
   folder before it: `cat ~/.ssh/$f` and `cat /proc/$$/environ` are reads
   (`$f` could be `../..`: an accepted false alarm).

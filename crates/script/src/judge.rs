@@ -418,14 +418,21 @@ impl Judge {
     /// A path's spelling as the resolver takes it, for a text already read
     /// as the resolver reads it ([`Self::normal`]): `~` and `~/…` are the
     /// home directory, as a shell reads them and as the reader gives them.
-    /// `None` for another user's home directory (`~alice`), which the
-    /// spelling does not place.
+    /// The caller's own home directory spelled with its name (`~me/x`) is
+    /// the home directory too. `None` for another user's home directory
+    /// (`~alice`), which the spelling does not place.
     fn spelling<'t>(&self, text: &'t str) -> Option<Spelling<'t>> {
         match text.strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with(self.flavour.separators()) => {
                 Some(Spelling::Home(rest))
             }
-            Some(_) => None,
+            Some(user) => {
+                let (name, _) = user
+                    .split_once(self.flavour.separators())
+                    .unwrap_or((user, ""));
+                (self.homes(text).is_some() && self.resolver.is_own_name(name))
+                    .then(|| Spelling::Home(&user[name.len()..]))
+            }
             None => Some(Spelling::Plain(text)),
         }
     }
@@ -433,7 +440,13 @@ impl Judge {
     fn place_of(&self, text: &str, into: bool) -> Place {
         let text = self.normal(text);
         let Some(spelling) = self.spelling(&text) else {
-            return Place::Unknown;
+            return self.other_home(&text, |spelling| {
+                if into {
+                    self.resolver.place_into(spelling, self.flavour, false)
+                } else {
+                    self.resolver.place(spelling, self.flavour)
+                }
+            });
         };
         if into {
             self.resolver.place_into(spelling, self.flavour, false)
@@ -455,8 +468,22 @@ impl Judge {
         let text = self.normal(&text);
         match self.spelling(&text) {
             Some(spelling) => self.resolver.place_name(spelling, self.flavour, false),
-            None => Place::Unknown,
+            None => self.other_home(&text, |spelling| {
+                self.resolver.place_name(spelling, self.flavour, false)
+            }),
         }
+    }
+
+    /// Where `text`, another user's home directory (`~alice/x`), lands: the
+    /// place it is at the most serious of the folders it may be (see
+    /// [`Self::homes`]), a path beyond the workspace if none is more than
+    /// that, since the home of another user is never the workspace's own;
+    /// the place `place` gives each. `Unknown` for a word that is not one.
+    fn other_home(&self, text: &str, place: impl Fn(Spelling<'_>) -> Place) -> Place {
+        let Some(homes) = self.homes(text) else {
+            return Place::Unknown;
+        };
+        Resolver::most_serious_beyond(homes.iter().map(|home| place(Spelling::Plain(home))))
     }
 
     /// Where `arg` lands: written into (`into`), or touched as an item.
@@ -1074,6 +1101,7 @@ impl Judge {
             .split_once(self.flavour.separators())
             .unwrap_or((user, ""));
         if name.is_empty()
+            || name == "-"
             || !name
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))

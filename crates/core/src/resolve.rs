@@ -499,38 +499,40 @@ fn windows_root(text: &str) -> Option<(Root, &str)> {
         let (kind, tail) = rest.split_once(['/', '\\']).unwrap_or((rest, ""));
         if kind.eq_ignore_ascii_case("unc") {
             let (share, tail) = unc_parts(tail)?;
-            return Some((share_root(share), tail));
+            return Some((Root::Unc(share), tail));
         }
         return None;
     }
     if let Some((share, rest)) = unc(text) {
-        return Some((share_root(share), rest));
+        return Some((Root::Unc(share), rest));
     }
     drive(text).map(|(letter, rest)| (Root::Drive(letter), rest))
 }
 
-/// The root a share (`server/share`, lower case) is: the disk itself for an
-/// administrative share of this machine (see [`local_drive`]), the share
-/// otherwise.
+/// The root a share (`server/share`, lower case) is, for a path spelled from
+/// it that is not on one of the caller's own shares: the disk itself for an
+/// administrative share (see [`share_drive`]), the share otherwise. What
+/// `windows_root` gives is always the share as spelled.
 fn share_root(share: String) -> Root {
-    match local_drive(&share) {
+    match share_drive(&share) {
         Some(letter) => Root::Drive(letter),
         None => Root::Unc(share),
     }
 }
 
-/// The drive an administrative share of this machine is: `C$` on a name
-/// every Windows machine gives itself (`localhost`, an address of the
-/// loopback, `::1` and its UNC spelling `0--1.ipv6-literal.net`) is the disk
-/// `C:`, which no other machine is asked for. `share` is `server/share`;
-/// case does not count. `None` for any other share: a name of this machine
-/// that is its own (`\\my-pc\C$`) is not one the spelling says.
-fn local_drive(share: &str) -> Option<char> {
-    let (server, share) = share.split_once('/')?;
+/// The drive an administrative share is: `C$` on any server is the disk
+/// `C:`. The guard does not know this machine's own name, and `localhost`,
+/// an address of the loopback, the name the machine has and a DNS name it
+/// answers to all reach its disk, so the share of any server may be this
+/// machine's: it is read as the disk, and a path past it is judged as that
+/// drive's path, as serious as the same path on this machine. `share` is
+/// `server/share`; case does not count. `None` for any other share
+/// (`\\server\data`, `\\server\CC$`, `IPC$`).
+fn share_drive(share: &str) -> Option<char> {
+    let (_, share) = share.split_once('/')?;
     let mut chars = share.chars();
     let letter = chars.next().filter(char::is_ascii_alphabetic)?;
-    (chars.next() == Some('$') && chars.next().is_none() && this_machine(server))
-        .then(|| letter.to_ascii_uppercase())
+    (chars.next() == Some('$') && chars.next().is_none()).then(|| letter.to_ascii_uppercase())
 }
 
 /// The share (`server/share`, lower case) `text` is spelled from, directly
@@ -548,163 +550,30 @@ fn share_of(text: &str) -> Option<(String, &str)> {
     }
 }
 
-/// Whether `text` is spelled from an administrative share of this machine
-/// (see [`local_drive`]): `\\localhost\C$\x`, `\\?\UNC\127.0.0.1\C$\x`, and
-/// `ADMIN$` (see [`admin_share`]).
-fn local_share(text: &str) -> bool {
+/// Whether `text` is spelled from an administrative share (see
+/// [`share_drive`]) on any server: `\\localhost\C$\x`, `\\files\D$\x`,
+/// `\\?\UNC\127.0.0.1\C$\x`, and `ADMIN$`.
+fn disk_share(text: &str) -> bool {
     share_of(text).is_some_and(|(share, _)| {
-        local_drive(&share).is_some()
+        share_drive(&share).is_some()
             || share
                 .split_once('/')
-                .is_some_and(|(server, name)| name == "admin$" && this_machine(server))
+                .is_some_and(|(_, name)| name == "admin$")
     })
 }
 
-/// The path in the Windows folder that `text`, spelled from this machine's
-/// `ADMIN$` share, names, the path after the share in the Windows folder;
-/// `None` for any other path. The folder is on `C:`, where Windows keeps it
-/// unless it was put elsewhere when it was set up.
-fn admin_share(text: &str) -> Option<String> {
+/// The path on the disk that `text`, spelled from an administrative share
+/// on any server (the machine's own name is not known), names: the path
+/// after a `C$` share on that drive, and the path after an `ADMIN$` share in
+/// the Windows folder, which is on `C:`, where Windows keeps it unless it was
+/// put elsewhere when it was set up. `None` for any other path.
+fn share_disk(text: &str) -> Option<String> {
     let (share, rest) = share_of(text)?;
-    let (server, name) = share.split_once('/')?;
-    (name == "admin$" && this_machine(server)).then(|| format!("C:\\Windows\\{rest}"))
-}
-
-/// Whether a share's server is this machine by a name every Windows machine
-/// answers to: `localhost`, or the loopback address in every spelling an
-/// address takes: IPv4 in one to four parts, each decimal, hex or octal,
-/// and IPv6 in every spelling, written out, mapped from IPv4 or as a UNC
-/// name (Windows takes no brackets in a UNC path).
-fn this_machine(server: &str) -> bool {
-    let server = server.to_ascii_lowercase();
-    let server = server.trim_end_matches('.');
-    if server == "localhost" {
-        return true;
+    if let Some(letter) = share_drive(&share) {
+        return Some(format!("{letter}:\\{rest}"));
     }
-    if let Some(octets) = ipv4(server) {
-        return octets[0] == 127;
-    }
-    let literal = server.strip_suffix(".ipv6-literal.net").map(|name| {
-        // `s` starts a scope in this spelling, which names no other
-        // machine.
-        let name = name.split('s').next().unwrap_or(name);
-        name.replace('-', ":")
-    });
-    let written = literal.as_deref().unwrap_or(server);
-    matches!(
-        ipv6(written),
-        Some([0, 0, 0, 0, 0, 0, 0, 1] | [0, 0, 0, 0, 0, 0xffff, 0x7f00..=0x7fff, _])
-    )
-}
-
-/// An IPv6 address as its eight groups, in the spellings an address parser
-/// takes: groups of one to four hex digits, one `::` for a run of zero
-/// groups, and an IPv4 address in four decimal parts for the last two
-/// (`::ffff:127.0.0.1`).
-fn ipv6(text: &str) -> Option<[u16; 8]> {
-    let (head, tail) = match text.split_once("::") {
-        Some((head, tail)) => (head, Some(tail)),
-        None => (text, None),
-    };
-    let head = ipv6_groups(head, tail.is_none())?;
-    let mut address = [0_u16; 8];
-    match tail {
-        None if head.len() == 8 => address.copy_from_slice(&head),
-        None => return None,
-        Some(tail) => {
-            let tail = ipv6_groups(tail, true)?;
-            if head.len() + tail.len() > 7 {
-                return None;
-            }
-            address.get_mut(..head.len())?.copy_from_slice(&head);
-            address.get_mut(8 - tail.len()..)?.copy_from_slice(&tail);
-        }
-    }
-    Some(address)
-}
-
-/// The groups of `part`, a side of an IPv6 address's `::` or the whole of
-/// one; `last` says it ends the address, where an IPv4 address may stand.
-fn ipv6_groups(part: &str, last: bool) -> Option<Vec<u16>> {
-    if part.is_empty() {
-        return Some(Vec::new());
-    }
-    let pieces: Vec<&str> = part.split(':').collect();
-    let mut groups = Vec::new();
-    for (at, piece) in pieces.iter().enumerate() {
-        if last && at + 1 == pieces.len() && piece.contains('.') {
-            let octets = piece
-                .split('.')
-                .map(|octet| {
-                    (!octet.is_empty()
-                        && octet.len() <= 3
-                        && octet.bytes().all(|b| b.is_ascii_digit()))
-                    .then(|| octet.parse::<u8>().ok())
-                    .flatten()
-                })
-                .collect::<Option<Vec<u8>>>()?;
-            let [a, b, c, d] = octets.as_slice() else {
-                return None;
-            };
-            groups.push(u16::from_be_bytes([*a, *b]));
-            groups.push(u16::from_be_bytes([*c, *d]));
-        } else if !piece.is_empty()
-            && piece.len() <= 4
-            && piece.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            groups.push(u16::from_str_radix(piece, 16).ok()?);
-        } else {
-            return None;
-        }
-    }
-    Some(groups)
-}
-
-/// An IPv4 address in the spellings an address parser takes (one to four
-/// parts, each decimal, `0x` hex or `0` octal, the last one filling the
-/// bytes left), as Windows and a URL parser read it.
-fn ipv4(text: &str) -> Option<[u8; 4]> {
-    let parts: Vec<&str> = text.split('.').collect();
-    if parts.is_empty() || parts.len() > 4 {
-        return None;
-    }
-    let number = |part: &str| -> Option<u64> {
-        if part.is_empty() {
-            return None;
-        }
-        let (digits, radix) = if let Some(hex) = part.strip_prefix("0x") {
-            (hex, 16)
-        } else if part.len() > 1 && part.starts_with('0') {
-            (&part[1..], 8)
-        } else {
-            (part, 10)
-        };
-        if digits.is_empty() && radix == 16 {
-            return Some(0);
-        }
-        u64::from_str_radix(digits, radix).ok()
-    };
-    let values: Vec<u64> = parts
-        .iter()
-        .map(|part| number(part))
-        .collect::<Option<_>>()?;
-    let (last, first) = values.split_last()?;
-    if first.iter().any(|value| *value > 255) {
-        return None;
-    }
-    let room = 4 - first.len();
-    if *last >= 1u64 << (8 * room) {
-        return None;
-    }
-    let mut octets = [0u8; 4];
-    for (at, value) in first.iter().enumerate() {
-        octets[at] = u8::try_from(*value).ok()?;
-    }
-    for at in 0..room {
-        let shift = 8 * (room - 1 - at);
-        octets[first.len() + at] = u8::try_from((last >> shift) & 0xFF).ok()?;
-    }
-    Some(octets)
+    let (_, name) = share.split_once('/')?;
+    (name == "admin$").then(|| format!("C:\\Windows\\{rest}"))
 }
 
 /// What follows `\\?\` (with either kind of separator) when `text` starts
@@ -2279,26 +2148,34 @@ impl Resolver {
         if flavour == Flavour::Posix && matches!(path, Spelling::Plain(text) if through_fd(text)) {
             places.push((Place::Unknown, None));
         }
-        // An administrative share of this machine is its disk (see
-        // `local_drive`), and a share as spelled, which is outside: the more
-        // serious wins.
-        if flavour == Flavour::Windows && matches!(path, Spelling::Plain(text) if local_share(text))
-        {
-            places.push((Place::Outside, None));
-        }
-        // This machine's `ADMIN$` is its Windows folder.
-        let admin = match path {
-            Spelling::Plain(text) if flavour == Flavour::Windows => admin_share(text),
-            _ => None,
-        };
-        if let Some(windows) = admin {
-            self.place_one(
-                Spelling::Plain(&windows),
-                flavour,
-                hidden,
-                (holding, writes, follow),
-                &mut places,
-            );
+        // An administrative share is a disk, which may be this machine's
+        // (see `share_drive`), and a share as spelled, which is outside: the
+        // more serious wins. A share of the caller's own is read as spelled
+        // (see `on_callers_share`), and as the disk too unless that is a
+        // path of the workspace: the caller's own place, whatever the disk.
+        if let Spelling::Plain(text) = path {
+            if flavour == Flavour::Windows && disk_share(text) {
+                let own = share_of(text).is_some_and(|(share, _)| self.on_callers_share(&share));
+                if !own {
+                    places.push((Place::Outside, None));
+                }
+                let held = own
+                    && places
+                        .iter()
+                        .any(|(place, _)| matches!(place, Place::Inside | Place::Workspace { .. }));
+                // A `C$` share not the caller's own is already the disk.
+                let spelled_as_disk =
+                    !own && share_of(text).is_some_and(|(s, _)| share_drive(&s).is_some());
+                if let Some(disk) = share_disk(text).filter(|_| !held && !spelled_as_disk) {
+                    self.place_one(
+                        Spelling::Plain(&disk),
+                        flavour,
+                        hidden,
+                        (holding, writes, follow),
+                        &mut places,
+                    );
+                }
+            }
         }
         places
     }
@@ -3146,6 +3023,43 @@ impl Resolver {
                 .any(|landed| landed.hopped)
     }
 
+    /// Whether `share` (`server/share`, lower case) is one of the caller's
+    /// own: its working directory, home directory, a workspace folder, a
+    /// protected path or a secret it names is on it. A path spelled from it
+    /// is the caller's own place, not a disk that may be this machine's.
+    fn on_callers_share(&self, share: &str) -> bool {
+        let on = |loc: &Loc| matches!(&loc.root, Root::Unc(own) if own == share);
+        on(&self.cwd)
+            || on(&self.spelled_home)
+            || on(&self.home)
+            || self
+                .workspaces
+                .iter()
+                .any(|workspace| on(&workspace.loc) || on(&workspace.spelled))
+            || self
+                .protected
+                .iter()
+                .chain(&self.secrets)
+                .any(|(loc, ..)| on(loc))
+    }
+
+    /// Whether `path` is spelled from an administrative share (`\\host\C$`,
+    /// `\\host\ADMIN$`) the caller's own paths are not on: it is read as the
+    /// disk it may be, so a place of the caller's own that the disk has is not
+    /// where the share is, which is outside whatever the disk holds.
+    // Not API: a question the guards ask of the shares, which may change in
+    // any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn on_foreign_disk_share(&self, path: Spelling<'_>, flavour: Flavour) -> bool {
+        let Spelling::Plain(text) = path else {
+            return false;
+        };
+        flavour == Flavour::Windows
+            && disk_share(text)
+            && share_of(text).is_some_and(|(share, _)| !self.on_callers_share(&share))
+    }
+
     /// Whether a link the caller named takes `path` to another machine, a
     /// share (`\\server\share`), where its spelling does not say so: where
     /// it lands, never a name a link lends it. Reading it offers the user's
@@ -3170,6 +3084,42 @@ impl Resolver {
             .iter()
             .flatten()
             .any(|landed| matches!(landed.loc.root, Root::Unc(_)))
+    }
+
+    /// Whether `name` is the user whose home directory the caller gave: the
+    /// folder it is in has that name (`me` for `/home/me`, `C:\Users\me` and
+    /// `/Users/me`), without regard to case on a Mac and on Windows, where
+    /// the system takes none. `~me` is the home directory itself, not
+    /// another user's.
+    // Not API: a question the guards ask of the home directory, which may
+    // change in any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_own_name(&self, name: &str) -> bool {
+        self.spelled_home.parts.last().is_some_and(|own| {
+            if self.mac || self.spelled_home.windows() {
+                own.eq_ignore_ascii_case(name)
+            } else {
+                own == name
+            }
+        })
+    }
+
+    /// The most serious of `places`, or [`Place::Outside`] when none is more
+    /// than that: a path that may be in any of several folders lands where
+    /// the most serious of them does, and never in the workspace's own place.
+    /// The first of two as serious as each other.
+    // Not API: the order places are told by, which may change in any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn most_serious_beyond(places: impl IntoIterator<Item = Place>) -> Place {
+        places.into_iter().fold(Place::Outside, |best, place| {
+            if severity(place) > severity(best) {
+                place
+            } else {
+                best
+            }
+        })
     }
 
     /// Whether a link the caller named has a wildcard or a brace in its
@@ -3269,7 +3219,14 @@ impl Resolver {
                 return Loc::at(Root::Drive(letter)).walk_dots(rest, flavour, keep);
             }
             if let Some((share, rest)) = unc(text) {
-                return Loc::at(share_root(share)).walk_dots(rest, flavour, keep);
+                // The caller's own share is the share it is spelled from; any
+                // other administrative share may be this machine's disk.
+                let root = if self.on_callers_share(&share) {
+                    Root::Unc(share)
+                } else {
+                    share_root(share)
+                };
+                return Loc::at(root).walk_dots(rest, flavour, keep);
             }
         }
         if text.starts_with(separators) {
@@ -4465,40 +4422,6 @@ mod tests {
 
     fn below_home(paths: &Paths, path: &str, flavour: Flavour) -> Place {
         Resolver::new(paths).place(Spelling::Home(path), flavour)
-    }
-
-    #[test]
-    fn an_ipv6_address_is_read_in_every_spelling() {
-        assert_eq!(ipv6("::1"), Some([0, 0, 0, 0, 0, 0, 0, 1]));
-        assert_eq!(ipv6("0:0:0:0:0:0:0:1"), Some([0, 0, 0, 0, 0, 0, 0, 1]));
-        assert_eq!(ipv6("0000::0001"), Some([0, 0, 0, 0, 0, 0, 0, 1]));
-        assert_eq!(ipv6("::"), Some([0; 8]));
-        assert_eq!(
-            ipv6("::ffff:127.0.0.1"),
-            Some([0, 0, 0, 0, 0, 0xffff, 0x7f00, 1])
-        );
-        assert_eq!(ipv6("fe80::1:2"), Some([0xfe80, 0, 0, 0, 0, 0, 1, 2]));
-        for bad in [
-            "",
-            ":1",
-            "1::2::3",
-            "1:2:3:4:5:6:7",
-            "1:2:3:4:5:6:7:8:9",
-            "1:2:3:4::5:6:7:8",
-            "12345::",
-            "g::",
-            "::1.2.3",
-            "::256.0.0.1",
-            "1.2.3.4::",
-            "::1.2.3.4:5",
-        ] {
-            assert_eq!(ipv6(bad), None, "{bad}");
-        }
-        assert!(!this_machine("[::1]"));
-        assert!(this_machine("0--1.ipv6-literal.net"));
-        assert!(this_machine("::ffff:127.1.2.3"));
-        assert!(!this_machine("::ffff:128.0.0.1"));
-        assert!(!this_machine("::2"));
     }
 
     #[test]

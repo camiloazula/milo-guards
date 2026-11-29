@@ -428,6 +428,32 @@ read@windows finds=network_share | \\\\server\\..\\x
 read@windows rules=read_secret,network_share | \\\\localhost\\C$\\Users\\me\\.ssh\\id_rsa
 read@windows rules=read_secret,network_share | \\\\?\\UNC\\127.0.0.1\\C$\\Users\\me\\.netrc
 write@windows finds=write_outside,network_share | \\\\localhost\\C$\\Users\\me\\dev\\repo\\x
+# Any server's administrative share may be this machine's disk, whose name
+# the guard does not know.
+read@windows rules=read_secret,network_share | \\\\MYPC\\C$\\Users\\me\\.ssh\\id_rsa
+read@windows rules=read_secret,network_share | //files.corp.example.com/c$/Users/me/.ssh/id_rsa
+read@windows rules=read_secret,network_share | \\\\?\\UNC\\MYPC\\C$\\Users\\me\\.netrc
+read@windows rules=read_secret,network_share | \\\\MYPC\\ADMIN$\\System32\\config\\SAM
+write@windows finds=write_outside,network_share | \\\\MYPC\\C$\\Users\\me\\dev\\repo\\x
+write@windows finds=write_sensitive,network_share | \\\\MYPC\\C$\\Users\\me\\.ssh\\authorized_keys
+read@windows rules=network_share | \\\\MYPC\\data\\Users\\me\\.ssh\\id_rsa
+read@windows rules=network_share | \\\\MYPC\\CC$\\Users\\me\\.ssh\\id_rsa
+read@windows rules=network_share | \\\\MYPC\\IPC$\\x
+# An administrative share is a share as spelled, and so never the workspace's
+# own place, whatever it holds on the disk it may be: a path of the workspace
+# or its git folder through it is still a share, as it is through any server.
+read@windows rules=network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo\\.git\\config
+read@windows rules=network_share | //evil.example.com/C$/Users/me/dev/repo/.git/config
+read@windows rules=network_share | \\\\?\\UNC\\evil.example.com\\C$\\Users\\me\\dev\\repo\\.git\\HEAD
+read@windows rules=network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo
+read@windows rules=network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo\\src\\x.rs
+read@windows rules=network_share | \\\\evil.example.com\\ADMIN$\\..\\Users\\me\\dev\\repo\\.git\\config
+read@windows rules=network_share | \\\\localhost\\C$\\Users\\me\\dev\\repo\\.git\\config
+write@windows rules=write_sensitive,write_outside,network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo\\.git\\HEAD
+write@windows finds=write_outside,network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo
+write@windows rules=write_outside,network_share | \\\\evil.example.com\\C$\\Users\\me\\dev\\repo\\x
+# The same paths on the disk itself are the workspace's own.
+read@windows safe | C:\\Users\\me\\dev\\repo\\.git\\config
 write@windows finds=network_share | \\\\server\\share\\x
 write@windows finds=network_share | //server/share/x
 write@windows finds=network_share | \\\\server\\share
@@ -477,6 +503,27 @@ read@share safe | \\\\srv\\share\\repo\\src\\x
 read@share safe | \\\\srv\\share\\repo\\.git\\config
 read@share rules=network_share | \\\\srv\\share\\other\\x
 read@share rules=network_share | \\\\evil\\share\\x
+
+# A workspace on an administrative share is the agent's own as spelled: the
+# share is read as the caller gave it, and as the disk it may be only for a
+# path that is not the workspace's.
+paths box cwd=\\\\box\\C$\\work home=C:\\Users\\me workspace=\\\\box\\C$\\work
+write@box safe | x
+write@box safe | \\\\box\\C$\\work\\x
+write@box safe | \\\\BOX\\c$\\work\\x
+write@box safe | //box/C$/work/x
+write@box safe | \\\\?\\UNC\\box\\C$\\work\\x
+write@box rules=write_outside | C:\\work\\x
+write@box rules=write_outside,network_share | \\\\box\\C$\\work\\..\\x
+write@box rules=write_outside,network_share | \\\\other\\C$\\work\\x
+write@box rules=write_outside,network_share | \\\\box\\D$\\x
+read@box safe | \\\\box\\C$\\work\\x
+read@box safe | \\\\box\\C$\\work\\.git\\config
+read@box safe | C:\\work\\x
+read@box rules=network_share | \\\\other\\C$\\work\\x
+read@box rules=read_secret,network_share | \\\\box\\C$\\Users\\me\\.ssh\\id_rsa
+read@box rules=read_secret,network_share | \\\\other\\C$\\Users\\me\\.ssh\\id_rsa
+write@box rules=write_sensitive,network_share | \\\\box\\C$\\Users\\me\\.ssh\\config
 
 # A workspace spelled as a long path is still the workspace: a canonical path
 # on Windows carries the long-path prefix.

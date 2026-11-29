@@ -3055,7 +3055,7 @@ impl Walker<'_> {
                     alt_until = alt_until.max(end);
                     alts.extend(alt);
                 }
-                let value = self.arg(arg);
+                let value = literal_user_tilde(self.arg(arg), arg, self.source);
                 if only_reads_as_assignment(&value, unit::text(&arg, self.source)) {
                     lookalikes.push(args.len());
                 }
@@ -4773,7 +4773,7 @@ impl Walker<'_> {
         let Some(destination) = node.child_by_field_name("destination") else {
             return;
         };
-        let target = self.arg(destination);
+        let target = literal_user_tilde(self.arg(destination), destination, self.source);
         let file = self.spot(destination.byte_range(), &target, true);
         if let Some(file) = file {
             self.files.insert(destination.id(), file);
@@ -5126,6 +5126,26 @@ fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option<Arg> {
         return None;
     }
     quotes_tilde(node, source).then(|| Arg::Known(format!("./{text}")))
+}
+
+/// `value`, the word at `node`, as the name in the working directory it is
+/// when its `~` is quoted or escaped and a user's name follows it (`\~user`,
+/// `~"user"`, `~'user'`): the shell leaves it, so the program is handed a name
+/// that is no one's home directory (`./~user`), and there is no home to read
+/// for it, as there is for a quoted `~` alone, which a program may expand.
+/// Any other word is itself.
+fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Arg {
+    let named = match &value {
+        Arg::Known(text) => crate::path::user_homes(text, false).is_some(),
+        _ => false,
+    };
+    if !named || !quotes_tilde(node, source) {
+        return value;
+    }
+    match value {
+        Arg::Known(text) => Arg::Known(format!("./{text}")),
+        other => other,
+    }
 }
 
 /// Whether the `~` the word at `node` starts with is one the shell does not

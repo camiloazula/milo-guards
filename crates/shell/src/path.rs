@@ -47,7 +47,8 @@ enum Start<'a> {
     /// `C:*`): from that drive's own working directory. The drive letter,
     /// and the path after it.
     DriveRelative(char, &'a str),
-    /// Another user's home (`~user`): the spelling does not say.
+    /// Another user's home (`~user`): the spelling does not say which folder
+    /// it is (see [`user_homes`]).
     Unknown,
 }
 
@@ -126,6 +127,59 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
     Start::Plain
 }
 
+/// A name after a `~` that is no user's: a directory stack entry of bash's
+/// (`~-`, the previous folder, `~+2`, `~-2`).
+fn stack_name(name: &str) -> bool {
+    name == "-"
+        || name
+            .strip_prefix(['+', '-'])
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `~-/.ssh/id_rsa` as the home directory it may be (`~/.ssh/id_rsa`): a
+/// word that starts with a directory stack entry (`~-`, the previous folder,
+/// `~+2`, `~-2`, `~2`) is a folder only known when it runs, and the home
+/// directory is one it may be. `None` for any other word.
+pub(crate) fn stack_home(text: &str) -> Option<String> {
+    let user = text.strip_prefix('~')?;
+    let (name, _) = user.split_once('/').unwrap_or((user, ""));
+    let entry = stack_name(name) || (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()));
+    entry.then(|| format!("~{}", &user[name.len()..]))
+}
+
+/// `~alice/.ssh/id_rsa` as the paths it can be: the user's home directory is
+/// `/home/alice` or `/Users/alice`, and the root user's is `/root` or
+/// `/var/root`, as core reads them, and the rest of the word is below it; on
+/// a Windows machine (`windows`) it is `C:\Users\alice`. `None` for any other
+/// word, and for a directory stack entry (see [`stack_home`]).
+pub(crate) fn user_homes(text: &str, windows: bool) -> Option<Vec<String>> {
+    let user = text.strip_prefix('~')?;
+    let (name, rest) = user.split_once('/').unwrap_or((user, ""));
+    if name.is_empty()
+        || stack_name(name)
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    {
+        return None;
+    }
+    let folders = if windows {
+        vec![format!("C:\\Users\\{name}")]
+    } else {
+        let mut folders = vec![format!("/home/{name}"), format!("/Users/{name}")];
+        if name == "root" {
+            folders.extend(["/root".to_string(), "/var/root".to_string()]);
+        }
+        folders
+    };
+    Some(
+        folders
+            .into_iter()
+            .map(|folder| format!("{folder}/{rest}"))
+            .collect(),
+    )
+}
+
 /// A path on PowerShell's `Temp:` drive as the part of it below the home
 /// directory: the drive is the user's temporary folder, as `$env:TEMP` is.
 fn in_temp(rest: &str) -> String {
@@ -182,18 +236,27 @@ fn starts_with_drive(text: &str) -> bool {
     plain(text) || rest.is_some_and(plain)
 }
 
-/// Whether `text` is spelled from an administrative share of a server (`C$`,
-/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
-/// handed as it is and opens as the share, so it is read as cmd reads it.
-fn starts_with_admin_share(text: &str) -> bool {
-    let Some(rest) = text
+/// Whether `text` starts with the prefix of the device namespace or of a long
+/// path (`//./`, `//?/`, `\\.\`, `\\?\`, either kind of separator): a disk
+/// (`//./PhysicalDrive0`), a volume, a drive (`//./C:`) or a share, which
+/// Windows opens as it is.
+fn starts_with_device_prefix(text: &str) -> bool {
+    let mut chars = text.chars();
+    let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    separator(chars.next())
+        && separator(chars.next())
+        && matches!(chars.next(), Some('.' | '?'))
+        && separator(chars.next())
+}
+
+/// The server, share and path of `text`, spelled from a share of a server
+/// (`//host/C$/x`, `\\host\ADMIN$\x`), as a Windows program is handed it. A
+/// long or device path to a share (`\\?\UNC\host\C$\x`) names the host after
+/// its prefix.
+fn share_parts(text: &str) -> Option<(&str, &str, &str)> {
+    let rest = text
         .strip_prefix("//")
-        .or_else(|| text.strip_prefix("\\\\"))
-    else {
-        return false;
-    };
-    // A long or device path to a share (`\\?\UNC\host\C$\x`) names the
-    // host after its prefix.
+        .or_else(|| text.strip_prefix("\\\\"))?;
     let rest = ["?/", "./", "?\\", ".\\"]
         .iter()
         .find_map(|prefix| rest.strip_prefix(prefix))
@@ -203,15 +266,77 @@ fn starts_with_admin_share(text: &str) -> bool {
                 .map(|_| &rest[4..])
         })
         .unwrap_or(rest);
-    let mut parts = rest.split(['/', '\\']);
-    let (Some(host), Some(share)) = (parts.next(), parts.next()) else {
-        return false;
+    let (host, rest) = rest.split_once(['/', '\\'])?;
+    let (share, path) = rest.split_once(['/', '\\']).unwrap_or((rest, ""));
+    Some((host, share, path))
+}
+
+/// What an administrative share is: a disk (`C$`), or the Windows folder
+/// (`ADMIN$`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Admin {
+    Disk(char),
+    Windows,
+}
+
+/// What `share` is when it is an administrative one, in any case.
+fn admin_share(share: &str) -> Option<Admin> {
+    if share.eq_ignore_ascii_case("admin$") {
+        return Some(Admin::Windows);
+    }
+    let mut chars = share.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    (chars.next() == Some('$') && chars.next().is_none())
+        .then(|| Admin::Disk(letter.to_ascii_uppercase()))
+}
+
+/// Whether `text` is spelled from an administrative share of a server (`C$`,
+/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
+/// handed as it is and opens as the share, so it is read as cmd reads it.
+fn starts_with_admin_share(text: &str) -> bool {
+    share_parts(text)
+        .is_some_and(|(host, share, _)| !host.is_empty() && admin_share(share).is_some())
+}
+
+/// Whether `text` is spelled from an administrative share of a server, with
+/// the path after the share written out (see [`share_on_unknown_server`]).
+pub(crate) fn on_admin_share(text: &str) -> bool {
+    share_parts(text).is_some_and(|(host, share, path)| {
+        !host.is_empty() && admin_share(share).is_some() && !path.contains(['$', '%', '`'])
+    })
+}
+
+/// The path on the disk that `arg`, spelled from an administrative share of
+/// a server only known when it runs (`\\%COMPUTERNAME%\C$\x`,
+/// `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`), names: the machine's own
+/// name is not known to the guard, so such a share may be this machine's
+/// disk, and the path after it is that drive's path (an `ADMIN$` share is the
+/// Windows folder on `C:`). `None` for any other word, and when the path
+/// after the share is only known when it runs too.
+pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
+    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
+        return None;
     };
-    !host.is_empty()
-        && (share.eq_ignore_ascii_case("admin$")
-            || (share.len() == 2
-                && share.ends_with('$')
-                && share.starts_with(|c: char| c.is_ascii_alphabetic())))
+    // A word in double quotes is the text inside them.
+    let text = text
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text);
+    let (host, share, path) = share_parts(text)?;
+    // PowerShell writes a `$` of a name with a backtick.
+    let share = if shell == Shell::PowerShell {
+        share.replace('`', "")
+    } else {
+        share.to_string()
+    };
+    let admin = admin_share(&share)?;
+    if host.is_empty() || path.contains(['$', '%', '`']) {
+        return None;
+    }
+    Some(Arg::Known(match admin {
+        Admin::Disk(letter) => format!("{letter}:\\{path}"),
+        Admin::Windows => format!("C:\\Windows\\{path}"),
+    }))
 }
 
 /// The drive letter one of the caller's directories is on, read through a
@@ -296,6 +421,30 @@ impl Resolver {
     /// list of folders is split at `;` whatever the shell of the line.
     pub(crate) fn windows_machine(&self) -> bool {
         self.core.flavour() == Flavour::Windows
+    }
+
+    /// What follows `~name` in `text` when `name` is the user the caller's
+    /// home directory is of (`~me/work` is `~/work`, so `/work`); `None` for
+    /// any other word, another user's home directory included.
+    fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
+        let user = text.strip_prefix('~')?;
+        let (name, _) = user.split_once('/').unwrap_or((user, ""));
+        (shell == Shell::Posix && user_homes(text, false).is_some() && self.core.is_own_name(name))
+            .then(|| &user[name.len()..])
+    }
+
+    /// Whether `text` is another user's home directory in a POSIX shell
+    /// (`~user`, `~user/x`; the caller's own, `~me`, is the home directory):
+    /// the classifier reads it as each place it may be (see [`user_homes`]),
+    /// but a place the line reads is not one that can be spelled out as a
+    /// path, so what only reads it is still only known when it runs, and what
+    /// writes it may write a disk (`dd of=~user/x`: a system may keep a
+    /// user's home in `/dev`).
+    pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
+        shell == Shell::Posix
+            && matches!(start(text, shell), Start::Unknown)
+            && user_homes(text, false).is_some()
+            && self.own_home(text, shell).is_none()
     }
 
     pub(crate) fn new(paths: &Paths) -> Self {
@@ -480,14 +629,18 @@ impl Resolver {
 
     /// The shell whose spelling `text` is read in. On a Windows machine (the
     /// working directory on a drive), a POSIX word that starts with a drive
-    /// and a separator (`C:/Users/me`, `C:\Users\me`) is the Windows path:
-    /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
-    /// program. It is read as cmd reads a path, since it is one of Windows'.
+    /// and a separator (`C:/Users/me`, `C:\Users\me`), or with the prefix of
+    /// the device namespace or of a long path (a disk, a volume, a share), is
+    /// the Windows path: Git Bash, MSYS2 and Cygwin open it so, and hand it on
+    /// so to a Windows program. It is read as cmd reads a path, since it is
+    /// one of Windows'.
     /// Any other text is read as `shell` reads it.
     fn reading(&self, text: &str, shell: Shell) -> Shell {
         if shell == Shell::Posix
             && self.cwd_drive.is_some()
-            && (starts_with_drive(text) || starts_with_admin_share(text))
+            && (starts_with_drive(text)
+                || starts_with_admin_share(text)
+                || starts_with_device_prefix(text))
         {
             Shell::Cmd
         } else {
@@ -705,6 +858,14 @@ impl Resolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<&'static str> {
+        // A share of a server only known when it runs may be this machine's
+        // disk (see `share_on_unknown_server`): on a Windows machine, the
+        // path after it is read as that drive's.
+        if shell != Shell::Posix || self.cwd_drive.is_some() {
+            if let Some(path) = share_on_unknown_server(arg, shell) {
+                return self.secret(None, &path, shell, hidden);
+            }
+        }
         let shell = self.reading_of(dir, arg, shell);
         // Most words are a name in the workspace, which is no secret, unless
         // the caller named one there: then it is only looked up among those.
@@ -1341,7 +1502,7 @@ impl Resolver {
     }
 
     fn place_spelled_now(&self, text: &str, shell: Shell, hidden: bool, holding: Hold) -> Place {
-        let place_core = |spelling, flavour| match holding {
+        let place_core = |spelling: Spelling<'_>, flavour: Flavour| match holding {
             Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
             Hold::Into => self.core.place_into(spelling, flavour, hidden),
             Hold::Name => self.core.place_name(spelling, flavour, hidden),
@@ -1406,7 +1567,32 @@ impl Resolver {
                 Some(rest) => place_core(Spelling::Plain(rest), flavour),
                 None => Place::Outside,
             },
-            Start::Unknown => Place::Unknown,
+            // The caller's own home directory, spelled with its name (`~me`),
+            // is `~`. Another user's, in a POSIX shell, is a folder of the
+            // user that no spelling says, wherever the system keeps it: it
+            // is read as each place it may be, and lands where the most
+            // serious of them does, never as a path of the workspace, which
+            // the home of another user is not.
+            Start::Unknown => {
+                if let Some(rest) = self.own_home(text, shell) {
+                    return place_core(Spelling::Home(rest), flavour);
+                }
+                let windows = self.windows_machine();
+                let homes_flavour = if windows {
+                    Flavour::Windows
+                } else {
+                    Flavour::Posix
+                };
+                user_homes(text, windows)
+                    .filter(|_| shell == Shell::Posix)
+                    .map_or(Place::Unknown, |homes| {
+                        milo_guards_core::Resolver::most_serious_beyond(
+                            homes
+                                .iter()
+                                .map(|home| place_core(Spelling::Plain(home), homes_flavour)),
+                        )
+                    })
+            }
         }
     }
 }

@@ -924,30 +924,24 @@ fn words(text: &str) -> Option<Vec<Arg>> {
     spelled_out(&chars).map(|found| found.into_iter().map(Arg::Known).collect())
 }
 
-/// `~alice/.ssh/id_rsa` as the paths it can be: the user's home directory is
-/// `/home/alice` or `/Users/alice`, and the root user's is `/root` or
-/// `/var/root`, as core reads them. Any other word is itself.
+/// `~alice/.ssh/id_rsa` as the paths it can be (see
+/// [`crate::path::user_homes`]), and `~-/.ssh/id_rsa`, a folder only known
+/// when it runs, as the home directory it may be (see
+/// [`crate::path::stack_home`]). Any other word is itself.
 fn homes(arg: Arg) -> Vec<Arg> {
     let Arg::Known(text) = &arg else {
         return vec![arg];
     };
-    let Some(user) = text.strip_prefix('~') else {
-        return vec![arg];
-    };
-    let (name, rest) = user.split_once('/').unwrap_or((user, ""));
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
-    {
-        return vec![arg];
-    }
-    let mut folders = vec![format!("/home/{name}"), format!("/Users/{name}")];
-    if name == "root" {
-        folders.extend(["/root".to_string(), "/var/root".to_string()]);
-    }
-    folders
+    let mut found: Vec<Arg> = crate::path::stack_home(text)
         .into_iter()
-        .map(|folder| Arg::Known(format!("{folder}/{rest}")))
-        .collect()
+        .map(Arg::Known)
+        .collect();
+    if let Some(homes) = crate::path::user_homes(text, false) {
+        found.extend(homes.into_iter().map(Arg::Known));
+    }
+    if found.is_empty() {
+        vec![arg]
+    } else {
+        found
+    }
 }

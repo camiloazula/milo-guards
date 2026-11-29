@@ -226,10 +226,12 @@ gives them; for a read, `~/…` is also the name it is in the folder the code
 runs in (`./~/…`): Python, JavaScript and Ruby expand no `~` when they open a file, and the reader gives
 `open('~/x')` and `os.path.expanduser('~/x')` the same text, so each is
 judged and either one is a finding, as the file guard reads it. `~alice/…` is another user's home directory, which the spelling
-does not place: a read of it is read wherever a system keeps homes
+does not place: it is read wherever a system keeps homes
 (`/home/alice`, `/Users/alice`, and `/root` and `/var/root` for `root`; on
-Windows `C:\Users\alice`), as the shell guard reads it, and a delete or a
-write of it is of a path only known when it runs. On Windows, a name the
+Windows `C:\Users\alice`), as the shell guard reads it, for a read, a delete
+and a write alike: a key or a startup file there is one, and any other path
+is beyond the workspace, at the most serious of the folders it may be; the
+caller's own home directory spelled with its name (`~me/x`) is `~/x`. On Windows, a name the
 spelling does not settle is read for the file it is a name of: a stream
 (`id_rsa::$DATA`, `.ssh::$INDEX_ALLOCATION\id_rsa`), a part that ends in a
 space or a dot (`.ssh \id_rsa`, and a stream of a path in the home
@@ -243,8 +245,7 @@ A read of a file on another machine's share (`\\server\share\x`,
 `//server/share/x`, `\\?\UNC\…`) is `unknown`, `opens a file on a network
 share`: what it holds is the server's to say, and Windows offers the user's
 login to the server, which the file guard's `network_share` is for. An
-administrative share of this machine (`\\localhost\C$\…`) is its disk, so a
-key on it is `read_secret`. A write to a share is `overwrite`, outside the
+administrative share on any server (`\\localhost\C$\…`) is a disk, which may be this machine's, so a key on it is `read_secret`. A write to a share is `overwrite`, outside the
 workspace.
 
 A read of a path that cannot be placed (on another drive's own working

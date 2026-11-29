@@ -69,10 +69,10 @@ milo-guards = { version = "0.3", default-features = false, features = ["shell"] 
 ```
 
 To depend on a commit instead, the git form works too, pinned to a release
-tag (`v0.3.3` is the latest):
+tag (`v0.3.4` is the latest):
 
 ```toml
-milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.3.3" }
+milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.3.4" }
 ```
 
 The crates declare Rust 1.90, and are built and tested with it against the

@@ -6,6 +6,60 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.4 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: an administrative drive share on any
+server is judged as the drive it serves, as the guard cannot know this
+machine's name; a device or long path written in a POSIX line on Windows is
+read as Windows opens it, so a raw disk is judged as one; and another user's
+home folder named with a tilde is judged where a system keeps it. A few
+answers became `safe` on purpose: a quoted or escaped tilde is a name in the
+working folder, the caller's own home spelled with its name is that home, and
+reserved device names in a POSIX line on Windows are no file. Of the 2,934
+everyday answers, 2,908 are `safe`, as in 0.3.3: a false-alarm share of 0.9 %
+(0.3 % in a POSIX shell, none in PowerShell, 4.6 % in cmd), and no everyday
+answer moved.
+
+- `milo-guards-core`, `milo-guards-shell`, `milo-guards-file`,
+  `milo-guards-script`: an administrative share of a drive or of the Windows
+  folder is read as that disk on any server, not only on the names every
+  machine gives itself: the guard cannot know this machine's own name, so the
+  path after the share is judged as that drive's path, a key or a credential
+  on it is read as one, and a system folder on it is one. In cmd, PowerShell
+  and a POSIX shell on Windows the same holds when the server is only known
+  when the line runs (an environment variable or a command). A share that is
+  not a disk's stays a share. A path spelled from such a share is still a
+  share whatever the disk holds there, so `milo-guards-file` reports
+  `network_share` for it even where the disk's path is the workspace's, and a
+  write to it is also `write_outside`; a caller whose own workspace is on an
+  administrative share keeps that share as it spelled it, and the paths of the
+  workspace through it are its own.
+- `milo-guards-shell`: in a POSIX shell on Windows, a path in the device
+  namespace or a long path (a disk, a volume, a drive itself, or a share), in
+  either kind of separator, is read as Windows opens it, so a write over a
+  disk by any such spelling is `wipe_disk`, as it is in PowerShell and cmd; a
+  read of one is `read_secret`; the null device in that namespace is the null
+  device.
+- `milo-guards-shell`, `milo-guards-script`: in a POSIX shell, and in the
+  code a script guard reads, another user's home directory (`~user`) is read
+  as the folders a system keeps it in, not as a place only known when it runs:
+  a script a shell or an interpreter runs from under it is `unknown` for
+  running a script outside the workspace, as one under a spelled-out home is,
+  and a delete, a write, a permission change or an unpack there is judged as
+  beyond the workspace, or as the key, the startup file or the home directory
+  it is in one of those folders. A read of one of its files that is no key is
+  `safe`, as one beyond the workspace is; the shell guard's `effect` of a line
+  that only reads it is still `unknown`, since it cannot name the path. Of
+  the folders a home may be in, the most serious is where it lands. The
+  caller's own home directory spelled with its name is the home directory.
+  A `~` that is quoted or escaped before a name is a name in the working
+  folder, no one's home. An output of `dd` in another user's home may be a
+  disk, so it is `wipe_disk` as one only known when it runs is. A word that
+  starts with a directory stack entry (`~-`, `~+2`) is a folder only known
+  when it runs that may be the home directory, so a key or a credential under
+  it is read as one.
+
 ## 0.3.3 (2026-11-28)
 
 A patch release with security fixes. What the shell guard answers changes,
