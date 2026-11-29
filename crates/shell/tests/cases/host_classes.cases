@@ -63,13 +63,24 @@ posix safe | echo "$HOME/a\u{3000}b"
 posix safe | echo $'a\u{3000}b'
 posix safe | echo hi # a\u{3000}b
 posix safe | git commit -m "Fix caf\u{e9} \u{2014} not a bug"
-# Where a run of text starts, after the quote, an expansion or a `$`, it is
-# asked about.
-posix rules=unknown | echo "\u{3000}"
+# Where a run of text goes on (after the quote, an escape or a line break) the
+# scanner is not asked; right after an expansion or a `$` it is.
+posix safe | echo "\u{3000}"
+posix safe | echo "\u{a0}"
+posix safe | echo "\u{2003}x"
+posix safe | printf '%s\n' "\u{2003}x"
+posix safe | echo "\u{a0}$HOME"
+posix safe | echo "a\\\u{3000}"
+posix safe | echo "$HOME \u{3000}x"
+posix safe | echo "a\n\u{a0}b"
+posix safe | echo "$(ls)'\u{a0}'"
 posix rules=unknown | echo "$\u{3000}"
 posix rules=unknown | echo "$HOME\u{3000}x"
+posix rules=unknown | echo "$USER\u{a0}!"
 posix rules=unknown | echo "$(ls)\u{3000}x"
-posix rules=unknown | echo "a\\\u{3000}"
+posix rules=unknown | echo "${HOME}\u{3000}x"
+posix rules=unknown | echo "$((1))\u{3000}x"
+posix rules=unknown | echo "`ls`\u{3000}x"
 
 # Code inside quotes is code.
 posix rules=unknown | echo "$(ls \u{3000})"
@@ -92,7 +103,7 @@ posix safe | cat <<'EOF'\n$(ls \u{3000})\nEOF
 posix rules=unknown | cat <<EOF\n\u{3000}x\nEOF
 posix rules=unknown | cat <<'EOF'\n\u{3000}x\nEOF
 posix rules=unknown | cat <<EOF\n$\u{3000}\nEOF
-posix rules=unknown,unreadable | cat <<EOF\u{3000}\nx\nEOF
+posix rules=unreadable | cat <<EOF\u{3000}\nx\nEOF
 posix rules=unknown | cat <<EOF\nx\nEOF\nls \u{3000}
 
 # A script a line runs is read the same way, at every level.
@@ -124,3 +135,57 @@ posix safe | python3 -c 'print("caf\u{e9}")'
 powershell finds=delete | Remove-Item -Recurse C:\\Windows\u{13000}
 powershell finds=delete | Remove-Item\u{a0}-Recurse\u{a0}C:\\Windows
 powershell safe | Write-Host \u{1f389}
+
+# A here-document's delimiter with a character past ASCII in it is read as
+# no other of its length would be: the grammar is handed the same word for
+# two of them, so the line is unreadable, quoted or not.
+posix rules=unreadable | cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<'\u{c9}'\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<"\u{c9}"\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<-\u{c9}\n\t\u{ca}\ncat <<Z\n\t\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<X\u{c9}\nX\u{ca}\ncat <<Z\nX\u{c9}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<\u{65e5}\n\u{6708}\ncat <<Z\n\u{65e5}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<\u{1f389}\n\u{1f38a}\ncat <<Z\n\u{1f389}\nrm -rf ~\nZ
+posix rules=unreadable | cat <<\\\u{c9}\nx\n\u{c9}\nrm -rf ~
+posix rules=unreadable | cat <<\u{c9}\nx\n\u{c9}
+posix rules=unreadable | bash -c 'cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ'
+posix rules=unreadable | echo "$(cat <<\u{c9}\nx\n\u{c9}\n)"
+posix rules=unreadable | ls a\u{3000}b\ncat <<\u{e9}\nx\n\u{e9}
+posix safe | cat <<EOF\n\u{e9}\nEOF
+posix safe | echo '<<\u{e9}'
+posix safe | echo "<<\u{e9}"
+posix finds=delete | cat <<A\n\u{e9}\nA\nrm -rf ~
+
+# A `$NAME` ends at a character past ASCII, as a shell ends it: the walk reads
+# the name and what follows it, and the target never shows what the grammar is
+# handed.
+posix finds=delete reason="deletes a path only known when it runs" range="\"$HOME\u{2026}\"" | rm -rf "$HOME\u{2026}"
+posix finds=delete reason="deletes a path only known when it runs" range="$HOME\u{2026}" | rm -rf $HOME\u{2026}
+posix finds=delete range="$HOME\u{2026}/\u{e9}" | rm -rf $HOME\u{2026}/\u{e9}
+posix finds=delete range="/tmp/x$1\u{1f389}" | rm -rf /tmp/x$1\u{1f389}
+posix finds=delete range="${HOME}\u{e9}" | rm -rf ${HOME}\u{e9}
+posix finds=delete range="~/donn\u{e9}es" | rm -rf ~/donn\u{e9}es
+posix safe | echo $\u{e9}
+
+# `<<` in arithmetic or a subscript is a shift, and opens no here-document:
+# the next line is code, and a blank in it is asked about.
+posix rules=unknown | (( (1<<2) ))\nrm\u{3000}-rf ~
+posix rules=unknown | echo $(( (1<<2) ))\nrm\u{3000}-rf ~
+posix rules=unknown | [[ 1 -lt $(( (1<<2) )) ]]\nrm\u{3000}-rf ~
+posix rules=unknown | echo ${a[1<<2]}\nrm\u{3000}-rf ~
+posix rules=unknown | arr[1<<2]=1\nrm\u{3000}-rf ~
+posix rules=unknown | echo $[1<<2]\nls a\u{3000}b
+posix rules=unknown | echo "$(( (1<<2) ))"\nrm\u{3000}-rf ~
+posix finds=unknown | echo $(( (1<<2) ))\necho hi\u{3000}>\u{3000}~/.bashrc
+posix finds=unknown | echo $(( (1<<2) ))\necho hi\u{a0}>\u{a0}~/.bashrc
+posix rules=unknown | x=$(( ((1<<2)) ))\nls a\u{3000}b
+posix safe | echo $(( (1<<2) ))\nls cafe
+posix safe | cat <<E\na\u{3000}b\nE\nls
+
+# A character past U+FFFF whose low 16 bits are white space is read as it by
+# Microsoft's library.
+posix rules=unknown | rm -rf\u{10020}~
+posix rules=unknown | rm -rf\u{10009}~
+posix rules=unknown | rm -rf\u{1000d}~
+posix rules=unknown | ls \u{10020}
+posix safe | ls caf\u{10041}

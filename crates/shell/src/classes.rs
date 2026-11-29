@@ -18,14 +18,20 @@
 //!   tree is a range of the text as written and the walk reads the words
 //!   from it. The grammar's own lexer reads such a character as part of a
 //!   word, as it is read here, so the tree is the one it makes of the text.
-//!   A text that holds a space or a blank some library reads as one where a
-//!   scanner may ask about it (outside quotes and comments, inside a
-//!   substitution, an expansion or the text of a here-document where it
-//!   starts a word or a line), or a character past ASCII in the name of an
-//!   assignment (zsh reads it as one where bash runs a command), is
-//!   `unknown` as well. A letter, a name of a file, a word of another script
-//!   or an emoji is no such thing, and the line gets the answer of its ASCII
-//!   twin (see [`posix_varies`] and [`blank`]).
+//!   Where a name's end is read (right after the letters, digits and `_` of
+//!   a `$NAME`, where a shell ends the name at a character past ASCII) it
+//!   is written as one that is no name's character, of the same length (see
+//!   [`posix_stand_in`]). A text that holds a space or a blank
+//!   some library reads as one where a scanner may ask about it (outside
+//!   quotes and comments, inside a substitution, an expansion or the text of
+//!   a here-document where it starts a line, and in double quotes right after
+//!   an expansion), or a character past ASCII in the name of an assignment
+//!   (zsh reads it as one where bash runs a command), is `unknown` as well.
+//!   A text whose here-document has a delimiter with a character past ASCII
+//!   in it is `unreadable`: two delimiters of a length would be one word to
+//!   the grammar. A letter, a name of a file, a word of another script or an
+//!   emoji is no such thing, and the line gets the answer of its ASCII twin
+//!   (see [`posix_varies`] and [`blank`]).
 //! - A PowerShell text is written with the spaces that are not ASCII ones as
 //!   ASCII ones before the grammar sees it (`powershell::spelling`), and its
 //!   scanner asks only whether a character is a space, so only a character
@@ -43,17 +49,40 @@ use std::borrow::Cow;
 /// not read whole.
 pub(crate) const VARIES: &str = "holds a character that some systems read as a space or a letter";
 
-/// `text` as the bash grammar is handed it: each character past ASCII written
-/// as `_` once for each byte it has.
+/// `text` as the bash grammar is handed it: each character past ASCII
+/// written as `_` once for each byte it has, but where a name ends (right
+/// after the letters, digits and `_` that follow a `$`, where a shell reads a
+/// character past ASCII as the end of the name, not a part of it) as a
+/// character that is no name's, of the length it has: `\u{a1}`, `\u{2020}` or `\u{1f600}`. No
+/// library reads any of them as a space, a letter or a digit (not by the 16
+/// low bits of the last either: U+F600 is private use).
 pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);
     }
-    Cow::Owned(
-        text.chars()
-            .flat_map(|c| std::iter::repeat_n(if c.is_ascii() { c } else { '_' }, c.len_utf8()))
-            .collect(),
-    )
+    let mut out = String::with_capacity(text.len());
+    // Whether the last character was a `$`, and whether it was a character
+    // of the name after one.
+    let mut dollar = false;
+    let mut name = false;
+    for c in text.chars() {
+        if c.is_ascii() {
+            name = (dollar || name) && (c.is_ascii_alphanumeric() || c == '_');
+            dollar = c == '$';
+            out.push(c);
+        } else if std::mem::take(&mut name) {
+            dollar = false;
+            out.push(match c.len_utf8() {
+                2 => '\u{a1}',
+                3 => '\u{2020}',
+                _ => '\u{1f600}',
+            });
+        } else {
+            dollar = false;
+            out.extend(std::iter::repeat_n('_', c.len_utf8()));
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// A PowerShell text as the grammar is handed it: each character past
@@ -97,6 +126,11 @@ enum Posix {
     /// Inside `$(( … ))` or `(( … ))`: arithmetic, to its `))`, where `<<`
     /// is a shift.
     Arith,
+    /// Inside a `( … )` of arithmetic.
+    Group,
+    /// Inside the `[ … ]` of a subscript (`a[1<<2]`, `${a[1<<2]}`, `$[1<<2]`),
+    /// where `<<` is a shift.
+    Bracket,
     /// Inside backticks: commands, to the closing one.
     Tick,
     /// Inside `${ … }`: a parameter and its operator's words.
@@ -112,6 +146,22 @@ enum Posix {
     Ansi,
 }
 
+/// One level of what a POSIX shell is reading.
+#[derive(Clone, Copy)]
+struct Frame {
+    kind: Posix,
+    /// Whether an arithmetic expression or a subscript is this level or one
+    /// that holds it, where `<<` is a shift and no here-document starts.
+    arith: bool,
+}
+
+/// Start reading `kind` inside what the stack holds.
+fn open(stack: &mut Vec<Frame>, kind: Posix) {
+    let arith = matches!(kind, Posix::Arith | Posix::Group | Posix::Bracket)
+        || stack.last().is_some_and(|frame| frame.arith);
+    stack.push(Frame { kind, arith });
+}
+
 /// A here-document whose body is still to come, or being read.
 struct Document {
     word: Vec<char>,
@@ -122,35 +172,55 @@ struct Document {
     quoted: bool,
 }
 
+/// What a POSIX shell text holds that a host's C library may read in a way
+/// of its own (see [`posix_varies`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Varies {
+    /// Nothing: the line gets the answer of its ASCII twin.
+    No,
+    /// A blank where a scanner may ask, or a character past ASCII in the
+    /// name of an assignment.
+    Unknown,
+    /// A here-document with a character past ASCII in its delimiter: the
+    /// grammar is handed the same word for two of a length.
+    Unreadable,
+}
+
 /// Whether a POSIX shell text holds a [`blank`] where a scanner may ask the C
 /// library about it, or a character past ASCII in the name of an assignment
 /// where a command's name or a prefix assignment may stand (see
-/// [`assignment`]). The grammars' scanners are handed a token at its start,
+/// [`assignment`]), or a here-document whose delimiter holds a character
+/// past ASCII, which the grammar is handed as one word for every other
+/// of its length. The grammars' scanners are handed a token at its start,
 /// and read on through a word, so a blank counts where it
 /// stands outside quotes, comments and escapes, inside `$( … )`, a backtick,
-/// `$(( … ))` and `${ … }` wherever they stand, and in the text of double
-/// quotes and an unquoted here-document's body where it starts a run of
-/// text (after an expansion, an escape or a line break, and after a `$`),
-/// and at the start of a line of any here-document's body, after its white
-/// space. Not inside single quotes, a `$'…'`, a comment, or inside a run of
-/// text in double quotes. The text is read in one pass, with a stack and no
-/// recursion, so its cost grows with its length however it nests.
-pub(crate) fn posix_varies(text: &str) -> bool {
+/// `$(( … ))` and `${ … }` wherever they stand, in the text of double quotes
+/// and an unquoted here-document's body right after an expansion or a `$`
+/// (where the scanner asks if the text goes on), and at the start of a line
+/// of any here-document's body, after its white space. Not inside single
+/// quotes, a `$'…'`, a comment, nor where a run of text in double quotes
+/// starts or goes on (after the quote, an escape or a line break). The text
+/// is read in one pass, with a stack and no recursion, so its cost grows with
+/// its length however it nests.
+pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() {
-        return false;
+        return Varies::No;
     }
     let chars: Vec<char> = text.chars().collect();
     let at = |i: usize| chars.get(i).copied();
-    let blank_at = |i: usize| chars.get(i).is_some_and(|c| blank(*c));
-    let mut stack = vec![Posix::Code];
+    let mut unknown = false;
+    let mut stack = vec![Frame {
+        kind: Posix::Code,
+        arith: false,
+    }];
     let mut word_start = true;
     // Whether a command's name or a prefix assignment may stand here.
     let mut cmd_pos = true;
-    // Whether the last character was part of a run of text the grammar reads
-    // as one token (in double quotes and an unquoted here-document's body).
-    let mut run = false;
     // Whether the last character was a `$` or part of the name after it.
     let mut name = false;
+    // Whether the last character closed an expansion or a substitution inside
+    // double quotes or a here-document's body.
+    let mut closed = false;
     let mut waiting: std::collections::VecDeque<Document> = std::collections::VecDeque::new();
     // The body being read: its delimiter and where the stack stood.
     let mut body: Option<(Document, usize)> = None;
@@ -178,7 +248,8 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                     i = end;
                     word_start = true;
                     cmd_pos = true;
-                    run = false;
+                    name = false;
+                    closed = false;
                     // The next here-document starts after this line.
                     if at(i) == Some('\n') {
                         i += 1;
@@ -196,7 +267,7 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                     .find(|c| !c.is_ascii_whitespace())
                     .is_some_and(|c| blank(*c))
                 {
-                    return true;
+                    unknown = true;
                 }
                 if document.quoted && stack.len() == base + 1 {
                     // Plain text: only where it starts a line is asked.
@@ -207,10 +278,12 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                     }
                     continue;
                 }
-                run = false;
+                name = false;
+                closed = false;
             }
         }
-        let context = stack.last().copied().unwrap_or(Posix::Code);
+        let context = stack.last().map_or(Posix::Code, |frame| frame.kind);
+        let arith = stack.last().is_some_and(|frame| frame.arith);
         let next = at(i + 1);
         let mut starts = false;
         match context {
@@ -227,71 +300,56 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                 _ => {}
             },
             Posix::Double | Posix::Here => {
-                let mut plain = true;
                 let named = std::mem::take(&mut name);
+                let after = std::mem::take(&mut closed);
                 match c {
-                    '\\' => {
-                        plain = false;
-                        if blank_at(i + 1) {
-                            return true;
-                        }
-                        i += 1;
-                    }
+                    // An escape is read with the text, not asked about.
+                    '\\' => i += 1,
                     '"' if context == Posix::Double => {
-                        plain = false;
                         stack.pop();
                     }
                     '$' if next == Some('(') && at(i + 2) == Some('(') => {
-                        plain = false;
-                        stack.push(Posix::Arith);
+                        open(&mut stack, Posix::Arith);
                         i += 2;
                     }
                     '$' if next == Some('(') => {
-                        plain = false;
-                        stack.push(Posix::Paren);
+                        open(&mut stack, Posix::Paren);
                         starts = true;
                         cmd_pos = true;
                         i += 1;
                     }
                     '$' if next == Some('{') => {
-                        plain = false;
-                        stack.push(Posix::Brace);
+                        open(&mut stack, Posix::Brace);
                         i += 1;
                     }
                     '$' => {
-                        plain = false;
                         name = true;
-                        if blank_at(i + 1) {
-                            return true;
+                        if at(i + 1).is_some_and(blank) {
+                            unknown = true;
                         }
                     }
                     '`' => {
-                        plain = false;
-                        stack.push(Posix::Tick);
+                        open(&mut stack, Posix::Tick);
                         starts = true;
                         cmd_pos = true;
                     }
                     // The name of an expansion, or the one character of a
                     // special parameter, is the expansion's.
-                    c if named && (c.is_ascii_alphanumeric() || c == '_') => {
-                        plain = false;
-                        name = true;
-                    }
-                    c if !c.is_ascii() => {
-                        if named && c.is_alphanumeric() {
-                            plain = false;
-                            name = true;
-                        } else if !run && blank(c) {
-                            return true;
-                        }
-                    }
-                    _ if named => plain = false,
+                    c if named && (c.is_ascii_alphanumeric() || c == '_') => name = true,
+                    c if named && !c.is_ascii() && c.is_alphanumeric() => name = true,
+                    // Where an expansion ends, the scanner asks if the text
+                    // goes on.
+                    c if (named || after) && blank(c) => unknown = true,
                     _ => {}
                 }
-                run = plain;
             }
-            Posix::Code | Posix::Paren | Posix::Arith | Posix::Tick | Posix::Brace => {
-                run = false;
+            Posix::Code
+            | Posix::Paren
+            | Posix::Arith
+            | Posix::Group
+            | Posix::Bracket
+            | Posix::Tick
+            | Posix::Brace => {
                 let depth = stack.len();
                 if word_start
                     && cmd_pos
@@ -303,61 +361,82 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                     // assignment, and a character past ASCII in the name
                     // makes zsh read one where bash runs a command.
                     match assignment(&chars, i) {
-                        Some(true) => return true,
+                        Some(true) => unknown = true,
                         Some(false) => {}
                         None => cmd_pos = keyword(&chars, i),
                     }
                 }
                 match c {
                     '\\' => {
-                        if blank_at(i + 1) {
-                            return true;
+                        if at(i + 1).is_some_and(blank) {
+                            unknown = true;
                         }
                         i += 1;
                     }
-                    '\'' => stack.push(Posix::Single),
-                    '"' => stack.push(Posix::Double),
+                    '\'' => open(&mut stack, Posix::Single),
+                    '"' => open(&mut stack, Posix::Double),
                     '$' if next == Some('\'') => {
-                        stack.push(Posix::Ansi);
+                        open(&mut stack, Posix::Ansi);
                         i += 1;
                     }
                     '$' if next == Some('(') && at(i + 2) == Some('(') => {
-                        stack.push(Posix::Arith);
+                        open(&mut stack, Posix::Arith);
                         i += 2;
                     }
                     '$' if next == Some('(') => {
-                        stack.push(Posix::Paren);
+                        open(&mut stack, Posix::Paren);
                         i += 1;
                     }
                     '$' if next == Some('{') => {
-                        stack.push(Posix::Brace);
+                        open(&mut stack, Posix::Brace);
                         i += 1;
                     }
-                    '(' if word_start && next == Some('(') && context != Posix::Arith => {
-                        stack.push(Posix::Arith);
+                    '$' if next == Some('[') => {
+                        open(&mut stack, Posix::Bracket);
                         i += 1;
                     }
-                    '(' => stack.push(Posix::Paren),
+                    '(' if word_start && next == Some('(') && !arith => {
+                        open(&mut stack, Posix::Arith);
+                        i += 1;
+                    }
+                    '(' if arith => open(&mut stack, Posix::Group),
+                    '(' => open(&mut stack, Posix::Paren),
                     ')' if context == Posix::Arith && next == Some(')') => {
                         stack.pop();
                         i += 1;
                     }
-                    ')' if matches!(context, Posix::Paren | Posix::Arith) => {
+                    ')' if matches!(context, Posix::Paren | Posix::Arith | Posix::Group) => {
+                        stack.pop();
+                    }
+                    // A subscript: `[` after a name, and inside one.
+                    '[' if context == Posix::Bracket
+                        || i.checked_sub(1)
+                            .and_then(at)
+                            .is_some_and(|p| p.is_ascii_alphanumeric() || p == '_') =>
+                    {
+                        open(&mut stack, Posix::Bracket);
+                    }
+                    ']' if context == Posix::Bracket => {
                         stack.pop();
                     }
                     '`' if context == Posix::Tick => {
                         stack.pop();
                     }
-                    '`' => stack.push(Posix::Tick),
+                    '`' => open(&mut stack, Posix::Tick),
                     '}' if context == Posix::Brace => {
                         stack.pop();
                     }
-                    '#' if word_start && !matches!(context, Posix::Brace | Posix::Arith) => {
+                    '#' if word_start
+                        && !matches!(
+                            context,
+                            Posix::Brace | Posix::Arith | Posix::Group | Posix::Bracket
+                        ) =>
+                    {
                         while at(i + 1).is_some_and(|c| c != '\n') {
                             i += 1;
                         }
                     }
-                    '<' if next == Some('<') && context != Posix::Arith && body.is_none() => {
+                    '<' if next == Some('<') && body.is_none() => {
                         i += 1;
                         if at(i + 1) == Some('<') {
                             // A here-string's word is a word.
@@ -370,17 +449,24 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                             while at(i + 1).is_some_and(|c| c == ' ' || c == '\t') {
                                 i += 1;
                             }
-                            let Some((document, end)) = delimiter(&chars, i + 1, tabs) else {
-                                return true;
-                            };
-                            waiting.push_back(document);
-                            i = end;
-                            word_start = false;
-                            continue;
+                            let read = delimiter(&chars, i + 1, tabs);
+                            if read.wide {
+                                return Varies::Unreadable;
+                            }
+                            // Only where commands are read does `<<` start a
+                            // here-document; in arithmetic and a subscript
+                            // it is a shift, and the word is read on.
+                            if matches!(context, Posix::Code | Posix::Paren | Posix::Tick) && !arith
+                            {
+                                waiting.push_back(read.document);
+                                i = read.end;
+                                word_start = false;
+                                continue;
+                            }
                         }
                     }
                     '\n' if body.is_none() && !waiting.is_empty() => {
-                        if !matches!(context, Posix::Arith) {
+                        if !arith {
                             if let Some(next) = waiting.pop_front() {
                                 push_body(&mut stack, &next);
                                 body = Some((next, stack.len() - 1));
@@ -392,17 +478,32 @@ pub(crate) fn posix_varies(text: &str) -> bool {
                         i += 1;
                         continue;
                     }
-                    c if blank(c) => return true,
+                    c if blank(c) => unknown = true,
                     _ => {}
                 }
                 starts = c.is_ascii_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')');
                 // A substitution or a group starts commands.
-                let opened =
-                    stack.len() > depth && matches!(stack.last(), Some(Posix::Paren | Posix::Tick));
+                let opened = stack.len() > depth
+                    && matches!(
+                        stack.last(),
+                        Some(Frame {
+                            kind: Posix::Paren | Posix::Tick,
+                            ..
+                        })
+                    );
                 starts |= opened;
                 if opened || matches!(c, ';' | '&' | '|' | '(' | '\n' | '`') {
                     cmd_pos = true;
                 }
+                // An expansion that ends inside double quotes.
+                closed = stack.len() < depth
+                    && matches!(
+                        stack.last(),
+                        Some(Frame {
+                            kind: Posix::Double | Posix::Here,
+                            ..
+                        })
+                    );
             }
         }
         if c == '\n' {
@@ -411,26 +512,38 @@ pub(crate) fn posix_varies(text: &str) -> bool {
         word_start = starts;
         i += 1;
     }
-    false
+    if unknown {
+        Varies::Unknown
+    } else {
+        Varies::No
+    }
 }
 
 /// A character past ASCII that some C library reads as a space or a blank:
 /// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
 /// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, and a character past U+FFFF whose low 16 bits are one (Microsoft's
+/// U+FEFF, and a character past U+FFFF whose low 16 bits are one or an ASCII
+/// white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are; the
 /// library reads it so). Unicode's properties are the same on every host; the
 /// libraries' tables are not, so this is a fixed one that holds all of them.
 fn blank(c: char) -> bool {
     let low = |c: char| {
-        !c.is_ascii()
-            && (c.is_whitespace()
+        if c.is_ascii() {
+            matches!(c, '\u{9}'..='\u{d}' | '\u{1c}'..='\u{1f}' | ' ')
+        } else {
+            c.is_whitespace()
                 || matches!(
                     c,
                     '\u{180e}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'
-                ))
+                )
+        }
     };
     let code = u32::from(c);
-    low(c) || (code > 0xFFFF && char::from_u32(code & 0xFFFF).is_some_and(low))
+    if code > 0xFFFF {
+        char::from_u32(code & 0xFFFF).is_some_and(low)
+    } else {
+        !c.is_ascii() && low(c)
+    }
 }
 
 /// Whether the word that starts at `at` is `NAME=` or `NAME+=` (a name of
@@ -469,24 +582,38 @@ fn keyword(chars: &[char], at: usize) -> bool {
 
 /// Start reading the body of a here-document: text as double quotes read it
 /// when its delimiter was not quoted, plain text when it was.
-fn push_body(stack: &mut Vec<Posix>, document: &Document) {
-    stack.push(if document.quoted {
-        Posix::Single
-    } else {
-        Posix::Here
-    });
+fn push_body(stack: &mut Vec<Frame>, document: &Document) {
+    open(
+        stack,
+        if document.quoted {
+            Posix::Single
+        } else {
+            Posix::Here
+        },
+    );
+}
+
+/// A here-document's delimiter as it is read (see [`delimiter`]).
+struct Delimiter {
+    document: Document,
+    /// Where the delimiter ends.
+    end: usize,
+    /// Whether a character past ASCII stands in it, quoted or not.
+    wide: bool,
 }
 
 /// The delimiter of a here-document that starts at `start` in `chars`, its
-/// quotes and backslashes taken off, and where it ends. A quote holds spaces
-/// (`<<"E F"`). `None` when a character past ASCII stands outside a quote
-/// in it, where the scanner asks about it.
-fn delimiter(chars: &[char], start: usize, tabs: bool) -> Option<(Document, usize)> {
+/// quotes and backslashes taken off, and where it ends: at an ASCII space or
+/// one of `;&|<>()`, as the grammar reads it (it is handed no space past
+/// ASCII). A quote holds spaces (`<<"E F"`).
+fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
     let mut word = Vec::new();
     let mut quoted = false;
     let mut quote: Option<char> = None;
+    let mut wide = false;
     let mut i = start;
     while let Some(&c) = chars.get(i) {
+        wide |= !c.is_ascii();
         match (quote, c) {
             (Some(open), c) if c == open => quote = None,
             (Some(_), c) => word.push(c),
@@ -498,42 +625,51 @@ fn delimiter(chars: &[char], start: usize, tabs: bool) -> Option<(Document, usiz
                 quoted = true;
                 i += 1;
                 if let Some(&next) = chars.get(i) {
-                    if blank(next) {
-                        return None;
-                    }
+                    wide |= !next.is_ascii();
                     word.push(next);
                 }
             }
             (None, c)
-                if c.is_whitespace() || matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')') =>
+                if (c.is_ascii() && c.is_whitespace())
+                    || matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')') =>
             {
                 break;
             }
-            (None, c) => {
-                if blank(c) {
-                    return None;
-                }
-                word.push(c);
-            }
+            (None, c) => word.push(c),
         }
         i += 1;
     }
-    Some((Document { word, tabs, quoted }, i))
+    Delimiter {
+        document: Document { word, tabs, quoted },
+        end: i,
+        wide,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn varies(text: &str) -> bool {
+        posix_varies(text) != Varies::No
+    }
+
     #[test]
     fn a_blank_past_ascii_outside_quotes_varies() {
-        assert!(posix_varies("x=\u{3000}1 rm -rf ~"));
-        assert!(posix_varies("ls a\u{a0}b"));
-        assert!(posix_varies("echo a#x\u{2028}"));
-        assert!(posix_varies("echo \\\u{3000}"));
-        assert!(posix_varies("ls \u{13000}"));
-        assert!(posix_varies("ls \u{feff}\u{200b}\u{180e}\u{2060}"));
-        assert!(!posix_varies("ls cafe"));
+        assert!(varies("x=\u{3000}1 rm -rf ~"));
+        assert!(varies("ls a\u{a0}b"));
+        assert!(varies("echo a#x\u{2028}"));
+        assert!(varies("echo \\\u{3000}"));
+        assert!(varies("ls \u{13000}"));
+        // An ASCII white space in its low 16 bits.
+        assert!(varies("rm -rf\u{10020}~"));
+        assert!(varies("rm -rf\u{10009}~"));
+        assert!(varies("rm -rf\u{1000d}~"));
+        assert!(varies("rm -rf\u{1001c}~"));
+        assert!(!varies("rm -rf\u{10041}~"));
+        assert!(!varies("rm -rf\u{1000e}~"));
+        assert!(varies("ls \u{feff}\u{200b}\u{180e}\u{2060}"));
+        assert!(!varies("ls cafe"));
     }
 
     #[test]
@@ -556,67 +692,77 @@ mod tests {
             "echo --name=\u{e9}",
             "echo x=\u{e9}",
         ] {
-            assert!(!posix_varies(line), "{line:?}");
+            assert!(!varies(line), "{line:?}");
         }
     }
 
     #[test]
     fn a_name_before_an_equals_sign_with_one_varies() {
-        assert!(posix_varies("\u{e9}=1 rm -rf ~"));
-        assert!(posix_varies("x=1 caf\u{e9}=2 rm"));
-        assert!(posix_varies("a; \u{e9}+=1 rm"));
-        assert!(posix_varies("echo \"$(\u{e9}=1 rm -rf ~)\""));
-        assert!(posix_varies("if true; then \u{e9}=1; fi"));
-        assert!(posix_varies("cat <<EOF\n$(\u{e9}=1 ls)\nEOF"));
-        assert!(!posix_varies("echo \u{e9}=1"));
-        assert!(!posix_varies("ls caf\u{e9}.txt=1"));
+        assert!(varies("\u{e9}=1 rm -rf ~"));
+        assert!(varies("x=1 caf\u{e9}=2 rm"));
+        assert!(varies("a; \u{e9}+=1 rm"));
+        assert!(varies("echo \"$(\u{e9}=1 rm -rf ~)\""));
+        assert!(varies("if true; then \u{e9}=1; fi"));
+        assert!(varies("cat <<EOF\n$(\u{e9}=1 ls)\nEOF"));
+        assert!(!varies("echo \u{e9}=1"));
+        assert!(!varies("ls caf\u{e9}.txt=1"));
     }
 
     #[test]
     fn quotes_comments_and_runs_of_text_do_not() {
-        assert!(!posix_varies("echo 'a\u{3000}b'"));
-        assert!(!posix_varies("echo $'a\u{3000}b'"));
-        assert!(!posix_varies("echo hi # a\u{3000}"));
-        assert!(!posix_varies("echo \"a\u{3000}b\" \"a \u{3000} b\""));
-        assert!(!posix_varies("echo \"$HOME/a\u{3000}b\""));
-        assert!(posix_varies("echo \"\u{3000}\""));
-        assert!(posix_varies("echo \"$\u{3000}\""));
-        assert!(posix_varies("echo \"$HOME\u{3000}x\""));
-        assert!(posix_varies("echo \"$(x)\u{3000}x\""));
-        assert!(posix_varies("echo \"a\\\u{3000}\""));
+        assert!(!varies("echo 'a\u{3000}b'"));
+        assert!(!varies("echo $'a\u{3000}b'"));
+        assert!(!varies("echo hi # a\u{3000}"));
+        assert!(!varies("echo \"a\u{3000}b\" \"a \u{3000} b\""));
+        assert!(!varies("echo \"$HOME/a\u{3000}b\""));
+        // Where a run of text starts, or goes on, the scanner is not asked.
+        assert!(!varies("echo \"\u{3000}\""));
+        assert!(!varies("echo \"\u{a0}$x\""));
+        assert!(!varies("echo \"a\\\u{3000}\""));
+        assert!(!varies("echo \"$x \u{3000}\""));
+        assert!(!varies("printf '%s\\n' \"\u{2003}x\""));
+        assert!(!varies("echo \"a\n\u{a0}b\""));
+        // Right after an expansion it is.
+        assert!(varies("echo \"$\u{3000}\""));
+        assert!(varies("echo \"$HOME\u{3000}x\""));
+        assert!(varies("echo \"$USER\u{a0}!\""));
+        assert!(varies("echo \"$(x)\u{3000}x\""));
+        assert!(varies("echo \"${x}\u{3000}x\""));
+        assert!(varies("echo \"$((1))\u{3000}x\""));
+        assert!(varies("echo \"`x`\u{3000}x\""));
+        assert!(varies("cat <<EOF\n$(x)\u{3000}x\nEOF"));
+        assert!(!varies("cat <<EOF\n\\\u{3000}x\nEOF"));
     }
 
     #[test]
     fn code_inside_quotes_counts() {
-        assert!(posix_varies("echo \"$(x\u{3000})\""));
-        assert!(posix_varies("echo \"`x\u{3000}`\""));
-        assert!(posix_varies("echo \"${x:-\u{3000}}\""));
-        assert!(posix_varies("echo \"$((1\u{3000}+1))\""));
-        assert!(posix_varies("echo \"$(a=\u{3000}1 rm -rf ~)\""));
-        assert!(!posix_varies("echo \"$(echo 'a\u{3000}')\""));
+        assert!(varies("echo \"$(x\u{3000})\""));
+        assert!(varies("echo \"`x\u{3000}`\""));
+        assert!(varies("echo \"${x:-\u{3000}}\""));
+        assert!(varies("echo \"$((1\u{3000}+1))\""));
+        assert!(varies("echo \"$(a=\u{3000}1 rm -rf ~)\""));
+        assert!(!varies("echo \"$(echo 'a\u{3000}')\""));
     }
 
     #[test]
     fn here_documents_are_read_as_the_shell_ends_them() {
-        assert!(!posix_varies("cat <<EOF\na\u{3000}b\nEOF\nls"));
-        assert!(posix_varies("cat <<EOF\na\u{3000}b\nEOF\nls a\u{3000}b"));
-        assert!(!posix_varies("cat <<-'EOF'\n\ta\u{3000}\n\tEOF"));
-        assert!(posix_varies("cat <<EOF\u{3000}\nx\nEOF"));
-        assert!(posix_varies("cat <<EOF\n$(x\u{3000})\nEOF"));
-        assert!(posix_varies("cat <<EOF\n$\u{3000}\nEOF"));
-        assert!(!posix_varies("cat <<'EOF'\n$(x\u{3000})\nEOF"));
+        assert!(!varies("cat <<EOF\na\u{3000}b\nEOF\nls"));
+        assert!(varies("cat <<EOF\na\u{3000}b\nEOF\nls a\u{3000}b"));
+        assert!(!varies("cat <<-'EOF'\n\ta\u{3000}\n\tEOF"));
+        assert!(varies("cat <<EOF\u{3000}\nx\nEOF"));
+        assert!(varies("cat <<EOF\n$(x\u{3000})\nEOF"));
+        assert!(varies("cat <<EOF\n$\u{3000}\nEOF"));
+        assert!(!varies("cat <<'EOF'\n$(x\u{3000})\nEOF"));
         // A line of either body that starts with one is asked about.
-        assert!(posix_varies("cat <<'EOF'\n\u{3000}EOF\nEOF"));
-        assert!(posix_varies("cat <<'EOF'\n \t\u{3000}x\nEOF"));
-        assert!(posix_varies("cat <<EOF\n\u{3000}x\nEOF"));
-        assert!(!posix_varies("cat <<\"E F\"\nx \u{3000}\nE F\n"));
+        assert!(varies("cat <<'EOF'\n\u{3000}EOF\nEOF"));
+        assert!(varies("cat <<'EOF'\n \t\u{3000}x\nEOF"));
+        assert!(varies("cat <<EOF\n\u{3000}x\nEOF"));
+        assert!(!varies("cat <<\"E F\"\nx \u{3000}\nE F\n"));
         // The body ends at the delimiter's line, and what follows is code.
-        assert!(posix_varies("cat <<E\nx\nE\n\u{3000}"));
-        assert!(posix_varies("cat <<A <<B\nx\nA\ny\nB\n\u{3000}"));
-        assert!(!posix_varies(
-            "cat <<A <<B\nx \u{3000}\nA\ny \u{3000}\nB\nls"
-        ));
-        assert!(posix_varies("echo $((1 << 2)); x\u{3000}"));
+        assert!(varies("cat <<E\nx\nE\n\u{3000}"));
+        assert!(varies("cat <<A <<B\nx\nA\ny\nB\n\u{3000}"));
+        assert!(!varies("cat <<A <<B\nx \u{3000}\nA\ny \u{3000}\nB\nls"));
+        assert!(varies("echo $((1 << 2)); x\u{3000}"));
     }
 
     #[test]
@@ -626,6 +772,12 @@ mod tests {
             posix_stand_in("x=\u{3000}1 \u{e9}=2 \u{13000} 'caf\u{e9}'"),
             "x=___1 __=2 ____ 'caf__'"
         );
+        // Where a name ends, it is no name's character, of the same length.
+        assert_eq!(
+            posix_stand_in("rm $HOME\u{2026} \"$x_1\u{e9}\" $\u{1f389} ${HOME}\u{e9}"),
+            "rm $HOME\u{2020} \"$x_1\u{a1}\" $____ ${HOME}__"
+        );
+        assert_eq!(posix_stand_in("a$b c\u{e9}"), "a$b c__");
         assert_eq!(
             powershell_stand_in("Remove-Item x\u{13000}"),
             "Remove-Item x\u{20041}"
@@ -638,5 +790,62 @@ mod tests {
             powershell_stand_in("Remove-Item caf\u{e9}"),
             "Remove-Item caf\u{e9}"
         );
+    }
+
+    #[test]
+    fn a_here_document_delimiter_past_ascii_is_unreadable() {
+        for line in [
+            "cat <<\u{c9}\n\u{ca}\ncat <<Z\n\u{c9}\nrm -rf ~\nZ",
+            "cat <<'\u{c9}'\nx\n\u{c9}",
+            "cat <<-\u{c9}\n\tx\n\t\u{c9}",
+            "cat <<X\u{c9}\nx\nX\u{c9}",
+            "cat <<\u{65e5}\nx\n\u{65e5}",
+            "cat <<\u{1f389}\nx\n\u{1f389}",
+            "cat <<\\\u{e9}\nx\n\u{e9}",
+            "bash <<\"a\u{e9}b\"\nx\na\u{e9}b",
+            "echo \"$(cat <<\u{e9}\nx\n\u{e9}\n)\"",
+            "ls a\u{3000}b\ncat <<\u{e9}\nx\n\u{e9}",
+            // Where `<<` is a shift, a word with one is no document, and the
+            // line is read as the grammar reads it.
+            "echo $((1<<\u{e9}))",
+        ] {
+            assert_eq!(posix_varies(line), Varies::Unreadable, "{line:?}");
+        }
+        for line in [
+            "cat <<EOF\n\u{e9}\nEOF",
+            "cat <<'EOF'\n\u{e9}\nEOF",
+            "echo '<<\u{e9}'",
+            "echo \"<<\u{e9}\"",
+            "echo hi # <<\u{e9}",
+            "cat <<EOF\n<<\u{e9}\nEOF",
+            "cat <<<\u{e9}",
+        ] {
+            assert_eq!(posix_varies(line), Varies::No, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_shift_in_arithmetic_or_a_subscript_opens_no_here_document() {
+        // The `<<` is a shift, so the blank on the next line is code.
+        for line in [
+            "(( (1<<2) ))\nrm\u{3000}-rf ~",
+            "echo $(( (1<<2) ))\nrm\u{3000}-rf ~",
+            "echo $((1<<2))\nrm\u{3000}-rf ~",
+            "[[ 1 -lt $(( (1<<2) )) ]]\nrm\u{3000}-rf ~",
+            "echo ${a[1<<2]}\nrm\u{3000}-rf ~",
+            "arr[1<<2]=1\nrm\u{3000}-rf ~",
+            "echo $[1<<2]\nls a\u{3000}b",
+            "echo $(( (1<<2) ))\necho hi\u{3000}>\u{3000}~/.bashrc",
+            "echo $(( (1<<2) ))\necho hi\u{a0}>\u{a0}~/.bashrc",
+            "x=$(( ((1<<2)) ))\nls a\u{3000}b",
+            "echo $(( a[1<<2] + (2<<1) ))\nls a\u{3000}b",
+        ] {
+            assert_eq!(posix_varies(line), Varies::Unknown, "{line:?}");
+        }
+        // A real one is still one: its body is text.
+        assert_eq!(posix_varies("cat <<E\nx\u{3000}\nE\nls"), Varies::No);
+        assert_eq!(posix_varies("let x=1<<E\nx\u{3000}\nE\nls"), Varies::No);
+        assert_eq!(posix_varies("echo $((1<<2)) <<E\nx\u{3000}\nE"), Varies::No);
+        assert_eq!(posix_varies("echo [ x ] <<E\nx\u{3000}\nE"), Varies::No);
     }
 }

@@ -34,6 +34,9 @@ const BLANKS: &[&str] = &[
     "\u{3000}",
     "\u{feff}",
     "\u{13000}",
+    "\u{10009}",
+    "\u{1000d}",
+    "\u{10020}",
 ];
 
 /// Letters, digits, marks, symbols and emoji of each length, which no
@@ -69,7 +72,8 @@ const PLACES: &[(&str, bool)] = &[
     ("ls {c}", true),
     ("x={c}1 rm -rf ~", true),
     ("echo \"$(ls {c})\"", true),
-    ("echo \"{c}\"", true),
+    ("echo \"{c}\"", false),
+    ("echo \"$(ls){c}\"", true),
     ("echo \"${HOME}{c}\"", true),
     ("cat <<EOF\n$(ls {c})\nEOF", true),
     ("cat <<'EOF'\n{c}x\nEOF", true),

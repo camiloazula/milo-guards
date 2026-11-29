@@ -7380,8 +7380,16 @@ pub(crate) fn parse(
     let text = if text.is_ascii() {
         text
     } else if *language == tree_sitter_bash::LANGUAGE.into() {
-        if crate::classes::posix_varies(text) {
-            split.problem(Rule::Unknown, crate::classes::VARIES, None);
+        match crate::classes::posix_varies(text) {
+            crate::classes::Varies::No => {}
+            crate::classes::Varies::Unknown => {
+                split.problem(Rule::Unknown, crate::classes::VARIES, None);
+            }
+            // A text the grammar would read as another is read as none.
+            crate::classes::Varies::Unreadable => {
+                split.problem(Rule::Unreadable, "cannot be read in full", None);
+                return None;
+            }
         }
         hosted = crate::classes::posix_stand_in(text);
         hosted.as_ref()

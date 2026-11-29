@@ -226,12 +226,16 @@ impl Walker<'_> {
         if self.depth >= unit::MAX_DEPTH || line.len() > unit::MAX_LEN {
             return;
         }
+        // The grammar is handed the line as the guard hands it to every parse
+        // (see `crate::classes`), of the same length, so each range of the
+        // tree is one of the line as written.
+        let hosted = crate::classes::posix_stand_in(line);
         let mut parser = tree_sitter::Parser::new();
         let language = tree_sitter_bash::LANGUAGE.into();
         let Some(tree) = parser
             .set_language(&language)
             .ok()
-            .and_then(|()| parser.parse(line, None))
+            .and_then(|()| parser.parse(hosted.as_ref(), None))
         else {
             return;
         };
