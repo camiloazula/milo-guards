@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.6 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: a word that holds a variable, more text
+and a second variable is read as the one word it is, wherever it stands; a
+key's file below a folder only known when it runs is a read or a send of that
+key, and so is the folder a `cd` to one leads to; curl's options that read a
+file keep their marks; a value the line gives a variable is that value where a
+command, a redirect's file or a `cd` expands it, split into words as the shell
+splits it; and `//` before a path is a folder of the root in a POSIX line. A
+line that makes more readings with values than the guard makes, by words or by
+bytes, is `unknown`. Of the 2,934 everyday answers, 2,908 are `safe`, as in
+0.3.5: a false-alarm share of 0.9 % (0.3 % in a POSIX shell, none in
+PowerShell, 4.6 % in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: a word that holds a variable, more text and then a
   second variable followed by more text is read as the one word it is, a path
   with a part only known when it runs, where the grammar cut it in two and the
@@ -29,9 +44,9 @@ a caller is here, what it changes inside a guard is in the commits.
   attached to the option: such a word is not read as a file of its own
   (curl's attached options are read with their option). An operand with a name
   before the variable is read as its program reads it: a program that opens the
-  file after the name and `=` reads it there, and one that reads a file from
-  the operand's mark (`name=@file`, `name@file`) keeps all that is written
-  before the variable, so it sees its mark.
+  file after the name and `=` reads it there, and, in a POSIX line, one that
+  reads a file from the operand's mark (`name=@file`, `name@file`) keeps its
+  name and mark when the variable follows them, so it sees its mark.
   `//` before such a key is a folder of the root in a POSIX line, a share of a
   server only when the line runs on Windows.
 - `milo-guards-shell`: a value the line gives a variable is that value where a
