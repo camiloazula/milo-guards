@@ -1173,9 +1173,13 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                 },
                 _ => Arg::Unknown(value.to_string()),
             };
-        } else if !text.starts_with('-') && matches!(arg, Arg::Template { .. }) {
+        } else if !text.starts_with('-')
+            && matches!(via, Via::Plain)
+            && matches!(arg, Arg::Template { .. })
+        {
             // An operand with a name and `=` before the variable (`if=$d/…`):
-            // the name stays, as the program reads the operand.
+            // the name stays, as the program reads the operand. (A value of a
+            // curl option is read below, by its own marks.)
             if let Some((name, value)) = text.split_once('=') {
                 if !name.contains(['/', '\\']) && !name.contains(crate::posix::OPAQUE) {
                     prefix = format!("{name}=");
