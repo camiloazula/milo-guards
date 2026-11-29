@@ -1321,6 +1321,7 @@ fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
         lower: flags.contains('l'),
         upper: flags.contains('u'),
         other: flags.contains(['i', 'A', 'n', 'c']),
+        reference: flags.contains('n'),
     };
     Declared {
         names,
@@ -2487,6 +2488,26 @@ impl Walker<'_> {
             for name in &effects.names {
                 self.forget(name.as_deref());
             }
+        }
+    }
+
+    /// The value `value` an assignment gives `name`, when `name` is a
+    /// nameref: a plain name makes it another name for that variable, as
+    /// `declare -n NAME=target` does (see [`Self::refer`]).
+    fn reference_assigned(&mut self, name: &str, value: &Arg) {
+        let name = name.split('[').next().unwrap_or(name);
+        if !self.split.is_reference(name) {
+            return;
+        }
+        // A value that is no name (`R=-m`) is assigned to what `R` stands
+        // for, which is known; one only known when it runs may be a name.
+        match value.known() {
+            Some(text) => {
+                if let Some(target) = plain_name(text) {
+                    self.refer(Some(&target));
+                }
+            }
+            None => self.refer(None),
         }
     }
 
@@ -4624,6 +4645,7 @@ impl Walker<'_> {
             // What an attribute of the variable may make of the value is one
             // more it may hold, next to the value as written.
             let mut done = false;
+            self.reference_assigned(&name, &value);
             for value in self.split.attributed(&name, value, source) {
                 done = self.exported_value(&name, appends, value, source);
             }
@@ -4791,6 +4813,15 @@ impl Walker<'_> {
 
     fn assignment(&mut self, node: Node<'_>) {
         self.value_spot(node);
+        // `R=ZIPOPT` after `declare -n R` names the variable `R` stands for.
+        if let (Some(name), Some(value)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("value"),
+        ) {
+            let text = unit::text(&name, self.source);
+            let value = self.arg(value);
+            self.reference_assigned(text, &value);
+        }
         if self.sets_hiding(node) {
             self.split.hide();
         }

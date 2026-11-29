@@ -1199,6 +1199,12 @@ posix safe | az storage blob upload -n download -f ~/.bashrc
 posix finds=overwrite reason="writes to a shell startup file" | kubectl cp -n default pod:/x ~/.bashrc
 posix finds=overwrite | kubectl -n default cp pod:/x ~/.bashrc
 posix finds=overwrite | kubectl cp pod:/x ~/.bashrc -c app
+posix finds=overwrite reason="writes to a shell startup file" | kubectl cp pod:/x --no-preserve ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x --retries 3 ~/.bashrc
+posix finds=overwrite | kubectl cp pod:/x ~/.bashrc --no-preserve
+posix finds=overwrite | kubectl cp --no-preserve pod:/x ~/.bashrc
+posix safe | kubectl cp ~/data.sql pod:/tmp --no-preserve
+posix safe | kubectl cp pod:/x --no-preserve out
 posix finds=overwrite | mc cp -r myminio/b/ ~/.ssh
 posix finds=overwrite | mc cp --recursive s3://b/k ~/.bashrc
 posix finds=overwrite | s5cmd cp --acl public-read s3://b/k ~/.bashrc

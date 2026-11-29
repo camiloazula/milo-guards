@@ -22,9 +22,10 @@ a caller is here, what it changes inside a guard is in the commits.
   --output` and the commands that take its options, `git bundle create`,
   `s3cmd get`, `mc cp`, `s5cmd cp`, `az storage blob download --file`,
   `kubectl cp` out of a pod and `gh release download -D` and `-O`. A copy
-  into a bucket, a storage account or a pod writes no local file, and the
-  repository's own config (`git config --file .git/config`) is judged by its
-  keys as `git config --local` is. `sort --files0-from=FILE` reads the file,
+  into a bucket, a storage account or a pod writes no local file, but a copy
+  out of a pod with an option after its pod's path judges the last word too (the
+  option may take no value), and the repository's own config
+  (`git config --file .git/config`) is judged by its keys as `git config --local` is. `sort --files0-from=FILE` reads the file,
   and `install --strip-program=PROG` runs the program as a command with
   arguments only known when it runs.
 
@@ -38,7 +39,9 @@ a caller is here, what it changes inside a guard is in the commits.
   a declaration word only known when it runs may be any variable and takes
   none of the values away. `unset`, `export -n`, `declare +x` and `env -u` of
   `ZIPOPT` or `ZIP` leave what `zip` reads only known when it runs, and so does
-  `declare -n NAME=TARGET` of its target. A
+  `declare -n NAME=TARGET` of its target, and so does an assignment of a
+  plain name to a variable the line declared a nameref with `declare`,
+  `typeset` or `local`. A
   prefix assignment in front of a special builtin (`:`, `eval`, `export`,
   `set` and the others) stays set for the rest of the line, and the callback
   of `mapfile -C` (`readarray`) is judged as a command it runs.

@@ -1487,5 +1487,12 @@ posix finds=unknown | export ZIPOPT=-q; declare -n R=ZIPOPT; R=-m; zip -r x.zip 
 posix finds=unknown | export ZIPOPT=-q; local -n R=ZIPOPT; R=-m; zip -r x.zip ~
 posix finds=unknown | export ZIPOPT=-q; typeset -n R=ZIPOPT; R=-m; zip -r x.zip ~
 posix finds=unknown | declare -n R=ZIPOPT; export R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; typeset -n R; R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; f() { local -n R; R=ZIPOPT; R=-m; }; f; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; export R=ZIPOPT; R=-m; zip -r x.zip ~
+posix finds=unknown | export ZIPOPT=-q; declare -n R; R=$1; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare -n R; R=OTHER; R=-m; zip -r x.zip ~
+posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; R=ZIPOPT; R=-m; zip -r x.zip ~
 posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare -n R=OTHER; R=-m; zip -r x.zip ~
 posix finds=read_secret lacks=delete,unknown | export ZIPOPT=-q; declare +x OTHER; zip -r x.zip ~

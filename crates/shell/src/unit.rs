@@ -1562,6 +1562,10 @@ impl NodeOptions {
 /// What the attributes of `declare` may make of the values a variable is
 /// given.
 #[derive(Debug, Clone, Copy, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each attribute is a separate fact `declare` gives a variable"
+)]
 pub(crate) struct Attributes {
     /// `-l`: the value is lowered.
     pub(crate) lower: bool,
@@ -1570,6 +1574,9 @@ pub(crate) struct Attributes {
     /// `-i`, `-A`, `-c` and `-n`, or an option only known when it runs:
     /// the value is another one, only known when it runs.
     pub(crate) other: bool,
+    /// `-n`: the variable is another name for the one it is given, and an
+    /// assignment to it names that one.
+    pub(crate) reference: bool,
 }
 
 impl Attributes {
@@ -1579,6 +1586,7 @@ impl Attributes {
             lower: self.lower || other.lower,
             upper: self.upper || other.upper,
             other: self.other || other.other,
+            reference: self.reference || other.reference,
         }
     }
 }
@@ -2811,6 +2819,13 @@ impl Split {
     /// Whether an assignment to `name` may not set what it is given.
     pub(crate) fn is_locked(&self, name: &str) -> bool {
         self.locked_any || self.locked.contains(name) || self.attributes_of(name).is_some()
+    }
+
+    /// Whether the line made `name` a nameref (`declare -n`, `typeset -n`,
+    /// `local -n`), or a variable only known when it runs, which may be it.
+    pub(crate) fn is_reference(&self, name: &str) -> bool {
+        self.attributes_of(name)
+            .is_some_and(|attributes| attributes.reference)
     }
 
     /// The attributes the line gave `name`, and the ones it gave a variable

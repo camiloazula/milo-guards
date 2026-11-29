@@ -44,7 +44,10 @@ fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
 /// it is `remote`, which is an upload: the last word, and the last that no
 /// option of unknown arity may have taken as its value, which an option after
 /// the destination makes of the last word. An option only shifts what follows
-/// it, never makes a source the destination.
+/// it, never makes a source the destination. When the last word no option
+/// could have taken is remote and the last word is not, the last word is
+/// still a place written: a flag between the operands may be a boolean one,
+/// and the word after it the destination.
 fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     let Some(last) = operands.last() else {
         return Vec::new();
@@ -55,10 +58,12 @@ fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     let Some(kept) = operands.iter().rev().find(|word| !word.shifted) else {
         return Vec::new();
     };
-    if remote(&kept.arg) {
-        return Vec::new();
+    let mut places = Vec::new();
+    // The last word, when an option of unknown arity may have taken it, may
+    // also be a boolean flag's neighbour: the destination after all.
+    if !remote(&kept.arg) {
+        places.push(kept.arg.clone());
     }
-    let mut places = vec![kept.arg.clone()];
     if !remote(&last.arg) && last.arg != kept.arg {
         places.push(last.arg.clone());
     }

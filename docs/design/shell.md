@@ -4678,7 +4678,9 @@ guard does not know is not judged as a writer; these are the ones it knows.
   `az storage blob download --file` (`-f`) and `download-batch --destination`
   (`-d`, `--dest`), when `download` is the subcommand and no other word,
   `kubectl cp` and `oc cp` out of a pod (a path with the pod's name and a `:`
-  before it) the local operand, none when the pod's path is the destination,
+  before it) the local operand, and the last word too when an option stands
+  between the operands (it may be a flag that takes no value, with the
+  destination after it), none when the pod's path is the destination,
   and `gh release download` and `gh run download` their `-D` (`--dir`) folder
   and `-O` (`--output`) file.
 - **`install --strip-program=PROG`** runs the program on each file it copies,
@@ -7853,7 +7855,8 @@ of them; it takes no value away either. `unset`, `export -n`, `declare +x`
 and `env -u` take `ZIPOPT` and `ZIP` out of what `zip` is given, which leaves
 `zip` to read the other: what either holds is only known when it runs, and the
 target of a `declare -n` is a variable that may be assigned through its
-name, so what it holds is one more value only known when it runs. A prefix assignment in front of a special
+name, so what it holds is one more value only known when it runs; so is the
+variable a plain name is assigned to a nameref (`declare -n R; R=ZIPOPT`). A prefix assignment in front of a special
 builtin (`:`, `.`, `eval`, `exec`, `export`, `set`, `trap`, `unset` and the
 rest of POSIX's) outlives the command in a POSIX shell, so it is also one more
 value the variable may hold after it. `mapfile` and
