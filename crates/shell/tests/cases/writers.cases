@@ -946,3 +946,43 @@ posix safe | wget2 -O out.html https://x.example
 posix safe | wget2 --stats-dns=csv:dns.csv https://x.example
 posix safe | wget2 --stats-all https://x.example
 posix safe | wget2 --max-threads 3 --chunk-size=1M https://x.example
+
+# wget saves each address as its last part in the folder `-P` names, one
+# with no scheme too (wget fetches it over HTTP), `index.html` when there is
+# no path, and a folder or an address only known when it runs, or a file of
+# addresses, writes into the folder.
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -qP "$D" https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -P "$D" https://x.example/k
+posix finds=overwrite | wget -P $D https://x.example/k
+posix finds=overwrite | wget --directory-prefix="$D" https://x.example/k
+posix finds=overwrite | wget --directory-prefix "$D" https://x.example/k
+posix finds=overwrite | wget -P"$D" https://x.example/k
+posix finds=overwrite | wget --directory-p ~/.ssh https://x.example/k
+posix finds=overwrite | wget --directory-p=~/.ssh https://x.example/k
+posix finds=overwrite reason="writes to your SSH keys" | wget -P ~/.ssh x.example/authorized_keys
+posix finds=overwrite | wget x.example/authorized_keys -P ~/.ssh
+posix finds=overwrite | wget -P ~/.ssh x.example
+posix finds=overwrite | wget -P ~/.ssh x.example/
+posix finds=overwrite | wget -P ~/.ssh https://x.example
+posix finds=overwrite | wget -P ~/.ssh https://x.example/
+posix finds=overwrite | wget -P ~/.ssh //x.example/authorized_keys
+posix finds=overwrite | wget -P ~/.ssh "$U"
+posix finds=overwrite | wget -P ~/.ssh $U
+posix finds=overwrite | wget -P ~/.ssh -i urls.txt
+posix finds=overwrite | wget -P ~/.ssh --input-file urls.txt
+posix finds=overwrite | wget -P ~/.ssh -i"$F"
+posix finds=overwrite | wget --user me --password pw x.example/k -P ~/.ssh
+posix finds=overwrite | wget -P ~/.ssh --header 'A: b' x.example/k
+posix finds=overwrite | wget -qP ~/.ssh x.example:8080/k
+posix finds=overwrite | wget -P ~/.ssh -- x.example/k
+posix finds=overwrite reason="writes to a shell startup file" | wget x.example/k -O ~/.bashrc
+posix finds=overwrite | wget -P "$D" -o ~/.bashrc https://x.example/k
+posix safe | wget -P "$D" -O k https://x.example/k
+posix safe | wget -O k -P "$D" https://x.example/k
+posix safe | wget -P out x.example/k
+posix safe | wget x.example/k
+posix safe | wget "$U"
+posix safe | wget -O out.html "$U"
+posix safe | wget -P out -i urls.txt
+posix safe | wget --user me x.example
+posix safe | wget -P out "$U"

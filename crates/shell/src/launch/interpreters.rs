@@ -257,10 +257,10 @@ fn py_lists(args: &[Arg]) -> bool {
 /// commands from its input. A letter or a long option that the shell's table
 /// does not know, or that means one thing in one shell of that name and
 /// another in another (`sh -O`), is not guessed at: the line is unknown.
-pub(super) fn shell(key: &str, args: &[Arg]) -> Launch {
+pub(super) fn shell(key: &str, args: &[Arg], line: Shell) -> Launch {
     match shell_family(key) {
         Some("fish") => fish(key, args).unwrap_or_else(|| generic(key, args)),
-        Some("csh" | "tcsh") => csh(key, args),
+        Some("csh" | "tcsh") => csh(key, args, line),
         _ => generic(key, args),
     }
 }
@@ -428,8 +428,10 @@ fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
 /// command is given, but for one that may split into several words. Without a command, the first word that is no option is
 /// the script, or the input when it names it (`/dev/stdin`), and the options
 /// end there, and at `--` and after `-b`. A word that starts like an option
-/// after `-c` is not guessed at.
-fn csh(key: &str, args: &[Arg]) -> Launch {
+/// after `-c` is not guessed at. A word that may be several when the `line`'s
+/// shell expands it (see [`crate::unit::may_split`]), or a wildcard a POSIX
+/// shell expands into the names it matches, may be options.
+fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut codes: Vec<Arg> = Vec::new();
     let mut command = false;
     let mut operand = false;
@@ -451,7 +453,7 @@ fn csh(key: &str, args: &[Arg]) -> Launch {
             }
             // One that may split into several words may hold a `-c` and its
             // command, at the end of the line too.
-            if crate::unit::may_split(arg, Shell::Posix) {
+            if crate::unit::may_split(arg, line) {
                 return unknown_after(codes, arg.clone());
             }
             pending = Some(arg.clone());
@@ -473,6 +475,10 @@ fn csh(key: &str, args: &[Arg]) -> Launch {
                 } else {
                     Launch::Itself
                 };
+            }
+            // The names a wildcard matches may be options.
+            if options && line == Shell::Posix && !codes.is_empty() && crate::unit::pattern(text) {
+                return unknown_after(codes, arg.clone());
             }
             operand = true;
             continue;

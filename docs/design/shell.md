@@ -4572,6 +4572,13 @@ guard does not know is not judged as a writer; these are the ones it knows.
   are in the other shells (`-o`, `-O`, `--output`, `-P`, and curl's
   `--output-dir`, the folder its files land in): a bare `curl` or `wget`
   there is `Invoke-WebRequest`, judged by its `-OutFile`.
+- **`wget`'s downloads** are saved as the last part of each address (an
+  address with no scheme is one, when it has a dot, a slash or a colon, and an
+  address with no path is `index.html`) in the folder `-P` (`--directory-prefix`)
+  names; a folder only known when it runs is a file only known when it
+  runs, and addresses only known when it runs, or read from a file (`-i`),
+  are names only known when it runs, so the folder `-P` names is written to.
+  wget2 is read as wget.
 - **A copy from another machine** writes where it lands on this one, as
   `cp` and `rsync` do: `scp` and `sftp` from `host:path`, `rclone` (`copy`,
   `copyto`, `sync`, `move`, `moveto`, `copyurl`) from a remote's
@@ -5172,7 +5179,10 @@ unknown. csh and tcsh take the word after `-c` as the command whatever it
 is (one that starts like an option is unknown), and each later `-c` has one
 more, and a word only known when it runs after it is one of its arguments,
 unless a word follows it, which it may have made an option, or it may split
-into several words (`$X`, `"$@"`, `$(…)`, what `xargs` hands it), and the commands read before it are judged still.
+into several words as the line's shell expands it (`$X`, `"$@"`, `$(…)`, what
+`xargs` hands it, a PowerShell splat `@X`, a cmd variable `%X%`), or is a
+wildcard in a POSIX shell, whose names may be options, and the commands read
+before it are judged still.
 With no
 command, the first word that is no option is the script, or the input when
 it names it (`/dev/stdin`), and the options end there, at `--` and after

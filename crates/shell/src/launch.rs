@@ -2725,7 +2725,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         "deno" => deno(unit, input),
         // In every shell: a cmd line starts bash and its kin as the others
         // do (`bash -c "rm -rf /"`).
-        key if is_shell(key) => shell(key, args),
+        key if is_shell(key) => shell(key, args, unit.shell),
         // Also under cmd and PowerShell: the code they are given is not
         // read there, which comes back as `unknown`. A line with nothing to
         // run (`python --version`, a bare `python`) reads its input only

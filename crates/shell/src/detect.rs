@@ -18,8 +18,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::unit::{
-    may_split, operands, plain, unknown_start, Arg, Between, Flagged, Importing, Reads, Scope,
-    Split, Unit,
+    may_split, operands, option_values, plain, unknown_start, Arg, Between, Flagged, Importing,
+    Reads, Scope, Split, Unit,
 };
 use crate::{Finding, Rule, Shell};
 use milo_guards_core::Flavour;
@@ -3235,7 +3235,7 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     };
     let mut files = Vec::new();
     let mut remote = key == "wget";
-    let mut prefix: Option<String> = None;
+    let mut prefix: Option<Arg> = None;
     let mut folder: Option<Arg> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -3246,9 +3246,7 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                 remote = false;
             }
             "--remote-name" | "--remote-name-all" => remote = true,
-            "-P" | "--directory-prefix" => {
-                prefix = iter.next().and_then(Arg::known).map(str::to_string);
-            }
+            "-P" | "--directory-prefix" => prefix = iter.next().cloned(),
             // curl saves every file it names in this folder (`-o x`, `-O`).
             "--output-dir" if key == "curl" => {
                 folder = iter.next().cloned();
@@ -3261,7 +3259,7 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                     files.push(Arg::Known(file.to_string()));
                     remote = false;
                 } else if let Some(dir) = text.strip_prefix("--directory-prefix=") {
-                    prefix = Some(dir.to_string());
+                    prefix = Some(Arg::Known(dir.to_string()));
                 } else if let Some(bundle) = text
                     .strip_prefix('-')
                     .filter(|bundle| !bundle.starts_with('-'))
@@ -3272,9 +3270,9 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                         } else if letter == 'P' && key == "wget" {
                             let rest = &bundle[at + 1..];
                             prefix = if rest.is_empty() {
-                                iter.next().and_then(Arg::known).map(str::to_string)
+                                iter.next().cloned()
                             } else {
-                                Some(rest.to_string())
+                                Some(Arg::Known(rest.to_string()))
                             };
                             break;
                         } else if letter == output {
@@ -3295,16 +3293,33 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
         }
     }
     if remote {
-        for url in args
-            .iter()
-            .filter_map(Arg::known)
-            .filter(|text| text.contains("://"))
-        {
-            let name = remote_name(url).unwrap_or("index.html");
-            let file = prefix
-                .as_deref()
-                .map_or_else(|| name.to_string(), |dir| format!("{dir}/{name}"));
-            files.push(Arg::Known(file));
+        // What each address is saved as, in the folder `-P` names: its last
+        // part, or `index.html` when it has none. An address only known when
+        // it runs, or the addresses of a file `-i` reads, are saved as names
+        // only known when it runs: the folder is written to.
+        let mut unnamed = key == "wget" && has_input_file(args);
+        let mut names = Vec::new();
+        for url in addresses(key, args) {
+            match url {
+                Some(url) => names.push(address_name(&url)),
+                None => unnamed = true,
+            }
+        }
+        let joined = |name: &str| match &prefix {
+            None => Arg::Known(name.to_string()),
+            Some(dir) => match dir.known() {
+                Some(dir) => Arg::Known(format!("{dir}/{name}")),
+                None => Arg::Unknown(format!("{}/{name}", dir.text())),
+            },
+        };
+        files.extend(names.iter().map(|name| joined(name)));
+        if unnamed {
+            if let Some(dir) = &prefix {
+                files.push(match dir.known() {
+                    Some(dir) => Arg::Known(format!("{dir}/")),
+                    None => Arg::Unknown(format!("{}/", dir.text())),
+                });
+            }
         }
     }
     files.retain(|file| file.known() != Some("-"));
@@ -3319,6 +3334,120 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
             .collect();
     }
     files
+}
+
+/// Whether `wget` is given a file of addresses (`-i`, `--input-file`).
+fn has_input_file(args: &[Arg]) -> bool {
+    !option_values(args, "i", &["input-file"], send::WGET_VALUES).is_empty()
+}
+
+/// The addresses `wget` (and curl's `-O`) is given: each word with a scheme,
+/// each word that has none but is written as an address (a name with a dot, a
+/// slash or a colon in it: wget fetches it over HTTP), and, as `None`, one
+/// only known when it runs. A word that is the value of an option that takes
+/// one is none.
+fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
+    let mut found = Vec::new();
+    let mut iter = args.iter();
+    let mut options = true;
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else {
+            // A word that starts as an option is one; any other is an
+            // address, which is only known when it runs.
+            let written = arg.text().trim_start_matches(['"', '\'']);
+            if !written.starts_with('-') && !matches!(arg, Arg::Input | Arg::Null) {
+                found.push(None);
+            }
+            continue;
+        };
+        if options && text == "--" {
+            options = false;
+            continue;
+        }
+        if options && text.starts_with('-') && text.len() > 1 {
+            // The value of an option is not an address: the next word of
+            // one that ends a cluster in a letter that takes one.
+            if !text.starts_with("--") && key == "wget" {
+                let bundle = &text[1..];
+                if let Some((at, letter)) = bundle
+                    .char_indices()
+                    .find(|(_, letter)| send::WGET_VALUES.contains(*letter))
+                {
+                    if at + letter.len_utf8() == bundle.len() {
+                        iter.next();
+                    }
+                }
+            } else if text.starts_with("--") && !text.contains('=') && key == "wget" {
+                let name = text.trim_start_matches('-');
+                if WGET_VALUED_LONG
+                    .iter()
+                    .any(|long| long.starts_with(name) && !name.is_empty())
+                {
+                    iter.next();
+                }
+            }
+            continue;
+        }
+        if text.contains("://") || (key == "wget" && text.contains(['.', '/', ':'])) {
+            found.push(Some(text.to_string()));
+        }
+    }
+    found
+}
+
+/// The long options of wget that take their value as the next word, so that
+/// the value is not read as an address (any start of one that is no other's).
+const WGET_VALUED_LONG: [&str; 33] = [
+    "output-document",
+    "output-file",
+    "append-output",
+    "input-file",
+    "directory-prefix",
+    "user",
+    "password",
+    "http-user",
+    "http-password",
+    "ftp-user",
+    "ftp-password",
+    "proxy-user",
+    "proxy-password",
+    "header",
+    "post-data",
+    "post-file",
+    "body-data",
+    "body-file",
+    "method",
+    "timeout",
+    "dns-timeout",
+    "connect-timeout",
+    "read-timeout",
+    "tries",
+    "wait",
+    "waitretry",
+    "limit-rate",
+    "user-agent",
+    "referer",
+    "execute",
+    "config",
+    "level",
+    "cut-dirs",
+];
+
+/// The name a download of the address `url` is saved as: its last part, or
+/// `index.html` when it has none.
+fn address_name(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let rest = rest.trim_start_matches('/');
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    match path.split_once('/') {
+        Some((_, path)) => path
+            .rsplit('/')
+            .next()
+            .filter(|name| !name.is_empty())
+            .unwrap_or("index.html")
+            .to_string(),
+        None => "index.html".to_string(),
+    }
 }
 
 /// The last part of a URL's path, the name a download given no file saves

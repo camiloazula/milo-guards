@@ -51,6 +51,15 @@ a caller is here, what it changes inside a guard is in the commits.
   home, hold settings the guard does not read. `wget2` is read as `wget`, with
   the statistics and TLS state files it writes, the variables of its settings
   file, and the plugins it loads, which the guard does not read.
+- `milo-guards-shell`: a word after the command of csh or tcsh that may be
+  several words where the line runs may hold a `-c` and its command, in
+  PowerShell (a splat) and cmd (a variable) as it did in a POSIX shell, and so
+  does a wildcard in a POSIX shell, which may match names that are options.
+  The downloads of `wget` are saved where its folder option names, also when
+  that folder is only known when it runs; an address only known when it runs,
+  or the file of addresses it reads, is saved as a name only known when it
+  runs, so the folder is written to; and an address with no scheme, which wget
+  fetches over HTTP, or with no path, is saved as it would be.
 
 ## 0.3.6 (2026-11-29)
 
