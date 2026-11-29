@@ -60,6 +60,7 @@ mod fish;
 mod inline;
 mod launch;
 mod located;
+mod longs;
 mod path;
 mod posix;
 mod powershell;

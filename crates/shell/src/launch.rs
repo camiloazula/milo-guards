@@ -405,6 +405,11 @@ fn add_launched(
         // What the line sets for the program where it runs, which a runner
         // reads (`npm_config_call='…' npx`).
         unit.argument_variables = split.argument_variables.clone();
+        // The long options of the GNU programs the guard reads the options of
+        // are read by their whole names (`cp --target=DIR`).
+        if let Some(args) = crate::longs::whole(&key, &unit.args) {
+            unit.args = args;
+        }
         let input = fed(&unit) || split.inherits_input > 0;
         // `LD_PRELOAD=x.so cmd`: the program loads a library the line does
         // not show, once for the unit however many ways it reads.

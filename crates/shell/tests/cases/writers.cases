@@ -947,6 +947,37 @@ posix safe | wget2 --stats-dns=csv:dns.csv https://x.example
 posix safe | wget2 --stats-all https://x.example
 posix safe | wget2 --max-threads 3 --chunk-size=1M https://x.example
 
+# A GNU program reads a long option by its whole name or by any start of it
+# that no other long option of the program starts: `cp --target=DIR` is
+# `--target-directory=DIR`, and `sed --in-pl` is `--in-place`. A start of two
+# options is neither (the program refuses it), and one that is no start of an
+# option is no option.
+posix finds=overwrite reason="writes to your SSH keys" | cp --target=~/.ssh x
+posix finds=overwrite | cp --target-d ~/.ssh x
+posix finds=overwrite | cp --target ~/.ssh x
+posix finds=overwrite | cp --target-directory ~/.ssh x
+posix finds=overwrite | mv --target=~/.ssh x
+posix finds=overwrite | mv --target ~/.ssh x
+posix finds=overwrite | ln --target=~/.ssh x
+posix finds=overwrite | ln -s --target ~/.ssh x
+posix finds=overwrite | install --target=~/.ssh x
+posix finds=overwrite | install --target-d ~/.ssh x
+posix finds=overwrite | sudo cp --target=~/.ssh x
+posix finds=overwrite | cp -r --target=~/.ssh x
+posix finds=overwrite reason="edits a shell startup file" | sed --in-pl s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --in s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --i s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --in-p=.bak s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --expr=p --in-pl ~/.bashrc
+posix safe | sed --inp s/a/b/ ~/.bashrc
+posix safe | sed --s s/a/b/ x
+posix safe | sed s/a/b/ x
+posix safe | cp --no-t x y
+posix safe | cp --target=out x
+posix safe | cp --target=./sub x
+posix safe | mv --target=out x
+posix safe | cp -- --target=~/.ssh x
+
 # wget saves each address as its last part in the folder `-P` names, one
 # with no scheme too (wget fetches it over HTTP), `index.html` when there is
 # no path, and a folder or an address only known when it runs, or a file of

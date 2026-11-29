@@ -441,3 +441,35 @@ posix safe | aria2c --on-download-complete=./notify.sh https://x.example/a
 posix safe | aria2c --on-download-complete="rm -rf ~" https://x.example/a
 posix safe | aria2c -- --on-download-complete=rm
 posix safe | aria2c https://x.example/a
+
+# `xargs` reads its long options by their whole name or by any start of it
+# that no other starts, and a long option that takes its value only after `=`
+# (`--replace`, `--eof`, `--max-lines`) takes no word of its own: the command
+# is read from where `xargs` does.
+posix finds=delete | xargs --max-a=1 rm -rf ~
+posix finds=delete | xargs --max-args 1 rm -rf ~
+posix finds=delete | xargs --max-ar 1 rm -rf ~
+posix finds=delete | xargs --max-p 4 sh -c 'rm -rf ~'
+posix finds=delete | xargs --max-procs 4 sh -c 'rm -rf ~'
+posix finds=delete | xargs --max-procs=4 sh -c 'rm -rf ~'
+posix finds=delete | xargs --max-c 100 rm -rf ~
+posix finds=delete | xargs --delim x rm -rf ~
+posix finds=delete | xargs --process-slot-var X rm -rf ~
+posix finds=delete | xargs --repl rm -rf ~
+posix finds=delete | xargs --replace rm -rf ~
+posix finds=delete | xargs --eof rm -rf ~
+posix finds=delete | xargs --eof=x rm -rf ~
+posix finds=delete | xargs --max-lines rm -rf ~
+posix finds=delete | xargs --max-lines=2 rm -rf ~
+posix finds=delete | xargs --no-r --null rm -rf ~
+posix finds=delete | xargs --nu rm -rf ~
+posix finds=delete | xargs --o sh -c 'rm -rf ~'
+posix finds=delete | xargs --verbose --exit rm -rf ~
+posix finds=delete | xargs --frobnicate rm -rf ~
+posix finds=delete | find . -name x | xargs --max-args 1 sh -c 'rm -rf ~'
+posix finds=unknown | xargs --repl=% sh -c 'rm -rf %'
+posix finds=unknown | xargs --replace=% sh -c 'rm -rf %'
+posix safe | xargs --max-args 1 echo
+posix safe | xargs --max-p 4 echo
+posix safe | xargs --repl=% echo %
+posix safe | xargs --delim x echo

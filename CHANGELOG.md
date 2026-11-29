@@ -60,6 +60,15 @@ a caller is here, what it changes inside a guard is in the commits.
   or the file of addresses it reads, is saved as a name only known when it
   runs, so the folder is written to; and an address with no scheme, which wget
   fetches over HTTP, or with no path, is saved as it would be.
+- `milo-guards-shell`: the long options of `cp`, `mv`, `ln`, `install`, `sed`,
+  `grep`, `diff`, `tar` and `xargs` that name a folder or a file they write,
+  read or take their words from, and `sed`'s option to edit in place, are read
+  when they are written as the start of the option's name, as `getopt_long`
+  reads them: the files are judged as they are when the option is written
+  whole. A start of the names of two options is neither. `xargs` finds the
+  command its input is handed to past a long option written as the start of
+  its name, and past one whose value is optional, which takes no word of its
+  own.
 
 ## 0.3.6 (2026-11-29)
 

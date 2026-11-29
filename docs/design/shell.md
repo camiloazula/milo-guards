@@ -4712,7 +4712,17 @@ own.
 
 curl's and wget's long options are read by their own name, or by a start of
 it that no other option of the program shares: an option that is the start of
-another's name is its own option and not the longer one.  A `--write-out`
+another's name is its own option and not the longer one. So are those of the
+GNU programs whose options the guard reads in the same way (`cp`, `mv`, `ln`,
+`install`, `sed`, `grep`, `diff`, `tar`, and `xargs` among its own options,
+where a long option that takes a value only after `=` takes no word of its
+own): the start of the name of an option that names a folder or a file they
+write, read or take their words from (and `sed`'s option to edit in place) is
+that option; the other starts of names are read as before. A start of the names of
+more than one option is none of them, as the program refuses it. `rm`, `split`,
+`csplit`, `sort`, `less`, `file` and `git` are read by a start of a name of
+their own, `rsync`, `find`, `dd` and the OpenSSH programs do not take one,
+and aria2c's options are read by any start of the name of one the guard reads. A `--write-out`
 format only known when it runs, that holds an expansion (a variable, a
 command, one of curl's own variables, a substitution or a slice of a
 variable as cmd reads it, and in PowerShell an expression or a splat), may
