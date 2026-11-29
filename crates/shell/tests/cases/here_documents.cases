@@ -145,7 +145,7 @@ posix finds=drop_data | mysql <<-EOF\n\tselect 1;\n\tEO\\\n\tF\n\tdrop table t;\
 posix safe | cat <<EOF\n`ls`\nEOF
 posix safe | cat <<EOF\nlist: `echo hi` done\nEOF
 posix safe | cat <<EOF\n``\nEOF
-posix safe | cat <<EOF\n`echo é`\nEOF
+posix rules=unknown | cat <<EOF\n`echo é`\nEOF
 posix safe | cat <<-EOF\n\t`ls`\n\tEOF
 # A `\"` in the code reads the same with the backslash kept or off.
 posix safe | cat <<EOF\n`echo "say \\"hi\\""`\nEOF

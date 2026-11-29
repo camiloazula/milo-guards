@@ -1,0 +1,75 @@
+# A character past ASCII is a space, a letter or a digit to some C libraries
+# and none to others, and a grammar's scanner asks the library, so the guard
+# hands no grammar one and its answer is the same on every host. A line that
+# holds one where a scanner may ask (outside quotes, comments and escapes,
+# inside a substitution wherever it stands, and where it starts a run of text
+# or a line of a here-document) is `unknown`; what the line does beside it is
+# still found. The format is in CONTRIBUTING.md.
+
+# Outside quotes.
+posix rules=unknown | ls caf\u{e9}
+posix rules=unknown | ls \u{3000}
+posix rules=unknown | ls \u{a0}x
+posix rules=unknown | ls \u{2028}x
+posix rules=unknown | ls \u{13000}
+posix rules=unknown | rm\u{3000}-rf ~
+posix rules=unknown | echo a#caf\u{e9}
+posix rules=unknown | echo \\\u{e9}
+posix finds=delete,unknown | x=\u{3000}1 rm -rf ~
+posix finds=delete,unknown | rm -rf ~\u{3000}
+posix finds=delete,unknown | rm -rf ~ && ls caf\u{e9}
+
+# Inside quotes, comments and runs of text it is text.
+posix safe | echo 'caf\u{e9}'
+posix safe | echo 'x\u{3000}1 rm -rf ~'
+posix safe | echo "caf\u{e9}"
+posix safe | echo "a\u{3000}b"
+posix safe | echo "$HOME/caf\u{e9}"
+posix safe | echo $'caf\u{e9}'
+posix safe | echo hi # caf\u{e9}
+posix safe | git commit -m "Fix caf\u{e9} \u{2014} not a bug"
+# Where a run of text starts, after the quote, an expansion or a `$`, it is
+# asked about.
+posix rules=unknown | echo "\u{e9}"
+posix rules=unknown | echo "$\u{e9}"
+posix rules=unknown | echo "$HOME\u{3000}x"
+posix rules=unknown | echo "$(ls)\u{3000}x"
+posix rules=unknown | echo "a\\\u{e9}"
+
+# Code inside quotes is code.
+posix rules=unknown | echo "$(ls \u{3000})"
+posix rules=unknown | echo "`ls caf\u{e9}`"
+posix rules=unknown | echo "${HOME:-\u{e9}}"
+posix rules=unknown | echo "$((1\u{3000}+1))"
+posix finds=delete,unknown | echo "$(a=\u{3000}1 rm -rf ~)"
+posix finds=delete,unknown | echo "x $(rm -rf ~)\u{3000}"
+posix finds=delete,unknown | x="`a=\u{3000}1 rm -rf ~`"
+posix safe | echo "$(echo 'caf\u{e9}')"
+
+# Here-documents: an unquoted body is text with code in it, a quoted one is
+# text, and a line that starts with one is asked about in either.
+posix safe | cat <<EOF\ncaf\u{e9}\nEOF
+posix safe | cat <<'EOF'\ncaf\u{e9}\nEOF
+posix safe | cat <<-'EOF'\n\tcaf\u{e9}\n\tEOF
+posix rules=unknown | cat <<EOF\n$(ls \u{3000})\nEOF
+posix finds=delete,unknown | cat <<EOF\n$(a=\u{3000}1 rm -rf ~)\nEOF
+posix safe | cat <<'EOF'\n$(ls \u{3000})\nEOF
+posix rules=unknown | cat <<EOF\n\u{3000}x\nEOF
+posix rules=unknown | cat <<'EOF'\n\u{3000}x\nEOF
+posix rules=unknown | cat <<EOF\n$\u{e9}\nEOF
+posix rules=unknown,unreadable | cat <<EOF\u{3000}\nx\nEOF
+posix rules=unknown | cat <<EOF\nx\nEOF\nls caf\u{e9}
+
+# A script a line runs is read the same way, at every level.
+posix rules=unknown | bash -c 'ls caf\u{e9}'
+posix rules=unknown | bash -c "ls caf\u{e9}"
+posix finds=delete,unknown | eval 'x=\u{3000}1 rm -rf ~'
+posix finds=delete,unknown | bash -c 'bash -c "x=\u{3000}1 rm -rf ~"'
+posix safe | bash -c 'echo "caf\u{e9}"'
+
+# PowerShell writes a space that is not an ASCII one as one before the
+# grammar sees it; a character past U+FFFF that Microsoft's library reads as
+# a space by its low 16 bits is read as the letter PowerShell reads it as.
+powershell finds=delete | Remove-Item -Recurse C:\\Windows\u{13000}
+powershell finds=delete | Remove-Item\u{a0}-Recurse\u{a0}C:\\Windows
+powershell safe | Write-Host \u{1f389}

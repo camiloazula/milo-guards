@@ -697,6 +697,88 @@ fn find_expressions_are_read_in_linear_time() {
     }
 }
 
+/// A line of `unit` repeated to at most `size` bytes between `head` and
+/// `tail`, which hold the characters past ASCII `here` writes.
+fn repeated(head: &str, unit: &str, tail: &str, size: usize) -> String {
+    let count = size.saturating_sub(head.len() + tail.len()) / unit.len();
+    format!("{head}{}{tail}", unit.repeat(count))
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn characters_a_library_may_class_are_read_in_linear_time() {
+    let _serial = serial();
+    // The grammar is handed none of them, and the text is read once for the
+    // places a scanner asks about, however its quotes, substitutions and
+    // here-documents nest.
+    let paths = posix();
+    // Each row: a head, the unit repeated and a tail.
+    let rows = [
+        ("words past ASCII", "ls ", "caf\u{e9} ", ""),
+        ("spaces past ASCII", "ls ", "a\u{3000}", ""),
+        (
+            "quoted text past ASCII",
+            "echo \"",
+            "caf\u{e9} \u{3000}",
+            "\"",
+        ),
+        (
+            "a here-document of lines that start with one",
+            "cat <<EOF\n",
+            "\u{e9}x\n",
+            "EOF",
+        ),
+        (
+            "a quoted here-document of such lines",
+            "cat <<'EOF'\n",
+            "\u{3000}x\n",
+            "EOF",
+        ),
+        (
+            "a here-document of substitutions",
+            "cat <<EOF\n",
+            "$(ls \u{e9})\n",
+            "EOF",
+        ),
+    ];
+    for (what, head, unit, tail) in rows {
+        assert_linear(what, Shell::Posix, &paths, |size| {
+            repeated(head, unit, tail, size)
+        });
+    }
+    // Quotes and substitutions nested, one character at each level, cost no
+    // more than the same line in ASCII.
+    for depth in [4, 8, 40] {
+        let nested = |character: &str| {
+            let mut line = String::new();
+            for _ in 0..depth {
+                let _ = write!(line, "echo \"{character}$(");
+            }
+            let _ = write!(line, "ls {character}");
+            line.push_str(&")\"".repeat(depth));
+            line
+        };
+        let (ascii, wide) = (
+            took(&nested("a"), Shell::Posix, &paths),
+            took(&nested("\u{3000}"), Shell::Posix, &paths),
+        );
+        assert!(
+            no_slower_than(
+                &format!("{depth} levels of quotes and substitutions"),
+                wide,
+                ascii,
+                3,
+                Duration::from_millis(5)
+            )
+            .is_ok(),
+            "{depth} levels: {wide:?}, in ASCII {ascii:?}"
+        );
+    }
+}
+
 /// Distinct words, each `/a` and a number, of at most `size` bytes in all.
 fn distinct_words(size: usize) -> String {
     let mut words = String::new();

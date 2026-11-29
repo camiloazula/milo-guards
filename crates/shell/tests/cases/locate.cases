@@ -189,9 +189,9 @@ posix first=delete range="~" covering=target | ls\nrm -rf ~
 posix first=delete range="~" covering=target | ls\r\nrm -rf ~
 posix first=delete range="~" covering=target | rm\t-rf\t~
 posix first=delete range="~" covering=target | \s\s\srm -rf ~
-posix first=delete range="~" covering=target | echo é && rm -rf ~
-posix first=delete range="~/é" covering=target | rm -rf ~/é
-posix first=delete range="~" covering=target | rm -rf ~ && echo é
+posix finds=delete range="~" covering=target | echo é && rm -rf ~
+posix finds=delete range="~/é" covering=target | rm -rf ~/é
+posix finds=delete range="~" covering=target | rm -rf ~ && echo é
 powershell first=delete range="C:\\Windows" covering=target | Remove-Item\u{a0}C:\\Windows -Recurse
 powershell first=delete range="C:\\Windows" covering=target | Remove-Item\u{a0}\u{a0}C:\\Windows -Recurse
 powershell first=delete range="C:\\Windows" covering=target | Remove-Item C:\\Windows –Recurse

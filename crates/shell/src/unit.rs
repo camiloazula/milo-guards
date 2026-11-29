@@ -7371,6 +7371,26 @@ pub(crate) fn parse(
     } else {
         text
     };
+    // A grammar's scanner asks the host's C library whether a character past
+    // ASCII is a space or a letter, and the libraries disagree: the grammar
+    // is handed none of them (see [`crate::classes`]), written as ASCII or
+    // as a letter of the same length, and a text that holds one where a
+    // scanner asks is `unknown`. The walk reads the text as written.
+    let hosted;
+    let text = if text.is_ascii() {
+        text
+    } else if *language == tree_sitter_bash::LANGUAGE.into() {
+        if crate::classes::posix_varies(text) {
+            split.problem(Rule::Unknown, crate::classes::VARIES, None);
+        }
+        hosted = crate::classes::posix_stand_in(text);
+        hosted.as_ref()
+    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
+        hosted = crate::classes::powershell_stand_in(text);
+        hosted.as_ref()
+    } else {
+        text
+    };
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.

@@ -6,6 +6,26 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: no answer depends on how the host's C library classes
+  a character. The bash and PowerShell grammars' scanners ask the library
+  whether a character is a space or a letter, and the libraries disagree past
+  ASCII (glibc's and Apple's C locale class no other character, musl's and
+  Microsoft's class Unicode's, Microsoft's by the low 16 bits for a character
+  past U+FFFF), so the same line was read one way on one host and another way
+  on the next. A POSIX text (the line, and each script and piece of code in
+  it) is now handed to the grammar with every character past ASCII written as
+  a name's character of its length, the words are read from the text as
+  written, and the line is `unknown`, "holds a character that some systems
+  read as a space or a letter", where a scanner may ask about one: outside
+  quotes, comments and escapes, inside a substitution, a backtick or an
+  expansion wherever it stands (in double quotes and an unquoted
+  here-document too), where a run of text in double quotes or a body starts,
+  and where a line of a here-document's body starts. Inside single quotes, a
+  comment or a run of text it is text, and no answer moves. What the line does
+  beside it is still found. In PowerShell a character past U+FFFF is read as
+  PowerShell reads it, a letter, on every host. The text is read once for
+  this, so its cost grows with its length however its quotes, substitutions
+  and here-documents nest.
 - `milo-guards-code`: what the scan counts on the bytes of Python and
   JavaScript before the parse (the brackets left open, the stars after an
   operator, the `await`s before a `/`) never comes out less than what the

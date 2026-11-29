@@ -6121,6 +6121,37 @@ A line is never safe because the guard gave up on it. These come back risky:
   grammar is handed a space in its place where the NUL stands by a space or
   an operator, and a `,` inside a word, and what the line does past it is
   still found, as the shell finds it with the NUL dropped.
+- A POSIX text (the line, a script it runs, the string a shell's `-c` is
+  given) that holds a character past ASCII where a grammar's scanner may ask
+  the host's C library about it, `unknown`, "holds a character that some
+  systems read as a space or a letter". The bash grammar's scanner asks
+  `iswspace`, `iswalpha`, `iswalnum` and `iswdigit`, and the libraries
+  disagree past ASCII: glibc's and Apple's C locale class no other
+  character, musl's and Microsoft's class Unicode's, each by its own table,
+  and Microsoft's reads a character past U+FFFF by its low 16 bits, so the
+  same line could be read one way on one host and another way on the next.
+  So the grammar is handed none of them: each character past ASCII is
+  written as `_` once for each byte it has (a name's character to every
+  scanner, the way the grammar's own lexer reads it in a word), the words
+  are read from the text as written, and what the line does beside it is
+  found. The line is `unknown` where a scanner may ask: outside quotes,
+  comments and escapes; inside `$( … )`, a backtick, `$(( … ))` and `${ … }`
+  wherever they stand, in double quotes and an unquoted here-document's body
+  too; in the text of double quotes and of such a body where a run of text
+  starts (right after the quote, an expansion, an escape, a `$` or a line
+  break); and where a line of any here-document's body starts, after its
+  white space. Not inside single quotes, a `$'…'`, a comment or a run of
+  text in double quotes. The text is read once for this, with a stack and no
+  recursion, so its cost grows with its length however its quotes,
+  substitutions and here-documents nest, and a script in it is read the same
+  way at its own level. PowerShell's own reading writes the other spaces as
+  an ASCII one before the grammar sees them, and its scanner asks only
+  whether a character is a space, so there only a character past U+FFFF
+  whose low 16 bits Microsoft's table classes as a space counts: it is
+  handed to the grammar as U+20041, which no library classes as a space,
+  and read as PowerShell reads it, a letter. cmd's and Python's grammars ask
+  the library nothing.
+  `tests/host_classes.rs` holds every character of a class to one answer.
 - A POSIX line that holds a control character a terminal acts on,
   `unreadable`, "holds a control character a terminal acts on": every C0
   control character (U+0001 to U+001F) but a tab and a line feed, a carriage

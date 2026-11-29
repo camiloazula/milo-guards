@@ -50,6 +50,7 @@
 //! would be on Windows.
 
 mod brace;
+mod classes;
 mod cmd;
 mod detect;
 mod dotglob;
