@@ -1,7 +1,9 @@
 //! The commands a program runs that the line names in a variable it sets or
 //! in an option, beside what the program does itself: `GIT_SSH_COMMAND='…'
 //! git fetch`, `PAGER='…' git log`, `ssh -o ProxyCommand='…' host`, `git
-//! rebase -x '…'`, `fd -x cmd`, `sort --compress-program=prog`. Each is read
+//! rebase -x '…'`, `fd -x cmd`, `sort --compress-program=prog`, and the
+//! programs `cargo` is told to run in place of `rustc`, with the binaries it
+//! builds, and as its linker (`--config build.rustc-wrapper=…`). Each is read
 //! as a command line of the shell the program hands it to, as `rsync -e` and
 //! `man -P` are, and judged by every rule.
 
@@ -191,6 +193,26 @@ const VARIABLES: &[Programs] = &[
         ],
         Through::System,
     ),
+    // The programs `cargo` runs for what it builds: the compiler and its
+    // wrappers, the documentation tool, a program that runs what it built
+    // (`CARGO_TARGET_<TRIPLE>_RUNNER`) and the linker (`_LINKER`), and the
+    // programs that give it a registry's credentials.
+    (
+        &["cargo"],
+        &[
+            ("RUSTC", Value::Program),
+            ("RUSTC_WRAPPER", Value::Program),
+            ("RUSTC_WORKSPACE_WRAPPER", Value::Program),
+            ("RUSTDOC", Value::Program),
+            ("CARGO_BUILD_RUSTC", Value::Program),
+            ("CARGO_BUILD_RUSTC_WRAPPER", Value::Program),
+            ("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", Value::Program),
+            ("CARGO_BUILD_RUSTDOC", Value::Program),
+            ("CARGO_REGISTRY_CREDENTIAL_PROVIDER", Value::Line),
+            ("CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS", Value::Line),
+        ],
+        Through::Posix,
+    ),
     (
         &["hg"],
         &[
@@ -234,9 +256,29 @@ pub(crate) fn command_variable(name: &str) -> Option<&'static str> {
 }
 
 /// Whether `name`, as a POSIX shell writes it, is a variable of
-/// [`VARIABLES`].
+/// [`VARIABLES`], or one of cargo's whose name holds a target.
 pub(crate) fn is_command_variable(name: &str) -> bool {
-    command_variable(name) == Some(name)
+    command_variable(name) == Some(name) || cargo_target_variable(name).is_some()
+}
+
+/// What the value of `name` is when it is a variable of cargo that names the
+/// program of a target by the target's triple: `CARGO_TARGET_<TRIPLE>_RUNNER`
+/// runs what cargo built, `CARGO_TARGET_<TRIPLE>_LINKER` links it.
+fn cargo_target_variable(name: &str) -> Option<Value> {
+    let triple = name.strip_prefix("CARGO_TARGET_")?;
+    if triple
+        .strip_suffix("_RUNNER")
+        .is_some_and(|rest| !rest.is_empty())
+    {
+        Some(Value::Line)
+    } else if triple
+        .strip_suffix("_LINKER")
+        .is_some_and(|rest| !rest.is_empty())
+    {
+        Some(Value::Program)
+    } else {
+        None
+    }
 }
 
 /// `launched`, what the program `key` of `unit` does, with the commands the
@@ -371,7 +413,16 @@ fn commands(key: &str, unit: &Unit) -> Named {
         }
         through = *how;
         for (name, value) in unit.argument_variables.iter() {
-            let Some(&(_, kind)) = variables.iter().find(|(variable, _)| variable == name) else {
+            let Some(kind) = variables
+                .iter()
+                .find(|(variable, _)| variable == name)
+                .map(|&(_, kind)| kind)
+                .or_else(|| {
+                    (key == "cargo")
+                        .then(|| cargo_target_variable(name))
+                        .flatten()
+                })
+            else {
                 continue;
             };
             given += 1;
@@ -388,7 +439,15 @@ fn commands(key: &str, unit: &Unit) -> Named {
             {
                 continue;
             }
-            found.push((read_value(value, kind), true));
+            let line = read_value(value, kind);
+            found.push((
+                if key == "cargo" {
+                    with_cargo_arguments(line)
+                } else {
+                    line
+                },
+                true,
+            ));
         }
     }
     let options = match key {
@@ -408,6 +467,7 @@ fn commands(key: &str, unit: &Unit) -> Named {
             less_options(&unit.args)
         }
         "rg" => rg_options(&unit.args),
+        "cargo" => cargo_options(&unit.args),
         _ => Vec::new(),
     };
     found.extend(options.into_iter().map(|line| (line, false)));
@@ -909,6 +969,150 @@ fn sort_options(args: &[Arg]) -> Vec<Arg> {
     .iter()
     .map(|program| read_value(program, Value::Program))
     .collect()
+}
+
+/// The command line of a program cargo runs, with the words cargo gives it
+/// (`$CARGO_ARGS`), which are only known when it runs.
+fn with_cargo_arguments(line: Arg) -> Arg {
+    match line {
+        Arg::Known(text) => Arg::Known(format!("{text} \"$CARGO_ARGS\"")),
+        other => other,
+    }
+}
+
+/// What a setting of cargo's `--config KEY=VALUE` runs, by its key: the
+/// compiler and the programs that wrap it, the documentation tool and the
+/// browser it opens, the linker of a target, which are one program
+/// ([`Value::Program`]); the runner of a target and the credential providers,
+/// a command line or the words of one.
+fn cargo_setting(key: &str) -> Option<Value> {
+    let key: String = key
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\'' | ' '))
+        .collect();
+    match key.as_str() {
+        "build.rustc-wrapper"
+        | "build.rustc-workspace-wrapper"
+        | "build.rustc"
+        | "build.rustdoc"
+        | "doc.browser" => Some(Value::Program),
+        "registry.credential-provider" | "registry.global-credential-providers" => {
+            Some(Value::Line)
+        }
+        key if key.starts_with("target.") && key.ends_with(".runner") => Some(Value::Line),
+        key if key.starts_with("target.") && key.ends_with(".linker") => Some(Value::Program),
+        key if key.starts_with("registries.") && key.ends_with(".credential-provider") => {
+            Some(Value::Line)
+        }
+        key if key.starts_with("credential-alias.") => Some(Value::Line),
+        _ => None,
+    }
+}
+
+/// The words of a TOML value of a setting that names a program: a string
+/// (basic or literal, or the bare word cargo accepts) is one, an array of
+/// strings is each of its elements.
+fn toml_words(value: &str) -> Vec<String> {
+    let value = value.trim();
+    let unquote = |text: &str| -> String {
+        let text = text.trim();
+        if let Some(inner) = text
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+        {
+            inner.replace("\\\"", "\"").replace("\\\\", "\\")
+        } else if let Some(inner) = text
+            .strip_prefix('\'')
+            .and_then(|rest| rest.strip_suffix('\''))
+        {
+            inner.to_string()
+        } else {
+            text.to_string()
+        }
+    };
+    let Some(inner) = value
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    else {
+        return vec![unquote(value)];
+    };
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    for c in inner.chars() {
+        match (quote, c) {
+            (Some(open), c) if c == open => {
+                quote = None;
+                word.push(c);
+            }
+            (Some(_), c) => word.push(c),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                word.push(c);
+            }
+            (None, ',') => words.push(unquote(&std::mem::take(&mut word))),
+            (None, c) => word.push(c),
+        }
+    }
+    if !word.trim().is_empty() {
+        words.push(unquote(&word));
+    }
+    words
+}
+
+/// The programs `cargo` is told to run by `--config KEY=VALUE`, read as the
+/// setting is: each as a command line that runs it with what cargo gives it
+/// (`$CARGO_ARGS`, only known when it runs). A
+/// setting only known when it runs (`--config "$C"`) may be any of them.
+fn cargo_options(args: &[Arg]) -> Vec<Arg> {
+    let mut found = Vec::new();
+    for setting in values_of(args, None, |text| text == "--config", "CZ", &["--color"]) {
+        let Some(text) = setting.known() else {
+            // Its key written out and not one of those is no program.
+            let source = setting.text().trim_matches(['"', '\'']);
+            let key = source.split('=').next().unwrap_or(source);
+            if source.contains('=')
+                && !key.contains(['$', '`', '%', '!'])
+                && cargo_setting(key).is_none()
+            {
+                continue;
+            }
+            found.push(Arg::Unknown(setting.text().to_string()));
+            continue;
+        };
+        let Some((key, value)) = text.split_once('=') else {
+            continue;
+        };
+        let Some(kind) = cargo_setting(key) else {
+            continue;
+        };
+        let words = toml_words(value);
+        let mut line: Vec<String> = match (kind, words.as_slice()) {
+            (_, []) => continue,
+            // A runner or a provider given as a string is a command line.
+            (Value::Line, [one]) if !value.trim_start().starts_with('[') => vec![one.clone()],
+            (_, words) => words.iter().map(|word| shell_word(word)).collect(),
+        };
+        if line.iter().all(|word| word.trim().is_empty()) {
+            continue;
+        }
+        if kind == Value::Program && words.len() == 1 {
+            line = vec![shell_word(&words[0])];
+        }
+        found.push(with_cargo_arguments(Arg::Known(line.join(" "))));
+    }
+    found
+}
+
+/// A file `cargo --config` is given for its settings, one that is no
+/// `KEY=VALUE`: a file of settings the guard does not read.
+pub(crate) fn cargo_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
+    if key != "cargo" {
+        return None;
+    }
+    values_of(args, None, |text| text == "--config", "CZ", &["--color"])
+        .into_iter()
+        .find(|setting| setting.known().is_some_and(|text| !text.contains('=')))
 }
 
 /// The shell commands `less` is given to run when it starts: `+!CMD`

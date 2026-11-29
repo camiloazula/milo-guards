@@ -1866,6 +1866,32 @@ posix finds=delete | tcsh -fc 'rm -rf ~'
 posix finds=unknown | csh -c -f 'rm -rf ~'
 posix safe | csh -c 'echo hi' -f
 posix safe | tcsh -c 'echo hi'
+# A word after the command that may be several when the line's shell expands
+# it may hold a `-c` and its command: a wildcard in a POSIX shell (the names
+# it matches may be any), a splat in PowerShell, a variable of cmd.
+posix finds=unknown | tcsh -c 'echo' *
+posix finds=unknown | csh -c 'echo' ./*
+posix finds=unknown | tcsh -c 'echo' a*
+posix finds=unknown | tcsh -c 'echo' ?
+posix finds=unknown | tcsh -c 'echo' [a-b]
+posix finds=unknown | tcsh -c 'echo' -f *
+posix finds=unknown | tcsh -c 'echo' x *
+powershell finds=unknown | tcsh -c 'echo' @X
+powershell finds=unknown | csh -c 'echo' @X ok
+powershell finds=unknown | tcsh -c 'echo' $X
+powershell finds=unknown | tcsh -c 'echo' @(1,2) ok
+cmd finds=unknown | tcsh -c "echo" %X%
+cmd finds=unknown | tcsh -c "echo" %X% ok
+cmd finds=unknown | csh -c "echo" !X! ok
+cmd finds=unknown | tcsh -c "echo" %X% -c "rm -rf C:\\Users\\me"
+posix safe | tcsh -c 'echo' x
+posix safe | tcsh -c 'echo' "$X"
+posix safe | bash -c 'echo' *
+posix safe | sh -c 'echo' *
+powershell safe | tcsh -c 'echo' *
+powershell safe | tcsh -c 'echo' "$x"
+cmd safe | tcsh -c "echo" *
+cmd safe | tcsh -c "echo" x
 
 # bash reads a long option with one dash only in the run of words that starts
 # its arguments and is all long options: after any other word, `-help` is the

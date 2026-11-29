@@ -1,5 +1,6 @@
 //! The files `curl` and `wget` write besides the download: what they log, and
-//! the state they keep.
+//! the state they keep; and what `aria2c` runs, reads its options from and
+//! writes besides the download.
 
 use super::send;
 use crate::unit::{long_named, option_values, written_option, Arg};
@@ -26,14 +27,31 @@ const CURL_LONG: [&str; 10] = [
 /// The long option of curl whose format may write a file.
 const CURL_WRITE_OUT: &str = "write-out";
 
-/// The long options of wget that name a file it writes.
-const WGET_LONG: [&str; 5] = [
+/// The long options of wget (and of wget2) that name a file it writes.
+const WGET_LONG: [&str; 8] = [
     "output-file",
     "append-output",
     "save-cookies",
     "rejected-log",
     "hsts-file",
+    "hpkp-file",
+    "tls-session-file",
+    "ocsp-file",
 ];
+
+/// The long options of wget2 that name the file it writes its statistics to,
+/// `[FORMAT:]FILE`; `--stats-all` too, a file only after `=`.
+const WGET_STATS: [&str; 6] = [
+    "stats-dns",
+    "stats-ocsp",
+    "stats-server",
+    "stats-site",
+    "stats-tls",
+    "stats-all",
+];
+
+/// The long options of wget2 that load a plugin, a library it runs.
+pub(super) const WGET_PLUGINS: [&str; 3] = ["plugin", "plugin-dirs", "plugin-opt"];
 
 /// The long option of wget that names the prefix of the archive it writes.
 const WGET_WARC: &str = "warc-file";
@@ -460,6 +478,248 @@ const WGET_OTHER: &[&str] = &[
     "xattr",
 ];
 
+/// A word of the line of a copy tool that names a place of this machine
+/// written as a remote one, as the place: rclone's `:local:PATH` (the
+/// `local` backend, with or without options before the second colon, which
+/// may hold quoted colons: `:local,copy_links:PATH`), and the `file://PATH`
+/// of `gsutil` and `gcloud storage`, whose path is what follows the scheme
+/// (a `localhost` host is this machine's). `None` for any other word.
+pub(super) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
+    let text = arg.known()?;
+    let path = match key {
+        "rclone" => {
+            let spec = text.strip_prefix(':')?;
+            let mut quote = None;
+            let end = spec.char_indices().find_map(|(at, c)| match (quote, c) {
+                (Some(open), c) if c == open => {
+                    quote = None;
+                    None
+                }
+                (Some(_), _) => None,
+                (None, '\'' | '"') => {
+                    quote = Some(c);
+                    None
+                }
+                (None, ':') => Some(at),
+                _ => None,
+            })?;
+            let backend = spec[..end].split(',').next().unwrap_or_default();
+            backend
+                .eq_ignore_ascii_case("local")
+                .then(|| spec[end + 1..].to_string())?
+        }
+        "gsutil" | "gcloud" => {
+            let path = text.get(7..).filter(|_| {
+                text.get(..7)
+                    .is_some_and(|s| s.eq_ignore_ascii_case("file://"))
+            })?;
+            path.strip_prefix("localhost")
+                .filter(|rest| rest.starts_with('/'))
+                .unwrap_or(path)
+                .to_string()
+        }
+        _ => return None,
+    };
+    Some(Arg::Known(if path.is_empty() {
+        ".".to_string()
+    } else {
+        path
+    }))
+}
+
+/// The short options of aria2c that take a value, so that a value's letters
+/// in a cluster are not read as options.
+pub(super) const ARIA2C_VALUED: &str = "dilojsxkmtUMTOu";
+
+/// The long options of aria2c that run a program when a download starts,
+/// stops, pauses, fails or completes.
+const ARIA2C_HOOKS: [&str; 6] = [
+    "on-bt-download-complete",
+    "on-download-complete",
+    "on-download-error",
+    "on-download-pause",
+    "on-download-start",
+    "on-download-stop",
+];
+
+/// The long options of aria2c that name a file it takes options from: its
+/// configuration (`--conf-path`), and the file of addresses (`--input-file`),
+/// whose lines may carry options of their own.
+const ARIA2C_OPTION_FILES: [&str; 2] = ["conf-path", "input-file"];
+
+/// The long options of aria2c that name a file it writes besides the
+/// download: its log, the cookies and the session it saves, the statistics of
+/// its servers and the file of its DHT routing table.
+const ARIA2C_LONG: [&str; 6] = [
+    "log",
+    "save-cookies",
+    "save-session",
+    "server-stat-of",
+    "dht-file-path",
+    "dht-file-path6",
+];
+
+/// The long options of aria2c that name where the download goes: the folder,
+/// the name, and the names of the files of a torrent by their place in it.
+const ARIA2C_WHERE: [&str; 3] = ["dir", "out", "index-out"];
+
+/// The long options of aria2c that name a file it reads besides those it
+/// takes options from: the cookies, the `netrc` and the keys and
+/// certificates it presents.
+const ARIA2C_READ: [&str; 6] = [
+    "load-cookies",
+    "netrc-path",
+    "private-key",
+    "certificate",
+    "rpc-private-key",
+    "rpc-certificate",
+];
+
+/// The options of aria2c the guard reads, in the order they are looked up
+/// when a name is the start of more than one: an option that runs a program
+/// before the files it takes options from, those before the ones that write.
+fn aria2c_names() -> Vec<&'static str> {
+    [
+        ARIA2C_HOOKS.as_slice(),
+        &ARIA2C_OPTION_FILES,
+        &ARIA2C_LONG,
+        &ARIA2C_WHERE,
+        &ARIA2C_READ,
+    ]
+    .concat()
+}
+
+/// The options of aria2c with each long option written as the start of the
+/// name of one the guard reads, as `getopt_long` reads it, read as the whole
+/// name. The guard has not the table of every option of aria2c, so a start
+/// of the name of more than one that it reads is the first of them, in the
+/// order of [`aria2c_names`], the riskier reading: a name that is the start
+/// of an option it does not read too is one aria2c refuses.
+fn aria2c_expanded(args: &[Arg]) -> Vec<Arg> {
+    let names = aria2c_names();
+    let mut out = Vec::with_capacity(args.len());
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if arg.known() == Some("--") {
+            out.push(arg.clone());
+            out.extend(iter.by_ref().cloned());
+            break;
+        }
+        let Some(text) = arg.known().and_then(|text| text.strip_prefix("--")) else {
+            // An option and a value only known when it runs, written as one
+            // word (`--dir="$D"`, `-d"$D"`), is the option and its value.
+            match attached_value("aria2c", arg) {
+                Some((option, value)) => {
+                    let full = option
+                        .strip_prefix("--")
+                        .and_then(|name| aria2c_full(name, &names));
+                    out.push(Arg::Known(
+                        full.map_or(option.clone(), |full| format!("--{full}")),
+                    ));
+                    out.push(value);
+                }
+                None => out.push(arg.clone()),
+            }
+            continue;
+        };
+        let (name, value) = text
+            .split_once('=')
+            .map_or((text, None), |(name, value)| (name, Some(value)));
+        let full = aria2c_full(name, &names);
+        out.push(match (full, value) {
+            (Some(full), Some(value)) => Arg::Known(format!("--{full}={value}")),
+            (Some(full), None) => Arg::Known(format!("--{full}")),
+            (None, _) => arg.clone(),
+        });
+    }
+    out
+}
+
+/// The option of `names` that `name`, a long option written without its `--`
+/// and its value, is the whole or the start of: exactly, or the first of
+/// those it starts.
+fn aria2c_full<'a>(name: &str, names: &[&'a str]) -> Option<&'a str> {
+    names
+        .iter()
+        .copied()
+        .find(|full| *full == name)
+        .or_else(|| {
+            names
+                .iter()
+                .copied()
+                .find(|full| !name.is_empty() && full.starts_with(name))
+        })
+}
+
+/// The programs `aria2c` runs when a download starts, stops, pauses, fails
+/// or completes (`--on-download-complete` and the others), by the value of
+/// each of those options: aria2c runs the program with the download's number
+/// and files as its arguments.
+pub(crate) fn aria2c_hooks(args: &[Arg]) -> Vec<Arg> {
+    let args = aria2c_expanded(args);
+    option_values(&args, "", &ARIA2C_HOOKS, ARIA2C_VALUED)
+        .into_iter()
+        .filter(|hook| hook.known() != Some(""))
+        .collect()
+}
+
+/// The files `aria2c` takes options from that the line does not show: its
+/// `--conf-path` and `-i` (`--input-file`), `-` the input.
+pub(super) fn aria2c_option_files(args: &[Arg]) -> Vec<Arg> {
+    let args = aria2c_expanded(args);
+    option_values(&args, "i", &ARIA2C_OPTION_FILES, ARIA2C_VALUED)
+}
+
+/// The files `aria2c` reads: those it takes options from, the cookies, the
+/// `netrc` and the keys and certificates it presents; `-` is the input.
+pub(super) fn aria2c_read_files(args: &[Arg]) -> Vec<Arg> {
+    let args = aria2c_expanded(args);
+    let mut files = option_values(&args, "i", &ARIA2C_OPTION_FILES, ARIA2C_VALUED);
+    files.extend(option_values(&args, "", &ARIA2C_READ, ARIA2C_VALUED));
+    files.retain(|file| file.known() != Some("-"));
+    files
+}
+
+/// Whether `aria2c` is told not to read its configuration file (`--no-conf`).
+pub(super) fn aria2c_no_conf(args: &[Arg]) -> bool {
+    aria2c_expanded(args).iter().any(|arg| {
+        arg.known()
+            .is_some_and(|text| text == "--no-conf" || text.eq_ignore_ascii_case("--no-conf=true"))
+    })
+}
+
+/// The files `aria2c` writes besides the download: its log (`-l`), the
+/// cookies (`--save-cookies`) and the session (`--save-session`) it saves,
+/// the statistics of its servers and the file of its DHT routing table.
+/// `-`, the output a program writes to, is no file.
+pub(super) fn aria2c_logged_to(args: &[Arg]) -> Vec<Arg> {
+    let args = aria2c_expanded(args);
+    let mut files = option_values(&args, "l", &ARIA2C_LONG, ARIA2C_VALUED);
+    files.retain(|file| file.known() != Some("-"));
+    files
+}
+
+/// The folder, the name and the names by place in a torrent (`INDEX=PATH`)
+/// aria2c saves the download as: each of `--dir`, `--out` and `--index-out`
+/// by the last value it is given, read as its option reads it.
+pub(super) fn aria2c_where(args: &[Arg]) -> (Option<Arg>, Option<Arg>, Vec<Arg>) {
+    let args = aria2c_expanded(args);
+    let last = |short: &str, long: &str| option_values(&args, short, &[long], ARIA2C_VALUED).pop();
+    // `-O 1=PATH`: the name is after the first `=`.
+    let indexed = option_values(&args, "O", &["index-out"], ARIA2C_VALUED)
+        .into_iter()
+        .map(|value| match value.known() {
+            Some(text) => Arg::Known(
+                text.split_once('=')
+                    .map_or(text, |(_, path)| path)
+                    .to_string(),
+            ),
+            None => value,
+        })
+        .collect();
+    (last("d", "dir"), last("o", "out"), indexed)
+}
+
 /// The options of `key` as the program reads them, written one way: the
 /// option and its value as two words, the value only known when it runs
 /// where it is written as one word with the option (see [`attached_value`]).
@@ -475,8 +735,25 @@ pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
         "curl" => curl_expanded(args),
         "wget" => wget_expanded(args),
+        "aria2c" => aria2c_expanded(args),
         _ => args.to_vec(),
     }
+}
+
+/// The long options of curl that start with the name of one it reads a file
+/// with, and that it has added since 8.5, the last version that takes any
+/// start of the name of an option: a start of such a name is read as the
+/// older option, which the older curl takes it for.
+const CURL_NEWER: [&str; 1] = ["upload-flags"];
+
+/// Every long option of curl whose start curl 8.5 and before take for it: the
+/// whole of its names the guard knows, but the options added since.
+pub(crate) fn curl_long_names() -> Vec<&'static str> {
+    [CURL_LONG.as_slice(), &[CURL_WRITE_OUT], CURL_OTHER]
+        .concat()
+        .into_iter()
+        .filter(|name| !CURL_NEWER.contains(name))
+        .collect()
 }
 
 /// The options of curl, with each `--expand-NAME` read as `--NAME`.
@@ -518,7 +795,14 @@ fn curl_expanded(args: &[Arg]) -> Vec<Arg> {
 
 /// Every long option of wget, by name.
 fn wget_names() -> Vec<&'static str> {
-    [WGET_LONG.as_slice(), &[WGET_WARC], WGET_OTHER].concat()
+    [
+        WGET_LONG.as_slice(),
+        &[WGET_WARC],
+        &WGET_STATS,
+        &WGET_PLUGINS,
+        WGET_OTHER,
+    ]
+    .concat()
 }
 
 /// The options of wget, each long option by its whole name and each value
@@ -573,10 +857,10 @@ fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
         let plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
         return plain.then(|| (format!("--{name}"), Arg::Unknown(value.to_string())));
     }
-    let (valued, sent) = if key == "curl" {
-        (send::CURL_VALUES, "dFTH")
-    } else {
-        (send::WGET_VALUES, "")
+    let (valued, sent) = match key {
+        "curl" => (send::CURL_VALUES, "dFTH"),
+        "aria2c" => (ARIA2C_VALUED, ""),
+        _ => (send::WGET_VALUES, ""),
     };
     for (at, letter) in text.char_indices().skip(1) {
         if !letter.is_ascii_alphanumeric() {
@@ -601,10 +885,13 @@ fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let (writers, others) = if curl {
         (
             [CURL_LONG.as_slice(), &[CURL_WRITE_OUT]].concat(),
-            CURL_OTHER,
+            CURL_OTHER.to_vec(),
         )
     } else {
-        ([WGET_LONG.as_slice(), &[WGET_WARC]].concat(), WGET_OTHER)
+        (
+            [WGET_LONG.as_slice(), &[WGET_WARC], &WGET_STATS[..5]].concat(),
+            [WGET_OTHER, &WGET_PLUGINS, &["stats-all"]].concat(),
+        )
     };
     args.iter()
         .map(|arg| {
@@ -658,6 +945,24 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
             }
         }
     } else {
+        // wget2's statistics files, `[FORMAT:]FILE`, and `--stats-all`'s, a file
+        // only when it is written after `=`.
+        let unformatted = |value: &str| -> String {
+            match value.split_once(':') {
+                Some(("human" | "csv" | "json" | "html" | "tsv", file)) => file.to_string(),
+                _ => value.to_string(),
+            }
+        };
+        for value in option_values(&args, "", &WGET_STATS[..5], valued) {
+            files.push(match value.known() {
+                Some(text) => Arg::Known(unformatted(text)),
+                None => value,
+            });
+        }
+        files.extend(args.iter().filter_map(Arg::known).filter_map(|text| {
+            let file = text.strip_prefix("--stats-all=")?;
+            Some(Arg::Known(unformatted(file)))
+        }));
         // wget writes the archive `PREFIX.warc.gz`, not the prefix.
         files.extend(
             option_values(&args, "", &[WGET_WARC], valued)
@@ -670,6 +975,20 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     }
     files.retain(|file| file.known() != Some("-"));
     files
+}
+
+/// The option of wget2 that loads a plugin (`--plugin`, `--plugin-dirs`,
+/// `--plugin-opt`), each by any start of its name no other option of the
+/// program shares: a library it runs, which the guard does not read.
+pub(super) fn plugin_option(args: &[Arg]) -> Option<Arg> {
+    expanded("wget", args).into_iter().find(|arg| {
+        arg.known()
+            .and_then(|text| text.strip_prefix("--"))
+            .is_some_and(|rest| {
+                let name = rest.split('=').next().unwrap_or(rest);
+                WGET_PLUGINS.contains(&name)
+            })
+    })
 }
 
 /// Whether the text of a format only known when it runs holds an expansion

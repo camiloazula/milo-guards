@@ -6,6 +6,101 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.7 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: the long options of `cp`, `mv`, `ln`,
+`install`, `sed`, `grep`, `diff`, `tar`, `xargs` and `curl` that name a file
+or folder are read when written as the start of their names; `aria2c` is read,
+with the programs its hooks run, the files it reads options from and the files
+it writes in its folder; a place of this machine a copy tool names as a remote
+one is the place, and more commands of the AWS command line write the file
+named last; other names of Python are Python; csh and tcsh may take a `-c`
+from a word that may be several, and `wget` saves where its folder names; a
+container that reaches the machine with no folder to mount is `unreadable`,
+builds, pods and services mount as `run` does, `docker cp` reads and writes
+where its files are, `cargo` runs what its settings name, and `wget2` is read
+as `wget`. A copy, move, link or install whose target folder is written as the
+start of its option's name is a write into that folder, as with the option
+written whole. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.6: a
+false-alarm share of 0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 %
+in cmd), and no everyday answer moved.
+
+- `milo-guards-shell`: the Python for Windows that opens no console (its own
+  name and its launcher's, and the macOS framework's with the version after
+  it), and the builds of Python of another kind (the one without the global
+  lock, a debug build of Windows or of Debian, and a version with a
+  console-less suffix), are read as Python: the code they are given inline is read, and a
+  script they run outside the workspace is `unknown`, as for the other names of
+  Python.
+- `milo-guards-shell`: `aria2c` is read as the program it is. The programs
+  its hook options name (run when a download starts, stops, pauses, fails or
+  completes) are judged as commands it runs, with the download's own words as
+  their arguments, and one that runs a file the same line downloads or writes
+  is a script the line writes. The files its configuration and input-file
+  options name, and the configuration file in a folder that a variable it
+  reads sets, hold options the guard does not read: they are `unknown`, and
+  are read as files, as are the cookies, `netrc`, keys and certificates it is
+  told to read. Its log, its saved cookies and session, the statistics of its
+  servers, its DHT files and the file names it gives a torrent's files are
+  judged as writes where they land, and so is the download, which a script the
+  line runs afterward is judged for. A long option is read by any start of the
+  name of one the guard reads, and a word that holds an option and a value
+  only known when it runs is that option and value.
+- `milo-guards-shell`: a place of this machine that the line of a copy tool
+  names as a remote one is read as the place it is: rclone's backend for the
+  local disk, and the file scheme of `gsutil` and `gcloud storage`, as the
+  destination of a copy are a write where it lands, and as its source are what
+  the copy reads and sends. `azcopy` is read as the other copy tools are, and
+  the commands of the AWS command line that write what they get into a file
+  given as their last operand (the objects of `s3api` and `mediastore-data`,
+  `lambda invoke`, the export and SDK of `apigateway` and `apigatewayv2`,
+  a Glacier job's output, `polly`'s speech, the answers of `bedrock-runtime`,
+  `sagemaker-runtime` and `lexv2-runtime`, the media of `kinesis-video-media`
+  and the asset of a `codeartifact` package) write that file, or any operand
+  after the command when an option the guard does not know may have taken
+  one.
+- `milo-guards-shell`: a container that reaches this machine with no folder
+  to mount is `unreadable`: one that is privileged, shares the processes,
+  memory, names, users, control groups or network of the machine (or one of
+  them with a value only known when it runs), is given a disk, the memory of
+  the machine or devices, a capability over the system, or has its confinement
+  turned off. The mounts and secrets of a build, of a pod's creation, of a
+  service's creation and update, and of `buildah`'s `from` and `run`, are
+  judged as those of a `run` are. `docker cp` (and the `podman`, `nerdctl`,
+  `container` and `compose` forms) writes where it lands on this machine and
+  reads what it copies into a container, so a key it copies in is read.
+  `cargo` runs the programs its settings name (the compiler and its wrappers,
+  the documentation tool, a target's linker and runner, the credential
+  providers), given on the line or in the variables it reads for them; a file
+  of settings it is given, and the folder a variable it reads sets for its
+  home, hold settings the guard does not read. `wget2` is read as `wget`, with
+  the statistics and TLS state files it writes, the variables of its settings
+  file, and the plugins it loads, which the guard does not read.
+- `milo-guards-shell`: a word after the command of csh or tcsh that may be
+  several words where the line runs may hold a `-c` and its command, in
+  PowerShell (a splat) and cmd (a variable) as it did in a POSIX shell, and so
+  does a wildcard in a POSIX shell, which may match names that are options.
+  The downloads of `wget` are saved where its folder option names, also when
+  that folder is only known when it runs; an address only known when it runs,
+  or the file of addresses it reads, is saved as a name only known when it
+  runs, so the folder is written to; and an address with no scheme, which wget
+  fetches over HTTP, or with no path, is saved as it would be.
+- `milo-guards-shell`: the long options of `cp`, `mv`, `ln`, `install`, `sed`,
+  `grep`, `diff`, `tar` and `xargs` that name a folder or a file they write,
+  read or take their words from, and `sed`'s option to edit in place, are read
+  when they are written as the start of the option's name, as `getopt_long`
+  reads them: the files are judged as they are when the option is written
+  whole. A start of the names of two options is neither. The long options of
+  `curl` that read or send a file, or take options from one (`--config`,
+  `--data`, `--data-ascii`, `--data-binary`, `--data-urlencode`, `--form`, `--header`,
+  `--json`, `--upload-file` and `--variable`), are read the same way (for the curl
+  that takes a start of a name), and so is a word of any of these programs
+  that holds such an option and a value only known when it runs. `xargs` finds the
+  command its input is handed to past a long option written as the start of
+  its name, and past one whose value is optional, which takes no word of its
+  own.
+
 ## 0.3.6 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

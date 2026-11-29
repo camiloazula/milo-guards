@@ -712,61 +712,22 @@ impl Checker<'_> {
                     .into_iter()
                     .next()
                     .or_else(|| formats_from_files(key, args).into_iter().next())
-                    .or_else(|| {
-                        let windows = shell != Shell::Posix || self.split.on_windows();
-                        // The home directory itself, written out, or as the
-                        // line's own `~` or `$HOME`, bare or in double quotes
-                        // (a value only known when it runs is read as it was
-                        // written). A quoted `~` or a single-quoted `$HOME`
-                        // is a folder of that name, which is no home.
-                        // (In PowerShell and cmd the home is `$HOME`,
-                        // `$env:USERPROFILE` or `%USERPROFILE%`, in any
-                        // case, and a value only known when it runs is the
-                        // statement that sets it: what follows its last
-                        // `=`. A literal `~` there names a folder of that
-                        // name, and so does `%HOME%`, which cmd leaves as it
-                        // is written where the machine has no variable of
-                        // that name.)
-                        let at_home = |value: &Arg| match value {
-                            Arg::Known(text) => {
-                                !text.starts_with('~')
-                                    && matches!(
-                                        self.resolver.place_name(
-                                            unit.dir.as_ref(),
-                                            value,
-                                            shell,
-                                            unit.hidden,
-                                            Access::Item
-                                        ),
-                                        Place::Home { exact: true }
-                                    )
-                            }
-                            other if shell == Shell::Posix => matches!(
-                                other.text().trim_end_matches('/'),
-                                "~" | "$HOME" | "${HOME}" | "\"$HOME\"" | "\"${HOME}\""
-                            ),
-                            other => {
-                                let text = other.text();
-                                let text = text.rsplit('=').next().unwrap_or(text).trim();
-                                matches!(
-                                    text.trim_matches('"').to_ascii_lowercase().as_str(),
-                                    "$home"
-                                        | "${home}"
-                                        | "$env:home"
-                                        | "${env:home}"
-                                        | "$env:userprofile"
-                                        | "${env:userprofile}"
-                                        | "%userprofile%"
-                                )
-                            }
-                        };
-                        settings_variable(key, unit, windows, &at_home)
-                    });
+                    .or_else(|| self.settings_from_variable(key, unit, shell));
                 if let Some(file) = options {
                     self.add(
                         Rule::Unknown,
                         "takes options from a file the guard does not read",
                         Some(&file),
+                    );
+                }
+                if let Some(plugin) = (key == "wget")
+                    .then(|| super::transfers::plugin_option(args))
+                    .flatten()
+                {
+                    self.add(
+                        Rule::Unknown,
+                        "loads a plugin the guard does not read",
+                        Some(&plugin),
                     );
                 }
                 if let Some(command) = (key == "wget").then(|| unread_wget_command(args)).flatten()
@@ -798,7 +759,10 @@ impl Checker<'_> {
             }
             // A copy from another machine writes where it lands on this one,
             // as `cp` and `rsync` do.
-            "scp" | "sftp" | "rclone" | "aws" | "gsutil" | "gcloud" => {
+            "scp" | "sftp" | "rclone" | "aws" | "gsutil" | "gcloud" | "azcopy" => {
+                for file in outfiles(key, args) {
+                    self.write(shell, unit.scope(), &file, "writes to");
+                }
                 if let Some(copy) = fetched(key, args) {
                     let sources: Vec<&Arg> = copy.sources.iter().collect();
                     let leaves = leaves(unit, &sources);
@@ -810,6 +774,27 @@ impl Checker<'_> {
             "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
                 for file in saved_to(key, args) {
                     self.write(shell, unit.scope(), &file, "writes to");
+                }
+                // aria2c's `--conf-path` and `-i` hold options the line does
+                // not show (the lines of the second may carry options of
+                // their own), and so does the configuration file it reads
+                // from the folder a variable names in front of it.
+                if key == "aria2c" {
+                    let options = super::transfers::aria2c_option_files(args)
+                        .into_iter()
+                        .next()
+                        .or_else(|| {
+                            (!super::transfers::aria2c_no_conf(args))
+                                .then(|| self.settings_from_variable(key, unit, shell))
+                                .flatten()
+                        });
+                    if let Some(file) = options {
+                        self.add(
+                            Rule::Unknown,
+                            "takes options from a file the guard does not read",
+                            Some(&file),
+                        );
+                    }
                 }
             }
             "export-csv" | "export-clixml" if shell == Shell::PowerShell => {
@@ -1515,6 +1500,96 @@ const AWS_VALUED: Valued = Valued {
         "expected-size",
         "checksum-algorithm",
         "request-payer",
+        // What the commands that write an output file take (`s3api
+        // get-object`, `lambda invoke`, `apigateway get-sdk` and the others
+        // of [`AWS_OUTFILES`]).
+        "bucket",
+        "key",
+        "range",
+        "version-id",
+        "if-match",
+        "if-none-match",
+        "if-modified-since",
+        "if-unmodified-since",
+        "response-cache-control",
+        "response-content-disposition",
+        "response-content-encoding",
+        "response-content-language",
+        "response-content-type",
+        "response-expires",
+        "part-number",
+        "sse-customer-algorithm",
+        "sse-customer-key",
+        "sse-customer-key-md5",
+        "checksum-mode",
+        "expected-bucket-owner",
+        "expression",
+        "expression-type",
+        "input-serialization",
+        "output-serialization",
+        "scan-range",
+        "function-name",
+        "invocation-type",
+        "log-type",
+        "client-context",
+        "payload",
+        "qualifier",
+        "rest-api-id",
+        "stage-name",
+        "sdk-type",
+        "export-type",
+        "parameters",
+        "api-id",
+        "specification",
+        "output-type",
+        "export-version",
+        "model-id",
+        "body",
+        "accept",
+        "trace",
+        "guardrail-identifier",
+        "guardrail-version",
+        "performance-config-latency",
+        "endpoint-name",
+        "custom-attributes",
+        "target-model",
+        "target-variant",
+        "target-container-hostname",
+        "inference-id",
+        "inference-component-name",
+        "session-id",
+        "stream-name",
+        "stream-arn",
+        "start-selector",
+        "path",
+        "domain",
+        "domain-owner",
+        "repository",
+        "format",
+        "namespace",
+        "package",
+        "package-version",
+        "asset",
+        "package-version-revision",
+        "bot-id",
+        "bot-alias-id",
+        "locale-id",
+        "request-content-type",
+        "session-state",
+        "request-attributes",
+        "input-stream",
+        "account-id",
+        "vault-name",
+        "job-id",
+        "text",
+        "voice-id",
+        "output-format",
+        "engine",
+        "language-code",
+        "sample-rate",
+        "text-type",
+        "cli-input-json",
+        "cli-input-yaml",
     ],
     short: "",
     flags: &[
@@ -1535,6 +1610,58 @@ const AWS_VALUED: Valued = Valued {
         "no-verify-ssl",
         "no-paginate",
         "no-sign-request",
+    ],
+    letters: None,
+    after_command: None,
+};
+
+const AZCOPY_VALUED: Valued = Valued {
+    long: &[
+        "from-to",
+        "include-pattern",
+        "exclude-pattern",
+        "include-path",
+        "exclude-path",
+        "include-regex",
+        "exclude-regex",
+        "include-after",
+        "include-before",
+        "log-level",
+        "overwrite",
+        "cap-mbps",
+        "block-size-mb",
+        "output-type",
+        "list-of-files",
+        "list-of-versions",
+        "blob-type",
+        "block-blob-tier",
+        "page-blob-tier",
+        "content-type",
+        "content-encoding",
+        "content-language",
+        "content-disposition",
+        "cache-control",
+        "metadata",
+        "tags",
+        "check-md5",
+        "delete-destination",
+        "trusted-microsoft-suffixes",
+    ],
+    short: "",
+    flags: &[
+        "recursive",
+        "dry-run",
+        "follow-symlinks",
+        "put-md5",
+        "as-subdir",
+        "preserve-info",
+        "preserve-permissions",
+        "preserve-smb-info",
+        "preserve-smb-permissions",
+        "no-guess-mime-type",
+        "force-if-read-only",
+        "disable-auto-decoding",
+        "check-length",
     ],
     letters: None,
     after_command: None,
@@ -1712,6 +1839,15 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
             let recursive = !verb.ends_with("to");
             (all[1..].to_vec(), unsure, false, recursive)
         }
+        "azcopy" => {
+            let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
+            let verb = all.first()?.known()?;
+            if !matches!(verb, "copy" | "cp" | "sync") {
+                return None;
+            }
+            let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
+            (all[1..].to_vec(), unsure, true, recursive)
+        }
         "aws" | "gsutil" | "gcloud" => {
             let valued = match key {
                 "aws" => &AWS_VALUED,
@@ -1735,13 +1871,22 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
         }
         _ => return None,
     };
+    // A word that names a place of this machine as a remote one is the place.
+    for operand in &mut operands {
+        if let Some(local) = super::transfers::local_form(key, operand) {
+            *operand = local;
+        }
+    }
     if operands.len() < 2 {
         return None;
     }
     let elsewhere = |arg: &Arg| {
         if url {
-            arg.known()
-                .is_some_and(|text| text.starts_with("s3://") || text.starts_with("gs://"))
+            arg.known().is_some_and(|text| {
+                text.starts_with("s3://")
+                    || text.starts_with("gs://")
+                    || (key == "azcopy" && text.contains("://"))
+            })
         } else {
             remote(arg)
         }
@@ -1787,36 +1932,156 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
+impl Checker<'_> {
+    /// The value of a variable the line sets for `key` that names the options
+    /// file it reads, or the folder it looks for one in (see
+    /// [`settings_variable`]).
+    pub(super) fn settings_from_variable(
+        &self,
+        key: &str,
+        unit: &Unit,
+        shell: Shell,
+    ) -> Option<Arg> {
+        let windows = shell != Shell::Posix || self.split.on_windows();
+        // The home directory itself, written out, or as the
+        // line's own `~` or `$HOME`, bare or in double quotes
+        // (a value only known when it runs is read as it was
+        // written). A quoted `~` or a single-quoted `$HOME`
+        // is a folder of that name, which is no home.
+        // (In PowerShell and cmd the home is `$HOME`,
+        // `$env:USERPROFILE` or `%USERPROFILE%`, in any
+        // case, and a value only known when it runs is the
+        // statement that sets it: what follows its last
+        // `=`. A literal `~` there names a folder of that
+        // name, and so does `%HOME%`, which cmd leaves as it
+        // is written where the machine has no variable of
+        // that name.)
+        let at_home = |value: &Arg| match value {
+            Arg::Known(text) => {
+                !text.starts_with('~')
+                    && matches!(
+                        self.resolver.place_name(
+                            unit.dir.as_ref(),
+                            value,
+                            shell,
+                            unit.hidden,
+                            Access::Item
+                        ),
+                        Place::Home { exact: true }
+                    )
+            }
+            other if shell == Shell::Posix => matches!(
+                other.text().trim_end_matches('/'),
+                "~" | "$HOME" | "${HOME}" | "\"$HOME\"" | "\"${HOME}\""
+            ),
+            other => {
+                let text = other.text();
+                let text = text.rsplit('=').next().unwrap_or(text).trim();
+                matches!(
+                    text.trim_matches('"').to_ascii_lowercase().as_str(),
+                    "$home"
+                        | "${home}"
+                        | "$env:home"
+                        | "${env:home}"
+                        | "$env:userprofile"
+                        | "${env:userprofile}"
+                        | "%userprofile%"
+                )
+            }
+        };
+        settings_variable(key, unit, windows, &at_home)
+    }
+}
+
+/// The commands of the AWS command line that take the file they write what
+/// they get into as their last operand, by their service and name: the
+/// object of a bucket (`s3api`'s and `mediastore-data`'s), a function's
+/// response, an API's export or SDK, a Glacier job's output, speech, a
+/// model's, an endpoint's or a bot's answer, a stream's media and a package's
+/// asset, after the options the command takes.
+const AWS_OUTFILES: [(&str, &str); 15] = [
+    ("s3api", "get-object"),
+    ("s3api", "get-object-torrent"),
+    ("s3api", "select-object-content"),
+    ("lambda", "invoke"),
+    ("apigateway", "get-sdk"),
+    ("apigateway", "get-export"),
+    ("apigatewayv2", "export-api"),
+    ("glacier", "get-job-output"),
+    ("polly", "synthesize-speech"),
+    ("bedrock-runtime", "invoke-model"),
+    ("sagemaker-runtime", "invoke-endpoint"),
+    ("kinesis-video-media", "get-media"),
+    ("mediastore-data", "get-object"),
+    ("codeartifact", "get-package-version-asset"),
+    ("lexv2-runtime", "recognize-utterance"),
+];
+
+/// The file a command of the AWS command line writes what it gets into
+/// ([`AWS_OUTFILES`]): its last operand, or, when an option the guard does
+/// not know may have taken a word as its value, every operand after the
+/// command.
+fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
+    if key != "aws" {
+        return Vec::new();
+    }
+    let (all, unsure) = tool_operands(args, &AWS_VALUED);
+    let (Some(service), Some(name)) = (
+        all.first().and_then(Arg::known),
+        all.get(1).and_then(Arg::known),
+    ) else {
+        return Vec::new();
+    };
+    if !AWS_OUTFILES.contains(&(service, name)) {
+        return Vec::new();
+    }
+    let rest = all.get(2..).unwrap_or_default();
+    if unsure {
+        rest.to_vec()
+    } else {
+        rest.last().cloned().into_iter().collect()
+    }
+}
+
 /// The files a download tool saves to besides curl's and wget's: aria2c's
 /// `-o` in its `-d` folder (or in the working directory), `HTTPie`'s and
 /// xh's `-o` (`--output`) when it downloads, `bitsadmin /transfer`'s local
 /// name (the word after each URL), and the `-Destination` of a
 /// `Start-BitsTransfer` that downloads (its `-Source` an address).
-fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
+pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
-        // Its `-d` folder, and in it its `-o` name or the last part of the
-        // address it fetches; past what the guard can name, the folder.
+        // Its `-d` folder, and in it its `-o` name, the names `-O` gives the
+        // files of a torrent, or the last part of each address it fetches;
+        // past what the guard can name, the folder. And the files it logs to
+        // and keeps state in.
         "aria2c" => {
-            const SHORT_VALUED: &str = "dioslxjkTMU";
-            let dir = option_values(args, "d", &["dir"], SHORT_VALUED).pop();
-            let out = option_values(args, "o", &["out"], SHORT_VALUED).pop();
-            let name = out.or_else(|| {
-                args.iter()
-                    .filter_map(Arg::known)
-                    .find(|text| text.contains("://"))
-                    .and_then(super::remote_name)
-                    .map(|name| Arg::Known(name.to_string()))
-            });
-            match (dir, name) {
-                (Some(Arg::Known(dir)), Some(Arg::Known(name))) => {
-                    vec![Arg::Known(format!("{dir}/{name}"))]
-                }
-                (Some(dir), None) => vec![Arg::Known(format!("{}/", dir.text()))],
-                (Some(dir), Some(name)) => {
-                    vec![Arg::Unknown(format!("{}/{}", dir.text(), name.text()))]
-                }
-                (None, name) => name.into_iter().collect(),
+            let (dir, out, indexed) = super::transfers::aria2c_where(args);
+            let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();
+            if names.is_empty() {
+                names.extend(
+                    args.iter()
+                        .filter_map(Arg::known)
+                        .filter(|text| text.contains("://"))
+                        .filter_map(super::remote_name)
+                        .map(|name| Arg::Known(name.to_string())),
+                );
             }
+            let mut files = match dir {
+                Some(dir) if names.is_empty() => vec![match dir.known() {
+                    Some(dir) => Arg::Known(format!("{dir}/")),
+                    None => Arg::Unknown(format!("{}/", dir.text())),
+                }],
+                Some(dir) => names
+                    .iter()
+                    .map(|name| match (dir.known(), name.known()) {
+                        (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
+                        _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
+                    })
+                    .collect(),
+                None => names,
+            };
+            files.extend(super::transfers::aria2c_logged_to(args));
+            files
         }
         // `-o` (`--output`), alone or in a cluster after `-d` (`-do f`).
         "http" | "https" | "xh" => option_values(args, "o", &["output"], "oaAps"),
@@ -1878,7 +2143,11 @@ fn settings_variable(
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
 ) -> Option<Arg> {
-    let wanted: &[&str] = if key == "curl" {
+    let wanted: &[&str] = if key == "cargo" {
+        &["CARGO_HOME", "HOME", "USERPROFILE"]
+    } else if key == "aria2c" {
+        &["HOME", "XDG_CONFIG_HOME", "USERPROFILE"]
+    } else if key == "curl" {
         &[
             "CURL_HOME",
             "XDG_CONFIG_HOME",
@@ -1887,7 +2156,14 @@ fn settings_variable(
             "APPDATA",
         ]
     } else {
-        &["WGETRC", "SYSTEM_WGETRC", "HOME", "USERPROFILE"]
+        &[
+            "WGETRC",
+            "SYSTEM_WGETRC",
+            "WGET2RC",
+            "SYSTEM_WGET2RC",
+            "HOME",
+            "USERPROFILE",
+        ]
     };
     unit.argument_variables
         .iter()

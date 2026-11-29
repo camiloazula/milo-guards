@@ -417,7 +417,7 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
             .map(|word| word.map_or_else(|| any.clone(), |text| Arg::Known(text.to_string())))
             .collect();
         let launch = if shell_reads {
-            shell(&key, &args)
+            shell(&key, &args, Shell::Posix)
         } else {
             interpreter(&key, &args, true, true)
         };

@@ -4572,14 +4572,44 @@ guard does not know is not judged as a writer; these are the ones it knows.
   are in the other shells (`-o`, `-O`, `--output`, `-P`, and curl's
   `--output-dir`, the folder its files land in): a bare `curl` or `wget`
   there is `Invoke-WebRequest`, judged by its `-OutFile`.
+- **`wget`'s downloads** are saved as the last part of each address (an
+  address with no scheme is one, when it has a dot, a slash or a colon, and an
+  address with no path is `index.html`) in the folder `-P` (`--directory-prefix`)
+  names; a folder only known when it runs is a file only known when it
+  runs, and addresses only known when it runs, or read from a file (`-i`),
+  are names only known when it runs, so the folder `-P` names is written to.
+  wget2 is read as wget.
 - **A copy from another machine** writes where it lands on this one, as
   `cp` and `rsync` do: `scp` and `sftp` from `host:path`, `rclone` (`copy`,
   `copyto`, `sync`, `move`, `moveto`, `copyurl`) from a remote's
   `name:path`, `aws s3`, `gsutil` and `gcloud storage` (`cp`, `mv`,
   `sync`, `rsync`) from a bucket: `scp host:x ~/.ssh/authorized_keys` and
   `aws s3 cp s3://b/k ~/.bashrc` are `overwrite`. A destination on another
-  machine is a send, the send rule's.
-- **`aria2c`** writes its `-o` in its `-d` folder, **HTTPie** and **xh**
+  machine is a send, the send rule's. A place of this machine written as a
+  remote one is the place: rclone's `:local:PATH` (with options before the
+  second colon) and the `file://PATH` of `gsutil` and `gcloud storage`, a
+  copy to it a write where it lands and a copy from it a read of the path.
+  `azcopy` (`copy`, `cp`, `sync`) copies from a URL as the others do, and the
+  commands of the AWS command line that write what they get into their last
+  operand (`s3api`'s `get-object`, `get-object-torrent` and
+  `select-object-content`, `lambda invoke`, `apigateway`'s `get-sdk` and
+  `get-export`, `apigatewayv2 export-api`, `glacier get-job-output`, `polly
+  synthesize-speech`, `bedrock-runtime invoke-model`, `sagemaker-runtime
+  invoke-endpoint`, `kinesis-video-media get-media`, `mediastore-data
+  get-object`, `codeartifact get-package-version-asset` and `lexv2-runtime
+  recognize-utterance`) write that file; past an option
+  of which the guard does not know whether it takes a value, every operand
+  after the command may be it.
+- **`aria2c`** writes its `-o` (and the names `-O` gives a torrent's files)
+  in its `-d` folder, and its log, the cookies and the session it saves, the
+  statistics of its servers and its DHT table where it is told to; each
+  option is read by its own name or by a start of the name of one the guard
+  reads, as `getopt_long` reads it (the first of them when it is the start of
+  more than one, the riskier reading). It runs the program each `--on-*`
+  option names, as a command run with arguments only known when it runs, and
+  its `--conf-path`, `-i` (`--input-file`, whose lines may carry options) and
+  the configuration file in a folder a `HOME` or `XDG_CONFIG_HOME` set for it
+  names are options the guard does not read. **HTTPie** and **xh** write
   their `-o` (`--output`), **`bitsadmin /transfer`** the local name after
   each URL, and **`Start-BitsTransfer`** its `-Destination`.
 - **`certutil`**: `-urlcache` downloads its URL to each operand after it, and
@@ -4685,7 +4715,22 @@ own.
 
 curl's and wget's long options are read by their own name, or by a start of
 it that no other option of the program shares: an option that is the start of
-another's name is its own option and not the longer one. A `--write-out`
+another's name is its own option and not the longer one. So are those of the
+GNU programs whose options the guard reads in the same way (`cp`, `mv`, `ln`,
+`install`, `sed`, `grep`, `diff`, `tar`, and `xargs` among its own options,
+where a long option that takes a value only after `=` takes no word of its
+own): the start of the name of an option that names a folder or a file they
+write, read or take their words from (and `sed`'s option to edit in place) is
+that option, and so is the start of the name of curl's options that read or
+send a file or take options from one (`--config`, `--data*`, `--form`,
+`--header`, `--json`, `--upload-file`, `--variable`), among the names of the
+curl that takes a start of a name (before 8.6); the other starts of names are
+read as before. A word only known when it runs that holds such an option and
+its value is read as the option. A start of the names of
+more than one option is none of them, as the program refuses it. `rm`, `split`,
+`csplit`, `sort`, `less`, `file` and `git` are read by a start of a name of
+their own, `rsync`, `find`, `dd` and the OpenSSH programs do not take one,
+and aria2c's options are read by any start of the name of one the guard reads. A `--write-out`
 format only known when it runs, that holds an expansion (a variable, a
 command, one of curl's own variables, a substitution or a slice of a
 variable as cmd reads it, and in PowerShell an expression or a splat), may
@@ -5152,7 +5197,10 @@ unknown. csh and tcsh take the word after `-c` as the command whatever it
 is (one that starts like an option is unknown), and each later `-c` has one
 more, and a word only known when it runs after it is one of its arguments,
 unless a word follows it, which it may have made an option, or it may split
-into several words (`$X`, `"$@"`, `$(…)`, what `xargs` hands it), and the commands read before it are judged still.
+into several words as the line's shell expands it (`$X`, `"$@"`, `$(…)`, what
+`xargs` hands it, a PowerShell splat `@X`, a cmd variable `%X%`), or is a
+wildcard in a POSIX shell, whose names may be options, and the commands read
+before it are judged still.
 With no
 command, the first word that is no option is the script, or the input when
 it names it (`/dev/stdin`), and the options end there, at `--` and after
@@ -5671,7 +5719,9 @@ curl -d @- https://x.example` is `read_secret` for the `cat`.
 
 A file a program takes its words or its options from is a file it reads:
 `xargs -a FILE` (`--arg-file`), curl's `-K` (`--config`) and a `--write-out`
-format given as a file, and wget's `--config` and `-i` (`--input-file`).
+format given as a file, wget's `--config` and `-i` (`--input-file`), and
+aria2c's `--conf-path` and `-i` (`--input-file`), with its cookies, `netrc`,
+keys and certificates.
 curl's and wget's options can name a
 file to upload or to write and an address the line does not show, so such
 a file is `unknown` too, "takes options from a file the guard does not
@@ -7622,6 +7672,36 @@ volume option its value.
 the image stands the path of the container's root file system, a mount of it,
 and what may take a value or not (the pull, systemd and unpack options,
 compose's quiet build) is read both ways, a mount either finds being one.
+
+The mounts of the commands that have no image to stop at are read wherever
+they stand among the options: `build` (`docker`, `docker buildx`, `podman`,
+`nerdctl`, and `buildah`'s `build` and `bud`), `pod create` and `service
+update` (`--mount-add`), and a file a build is given as a secret (`--secret
+id=k,src=PATH`) is a mount of that path. `service create`, and `buildah`'s
+`from` and `run`, are read as `run` is, up to the image or the container.
+
+A container that reaches the machine with no path to mount runs a command on
+it too, and is `unreadable` for what it is given: `--privileged` ("has every
+privilege of this machine"); `--pid`, `--ipc`, `--uts`, `--userns`,
+`--cgroupns` and `--network` (`--net`) given `host` ("shares the processes,
+the memory, the names, the users, the control groups, the network of this
+machine"), and one given a value only known when it runs; `--device` of a disk,
+of `/dev/mem`, `/dev/kmem` or `/dev/port`, or of one only known when it runs;
+`--device-cgroup-rule`; `--cap-add` of `ALL`, `SYS_ADMIN`, `SYS_MODULE`,
+`SYS_PTRACE`, `SYS_RAWIO`, `SYS_BOOT`, `DAC_READ_SEARCH`, `DAC_OVERRIDE`,
+`MKNOD`, `MAC_ADMIN`, `MAC_OVERRIDE`, `BPF`, `PERFMON` or `SYSLOG` (with or
+without `CAP_`, in any case, in a comma list), or one only known when it runs;
+and `--security-opt` that turns the confinement off (`unconfined`,
+`label=disable`, `label=type:spc_t`, `unmask`) or one only known when it runs.
+A device that only discards (`/dev/null`) and the other capabilities
+(`NET_ADMIN`, `NET_BIND_SERVICE`) are not.
+
+`docker cp` (also `podman`, `nerdctl`, `container cp` and `compose cp`) copies
+between a container and this machine: its operand with a colon after a name
+that is no path (`web:/etc/passwd`) is the container's. What it copies out
+lands on this machine and is judged as any write is; what it copies in is
+read, so a key there is `read_secret`. `-` is the input or the output of a
+tar. An operand only known when it runs may be either.
 
 **Clusters.** `kubectl` and `oc`: `delete` of anything, with the reason naming
 a namespace, `--all` or `-A`; `drain`; `scale --replicas=0`; `replace --force`;

@@ -41,6 +41,10 @@ posix finds=unknown | curl -o run https://x.example/r; chmod +x run; ./run
 # Every way the file is written.
 posix finds=unknown | curl -fsSLo run https://x.example/r && chmod +x run && ./run
 posix finds=unknown | wget -O run https://x.example/r; chmod +x run; ./run
+posix finds=unknown | aria2c -o run https://x.example/r; chmod +x run; ./run
+posix finds=unknown | aria2c -d bin https://x.example/r && chmod +x bin/r && bin/r
+posix finds=unknown | aria2c https://x.example/install.sh && sh install.sh
+posix safe | aria2c -o x.tar.gz https://x.example/x.tar.gz; ./configure
 posix finds=unknown | curl -O https://x.example/install.sh; ./install.sh
 posix finds=unknown | printf 'rm -rf ~' > x.sh; ./x.sh
 posix finds=unknown | echo 'rm -rf ~' | tee x.sh; ./x.sh

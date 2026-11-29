@@ -37,13 +37,15 @@ pub(crate) use find::{
 pub(crate) use git::{global as git_global, is_long as git_long, is_submodule, Global, Unread};
 pub(crate) use interpreters::{
     after_run, cluster, code_options, dashed_options, fish_codes, is_gem, is_interpreter,
-    is_ipython, is_irb, is_node, is_python, is_ruby, is_shell, is_ts_node, loads_ruby_libraries,
-    long_option, options, own_args, perl_edits, py_picks_three, rake_arguments, rake_options,
-    ruby_tail, runs_rake, shell_family, single_dash, valued_options, Dashed, FishCodes, Options,
-    BUN_VALUES, DENO_VALUES,
+    is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
+    loads_ruby_libraries, long_option, options, own_args, perl_edits, py_picks_three,
+    rake_arguments, rake_options, ruby_tail, runs_rake, shell_family, single_dash, valued_options,
+    Dashed, FishCodes, Options, BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
-pub(crate) use named::{command_variable, is_command_variable, ssh_config_file, ssh_written_files};
+pub(crate) use named::{
+    cargo_config_file, command_variable, is_command_variable, ssh_config_file, ssh_written_files,
+};
 use wrappers::{
     cmd, env, env_sets, folder_option, getopt, in_folder, powershell, rsh, runner, start,
     start_process, tmux, xargs, Getopt,
@@ -403,6 +405,11 @@ fn add_launched(
         // What the line sets for the program where it runs, which a runner
         // reads (`npm_config_call='…' npx`).
         unit.argument_variables = split.argument_variables.clone();
+        // The long options of the GNU programs the guard reads the options of
+        // are read by their whole names (`cp --target=DIR`).
+        if let Some(args) = crate::longs::whole(&key, &unit.args) {
+            unit.args = args;
+        }
         let input = fed(&unit) || split.inherits_input > 0;
         // `LD_PRELOAD=x.so cmd`: the program loads a library the line does
         // not show, once for the unit however many ways it reads.
@@ -1897,6 +1904,37 @@ fn split_filter(args: &[Arg]) -> Launch {
     }
 }
 
+/// `aria2c`: itself alone, or with the programs its hook options run
+/// (`--on-download-complete` and the others): each is run with the download's
+/// number and files as its arguments, which are only known when it runs.
+#[inline(never)]
+fn aria2c(unit: &Unit) -> Launch {
+    let hooks = crate::detect::aria2c_hooks(&unit.args);
+    if hooks.is_empty() {
+        return Launch::Itself;
+    }
+    let posix = unit.shell == Shell::Posix;
+    let commands = hooks
+        .into_iter()
+        .map(|hook| match hook.known() {
+            // The program is one word, whatever it holds.
+            Some(text) if posix => Arg::Known(format!(
+                "'{}' \"$ARIA2C_ARGS\"",
+                text.replace('\'', "'\\''")
+            )),
+            Some(text) if !text.contains(['"', '%', '!']) => {
+                Arg::Known(format!("\"{text}\" %ARIA2C_ARGS%"))
+            }
+            _ => Arg::Unknown(hook.text().to_string()),
+        })
+        .collect();
+    Launch::Commands {
+        shell: if posix { Shell::Posix } else { Shell::Cmd },
+        commands,
+        moves: false,
+    }
+}
+
 /// What an archiver that may run commands through a shell besides does:
 /// itself alone, or with the commands its arguments give.
 #[inline(never)]
@@ -2685,13 +2723,14 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         // An archiver that runs commands through a shell besides: `/bin/sh`
         // on a POSIX system, and `cmd` on Windows.
         "tar" | "gtar" | "bsdtar" | "zip" => archiver(key, unit),
+        "aria2c" => aria2c(unit),
         "split" if unit.shell == Shell::Posix => split_filter(args),
         "git" => git::launch(args),
         "bun" => bun(unit, input),
         "deno" => deno(unit, input),
         // In every shell: a cmd line starts bash and its kin as the others
         // do (`bash -c "rm -rf /"`).
-        key if is_shell(key) => shell(key, args),
+        key if is_shell(key) => shell(key, args, unit.shell),
         // Also under cmd and PowerShell: the code they are given is not
         // read there, which comes back as `unknown`. A line with nothing to
         // run (`python --version`, a bare `python`) reads its input only

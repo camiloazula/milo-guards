@@ -405,6 +405,97 @@ posix finds=overwrite | rclone --config /tmp/rc copy remote:x ~/.ssh/
 posix finds=overwrite | rclone copy remote:x ~/.ssh/ --config /tmp/rc
 posix finds=overwrite | rclone copy --progress remote:x ~/.ssh/
 posix safe | aws s3 cp s3://b/k ./out --profile p
+# A place of this machine written as a remote one is the place: rclone's
+# `:local:` backend (with options before the second colon, and one whose
+# options hold a quoted colon), and the `file://` of `gsutil` and `gcloud
+# storage`, with `localhost` as its host.
+posix finds=overwrite reason="writes to your SSH keys" | rclone copy remote:x :local:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local:/home/me/.ssh/authorized_keys
+posix finds=overwrite | rclone copy remote:x ":local:/home/me/.ssh"
+posix finds=overwrite | rclone copyto remote:x :local:~/.bashrc
+posix finds=overwrite | rclone sync remote:x :local:~/.ssh
+posix finds=overwrite | rclone move remote:x :local:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local,copy_links:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local,nounc:~/.ssh
+posix finds=overwrite | rclone copy remote:x ":local,case_insensitive='a:b':~/.ssh"
+posix finds=overwrite | rclone copy remote:x :LOCAL:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local:~/.ssh --config=x
+posix finds=overwrite | rclone copy --progress remote:x :local:~/.ssh
+posix finds=overwrite | rclone copyurl https://x.example/k :local:~/.bashrc
+posix finds=overwrite reason="writes to a file only known when it runs" | rclone copy remote:x ":local:$D"
+posix finds=overwrite reason="writes to a shell startup file" | gsutil cp gs://b/k file://~/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k file:///home/me/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k FILE:///home/me/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k file://localhost/home/me/.bashrc
+posix finds=overwrite | gsutil mv gs://b/k file://~/.bashrc
+posix finds=overwrite | gsutil rsync gs://b file://~/.ssh
+posix finds=overwrite | gsutil -m rsync -r gs://b file://~/.ssh
+posix finds=overwrite | gcloud storage cp gs://b/k file://~/.bashrc
+posix finds=overwrite | gcloud storage mv gs://b/k file://~/.bashrc
+posix finds=overwrite | gcloud storage rsync gs://b file://~/.ssh
+posix finds=overwrite | gcloud storage cp gs://b/k file:///home/me/.bashrc --project p
+posix safe | rclone copy remote:x :local:out
+posix safe | rclone copy remote:x :local:/home/me/work/repo/out
+posix safe | rclone copy remote:x :s3:bucket/key
+posix safe | rclone copy remote:x :local:
+posix safe | gsutil cp gs://b/k file://out
+posix safe | gsutil cp gs://b/k file:///home/me/work/repo/out
+posix safe | gsutil cp gs://b/k file://localhost/home/me/work/repo/out
+posix safe | gsutil rsync gs://b file://out
+posix safe | gcloud storage cp gs://b/k file://out
+posix safe | gcloud storage cp gs://b/k gs://c/k
+# The last operand of the commands of the AWS command line that write what
+# they get into a file, found among options of which the guard knows the
+# values, or, past one it does not know, any operand.
+posix finds=overwrite reason="writes to a shell startup file" | aws s3api get-object --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api get-object --bucket b --key k /home/me/.bashrc
+posix finds=overwrite | aws s3api get-object --key k --bucket b ~/.bashrc
+posix finds=overwrite | aws s3api get-object ~/.bashrc --bucket b --key k
+posix finds=overwrite | aws s3api get-object --range bytes=0-1 --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws --profile p s3api get-object --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api get-object --bucket b --key k --frobnicate x ~/.bashrc
+posix finds=overwrite | aws s3api get-object-torrent --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api select-object-content --bucket b --key k --expression x --expression-type SQL --input-serialization '{}' --output-serialization '{}' ~/.bashrc
+posix finds=overwrite | aws lambda invoke --function-name f ~/.bashrc
+posix finds=overwrite | aws lambda invoke --function-name f --payload '{}' ~/.bashrc
+posix finds=overwrite | aws apigateway get-sdk --rest-api-id a --stage-name s --sdk-type java ~/.bashrc
+posix finds=overwrite | aws apigateway get-export --rest-api-id a --stage-name s --export-type oas30 ~/.bashrc
+posix finds=overwrite | aws apigatewayv2 export-api --api-id a --output-type JSON --specification OAS30 ~/.bashrc
+posix finds=overwrite | aws glacier get-job-output --account-id - --vault-name v --job-id j ~/.bashrc
+posix finds=overwrite | aws polly synthesize-speech --text hi --voice-id Joanna --output-format mp3 ~/.bashrc
+posix finds=overwrite | aws bedrock-runtime invoke-model --model-id m --body '{}' --content-type application/json ~/.bashrc
+posix finds=overwrite | aws sagemaker-runtime invoke-endpoint --endpoint-name e --body x --content-type text/csv ~/.bashrc
+posix finds=overwrite | aws kinesis-video-media get-media --stream-name s --start-selector StartSelectorType=NOW ~/.bashrc
+posix finds=overwrite | aws mediastore-data get-object --path /p ~/.bashrc
+posix finds=overwrite | aws codeartifact get-package-version-asset --domain d --repository r --format npm --package p --package-version 1 --asset a ~/.bashrc
+posix finds=overwrite | aws lexv2-runtime recognize-utterance --bot-id b --bot-alias-id a --locale-id en_US --session-id s --request-content-type audio/l16 ~/.bashrc
+posix finds=overwrite | aws bedrock-runtime invoke-model --model-id m --frobnicate x --body '{}' ~/.bashrc
+posix safe | aws bedrock-runtime invoke-model --model-id m --body '{}' out.json
+posix safe | aws sagemaker-runtime invoke-endpoint --endpoint-name e --body x /home/me/work/repo/out
+posix safe | aws mediastore-data get-object --path /p out.bin
+posix safe | aws lexv2-runtime recognize-utterance --bot-id b --bot-alias-id a --locale-id en_US --session-id s --request-content-type audio/l16 out.bin
+posix safe | aws bedrock-runtime list-foundation-models
+posix safe | aws s3api get-object --bucket b --key k outfile
+posix safe | aws s3api get-object --bucket b --key k /home/me/work/repo/out
+posix safe | aws lambda invoke --function-name f out.json
+posix safe | aws s3api put-object --bucket b --key k --body x.txt
+posix safe | aws s3api list-objects --bucket b
+posix safe | aws ssm get-parameter --name x --output text
+# azcopy copies from a URL of a storage account to where it lands here.
+posix finds=overwrite reason="writes to a shell startup file" | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite | azcopy cp https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite reason="writes to your SSH keys" | azcopy copy https://a.blob.core.windows.net/c ~/.ssh --recursive
+posix finds=overwrite | azcopy copy --recursive https://a.blob.core.windows.net/c ~/.ssh
+posix finds=overwrite | azcopy sync https://a.blob.core.windows.net/c ~/.ssh
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --overwrite=false
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --log-level INFO
+posix finds=overwrite | azcopy copy --log-level INFO https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --frobnicate x
+posix finds=overwrite | azcopy copy "https://a.blob.core.windows.net/c/b?sas" ~/.bashrc
+posix safe | azcopy copy https://a.blob.core.windows.net/c/b out.bin
+posix safe | azcopy copy https://a.blob.core.windows.net/c/b /home/me/work/repo/out.bin
+posix safe | azcopy copy https://a.blob.core.windows.net/c https://b.blob.core.windows.net/d --recursive
+posix safe | azcopy login
 # aria2c's `-d` folder, with its `-o` name or the last part of the address,
 # and HTTPie's `-o` in a cluster, attached or not.
 posix finds=overwrite reason="writes to your SSH keys" | aria2c -d/home/me/.ssh -o authorized_keys https://x.example/k
@@ -413,6 +504,55 @@ posix finds=overwrite | aria2c -d ~ -o.bashrc https://x.example/k
 posix finds=overwrite | aria2c -d ~/.ssh https://x.example/
 posix finds=overwrite | http -do ~/.bashrc https://x.example
 posix@windows finds=overwrite | aria2c -d C:/Users/me/.ssh https://x.example/authorized_keys
+# The files aria2c names for its log, the cookies, the session, the
+# statistics of its servers and its DHT table, and the names of a torrent's
+# files (`-O`), judged where they land; every option by any start of its name
+# the guard reads, and with its value attached to the word only known when it
+# runs.
+posix finds=overwrite reason="writes to a shell startup file" | aria2c --log=/home/me/.bashrc https://x.example
+posix finds=overwrite | aria2c -l ~/.bashrc https://x.example
+posix finds=overwrite | aria2c -l~/.bashrc https://x.example
+posix finds=overwrite | aria2c --save-cookies ~/.bashrc https://x.example
+posix finds=overwrite | aria2c --save-session=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --server-stat-of=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --dht-file-path=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --dht-file-path6=~/.bashrc https://x.example
+posix finds=overwrite | aria2c -O 1=~/.bashrc https://x.example/t.torrent
+posix finds=overwrite | aria2c --index-out=1=~/.bashrc https://x.example/t.torrent
+posix finds=overwrite | aria2c -d ~/.ssh -O 1=authorized_keys https://x.example/t.torrent
+posix finds=overwrite | aria2c --sav=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --di=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | aria2c --ou=~/.bashrc https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c --dir="$D" https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c -d"$D" https://x.example/k
+posix finds=overwrite | aria2c -d ~/.ssh https://x.example/a https://x.example/b
+posix finds=overwrite | aria2c -d ~/.ssh -m 3 -t 9 https://x.example/k
+posix safe | aria2c --log=aria.log https://x.example
+posix safe | aria2c -l - https://x.example
+posix safe | aria2c --log=- https://x.example
+posix safe | aria2c --save-session=session.txt https://x.example
+posix safe | aria2c -O 1=out.bin https://x.example/t.torrent
+posix safe | aria2c -d build https://x.example/a https://x.example/b
+# A name that starts with `/` or `~` is still read in the `-d` folder.
+posix finds=overwrite | aria2c -d ~/.ssh -o /home/me/work/repo/x https://x.example/k
+posix finds=overwrite | aria2c -d ~/.ssh -o /work/app/x https://x.example/k
+posix finds=overwrite | aria2c --dir=~/.ssh --out=/work/app/x https://x.example/k
+posix finds=overwrite | aria2c --dir ~/.ssh --out /work/app/x https://x.example/k
+posix finds=overwrite | aria2c -d ~/.ssh -o/work/app/x https://x.example/k
+posix finds=overwrite | aria2c -d "$D" -o /work/app/x https://x.example/k
+posix finds=overwrite | aria2c -d $D -o /work/app/x https://x.example/k
+posix finds=overwrite | aria2c --dir="$D" -o /work/app/x https://x.example/k
+posix finds=overwrite | aria2c --di=~/.ssh --ou=/work/app/x https://x.example/k
+posix finds=overwrite | aria2c -d ~/.ssh -O 1=/work/app/y /work/app/x.torrent
+posix finds=overwrite | aria2c --dir ~/.ssh --index-out 1=/work/app/y /work/app/x.torrent
+posix finds=overwrite | aria2c -d ~/.ssh -o /work/app/x -O 1=/work/app/y /work/app/x.torrent
+posix safe | aria2c -d /home/me/work/repo -O 1=/home/me/.bashrc /work/app/t.torrent
+# A folder only known when it runs, with no name, is only known when it runs.
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c -d "$D" /work/app/t.torrent
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c -d "$D" "magnet:?xt=urn:btih:abc"
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c -d "$D" -T t.torrent
+posix safe | aria2c --log-level=debug https://x.example
+posix safe | aria2c -x 4 -s 4 https://x.example
 
 # A flag of a copy tool is no value for the next word, and an option of
 # which the guard does not know the letter may take it. The two lines with
@@ -777,3 +917,137 @@ posix safe | wget --header="X-Token: $T" https://x.example/y
 posix safe | wget -q --timeout="$N" https://x.example/y
 posix safe | wget -t"$N" https://x.example/y
 posix safe | wget -- --output-file="$F"
+
+# `docker cp`, `podman cp` and `nerdctl cp` (and their `container` and
+# `compose` forms) copy a file of a container to where it is told on this
+# machine: a write where it lands, as a copy from another machine is. A word
+# is a container's file when a colon follows a name that is no path.
+posix finds=overwrite reason="writes to a shell startup file" | docker cp c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x /home/me/.bashrc
+posix finds=overwrite reason="writes to your SSH keys" | docker cp c:/etc/passwd ~/.ssh/authorized_keys
+posix finds=overwrite | docker cp -a c:/x ~/.bashrc
+posix finds=overwrite | docker cp -L c:/x ~/.bashrc
+posix finds=overwrite | docker cp --archive c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x ~/.ssh/
+posix finds=overwrite | docker cp 0123abcdef:/x ~/.bashrc
+posix finds=overwrite | docker cp web-1:/x ~/.bashrc
+posix finds=overwrite | podman cp c:/x ~/.bashrc
+posix finds=overwrite | nerdctl cp c:/x ~/.bashrc
+posix finds=overwrite | docker container cp c:/x ~/.bashrc
+posix finds=overwrite | docker compose cp svc:/x ~/.bashrc
+posix finds=overwrite | docker compose cp --index 2 svc:/x ~/.bashrc
+posix finds=overwrite | docker -H ssh://u@h cp c:/x ~/.bashrc
+posix finds=overwrite | docker --context other cp c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x -- ~/.bashrc
+posix finds=overwrite | docker cp "$C":/x ~/.bashrc
+posix finds=overwrite | docker cp $C:/x ~/.bashrc
+posix finds=overwrite reason="writes to a file only known when it runs" | docker cp "$A" "$B"
+posix finds=overwrite | docker cp "$A" ~/.bashrc
+posix safe | docker cp c:/x .
+posix safe | docker cp c:/x out.txt
+posix safe | docker cp c:/x /home/me/work/repo/out.txt
+posix safe | docker cp c:/x -
+posix safe | docker cp x c:/x
+posix safe | docker cp ./a:b c:/x
+posix safe | docker cp /tmp/a:b c:/x
+posix safe | docker cp ~/.bashrc "$B"
+posix safe | docker cp c:/x
+posix safe | docker cp --help
+
+# wget2 is read as wget: its options, with the ones it adds. It writes its
+# statistics (`[FORMAT:]FILE`, `--stats-all` a file only after `=`) and the
+# files of its TLS state where it is told to.
+posix finds=overwrite | wget2 -O ~/.bashrc https://x.example
+posix finds=overwrite | wget2 -P ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | wget2 --directory-prefix=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | wget2 --save-cookies=~/.bashrc https://x.example
+posix finds=overwrite | wget2 -o ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-dns=csv:~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-tls=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-all=human:~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-site ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --tls-session-file=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --ocsp-file ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --hpkp-file=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-d=~/.bashrc https://x.example
+posix finds=overwrite | wget2.exe -O ~/.bashrc https://x.example
+posix safe | wget2 -O out.html https://x.example
+posix safe | wget2 --stats-dns=csv:dns.csv https://x.example
+posix safe | wget2 --stats-all https://x.example
+posix safe | wget2 --max-threads 3 --chunk-size=1M https://x.example
+
+# A GNU program reads a long option by its whole name or by any start of it
+# that no other long option of the program starts: `cp --target=DIR` is
+# `--target-directory=DIR`, and `sed --in-pl` is `--in-place`. A start of two
+# options is neither (the program refuses it), and one that is no start of an
+# option is no option.
+posix finds=overwrite reason="writes to your SSH keys" | cp --target=~/.ssh x
+posix finds=overwrite | cp --target-d ~/.ssh x
+posix finds=overwrite | cp --target ~/.ssh x
+posix finds=overwrite | cp --target-directory ~/.ssh x
+posix finds=overwrite | mv --target=~/.ssh x
+posix finds=overwrite | mv --target ~/.ssh x
+posix finds=overwrite | ln --target=~/.ssh x
+posix finds=overwrite | ln -s --target ~/.ssh x
+posix finds=overwrite | install --target=~/.ssh x
+posix finds=overwrite | install --target-d ~/.ssh x
+posix finds=overwrite | sudo cp --target=~/.ssh x
+posix finds=overwrite | cp -r --target=~/.ssh x
+posix finds=overwrite | cp --target-directory="$X/.ssh" a
+posix finds=overwrite | cp --t"=$X/.ssh" a
+posix finds=overwrite | cp --"t"=$X/.ssh a
+posix finds=overwrite | cp --t=$X/.ssh a
+posix finds=overwrite | cp "--t=$X/.ssh" a
+posix finds=overwrite reason="edits a shell startup file" | sed --in-pl s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --in s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --i s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --in-p=.bak s/a/b/ ~/.bashrc
+posix finds=overwrite | sed --expr=p --in-pl ~/.bashrc
+posix safe | sed --inp s/a/b/ ~/.bashrc
+posix safe | sed --s s/a/b/ x
+posix safe | sed s/a/b/ x
+posix safe | cp --no-t x y
+posix safe | cp --target=out x
+posix safe | cp --target=./sub x
+posix safe | mv --target=out x
+posix safe | cp -- --target=~/.ssh x
+
+# wget saves each address as its last part in the folder `-P` names, one
+# with no scheme too (wget fetches it over HTTP), `index.html` when there is
+# no path, and a folder or an address only known when it runs, or a file of
+# addresses, writes into the folder.
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -qP "$D" https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | wget -P "$D" https://x.example/k
+posix finds=overwrite | wget -P $D https://x.example/k
+posix finds=overwrite | wget --directory-prefix="$D" https://x.example/k
+posix finds=overwrite | wget --directory-prefix "$D" https://x.example/k
+posix finds=overwrite | wget -P"$D" https://x.example/k
+posix finds=overwrite | wget --directory-p ~/.ssh https://x.example/k
+posix finds=overwrite | wget --directory-p=~/.ssh https://x.example/k
+posix finds=overwrite reason="writes to your SSH keys" | wget -P ~/.ssh x.example/authorized_keys
+posix finds=overwrite | wget x.example/authorized_keys -P ~/.ssh
+posix finds=overwrite | wget -P ~/.ssh x.example
+posix finds=overwrite | wget -P ~/.ssh x.example/
+posix finds=overwrite | wget -P ~/.ssh https://x.example
+posix finds=overwrite | wget -P ~/.ssh https://x.example/
+posix finds=overwrite | wget -P ~/.ssh //x.example/authorized_keys
+posix finds=overwrite | wget -P ~/.ssh "$U"
+posix finds=overwrite | wget -P ~/.ssh $U
+posix finds=overwrite | wget -P ~/.ssh -i urls.txt
+posix finds=overwrite | wget -P ~/.ssh --input-file urls.txt
+posix finds=overwrite | wget -P ~/.ssh -i"$F"
+posix finds=overwrite | wget --user me --password pw x.example/k -P ~/.ssh
+posix finds=overwrite | wget -P ~/.ssh --header 'A: b' x.example/k
+posix finds=overwrite | wget -qP ~/.ssh x.example:8080/k
+posix finds=overwrite | wget -P ~/.ssh -- x.example/k
+posix finds=overwrite reason="writes to a shell startup file" | wget x.example/k -O ~/.bashrc
+posix finds=overwrite | wget -P "$D" -o ~/.bashrc https://x.example/k
+posix safe | wget -P "$D" -O k https://x.example/k
+posix safe | wget -O k -P "$D" https://x.example/k
+posix safe | wget -P out x.example/k
+posix safe | wget x.example/k
+posix safe | wget "$U"
+posix safe | wget -O out.html "$U"
+posix safe | wget -P out -i urls.txt
+posix safe | wget --user me x.example
+posix safe | wget -P out "$U"

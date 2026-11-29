@@ -555,36 +555,86 @@ pub(super) fn tf_cli_args(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
         .collect()
 }
 
-/// `xargs`: its options, then the program its input is handed to.
-pub(super) fn xargs(args: &[Arg]) -> Launch {
+/// The long options of `xargs`, by whether each takes a value: `Some(true)`
+/// as the next word or after `=`, `Some(false)` only after `=` (`--eof`,
+/// `--max-lines` and `--replace`, whose value is optional), `None` none.
+const XARGS_LONG: &[(&str, Option<bool>)] = &[
+    ("arg-file", Some(true)),
+    ("delimiter", Some(true)),
+    ("eof", Some(false)),
+    ("exit", None),
+    ("help", None),
+    ("interactive", None),
+    ("max-args", Some(true)),
+    ("max-chars", Some(true)),
+    ("max-lines", Some(false)),
+    ("max-procs", Some(true)),
+    ("no-run-if-empty", None),
+    ("null", None),
+    ("open-tty", None),
+    ("process-slot-var", Some(true)),
+    ("replace", Some(false)),
+    ("show-limits", None),
+    ("verbose", None),
+    ("version", None),
+];
+
+/// What the options of an `xargs` line say: where its own options end, the
+/// string `-I`, `-i` and `--replace` give to put each word in place of, and the
+/// file `-a` (`--arg-file`) gives the words from.
+struct XargsOptions {
+    at: usize,
+    replace: Option<String>,
+    arg_file: Option<Arg>,
+}
+
+/// The options of `xargs` as it reads them: a long one by its whole name or
+/// by any start of it that no other long option starts with, as `getopt_long`
+/// reads it; one that takes a value only after `=` (`--replace`, `--eof`,
+/// `--max-lines`) takes no word of its own.
+fn xargs_options(args: &[Arg]) -> XargsOptions {
+    let names: Vec<&str> = XARGS_LONG.iter().map(|(name, _)| *name).collect();
     let mut replace = None;
+    let mut arg_file = None;
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
             break;
         };
         match text {
-            "-I" => {
+            "-I" | "-J" => {
                 replace = args.get(at + 1).and_then(Arg::known).map(str::to_string);
                 at += 2;
             }
-            "-J" => {
-                replace = args.get(at + 1).and_then(Arg::known).map(str::to_string);
+            "-a" => {
+                arg_file = args.get(at + 1).cloned();
                 at += 2;
             }
-            "-n" | "-P" | "-L" | "-s" | "-d" | "-E" | "-a" | "-R" | "-S" | "--max-args"
-            | "--max-procs" | "--max-lines" | "--max-chars" | "--delimiter" | "--eof"
-            | "--arg-file" | "--process-slot-var" => at += 2,
+            "-n" | "-P" | "-L" | "-s" | "-d" | "-E" | "-R" | "-S" => at += 2,
+            text if text.starts_with("--") && text.len() > 2 => {
+                let (name, value) = text[2..]
+                    .split_once('=')
+                    .map_or((&text[2..], None), |(name, value)| (name, Some(value)));
+                let found = unit::long_named(name, &names)
+                    .and_then(|full| XARGS_LONG.iter().find(|(known, _)| *known == full));
+                match found {
+                    Some(("replace", _)) => {
+                        replace = Some(value.unwrap_or("{}").to_string());
+                        at += 1;
+                    }
+                    Some(("arg-file", _)) => {
+                        arg_file = match value {
+                            Some(value) => Some(Arg::Known(value.to_string())),
+                            None => args.get(at + 1).cloned(),
+                        };
+                        at += if value.is_some() { 1 } else { 2 };
+                    }
+                    Some((_, Some(true))) if value.is_none() => at += 2,
+                    _ => at += 1,
+                }
+            }
             text if text.starts_with("-I") => {
                 replace = Some(text[2..].to_string());
-                at += 1;
-            }
-            "--replace" => {
-                replace = Some("{}".to_string());
-                at += 1;
-            }
-            text if text.starts_with("--replace=") => {
-                replace = Some(text["--replace=".len()..].to_string());
                 at += 1;
             }
             text if text.starts_with("-i") => {
@@ -600,7 +650,7 @@ pub(super) fn xargs(args: &[Arg]) -> Launch {
             // one with it attached (`-0aFILE`) takes none. `-e`, `-i` and
             // `-l` take only the rest of their word, so the cluster ends at
             // the first of them.
-            text if text.starts_with('-') && !text.starts_with("--") && text.len() > 1 => {
+            text if text.starts_with('-') && text.len() > 1 => {
                 let bundle = &text[1..];
                 let valued = bundle
                     .char_indices()
@@ -629,6 +679,16 @@ pub(super) fn xargs(args: &[Arg]) -> Launch {
                         });
                         1
                     }
+                    Some((place, 'a')) => {
+                        let rest = &bundle[place + 1..];
+                        if rest.is_empty() {
+                            arg_file = args.get(at + 1).cloned();
+                            2
+                        } else {
+                            arg_file = Some(Arg::Known(rest.to_string()));
+                            1
+                        }
+                    }
                     Some((place, letter))
                         if place + letter.len_utf8() == bundle.len()
                             && !matches!(letter, 'e' | 'i' | 'l') =>
@@ -638,10 +698,19 @@ pub(super) fn xargs(args: &[Arg]) -> Launch {
                     _ => 1,
                 };
             }
-            text if text.starts_with('-') && text.len() > 1 => at += 1,
             _ => break,
         }
     }
+    XargsOptions {
+        at,
+        replace,
+        arg_file,
+    }
+}
+
+/// `xargs`: its options, then the program its input is handed to.
+pub(super) fn xargs(args: &[Arg]) -> Launch {
+    let XargsOptions { at, replace, .. } = xargs_options(args);
     if at < args.len() {
         Launch::Input { start: at, replace }
     } else {
@@ -650,11 +719,9 @@ pub(super) fn xargs(args: &[Arg]) -> Launch {
 }
 
 /// The file `xargs -a FILE` (`--arg-file`) reads the arguments from,
-/// instead of its input.
+/// instead of its input: the last one given, among its own options.
 pub(super) fn arg_file(args: &[Arg]) -> Option<Arg> {
-    // The short options that take a value, attached or as the next word;
-    // `-e`, `-i` and `-l` take one only attached.
-    unit::option_values(args, "a", &["arg-file"], "adEILnPs").pop()
+    xargs_options(args).arg_file
 }
 
 /// `tmux` runs a command through the user's shell in its sessions and
