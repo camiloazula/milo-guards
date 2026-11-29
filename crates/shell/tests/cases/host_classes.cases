@@ -104,10 +104,14 @@ posix finds=delete,unknown | bash -c 'bash -c "x=\u{3000}1 rm -rf ~"'
 posix safe | bash -c 'echo "a\u{3000}"'
 
 # JavaScript a line gives `node` is read by the code reader, which does not
-# read code that holds one where its scanner may ask.
+# read code that holds a blank where its scanner may ask; a name past ASCII is
+# read as its ASCII twin is.
 posix finds=unknown | node -e 'x\u{3000}= 1'
 posix finds=unknown | node -e 'a;\u{a0}b'
-posix finds=unknown | node -e 'const caf\u{e9} = 1'
+posix finds=unknown reason="runs code the guard does not read fully" | node -e 'const caf\u{e9} = 1'
+posix finds=unknown reason="runs code the guard does not read fully" | node -e 'let \u{540d}\u{524d} = 2'
+posix finds=delete | node -e 'let \u{540d}\u{524d} = 2; require("fs").rmSync("/home/me")'
+posix safe | node -e 'console.log("a\u{3000}")'
 posix finds=unknown | node -e 'console.log(`${x\u{3000}}`)'
 posix safe | node -e 'console.log("caf\u{e9}")'
 posix safe | node -e 'console.log(`caf\u{e9} ${1}`)'

@@ -333,12 +333,17 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   which the one budget adds up. Python the grammar reads two ways at once
   holds a star where Python allows none, and is code that does not parse.
 - **Read by the host.** JavaScript's grammar asks the host's C library
-  whether a character past ASCII is a space, a letter or a digit, and the
-  libraries disagree, so code that holds one where the grammar's scanner may
+  whether a character past ASCII is a space, and after `in`, `instanceof`
+  and a `.` whether it is a letter or a digit, and the libraries disagree, so
+  code that holds a space or a blank past ASCII (Unicode's white space,
+  U+180E, U+200B to U+200D, U+2060, U+FEFF) where the grammar's scanner may
   ask (outside strings, templates' text, regular expressions and comments;
-  everywhere after a place the reader cannot tell code from them) is not
-  read: `unreadable`, "holds a character that some systems read as a space
-  or a letter", on every host. Python's grammar asks the library nothing.
+  everywhere after a place the reader cannot tell code from them), or any
+  character past ASCII right after one of those words, is not read:
+  `unreadable`, "holds a character that some systems read as a space or a
+  letter", on every host. A letter, an identifier, an emoji or a word of
+  another script anywhere else is read as its ASCII twin is. Python's
+  grammar asks the library nothing.
 - **Empty.** Code that is empty or only a comment holds no statement, so it
   is not read whole: `unknown`.
 

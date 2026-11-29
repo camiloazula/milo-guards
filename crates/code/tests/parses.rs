@@ -8,48 +8,57 @@ fn code_parses_when_its_grammar_reads_it_with_no_error() {
     common::cases::check("parses");
 }
 
-/// A character of each length that a C library may class as a space, a
-/// letter, a digit or none, and ones whose low 16 bits are a space to
-/// Microsoft's library (U+13000 for U+3000).
-const CHARACTERS: &[&str] = &[
+/// A character past ASCII that a C library may read as a space or a blank,
+/// with one whose low 16 bits are one (U+13000 for U+3000, to Microsoft's
+/// library).
+const BLANKS: &[&str] = &[
     "\u{85}",
     "\u{a0}",
-    "\u{e9}",
     "\u{1680}",
     "\u{2003}",
     "\u{2028}",
     "\u{200b}",
+    "\u{2060}",
     "\u{3000}",
+    "\u{feff}",
+    "\u{13000}",
+];
+
+/// Letters, digits, names of another script, symbols and emoji.
+const OTHERS: &[&str] = &[
+    "\u{e9}",
     "\u{663}",
     "\u{65e5}",
     "\u{2026}",
-    "\u{feff}",
-    "\u{13000}",
     "\u{1d7d8}",
     "\u{1f389}",
+    "\u{1f000}",
+];
+
+/// Where a character stands in each code below, and whether the code is read
+/// when it is a blank there.
+const PLACES: [(&str, bool); 12] = [
+    ("x = 1;{c}y = 2", false),
+    ("f(a){c}", false),
+    ("`${x{c}}`", false),
+    ("a{c}\nb", false),
+    ("x = a / b; '{c}'", true),
+    ("f(a) / b; '{c}'", false),
+    ("'{c}'", true),
+    ("\"a{c}b\"", true),
+    ("`a{c}b ${1}`", true),
+    ("x = /a{c}b/.test(y)", true),
+    ("x // {c}\ny", true),
+    ("x /* {c} */ + y", true),
 ];
 
 #[test]
-fn javascript_is_read_the_same_whatever_character_a_library_may_class() {
+fn javascript_is_read_the_same_whatever_blank_a_library_may_class() {
     use milo_guards_code::{parses, refusal, Language::JavaScript};
-    // Where the scanner may ask, every character gives the code that is not
+    // Where the scanner may ask, every blank gives the code that is not
     // read; where it holds text, every one gives the code that is.
-    let places = [
-        ("x = 1;{c}y = 2", false),
-        ("f(a){c}", false),
-        ("`${x{c}}`", false),
-        ("a{c}\nb", false),
-        ("x = a / b; '{c}'", true),
-        ("f(a) / b; '{c}'", false),
-        ("'{c}'", true),
-        ("\"a{c}b\"", true),
-        ("`a{c}b ${1}`", true),
-        ("x = /a{c}b/.test(y)", true),
-        ("x // {c}\ny", true),
-        ("x /* {c} */ + y", true),
-    ];
-    for (place, read) in places {
-        for character in CHARACTERS {
+    for (place, read) in PLACES {
+        for character in BLANKS {
             // A line break ends a comment of a line, and what follows is code.
             if place.starts_with("x //") && *character == "\u{2028}" {
                 continue;
@@ -58,5 +67,27 @@ fn javascript_is_read_the_same_whatever_character_a_library_may_class() {
             assert_eq!(parses(JavaScript, &code), read, "{code:?}");
             assert_eq!(refusal(JavaScript, &code).is_none(), read, "{code:?}");
         }
+    }
+}
+
+#[test]
+fn any_other_character_is_read_as_its_ascii_twin_is() {
+    use milo_guards_code::{parses, refusal, Language::JavaScript};
+    for (place, _) in PLACES {
+        let twin = parses(JavaScript, &place.replace("{c}", "a"));
+        for character in OTHERS {
+            let code = place.replace("{c}", character);
+            assert_eq!(parses(JavaScript, &code), twin, "{code:?}");
+            assert!(refusal(JavaScript, &code).is_none(), "{code:?}");
+        }
+    }
+    // Where the scanner asks of a letter or a digit it is not read.
+    for code in [
+        "a\n.\u{663}",
+        "a?.\u{663}",
+        "a\nin\u{e9}",
+        "a\ninstanceof\u{e9}",
+    ] {
+        assert!(refusal(JavaScript, code).is_some(), "{code:?}");
     }
 }

@@ -33,15 +33,19 @@ a caller is here, what it changes inside a guard is in the commits.
   cost grows with its length however its quotes, substitutions and
   here-documents nest.
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: JavaScript
-  that holds a character past ASCII where its grammar's scanner may ask the
-  host's C library about it (outside strings, templates' text, regular
-  expressions and comments, and everywhere after a place the reader cannot
-  tell code from them) is not read, on every host: `read` gives an `Unread`
-  alone, `parses` says no, `refusal` gives the reason, the script guard says
-  `unreadable`, "holds a character that some systems read as a space or a
-  letter", and the shell guard says `unknown` of the inline code, as for any
-  code it does not read. Up to four spaces past ASCII outside strings were
-  read before; none is now.
+  that holds a space or a blank past ASCII (Unicode's white space, U+180E,
+  U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16
+  bits are one) where its grammar's scanner may ask the host's C library about
+  it (outside strings, templates' text, regular expressions and comments, and
+  everywhere after a place the reader cannot tell code from them), or any
+  character past ASCII right after a `.`, `?.`, `in` or `instanceof`, where
+  the scanner asks of a digit or a letter, is not read, on every host: `read`
+  gives an `Unread` alone, `parses` says no, `refusal` gives the reason, the
+  script guard says `unreadable`, "holds a character that some systems read as
+  a space or a letter", and the shell guard says `unknown` of the inline code,
+  as for any code it does not read. A letter, an identifier, an emoji or a
+  word of another script anywhere else is read as its ASCII twin is. Up to four
+  such spaces outside strings were read before; none is now.
 - `milo-guards-code`: what the scan counts on the bytes of Python and
   JavaScript before the parse (the brackets left open, the stars after an
   operator, the `await`s before a `/`) never comes out less than what the

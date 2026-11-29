@@ -61,11 +61,13 @@ ruby parses=yes stops=no | x = <<AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 # a string, a template's text, a regular expression or a comment it is text.
 javascript parses=no | x\u{3000}= 1
 javascript parses=no | a;\u{a0}b
-javascript parses=no | const caf\u{e9} = 1
+javascript parses=yes | const caf\u{e9} = 1
+javascript parses=yes | let \u{540d}\u{524d} = 2
+javascript parses=yes | const x = \u{1f389}.length
 javascript parses=no | a\u{2028}b
 javascript parses=no | \u{feff}console.log(1)
 javascript parses=no | console.log(`${x\u{3000}}`)
-javascript parses=no | f(a) / b; 'caf\u{e9}'
+javascript parses=no | f(a) / b; 'a\u{3000}'
 javascript parses=yes | console.log('caf\u{e9}\u{3000}')
 javascript parses=yes | console.log("\u{2028}")
 javascript parses=yes | console.log(`caf\u{e9} ${1}`)

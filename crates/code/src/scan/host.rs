@@ -2,15 +2,19 @@
 //! library of the host.
 //!
 //! tree-sitter-javascript's scanner asks the C library whether a character is
-//! a space, a letter or a digit (`iswspace`, `iswalpha`, `iswdigit`) at the
-//! start of a token, after a statement, in the text of JSX and in the lookahead
-//! of an automatic semicolon, and the libraries disagree past ASCII: glibc's
-//! and Apple's C locale class no other character, musl's and Microsoft's class
-//! Unicode's, each by its own table, and Microsoft's reads a character past
-//! U+FFFF by its low 16 bits. The same code could then be read one way on one
-//! host and another way on the next, so code that holds such a character where
-//! the scanner may ask is not read, and the reader's answer is the same on
-//! every host.
+//! a space (`iswspace`) at the start of a token, after a statement, in the
+//! text of JSX and in the lookahead of an automatic semicolon; whether it is a
+//! letter (`iswalpha`) in that lookahead right after `in` and `instanceof`;
+//! and whether it is a digit (`iswdigit`) right after a `.` there and after a
+//! `?.`. The libraries disagree past ASCII: glibc's and Apple's C locale class
+//! no other character, musl's and Microsoft's class Unicode's, each by its own
+//! table, and Microsoft's reads a character past U+FFFF by its low 16 bits.
+//! The same code could then be read one way on one host and another way on
+//! the next, so code that holds a blank where the scanner may ask, or a
+//! character past ASCII at the places it asks about a letter or a digit, is
+//! not read, and the reader's answer is the same on every host. A letter, an
+//! identifier, an emoji or a word of another script anywhere else is read as
+//! its ASCII twin is.
 //!
 //! The scanner asks nothing inside the token of a string, of a template's
 //! text, of a regular expression or of a comment: those are the places a
@@ -18,7 +22,7 @@
 //! cannot tell code from a regular expression (a `/` after a `)`, a `]`, a
 //! `}`, `++`, `--` or a keyword that may end a value), or from JSX (a `<`
 //! where an operand goes), and where an HTML-like comment may start, every
-//! character past ASCII after it counts.
+//! character that counts after it does.
 
 /// What the last token that is not white space was.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,7 +102,7 @@ pub(crate) fn javascript(code: &str) -> usize {
         let next = chars.get(i + 1).copied();
         let state = stack.last().copied().unwrap_or(State::Code(0));
         if loose {
-            found += usize::from(!c.is_ascii());
+            found += usize::from(asked(&chars, i));
             i += 1;
             continue;
         }
@@ -133,7 +137,7 @@ pub(crate) fn javascript(code: &str) -> usize {
             State::Line => {
                 if line_end(c) {
                     stack.pop();
-                    found += usize::from(!c.is_ascii());
+                    found += usize::from(asked(&chars, i));
                     first = true;
                 }
             }
@@ -167,7 +171,7 @@ pub(crate) fn javascript(code: &str) -> usize {
             },
             State::Code(depth) => {
                 let at_line_start = first;
-                if !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
+                if c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
                     word.clear();
                 }
                 if line_end(c) {
@@ -176,9 +180,10 @@ pub(crate) fn javascript(code: &str) -> usize {
                     first = false;
                 }
                 if !c.is_ascii() {
-                    found += 1;
+                    found += usize::from(asked(&chars, i));
                     // A name, as far as the scan needs to know.
                     last = Last::Value;
+                    word.clear();
                     i += 1;
                     continue;
                 }
@@ -251,6 +256,55 @@ pub(crate) fn javascript(code: &str) -> usize {
     found
 }
 
+/// A character past ASCII that some C library reads as a space or a blank:
+/// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+/// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
+/// U+FEFF, and a character past U+FFFF whose low 16 bits are one (Microsoft's
+/// library reads it so). Unicode's properties are the same on every host; the
+/// libraries' tables are not, so this is a fixed one that holds all of them.
+fn blank(c: char) -> bool {
+    let low = |c: char| {
+        !c.is_ascii()
+            && (c.is_whitespace()
+                || matches!(
+                    c,
+                    '\u{180e}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'
+                ))
+    };
+    let code = u32::from(c);
+    low(c) || (code > 0xFFFF && char::from_u32(code & 0xFFFF).is_some_and(low))
+}
+
+/// Whether the character at `at` is one the scanner may ask the C library
+/// about where it stands in code: a blank, or any character past ASCII right
+/// after a `.` (where `iswdigit` is asked of the next character of an
+/// automatic semicolon's lookahead, and after `?.`) or right after the word
+/// `in` or `instanceof` (where `iswalpha` is).
+fn asked(chars: &[char], at: usize) -> bool {
+    let Some(&c) = chars.get(at) else {
+        return false;
+    };
+    if c.is_ascii() {
+        return false;
+    }
+    if blank(c) {
+        return true;
+    }
+    let before = chars.get(..at).unwrap_or_default();
+    if before.last() == Some(&'.') {
+        return true;
+    }
+    let word: Vec<char> = before
+        .iter()
+        .rev()
+        .take(11)
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$'))
+        .copied()
+        .collect();
+    let word: String = word.into_iter().rev().collect();
+    word == "in" || word == "instanceof"
+}
+
 /// Whether `chars` holds `needle` at `at`.
 fn i_starts(chars: &[char], at: usize, needle: &str) -> bool {
     needle
@@ -264,14 +318,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_character_past_ascii_in_code_counts() {
+    fn a_blank_in_code_counts() {
         assert_eq!(javascript("x\u{3000}= 1"), 1);
-        assert_eq!(javascript("caf\u{e9} = 1"), 1);
         assert_eq!(javascript("a;\u{a0}b"), 1);
         assert_eq!(javascript("a\u{2028}b"), 1);
         assert_eq!(javascript("\u{feff}a"), 1);
         assert_eq!(javascript("x = `${y\u{3000}}`"), 1);
         assert_eq!(javascript("x = `a${`b${c\u{3000}}`}`"), 1);
+        assert_eq!(javascript("x\u{13000}= 1"), 1);
+    }
+
+    #[test]
+    fn a_letter_an_identifier_or_an_emoji_in_code_does_not() {
+        assert_eq!(javascript("const caf\u{e9} = 1"), 0);
+        assert_eq!(javascript("let \u{540d}\u{524d} = 2"), 0);
+        assert_eq!(javascript("x = \u{1f389}"), 0);
+        assert_eq!(javascript("a\nbegin\u{e9} + 1"), 0);
+        assert_eq!(javascript("a\n\u{e9}b = 1"), 0);
+        assert_eq!(javascript("x = `${caf\u{e9}}`"), 0);
+    }
+
+    #[test]
+    fn where_the_scanner_asks_of_a_letter_or_a_digit_a_character_counts() {
+        assert_eq!(javascript("a\n.\u{663}"), 1);
+        assert_eq!(javascript("a?.\u{663}"), 1);
+        assert_eq!(javascript("a\nin\u{e9}"), 1);
+        assert_eq!(javascript("a\ninstanceof\u{e9}"), 1);
+        assert_eq!(javascript("a\nin \u{e9}"), 0);
     }
 
     #[test]
@@ -291,13 +364,13 @@ mod tests {
 
     #[test]
     fn where_code_cannot_be_told_from_the_rest_every_character_counts() {
-        assert_eq!(javascript("f(a) / b; 'caf\u{e9}'"), 1);
-        assert_eq!(javascript("if (a) /x/.test(b); 'caf\u{e9}'"), 1);
-        assert_eq!(javascript("a++ / 2; 'caf\u{e9}'"), 1);
-        assert_eq!(javascript("x = <a>caf\u{e9}</a>"), 1);
-        assert_eq!(javascript("<!-- a\n'caf\u{e9}'"), 1);
-        assert_eq!(javascript("a\n<b>'caf\u{e9}'"), 1);
-        assert_eq!(javascript("a < b; 'caf\u{e9}'"), 0);
-        assert_eq!(javascript("await / 2; 'caf\u{e9}'"), 1);
+        assert_eq!(javascript("f(a) / b; 'a\u{3000}'"), 1);
+        assert_eq!(javascript("if (a) /x/.test(b); 'a\u{3000}'"), 1);
+        assert_eq!(javascript("a++ / 2; 'a\u{3000}'"), 1);
+        assert_eq!(javascript("x = <a>a\u{3000}</a>"), 1);
+        assert_eq!(javascript("<!-- a\n'a\u{3000}'"), 1);
+        assert_eq!(javascript("a\n<b>'a\u{3000}'"), 1);
+        assert_eq!(javascript("a < b; 'a\u{3000}'"), 0);
+        assert_eq!(javascript("await / 2; 'a\u{3000}'"), 1);
     }
 }
