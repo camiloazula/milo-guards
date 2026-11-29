@@ -6301,6 +6301,10 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     match (unit.shell, key.as_str()) {
         (Shell::Posix, "cd" | "chdir") => match operands(&unit.args, &[]).first() {
             Some(Arg::Known(dash)) if dash == "-" => Some(Arg::Unknown(dash.clone())),
+            // A directory stack entry is a folder only known when it runs.
+            Some(Arg::Known(entry)) if crate::path::stack_home(entry).is_some() => {
+                Some(Arg::Unknown(entry.clone()))
+            }
             Some(target) => Some((*target).clone()),
             None => Some(Arg::Known("~".to_string())),
         },
@@ -6421,6 +6425,8 @@ fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
             stays |= flags.is_some_and(|flags| flags.contains('n'));
         } else if text.starts_with(['-', '+']) {
             // A stack index, `-` (the folder before), or an option unknown.
+            return then(stays, Arg::Unknown(text.to_string()));
+        } else if crate::path::stack_home(text).is_some() {
             return then(stays, Arg::Unknown(text.to_string()));
         } else {
             return then(stays, arg.clone());

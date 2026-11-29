@@ -1192,10 +1192,29 @@ impl Checker<'_> {
         if unit.shell == Shell::Cmd {
             return Cow::Borrowed(unit);
         }
+        let curl = unit.key().as_deref() == Some("curl");
         let names: Vec<Option<Arg>> = unit
             .args
             .iter()
-            .map(|arg| {
+            .enumerate()
+            .map(|(at, arg)| {
+                // A key below a folder only known when it runs is a key in
+                // the home directory, which that folder may be. For curl, a
+                // value an option reads a file from is read as the option
+                // reads it.
+                let via = if curl {
+                    super::secrets::Via::Curl(
+                        at.checked_sub(1)
+                            .and_then(|before| unit.args.get(before))
+                            .and_then(Arg::known)
+                            .and_then(super::secrets::curl_kind),
+                    )
+                } else {
+                    super::secrets::Via::Plain
+                };
+                if let Some(home) = self.homed(arg, unit.shell, unit.hidden, via) {
+                    return Some(home);
+                }
                 let name = super::named_in_unknown_folder(arg)?;
                 let text = name.known()?;
                 // An option with the file attached (`--post-file=$d/.env`)
@@ -1279,6 +1298,10 @@ impl Checker<'_> {
             .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
             .flatten();
         let arg = share.as_ref().unwrap_or(arg);
+        // A key below a folder only known when it runs is a key in the home
+        // directory, which that folder may be.
+        let homed = self.homed(arg, unit.shell, unit.hidden, super::secrets::Via::Plain);
+        let arg = homed.as_ref().unwrap_or(arg);
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
         let text = arg.known().filter(|text| *text != "-")?;
@@ -1339,12 +1362,14 @@ impl Checker<'_> {
                     })
                     .flatten()
                     .or_else(|| {
-                        let homed =
-                            crate::path::in_unknown_folder(unit.dir.as_ref(), arg, unit.shell)?;
-                        match self.place(unit.shell, unit.scope(), &homed, Access::Item) {
-                            Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-                            _ => None,
-                        }
+                        crate::path::in_unknown_folders(unit.dir.as_ref(), arg, unit.shell)
+                            .iter()
+                            .find_map(|homed| {
+                                match self.place(unit.shell, unit.scope(), homed, Access::Item) {
+                                    Place::Sensitive(words, Sensitivity::Secret) => Some(words),
+                                    _ => None,
+                                }
+                            })
                     })
                     // The read rule's own lookup: a Windows name the
                     // spelling does not settle (a stream, a part that ends

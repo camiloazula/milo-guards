@@ -16,6 +16,11 @@ a caller is here, what it changes inside a guard is in the commits.
   so is the command it is, with its own findings. A name only partly known in
   a folder that holds keys or credentials is a read of that folder, as a name
   wholly unknown is.
+- `milo-guards-shell`: a key's file below a folder only known when it runs is
+  read as a key in the home directory, which that folder may be, or a folder
+  that holds it or sits below it, in a read, a send (a value of a curl option
+  that reads a file included) and the folder a `cd` to one leads to, which is a
+  folder only known when it runs. A name that is no key there is no finding.
 ## 0.3.5 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

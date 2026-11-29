@@ -4202,7 +4202,10 @@ judged as it was. The cases are in `tests/cases/resolved_links.cases`.
   working directory, as `./~user` is, and no home at all. `~-`, `~+2`,
   `~-2` and `~2` are directory stack entries, folders only known when it
   runs that may be the home directory, so a key or a credential under one is
-  read as one. `~+` is
+  read as one, in a read and in a send, and so is one that follows a folder
+  only known when it runs of any other kind: the folder may be the home
+  directory, or one that holds it or sits below it (see
+  [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs)). `~+` is
   `$PWD`, and read as `$PWD` is: the working directory (`cat
   ~+/../../.ssh/id_rsa` reads the home directory's key), or a folder only
   known when it runs after a `cd` the guard cannot follow.
