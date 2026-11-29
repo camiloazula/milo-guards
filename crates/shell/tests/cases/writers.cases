@@ -993,6 +993,11 @@ posix finds=overwrite | install --target=~/.ssh x
 posix finds=overwrite | install --target-d ~/.ssh x
 posix finds=overwrite | sudo cp --target=~/.ssh x
 posix finds=overwrite | cp -r --target=~/.ssh x
+posix finds=overwrite | cp --target-directory="$X/.ssh" a
+posix finds=overwrite | cp --t"=$X/.ssh" a
+posix finds=overwrite | cp --"t"=$X/.ssh a
+posix finds=overwrite | cp --t=$X/.ssh a
+posix finds=overwrite | cp "--t=$X/.ssh" a
 posix finds=overwrite reason="edits a shell startup file" | sed --in-pl s/a/b/ ~/.bashrc
 posix finds=overwrite | sed --in s/a/b/ ~/.bashrc
 posix finds=overwrite | sed --i s/a/b/ ~/.bashrc

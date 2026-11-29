@@ -470,7 +470,34 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
             if ended {
                 return arg.clone();
             }
-            // A word only known when it runs is an option as it is written.
+            // A template keeps its own text and source; a word only known
+            // when it runs is an option as it is written.
+            if let Arg::Template { text, source, runs } = arg {
+                if text == "--" {
+                    return arg.clone();
+                }
+                let Some((name, value)) = option_parts(text) else {
+                    return arg.clone();
+                };
+                let Some(full) = rewritten_name(name, &all, rewritten) else {
+                    return arg.clone();
+                };
+                changed = true;
+                let text = match value {
+                    Some(value) => format!("--{full}={value}"),
+                    None => format!("--{full}"),
+                };
+                // A name the source writes some other way (an escape) cannot
+                // be lengthened there: the word is then read by its text.
+                return match lengthened_source(source, name, &full[name.len()..]) {
+                    Some(source) => Arg::Template {
+                        text,
+                        source: source.into(),
+                        runs: *runs,
+                    },
+                    None => Arg::Unknown(text),
+                };
+            }
             let Some(text) = arg.known().or_else(|| written_option(arg)) else {
                 return arg.clone();
             };
@@ -478,14 +505,11 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                 ended = true;
                 return arg.clone();
             }
-            let Some(rest) = text.strip_prefix("--") else {
+            let Some((name, value)) = option_parts(text) else {
                 return arg.clone();
             };
-            let (name, value) = rest
-                .split_once('=')
-                .map_or((rest, None), |(name, value)| (name, Some(value)));
-            match long_named(name, &all) {
-                Some(full) if full != name && rewritten.contains(&full) => {
+            match rewritten_name(name, &all, rewritten) {
+                Some(full) => {
                     changed = true;
                     let text = match value {
                         Some(value) => format!("--{full}={value}"),
@@ -497,11 +521,52 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                         Arg::Unknown(text)
                     }
                 }
-                _ => arg.clone(),
+                None => arg.clone(),
             }
         })
         .collect();
     changed.then_some(read)
+}
+
+/// The name of the long option `text` writes, without its `--`, and the value
+/// after its `=`, if any. `None` for a word that is no long option.
+fn option_parts(text: &str) -> Option<(&str, Option<&str>)> {
+    let rest = text.strip_prefix("--")?;
+    Some(
+        rest.split_once('=')
+            .map_or((rest, None), |(name, value)| (name, Some(value))),
+    )
+}
+
+/// The whole name of the option `name` starts, when it is not already whole
+/// and the guard reads that option by its whole name.
+fn rewritten_name(name: &str, all: &[&'static str], rewritten: &[&str]) -> Option<&'static str> {
+    long_named(name, all).filter(|full| *full != name && rewritten.contains(full))
+}
+
+/// The source of a template whose option name `name` is written as a start of
+/// a longer one, with the rest of the name, `missing`, put in where the name
+/// ends: quotes may stand between its characters and after it
+/// (`--t"=$X/.ssh"`). `None` when the source writes the name some other way
+/// (an escape).
+fn lengthened_source(source: &str, name: &str, missing: &str) -> Option<String> {
+    let mut wanted = "--".chars().chain(name.chars());
+    let mut next = wanted.next();
+    let mut end = 0;
+    for (at, c) in source.char_indices() {
+        let Some(want) = next else { break };
+        if c == want {
+            end = at + c.len_utf8();
+            next = wanted.next();
+        } else if !matches!(c, '"' | '\'') {
+            return None;
+        }
+    }
+    if next.is_some() {
+        return None;
+    }
+    let (head, tail) = source.split_at(end);
+    Some(format!("{head}{missing}{tail}"))
 }
 
 #[cfg(test)]
@@ -571,5 +636,44 @@ mod tests {
         assert!(whole("tar", &known(&["--file=x"])).is_none());
         let read = whole("tar", &known(&["--files-f=x"])).unwrap_or_default();
         assert_eq!(read, known(&["--files-from=x"]));
+    }
+
+    #[test]
+    fn a_template_stays_a_template() {
+        let template = |text: &str, source: &str| Arg::Template {
+            text: text.to_string(),
+            source: source.into(),
+            runs: false,
+        };
+        let read = whole("curl", &[template("--upload-f=$X/a", "--upload-f=$X/a")]);
+        assert_eq!(
+            read,
+            Some(vec![template("--upload-file=$X/a", "--upload-file=$X/a")])
+        );
+        // Quotes around the word, and inside it after the name.
+        let read = whole("curl", &[template("--upload-f=$X", "\"--upload-f=$X\"")]);
+        assert_eq!(
+            read,
+            Some(vec![template("--upload-file=$X", "\"--upload-file=$X\"")])
+        );
+        let read = whole("cp", &[template("--t=$X/a", "--t\"=$X/a\"")]);
+        assert_eq!(
+            read,
+            Some(vec![template(
+                "--target-directory=$X/a",
+                "--target-directory\"=$X/a\""
+            )])
+        );
+        // A name the source writes with an escape is read by its text.
+        let read = whole("cp", &[template("--t=$X/a", "--\\t=$X/a")]);
+        assert_eq!(
+            read,
+            Some(vec![Arg::Unknown("--target-directory=$X/a".to_string())])
+        );
+        // A whole name, a start of two and an option not read by name stay.
+        let whole_name = template("--target-directory=$X", "--target-directory=$X");
+        assert!(whole("cp", &[whole_name]).is_none());
+        assert!(whole("sed", &[template("--s=$X", "--s=$X")]).is_none());
+        assert!(whole("cp", &[template("--no-t=$X", "--no-t=$X")]).is_none());
     }
 }
