@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.9 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: the guards read a line or a script the
+same way on every system, whatever its C library classes as a space or a
+letter; a character that some systems read as a space, at a place the shell's
+grammar asks, makes a shell line `unknown`, and so does a name past ASCII
+before `=` where a command may stand; JavaScript holding such a character
+outside its strings is not read; a here-document whose end word holds a
+character past ASCII is `unreadable`, and what the line does beside it is
+still found; and the code reader's counts of what may cost a reading are
+never fewer than what the grammar finds. Of the 2,934 everyday answers, 2,908
+are `safe`, as in 0.3.8: a false-alarm share of 0.9 % (0.3 % in a POSIX
+shell, none in PowerShell, 4.6 % in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: no answer depends on how the host's C library classes
   a character. The bash and PowerShell grammars' scanners ask the library
   whether a character is a space or a letter, and the libraries disagree past
