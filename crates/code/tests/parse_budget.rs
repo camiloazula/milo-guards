@@ -774,6 +774,16 @@ fn what_a_comment_holds_cancels_nothing_counted_before_it() {
     let code = fit("", "(await <!--c\n/", "", 4 * 1024);
     let work = not_parsed(JavaScript, &code, "await past an HTML-like comment");
     assert!(work.marks > MAX_AWAITED_SLASHES, "{work:?}");
+    // An `await` past an HTML-like comment that runs past a carriage return
+    // and ends at a line feed, U+2028 or U+2029, before a `/`.
+    for end in ["\n", "\u{2028}", "\u{2029}"] {
+        for comment in ["-->", "<!--"] {
+            let unit = format!("await\n{comment}\ra{end}/a/\n");
+            let code = unit.repeat(150);
+            let work = not_parsed(JavaScript, &code, &format!("{unit:?}"));
+            assert!(work.marks > MAX_AWAITED_SLASHES, "{unit:?}: {work:?}");
+        }
+    }
 }
 
 /// A literal of `count` elements made by `element`, between `open` and

@@ -244,12 +244,16 @@ pub(crate) fn raw_awaits(code: &str) -> usize {
     let text = code.as_bytes();
     // Whether a `/` comes from each byte on, past anything that is not part
     // of a name; an HTML-like comment (`<!--`, `-->`) read both as one, to
-    // the line's end, and as none. Worked out from the end, so the whole is
-    // read once.
+    // where the grammar ends it (a line feed, U+2028 or U+2029, and not a
+    // carriage return), and as none. Worked out from the end, so the whole
+    // is read once.
     let mut slash = vec![false; text.len() + 1];
     let mut line_end = text.len();
     for at in (0..text.len()).rev() {
-        if matches!(text[at], b'\n' | b'\r') {
+        if text[at] == b'\n'
+            || text[at..].starts_with("\u{2028}".as_bytes())
+            || text[at..].starts_with("\u{2029}".as_bytes())
+        {
             line_end = at;
         }
         slash[at] = if text[at] == b'/' {

@@ -96,7 +96,10 @@ const PYTHON: [&str; 63] = [
     "\t",
 ];
 
-const JAVASCRIPT: [&str; 76] = [
+const JAVASCRIPT: [&str; 79] = [
+    "\n-->\ra\n/",
+    "\n-->\ra\u{2028}/",
+    "\n-->\ra\u{2029}/",
     "x = 'a\\\r\n`';\n",
     "x = 'a\\?\n`';\n",
     "x = \"a\\\r\n`\";\n",
