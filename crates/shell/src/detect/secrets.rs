@@ -210,7 +210,7 @@ impl Checker<'_> {
         let homes: Vec<Option<Arg>> = unit
             .args
             .iter()
-            .map(|arg| self.homed(arg, unit.shell, unit.hidden, Via::Plain))
+            .map(|arg| self.homed(arg, unit.shell, unit.hidden, Via::Read))
             .collect();
         if homes.iter().all(Option::is_none) {
             return Cow::Borrowed(unit);
@@ -1097,8 +1097,14 @@ fn homes(arg: Arg) -> Vec<Arg> {
 /// How the word of a unit is read by the program it is given to.
 #[derive(Clone, Copy)]
 pub(super) enum Via {
-    /// A word as it is.
+    /// A word as it is, for a program that may read a mark in it (`f=@…`,
+    /// `f@…`): all that is written before the part that holds the variable
+    /// stays.
     Plain,
+    /// A word as it is, for a program that opens the file it names: a name
+    /// and `=` before the variable (`if=$d/…`) stays, and what follows `=`
+    /// is the file.
+    Read,
     /// A word of curl: the value of an option that reads a file from its
     /// value (`-d`, `-F`, `--data-urlencode`, `-H`, each by its kind as curl
     /// reads it, see [`curl_kind`]) or any other word, whose kind is `None`.
@@ -1153,7 +1159,7 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
     let mut word = arg.clone();
     let mut kind = match via {
         Via::Curl(kind) => kind,
-        Via::Plain => None,
+        Via::Plain | Via::Read => None,
     };
     if let Arg::Template { text, .. } | Arg::Unknown(text) = arg {
         // A short option of curl with its value attached (`-T…`, `-d@…`,
@@ -1174,15 +1180,32 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                 _ => Arg::Unknown(value.to_string()),
             };
         } else if !text.starts_with('-')
-            && matches!(via, Via::Plain)
+            && matches!(via, Via::Plain | Via::Read)
             && matches!(arg, Arg::Template { .. })
         {
-            // An operand with a name and `=` before the variable (`if=$d/…`):
-            // the name stays, as the program reads the operand. (A value of a
-            // curl option is read below, by its own marks.)
-            if let Some((name, value)) = text.split_once('=') {
-                if !name.contains(['/', '\\']) && !name.contains(crate::posix::OPAQUE) {
-                    prefix = format!("{name}=");
+            // An operand with a name before the variable (`if=$d/…`,
+            // `f=@$d/…`, `f@$d/…`): the name stays, as the program reads the
+            // operand, and for a program that reads a mark in it (see
+            // [`Via::Plain`]) all that is written before the part that holds
+            // the variable, its mark among it. (A value of a curl option is
+            // read below, by its own marks.)
+            let head = text
+                .find(crate::posix::OPAQUE)
+                .and_then(|variable| text.get(..variable))
+                .unwrap_or_default();
+            let named = head
+                .find('=')
+                .filter(|equals| !head.get(..*equals).unwrap_or(head).contains(['/', '\\']));
+            let marked = matches!(via, Via::Plain);
+            let keep = match (named, head.contains(['/', '\\'])) {
+                (Some(_), false) if marked => head.len(),
+                (Some(equals), _) => equals + 1,
+                (None, false) if marked && head.contains('@') => head.len(),
+                (None, _) => 0,
+            };
+            if let (Some(before), Some(value)) = (text.get(..keep), text.get(keep..)) {
+                if !before.is_empty() {
+                    prefix = before.to_string();
                     word = Arg::Template {
                         text: value.to_string(),
                         source: value.into(),

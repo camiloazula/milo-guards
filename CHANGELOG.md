@@ -27,7 +27,11 @@ a caller is here, what it changes inside a guard is in the commits.
   folder only known when it runs. A name that is no key there is no finding,
   and nor is the file an option of another program than curl names with it
   attached to the option: such a word is not read as a file of its own
-  (curl's attached options are read with their option).
+  (curl's attached options are read with their option). An operand with a name
+  before the variable is read as its program reads it: a program that opens the
+  file after the name and `=` reads it there, and one that reads a file from
+  the operand's mark (`name=@file`, `name@file`) keeps all that is written
+  before the variable, so it sees its mark.
   `//` before such a key is a folder of the root in a POSIX line, a share of a
   server only when the line runs on Windows.
 - `milo-guards-shell`: a value the line gives a variable is that value where a
