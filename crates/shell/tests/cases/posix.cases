@@ -2199,3 +2199,18 @@ posix finds=unknown | export npm_config_call="$X rm -rf ~"; npx foo
 posix finds=unknown | export "npm_config_call"="$X rm -rf ~"; npx foo
 posix safe | export "NAME"="rm -rf ~"; ls
 posix safe | export "NAME"="$X"; npx foo
+
+# `source` and `.` take `--` before the file, and bash 5.3 a `-p` list of
+# folders to look it up in.
+posix finds=unknown reason="runs a script outside the workspace" | source -- /opt/evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | . -- ~/x.sh
+posix finds=unknown reason="runs a script outside the workspace" | source -- ~/.bashrc
+posix finds=unknown reason="runs a script outside the workspace" | source -p /opt evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | source -p /usr/bin:/opt evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | source -p /opt/ -- evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | source -p ./bin /opt/x.sh
+posix finds=unknown reason="runs a script only known when it runs" | source -p "$P" evil.sh
+posix finds=unknown reason="runs a script only known when it runs" | source -p /opt "$F"
+posix safe | source -- ./x.sh
+posix safe | source -- scripts/env.sh
+posix safe | source -p ./bin x.sh

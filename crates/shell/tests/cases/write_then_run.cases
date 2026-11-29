@@ -756,3 +756,5 @@ posix safe | sqlite3 x.db 'select 1'; sh run.sh
 posix safe | sqlite3 x.db '.output sub/run.sh' 'select 1'; sh run.sh
 posix safe | docker exec db psql -o run.sh -c 'select 1'; sh run.sh
 posix safe | ssh host psql -o run.sh -c 'select\s1'; sh run.sh
+posix finds=unknown | echo x > e.sh; . -- e.sh
+posix finds=unknown | echo x > e.sh; source -- e.sh

@@ -4,6 +4,7 @@
 //! `Invoke-Expression`) has that script split in its own grammar. A package
 //! runner (`npx`, `uvx`, `bunx`) is a wrapper for the program it names.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use crate::detect::STARTS_NOTHING;
@@ -2775,10 +2776,13 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
             Launch::Script(Shell::Posix, join(args), Source::joined(args))
         }
         "trap" if unit.shell == Shell::Posix => trap(args),
-        "source" | "." if unit.shell == Shell::Posix => match args.first() {
-            Some(Arg::Known(script)) if is_stdin(script) => Launch::Reads(Reads::Shell),
-            Some(Arg::Known(_)) | None => Launch::Itself,
-            Some(script) => Launch::Script(Shell::Posix, script.clone(), Source::arg(script)),
+        "source" | "." if unit.shell == Shell::Posix => match sourced(args).first() {
+            Some(script) => match script.as_ref() {
+                Arg::Known(script) if is_stdin(script) => Launch::Reads(Reads::Shell),
+                Arg::Known(_) => Launch::Itself,
+                script => Launch::Script(Shell::Posix, script.clone(), Source::arg(script)),
+            },
+            None => Launch::Itself,
         },
         // Package runners start the program they name.
         "npx" | "npm" | "pnpm" | "pnpx" | "pnx" | "yarn" | "bunx" | "uvx" | "uv" | "pipx" => {
@@ -3373,6 +3377,40 @@ fn assigned_before(unit: &Unit, launched: &Launch, fish: bool) -> Vec<String> {
         .filter_map(|(_, arg)| arg.text().split(['=', '+', '[']).next())
         .map(str::to_string)
         .collect()
+}
+
+/// The files `source` and `.` run, from their `args`: the first operand after
+/// a `--`, and with `-p PATH` (bash 5.3), the file of that name in each folder
+/// of the list `PATH` names, or the word that is only known when it runs.
+pub(super) fn sourced(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
+    fn skip(args: &[Arg]) -> &[Arg] {
+        match args.first().and_then(Arg::known) {
+            Some("--") => args.get(1..).unwrap_or_default(),
+            _ => args,
+        }
+    }
+    let args = skip(args);
+    if args.first().and_then(Arg::known) != Some("-p") {
+        return args.first().map(Cow::Borrowed).into_iter().collect();
+    }
+    let Some((dirs, rest)) = args.get(1..).and_then(<[Arg]>::split_first) else {
+        return Vec::new();
+    };
+    let Some(file) = skip(rest).first() else {
+        return vec![Cow::Borrowed(dirs)];
+    };
+    match (dirs.known(), file.known()) {
+        (Some(dirs), Some(name)) if !name.contains('/') => dirs
+            .split(':')
+            .map(|dir| match dir {
+                "" => Arg::Known(name.to_string()),
+                dir => Arg::Known(format!("{}/{name}", dir.trim_end_matches('/'))),
+            })
+            .map(Cow::Owned)
+            .collect(),
+        (None, Some(name)) if !name.contains('/') => vec![Cow::Borrowed(dirs)],
+        _ => vec![Cow::Borrowed(file)],
+    }
 }
 
 /// A script path that is the program's own input: what is piped into it.

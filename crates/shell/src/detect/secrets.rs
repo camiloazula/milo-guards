@@ -630,7 +630,7 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             places
         }
         // `source FILE` runs what the file holds.
-        "source" | "." => args.first().map(Cow::Borrowed).into_iter().collect(),
+        "source" | "." => crate::launch::sourced(args),
         "dd" => args
             .iter()
             .filter_map(|arg| arg.known()?.strip_prefix("if="))

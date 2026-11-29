@@ -3718,6 +3718,9 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
     if is_shell(key) {
         return shell_scripts(key, args);
     }
+    if matches!(key, "source" | ".") {
+        return crate::launch::sourced(args);
+    }
     script_operand(key, args, shell).into_iter().collect()
 }
 
@@ -3725,7 +3728,7 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
 /// word for a letter it does not know (see [`shell_scripts`]).
 fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Option<Cow<'a, Arg>> {
     if matches!(key, "source" | ".") {
-        return args.first().map(Cow::Borrowed);
+        return crate::launch::sourced(args).into_iter().next();
     }
     // `uv run file.py` runs Python on the file.
     if key == "uv" {
