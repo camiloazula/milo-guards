@@ -1263,6 +1263,7 @@ impl Checker<'_> {
         self.data(at, unit, &key);
         self.resources(unit, &key);
         self.mounts(unit, &key);
+        self.container_copy(unit, &key);
         self.ssh_configuration(unit, &key);
         self.system(unit, &key);
         self.settings(at, unit, &key);

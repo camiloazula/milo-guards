@@ -1,11 +1,15 @@
 //! What a program that runs something in another place is given to reach
 //! this machine with: the host paths a container mounts (`docker run -v`,
-//! `--mount`), and the configuration file `ssh` reads (`-F`), whose commands
-//! the guard does not see; and the files OpenSSH's programs write.
+//! `--mount`, a build's volumes and secrets, a service's mounts), what a
+//! container is given that reaches the machine with no path (every privilege,
+//! the processes or the network of the machine, a disk, a capability, a
+//! confinement turned off), the files `docker cp` copies from and to, and the
+//! configuration file `ssh` reads (`-F`), whose commands the guard does not
+//! see; and the files OpenSSH's programs write.
 
 use super::resources::{self, ENGINE_VALUES};
 use super::Checker;
-use crate::launch::{ssh_config_file, ssh_written_files};
+use crate::launch::{cargo_config_file, ssh_config_file, ssh_written_files};
 use crate::path::{Access, Place};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::{Rule, Shell};
@@ -71,6 +75,8 @@ const RUN_FLAGS: &[&str] = &[
     "unsetenv-all",
     "use-aliases",
     "use-api-socket",
+    "with-registry-auth",
+    "no-resolve-image",
 ];
 
 /// The long options of `run` that a program may read with a value or without
@@ -95,6 +101,11 @@ enum Given {
     /// The word where the image stands, after an option that makes it the
     /// root file system of the container (`--rootfs`): a path of the machine.
     Rootfs(Arg),
+    /// An option that gives the container the machine without a path: what
+    /// the container then is (`has every privilege of this machine`).
+    Reach(&'static str, Arg),
+    /// The value of `--device` (`SOURCE[:TARGET][:OPTIONS]`).
+    Device(Arg),
 }
 
 /// What the line says the folder it is in is called, by shell: whether
@@ -115,13 +126,34 @@ impl Checker<'_> {
     /// does not show: a mount beyond the workspace, or one only known when
     /// it runs, is `unreadable`, as bubblewrap's binds are.
     pub(super) fn mounts(&mut self, unit: &Unit, key: &str) {
-        let Some(options) = run_options(resources::read_as(key), &unit.args) else {
+        let key = resources::read_as(key);
+        let folders = self.folders(unit.shell);
+        let given = if let Some(options) = run_options(key, &unit.args) {
+            given_mounts(unit, options)
+        } else if let Some(options) = scanned_options(key, &unit.args) {
+            scanned_mounts(unit, options)
+        } else {
             return;
         };
-        let folders = self.folders(unit.shell);
         let mut sources = Vec::new();
-        for given in given_mounts(unit, options) {
+        for given in given {
             match given {
+                Given::Reach(words, word) => {
+                    self.add(
+                        Rule::Unreadable,
+                        format!("runs a command in a container that {words}"),
+                        Some(&word),
+                    );
+                }
+                Given::Device(value) => {
+                    if let Some(words) = self.device_reach(unit, &value) {
+                        self.add(
+                            Rule::Unreadable,
+                            format!("runs a command in a container that {words}"),
+                            Some(&value),
+                        );
+                    }
+                }
                 Given::Volume(value) => sources.extend(volume_source(&value, folders)),
                 Given::Mount(value) => sources.extend(mount_source(&value, folders)),
                 Given::Unread(word) => sources.push(word),
@@ -153,6 +185,35 @@ impl Checker<'_> {
                 ),
                 Some(&source),
             );
+        }
+    }
+
+    /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`),
+    /// when it is a disk of this machine, a device that shows its memory, or
+    /// one only known when it runs.
+    fn device_reach(&self, unit: &Unit, value: &Arg) -> Option<&'static str> {
+        let Some(text) = value.known() else {
+            return Some("is given a device only known when it runs");
+        };
+        let source = Arg::Known(first_field(text).to_string());
+        let name = first_field(text).rsplit('/').next().unwrap_or_default();
+        if matches!(name, "mem" | "kmem" | "port") {
+            return Some("is given the memory of this machine");
+        }
+        match self.place(unit.shell, unit.scope(), &source, Access::Content) {
+            Place::Disk => Some("is given a disk of this machine"),
+            Place::Unknown => Some("is given a device only known when it runs"),
+            _ => None,
+        }
+    }
+
+    /// `docker cp`, `podman cp` and `nerdctl cp` (and the `container` and
+    /// `compose` forms) copy a file of the container to where it is told on
+    /// this machine: a write where it lands.
+    pub(super) fn container_copy(&mut self, unit: &Unit, key: &str) {
+        let (_, written) = container_copy(resources::read_as(key), &unit.args);
+        for file in written {
+            self.write(unit.shell, unit.scope(), &file, "writes to");
         }
     }
 
@@ -194,6 +255,20 @@ impl Checker<'_> {
         for file in ssh_written_files(key, &unit.args) {
             self.write(unit.shell, unit.scope(), &file, "writes to");
         }
+        // The settings file `cargo --config` is given, and the one in the
+        // folder a variable names, can name a program cargo runs.
+        let settings = cargo_config_file(key, &unit.args).or_else(|| {
+            (key == "cargo")
+                .then(|| self.settings_from_variable(key, unit, unit.shell))
+                .flatten()
+        });
+        if let Some(file) = settings {
+            self.add(
+                Rule::Unknown,
+                "takes options from a file the guard does not read",
+                Some(&file),
+            );
+        }
     }
 }
 
@@ -214,9 +289,17 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
                     let (sub, rest) = resources::command(rest, &[])?;
                     matches!(sub.known()?, "run" | "create").then_some(rest)
                 }
+                "service" => {
+                    let (sub, rest) = resources::command(rest, &[])?;
+                    (sub.known()? == "create").then_some(rest)
+                }
                 "compose" => compose(rest),
                 _ => None,
             }
+        }
+        "buildah" => {
+            let (command, rest) = resources::command(args, ENGINE_VALUES)?;
+            matches!(command.known()?, "from" | "run").then_some(rest)
         }
         "docker-compose" | "podman-compose" => compose(args),
         _ => None,
@@ -292,6 +375,12 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
                     ("use-api-socket", _) if on => {
                         given.push(Given::Volume(Arg::Known(API_SOCKET.to_string())));
                     }
+                    ("privileged", _) if on => {
+                        given.push(Given::Reach(
+                            "has every privilege of this machine",
+                            arg.clone(),
+                        ));
+                    }
                     _ => {}
                 }
                 if attached.is_none() && RUN_FLAGS.contains(&name) {
@@ -305,6 +394,12 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
                 match (name, value) {
                     ("volume", Some(value)) => given.push(Given::Volume(value)),
                     ("mount", Some(value)) => given.push(Given::Mount(value)),
+                    ("device", Some(value)) => given.push(Given::Device(value)),
+                    (name, Some(value)) => {
+                        if let Some(words) = reach(name, &value) {
+                            given.push(Given::Reach(words, value));
+                        }
+                    }
                     _ => {}
                 }
                 at += used;
@@ -342,6 +437,231 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
         }
     }
     given
+}
+
+/// What an option of `run` with the value it is given makes the container
+/// that reaches this machine with no path: it shares a namespace of it
+/// (`--pid host`, and the network, memory, names, users and control groups),
+/// it is given a capability that reaches it (`--cap-add SYS_ADMIN`, `ALL`) or
+/// devices (`--device-cgroup-rule`), or its confinement is off (`--security-opt
+/// seccomp=unconfined`). A value only known when it runs may be any of them.
+fn reach(name: &str, value: &Arg) -> Option<&'static str> {
+    let shared = match name {
+        "pid" => "shares the processes of this machine",
+        "ipc" => "shares the memory of this machine",
+        "uts" => "shares the names of this machine",
+        "userns" => "shares the users of this machine",
+        "cgroupns" => "shares the control groups of this machine",
+        "network" | "net" => "shares the network of this machine",
+        "device-cgroup-rule" => return Some("is given devices of this machine"),
+        "cap-add" => {
+            return match value.known() {
+                Some(text) => text
+                    .split(',')
+                    .any(|capability| {
+                        let capability = capability.trim().to_ascii_uppercase();
+                        let capability = capability.strip_prefix("CAP_").unwrap_or(&capability);
+                        REACHING_CAPABILITIES.contains(&capability)
+                    })
+                    .then_some("is given a capability that reaches this machine"),
+                None => Some("is given a capability only known when it runs"),
+            };
+        }
+        "security-opt" => {
+            return match value.known() {
+                Some(text) => {
+                    let text = text.to_ascii_lowercase();
+                    (text.contains("unconfined")
+                        || text.starts_with("label=disable")
+                        || text.starts_with("label:disable")
+                        || text.starts_with("label=type:spc_t")
+                        || text.starts_with("label:type:spc_t")
+                        || text.starts_with("unmask"))
+                    .then_some("has its confinement turned off")
+                }
+                None => Some("has a confinement only known when it runs"),
+            };
+        }
+        _ => return None,
+    };
+    match value.known() {
+        Some("host") => Some(shared),
+        Some(_) => None,
+        None => Some("shares a part of this machine that is only known when it runs"),
+    }
+}
+
+/// The capabilities that give a container a way to the machine: all of them,
+/// those over the system, its modules, its processes, its devices and its
+/// files' permissions (`CAP_` taken off).
+const REACHING_CAPABILITIES: &[&str] = &[
+    "ALL",
+    "SYS_ADMIN",
+    "SYS_MODULE",
+    "SYS_PTRACE",
+    "SYS_RAWIO",
+    "SYS_BOOT",
+    "DAC_READ_SEARCH",
+    "DAC_OVERRIDE",
+    "MKNOD",
+    "MAC_ADMIN",
+    "MAC_OVERRIDE",
+    "BPF",
+    "PERFMON",
+    "SYSLOG",
+];
+
+/// The options of the commands that mount and have no image or container
+/// before a command of their own, which are read wherever they stand: `build`
+/// (of `docker`, `podman`, `nerdctl`, and `buildah`'s `build` and `bud`),
+/// `pod create` and `service update`. `None` for any other command.
+fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
+    match key {
+        "docker" | "podman" | "nerdctl" => {
+            let (command, rest) = resources::command(args, ENGINE_VALUES)?;
+            match command.known()? {
+                "build" => Some(rest),
+                "buildx" | "builder" | "image" => {
+                    let (sub, rest) = resources::command(rest, &["--builder"])?;
+                    (sub.known()? == "build").then_some(rest)
+                }
+                "pod" => {
+                    let (sub, rest) = resources::command(rest, &[])?;
+                    (sub.known()? == "create").then_some(rest)
+                }
+                "service" => {
+                    let (sub, rest) = resources::command(rest, &[])?;
+                    (sub.known()? == "update").then_some(rest)
+                }
+                _ => None,
+            }
+        }
+        "buildah" => {
+            let (command, rest) = resources::command(args, ENGINE_VALUES)?;
+            matches!(command.known()?, "build" | "bud" | "build-using-dockerfile").then_some(rest)
+        }
+        _ => None,
+    }
+}
+
+/// What the options of a command read wherever they stand give to mount: the
+/// value of `-v` and `--volume`, `--mount` and `--mount-add`, and the source
+/// of a file a build is given as a secret (`--secret id=k,src=PATH`), read as
+/// a mount is. A word only known when it runs that may be options, or that
+/// starts as one, may be any of them.
+fn scanned_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
+    let mut given = Vec::new();
+    let mut at = 0;
+    while let Some(arg) = options.get(at) {
+        at += 1;
+        let Some(text) = arg.known() else {
+            if may_split(arg, unit.shell) || starts_as_option(arg, unit.shell) {
+                given.push(Given::Unread(arg.clone()));
+            }
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, attached) = long
+                .split_once('=')
+                .map_or((long, None), |(name, value)| (name, Some(value)));
+            if matches!(name, "volume" | "mount" | "mount-add" | "secret") {
+                let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
+                at += used - 1;
+                match (name, value) {
+                    ("volume", Some(value)) => given.push(Given::Volume(value)),
+                    (_, Some(value)) => given.push(Given::Mount(value)),
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) else {
+            continue;
+        };
+        if let Some(index) = bundle.find('v') {
+            let rest = &bundle[index + 1..];
+            let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
+            let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
+            at += used - 1;
+            given.extend(value.map(Given::Volume));
+        }
+    }
+    given
+}
+
+/// The commands of `docker`, `podman` and `nerdctl` that copy a file between
+/// a container and this machine, whose operands come after the command:
+/// `cp`, `container cp` and `compose cp`.
+fn copy_operands<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
+    if !matches!(key, "docker" | "podman" | "nerdctl") {
+        return None;
+    }
+    let (command, rest) = resources::command(args, ENGINE_VALUES)?;
+    match command.known()? {
+        "cp" => Some(rest),
+        "container" => {
+            let (sub, rest) = resources::command(rest, &[])?;
+            (sub.known()? == "cp").then_some(rest)
+        }
+        "compose" => {
+            let (sub, rest) = resources::command(rest, resources::COMPOSE_VALUES)?;
+            (sub.known()? == "cp").then_some(rest)
+        }
+        _ => None,
+    }
+}
+
+/// Whether `arg`, an operand of `cp`, names a file of a container
+/// (`CONTAINER:PATH`) as the engine reads it: a word with a colon after a
+/// name, which is no path (no separator before the colon, and not a path of
+/// its own that starts with a dot or a root).
+fn in_container(arg: &Arg) -> bool {
+    arg.known().is_some_and(|text| {
+        !text.starts_with(['/', '\\', '.'])
+            && text
+                .find(':')
+                .is_some_and(|colon| colon > 0 && !text[..colon].contains(['/', '\\']))
+    })
+}
+
+/// The files of this machine a container copy reads, and the ones it writes,
+/// as `(read, written)`: the operand after the container's file is where it
+/// lands, and the operand before it is read to go in. `-` (the input or the
+/// output of a tar) is no file. A word only known when it runs may be either
+/// of the container's or this machine's.
+pub(super) fn container_copy(key: &str, args: &[Arg]) -> (Vec<Arg>, Vec<Arg>) {
+    let Some(rest) = copy_operands(key, args) else {
+        return (Vec::new(), Vec::new());
+    };
+    let operands = crate::unit::operands(rest, &["--index"]);
+    let (Some(from), Some(to)) = (operands.first(), operands.last()) else {
+        return (Vec::new(), Vec::new());
+    };
+    if operands.len() < 2 {
+        return (Vec::new(), Vec::new());
+    }
+    let local = |arg: &&Arg| arg.known() != Some("-");
+    let (mut read, mut written) = (Vec::new(), Vec::new());
+    match (in_container(from), in_container(to)) {
+        (true, false) => written.extend(Some(*to).filter(local)),
+        (false, true) => read.extend(Some(*from).filter(local)),
+        (false, false) => {
+            // A word only known when it runs may be the container's.
+            if from.known().is_some() {
+                read.extend(Some(*from).filter(local).filter(|_| to.known().is_none()));
+            } else {
+                written.extend(Some(*to).filter(local).filter(|_| from.known().is_none()));
+            }
+        }
+        (true, true) => {}
+    }
+    (
+        read.into_iter().cloned().collect(),
+        written.into_iter().cloned().collect(),
+    )
 }
 
 /// A character of an option's name.

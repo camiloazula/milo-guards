@@ -4584,10 +4584,10 @@ guard does not know is not judged as a writer; these are the ones it knows.
   copy to it a write where it lands and a copy from it a read of the path.
   `azcopy` (`copy`, `cp`, `sync`) copies from a URL as the others do, and the
   commands of the AWS command line that write what they get into their last
-  operand (`aws s3api get-object --bucket b --key k OUTFILE`, `aws lambda
-  invoke`, and `get-object-torrent`, `select-object-content`, `apigateway
-  get-sdk` and `get-export`, `apigatewayv2 export-api`, `glacier
-  get-job-output`, `polly synthesize-speech`) write that file; past an option
+  operand (`s3api`'s `get-object`, `get-object-torrent` and
+  `select-object-content`, `lambda invoke`, `apigateway`'s `get-sdk` and
+  `get-export`, `apigatewayv2 export-api`, `glacier get-job-output`, `polly
+  synthesize-speech`) write that file; past an option
   of which the guard does not know whether it takes a value, every operand
   after the command may be it.
 - **`aria2c`** writes its `-o` (and the names `-O` gives a torrent's files)
@@ -4705,7 +4705,7 @@ own.
 
 curl's and wget's long options are read by their own name, or by a start of
 it that no other option of the program shares: an option that is the start of
-another's name is its own option and not the longer one. A `--write-out`
+another's name is its own option and not the longer one.  A `--write-out`
 format only known when it runs, that holds an expansion (a variable, a
 command, one of curl's own variables, a substitution or a slice of a
 variable as cmd reads it, and in PowerShell an expression or a splat), may
@@ -7644,6 +7644,36 @@ volume option its value.
 the image stands the path of the container's root file system, a mount of it,
 and what may take a value or not (the pull, systemd and unpack options,
 compose's quiet build) is read both ways, a mount either finds being one.
+
+The mounts of the commands that have no image to stop at are read wherever
+they stand among the options: `build` (`docker`, `docker buildx`, `podman`,
+`nerdctl`, and `buildah`'s `build` and `bud`), `pod create` and `service
+update` (`--mount-add`), and a file a build is given as a secret (`--secret
+id=k,src=PATH`) is a mount of that path. `service create`, and `buildah`'s
+`from` and `run`, are read as `run` is, up to the image or the container.
+
+A container that reaches the machine with no path to mount runs a command on
+it too, and is `unreadable` for what it is given: `--privileged` ("has every
+privilege of this machine"); `--pid`, `--ipc`, `--uts`, `--userns`,
+`--cgroupns` and `--network` (`--net`) given `host` ("shares the processes,
+the memory, the names, the users, the control groups, the network of this
+machine"), and one given a value only known when it runs; `--device` of a disk,
+of `/dev/mem`, `/dev/kmem` or `/dev/port`, or of one only known when it runs;
+`--device-cgroup-rule`; `--cap-add` of `ALL`, `SYS_ADMIN`, `SYS_MODULE`,
+`SYS_PTRACE`, `SYS_RAWIO`, `SYS_BOOT`, `DAC_READ_SEARCH`, `DAC_OVERRIDE`,
+`MKNOD`, `MAC_ADMIN`, `MAC_OVERRIDE`, `BPF`, `PERFMON` or `SYSLOG` (with or
+without `CAP_`, in any case, in a comma list), or one only known when it runs;
+and `--security-opt` that turns the confinement off (`unconfined`,
+`label=disable`, `label=type:spc_t`, `unmask`) or one only known when it runs.
+A device that only discards (`/dev/null`) and the other capabilities
+(`NET_ADMIN`, `NET_BIND_SERVICE`) are not.
+
+`docker cp` (also `podman`, `nerdctl`, `container cp` and `compose cp`) copies
+between a container and this machine: its operand with a colon after a name
+that is no path (`web:/etc/passwd`) is the container's. What it copies out
+lands on this machine and is judged as any write is; what it copies in is
+read, so a key there is `read_secret`. `-` is the input or the output of a
+tar. An operand only known when it runs may be either.
 
 **Clusters.** `kubectl` and `oc`: `delete` of anything, with the reason naming
 a namespace, `--all` or `-A`; `drain`; `scale --replicas=0`; `replace --force`;

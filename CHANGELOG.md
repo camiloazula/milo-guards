@@ -13,27 +13,44 @@ a caller is here, what it changes inside a guard is in the commits.
   script they run outside the workspace is `unknown`, as for the other names of
   Python.
 - `milo-guards-shell`: `aria2c` is read as the program it is. The programs
-  its `--on-*` hook options name are judged as commands it runs, with the
-  download's own words as their arguments (a hook that runs the file the same
-  line downloads or writes is a script the line writes); the files named by
-  `--conf-path` and `-i` (`--input-file`), and the configuration file of a
-  folder that `HOME` or `XDG_CONFIG_HOME` sets for it, hold options the guard
-  does not read, and are `unknown`, and are read as files; its log, saved
-  cookies and session, server statistics, DHT files and the torrent file names
-  `-O` gives are judged as writes where they land, as is the download, which a
-  script the line runs afterward is judged for; a file it reads (cookies,
-  `netrc`, keys, certificates) is read. A long option is read by any start of
-  the name of one the guard reads, and a word that holds an option and a value
+  its hook options name (run when a download starts, stops, pauses, fails or
+  completes) are judged as commands it runs, with the download's own words as
+  their arguments, and one that runs a file the same line downloads or writes
+  is a script the line writes. The files its configuration and input-file
+  options name, and the configuration file in a folder that a variable it
+  reads sets, hold options the guard does not read: they are `unknown`, and
+  are read as files, as are the cookies, `netrc`, keys and certificates it is
+  told to read. Its log, its saved cookies and session, the statistics of its
+  servers, its DHT files and the file names it gives a torrent's files are
+  judged as writes where they land, and so is the download, which a script the
+  line runs afterward is judged for. A long option is read by any start of the
+  name of one the guard reads, and a word that holds an option and a value
   only known when it runs is that option and value.
-- `milo-guards-shell`: a place of this machine that a copy tool's line
-  writes as a remote one is read as the place it is: rclone's `:local:` backend
-  (with or without options) and the `file://` of `gsutil` and `gcloud storage`
-  as the destination of a copy are a write where it lands, and as its source
-  are what the copy reads and sends. `azcopy` is read as the other copy
-  tools are, and the commands of the AWS command line that write what they get
-  into the file given as their last operand (`aws s3api get-object`, `aws
-  lambda invoke` and the like) write that file, or any operand after the
+- `milo-guards-shell`: a place of this machine that the line of a copy tool
+  names as a remote one is read as the place it is: rclone's backend for the
+  local disk, and the file scheme of `gsutil` and `gcloud storage`, as the
+  destination of a copy are a write where it lands, and as its source are what
+  the copy reads and sends. `azcopy` is read as the other copy tools are, and
+  the commands of the AWS command line that write what they get into a file
+  given as their last operand write that file, or any operand after the
   command when an option the guard does not know may have taken one.
+- `milo-guards-shell`: a container that reaches this machine with no folder
+  to mount is `unreadable`: one that is privileged, shares the processes,
+  memory, names, users, control groups or network of the machine (or one of
+  them with a value only known when it runs), is given a disk, the memory of
+  the machine or devices, a capability over the system, or has its confinement
+  turned off. The mounts and secrets of a build, of a pod's creation, of a
+  service's creation and update, and of `buildah`'s `from` and `run`, are
+  judged as those of a `run` are. `docker cp` (and the `podman`, `nerdctl`,
+  `container` and `compose` forms) writes where it lands on this machine and
+  reads what it copies into a container, so a key it copies in is read.
+  `cargo` runs the programs its settings name (the compiler and its wrappers,
+  the documentation tool, a target's linker and runner, the credential
+  providers), given on the line or in the variables it reads for them; a file
+  of settings it is given, and the folder a variable it reads sets for its
+  home, hold settings the guard does not read. `wget2` is read as `wget`, with
+  the statistics and TLS state files it writes, the variables of its settings
+  file, and the plugins it loads, which the guard does not read.
 
 ## 0.3.6 (2026-11-29)
 

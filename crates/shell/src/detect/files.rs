@@ -720,6 +720,16 @@ impl Checker<'_> {
                         Some(&file),
                     );
                 }
+                if let Some(plugin) = (key == "wget")
+                    .then(|| super::transfers::plugin_option(args))
+                    .flatten()
+                {
+                    self.add(
+                        Rule::Unknown,
+                        "loads a plugin the guard does not read",
+                        Some(&plugin),
+                    );
+                }
                 if let Some(command) = (key == "wget").then(|| unread_wget_command(args)).flatten()
                 {
                     self.add(
@@ -1891,7 +1901,12 @@ impl Checker<'_> {
     /// The value of a variable the line sets for `key` that names the options
     /// file it reads, or the folder it looks for one in (see
     /// [`settings_variable`]).
-    fn settings_from_variable(&self, key: &str, unit: &Unit, shell: Shell) -> Option<Arg> {
+    pub(super) fn settings_from_variable(
+        &self,
+        key: &str,
+        unit: &Unit,
+        shell: Shell,
+    ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
         // The home directory itself, written out, or as the
         // line's own `~` or `$HOME`, bare or in double quotes
@@ -2082,7 +2097,9 @@ fn settings_variable(
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
 ) -> Option<Arg> {
-    let wanted: &[&str] = if key == "aria2c" {
+    let wanted: &[&str] = if key == "cargo" {
+        &["CARGO_HOME", "HOME", "USERPROFILE"]
+    } else if key == "aria2c" {
         &["HOME", "XDG_CONFIG_HOME", "USERPROFILE"]
     } else if key == "curl" {
         &[
@@ -2093,7 +2110,14 @@ fn settings_variable(
             "APPDATA",
         ]
     } else {
-        &["WGETRC", "SYSTEM_WGETRC", "HOME", "USERPROFILE"]
+        &[
+            "WGETRC",
+            "SYSTEM_WGETRC",
+            "WGET2RC",
+            "SYSTEM_WGET2RC",
+            "HOME",
+            "USERPROFILE",
+        ]
     };
     unit.argument_variables
         .iter()

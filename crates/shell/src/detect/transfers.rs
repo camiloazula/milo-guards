@@ -27,14 +27,31 @@ const CURL_LONG: [&str; 10] = [
 /// The long option of curl whose format may write a file.
 const CURL_WRITE_OUT: &str = "write-out";
 
-/// The long options of wget that name a file it writes.
-const WGET_LONG: [&str; 5] = [
+/// The long options of wget (and of wget2) that name a file it writes.
+const WGET_LONG: [&str; 8] = [
     "output-file",
     "append-output",
     "save-cookies",
     "rejected-log",
     "hsts-file",
+    "hpkp-file",
+    "tls-session-file",
+    "ocsp-file",
 ];
+
+/// The long options of wget2 that name the file it writes its statistics to,
+/// `[FORMAT:]FILE`; `--stats-all` too, a file only after `=`.
+const WGET_STATS: [&str; 6] = [
+    "stats-dns",
+    "stats-ocsp",
+    "stats-server",
+    "stats-site",
+    "stats-tls",
+    "stats-all",
+];
+
+/// The long options of wget2 that load a plugin, a library it runs.
+pub(super) const WGET_PLUGINS: [&str; 3] = ["plugin", "plugin-dirs", "plugin-opt"];
 
 /// The long option of wget that names the prefix of the archive it writes.
 const WGET_WARC: &str = "warc-file";
@@ -762,7 +779,14 @@ fn curl_expanded(args: &[Arg]) -> Vec<Arg> {
 
 /// Every long option of wget, by name.
 fn wget_names() -> Vec<&'static str> {
-    [WGET_LONG.as_slice(), &[WGET_WARC], WGET_OTHER].concat()
+    [
+        WGET_LONG.as_slice(),
+        &[WGET_WARC],
+        &WGET_STATS,
+        &WGET_PLUGINS,
+        WGET_OTHER,
+    ]
+    .concat()
 }
 
 /// The options of wget, each long option by its whole name and each value
@@ -845,10 +869,13 @@ fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let (writers, others) = if curl {
         (
             [CURL_LONG.as_slice(), &[CURL_WRITE_OUT]].concat(),
-            CURL_OTHER,
+            CURL_OTHER.to_vec(),
         )
     } else {
-        ([WGET_LONG.as_slice(), &[WGET_WARC]].concat(), WGET_OTHER)
+        (
+            [WGET_LONG.as_slice(), &[WGET_WARC], &WGET_STATS[..5]].concat(),
+            [WGET_OTHER, &WGET_PLUGINS, &["stats-all"]].concat(),
+        )
     };
     args.iter()
         .map(|arg| {
@@ -902,6 +929,24 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
             }
         }
     } else {
+        // wget2's statistics files, `[FORMAT:]FILE`, and `--stats-all`'s, a file
+        // only when it is written after `=`.
+        let unformatted = |value: &str| -> String {
+            match value.split_once(':') {
+                Some(("human" | "csv" | "json" | "html" | "tsv", file)) => file.to_string(),
+                _ => value.to_string(),
+            }
+        };
+        for value in option_values(&args, "", &WGET_STATS[..5], valued) {
+            files.push(match value.known() {
+                Some(text) => Arg::Known(unformatted(text)),
+                None => value,
+            });
+        }
+        files.extend(args.iter().filter_map(Arg::known).filter_map(|text| {
+            let file = text.strip_prefix("--stats-all=")?;
+            Some(Arg::Known(unformatted(file)))
+        }));
         // wget writes the archive `PREFIX.warc.gz`, not the prefix.
         files.extend(
             option_values(&args, "", &[WGET_WARC], valued)
@@ -914,6 +959,20 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     }
     files.retain(|file| file.known() != Some("-"));
     files
+}
+
+/// The option of wget2 that loads a plugin (`--plugin`, `--plugin-dirs`,
+/// `--plugin-opt`), each by any start of its name no other option of the
+/// program shares: a library it runs, which the guard does not read.
+pub(super) fn plugin_option(args: &[Arg]) -> Option<Arg> {
+    expanded("wget", args).into_iter().find(|arg| {
+        arg.known()
+            .and_then(|text| text.strip_prefix("--"))
+            .is_some_and(|rest| {
+                let name = rest.split('=').next().unwrap_or(rest);
+                WGET_PLUGINS.contains(&name)
+            })
+    })
 }
 
 /// Whether the text of a format only known when it runs holds an expansion

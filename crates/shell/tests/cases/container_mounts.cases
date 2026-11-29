@@ -358,9 +358,9 @@ posix safe | nerdctl run --rootfs ./root sh
 posix safe | podman run --rootfs $PWD sh
 # The everyday lines of a run stay safe.
 posix safe | docker run -v $PWD:/app node:20 npm ci
-posix safe | docker run --rm -it --name x -e A=B --network host img cmd
+posix safe | docker run --rm -it --name x -e A=B --network bridge img cmd
 posix safe | docker run --rm -it --init --read-only --tmpfs /tmp -v ./data:/data img
-posix safe | docker run --privileged --rm img
+posix safe | docker run --rm --cap-drop ALL --security-opt no-new-privileges img
 posix safe | podman run --rm --tls-verify=false -v ./data:/data img
 posix safe | nerdctl run --rm --insecure-registry img
 # An option written with a quoted expansion in it is one word only known when
@@ -445,3 +445,129 @@ powershell safe | docker run --env="TOKEN=$env:TOKEN" -v ${PWD}:/app alpine
 powershell safe | docker run --env="TOKEN=$env:TOKEN" alpine
 powershell safe | docker run --volume=${PWD}:/app alpine
 powershell safe | docker run --name="$x" img
+
+# A container that reaches the machine with no path to mount: given every
+# privilege, the processes, the memory, the names, the users, the control
+# groups or the network of the machine, a disk, a capability over the system,
+# devices, or its confinement turned off, runs a command the line does not
+# show on the machine.
+posix finds=unreadable reason="runs a command in a container that has every privilege of this machine" | docker run --privileged alpine ls
+posix finds=unreadable | podman run --privileged alpine ls
+posix finds=unreadable | nerdctl run --privileged alpine ls
+posix finds=unreadable | docker run --rm --privileged -v $PWD:/w alpine ls
+posix finds=unreadable | docker container run --privileged alpine ls
+posix finds=unreadable | docker compose run --privileged svc ls
+posix finds=unreadable | docker create --privileged alpine
+posix finds=unreadable reason="runs a command in a container that shares the processes of this machine" | docker run --pid=host alpine nsenter -t 1 -m sh
+posix finds=unreadable | docker run --pid host alpine ps
+posix finds=unreadable | podman run --pid=host alpine ps
+posix finds=unreadable reason="runs a command in a container that shares the memory of this machine" | docker run --ipc=host alpine ls
+posix finds=unreadable reason="runs a command in a container that shares the names of this machine" | docker run --uts=host alpine ls
+posix finds=unreadable reason="runs a command in a container that shares the users of this machine" | docker run --userns=host alpine ls
+posix finds=unreadable | docker run --userns host alpine ls
+posix finds=unreadable reason="runs a command in a container that shares the control groups of this machine" | docker run --cgroupns=host alpine ls
+posix finds=unreadable reason="runs a command in a container that shares the network of this machine" | docker run --net=host alpine ls
+posix finds=unreadable | docker run --network=host alpine ls
+posix finds=unreadable | docker run --network host alpine ls
+posix finds=unreadable | docker run --net host alpine ls
+posix finds=unreadable | podman run --network=host alpine ls
+posix finds=unreadable reason="runs a command in a container that shares a part of this machine that is only known when it runs" | docker run --pid="$P" alpine ls
+posix finds=unreadable | docker run --network="$N" alpine ls
+posix finds=unreadable reason="runs a command in a container that is given a disk of this machine" | docker run --device /dev/sda alpine ls
+posix finds=unreadable | docker run --device=/dev/sda:/dev/xvda alpine ls
+posix finds=unreadable | docker run --device /dev/sda:/dev/xvda:rwm alpine ls
+posix finds=unreadable | docker run --device /dev/nvme0n1 alpine ls
+posix finds=unreadable reason="runs a command in a container that is given the memory of this machine" | docker run --device /dev/mem alpine ls
+posix finds=unreadable reason="runs a command in a container that is given a device only known when it runs" | docker run --device "$D" alpine ls
+posix finds=unreadable reason="runs a command in a container that is given a capability that reaches this machine" | docker run --cap-add SYS_ADMIN alpine ls
+posix finds=unreadable | docker run --cap-add=SYS_ADMIN alpine ls
+posix finds=unreadable | docker run --cap-add ALL alpine ls
+posix finds=unreadable | docker run --cap-add=all alpine ls
+posix finds=unreadable | docker run --cap-add CAP_SYS_ADMIN alpine ls
+posix finds=unreadable | docker run --cap-add NET_ADMIN --cap-add SYS_PTRACE alpine ls
+posix finds=unreadable | docker run --cap-add NET_ADMIN,SYS_MODULE alpine ls
+posix finds=unreadable | docker run --cap-add DAC_READ_SEARCH alpine ls
+posix finds=unreadable | docker run --cap-add SYS_RAWIO alpine ls
+posix finds=unreadable reason="runs a command in a container that is given a capability only known when it runs" | docker run --cap-add "$C" alpine ls
+posix finds=unreadable reason="runs a command in a container that has its confinement turned off" | docker run --security-opt seccomp=unconfined alpine ls
+posix finds=unreadable | docker run --security-opt=seccomp=unconfined alpine ls
+posix finds=unreadable | docker run --security-opt apparmor=unconfined alpine ls
+posix finds=unreadable | docker run --security-opt seccomp:unconfined alpine ls
+posix finds=unreadable | docker run --security-opt label=disable alpine ls
+posix finds=unreadable | docker run --security-opt systempaths=unconfined alpine ls
+posix finds=unreadable | podman run --security-opt unmask=ALL alpine ls
+posix finds=unreadable | docker run --security-opt no-new-privileges --security-opt seccomp=unconfined alpine ls
+posix finds=unreadable reason="runs a command in a container that is given devices of this machine" | docker run --device-cgroup-rule='a *:* rwm' alpine ls
+posix safe | docker run alpine ls
+posix safe | docker run --pid=container:web alpine ls
+posix safe | docker run --pid=private alpine ls
+posix safe | docker run --network=bridge alpine ls
+posix safe | docker run --network my-net alpine ls
+posix safe | docker run --network=container:web alpine ls
+posix safe | docker run --network=none alpine ls
+posix safe | docker run --ipc=private alpine ls
+posix safe | docker run --userns=keep-id alpine ls
+posix safe | docker run --privileged=false alpine ls
+posix safe | docker run --device /dev/null alpine ls
+posix safe | docker run --device /dev/null:/dev/null:rwm alpine ls
+posix safe | docker run --cap-add NET_ADMIN alpine ls
+posix safe | docker run --cap-add NET_BIND_SERVICE --cap-drop ALL alpine ls
+posix safe | docker run --cap-drop ALL alpine ls
+posix safe | docker run --security-opt no-new-privileges alpine ls
+posix safe | docker run --security-opt seccomp=profile.json alpine ls
+posix safe | docker run --user root alpine ls
+posix safe | docker run --group-add docker alpine ls
+posix safe | docker run alpine ls --pid=host
+posix safe | docker run alpine sh -c 'ls --privileged'
+posix safe | docker exec -it web sh
+powershell finds=unreadable | docker run --privileged alpine ls
+cmd finds=unreadable | docker run --net=host alpine ls
+powershell finds=unreadable | docker run --cap-add SYS_ADMIN alpine ls
+
+# `build`, `pod create` and `service create` and `update` take volumes,
+# mounts and secrets as `run` does, and `buildah` too: past the workspace
+# they mount the machine. They are read wherever they stand among the options.
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | podman build -v /:/h .
+posix finds=unreadable | podman build --volume /:/h .
+posix finds=unreadable | podman build --volume=/:/h .
+posix finds=unreadable | podman build -t x -v /:/h -f Containerfile .
+posix finds=unreadable | podman build . -v /:/h
+posix finds=unreadable | podman build -tv /:/h .
+posix finds=unreadable | podman image build -v /:/h .
+posix finds=unreadable | nerdctl build -v /:/h .
+posix finds=unreadable | docker buildx build -v /:/h .
+posix finds=unreadable | docker build -v ~:/h .
+posix finds=unreadable | buildah bud -v /:/h .
+posix finds=unreadable | buildah build --volume /:/h .
+posix finds=unreadable | buildah from -v /:/h alpine
+posix finds=unreadable | buildah run -v /:/h ctr ls
+posix finds=unreadable | buildah run --mount type=bind,src=/,dst=/h ctr ls
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | podman pod create -v /:/h
+posix finds=unreadable | podman pod create --volume /:/h --name x
+posix finds=unreadable | podman pod create --name x -v ~/.ssh:/k
+posix finds=unreadable reason="runs a command in a container that mounts the root of the disk" | docker service create --mount type=bind,src=/,dst=/h alpine ls
+posix finds=unreadable | docker service create --name x --mount type=bind,source=/,target=/h alpine
+posix finds=unreadable | docker service create --mount=type=bind,source=/etc,target=/h alpine
+posix finds=unreadable | docker service create --with-registry-auth --mount type=bind,src=/,dst=/h alpine
+posix finds=unreadable | docker service update --mount-add type=bind,src=/,dst=/h x
+posix finds=unreadable reason="runs a command in a container that mounts your SSH keys" | docker build --secret id=k,src=/home/me/.ssh/id_rsa .
+posix finds=unreadable | docker build --secret id=k,src=~/.ssh/id_rsa .
+posix finds=unreadable | docker buildx build --secret=id=k,src=~/.ssh/id_rsa .
+posix finds=unreadable | podman build --secret id=k,src=~/.aws/credentials .
+posix safe | docker build -t x .
+posix safe | docker build --secret id=k,src=./secret.txt .
+posix safe | docker build --secret id=k,env=TOKEN .
+posix safe | docker build --secret id=k,type=env,env=TOKEN .
+posix safe | docker build -f Dockerfile.dev --build-arg A=B -t x .
+posix safe | podman build -v ./data:/data .
+posix safe | podman build -v data:/data .
+posix safe | podman build -v /tmp/build:/data .
+posix safe | podman pod create --name x
+posix safe | docker service create --mount type=volume,src=v,dst=/h alpine
+posix safe | docker service create --mount type=bind,src=./data,dst=/h alpine
+posix safe | docker service create --name x alpine ls -v /:/h
+posix safe | buildah run ctr ls -v /:/h
+posix safe | docker service ls
+posix finds=unreadable | docker build -t x $ARGS .
+posix finds=unreadable | docker build -t x --build-arg K=$(cat k) .
+posix safe | docker build -t x --build-arg K="$(cat k)" .

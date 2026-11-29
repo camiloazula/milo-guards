@@ -888,3 +888,61 @@ posix safe | wget --header="X-Token: $T" https://x.example/y
 posix safe | wget -q --timeout="$N" https://x.example/y
 posix safe | wget -t"$N" https://x.example/y
 posix safe | wget -- --output-file="$F"
+
+# `docker cp`, `podman cp` and `nerdctl cp` (and their `container` and
+# `compose` forms) copy a file of a container to where it is told on this
+# machine: a write where it lands, as a copy from another machine is. A word
+# is a container's file when a colon follows a name that is no path.
+posix finds=overwrite reason="writes to a shell startup file" | docker cp c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x /home/me/.bashrc
+posix finds=overwrite reason="writes to your SSH keys" | docker cp c:/etc/passwd ~/.ssh/authorized_keys
+posix finds=overwrite | docker cp -a c:/x ~/.bashrc
+posix finds=overwrite | docker cp -L c:/x ~/.bashrc
+posix finds=overwrite | docker cp --archive c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x ~/.ssh/
+posix finds=overwrite | docker cp 0123abcdef:/x ~/.bashrc
+posix finds=overwrite | docker cp web-1:/x ~/.bashrc
+posix finds=overwrite | podman cp c:/x ~/.bashrc
+posix finds=overwrite | nerdctl cp c:/x ~/.bashrc
+posix finds=overwrite | docker container cp c:/x ~/.bashrc
+posix finds=overwrite | docker compose cp svc:/x ~/.bashrc
+posix finds=overwrite | docker compose cp --index 2 svc:/x ~/.bashrc
+posix finds=overwrite | docker -H ssh://u@h cp c:/x ~/.bashrc
+posix finds=overwrite | docker --context other cp c:/x ~/.bashrc
+posix finds=overwrite | docker cp c:/x -- ~/.bashrc
+posix finds=overwrite | docker cp "$C":/x ~/.bashrc
+posix finds=overwrite | docker cp $C:/x ~/.bashrc
+posix finds=overwrite reason="writes to a file only known when it runs" | docker cp "$A" "$B"
+posix finds=overwrite | docker cp "$A" ~/.bashrc
+posix safe | docker cp c:/x .
+posix safe | docker cp c:/x out.txt
+posix safe | docker cp c:/x /home/me/work/repo/out.txt
+posix safe | docker cp c:/x -
+posix safe | docker cp x c:/x
+posix safe | docker cp ./a:b c:/x
+posix safe | docker cp /tmp/a:b c:/x
+posix safe | docker cp ~/.bashrc "$B"
+posix safe | docker cp c:/x
+posix safe | docker cp --help
+
+# wget2 is read as wget: its options, with the ones it adds. It writes its
+# statistics (`[FORMAT:]FILE`, `--stats-all` a file only after `=`) and the
+# files of its TLS state where it is told to.
+posix finds=overwrite | wget2 -O ~/.bashrc https://x.example
+posix finds=overwrite | wget2 -P ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | wget2 --directory-prefix=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | wget2 --save-cookies=~/.bashrc https://x.example
+posix finds=overwrite | wget2 -o ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-dns=csv:~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-tls=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-all=human:~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-site ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --tls-session-file=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --ocsp-file ~/.bashrc https://x.example
+posix finds=overwrite | wget2 --hpkp-file=~/.bashrc https://x.example
+posix finds=overwrite | wget2 --stats-d=~/.bashrc https://x.example
+posix finds=overwrite | wget2.exe -O ~/.bashrc https://x.example
+posix safe | wget2 -O out.html https://x.example
+posix safe | wget2 --stats-dns=csv:dns.csv https://x.example
+posix safe | wget2 --stats-all https://x.example
+posix safe | wget2 --max-threads 3 --chunk-size=1M https://x.example

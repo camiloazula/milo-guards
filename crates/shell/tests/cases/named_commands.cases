@@ -328,3 +328,53 @@ posix safe | ssh -o "UserKnownHostsFile=/dev/null" host
 posix safe | ssh -o "UserKnownHostsFile=none" host
 posix safe | ssh -o "Include=none" host
 posix safe | ssh -o "GlobalKnownHostsFile=$F" host
+
+# cargo runs the program a setting names for the compiler (`build.rustc`,
+# `build.rustc-wrapper`, `build.rustc-workspace-wrapper`), the documentation
+# tool, the browser it opens, the linker and the runner of a target, and the
+# credential providers, when the line sets it with `--config` or the
+# variable of its name (`RUSTC_WRAPPER`, `CARGO_TARGET_<TRIPLE>_RUNNER`, ...),
+# with the arguments cargo gives it, which are only known when it runs.
+posix finds=unknown reason="runs a script only known when it runs" | cargo --config build.rustc-wrapper=sh build
+posix finds=unknown | cargo --config 'build.rustc-wrapper="sh"' build
+posix finds=unknown | cargo --config "build.rustc-wrapper='sh'" build
+posix finds=unknown | cargo --config=build.rustc-wrapper=sh build
+posix finds=unknown | cargo build --config build.rustc-wrapper=sh
+posix finds=unknown | cargo +nightly -Z unstable-options --config build.rustc-wrapper=sh build
+posix finds=unknown | cargo --config build.rustc-workspace-wrapper=sh build
+posix finds=unknown | cargo --config build.rustc=sh build
+posix finds=unknown | cargo --config build.rustdoc=sh doc
+posix finds=unknown | cargo --config 'target.x86_64-unknown-linux-gnu.linker="sh"' build
+posix finds=unknown | cargo --config 'target."x86_64-unknown-linux-gnu".linker="sh"' build
+posix finds=unknown | cargo --config "target.'cfg(unix)'.linker='sh'" build
+posix finds=delete | cargo --config 'target.x86_64-unknown-linux-gnu.runner="rm -rf ~"' run
+posix finds=delete | cargo --config 'target.*.runner="rm -rf ~"' run
+posix finds=delete | cargo --config 'target.*.runner=["rm","-rf","/home/me"]' run
+posix finds=delete | cargo --config 'registry.credential-provider="rm -rf ~"' publish
+posix finds=delete | cargo --config 'credential-alias.x="rm -rf ~"' publish
+posix finds=unknown | cargo --config "$C" build
+posix finds=unknown | cargo --config "build.rustc-wrapper=$W" build
+posix safe | cargo --config "net.retry=$N" build
+posix safe | cargo --config build.jobs=2 build
+posix safe | cargo --config 'build.rustc-wrapper=""' build
+posix safe | cargo --config 'target.x86_64-unknown-linux-gnu.runner="qemu-aarch64"' run
+posix finds=unknown | RUSTC_WRAPPER=sh cargo build
+posix finds=unknown | RUSTC_WORKSPACE_WRAPPER=sh cargo build
+posix finds=unknown | RUSTC=sh cargo build
+posix finds=unknown | RUSTDOC=sh cargo doc
+posix finds=unknown | CARGO_BUILD_RUSTC_WRAPPER=sh cargo build
+posix finds=unknown | CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=sh cargo build
+posix finds=unknown | CARGO_BUILD_RUSTC=sh cargo build
+posix finds=unknown | CARGO_BUILD_RUSTDOC=sh cargo doc
+posix finds=unknown | export CARGO_BUILD_RUSTC_WRAPPER=sh; cargo build
+posix finds=unknown | env RUSTC_WRAPPER=sh cargo build
+posix finds=unknown | CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=sh cargo build
+posix finds=delete | CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='rm -rf ~' cargo run
+posix finds=delete | env CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER='rm -rf ~' cargo test
+posix finds=delete | CARGO_REGISTRY_CREDENTIAL_PROVIDER='rm -rf ~' cargo publish
+posix safe | RUSTC_WRAPPER=sccache cargo build
+posix safe | CARGO_BUILD_RUSTC_WRAPPER=sccache cargo build
+posix safe | CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=qemu-x86_64 cargo test
+posix safe | CARGO_TARGET_DIR=out cargo build
+posix safe | RUSTC_WRAPPER= cargo build
+posix safe | RUSTC_WRAPPER=sh ls

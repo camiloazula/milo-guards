@@ -543,6 +543,9 @@ fn opens(shell: Shell, key: &str) -> bool {
                 | "curl"
                 | "wget"
                 | "aria2c"
+                | "docker"
+                | "podman"
+                | "nerdctl"
                 | "split"
                 | "csplit"
         ),
@@ -647,6 +650,13 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         // wget reads its options from `--config`, and the addresses it
         // fetches from `-i` (`--input-file`).
         "wget" => config_files(key, args)
+            .into_iter()
+            .map(Cow::Owned)
+            .collect(),
+        // `docker cp FILE CONTAINER:PATH` reads the file to put in the
+        // container.
+        "docker" | "podman" | "nerdctl" => super::elsewhere::container_copy(key, args)
+            .0
             .into_iter()
             .map(Cow::Owned)
             .collect(),

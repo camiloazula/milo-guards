@@ -617,9 +617,12 @@ pub(crate) fn key(program: &str, shell: Shell) -> String {
         (_, Some(stem)) => stem.to_string(),
     };
     // RubyGems' `gem` of a version (`gem3.3`, `gem-3.3`) and `JRuby`'s `jgem`
-    // are `gem`: it is the program the rules know.
+    // are `gem`: it is the program the rules know. So is `wget2` the `wget`:
+    // it takes wget's options and more, and reads its own settings file.
     if crate::launch::is_gem(&key) {
         "gem".to_string()
+    } else if key == "wget2" {
+        "wget".to_string()
     } else {
         key
     }
@@ -1255,13 +1258,17 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 }
 
 /// The variables that name a file of options a download tool reads, or the
-/// folder it looks for one in: wget's `WGETRC` and `SYSTEM_WGETRC`, the
+/// folder it looks for one in: wget's `WGETRC` and `SYSTEM_WGETRC` (and
+/// wget2's `WGET2RC` and `SYSTEM_WGET2RC`), cargo's `CARGO_HOME`, the
 /// folders of curl's `.curlrc` and `curlrc` (`CURL_HOME`, `XDG_CONFIG_HOME`,
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
 /// look in (`HOME`).
-pub(crate) const SETTINGS_VARIABLES: [&str; 7] = [
+pub(crate) const SETTINGS_VARIABLES: [&str; 10] = [
     "WGETRC",
     "SYSTEM_WGETRC",
+    "WGET2RC",
+    "SYSTEM_WGET2RC",
+    "CARGO_HOME",
     "CURL_HOME",
     "XDG_CONFIG_HOME",
     "HOME",
