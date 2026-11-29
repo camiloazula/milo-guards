@@ -62,6 +62,20 @@ posix finds=delete | if true; then X=$A/y$B/z rm -rf ~; fi
 posix finds=delete | <$A/y$B/z rm -rf ~
 posix finds=delete,overwrite | >$A/y$B/z rm -rf ~
 posix finds=delete,overwrite | 2>$A/y$B/z X=1 rm -rf ~
+# A command cut at a second variable that a redirect follows: the words the
+# grammar takes for more files of the redirect are the program and its
+# arguments.
+posix finds=delete | X=$A/y$B/z >f rm -rf ~
+posix finds=delete,unknown | X=$A/y$B/z >f Y=1 rm -rf ~
+posix finds=delete,overwrite | X=$A/y$B/z 2>$C/y$D/z rm -rf ~
+posix finds=delete,overwrite | >$A/y$B/z 2>&1 rm -rf ~
+posix finds=delete,overwrite | >$A/y$B/z <$C/y$D/z rm -rf ~
+posix finds=delete | <<<$A/y$B/z rm -rf ~
+posix finds=read_secret reason="reads your SSH keys" | X=$A/y$B/z >f cat ~/.ssh/id_rsa
+posix finds=unknown | X=$A/y$B/z >f ./* -rf ~
+posix safe | X=$A/y$B/z >f
+posix safe | X=$A/y$B/z >f echo ok
+posix safe | <<<$A/y$B/z cat
 posix finds=delete,unknown | X=$A/y$B/z Y=$A/y$B/z rm -rf ~
 posix safe | X=$A/y$B/z
 posix safe | X=$A/y$B/z echo ok

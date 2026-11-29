@@ -732,6 +732,11 @@ fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
                 .last();
             last?
         }
+        "herestring_redirect" => {
+            let mut cursor = node.walk();
+            let last = node.named_children(&mut cursor).last();
+            last?
+        }
         _ => node,
     };
     if node.kind() != "concatenation" {
@@ -745,7 +750,7 @@ fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
         let parent = node.parent()?;
         matches!(
             parent.kind(),
-            "variable_assignment" | "file_redirect" | "command_name"
+            "variable_assignment" | "file_redirect" | "herestring_redirect" | "command_name"
         )
         .then(|| parent.next_sibling())
         .flatten()
@@ -3325,6 +3330,44 @@ impl Walker<'_> {
         false
     }
 
+    /// The program of `command`, which the cut of a word left with none
+    /// (see [`cut_after`]), when a redirect on it holds words after its file
+    /// (see [`Lost`]): the first of them that is no assignment is the
+    /// program, taken out of them with `range` its place, and the rest are
+    /// its arguments. An assignment among them is not read as one: the line
+    /// is unknown. A program that is a pattern is only known when it runs.
+    /// `None` when there is no such word.
+    fn lost_program(&mut self, command: Node<'_>, range: &mut Range<usize>) -> Option<Arg> {
+        let source = self.source;
+        let lost = self.lost.as_mut().filter(|lost| lost.command == command.id())?;
+        let mut unknown = Vec::new();
+        let program = loop {
+            if lost.words.is_empty() {
+                break None;
+            }
+            let word = lost.words.remove(0);
+            let at = lost.ranges.remove(0);
+            let written = source.get(at.clone()).unwrap_or_default();
+            if launch::is_assignment(written) {
+                unknown.push(written.to_string());
+                continue;
+            }
+            *range = at;
+            break Some(match word {
+                Arg::Known(text) if text.contains(['*', '?', '[', '{']) => Arg::Unknown(text),
+                word => word,
+            });
+        };
+        for written in unknown {
+            self.split.problem(
+                Rule::Unknown,
+                "sets a variable after a word the guard reads whole",
+                Some(&written),
+            );
+        }
+        program
+    }
+
     fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(name) = node.child_by_field_name("name") else {
             return;
@@ -3375,15 +3418,20 @@ impl Walker<'_> {
         }
         // `./* -rf /`: the shell expands an unquoted wildcard in the
         // program's name, and the first name it matches is the program.
+        let mut program_range = name.byte_range();
         let program = if named_nothing {
-            // A prefix assignment or a redirect and no command after it.
-            Arg::Known(":".to_string())
+            // The words the grammar took for more files of a redirect after
+            // the cut word are the program and its arguments (see [`Lost`]).
+            self.lost_program(node, &mut program_range).unwrap_or_else(|| {
+                // A prefix assignment or a redirect and no command after it.
+                Arg::Known(":".to_string())
+            })
         } else if names_by_pattern(name, self.source) {
             Arg::Unknown(unit::text(&name, self.source).to_string())
         } else {
             self.arg(name)
         };
-        let program_word = self.spot(name.byte_range(), &program, true);
+        let program_word = self.spot(program_range, &program, true);
         // The word of each argument, in step with `args`, when the line is
         // read for its ranges.
         let keep = self.split.placing.is_some();
