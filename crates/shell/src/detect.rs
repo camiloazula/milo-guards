@@ -28,6 +28,7 @@ mod archives;
 
 pub(crate) use archives::commands as archive_commands;
 pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
+pub(crate) use transfers::aria2c_hooks;
 use transfers::{expanded, formats_from_files, logged_to};
 
 mod code;
@@ -2963,6 +2964,9 @@ fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>
         // In PowerShell a bare `curl` or `wget` is `Invoke-WebRequest`; the
         // key is `curl` only for the program itself (`curl.exe`).
         "curl" | "wget" => downloads_to(&key, args),
+        "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
+            files::saved_to(&key, args)
+        }
         "certutil" => certutil_writes(args),
         "invoke-webrequest" | "invoke-restmethod" => Params::read(args)
             .values(&["outfile"])

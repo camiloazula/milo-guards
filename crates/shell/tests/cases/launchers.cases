@@ -411,3 +411,33 @@ posix safe | poetry add $X
 posix safe | poetry -C $D install
 posix safe | conda install $X
 posix safe | conda -n $E install x
+
+# aria2c runs the program a hook option names when a download starts, stops,
+# pauses, fails or completes, with the download's number and files as its
+# arguments, which are only known when it runs: the program is judged as one
+# run so, an option written by any start of its name that the guard reads.
+posix finds=delete | aria2c --on-download-complete=rm https://x.example/a
+posix finds=delete | aria2c --on-download-complete rm https://x.example/a
+posix finds=delete | aria2c --on-download-start=rm https://x.example/a
+posix finds=delete | aria2c --on-download-stop=rm https://x.example/a
+posix finds=delete | aria2c --on-download-pause=rm https://x.example/a
+posix finds=delete | aria2c --on-download-error=rm https://x.example/a
+posix finds=delete | aria2c --on-bt-download-complete=rm https://x.example/a
+posix finds=delete | aria2c --on-download-comp=rm https://x.example/a
+posix finds=delete | aria2c --on-d=rm https://x.example/a
+posix finds=delete | sudo aria2c --on-download-complete=rm https://x.example/a
+posix finds=unknown reason="runs a script only known when it runs" | aria2c --on-download-complete=sh https://x.example/a
+posix finds=unknown | aria2c --on-download-complete=python3 https://x.example/a
+posix finds=unknown reason="runs a command only known when it runs" | aria2c --on-download-complete="$H" https://x.example/a
+posix finds=unknown | aria2c --on-download-complete=$H https://x.example/a
+posix finds=unknown | aria2c "--on-download-complete=$H" https://x.example/a
+posix finds=unknown reason="runs a script the same line writes" | echo 'rm -rf ~' > /tmp/x.sh; chmod +x /tmp/x.sh; aria2c --on-download-complete=/tmp/x.sh https://x.example/a
+posix finds=unknown reason="runs a script the same line writes" | aria2c -d /tmp -o x.sh --on-download-complete=/tmp/x.sh https://x.example/a
+powershell finds=delete | aria2c --on-download-complete=rm https://x.example/a
+cmd finds=delete | aria2c --on-download-complete=rm https://x.example/a
+posix safe | aria2c --on-download-complete=ls https://x.example/a
+posix safe | aria2c --on-download-complete= https://x.example/a
+posix safe | aria2c --on-download-complete=./notify.sh https://x.example/a
+posix safe | aria2c --on-download-complete="rm -rf ~" https://x.example/a
+posix safe | aria2c -- --on-download-complete=rm
+posix safe | aria2c https://x.example/a

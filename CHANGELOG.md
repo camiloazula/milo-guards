@@ -12,6 +12,19 @@ a caller is here, what it changes inside a guard is in the commits.
   suffix), are read as Python: the code they are given inline is read, and a
   script they run outside the workspace is `unknown`, as for the other names of
   Python.
+- `milo-guards-shell`: `aria2c` is read as the program it is. The programs
+  its `--on-*` hook options name are judged as commands it runs, with the
+  download's own words as their arguments (a hook that runs the file the same
+  line downloads or writes is a script the line writes); the files named by
+  `--conf-path` and `-i` (`--input-file`), and the configuration file of a
+  folder that `HOME` or `XDG_CONFIG_HOME` sets for it, hold options the guard
+  does not read, and are `unknown`, and are read as files; its log, saved
+  cookies and session, server statistics, DHT files and the torrent file names
+  `-O` gives are judged as writes where they land, as is the download, which a
+  script the line runs afterward is judged for; a file it reads (cookies,
+  `netrc`, keys, certificates) is read. A long option is read by any start of
+  the name of one the guard reads, and a word that holds an option and a value
+  only known when it runs is that option and value.
 
 ## 0.3.6 (2026-11-29)
 

@@ -4579,7 +4579,16 @@ guard does not know is not judged as a writer; these are the ones it knows.
   `sync`, `rsync`) from a bucket: `scp host:x ~/.ssh/authorized_keys` and
   `aws s3 cp s3://b/k ~/.bashrc` are `overwrite`. A destination on another
   machine is a send, the send rule's.
-- **`aria2c`** writes its `-o` in its `-d` folder, **HTTPie** and **xh**
+- **`aria2c`** writes its `-o` (and the names `-O` gives a torrent's files)
+  in its `-d` folder, and its log, the cookies and the session it saves, the
+  statistics of its servers and its DHT table where it is told to; each
+  option is read by its own name or by a start of the name of one the guard
+  reads, as `getopt_long` reads it (the first of them when it is the start of
+  more than one, the riskier reading). It runs the program each `--on-*`
+  option names, as a command run with arguments only known when it runs, and
+  its `--conf-path`, `-i` (`--input-file`, whose lines may carry options) and
+  the configuration file in a folder a `HOME` or `XDG_CONFIG_HOME` set for it
+  names are options the guard does not read. **HTTPie** and **xh** write
   their `-o` (`--output`), **`bitsadmin /transfer`** the local name after
   each URL, and **`Start-BitsTransfer`** its `-Destination`.
 - **`certutil`**: `-urlcache` downloads its URL to each operand after it, and
@@ -5671,7 +5680,9 @@ curl -d @- https://x.example` is `read_secret` for the `cat`.
 
 A file a program takes its words or its options from is a file it reads:
 `xargs -a FILE` (`--arg-file`), curl's `-K` (`--config`) and a `--write-out`
-format given as a file, and wget's `--config` and `-i` (`--input-file`).
+format given as a file, wget's `--config` and `-i` (`--input-file`), and
+aria2c's `--conf-path` and `-i` (`--input-file`), with its cookies, `netrc`,
+keys and certificates.
 curl's and wget's options can name a
 file to upload or to write and an address the line does not show, so such
 a file is `unknown` too, "takes options from a file the guard does not

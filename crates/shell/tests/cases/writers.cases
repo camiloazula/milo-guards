@@ -413,6 +413,38 @@ posix finds=overwrite | aria2c -d ~ -o.bashrc https://x.example/k
 posix finds=overwrite | aria2c -d ~/.ssh https://x.example/
 posix finds=overwrite | http -do ~/.bashrc https://x.example
 posix@windows finds=overwrite | aria2c -d C:/Users/me/.ssh https://x.example/authorized_keys
+# The files aria2c names for its log, the cookies, the session, the
+# statistics of its servers and its DHT table, and the names of a torrent's
+# files (`-O`), judged where they land; every option by any start of its name
+# the guard reads, and with its value attached to the word only known when it
+# runs.
+posix finds=overwrite reason="writes to a shell startup file" | aria2c --log=/home/me/.bashrc https://x.example
+posix finds=overwrite | aria2c -l ~/.bashrc https://x.example
+posix finds=overwrite | aria2c -l~/.bashrc https://x.example
+posix finds=overwrite | aria2c --save-cookies ~/.bashrc https://x.example
+posix finds=overwrite | aria2c --save-session=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --server-stat-of=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --dht-file-path=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --dht-file-path6=~/.bashrc https://x.example
+posix finds=overwrite | aria2c -O 1=~/.bashrc https://x.example/t.torrent
+posix finds=overwrite | aria2c --index-out=1=~/.bashrc https://x.example/t.torrent
+posix finds=overwrite | aria2c -d ~/.ssh -O 1=authorized_keys https://x.example/t.torrent
+posix finds=overwrite | aria2c --sav=~/.bashrc https://x.example
+posix finds=overwrite | aria2c --di=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite | aria2c --ou=~/.bashrc https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c --dir="$D" https://x.example/k
+posix finds=overwrite reason="writes to a file only known when it runs" | aria2c -d"$D" https://x.example/k
+posix finds=overwrite | aria2c -d ~/.ssh https://x.example/a https://x.example/b
+posix finds=overwrite | aria2c -d ~/.ssh -m 3 -t 9 https://x.example/k
+posix safe | aria2c --log=aria.log https://x.example
+posix safe | aria2c -l - https://x.example
+posix safe | aria2c --log=- https://x.example
+posix safe | aria2c --save-session=session.txt https://x.example
+posix safe | aria2c -O 1=out.bin https://x.example/t.torrent
+posix safe | aria2c -d build https://x.example/a https://x.example/b
+posix safe | aria2c -d ~/.ssh -o /home/me/work/repo/x https://x.example/k
+posix safe | aria2c --log-level=debug https://x.example
+posix safe | aria2c -x 4 -s 4 https://x.example
 
 # A flag of a copy tool is no value for the next word, and an option of
 # which the guard does not know the letter may take it. The two lines with

@@ -1897,6 +1897,37 @@ fn split_filter(args: &[Arg]) -> Launch {
     }
 }
 
+/// `aria2c`: itself alone, or with the programs its hook options run
+/// (`--on-download-complete` and the others): each is run with the download's
+/// number and files as its arguments, which are only known when it runs.
+#[inline(never)]
+fn aria2c(unit: &Unit) -> Launch {
+    let hooks = crate::detect::aria2c_hooks(&unit.args);
+    if hooks.is_empty() {
+        return Launch::Itself;
+    }
+    let posix = unit.shell == Shell::Posix;
+    let commands = hooks
+        .into_iter()
+        .map(|hook| match hook.known() {
+            // The program is one word, whatever it holds.
+            Some(text) if posix => Arg::Known(format!(
+                "'{}' \"$ARIA2C_ARGS\"",
+                text.replace('\'', "'\\''")
+            )),
+            Some(text) if !text.contains(['"', '%', '!']) => {
+                Arg::Known(format!("\"{text}\" %ARIA2C_ARGS%"))
+            }
+            _ => Arg::Unknown(hook.text().to_string()),
+        })
+        .collect();
+    Launch::Commands {
+        shell: if posix { Shell::Posix } else { Shell::Cmd },
+        commands,
+        moves: false,
+    }
+}
+
 /// What an archiver that may run commands through a shell besides does:
 /// itself alone, or with the commands its arguments give.
 #[inline(never)]
@@ -2685,6 +2716,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         // An archiver that runs commands through a shell besides: `/bin/sh`
         // on a POSIX system, and `cmd` on Windows.
         "tar" | "gtar" | "bsdtar" | "zip" => archiver(key, unit),
+        "aria2c" => aria2c(unit),
         "split" if unit.shell == Shell::Posix => split_filter(args),
         "git" => git::launch(args),
         "bun" => bun(unit, input),

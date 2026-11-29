@@ -712,56 +712,7 @@ impl Checker<'_> {
                     .into_iter()
                     .next()
                     .or_else(|| formats_from_files(key, args).into_iter().next())
-                    .or_else(|| {
-                        let windows = shell != Shell::Posix || self.split.on_windows();
-                        // The home directory itself, written out, or as the
-                        // line's own `~` or `$HOME`, bare or in double quotes
-                        // (a value only known when it runs is read as it was
-                        // written). A quoted `~` or a single-quoted `$HOME`
-                        // is a folder of that name, which is no home.
-                        // (In PowerShell and cmd the home is `$HOME`,
-                        // `$env:USERPROFILE` or `%USERPROFILE%`, in any
-                        // case, and a value only known when it runs is the
-                        // statement that sets it: what follows its last
-                        // `=`. A literal `~` there names a folder of that
-                        // name, and so does `%HOME%`, which cmd leaves as it
-                        // is written where the machine has no variable of
-                        // that name.)
-                        let at_home = |value: &Arg| match value {
-                            Arg::Known(text) => {
-                                !text.starts_with('~')
-                                    && matches!(
-                                        self.resolver.place_name(
-                                            unit.dir.as_ref(),
-                                            value,
-                                            shell,
-                                            unit.hidden,
-                                            Access::Item
-                                        ),
-                                        Place::Home { exact: true }
-                                    )
-                            }
-                            other if shell == Shell::Posix => matches!(
-                                other.text().trim_end_matches('/'),
-                                "~" | "$HOME" | "${HOME}" | "\"$HOME\"" | "\"${HOME}\""
-                            ),
-                            other => {
-                                let text = other.text();
-                                let text = text.rsplit('=').next().unwrap_or(text).trim();
-                                matches!(
-                                    text.trim_matches('"').to_ascii_lowercase().as_str(),
-                                    "$home"
-                                        | "${home}"
-                                        | "$env:home"
-                                        | "${env:home}"
-                                        | "$env:userprofile"
-                                        | "${env:userprofile}"
-                                        | "%userprofile%"
-                                )
-                            }
-                        };
-                        settings_variable(key, unit, windows, &at_home)
-                    });
+                    .or_else(|| self.settings_from_variable(key, unit, shell));
                 if let Some(file) = options {
                     self.add(
                         Rule::Unknown,
@@ -810,6 +761,27 @@ impl Checker<'_> {
             "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
                 for file in saved_to(key, args) {
                     self.write(shell, unit.scope(), &file, "writes to");
+                }
+                // aria2c's `--conf-path` and `-i` hold options the line does
+                // not show (the lines of the second may carry options of
+                // their own), and so does the configuration file it reads
+                // from the folder a variable names in front of it.
+                if key == "aria2c" {
+                    let options = super::transfers::aria2c_option_files(args)
+                        .into_iter()
+                        .next()
+                        .or_else(|| {
+                            (!super::transfers::aria2c_no_conf(args))
+                                .then(|| self.settings_from_variable(key, unit, shell))
+                                .flatten()
+                        });
+                    if let Some(file) = options {
+                        self.add(
+                            Rule::Unknown,
+                            "takes options from a file the guard does not read",
+                            Some(&file),
+                        );
+                    }
                 }
             }
             "export-csv" | "export-clixml" if shell == Shell::PowerShell => {
@@ -1787,36 +1759,99 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
+impl Checker<'_> {
+    /// The value of a variable the line sets for `key` that names the options
+    /// file it reads, or the folder it looks for one in (see
+    /// [`settings_variable`]).
+    fn settings_from_variable(&self, key: &str, unit: &Unit, shell: Shell) -> Option<Arg> {
+        let windows = shell != Shell::Posix || self.split.on_windows();
+        // The home directory itself, written out, or as the
+        // line's own `~` or `$HOME`, bare or in double quotes
+        // (a value only known when it runs is read as it was
+        // written). A quoted `~` or a single-quoted `$HOME`
+        // is a folder of that name, which is no home.
+        // (In PowerShell and cmd the home is `$HOME`,
+        // `$env:USERPROFILE` or `%USERPROFILE%`, in any
+        // case, and a value only known when it runs is the
+        // statement that sets it: what follows its last
+        // `=`. A literal `~` there names a folder of that
+        // name, and so does `%HOME%`, which cmd leaves as it
+        // is written where the machine has no variable of
+        // that name.)
+        let at_home = |value: &Arg| match value {
+            Arg::Known(text) => {
+                !text.starts_with('~')
+                    && matches!(
+                        self.resolver.place_name(
+                            unit.dir.as_ref(),
+                            value,
+                            shell,
+                            unit.hidden,
+                            Access::Item
+                        ),
+                        Place::Home { exact: true }
+                    )
+            }
+            other if shell == Shell::Posix => matches!(
+                other.text().trim_end_matches('/'),
+                "~" | "$HOME" | "${HOME}" | "\"$HOME\"" | "\"${HOME}\""
+            ),
+            other => {
+                let text = other.text();
+                let text = text.rsplit('=').next().unwrap_or(text).trim();
+                matches!(
+                    text.trim_matches('"').to_ascii_lowercase().as_str(),
+                    "$home"
+                        | "${home}"
+                        | "$env:home"
+                        | "${env:home}"
+                        | "$env:userprofile"
+                        | "${env:userprofile}"
+                        | "%userprofile%"
+                )
+            }
+        };
+        settings_variable(key, unit, windows, &at_home)
+    }
+}
+
 /// The files a download tool saves to besides curl's and wget's: aria2c's
 /// `-o` in its `-d` folder (or in the working directory), `HTTPie`'s and
 /// xh's `-o` (`--output`) when it downloads, `bitsadmin /transfer`'s local
 /// name (the word after each URL), and the `-Destination` of a
 /// `Start-BitsTransfer` that downloads (its `-Source` an address).
-fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
+pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
-        // Its `-d` folder, and in it its `-o` name or the last part of the
-        // address it fetches; past what the guard can name, the folder.
+        // Its `-d` folder, and in it its `-o` name, the names `-O` gives the
+        // files of a torrent, or the last part of each address it fetches;
+        // past what the guard can name, the folder. And the files it logs to
+        // and keeps state in.
         "aria2c" => {
-            const SHORT_VALUED: &str = "dioslxjkTMU";
-            let dir = option_values(args, "d", &["dir"], SHORT_VALUED).pop();
-            let out = option_values(args, "o", &["out"], SHORT_VALUED).pop();
-            let name = out.or_else(|| {
-                args.iter()
-                    .filter_map(Arg::known)
-                    .find(|text| text.contains("://"))
-                    .and_then(super::remote_name)
-                    .map(|name| Arg::Known(name.to_string()))
-            });
-            match (dir, name) {
-                (Some(Arg::Known(dir)), Some(Arg::Known(name))) => {
-                    vec![Arg::Known(format!("{dir}/{name}"))]
-                }
-                (Some(dir), None) => vec![Arg::Known(format!("{}/", dir.text()))],
-                (Some(dir), Some(name)) => {
-                    vec![Arg::Unknown(format!("{}/{}", dir.text(), name.text()))]
-                }
-                (None, name) => name.into_iter().collect(),
+            let (dir, out, indexed) = super::transfers::aria2c_where(args);
+            let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();
+            if names.is_empty() {
+                names.extend(
+                    args.iter()
+                        .filter_map(Arg::known)
+                        .filter(|text| text.contains("://"))
+                        .filter_map(super::remote_name)
+                        .map(|name| Arg::Known(name.to_string())),
+                );
             }
+            let mut files = match dir {
+                Some(dir) if names.is_empty() => vec![Arg::Known(format!("{}/", dir.text()))],
+                Some(dir) => names
+                    .iter()
+                    .map(|name| match (dir.known(), name.known()) {
+                        (_, Some(path)) if path.starts_with(['/', '~']) => name.clone(),
+                        (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
+                        _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
+                    })
+                    .collect(),
+                None => names,
+            };
+            files.extend(super::transfers::aria2c_logged_to(args));
+            files
         }
         // `-o` (`--output`), alone or in a cluster after `-d` (`-do f`).
         "http" | "https" | "xh" => option_values(args, "o", &["output"], "oaAps"),
@@ -1878,7 +1913,9 @@ fn settings_variable(
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
 ) -> Option<Arg> {
-    let wanted: &[&str] = if key == "curl" {
+    let wanted: &[&str] = if key == "aria2c" {
+        &["HOME", "XDG_CONFIG_HOME", "USERPROFILE"]
+    } else if key == "curl" {
         &[
             "CURL_HOME",
             "XDG_CONFIG_HOME",
