@@ -56,6 +56,19 @@ a caller is here, what it changes inside a guard is in the commits.
   `powershell`, `pwsh`, `bash`, `sh` and the like) or a wrapper that starts
   programs (`env`, `wsl`, `timeout`, `xargs` and the like), or a program only
   known when it runs.
+- `milo-guards-shell`: a function a line puts in the environment for a bash to
+  import (a `BASH_FUNC_` variable, or the macOS bash 3.2's `__BASH_FUNC<…>()`,
+  set by PowerShell and cmd too) is read as the definition it is, and one
+  that cannot be read is `unknown`. The variables the version managers read to
+  pick a program and where to look for it (`rbenv`, `pyenv`, `nodenv`,
+  `goenv`, `asdf`, `mise`, `sdkman` and `nvm`) are read as the variables Ruby
+  loads code through are: a folder outside the workspace, or a value only
+  known when the line runs, is `unknown`. The folder each manager is in
+  without its variable is not outside the workspace, and the folders of `nvm`
+  and `sdkman` are judged for the scripts a line sources and for the shell
+  functions `nvm` and `sdk` that run what the folder holds (`NVM_DIR` for
+  `nvm`, `SDKMAN_DIR` and `SDKMAN_CANDIDATES_DIR` for `sdk`), not for every
+  program.
 
 ## 0.3.4 (2026-11-29)
 

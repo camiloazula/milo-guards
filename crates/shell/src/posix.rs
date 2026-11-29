@@ -4528,7 +4528,7 @@ impl Walker<'_> {
         // [`startup::read_into`]).
         if !startup::named_file(name) {
             self.split.branches += usize::from(element);
-            self.split.note_variable(name, value, false);
+            self.split.note_variable(name, value, false, self.depth);
             self.split.branches -= usize::from(element);
         }
     }

@@ -1271,13 +1271,95 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 7] = [
 /// `any_case` (a Windows shell, or a Windows machine, reads the names of
 /// variables so), and as written otherwise.
 pub(crate) fn ruby_loader(name: &str, any_case: bool) -> Option<&'static str> {
-    RUBY_LOADERS.into_iter().find(|loader| {
-        if any_case {
-            loader.eq_ignore_ascii_case(name)
-        } else {
-            *loader == name
-        }
-    })
+    RUBY_LOADERS
+        .into_iter()
+        .find(|loader| {
+            if any_case {
+                loader.eq_ignore_ascii_case(name)
+            } else {
+                *loader == name
+            }
+        })
+        .or_else(|| version_manager(name, any_case).then_some(VERSION_MANAGER))
+}
+
+/// What [`ruby_loader`] says of a variable a version manager reads.
+pub(crate) const VERSION_MANAGER: &str = "VERSION_MANAGER";
+
+/// Whether `name` is a variable a version manager reads to pick the
+/// interpreter its shims run, the folders it looks in and the hooks it runs:
+/// those of `rbenv`, `pyenv`, `nodenv`, `goenv`, `asdf` and `mise`, each
+/// with the prefix its variables share, and `SDKMAN_DIR` and `NVM_DIR`. A
+/// program on the `PATH` may be one of their shims, which runs what the
+/// variables name, so they are read as the variables Ruby loads code through
+/// are: for every program.
+fn version_manager(name: &str, any_case: bool) -> bool {
+    const PREFIXES: [&str; 6] = ["RBENV_", "PYENV_", "NODENV_", "GOENV_", "ASDF_", "MISE_"];
+    const NAMES: [&str; 3] = ["SDKMAN_DIR", "SDKMAN_CANDIDATES_DIR", "NVM_DIR"];
+    let starts = |prefix: &str| {
+        name.get(..prefix.len()).is_some_and(|head| {
+            if any_case {
+                head.eq_ignore_ascii_case(prefix)
+            } else {
+                head == prefix
+            }
+        })
+    };
+    PREFIXES.iter().any(|prefix| starts(prefix))
+        || NAMES.iter().any(|full| {
+            if any_case {
+                full.eq_ignore_ascii_case(name)
+            } else {
+                *full == name
+            }
+        })
+}
+
+/// The folder the version manager whose variable `name` is keeps its
+/// programs in by default, as a path under the home folder: a variable that
+/// names it names where the manager already is, as the one it is without the
+/// variable.
+pub(crate) fn manager_home(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_uppercase();
+    [
+        ("RBENV_", "~/.rbenv"),
+        ("PYENV_", "~/.pyenv"),
+        ("NODENV_", "~/.nodenv"),
+        ("GOENV_", "~/.goenv"),
+        ("ASDF_", "~/.asdf"),
+        ("MISE_", "~/.local/share/mise"),
+        ("SDKMAN_", "~/.sdkman"),
+        ("NVM_DIR", "~/.nvm"),
+    ]
+    .into_iter()
+    .find(|(prefix, _)| name.starts_with(prefix))
+    .map(|(_, home)| home)
+}
+
+/// Whether the variable `name` of a version manager names a folder whose
+/// scripts a line sources (`. "$NVM_DIR/nvm.sh"`) or whose shell function runs
+/// (`nvm`, `sdk`) and no program reads it: `NVM_DIR` and the folders of
+/// `sdkman`. It is judged for the programs that read it ([`manager_reads`]),
+/// not for every program.
+pub(crate) fn manager_sources(name: &str) -> bool {
+    ["NVM_DIR", "SDKMAN_DIR", "SDKMAN_CANDIDATES_DIR"]
+        .iter()
+        .any(|sourced| sourced.eq_ignore_ascii_case(name))
+}
+
+/// Whether the program `key` reads the variable `name` of [`manager_sources`]:
+/// the scripts of its folder are the ones `.` and `source` read, and the shell
+/// functions `nvm` (`NVM_DIR`) and `sdk` (`SDKMAN_DIR` and the candidates'
+/// folder) read the folder to run what it holds.
+pub(crate) fn manager_reads(name: &str, key: &str) -> bool {
+    match key {
+        "source" | "." => true,
+        "nvm" => name.eq_ignore_ascii_case("NVM_DIR"),
+        "sdk" => name
+            .get(..7)
+            .is_some_and(|head| head.eq_ignore_ascii_case("SDKMAN_")),
+        _ => false,
+    }
 }
 
 /// The most values of the variables Ruby loads code through (and of
@@ -1372,7 +1454,12 @@ pub(crate) fn argument_variable(name: &str) -> Option<String> {
         return Some("LOCATION".to_string());
     }
     if let Some(loader) = ruby_loader(name, true) {
-        return Some(loader.to_string());
+        // A version manager's variables are many: the name is the one read.
+        return Some(if loader == VERSION_MANAGER {
+            name.to_ascii_uppercase()
+        } else {
+            loader.to_string()
+        });
     }
     if npm_call(name) {
         return Some("npm_config_call".to_string());
@@ -2576,7 +2663,7 @@ impl Split {
     /// first, `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the
     /// variables of [`read_as_arguments`]. The name is read in any case when
     /// `fold` (a Windows shell reads the names of variables so).
-    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool) {
+    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool, depth: usize) {
         let is = |full: &str| {
             if fold {
                 name.eq_ignore_ascii_case(full)
@@ -2585,7 +2672,9 @@ impl Split {
             }
         };
         if is("BASH_ENV") || is(startup::SH_ENV) {
-            startup::environment(self, Some(name), value);
+            startup::environment(self, Some(name), value, depth);
+        } else if startup::function_variable(name, fold) {
+            startup::function(self, name, &value, depth, fold);
         } else if is("NODE_OPTIONS") {
             self.node_options.push(value);
         } else if is("PYTHONPATH") {

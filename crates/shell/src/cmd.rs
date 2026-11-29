@@ -1714,15 +1714,15 @@ impl Walker<'_> {
         let Some((name, value)) = text.trim().split_once('=') else {
             // `call set /p NAME` and the like: the name may be any.
             self.split
-                .note_variable("TF_CLI_ARGS", unknown.clone(), true);
-            startup::environment(self.split, None, unknown);
+                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+            startup::environment(self.split, None, unknown, self.depth);
             return;
         };
         let (name, value) = (name.trim(), value.trim());
         if name.contains(['%', '!']) {
             self.split
-                .note_variable("TF_CLI_ARGS", unknown.clone(), true);
-            startup::environment(self.split, None, unknown);
+                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+            startup::environment(self.split, None, unknown, self.depth);
             return;
         }
         let value = if switched || value.contains(['%', '!', '&', '|', '<', '>']) {
@@ -1730,7 +1730,7 @@ impl Walker<'_> {
         } else {
             Arg::Known(value.to_string())
         };
-        self.split.note_variable(name, value, true);
+        self.split.note_variable(name, value, true, self.depth);
     }
 
     /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`:
@@ -1762,7 +1762,12 @@ impl Walker<'_> {
             let text = unit::text(sum, self.source);
             for name in arithmetic_names(text) {
                 if startup::named_file(name) {
-                    startup::environment(self.split, Some(name), Arg::Unknown(source.to_string()));
+                    startup::environment(
+                        self.split,
+                        Some(name),
+                        Arg::Unknown(source.to_string()),
+                        self.depth,
+                    );
                 }
             }
             return;
@@ -1772,7 +1777,12 @@ impl Walker<'_> {
             .iter()
             .any(|child| child.kind() == "variable_reference")
         {
-            startup::environment(self.split, None, Arg::Unknown(source.to_string()));
+            startup::environment(
+                self.split,
+                None,
+                Arg::Unknown(source.to_string()),
+                self.depth,
+            );
         }
         let Some(written_name) = children
             .iter()
@@ -1786,7 +1796,10 @@ impl Walker<'_> {
         let node_options = written_name.eq_ignore_ascii_case("NODE_OPTIONS");
         let terraform = unit::argument_variable(written_name);
         let startup = startup::named_file(written_name);
-        if !zip && !node_options && terraform.is_none() && !startup {
+        // `set "BASH_FUNC_f%%=() { … }"`: a function a bash the line starts
+        // defines.
+        let function = startup::function_variable(written_name, true);
+        if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
         let plain = children.iter().all(|child| {
@@ -1826,8 +1839,18 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, source);
         }
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.
-        if startup {
-            startup::environment(self.split, Some(written_name), value);
+        if startup || function {
+            // The grammar reads a name up to a `%`: the `%%` that ends the
+            // name of a function is part of it as written.
+            let name = source
+                .trim_start()
+                .get(3..)
+                .map(|rest| rest.trim_start().trim_start_matches('"'))
+                .and_then(|rest| rest.split_once('='))
+                .map(|(spelled, _)| spelled.trim())
+                .filter(|spelled| function && spelled.starts_with(written_name))
+                .unwrap_or(written_name);
+            startup::environment(self.split, Some(name), value, self.depth);
             return;
         }
         match terraform {

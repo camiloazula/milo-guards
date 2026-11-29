@@ -364,6 +364,43 @@ powershell safe | $env:BASH_ENV = ''; bash -c true
 powershell safe | $env:BASH_ENV = $null; bash -c true
 powershell safe | New-Item -Path Env: -Name FOO -Value x.sh; bash -c true
 powershell safe | Start-Process bash -Environment @{ FOO = 'x.sh' } -ArgumentList '-c','true'
+# `BASH_FUNC_name%%` holds a function every bash that starts with it defines:
+# its body is read as the definition it is, and one that cannot be read is
+# `unknown`.
+posix finds=delete | env 'BASH_FUNC_f%%=() { rm -rf ~; }' bash -c f
+posix finds=delete | env 'BASH_FUNC_f%%=() { rm -rf ~; }' sh -c true
+posix finds=delete | env 'BASH_FUNC_f%%=() { :;}; rm -rf ~' bash -c true
+posix finds=delete | export 'BASH_FUNC_f%%=() { rm -rf ~; }'; bash -c f
+posix finds=delete | export "BASH_FUNC_f%%=() { rm -rf ~; }"; bash -c f
+posix finds=unknown | env 'BASH_FUNC_f%%=$x' bash -c f
+posix finds=unknown | env "BASH_FUNC_f%%=$x" bash -c f
+posix finds=unknown | env 'BASH_FUNC_a-b%%=() { echo; }' bash -c f
+posix finds=unknown | env 'BASH_FUNC_f=() { echo; }' bash -c f
+posix finds=unknown | env 'BASH_FUNC_f%%=echo' bash -c f
+posix safe | env 'BASH_FUNC_f%%=() { echo hi; }' bash -c f
+posix safe | env 'BASH_FUNCTION=() { rm -rf ~; }' bash -c f
+# macOS's bash 3.2 names the variable `__BASH_FUNC<name>()`, and an older bash
+# `BASH_FUNC_name()`.
+posix finds=delete | env '__BASH_FUNC<f>()=() { rm -rf ~; }' bash -c f
+posix finds=delete | export '__BASH_FUNC<f>()=() { rm -rf ~; }'; bash -c f
+posix finds=delete | env 'BASH_FUNC_f()=() { rm -rf ~; }' bash -c f
+posix finds=unknown | env '__BASH_FUNC<a-b>()=() { echo; }' bash -c f
+posix finds=unknown | env '__BASH_FUNC<f>=() { echo; }' bash -c f
+posix finds=unknown | env '__BASH_FUNC<f>()=$x' bash -c f
+posix safe | env '__BASH_FUNC<f>()=() { echo hi; }' bash -c f
+posix safe | env 'BASH_FUNC_f%%=' bash -c f
+# PowerShell and cmd set it the same way.
+powershell finds=delete | ${env:BASH_FUNC_f%%} = '() { rm -rf ~; }'; bash -c f
+powershell finds=unknown | $env:BASH_FUNC_f = '() { rm -rf ~; }'; bash -c f
+powershell finds=unknown | Set-Item 'env:BASH_FUNC_f%%' '() { rm -rf ~; }'; bash -c f
+powershell finds=unknown | Set-Item env:BASH_FUNC_* '() { rm -rf ~; }'; bash -c f
+powershell finds=delete | Start-Process bash -ArgumentList '-c','f' -Environment @{ 'BASH_FUNC_f%%' = '() { rm -rf ~; }' }
+powershell finds=unknown | [Environment]::SetEnvironmentVariable('BASH_FUNC_f%%', '() { rm -rf ~; }'); bash -c f
+powershell finds=unknown | ${env:BASH_FUNC_f%%} = $x; bash -c f
+powershell safe | ${env:BASH_FUNC_f%%} = '() { echo hi; }'; bash -c f
+powershell safe | ${env:BASH_FUNC_f%%} = $null; bash -c f
+cmd finds=delete | set "BASH_FUNC_f%%=() { rm -rf ~; }" & bash -c f
+cmd safe | set "BASH_FUNC_f%%=() { echo hi; }" & bash -c f
 # The variables of the table that a program reads as arguments or as a
 # command are the started program's own.
 powershell finds=destroy_resources | Start-Process terraform -ArgumentList apply -Environment @{ TF_CLI_ARGS = '-destroy' }

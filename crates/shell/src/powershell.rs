@@ -1071,7 +1071,10 @@ impl Walker<'_> {
         let node_options = name.eq_ignore_ascii_case("NODE_OPTIONS");
         let terraform = unit::argument_variable(name);
         let startup = startup::named_file(name);
-        if !zip && !node_options && terraform.is_none() && !startup {
+        // `${env:BASH_FUNC_f%%} = '() { … }'`: a function a bash the line
+        // starts defines.
+        let function = startup::function_variable(name, true);
+        if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
         let name = name.to_string();
@@ -1095,6 +1098,7 @@ impl Walker<'_> {
                     // does `$env:PAGER = $null` (a command a program runs).
                     Arg::Null
                         if startup
+                            || function
                             || terraform
                                 .as_deref()
                                 .is_some_and(|name| launch::command_variable(name).is_some()) =>
@@ -1112,8 +1116,8 @@ impl Walker<'_> {
         }
         // `$env:BASH_ENV = 'x.sh'`: a bash the line starts runs the file
         // first.
-        if startup {
-            startup::environment(self.split, Some(&name), value);
+        if startup || function {
+            startup::environment(self.split, Some(&name), value, self.depth);
             return;
         }
         match terraform {
@@ -1223,8 +1227,15 @@ impl Walker<'_> {
         // file first.
         for variable in ["BASH_ENV", startup::SH_ENV] {
             if startup && is(variable) {
-                startup::environment(self.split, Some(variable), value.clone());
+                startup::environment(self.split, Some(variable), value.clone(), self.depth);
             }
+        }
+        // `Set-Item Env:BASH_FUNC_f%% …`: a function a bash it starts
+        // defines, of a body the guard does not read (a wildcard may match
+        // the name of one).
+        if startup && (startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%"))) {
+            let name = if pattern { "BASH_FUNC_f%%" } else { name };
+            startup::environment(self.split, Some(name), value.clone(), self.depth);
         }
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
@@ -1309,7 +1320,8 @@ impl Walker<'_> {
             match &name {
                 Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
                 Some(name) if !startup::named_file(name) => {
-                    self.split.note_variable(name, value.clone(), true);
+                    self.split
+                        .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
                 None => self.env_name_unread("", true, &value, false),
@@ -4081,7 +4093,7 @@ impl Walker<'_> {
                 if name.eq_ignore_ascii_case("NODE_OPTIONS") {
                     self.split.node_options.push(value.clone());
                 }
-                startup::environment(self.split, Some(name), value.clone());
+                startup::environment(self.split, Some(name), value.clone(), self.depth);
                 let sure = self.split.sure();
                 self.split.zip_env.set(name, &value, true, sure);
             } else {
@@ -4090,6 +4102,7 @@ impl Walker<'_> {
                     self.split,
                     None,
                     Arg::Unknown(unit::text(&node, self.source).to_string()),
+                    self.depth,
                 );
             }
             let name = match named {

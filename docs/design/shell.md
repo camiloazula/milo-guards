@@ -5251,12 +5251,32 @@ does not read, `unknown`. `rails runner` (`r`), `rails console` (`c`) and `pry`
 run Ruby the guard does not read, `unknown`; `rubyw`, `ruby-3.3` and `jirb` are
 read as `ruby` and `irb` are.
 
+A variable named `BASH_FUNC_name%%` (an older bash: `BASH_FUNC_name()`; the bash
+3.2 of macOS: `__BASH_FUNC<name>()`) holds a function (`() { … }`) every bash
+that starts with it in its environment defines: the line that sets it (a prefix
+assignment, `env`, `export`, PowerShell's `${env:BASH_FUNC_name%%}`, `Set-Item`,
+`SetEnvironmentVariable` and `Start-Process -Environment`, cmd's `set`) is read
+with the definition `name() { … }`, so its commands are judged, and a name or a
+body the guard cannot read is `unknown`; a variable set to nothing holds none.
+
 What the line sets in the environment of any program is code a Ruby it
 starts loads, which is not on the line: `RUBYOPT`, `RAKEOPT` (rake's),
 `RUBYLIB`, `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG`,
 `BUNDLE_SETTINGS`, `BUNDLE_USER_CONFIG`, `BUNDLE_USER_HOME`,
 `RUBYGEMS_GEMDEPS`, `GEMRC`, and JRuby's `JRUBY_OPTS` and TruffleRuby's
-`TRUFFLERUBYOPT` (options, as `RUBYOPT` is), set on the line or exported (Windows reads
+`TRUFFLERUBYOPT` (options, as `RUBYOPT` is), and the variables the version
+managers' shims read to pick the program they run and where to look for it
+(those that start with `RBENV_`, `PYENV_`, `NODENV_`, `GOENV_`, `ASDF_` or
+`MISE_`, and `SDKMAN_DIR`, `SDKMAN_CANDIDATES_DIR` and `NVM_DIR`: a version
+such as `3.2.0` is a name in the workspace, a folder or a `path:` outside it is
+`unknown`, "runs a program a version manager takes from outside the workspace"),
+set on the line or exported: the folder a manager is in without the variable
+(`$HOME/.pyenv`, `.rbenv`, `.nodenv`, `.goenv`, `.asdf`, `.local/share/mise`,
+`.sdkman`, `.nvm`, and `~/` spellings of them, or a folder in it) is not
+outside the workspace for its own variables, and `NVM_DIR` and `SDKMAN_DIR`
+(and its candidates folder) are judged for the scripts a line sources (`.` and
+`source`) and for the shell functions that run what the folder holds (`nvm` for
+`NVM_DIR`, `sdk` for the sdkman folders), and not for any other program (Windows reads
 their names in any case, so a POSIX shell on a Windows machine does:
 `rubylib=/tmp rake` is `unknown` there and safe on a POSIX machine). The folders and
 files they name are judged by where they are (`RUBYLIB=lib` is safe, `RUBYLIB=/tmp/x`
