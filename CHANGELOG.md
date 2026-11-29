@@ -37,6 +37,8 @@ a caller is here, what it changes inside a guard is in the commits.
   appends is read in time that grows with its length. An append to a
   command a variable names that the line did not give in full adds arguments to
   a command the guard cannot read, and is `unknown`.
+- `milo-guards-shell`: fish's `builtin set` sets a variable as `set` does, as
+  `builtin export` and `command export` set one in a POSIX shell.
 
 ## 0.3.4 (2026-11-29)
 

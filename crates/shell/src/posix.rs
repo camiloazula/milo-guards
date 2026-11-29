@@ -4052,6 +4052,17 @@ impl Walker<'_> {
         let Some(dialect) = self.split.dialect else {
             return;
         };
+        // fish's `builtin set -x NAME …` is the `set` itself; a word of it
+        // that is an option (`builtin -q set`) only asks.
+        let (mut program, mut args) = (program, args);
+        while dialect == "fish" && program == Some("builtin") {
+            match args.split_first() {
+                Some((first, rest)) if first.known().is_some_and(|word| !word.starts_with('-')) => {
+                    (program, args) = (first.known(), rest);
+                }
+                _ => return,
+            }
+        }
         let mut appends = false;
         let at = match (dialect, program) {
             ("csh" | "tcsh", Some("setenv")) => 0,

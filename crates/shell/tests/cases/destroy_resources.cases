@@ -960,6 +960,13 @@ posix safe | export TF_CLI_ARGS=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 posix finds=destroy_resources | f() { local TF_CLI_ARGS=-no-color; export TF_CLI_ARGS+=-destroy; terraform apply; }; f
 posix finds=destroy_resources | f() { local TF_CLI_ARGS=-destroy; }; f; export TF_CLI_ARGS+=-no-color; terraform apply
 posix finds=destroy_resources | command export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin builtin export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | command command export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | command -p export TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin declare -x TF_CLI_ARGS=-destroy; terraform apply
+posix finds=destroy_resources | builtin typeset -x TF_CLI_ARGS=-destroy; terraform apply
+posix safe | command -v export TF_CLI_ARGS=-destroy; terraform apply
 posix finds=destroy_resources | eval 'export TF_CLI_ARGS=-destroy'; terraform apply
 posix finds=destroy_resources | eval 'TF_CLI_ARGS=-destroy'; terraform apply
 posix finds=destroy_resources | X=1 eval 'export TF_CLI_ARGS=-destroy'; terraform apply

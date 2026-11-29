@@ -15,6 +15,9 @@ posix finds=delete | GIT_SSH_COMMAND='rm -rf ~'; export GIT_SSH_COMMAND; git fet
 posix finds=delete | export GIT_SSH_COMMAND='rm -r'; export GIT_SSH_COMMAND+='f ~'; git fetch
 posix finds=delete | GIT_SSH_COMMAND='rm -r'; GIT_SSH_COMMAND+='f ~'; export GIT_SSH_COMMAND; git fetch
 posix finds=delete | export PAGER='rm -r'; export PAGER+='f ~'; git log
+posix finds=delete | builtin export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | command export GIT_SSH_COMMAND='rm -rf ~'; git fetch
+posix finds=delete | A=1 export GIT_SSH_COMMAND='rm -rf ~'; git fetch
 posix finds=delete | export GIT_SSH_COMMAND="rm -r"; if c; then GIT_SSH_COMMAND+='f ~'; fi; git fetch
 posix safe | export GIT_SSH_COMMAND='ssh -o'; export GIT_SSH_COMMAND+=' BatchMode=yes'; git fetch
 # A value the line gave only where it may not have run (a branch, a subshell, a
