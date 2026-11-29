@@ -6,6 +6,26 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.7 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: the long options of `cp`, `mv`, `ln`,
+`install`, `sed`, `grep`, `diff`, `tar`, `xargs` and `curl` that name a file
+or folder are read when written as the start of their names; `aria2c` is read,
+with the programs its hooks run, the files it reads options from and the files
+it writes in its folder; a place of this machine a copy tool names as a remote
+one is the place, and more commands of the AWS command line write the file
+named last; other names of Python are Python; csh and tcsh may take a `-c`
+from a word that may be several, and `wget` saves where its folder names; a
+container that reaches the machine with no folder to mount is `unreadable`,
+builds, pods and services mount as `run` does, `docker cp` reads and writes
+where its files are, `cargo` runs what its settings name, and `wget2` is read
+as `wget`. A copy, move, link or install whose target folder is written as the
+start of its option's name is a write into that folder, as with the option
+written whole. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.6: a
+false-alarm share of 0.9 % (0.3 % in a POSIX shell, none in PowerShell, 4.6 %
+in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: the Python for Windows that opens no console (its own
   name and its launcher's, and the macOS framework's with the version after
   it), and the builds of Python of another kind (the one without the global
