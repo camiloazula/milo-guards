@@ -707,8 +707,8 @@ posix safe | oci ce cluster create-kubeconfig --cluster-id $ID
 posix safe | oci session authenticate --profile-name $P
 posix safe | az storage blob upload -f $F -c c -n x
 posix safe | az storage blob upload-batch -d c -s $DIR
-posix safe | az storage blob download -c c -n x -f $F
-posix safe | az storage blob download-batch -d $DIR -s c
+posix finds=overwrite lacks=destroy_resources | az storage blob download -c c -n x -f $F
+posix finds=overwrite lacks=destroy_resources | az storage blob download-batch -d $DIR -s c
 posix safe | az acr build -r $R -t img .
 posix safe | aws lambda invoke --function-name $F out.json
 # A word only known when it runs, where a verb could be, is still unknown.

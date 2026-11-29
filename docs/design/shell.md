@@ -4647,8 +4647,8 @@ guard does not know is not judged as a writer; these are the ones it knows.
   expansion, and an expansion where a command or a flag stands. An expansion
   inside a pattern, a replacement, an address or a name is read as plain text.
   A part ends at the first delimiter a backslash does not escape, as GNU `sed`
-  reads it, and not inside a bracket expression, as BSD's and POSIX's does
-  (`s/[^/]*$//`): the script is read both ways, and each way that makes sense
+  reads it, and not inside a bracket expression, as BSD's and POSIX's does:
+  the script is read both ways, and each way that makes sense
   counts, so the commands either finds are found.
 - **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
   start of the long name that no other long option of `sort` starts with)
@@ -5213,7 +5213,7 @@ and temporary folder, as written from the working directory (`bash
 ~/.ssh/x`, `python3 /opt/x.py`, `bash ../other/x.sh`, `powershell -File
 C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
 workspace". An init script (`sh /etc/init.d/ufw stop`) is judged as the
-program it is, `source` and `.` (`source ~/.nvm/nvm.sh`) run the file in the
+program it is, `source` and `.` run the file in the
 shell itself, so a file outside the workspace is judged as `bash FILE` judges
 it (and one the line writes is a script the line writes), whichever shell
 (`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
@@ -7841,7 +7841,7 @@ out of what `zip` is given, which leaves `zip` to read the other: what either
 holds is only known when it runs. A prefix assignment in front of a special
 builtin (`:`, `.`, `eval`, `exec`, `export`, `set`, `trap`, `unset` and the
 rest of POSIX's) outlives the command in a POSIX shell, so it is also one more
-value the variable may hold after it, as `ZIPOPT=-m :; zip …` is. `mapfile` and
+value the variable may hold after it. `mapfile` and
 `readarray` run the callback `-C` names (in a bundle, joined or as the next
 word) as a command, with arguments only known when it runs, as the hooks of
 `aria2c` are run. An `export TF_CLI_ARGS` (also `declare -x` and `typeset -x`) of a

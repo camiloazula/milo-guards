@@ -11,8 +11,7 @@ a caller is here, what it changes inside a guard is in the commits.
   `e` flag of `s` are `unknown`, "runs a command the guard does not read"; `w`
   and `W` and the `w` flag of `s` write their file, judged where it lands as
   any write is; `r` and `R` read theirs, as any read is. A script a file holds
-  (`-f`) and a script the guard cannot split cleanly are `unknown`; plain
-  scripts (`s/a/b/g`, `-n '1,5p'`, `-i`) stay safe.
+  (`-f`) and a script the guard cannot split cleanly are `unknown`.
 
 - `milo-guards-shell`: more programs are read as writers of the file their
   line names, each judged where it lands as any write is (beyond the

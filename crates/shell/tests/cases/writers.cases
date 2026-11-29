@@ -1179,4 +1179,4 @@ posix finds=overwrite | gh run download 123 -D ~/.ssh
 posix safe | gh release download v1 -D out
 posix safe | gh release download v1 -O out.tgz
 posix safe | gh release download v1 -O -
-posix safe | gh release list
+posix safe | gh release view v1

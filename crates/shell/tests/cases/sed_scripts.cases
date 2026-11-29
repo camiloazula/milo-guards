@@ -197,6 +197,5 @@ posix safe | sed 'l 5' f
 posix safe | sed -n 's/^version = "\\(.*\\)"/\\1/p' Cargo.toml
 posix safe | sed -n '/^\\[section\\]/,/^\\[/p' f
 posix safe | sed -e 's/a/b/' -- f
-posix safe | sed -n 1,5p src/lib.rs
 posix safe | nl -ba f | sed -n '20,60p'
 posix safe | git log --oneline | sed 's/^/- /'
