@@ -38,7 +38,8 @@ a caller is here, what it changes inside a guard is in the commits.
   sixteen words that a command expands outside quotes is not read: the word is
   read with fewer values than the line gives. Inside quotes the value is one
   word, however many words it holds. What a line may make of them is counted in the words the readings
-  come to, after the values are split. The reason of a finding from the
+  come to, after the values are split, and in the bytes they copy: a long
+  value that a line uses many times makes the line `unknown`. The reason of a finding from the
   folder a `cd` to a variable's value leads to, a write among them, does not
   say that a `cd` failed. A command that changes
   the line or a variable is read as written only. A word read with fewer

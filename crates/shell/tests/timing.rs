@@ -1958,6 +1958,46 @@ fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() 
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_long_value_used_many_times_is_read_in_linear_time() {
+    let _serial = serial();
+    // The readings of a command with the values of its variables are counted
+    // in words, and a word is as long as its value: a value of half the line
+    // that the other half uses as often as it fits was copied in full for
+    // each use, so the work grew with the square of the line. The bytes the
+    // readings copy are counted too, and past them the line is `unknown`.
+    let (shell, paths) = (Shell::Posix, posix());
+    assert_linear("M=<half the line>; echo $M $M …", shell, &paths, |size| {
+        let value = "a".repeat(size / 2 - 64);
+        format!("M={value}; echo{}", filled(" $M", size / 2, 64))
+    });
+    assert_linear(
+        "M=\"<half the line>\"; echo \"$M\" \"$M\" …",
+        shell,
+        &paths,
+        |size| {
+            let value = "a".repeat(size / 2 - 64);
+            format!("M=\"{value}\"; echo{}", filled(" \"$M\"", size / 2, 64))
+        },
+    );
+    assert_linear(
+        "M=\"<half the line>\"; cd \"$M\"; cat \"$M\"; …",
+        shell,
+        &paths,
+        |size| {
+            let value = "a".repeat(size / 2 - 64);
+            format!(
+                "M=\"{value}\"; {}",
+                filled("cd \"$M\"; cat \"$M\"; ", size / 2, 64)
+            )
+        },
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once: as an output of

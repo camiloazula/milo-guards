@@ -1824,6 +1824,8 @@ pub(crate) struct Split {
     /// How many words those readings (and the ones the guard stopped short
     /// of making) read again.
     valued_work: usize,
+    /// How many bytes those readings copy.
+    valued_bytes: usize,
     /// Whether the line has said it has more readings with the values of
     /// variables than it makes.
     valued_said: bool,
@@ -2218,6 +2220,12 @@ const MOST_VALUED: usize = 256;
 /// The most words those readings read again between them: past it the line is
 /// `unknown`.
 const MOST_VALUED_WORK: usize = 1 << 15;
+
+/// The most bytes those readings copy between them, the text of each word and
+/// each value in it: past it the line is `unknown`. The words are counted as
+/// well ([`MOST_VALUED_WORK`]), but a long value used many times is copied in
+/// full each time.
+const MOST_VALUED_BYTES: usize = 1 << 18;
 
 /// A `for` variable and the words it takes, over the units of the body.
 #[derive(Debug, Clone)]
@@ -5937,6 +5945,17 @@ impl Split {
             let readings = group.iter().fold(1_usize, |count, binding| {
                 count.saturating_mul(binding.words.len())
             });
+            // The bytes are counted before the words: a long value that a command
+            // uses many times is copied, and read for its words, in full for
+            // each use.
+            let bytes = unit.args.iter().fold(0_usize, |count, arg| {
+                count.saturating_add(crate::effect::operands::most_bytes(arg, group, readings))
+            });
+            self.valued_bytes = self.valued_bytes.saturating_add(bytes);
+            if self.valued_bytes > MOST_VALUED_BYTES {
+                self.too_many_values(Some(unit.program.text()));
+                return Vec::new();
+            }
             let posix = unit.shell == Shell::Posix;
             let words = unit.args.iter().fold(1_usize, |count, arg| {
                 count.saturating_add(crate::effect::operands::most_words(arg, group, posix))

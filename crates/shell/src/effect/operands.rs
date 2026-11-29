@@ -1606,6 +1606,33 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
     words
 }
 
+/// The bytes reading `arg` once for each of `readings` copies, with the
+/// variables in `group` replaced by their values, comes to: the text of the
+/// word in each copy, and a value in each copy that expands it (the values of
+/// a variable are read in turn, so each is in a share of the copies).
+pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize {
+    let source: &str = match arg {
+        Arg::Known(text) => text,
+        Arg::Unknown(source) => source,
+        Arg::Template { source, .. } => source,
+        Arg::Input | Arg::Null => return 0,
+    };
+    let mut bytes = source.len().saturating_mul(readings);
+    for expansion in expansions(source) {
+        let Some(binding) = expansion
+            .name
+            .as_deref()
+            .and_then(|name| group.iter().find(|binding| binding.variable == name))
+        else {
+            continue;
+        };
+        let values: usize = binding.words.iter().map(String::len).sum();
+        let share = readings / binding.words.len().max(1);
+        bytes = bytes.saturating_add(values.saturating_mul(share));
+    }
+    bytes
+}
+
 /// `arg` with the loop variables in `pairs` replaced by their words, when
 /// every expansion in it is one of them and the rest is its text; `None`
 /// when it holds none, or any other. A word with blanks in it, expanded
