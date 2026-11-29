@@ -173,6 +173,13 @@ pub(crate) fn javascript(code: &str) -> usize {
                 _ => {}
             },
             State::Code(depth) => {
+                if i == 0 && c == '\u{feff}' && !comment_follows(&chars, 1) {
+                    // A byte-order mark at the very start: the scanner
+                    // asks about it only to see whether an HTML-like
+                    // comment follows, and none does.
+                    i += 1;
+                    continue;
+                }
                 let at_line_start = first;
                 if c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
                     word.clear();
@@ -366,6 +373,19 @@ fn starts_line(before: &[char]) -> bool {
     true
 }
 
+/// Whether an HTML-like comment (`<!--` or `-->`) starts at `at` or after the
+/// white space from there: what the scanner looks for at the start of the
+/// code, after it has skipped white space.
+fn comment_follows(chars: &[char], at: usize) -> bool {
+    let rest = chars.get(at..).unwrap_or_default();
+    let start = rest
+        .iter()
+        .position(|&c| !(c.is_whitespace() || blank(c)))
+        .unwrap_or(rest.len());
+    let at = at + start;
+    i_starts(chars, at, "<!--") || i_starts(chars, at, "-->")
+}
+
 /// Whether `chars` holds `needle` at `at`.
 fn i_starts(chars: &[char], at: usize, needle: &str) -> bool {
     needle
@@ -383,10 +403,24 @@ mod tests {
         assert_eq!(javascript("x\u{3000}= 1"), 1);
         assert_eq!(javascript("a;\u{a0}b"), 1);
         assert_eq!(javascript("a\u{2028}b"), 1);
-        assert_eq!(javascript("\u{feff}a"), 1);
+        assert_eq!(javascript("a\u{feff}"), 1);
         assert_eq!(javascript("x = `${y\u{3000}}`"), 1);
         assert_eq!(javascript("x = `a${`b${c\u{3000}}`}`"), 1);
         assert_eq!(javascript("x\u{13000}= 1"), 1);
+    }
+
+    #[test]
+    fn a_byte_order_mark_that_starts_the_code_does_not_unless_a_comment_follows() {
+        assert_eq!(javascript("\u{feff}a"), 0);
+        assert_eq!(javascript("\u{feff}// c\na"), 0);
+        assert_eq!(javascript("\u{feff}\"use strict\"; caf\u{e9}"), 0);
+        assert_eq!(javascript("\u{feff}<!-- a\nb"), 1);
+        assert_eq!(javascript("\u{feff} \u{3000}<!-- a\nb"), 2);
+        assert_eq!(javascript("\u{feff}\n--> a\nb"), 1);
+        assert_eq!(javascript("\u{feff}-->a"), 1);
+        assert_eq!(javascript("\u{feff}\u{feff}a"), 1);
+        assert_eq!(javascript("\u{feff}\u{3000}a"), 1);
+        assert_eq!(javascript("a\n\u{feff}b"), 1);
     }
 
     #[test]
@@ -453,7 +487,7 @@ mod tests {
         assert_eq!(javascript("\n#!`\n\u{3000}"), 1);
         assert_eq!(javascript("/* a */ #!`\n\u{3000}"), 1);
         assert_eq!(javascript("// a\n#!`\n\u{3000}"), 1);
-        assert_eq!(javascript("\u{feff}#!`\n\u{3000}"), 2);
+        assert_eq!(javascript("\u{feff}#!`\n\u{3000}"), 1);
         // After code it is no comment: the backtick starts a template.
         assert_eq!(javascript("x\n#!`\n\u{3000}`"), 0);
     }

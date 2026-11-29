@@ -65,7 +65,17 @@ javascript parses=yes | const caf\u{e9} = 1
 javascript parses=yes | let \u{540d}\u{524d} = 2
 javascript parses=yes | const x = \u{1f389}.length
 javascript parses=no | a\u{2028}b
-javascript parses=no | \u{feff}console.log(1)
+javascript parses=yes | \u{feff}console.log(1)
+javascript parses=yes | \u{feff}const x = 1\nconsole.log(x)
+javascript parses=yes | \u{feff}// a comment\nconsole.log(1)
+javascript parses=yes | \u{feff}"use strict";\nconsole.log(1)
+javascript parses=yes | \u{feff}#!/usr/bin/env node\nconsole.log(1)
+javascript parses=no | \u{feff}<!-- a\nconsole.log(1)
+javascript parses=no | \u{feff}-->a\nconsole.log(1)
+javascript parses=no | \u{feff} <!-- a\nconsole.log(1)
+javascript parses=no | \u{feff}\u{3000}console.log(1)
+javascript parses=no | \u{feff}\u{feff}console.log(1)
+javascript parses=no | console.log(1)\u{feff}
 javascript parses=no | console.log(`${x\u{3000}}`)
 javascript parses=no | f(a) / b; 'a\u{3000}'
 javascript parses=yes | console.log('caf\u{e9}\u{3000}')
