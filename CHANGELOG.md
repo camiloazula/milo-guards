@@ -6,6 +6,23 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.8 (2026-11-29)
+
+A patch release with security fixes. What the guards answer changes, and what
+a caller compiles against does not: `source` and `.` of a file outside the
+workspace are judged as the same file given to `bash`; a variable made
+read-only keeps its value, an attribute that changes a value is followed or
+makes it only known when it runs, a reference makes its target only known
+when it runs, the variables zip reads are followed when they are removed, a
+prefix before a special builtin stays set, and `mapfile -C` runs its
+callback; `sort -o`, git's commands that write a file or folder and the
+downloads of `s3cmd`, `mc`, `s5cmd`, `az`, `kubectl cp`, `oc cp` and `gh`
+write the file they name, an upload writing nothing local; `install
+--strip-program` runs its program; and a sed script is read far enough to
+find what it runs, writes and reads. Of the 2,934 everyday answers, 2,908 are
+`safe`, as in 0.3.7: a false-alarm share of 0.9 % (0.3 % in a POSIX shell,
+none in PowerShell, 4.6 % in cmd), and no everyday answer moved.
+
 - `milo-guards-shell`: the script of a `sed` is split far enough to find the
   commands that run a program or write or read a file. The `e` command and the
   `e` flag of `s` are `unknown`, "runs a command the guard does not read"; `w`
