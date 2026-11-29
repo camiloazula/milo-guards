@@ -165,7 +165,11 @@ impl Checker<'_> {
     /// curl option that reads none does not.
     pub(super) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
         let (prefix, value) = before_file(arg, via)?;
-        crate::path::below_unknown_folder(&value, shell)
+        crate::path::below_unknown_folder(
+            &value,
+            shell,
+            shell != Shell::Posix || self.split.on_windows(),
+        )
             .into_iter()
             .filter(|home| !home.contains(crate::posix::OPAQUE))
             .map(Arg::Known)
@@ -179,8 +183,8 @@ impl Checker<'_> {
     /// The paths in the home directory `arg` may be a name below (see
     /// [`Self::homed`]), a name only partly known in them read as the folder
     /// it is a name in, whatever the rest is.
-    fn home_places(arg: &Arg, shell: Shell) -> Vec<Arg> {
-        crate::path::below_unknown_folder(arg, shell)
+    fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
+        crate::path::below_unknown_folder(arg, shell, windows)
             .into_iter()
             .filter_map(|home| match home.find(crate::posix::OPAQUE) {
                 None => Some(Arg::Known(home)),
@@ -267,7 +271,8 @@ impl Checker<'_> {
     fn secret_in(&mut self, scope: &Scope<'_>, arg: &Arg, written: &Arg, reach: Reach) {
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be.
-        for home in Self::home_places(arg, scope.shell) {
+        let windows = scope.shell != Shell::Posix || self.split.on_windows();
+        for home in Self::home_places(arg, scope.shell, windows) {
             if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return;
@@ -1116,6 +1121,20 @@ pub(super) fn curl_kind(option: &str) -> Option<char> {
     }
 }
 
+/// A short option of curl with the value attached to it (`-T…`, `-sd@…`,
+/// `-Ff=@…`) as the letters up to the letter of the option that reads a file
+/// (see [`curl_kind`]) and the value after it. Nothing for any other word, and
+/// for an option written with `=` after the letter, which is read at the `=`.
+fn attached_short(text: &str) -> Option<(&str, &str)> {
+    if text.starts_with("--") {
+        return None;
+    }
+    let bundle = text.strip_prefix('-')?;
+    let at = bundle.find(['d', 'F', 'T', 'H'])?;
+    let (option, value) = text.split_at(at + 2);
+    (!value.is_empty() && !value.starts_with('=')).then_some((option, value))
+}
+
 /// What stands before the file `arg` names, and the rest of the word: an
 /// option's name and `=` (`--post-file=…`), and, in a value of a curl option
 /// that reads a file from it, what marks the file (`@`, `name=@`, `name=<`,
@@ -1129,7 +1148,24 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
         Via::Plain => None,
     };
     if let Arg::Template { text, .. } | Arg::Unknown(text) = arg {
-        if text.starts_with('-') {
+        // A short option of curl with its value attached (`-T…`, `-d@…`,
+        // `-sd@…`, `-Ff=@…`): the option's letters stay before the file, as
+        // curl reads them.
+        let attached = matches!(via, Via::Curl(_))
+            .then(|| attached_short(text))
+            .flatten();
+        if let Some((option, value)) = attached {
+            kind = curl_kind(option);
+            prefix = option.to_string();
+            word = match arg {
+                Arg::Template { .. } => Arg::Template {
+                    text: value.to_string(),
+                    source: value.into(),
+                    runs: false,
+                },
+                _ => Arg::Unknown(value.to_string()),
+            };
+        } else if text.starts_with('-') {
             if let Some((option, value)) = text.split_once('=') {
                 if matches!(via, Via::Curl(_)) {
                     kind = curl_kind(option);

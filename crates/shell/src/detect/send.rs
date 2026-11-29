@@ -1362,7 +1362,12 @@ impl Checker<'_> {
                     })
                     .flatten()
                     .or_else(|| {
-                        crate::path::in_unknown_folders(unit.dir.as_ref(), arg, unit.shell)
+                        crate::path::in_unknown_folders(
+                            unit.dir.as_ref(),
+                            arg,
+                            unit.shell,
+                            unit.shell != Shell::Posix || self.split.on_windows(),
+                        )
                             .iter()
                             .find_map(|homed| {
                                 match self.place(unit.shell, unit.scope(), homed, Access::Item) {

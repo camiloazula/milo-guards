@@ -163,7 +163,7 @@ const MOST_TAIL: usize = 8;
 /// name only partly known. Each `..` takes off the name before it, and with
 /// none to take off is dropped. Nothing for any other word, and when no name
 /// follows that part.
-pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell) -> Vec<String> {
+pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Vec<String> {
     use crate::posix::OPAQUE;
     let posix = shell == Shell::Posix;
     let text = match arg {
@@ -184,10 +184,12 @@ pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell) -> Vec<String> {
     let separators: &[char] = if posix { &['/'] } else { &['/', '\\'] };
     // The name of a server only known when it runs, and a share of it: what
     // is below them is on the server, not in the home directory (a share that
-    // is a drive of this machine is read where the path is placed).
+    // is a drive of this machine is read where the path is placed). A POSIX
+    // line has no share unless it runs on Windows (`windows`): `//` is a
+    // folder of the root there.
     let mut start = text.splitn(4, separators);
     if let (Some(""), Some(""), Some(server)) = (start.next(), start.next(), start.next()) {
-        if server.contains(OPAQUE) {
+        if server.contains(OPAQUE) && (windows || !posix) {
             return Vec::new();
         }
     }
@@ -1061,7 +1063,8 @@ impl Resolver {
         // From a folder only known when it runs, a name may be one in the
         // home directory, which that folder may be, or one the caller named,
         // wherever it is.
-        for home in in_unknown_folders(dir, arg, shell) {
+        let windows = shell != Shell::Posix || self.cwd_drive.is_some();
+        for home in in_unknown_folders(dir, arg, shell, windows) {
             if let Some(words) = self.secret(None, &home, shell, hidden) {
                 return Some(words);
             }
@@ -1779,7 +1782,12 @@ impl Resolver {
 /// `dir` is known or where the line began, or `arg` is not such a name. cmd
 /// has no `~`, but the guard spells `%USERPROFILE%` so, and reads cmd's names
 /// so too.
-pub(crate) fn in_unknown_folders(dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Vec<Arg> {
+pub(crate) fn in_unknown_folders(
+    dir: Option<&Arg>,
+    arg: &Arg,
+    shell: Shell,
+    windows: bool,
+) -> Vec<Arg> {
     let Some(dir) = dir.filter(|dir| dir.known().is_none()) else {
         return Vec::new();
     };
@@ -1789,7 +1797,7 @@ pub(crate) fn in_unknown_folders(dir: Option<&Arg>, arg: &Arg, shell: Shell) -> 
     let sep = if shell == Shell::Posix { '/' } else { '\\' };
     std::iter::once(format!("~{sep}{text}"))
         .chain(
-            below_unknown_folder(dir, shell)
+            below_unknown_folder(dir, shell, windows)
                 .into_iter()
                 .map(|folder| format!("{folder}{sep}{text}")),
         )
