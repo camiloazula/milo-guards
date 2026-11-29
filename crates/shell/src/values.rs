@@ -343,8 +343,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
                     let texts: Vec<String> = texts
                         .iter()
                         .filter(|text| {
-                            !split.contains(&name)
-                                || text.split_whitespace().count() <= MOST_SPLIT
+                            !split.contains(&name) || text.split_whitespace().count() <= MOST_SPLIT
                         })
                         .cloned()
                         .collect();

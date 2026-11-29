@@ -3344,23 +3344,28 @@ impl Walker<'_> {
             .as_mut()
             .filter(|lost| lost.command == command.id())?;
         let mut unknown = Vec::new();
+        // The words taken so far, dropped once at the end.
+        let mut taken = 0;
         let program = loop {
-            if lost.words.is_empty() {
+            let (Some(word), Some(at)) = (lost.words.get(taken), lost.ranges.get(taken)) else {
                 break None;
-            }
-            let word = lost.words.remove(0);
-            let at = lost.ranges.remove(0);
+            };
+            taken += 1;
             let written = source.get(at.clone()).unwrap_or_default();
             if launch::is_assignment(written) {
                 unknown.push(written.to_string());
                 continue;
             }
-            *range = at;
+            *range = at.clone();
             break Some(match word {
-                Arg::Known(text) if text.contains(['*', '?', '[', '{']) => Arg::Unknown(text),
-                word => word,
+                Arg::Known(text) if text.contains(['*', '?', '[', '{']) => {
+                    Arg::Unknown(text.clone())
+                }
+                word => word.clone(),
             });
         };
+        lost.words.drain(..taken.min(lost.words.len()));
+        lost.ranges.drain(..taken.min(lost.ranges.len()));
         for written in unknown {
             self.split.problem(
                 Rule::Unknown,
@@ -3398,19 +3403,20 @@ impl Walker<'_> {
         if cut_before(node, name, self.source) {
             // The words after it that are assignments too are not read as
             // such: the line is unknown.
-            while nodes.first().is_some_and(|first| {
+            let mut skipped = 0;
+            while let Some(first) = nodes.get(skipped).copied().filter(|first| {
                 launch::is_assignment(unit::text(first, self.source))
                     && first.kind() != "command_name"
             }) {
-                let first = nodes.remove(0);
                 self.split.problem(
                     Rule::Unknown,
                     "sets a variable after a word the guard reads whole",
                     Some(unit::text(&first, self.source)),
                 );
                 let (joined, _) = cut_chain(first, self.source);
-                nodes.drain(..joined.min(nodes.len()));
+                skipped = (skipped + 1 + joined).min(nodes.len());
             }
+            nodes.drain(..skipped);
             if nodes.is_empty() {
                 named_nothing = true;
             } else {

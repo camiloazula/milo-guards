@@ -2944,6 +2944,26 @@ fn a_long_chain_of_variable_copies_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_command_cut_at_a_second_variable_with_many_assignments_after_it_is_read_in_linear_time() {
+    let _serial = serial();
+    let paths = posix();
+    // The words after a word the grammar cut are taken one at a time from
+    // the front: each is no dearer than the last.
+    assert_linear("X=$A/y$B/z >f Y=1 Y=1 …", Shell::Posix, &paths, |size| {
+        let head = "X=$A/y$B/z >f ";
+        format!("{head}{}", filled("Y=1 ", size, head.len()))
+    });
+    assert_linear("X=$A/y$B/z Y=1 Y=1 …", Shell::Posix, &paths, |size| {
+        let head = "X=$A/y$B/z ";
+        format!("{head}{}", filled("Y=1 ", size, head.len()))
+    });
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
     let _serial = serial();
     let paths = posix();
