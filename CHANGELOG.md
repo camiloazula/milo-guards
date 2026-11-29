@@ -33,8 +33,13 @@ a caller is here, what it changes inside a guard is in the commits.
   destination of a copy are a write where it lands, and as its source are what
   the copy reads and sends. `azcopy` is read as the other copy tools are, and
   the commands of the AWS command line that write what they get into a file
-  given as their last operand write that file, or any operand after the
-  command when an option the guard does not know may have taken one.
+  given as their last operand (the objects of `s3api` and `mediastore-data`,
+  `lambda invoke`, the export and SDK of `apigateway` and `apigatewayv2`,
+  a Glacier job's output, `polly`'s speech, the answers of `bedrock-runtime`,
+  `sagemaker-runtime` and `lexv2-runtime`, the media of `kinesis-video-media`
+  and the asset of a `codeartifact` package) write that file, or any operand
+  after the command when an option the guard does not know may have taken
+  one.
 - `milo-guards-shell`: a container that reaches this machine with no folder
   to mount is `unreadable`: one that is privileged, shares the processes,
   memory, names, users, control groups or network of the machine (or one of

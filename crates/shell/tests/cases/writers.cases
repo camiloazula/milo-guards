@@ -463,6 +463,18 @@ posix finds=overwrite | aws apigateway get-export --rest-api-id a --stage-name s
 posix finds=overwrite | aws apigatewayv2 export-api --api-id a --output-type JSON --specification OAS30 ~/.bashrc
 posix finds=overwrite | aws glacier get-job-output --account-id - --vault-name v --job-id j ~/.bashrc
 posix finds=overwrite | aws polly synthesize-speech --text hi --voice-id Joanna --output-format mp3 ~/.bashrc
+posix finds=overwrite | aws bedrock-runtime invoke-model --model-id m --body '{}' --content-type application/json ~/.bashrc
+posix finds=overwrite | aws sagemaker-runtime invoke-endpoint --endpoint-name e --body x --content-type text/csv ~/.bashrc
+posix finds=overwrite | aws kinesis-video-media get-media --stream-name s --start-selector StartSelectorType=NOW ~/.bashrc
+posix finds=overwrite | aws mediastore-data get-object --path /p ~/.bashrc
+posix finds=overwrite | aws codeartifact get-package-version-asset --domain d --repository r --format npm --package p --package-version 1 --asset a ~/.bashrc
+posix finds=overwrite | aws lexv2-runtime recognize-utterance --bot-id b --bot-alias-id a --locale-id en_US --session-id s --request-content-type audio/l16 ~/.bashrc
+posix finds=overwrite | aws bedrock-runtime invoke-model --model-id m --frobnicate x --body '{}' ~/.bashrc
+posix safe | aws bedrock-runtime invoke-model --model-id m --body '{}' out.json
+posix safe | aws sagemaker-runtime invoke-endpoint --endpoint-name e --body x /home/me/work/repo/out
+posix safe | aws mediastore-data get-object --path /p out.bin
+posix safe | aws lexv2-runtime recognize-utterance --bot-id b --bot-alias-id a --locale-id en_US --session-id s --request-content-type audio/l16 out.bin
+posix safe | aws bedrock-runtime list-foundation-models
 posix safe | aws s3api get-object --bucket b --key k outfile
 posix safe | aws s3api get-object --bucket b --key k /home/me/work/repo/out
 posix safe | aws lambda invoke --function-name f out.json

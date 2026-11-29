@@ -1543,6 +1543,41 @@ const AWS_VALUED: Valued = Valued {
         "specification",
         "output-type",
         "export-version",
+        "model-id",
+        "body",
+        "accept",
+        "trace",
+        "guardrail-identifier",
+        "guardrail-version",
+        "performance-config-latency",
+        "endpoint-name",
+        "custom-attributes",
+        "target-model",
+        "target-variant",
+        "target-container-hostname",
+        "inference-id",
+        "inference-component-name",
+        "session-id",
+        "stream-name",
+        "stream-arn",
+        "start-selector",
+        "path",
+        "domain",
+        "domain-owner",
+        "repository",
+        "format",
+        "namespace",
+        "package",
+        "package-version",
+        "asset",
+        "package-version-revision",
+        "bot-id",
+        "bot-alias-id",
+        "locale-id",
+        "request-content-type",
+        "session-state",
+        "request-attributes",
+        "input-stream",
         "account-id",
         "vault-name",
         "job-id",
@@ -1959,9 +1994,12 @@ impl Checker<'_> {
 }
 
 /// The commands of the AWS command line that take the file they write what
-/// they get into as their last operand, by their service and name: `aws s3api
-/// get-object --bucket b --key k OUTFILE`.
-const AWS_OUTFILES: [(&str, &str); 9] = [
+/// they get into as their last operand, by their service and name: the
+/// object of a bucket (`s3api`'s and `mediastore-data`'s), a function's
+/// response, an API's export or SDK, a Glacier job's output, speech, a
+/// model's, an endpoint's or a bot's answer, a stream's media and a package's
+/// asset, after the options the command takes.
+const AWS_OUTFILES: [(&str, &str); 15] = [
     ("s3api", "get-object"),
     ("s3api", "get-object-torrent"),
     ("s3api", "select-object-content"),
@@ -1971,6 +2009,12 @@ const AWS_OUTFILES: [(&str, &str); 9] = [
     ("apigatewayv2", "export-api"),
     ("glacier", "get-job-output"),
     ("polly", "synthesize-speech"),
+    ("bedrock-runtime", "invoke-model"),
+    ("sagemaker-runtime", "invoke-endpoint"),
+    ("kinesis-video-media", "get-media"),
+    ("mediastore-data", "get-object"),
+    ("codeartifact", "get-package-version-asset"),
+    ("lexv2-runtime", "recognize-utterance"),
 ];
 
 /// The file a command of the AWS command line writes what it gets into
