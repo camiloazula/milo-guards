@@ -76,3 +76,36 @@ javascript parses=yes | console.log(1) // caf\u{e9}\u{3000}
 javascript parses=yes | /* \u{a0} */ console.log(1)
 javascript parses=yes | #!/usr/bin/env caf\u{e9}\nconsole.log(1)
 python parses=yes | caf\u{e9} = 1
+# Where the scanner asks of a letter or a digit it is the lookahead of an
+# automatic semicolon (a line that starts with a `.` or with `in` or
+# `instanceof`) and what follows a `?.`; a name past ASCII after a dot, a
+# spread or `in` anywhere else is read as its ASCII twin is.
+javascript parses=yes | this.\u{e9}tat = 1
+javascript parses=yes | console.log(Math.\u{3c0})
+javascript parses=yes | const \u{e9}l\u{e9}ments = [1]; console.log([...\u{e9}l\u{e9}ments].length)
+javascript parses=yes | x = in\u{e9}l\u{e9}gant
+javascript parses=yes | const o = {...donn\u{e9}es}
+javascript parses=no | a\n.\u{663}
+javascript parses=no | a?.\u{e9}b
+javascript parses=no | a\n  /* c */ .\u{e9}
+javascript parses=no | a\nin\u{e9}x
+javascript parses=no | a\ninstanceof\u{e9}
+# A string, a template and a regular expression end where the grammar ends
+# them: a backslash and a carriage return and a line feed is one escape, and a
+# regular expression ends at a line feed and no other line break.
+javascript parses=no | x = "a\\\r\n`"\neval\n\u{3000}("1")
+javascript parses=no | x = 'a\\\r\n`'\neval\n\u{3000}("1")
+javascript parses=no | x = /a\r`/\neval\n\u{3000}("1")
+javascript parses=no | x = /a\u{2028}`/\neval\n\u{3000}("1")
+javascript parses=no | x = /a\u{2029}`/\neval\n\u{3000}("1")
+javascript parses=yes | x = "a\\\r\n\u{3000}"
+# A tag named past ASCII is JSX, as one named in ASCII is, and a hashbang is
+# one after the white space and comments that start the code.
+javascript parses=no | x = <\u{e9}>`</\u{e9}>\neval\n\u{3000}("1")
+javascript parses=no | x = <a>`</a>\neval\n\u{3000}("1")
+javascript parses=no | #!`\n\u{3000}x
+javascript parses=no | \u{3000}#!`\n\u{3000}x
+# A character past U+FFFF whose low 16 bits are an ASCII white space.
+javascript parses=no | x\u{10020}= 1
+javascript parses=no | x\u{10009}= 1
+javascript parses=yes | x\u{10041}= 1

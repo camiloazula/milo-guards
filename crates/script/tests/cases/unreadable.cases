@@ -48,3 +48,11 @@ ruby finds=unreadable lacks=delete reason="has an escape Ruby reads longer than 
 javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | require('fs').rmSync('/home/me');\u{a0}
 javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x\u{3000}= 1; require('fs').rmSync('/home/me')
 javascript rules=unreadable lacks=delete | const x = 1;\u{3000}require('fs').rmSync('/home/me')
+# What the scanner is asked about is judged where the grammar reads a string,
+# a regular expression and a tag as ends: a string runs past a backslash and a
+# carriage return and a line feed, and a regular expression to a line feed.
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x = "a\\\r\n`"\neval\n\u{3000}("require('child_process').execSync('rm -rf ~')")
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x = /a\r`/\neval\n\u{3000}("require('child_process').execSync('rm -rf ~')")
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x = /a\u{2028}`/\neval\n\u{3000}("require('child_process').execSync('rm -rf ~')")
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x = <\u{e9}>`</\u{e9}>\neval\n\u{3000}("require('child_process').execSync('rm -rf ~')")
+javascript rules=unreadable first=unreadable reason="holds a character that some systems read as a space or a letter" | x\u{10020}= 1; require('fs').rmSync('/home/me')

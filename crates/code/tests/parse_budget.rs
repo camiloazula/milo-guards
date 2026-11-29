@@ -728,6 +728,7 @@ fn javascript_conditionals_on_lines_of_their_own_are_read() {
 
 #[test]
 fn what_a_comment_holds_cancels_nothing_counted_before_it() {
+    testing::lift_length_limit();
     // Closers in a comment once cancelled the openers before them on the
     // bytes alone: after a head that misleads the reading of the text,
     // `{a:` 400 times then `/*` and `}` 400 times and `*/`, repeated to
@@ -747,15 +748,12 @@ fn what_a_comment_holds_cancels_nothing_counted_before_it() {
         "",
     ] {
         let code = fit(head, &unit, "", 48 * 1024);
-        let work = not_parsed(
+        // Whatever the reading of the text sees behind a head, the count on
+        // the bytes refuses the code.
+        not_parsed(
             JavaScript,
             &code,
             &format!("{head:?} blocks closed in comments"),
-        );
-        // Behind a head, the reading of the text sees none of the depth.
-        assert!(
-            head.is_empty() || work.depth <= MAX_TREE_DEPTH,
-            "{head:?}: {work:?}"
         );
     }
     let balanced = "<!-- a\r`\n".to_string() + &unit.repeat(32) + &"}".repeat(12_800);

@@ -30,7 +30,12 @@ impl Lcg {
 
 /// The pieces code is made of: each head that once blinded a reading of
 /// the text, and the bytes around strings, comments and brackets.
-const PYTHON: [&str; 58] = [
+const PYTHON: [&str; 63] = [
+    "x = f\"{a:\"){x:",
+    "\"){x:",
+    "x = f'{a:'",
+    "x = f\"{a:{b:\"}}\"\n",
+    "}}}",
     "x = f\"\\N{\"\"\"}\"\n",
     "x = f\"{a:\"}\"\"\"\n",
     "x = f\"{lambda: ",
@@ -91,7 +96,17 @@ const PYTHON: [&str; 58] = [
     "\t",
 ];
 
-const JAVASCRIPT: [&str; 66] = [
+const JAVASCRIPT: [&str; 76] = [
+    "x = 'a\\\r\n`';\n",
+    "x = 'a\\?\n`';\n",
+    "x = \"a\\\r\n`\";\n",
+    "[`]`",
+    "(`)`",
+    "{`}`\n",
+    "x = <\u{e9}>",
+    "x = /a\r`/\n",
+    "x = /a\u{2028}`/\n",
+    "x = /a\u{2029}`/\n",
     "<!-- a\r`\n",
     "\n#!`\n",
     "\u{feff}#!`\n",
@@ -349,8 +364,61 @@ fn check(language: Language, seed: u64, cases: usize, pieces: usize) -> Vec<Stri
 
 #[test]
 fn the_counts_on_the_bytes_are_never_fewer_than_the_grammar_s() {
+    // Each seed makes other code; the lengths are small, so the grammar's
+    // tree is built for each in a few microseconds.
     for language in [Python, JavaScript] {
-        let fewer = check(language, 7, 3_000, 40);
-        assert!(fewer.is_empty(), "{}", fewer.join("\n"));
+        for seed in [7, 21, 22, 23, 31, 32, 33] {
+            let fewer = check(language, seed, 3_000, 40);
+            assert!(fewer.is_empty(), "{}", fewer.join("\n"));
+        }
+    }
+}
+
+/// Whether the counts on the bytes of `code` are at least the grammar's.
+fn holds(language: Language, code: &str) -> bool {
+    let text = testing::handed(language, code);
+    let (raw_depth, raw_marks) = testing::raw(language, &text);
+    let (depth, marks) = truth(language, &text);
+    raw_depth >= depth && raw_marks >= marks
+}
+
+#[test]
+fn heads_that_hide_a_deep_nesting_from_the_scan_still_count_it() {
+    // A string the scan once ended at a line feed after a carriage return,
+    // and the format spec of a format string with a quote in it, hid what
+    // came after them, which the grammar reads nested 500 deep: pieces of
+    // code that hold a closer in a template, and as many closers at the end.
+    for (open, close) in [("[`]`", "]"), ("(`)`", ")"), ("{`}`\n", "}")] {
+        for head in [
+            "x='a\\\r\n`'\n",
+            "x=\"a\\\r\n`\"\n",
+            "x='a\\?\n`'\n",
+            "x=/a\r`/\n",
+            "x=/a\u{2028}`/\n",
+            "",
+        ] {
+            let code = format!("{head}{}{}", open.repeat(500), close.repeat(500));
+            assert!(holds(JavaScript, &code), "{code:?}");
+        }
+    }
+    // A hashbang the grammar reads after a byte-order mark, a space or a
+    // comment, and an HTML-like comment that runs past a carriage return.
+    for code in [
+        "\u{feff}#!`\n{`}`\n[",
+        " #!`\n{`}`\n[",
+        "/* a */#!`\n{`}`\n[",
+        "<!-- a\r`\n(`)`*{`}`\n",
+        "<!-- a\r`\n[`]`[`]`]]\n",
+    ] {
+        assert!(holds(JavaScript, code), "{code:?}");
+    }
+    for head in ["x=f\"{a:", "x=f'{a:"] {
+        let quote = if head.contains('"') { "\"" } else { "'" };
+        let code = format!(
+            "{head}{}{}{quote}",
+            format!("{quote}){{x:").repeat(500),
+            "}".repeat(501)
+        );
+        assert!(holds(Python, &code), "{code:?}");
     }
 }

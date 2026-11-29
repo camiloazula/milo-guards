@@ -9,8 +9,8 @@ fn code_parses_when_its_grammar_reads_it_with_no_error() {
 }
 
 /// A character past ASCII that a C library may read as a space or a blank,
-/// with one whose low 16 bits are one (U+13000 for U+3000, to Microsoft's
-/// library).
+/// with ones whose low 16 bits are one (U+13000 for U+3000, U+10020 for a
+/// space, to Microsoft's library).
 const BLANKS: &[&str] = &[
     "\u{85}",
     "\u{a0}",
@@ -22,6 +22,9 @@ const BLANKS: &[&str] = &[
     "\u{3000}",
     "\u{feff}",
     "\u{13000}",
+    "\u{10009}",
+    "\u{1000d}",
+    "\u{10020}",
 ];
 
 /// Letters, digits, names of another script, symbols and emoji.
@@ -89,5 +92,14 @@ fn any_other_character_is_read_as_its_ascii_twin_is() {
         "a\ninstanceof\u{e9}",
     ] {
         assert!(refusal(JavaScript, code).is_some(), "{code:?}");
+    }
+    // Anywhere else it is a name, read as its ASCII twin is.
+    for code in [
+        "this.\u{e9}tat = 1",
+        "console.log(Math.\u{3c0})",
+        "f([...\u{e9}l\u{e9}ments])",
+        "x = in\u{e9}l\u{e9}gant",
+    ] {
+        assert!(refusal(JavaScript, code).is_none(), "{code:?}");
     }
 }

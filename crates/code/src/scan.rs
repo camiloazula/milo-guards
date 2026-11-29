@@ -508,13 +508,8 @@ pub(crate) fn python(code: &str) -> Scanned {
                         stack.pop();
                         stack.pop();
                     }
-                    b'\'' | b'"' => {
-                        // The string ends in it: its field and the string
-                        // end with it.
-                        stack.pop();
-                        stack.pop();
-                        continue;
-                    }
+                    // A quote is text to the grammar here: a specification
+                    // ends at a `}`, never at a quote.
                     _ => {}
                 }
                 at += 1;
@@ -678,9 +673,12 @@ const HEAD_KEYWORDS: [&[u8]; 4] = [b"if", b"while", b"for", b"with"];
 /// Whether `text` at `at` ends a line, as JavaScript ends one: `\n`, `\r`,
 /// U+2028 or U+2029.
 fn line_end(text: &[u8], at: usize) -> bool {
-    matches!(text[at], b'\n' | b'\r')
-        || text[at..].starts_with("\u{2028}".as_bytes())
-        || text[at..].starts_with("\u{2029}".as_bytes())
+    matches!(text[at], b'\n' | b'\r') || line_end_unicode(text, at)
+}
+
+/// Whether U+2028 or U+2029 stands at `at` in `text`.
+fn line_end_unicode(text: &[u8], at: usize) -> bool {
+    text[at..].starts_with("\u{2028}".as_bytes()) || text[at..].starts_with("\u{2029}".as_bytes())
 }
 
 /// Where the white space and comments at `at` in JavaScript `code` end, and
@@ -746,7 +744,12 @@ pub(crate) fn javascript(code: &str) -> Scanned {
     // The bytes the scan reads as code.
     let mut code_at = vec![false; text.len()];
     let mut at = 0;
-    if text.starts_with(b"#!") {
+    // The grammar reads a hashbang after the white space and the comments
+    // that start the code too (a byte-order mark, a line, a space).
+    let (lead, spaces) = blank(code, 0);
+    if text[lead..].starts_with(b"#!") {
+        odd += spaces;
+        at = lead;
         while at < text.len() && !line_end(text, at) {
             at += 1;
         }
@@ -904,7 +907,9 @@ pub(crate) fn javascript(code: &str) -> Scanned {
                 // Where an operand goes, an HTML-like comment, to the end
                 // of the line, as tree-sitter-javascript reads one.
                 Next::Operand => {
-                    while at < text.len() && !line_end(text, at) {
+                    // It runs to a line feed or U+2028, U+2029, not to a
+                    // carriage return.
+                    while at < text.len() && !(text[at] == b'\n' || line_end_unicode(text, at)) {
                         at += 1;
                     }
                     continue;
@@ -927,6 +932,14 @@ pub(crate) fn javascript(code: &str) -> Scanned {
                 while at < text.len() && !matches!(text[at], b'\n' | b'\r') && text[at] != byte {
                     if text[at] == b'\\' {
                         at += 1;
+                        // A line break of a carriage return and a line feed
+                        // (or `?` and a line feed, as the grammar's escape
+                        // sequence is written) is one escape.
+                        if matches!(text.get(at), Some(b'\r' | b'?'))
+                            && text.get(at + 1) == Some(&b'\n')
+                        {
+                            at += 1;
+                        }
                     }
                     at += 1;
                 }
@@ -940,7 +953,9 @@ pub(crate) fn javascript(code: &str) -> Scanned {
                 Next::Operand => {
                     at += 1;
                     let mut class = false;
-                    while at < text.len() && !line_end(text, at) {
+                    // The grammar's pattern runs to a line feed, no other
+                    // line's end.
+                    while at < text.len() && text[at] != b'\n' {
                         match text[at] {
                             b'\\' => at += 1,
                             b'[' => class = true,

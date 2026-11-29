@@ -22,7 +22,10 @@
 //! cannot tell code from a regular expression (a `/` after a `)`, a `]`, a
 //! `}`, `++`, `--` or a keyword that may end a value), or from JSX (a `<`
 //! where an operand goes), and where an HTML-like comment may start, every
-//! character that counts after it does.
+//! character that counts after it does. A string, a template and a regular
+//! expression end where the grammar ends them: an escape is read as the
+//! grammar reads it (a backslash and a line break of `\r\n` is one), and a
+//! regular expression ends at a `\n` and no other line break.
 
 /// What the last token that is not white space was.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,9 +98,9 @@ pub(crate) fn javascript(code: &str) -> usize {
     // Whether only white space came since the line began.
     let mut first = true;
     let mut i = 0;
-    if code.starts_with("#!") {
-        stack.push(State::Line);
-    }
+    // Whether only white space and comments came since the code began, where
+    // a hashbang may stand.
+    let mut head = true;
     while let Some(&c) = chars.get(i) {
         let next = chars.get(i + 1).copied();
         let state = stack.last().copied().unwrap_or(State::Code(0));
@@ -108,7 +111,7 @@ pub(crate) fn javascript(code: &str) -> usize {
         }
         match state {
             State::Quote(open) => match c {
-                '\\' => i += 1,
+                '\\' => i += escape(&chars, i),
                 c if c == open => {
                     stack.pop();
                     last = Last::Value;
@@ -122,7 +125,7 @@ pub(crate) fn javascript(code: &str) -> usize {
                 _ => {}
             },
             State::Template => match c {
-                '\\' => i += 1,
+                '\\' => i += escape(&chars, i),
                 '`' => {
                     stack.pop();
                     last = Last::Value;
@@ -161,7 +164,7 @@ pub(crate) fn javascript(code: &str) -> usize {
                     stack.pop();
                     last = Last::Value;
                 }
-                c if line_end(c) => {
+                '\n' => {
                     // A regular expression does not run past a line.
                     stack.pop();
                     last = Last::Value;
@@ -178,6 +181,21 @@ pub(crate) fn javascript(code: &str) -> usize {
                     first = true;
                 } else if !c.is_whitespace() {
                     first = false;
+                }
+                if head {
+                    if c == '#' && next == Some('!') {
+                        // A hashbang, as the grammar reads one after the
+                        // white space and comments that start the code.
+                        head = false;
+                        stack.push(State::Line);
+                        continue;
+                    }
+                    if !(c.is_whitespace()
+                        || blank(c)
+                        || (c == '/' && matches!(next, Some('/' | '*'))))
+                    {
+                        head = false;
+                    }
                 }
                 if !c.is_ascii() {
                     found += usize::from(asked(&chars, i));
@@ -221,7 +239,9 @@ pub(crate) fn javascript(code: &str) -> usize {
                     '<' if i_starts(&chars, i, "<!--") => loose = true,
                     '-' if i_starts(&chars, i, "-->") => loose = true,
                     '<' if next.is_some_and(|b| {
-                        b.is_ascii_alphabetic() || matches!(b, '_' | '$' | '>' | '/')
+                        !b.is_ascii()
+                            || b.is_ascii_alphabetic()
+                            || matches!(b, '_' | '$' | '>' | '/')
                     }) && (last != Last::Value || at_line_start) =>
                     {
                         // JSX.
@@ -256,30 +276,53 @@ pub(crate) fn javascript(code: &str) -> usize {
     found
 }
 
+/// How many characters after a backslash in a string or a template the grammar
+/// reads as its escape: the one, or two when it is a line break written with
+/// a carriage return (`\r\n`, `\r` and U+2028, `?` and `\n`, as its escape
+/// sequence is written).
+fn escape(chars: &[char], at: usize) -> usize {
+    let long = matches!(chars.get(at + 1), Some('\r' | '?'))
+        && matches!(chars.get(at + 2), Some('\n' | '\u{2028}' | '\u{2029}'));
+    if long {
+        2
+    } else {
+        1
+    }
+}
+
 /// A character past ASCII that some C library reads as a space or a blank:
 /// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
 /// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, and a character past U+FFFF whose low 16 bits are one (Microsoft's
-/// library reads it so). Unicode's properties are the same on every host; the
-/// libraries' tables are not, so this is a fixed one that holds all of them.
+/// U+FEFF, and a character past U+FFFF whose low 16 bits are one or an ASCII
+/// white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are;
+/// Microsoft's library reads it so). Unicode's properties are the same on
+/// every host; the libraries' tables are not, so this is a fixed one that
+/// holds all of them.
 fn blank(c: char) -> bool {
     let low = |c: char| {
-        !c.is_ascii()
-            && (c.is_whitespace()
+        if c.is_ascii() {
+            matches!(c, '\u{9}'..='\u{d}' | '\u{1c}'..='\u{1f}' | ' ')
+        } else {
+            c.is_whitespace()
                 || matches!(
                     c,
                     '\u{180e}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'
-                ))
+                )
+        }
     };
     let code = u32::from(c);
-    low(c) || (code > 0xFFFF && char::from_u32(code & 0xFFFF).is_some_and(low))
+    if code > 0xFFFF {
+        char::from_u32(code & 0xFFFF).is_some_and(low)
+    } else {
+        !c.is_ascii() && low(c)
+    }
 }
 
 /// Whether the character at `at` is one the scanner may ask the C library
 /// about where it stands in code: a blank, or any character past ASCII right
-/// after a `.` (where `iswdigit` is asked of the next character of an
-/// automatic semicolon's lookahead, and after `?.`) or right after the word
-/// `in` or `instanceof` (where `iswalpha` is).
+/// after a `?.` (where `iswdigit` is asked of the next character), or right
+/// after a `.` or the word `in` or `instanceof` that starts a line (where
+/// the lookahead of an automatic semicolon asks `iswdigit` and `iswalpha`).
 fn asked(chars: &[char], at: usize) -> bool {
     let Some(&c) = chars.get(at) else {
         return false;
@@ -292,7 +335,9 @@ fn asked(chars: &[char], at: usize) -> bool {
     }
     let before = chars.get(..at).unwrap_or_default();
     if before.last() == Some(&'.') {
-        return true;
+        let dot = before.len() - 1;
+        return before.get(dot.wrapping_sub(1)) == Some(&'?')
+            || starts_line(before.get(..dot).unwrap_or_default());
     }
     let word: Vec<char> = before
         .iter()
@@ -302,7 +347,23 @@ fn asked(chars: &[char], at: usize) -> bool {
         .copied()
         .collect();
     let word: String = word.into_iter().rev().collect();
-    word == "in" || word == "instanceof"
+    (word == "in" || word == "instanceof")
+        && starts_line(before.get(..before.len() - word.len()).unwrap_or_default())
+}
+
+/// Whether nothing but white space, or a block comment, stands in `before`
+/// since the last line break: what follows starts a line, where an automatic
+/// semicolon may be looked for.
+fn starts_line(before: &[char]) -> bool {
+    for (at, &c) in before.iter().enumerate().rev() {
+        if line_end(c) {
+            return true;
+        }
+        if !(c.is_whitespace() || blank(c)) {
+            return c == '/' && at > 0 && before.get(at - 1) == Some(&'*');
+        }
+    }
+    true
 }
 
 /// Whether `chars` holds `needle` at `at`.
@@ -342,9 +403,82 @@ mod tests {
     fn where_the_scanner_asks_of_a_letter_or_a_digit_a_character_counts() {
         assert_eq!(javascript("a\n.\u{663}"), 1);
         assert_eq!(javascript("a?.\u{663}"), 1);
+        assert_eq!(javascript("a ?.\u{e9}b"), 1);
         assert_eq!(javascript("a\nin\u{e9}"), 1);
         assert_eq!(javascript("a\ninstanceof\u{e9}"), 1);
+        assert_eq!(javascript("a\n  .\u{e9}"), 1);
+        assert_eq!(javascript("a\n/* c */ .\u{e9}"), 1);
+        assert_eq!(javascript("a // c\n.\u{e9}"), 1);
+        assert_eq!(javascript(".\u{e9}"), 1);
         assert_eq!(javascript("a\nin \u{e9}"), 0);
+    }
+
+    #[test]
+    fn a_character_after_a_dot_or_in_that_starts_no_line_does_not() {
+        assert_eq!(javascript("this.\u{e9}tat = 1"), 0);
+        assert_eq!(javascript("console.log(Math.\u{3c0})"), 0);
+        assert_eq!(javascript("[...\u{e9}l\u{e9}ments]"), 0);
+        assert_eq!(javascript("f({...donn\u{e9}es})"), 0);
+        assert_eq!(javascript("x = in\u{e9}l\u{e9}gant"), 0);
+        assert_eq!(javascript("a\nx = in\u{e9}"), 0);
+        assert_eq!(javascript("a.b\n.c.\u{e9}"), 0);
+        assert_eq!(javascript("a\nx.in\u{e9}"), 0);
+        assert_eq!(javascript("a\nxin\u{e9}"), 0);
+        assert_eq!(javascript("a\n\u{e9}in\u{e9}"), 0);
+    }
+
+    #[test]
+    fn a_string_a_template_and_a_regular_expression_end_where_the_grammar_ends_them() {
+        // A backslash and a line break of a carriage return and a line feed
+        // is one escape: the string goes on, and ends at its quote.
+        assert_eq!(javascript("x = \"a\\\r\n`\"\n\u{3000}"), 1);
+        assert_eq!(javascript("x = 'a\\\r\n`'\n\u{3000}"), 1);
+        assert_eq!(javascript("x = `a\\\r\n`\n\u{3000}"), 1);
+        assert_eq!(javascript("x = 'a\\?\n`'\n\u{3000}"), 1);
+        assert_eq!(javascript("x = 'a\\\r\u{2028}`'\n\u{3000}"), 1);
+        assert_eq!(javascript("x = 'a\\\n`'\n\u{3000}"), 1);
+        // A regular expression ends at a line feed, not at another break.
+        assert_eq!(javascript("x = /a\r`/\n\u{3000}"), 1);
+        assert_eq!(javascript("x = /a\u{2028}`/\n\u{3000}"), 1);
+        assert_eq!(javascript("x = /a\u{2029}`/\n\u{3000}"), 1);
+        assert_eq!(javascript("x = /[a\r`]/\n\u{3000}"), 1);
+        // A string holds a character past ASCII to its end.
+        assert_eq!(javascript("x = 'a\\\r\n\u{3000}'"), 0);
+    }
+
+    #[test]
+    fn a_hashbang_is_a_comment_after_white_space_and_comments_too() {
+        assert_eq!(javascript("#!/usr/bin/env caf\u{e9}`\n\u{3000}"), 1);
+        assert_eq!(javascript(" #!`\n\u{3000}"), 1);
+        assert_eq!(javascript("\n#!`\n\u{3000}"), 1);
+        assert_eq!(javascript("/* a */ #!`\n\u{3000}"), 1);
+        assert_eq!(javascript("// a\n#!`\n\u{3000}"), 1);
+        assert_eq!(javascript("\u{feff}#!`\n\u{3000}"), 2);
+        // After code it is no comment: the backtick starts a template.
+        assert_eq!(javascript("x\n#!`\n\u{3000}`"), 0);
+    }
+
+    #[test]
+    fn a_tag_named_past_ascii_is_read_as_jsx() {
+        assert_eq!(javascript("x = <\u{e9}>`</\u{e9}>\n\u{3000}"), 1);
+        assert_eq!(javascript("x = <a>`</a>\n\u{3000}"), 1);
+        assert_eq!(javascript("x = <\u{65e5}\u{672c} />\n'\u{3000}'"), 1);
+        assert_eq!(javascript("a < \u{e9}; 'a\u{3000}'"), 0);
+    }
+
+    #[test]
+    fn a_character_past_u_ffff_with_an_ascii_white_space_in_its_low_bits_is_a_blank() {
+        for blank in [
+            "\u{10009}",
+            "\u{1000a}",
+            "\u{1000d}",
+            "\u{1001c}",
+            "\u{10020}",
+        ] {
+            assert_eq!(javascript(&format!("x{blank}= 1")), 1, "{blank:?}");
+        }
+        assert_eq!(javascript("x\u{10041}= 1"), 0);
+        assert_eq!(javascript("x\u{1000e}= 1"), 0);
     }
 
     #[test]
