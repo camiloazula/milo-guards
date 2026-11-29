@@ -55,11 +55,11 @@ fn never_whole(key: &str) -> bool {
 /// Whether the Python `key` names may be Python 2, or one whose built-in
 /// modules are not known to be the ones of `python3`: `python2` (and
 /// `python2.7`), `python` (Python 2 on some systems), every `pypy`,
-/// `micropython`, and `py` unless its first word picks Python 3.
+/// `micropython`, and `py` and `pyw` unless the first word picks Python 3.
 fn maybe_python2(key: &str, args: &[Arg]) -> bool {
     match key {
-        "python" => true,
-        "py" => !launch::py_picks_three(args),
+        "python" | "pythonw" => true,
+        key if launch::is_py_launcher(key) => !launch::py_picks_three(args),
         key => {
             key.starts_with("python2") || key.starts_with("pypy") || key.starts_with("micropython")
         }

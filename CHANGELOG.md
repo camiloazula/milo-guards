@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the Python for Windows that opens no console (its own
+  name and its launcher's), and the builds of Python of another kind (the one
+  without the global lock, a debug build, and a version with a console-less
+  suffix), are read as Python: the code they are given inline is read, and a
+  script they run outside the workspace is `unknown`, as for the other names of
+  Python.
+
 ## 0.3.6 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

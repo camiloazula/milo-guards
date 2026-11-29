@@ -89,23 +89,36 @@ pub(crate) fn is_shell(key: &str) -> bool {
 /// reads; and `mruby` and `mirb`, the embedded Ruby, whose code is not read
 /// as Ruby (it is not `CRuby`: another standard library); and `pry`, a REPL
 /// that runs the Ruby it is given (`-e`) or reads, with a `.pryrc` first.
-pub(crate) const INTERPRETERS: [&str; 24] = [
-    "python", "python2", "python3", "py", "pypy", "pypy3", "ipython", "perl", "ruby", "irb", "erb",
-    "node", "nodejs", "tsx", "ts-node", "php", "lua", "bun", "deno", "xonsh", "mruby", "mirb",
-    "jirb", "pry",
+pub(crate) const INTERPRETERS: [&str; 26] = [
+    "python", "python2", "python3", "py", "pyw", "pythonw", "pypy", "pypy3", "ipython", "perl",
+    "ruby", "irb", "erb", "node", "nodejs", "tsx", "ts-node", "php", "lua", "bun", "deno", "xonsh",
+    "mruby", "mirb", "jirb", "pry",
 ];
 
 /// Whether `key` is the interpreter named in [`INTERPRETERS`] or one of its
 /// other names: a Python of a version (`python3.12`, `pypy3.10`,
-/// `ipython3`), `graalpy` and `micropython`, and the other programs of ts-node
-/// (`ts-node-esm`, `ts-node-script`).
+/// `ipython3`), one for Windows that has no console (`pythonw`,
+/// `python3.12w`, `pyw`) or a build of another kind (`python3.13t`,
+/// `python3.12d`), `graalpy` and `micropython`, and the other programs of
+/// ts-node (`ts-node-esm`, `ts-node-script`).
 pub(crate) fn is_interpreter(key: &str) -> bool {
     INTERPRETERS.contains(&key)
         || is_ruby(key)
-        || ["python", "pypy", "ipython", "graalpy", "micropython"]
+        || ["python", "pypy"]
+            .iter()
+            .any(|name| versioned_build(key, name))
+        || ["ipython", "graalpy", "micropython"]
             .iter()
             .any(|name| versioned(key, name))
         || is_ts_node(key)
+}
+
+/// Whether `key` is `name` and a version, and the letters of the kind of
+/// build a Python has: `w` for the one of Windows with no console, `t` for
+/// the one without the global lock, `d` for a debug build and `m` for one
+/// with `pymalloc` (`python3.12w`, `python3.13t`, `pypy3w`).
+fn versioned_build(key: &str, name: &str) -> bool {
+    versioned(key.trim_end_matches(['w', 't', 'd', 'm']), name)
 }
 
 /// Whether `key` is `name`, or `name` and a version (`python3.12`,
@@ -153,10 +166,17 @@ pub(crate) fn is_irb(key: &str) -> bool {
 /// Whether the interpreter `key` runs Python, and reads python's options.
 pub(crate) fn is_python(key: &str) -> bool {
     key.starts_with("python")
-        || key == "py"
-        || ["pypy", "ipython", "graalpy", "micropython"]
+        || is_py_launcher(key)
+        || versioned_build(key, "pypy")
+        || ["ipython", "graalpy", "micropython"]
             .iter()
             .any(|name| versioned(key, name))
+}
+
+/// Whether `key` is the Python launcher of Windows, `py`, or `pyw`, the one
+/// that opens no console.
+pub(crate) fn is_py_launcher(key: &str) -> bool {
+    matches!(key, "py" | "pyw")
 }
 
 /// Whether the interpreter `key` is `ipython` (also `ipython3`), whose
@@ -191,7 +211,7 @@ pub(crate) fn is_node(key: &str) -> bool {
 /// it is the same word.
 pub(crate) fn own_args<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     match args.split_first() {
-        Some((first, rest)) if key == "py" && picks_python(first.text()) => rest,
+        Some((first, rest)) if is_py_launcher(key) && picks_python(first.text()) => rest,
         _ => args,
     }
 }
@@ -1678,7 +1698,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: bool) -> 
     let console = posix || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.
-    if key == "py" && py_lists(args) {
+    if is_py_launcher(key) && py_lists(args) {
         return Launch::Itself;
     }
     let args = own_args(key, args);
@@ -1713,7 +1733,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: bool) -> 
     // python's options: IPython reads its own options after the file (`-c`
     // there runs code), and PyPy has long options the table does not know
     // that take a value (`--jit off`), so every word of theirs is read.
-    let cpython = key.starts_with("python") || key == "py";
+    let cpython = key.starts_with("python") || is_py_launcher(key);
     let end = read
         .script
         .or(read.module.as_ref().map(|(_, own)| *own))

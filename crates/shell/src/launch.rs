@@ -37,10 +37,10 @@ pub(crate) use find::{
 pub(crate) use git::{global as git_global, is_long as git_long, is_submodule, Global, Unread};
 pub(crate) use interpreters::{
     after_run, cluster, code_options, dashed_options, fish_codes, is_gem, is_interpreter,
-    is_ipython, is_irb, is_node, is_python, is_ruby, is_shell, is_ts_node, loads_ruby_libraries,
-    long_option, options, own_args, perl_edits, py_picks_three, rake_arguments, rake_options,
-    ruby_tail, runs_rake, shell_family, single_dash, valued_options, Dashed, FishCodes, Options,
-    BUN_VALUES, DENO_VALUES,
+    is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
+    loads_ruby_libraries, long_option, options, own_args, perl_edits, py_picks_three,
+    rake_arguments, rake_options, ruby_tail, runs_rake, shell_family, single_dash, valued_options,
+    Dashed, FishCodes, Options, BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
 pub(crate) use named::{command_variable, is_command_variable, ssh_config_file, ssh_written_files};

@@ -533,6 +533,26 @@ posix finds=delete | pypy2.7 -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | python2.7 -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | graalpy -c "import shutil; shutil.rmtree('/home/me')"
 posix finds=delete | micropython -c "import os; os.rmdir('/home/me')"
+# Python for Windows that opens no console, and a build of another kind
+# (the one without the global lock, a debug build): read as the Python they
+# are, so their code is read and a line they run is judged.
+posix finds=delete | pythonw -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pythonw.exe -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pyw -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pyw -3 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3.12w -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3w -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3.13t -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | python3.12d -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete | pypy3w -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=unknown | pythonw
+posix finds=unknown | pyw -3
+posix safe | pythonw -c "print(1)"
+posix safe | pyw -3 -c "print(1)"
+posix safe | python3.12w -c "print(1)"
+posix safe | python3.13t -c "print(1)"
+posix safe | pythonw --version
+posix safe | pyw -0
 posix finds=delete | ts-node-esm -e "require('fs').rmSync('/home/me', {recursive: true})"
 posix finds=delete | ts-node-script -e "require('fs').rmSync('/home/me', {recursive: true})"
 posix finds=delete | ts-node-transpile-only -e "require('fs').rmSync('/home/me', {recursive: true})"
