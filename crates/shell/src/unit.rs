@@ -5929,7 +5929,7 @@ impl Split {
             });
             let posix = unit.shell == Shell::Posix;
             let words = unit.args.iter().fold(1_usize, |count, arg| {
-                count.saturating_add(crate::effect::operands::most_words(arg, &group, posix))
+                count.saturating_add(crate::effect::operands::most_words(arg, group, posix))
             });
             self.valued_work = self
                 .valued_work

@@ -170,14 +170,14 @@ impl Checker<'_> {
             shell,
             shell != Shell::Posix || self.split.on_windows(),
         )
-            .into_iter()
-            .filter(|home| !home.contains(crate::posix::OPAQUE))
-            .map(Arg::Known)
-            .find(|home| self.resolver.secret(None, home, shell, hidden).is_some())
-            .map(|home| match home {
-                Arg::Known(text) if !prefix.is_empty() => Arg::Known(format!("{prefix}{text}")),
-                home => home,
-            })
+        .into_iter()
+        .filter(|home| !home.contains(crate::posix::OPAQUE))
+        .map(Arg::Known)
+        .find(|home| self.resolver.secret(None, home, shell, hidden).is_some())
+        .map(|home| match home {
+            Arg::Known(text) if !prefix.is_empty() => Arg::Known(format!("{prefix}{text}")),
+            home => home,
+        })
     }
 
     /// The paths in the home directory `arg` may be a name below (see

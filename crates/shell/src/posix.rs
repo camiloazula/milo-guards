@@ -3339,7 +3339,10 @@ impl Walker<'_> {
     /// `None` when there is no such word.
     fn lost_program(&mut self, command: Node<'_>, range: &mut Range<usize>) -> Option<Arg> {
         let source = self.source;
-        let lost = self.lost.as_mut().filter(|lost| lost.command == command.id())?;
+        let lost = self
+            .lost
+            .as_mut()
+            .filter(|lost| lost.command == command.id())?;
         let mut unknown = Vec::new();
         let program = loop {
             if lost.words.is_empty() {
@@ -3422,10 +3425,11 @@ impl Walker<'_> {
         let program = if named_nothing {
             // The words the grammar took for more files of a redirect after
             // the cut word are the program and its arguments (see [`Lost`]).
-            self.lost_program(node, &mut program_range).unwrap_or_else(|| {
-                // A prefix assignment or a redirect and no command after it.
-                Arg::Known(":".to_string())
-            })
+            self.lost_program(node, &mut program_range)
+                .unwrap_or_else(|| {
+                    // A prefix assignment or a redirect and no command after it.
+                    Arg::Known(":".to_string())
+                })
         } else if names_by_pattern(name, self.source) {
             Arg::Unknown(unit::text(&name, self.source).to_string())
         } else {

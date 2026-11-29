@@ -1368,13 +1368,13 @@ impl Checker<'_> {
                             unit.shell,
                             unit.shell != Shell::Posix || self.split.on_windows(),
                         )
-                            .iter()
-                            .find_map(|homed| {
-                                match self.place(unit.shell, unit.scope(), homed, Access::Item) {
-                                    Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-                                    _ => None,
-                                }
-                            })
+                        .iter()
+                        .find_map(|homed| {
+                            match self.place(unit.shell, unit.scope(), homed, Access::Item) {
+                                Place::Sensitive(words, Sensitivity::Secret) => Some(words),
+                                _ => None,
+                            }
+                        })
                     })
                     // The read rule's own lookup: a Windows name the
                     // spelling does not settle (a stream, a part that ends
