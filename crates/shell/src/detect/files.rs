@@ -808,6 +808,16 @@ impl Checker<'_> {
                     self.write(shell, unit.scope(), file, "writes to");
                 }
             }
+            // The file or folder a few programs write that their line names:
+            // `sort -o`, git's `archive -o` and `clone`, a copy out of a
+            // bucket or a pod.
+            "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
+                if key != "sort" || shell == Shell::Posix =>
+            {
+                for file in super::saves::saved_files(key, args, shell) {
+                    self.write(shell, unit.scope(), &file, "writes to");
+                }
+            }
             // `sponge FILE` writes what it read to the file.
             "sponge" => {
                 for file in operands(args, &[]) {

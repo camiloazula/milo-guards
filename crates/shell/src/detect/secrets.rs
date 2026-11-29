@@ -606,6 +606,15 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "rg" | "diff" | "sort"
         | "less" => {
             let mut places = table::path_places(unit, key);
+            // The file `sort --files0-from` reads the names of its files from.
+            if key == "sort" {
+                places.extend(
+                    option_values(args, "", &["files0-from"], "ktST")
+                        .into_iter()
+                        .filter(|file| file.known() != Some("-"))
+                        .map(Cow::Owned),
+                );
+            }
             // A search that goes down into folders and is given none is of
             // the working directory, unless a pipeline gives it its text.
             if places.is_empty() && recursive(unit, key) && !from_pipe(unit) {

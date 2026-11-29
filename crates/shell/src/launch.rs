@@ -1941,6 +1941,32 @@ fn aria2c(unit: &Unit) -> Launch {
     }
 }
 
+/// `install -s --strip-program=PROG`: `install` runs the program on each
+/// file it copies, with the file as its argument, which is only known when it
+/// runs. A long option may be any start of its name (see [`crate::longs`]).
+#[inline(never)]
+fn strip_program(args: &[Arg]) -> Launch {
+    let programs = unit::option_values(args, "", &["strip-program"], "gmoSt");
+    if programs.is_empty() {
+        return Launch::Itself;
+    }
+    Launch::Commands {
+        shell: Shell::Posix,
+        commands: programs
+            .into_iter()
+            .map(|program| match program.known() {
+                // The program is one word, whatever it holds.
+                Some(text) => Arg::Known(format!(
+                    "'{}' \"$INSTALL_ARGS\"",
+                    text.replace('\'', "'\\''")
+                )),
+                None => Arg::Unknown(program.text().to_string()),
+            })
+            .collect(),
+        moves: false,
+    }
+}
+
 /// `mapfile -C CALLBACK` (`readarray`): bash evaluates the callback as a
 /// command each time it has read as many lines as `-c` says, with the index
 /// of the next element and the line as its arguments, which are only known
@@ -2781,6 +2807,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         "tar" | "gtar" | "bsdtar" | "zip" => archiver(key, unit),
         "aria2c" => aria2c(unit),
         "mapfile" | "readarray" if posix => mapfile(&unit.args),
+        "install" if posix => strip_program(&unit.args),
         "split" if unit.shell == Shell::Posix => split_filter(args),
         "git" => git::launch(args),
         "bun" => bun(unit, input),

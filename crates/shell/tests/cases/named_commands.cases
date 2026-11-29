@@ -401,3 +401,12 @@ cmd finds=delete | set GIT_SSH_COMMAND=rm -rf ~ & start git fetch
 cmd safe | set GIT_SSH_COMMAND=ssh -o BatchMode=yes & git fetch
 powershell finds=delete | $env:GIT_SSH_COMMAND='rm -rf ~'; git fetch
 powershell finds=delete | $env:git_ssh_command='rm -rf ~'; git push
+
+# `install --strip-program` runs the program on each file it copies, with the
+# file as its argument: a command run with an argument only known when it runs.
+posix finds=delete | install -s --strip-program=rm a b
+posix finds=delete | install --strip-program rm -s a b
+posix finds=delete | install --strip-p=rm -s a b
+posix safe | install -s --strip-program=strip a b
+posix safe | install -s a b
+posix safe | install -m 755 a b

@@ -4627,6 +4627,30 @@ guard does not know is not judged as a writer; these are the ones it knows.
   parameters as the write cmdlets are (`Export-Csv out.csv ';'` takes `;` as
   the delimiter). `ConvertTo-Json | Set-Content` and `Out-File` are the write
   cmdlets' already.
+- **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
+  start of the long name that no other long option of `sort` starts with)
+  writes the file; `--files0-from=FILE` reads the file, as a key or any other
+  file is read.
+- **`git`** writes the file `config --file FILE` (also `-f`) is given when it
+  sets, adds or removes a value (not with `--get`, `--list`, `get`, `list` or
+  a key alone), the folder `clone` is given after the repository, which is
+  every operand but the first (and the one `--separate-git-dir` names), the
+  file `archive -o` (`--output`) writes, the folder `format-patch -o`
+  (`--output-directory`) writes in, the file `--output=FILE` of `diff`, `log`,
+  `show` and the other commands that take a diff's options writes, and the file
+  `bundle create` is given; a long option may be any start of its name, and
+  every path is read from the folder `-C` moves git to.
+- **Copies out of a bucket, a storage account, a pod or a release** write the
+  local file or folder they land in, as `aws s3 cp` does: `s3cmd get`, `mc cp`,
+  `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last operand (every
+  operand that is no address when an option may have taken one of them),
+  `az storage blob download --file` (`-f`) and `download-batch --destination`
+  (`-d`, `--dest`), `kubectl cp` and `oc cp` out of a pod (a path with the
+  pod's name and a `:` before it) the local operand, and `gh release download`
+  and `gh run download` their `-D` (`--dir`) folder and `-O` (`--output`) file.
+- **`install --strip-program=PROG`** runs the program on each file it copies,
+  as a command run with an argument only known when it runs (the program is
+  one word, whatever it holds).
 - **`sponge FILE`** (`-a` too) writes what it read to each operand.
 - **`awk -i inplace`**: gawk's `inplace` library (`-i inplace`, `-iinplace`,
   `--include[=]inplace`, `inplace.awk`, or `@include "inplace"` in the

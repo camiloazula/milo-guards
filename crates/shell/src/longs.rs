@@ -184,6 +184,41 @@ const GREP: &[&str] = &[
     "word-regexp",
 ];
 
+/// The long options of GNU `sort`.
+const SORT: &[&str] = &[
+    "batch-size",
+    "buffer-size",
+    "check",
+    "check-silent",
+    "compress-program",
+    "debug",
+    "dictionary-order",
+    "field-separator",
+    "files0-from",
+    "general-numeric-sort",
+    "help",
+    "human-numeric-sort",
+    "ignore-case",
+    "ignore-leading-blanks",
+    "ignore-nonprinting",
+    "key",
+    "merge",
+    "month-sort",
+    "numeric-sort",
+    "output",
+    "parallel",
+    "random-sort",
+    "random-source",
+    "reverse",
+    "sort",
+    "stable",
+    "temporary-directory",
+    "unique",
+    "version",
+    "version-sort",
+    "zero-terminated",
+];
+
 /// The long options of GNU `diff`.
 const DIFF: &[&str] = &[
     "binary",
@@ -443,7 +478,8 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
         "cp" => (CP, &["target-directory"]),
         "mv" => (MV, &["target-directory"]),
         "ln" => (LN, &["target-directory"]),
-        "install" => (INSTALL, &["target-directory"]),
+        "install" => (INSTALL, &["target-directory", "strip-program"]),
+        "sort" => (SORT, &["output", "files0-from"]),
         "sed" => (SED, &["expression", "file", "in-place"]),
         "grep" | "egrep" | "fgrep" => (GREP, &["exclude-from", "file", "regexp"]),
         "diff" => (DIFF, &["exclude-from", "from-file", "to-file"]),
