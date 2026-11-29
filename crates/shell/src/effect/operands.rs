@@ -1419,7 +1419,7 @@ pub(crate) struct Expansion {
     /// (`$(…)`, `${x:-y}`, a backtick, `$1`).
     pub(crate) name: Option<String>,
     /// Whether it stands inside double quotes.
-    quoted: bool,
+    pub(crate) quoted: bool,
 }
 
 /// The expansions in `source`, outside single quotes and not escaped.

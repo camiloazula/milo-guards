@@ -305,6 +305,21 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     let mut at: HashMap<String, Option<usize>> = HashMap::new();
     let mut words: Vec<Vec<usize>> = Vec::new();
     let mut seen: HashSet<Vec<usize>> = HashSet::new();
+    // The variables some word expands outside quotes, where a value splits.
+    let mut split: HashSet<String> = HashSet::new();
+    for arg in args {
+        let source = match arg {
+            Arg::Unknown(source) => source.as_str(),
+            Arg::Template { source, .. } => source,
+            _ => continue,
+        };
+        split.extend(
+            crate::effect::operands::expansions(source)
+                .into_iter()
+                .filter(|expansion| !expansion.quoted)
+                .filter_map(|expansion| expansion.name),
+        );
+    }
     for arg in args {
         let source = match arg {
             Arg::Unknown(source) => source.as_str(),
@@ -322,11 +337,15 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
                 let index = values.kept(&name).and_then(|(texts, dropped)| {
                     held.lost |= dropped;
                     // A value that splits into more words than are read is
-                    // not read, and the word is `lost`.
+                    // not read, and the word is `lost`; one expanded only
+                    // inside quotes stays one word, whatever it holds.
                     let all = texts.len();
                     let texts: Vec<String> = texts
                         .iter()
-                        .filter(|text| text.split_whitespace().count() <= MOST_SPLIT)
+                        .filter(|text| {
+                            !split.contains(&name)
+                                || text.split_whitespace().count() <= MOST_SPLIT
+                        })
                         .cloned()
                         .collect();
                     held.lost |= texts.len() != all;

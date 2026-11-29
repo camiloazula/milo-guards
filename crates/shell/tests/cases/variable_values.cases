@@ -124,5 +124,12 @@ posix safe | A=x B=y C=z D=w; cat $A $B $C $D
 posix safe | X='a a a a a a a a a a a a a a a a'; cat $X
 posix safe | X='a a a a a a a a a a a a a a a a'; cat $X $X $X
 posix finds=unknown reason="reads more values of variables than the guard reads" | X='a a a a a a a a a a a a a a a a a'; cat $X
-posix finds=unknown reason="reads more values of variables than the guard reads" | X='a a a a a a a a a a a a a a a a a'; cat "$X"
+# Inside quotes a value stays one word, however many words it holds.
+posix safe | X='a a a a a a a a a a a a a a a a a'; cat "$X"
+posix safe | M="Fix the parser so that a word cut at a second variable is read as one word in every place"; git commit -m "$M"
+posix safe | M="Fix the parser so that a word cut at a second variable is read as one word in every place"; echo "$M"
+posix safe | M="Fix the parser so that a word cut at a second variable is read as one word in every place"; printf "%s\n" "$M"
+posix finds=read_secret reason="reads your SSH keys" | X='~/.ssh/id_rsa a a a a a a a a a a a a a a a a a'; cat "$X"
+posix finds=unknown reason="reads more values of variables than the guard reads" | M="Fix the parser so that a word cut at a second variable is read as one word in every place"; echo $M
+posix finds=unknown reason="reads more values of variables than the guard reads" | M="Fix the parser so that a word cut at a second variable is read as one word in every place"; echo $M "$M"
 posix finds=unknown | X='a a a a a a a a a a a a a a a a a'; X=ok; cat $X
