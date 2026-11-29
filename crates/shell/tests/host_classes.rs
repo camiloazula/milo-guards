@@ -134,3 +134,36 @@ fn a_name_before_an_equals_sign_with_one_is_unknown_and_the_line_is_still_read()
         );
     }
 }
+
+/// What a finding of `line` says it is about, as written in the line.
+fn targets(line: &str) -> Vec<String> {
+    classify(line, Shell::Posix, &posix())
+        .findings()
+        .iter()
+        .filter_map(|finding| finding.target.clone())
+        .collect()
+}
+
+#[test]
+fn a_target_shows_the_text_as_written_never_what_the_grammar_was_handed() {
+    for character in OTHERS.iter().chain(BLANKS) {
+        for line in [
+            format!("rm -rf \"$HOME{character}\""),
+            format!("rm -rf $HOME{character}/x"),
+            format!("rm -rf /tmp/x${character}"),
+            format!("rm -rf /tmp/{character}/x$1{character}"),
+            format!("rm -rf ${{HOME}}{character}"),
+        ] {
+            for target in targets(&line) {
+                assert!(
+                    !target.contains(['\u{a1}', '\u{2020}', '\u{1f600}', '_']),
+                    "{line:?} {target:?}"
+                );
+                assert!(
+                    target.contains(character) || target == "~",
+                    "{line:?} {target:?}"
+                );
+            }
+        }
+    }
+}
