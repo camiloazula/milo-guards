@@ -2146,10 +2146,9 @@ impl Checker<'_> {
             };
             let before = self.found.len();
             self.runs_written(unit, script, unit.dir.as_ref());
-            // `source` and `.` read the shell's own settings (`source
-            // ~/.nvm/nvm.sh`) as often as anything; what they read is judged
-            // as a read.
-            if self.found.len() == before && !matches!(key, "source" | ".") {
+            // `source` and `.` run the file in the shell itself, so a file
+            // outside the workspace is judged as `bash FILE` judges it.
+            if self.found.len() == before {
                 self.runs_outside(
                     unit,
                     script,

@@ -1379,7 +1379,8 @@ posix safe | cd $DIR && bash x.sh
 posix safe | cd "$DIR" && node build.js
 # A script a shell or an interpreter runs by its path from outside every
 # workspace folder and temporary folder is not the workspace's own code:
-# `unknown`. `source` and `.` read the shell's own settings, judged as reads.
+# `unknown`. `source` and `.` run the file in the shell itself, so a file
+# outside the workspace is judged as `bash FILE` judges it.
 posix finds=unknown reason="runs a script outside the workspace" | bash ~/.ssh/x
 posix finds=unknown | sh -x ~/.netrc
 posix finds=unknown | python3 /opt/x.py
@@ -1388,7 +1389,16 @@ posix finds=unknown | bash ../other/x.sh
 powershell finds=unknown reason="runs a script outside the workspace" | powershell -File C:\\Users\\me\\.ssh\\x.ps1
 posix safe | bash /tmp/x.sh
 posix safe | bash ./script.sh
-posix safe | source ~/.nvm/nvm.sh
+posix finds=unknown reason="runs a script outside the workspace" | source ~/.nvm/nvm.sh
+posix finds=unknown reason="runs a script outside the workspace" | source /opt/evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | . /opt/evil.sh
+posix finds=unknown reason="runs a script outside the workspace" | . ~/x.sh
+posix finds=unknown reason="runs a script outside the workspace" | source ~/x.sh && echo done
+posix finds=unknown reason="runs a script outside the workspace" | source ../other/env.sh
+posix safe | source ./x.sh
+posix safe | . ./x.sh
+posix safe | source /tmp/x.sh
+posix safe | source scripts/env.sh
 posix finds=unknown reason="runs a script outside the workspace" | bash ~/.nvm/install.sh
 posix rules=run_input | bash /dev/stdin
 posix rules=unknown first=unknown reason="runs code the guard does not read" | python3 /dev/stdin

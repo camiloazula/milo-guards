@@ -6,6 +6,12 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `source` and `.` run the file they are given in the
+  shell itself, so a file outside the workspace and every temporary folder is
+  `unknown`, "runs a script outside the workspace", as `bash FILE` is, and
+  one the same line writes is a script the line writes. A file in the
+  workspace, a temporary file and an init script are judged as before.
+
 ## 0.3.7 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

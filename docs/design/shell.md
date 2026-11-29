@@ -5166,8 +5166,10 @@ and temporary folder, as written from the working directory (`bash
 ~/.ssh/x`, `python3 /opt/x.py`, `bash ../other/x.sh`, `powershell -File
 C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
 workspace". An init script (`sh /etc/init.d/ufw stop`) is judged as the
-program it is, `source` and `.` (`source ~/.nvm/nvm.sh`) read the
-shell's own settings, judged as reads, and a script read from the input
+program it is, `source` and `.` (`source ~/.nvm/nvm.sh`) run the file in the
+shell itself, so a file outside the workspace is judged as `bash FILE` judges
+it (and one the line writes is a script the line writes), whichever shell
+(`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
 (`/dev/stdin`, `/dev/fd/0`) is the input's, which its own rules judge. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word
 after its options is the command or an argument, and a command whose
