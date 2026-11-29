@@ -25,6 +25,15 @@ a caller is here, what it changes inside a guard is in the commits.
   `netrc`, keys, certificates) is read. A long option is read by any start of
   the name of one the guard reads, and a word that holds an option and a value
   only known when it runs is that option and value.
+- `milo-guards-shell`: a place of this machine that a copy tool's line
+  writes as a remote one is read as the place it is: rclone's `:local:` backend
+  (with or without options) and the `file://` of `gsutil` and `gcloud storage`
+  as the destination of a copy are a write where it lands, and as its source
+  are what the copy reads and sends. `azcopy` is read as the other copy
+  tools are, and the commands of the AWS command line that write what they get
+  into the file given as their last operand (`aws s3api get-object`, `aws
+  lambda invoke` and the like) write that file, or any operand after the
+  command when an option the guard does not know may have taken one.
 
 ## 0.3.6 (2026-11-29)
 

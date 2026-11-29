@@ -176,7 +176,7 @@ const SINKS: &[&str] = &[
 /// Programs beside [`NETWORK`] and [`SINKS`] that this rule sends with: the
 /// cloud copiers, which copy to a bucket, a TLS client, which sends its
 /// input, and `gh gist create`, which posts files.
-const COPIERS: &[&str] = &["aws", "gsutil", "gcloud", "az", "openssl", "gh"];
+const COPIERS: &[&str] = &["aws", "gsutil", "gcloud", "azcopy", "az", "openssl", "gh"];
 
 /// Programs that name a key or a certificate they use to log in, which they
 /// do not send: `ssh -i ~/.ssh/id_ed25519 host`.
@@ -273,6 +273,31 @@ const CLOUD_VALUES: [&str; 31] = [
     "--min-size",
 ];
 const GSUTIL_VALUES: [&str; 3] = ["-h", "-o", "-x"];
+
+/// The options of `azcopy` that take a value as the next word.
+const AZCOPY_VALUES: [&str; 21] = [
+    "--from-to",
+    "--include-pattern",
+    "--exclude-pattern",
+    "--include-path",
+    "--exclude-path",
+    "--include-regex",
+    "--exclude-regex",
+    "--include-after",
+    "--include-before",
+    "--log-level",
+    "--overwrite",
+    "--cap-mbps",
+    "--block-size-mb",
+    "--output-type",
+    "--list-of-files",
+    "--blob-type",
+    "--block-blob-tier",
+    "--page-blob-tier",
+    "--check-md5",
+    "--delete-destination",
+    "--trusted-microsoft-suffixes",
+];
 
 /// The most times the line is followed again for the files it wrote from a
 /// secret through what a command prints (see [`Checker::trace`]): `k=$(cat
@@ -1653,6 +1678,7 @@ impl Checker<'_> {
             "rsync" => &RSYNC_VALUES,
             "rclone" | "aws" | "gcloud" => &CLOUD_VALUES,
             "gsutil" => &GSUTIL_VALUES,
+            "azcopy" => &AZCOPY_VALUES,
             _ => return,
         };
         let all = operands(&unit.args, values);
@@ -1666,6 +1692,7 @@ impl Checker<'_> {
             "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
             "gsutil" if verb(0, &["cp", "mv", "rsync"]) => 1,
             "gcloud" if verb(0, &["storage"]) && verb(1, &["cp", "mv", "rsync"]) => 2,
+            "azcopy" if verb(0, &["copy", "cp", "sync"]) => 1,
             "scp" | "sftp" | "rsync" => 0,
             _ => return,
         };
@@ -1678,6 +1705,7 @@ impl Checker<'_> {
             }
             "rclone" => true,
             "aws" => verb(1, &["sync"]) || has_flag(args, None, Some("recursive")),
+            "azcopy" => verb(0, &["sync"]) || has_flag(args, None, Some("recursive")),
             "gsutil" | "gcloud" => {
                 verb(skip - 1, &["rsync"])
                     || has_flag(args, Some('r'), Some("recursive"))
@@ -1686,7 +1714,16 @@ impl Checker<'_> {
             _ => false,
         } && !leaves_out_dotenv(args);
         let posix = unit.shell == Shell::Posix;
-        let Some((destination, sources)) = all.get(skip..).and_then(<[&Arg]>::split_last) else {
+        // A word that names a place of this machine as a remote one is the
+        // place.
+        let all: Vec<Cow<'_, Arg>> = all
+            .into_iter()
+            .map(|arg| {
+                super::transfers::local_form(key, arg).map_or(Cow::Borrowed(arg), Cow::Owned)
+            })
+            .collect();
+        let Some((destination, sources)) = all.get(skip..).and_then(<[Cow<'_, Arg>]>::split_last)
+        else {
             return;
         };
         if !to_other_machine(destination, matches!(key, "scp" | "sftp"), posix) {

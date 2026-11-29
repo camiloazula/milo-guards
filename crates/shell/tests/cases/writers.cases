@@ -405,6 +405,85 @@ posix finds=overwrite | rclone --config /tmp/rc copy remote:x ~/.ssh/
 posix finds=overwrite | rclone copy remote:x ~/.ssh/ --config /tmp/rc
 posix finds=overwrite | rclone copy --progress remote:x ~/.ssh/
 posix safe | aws s3 cp s3://b/k ./out --profile p
+# A place of this machine written as a remote one is the place: rclone's
+# `:local:` backend (with options before the second colon, and one whose
+# options hold a quoted colon), and the `file://` of `gsutil` and `gcloud
+# storage`, with `localhost` as its host.
+posix finds=overwrite reason="writes to your SSH keys" | rclone copy remote:x :local:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local:/home/me/.ssh/authorized_keys
+posix finds=overwrite | rclone copy remote:x ":local:/home/me/.ssh"
+posix finds=overwrite | rclone copyto remote:x :local:~/.bashrc
+posix finds=overwrite | rclone sync remote:x :local:~/.ssh
+posix finds=overwrite | rclone move remote:x :local:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local,copy_links:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local,nounc:~/.ssh
+posix finds=overwrite | rclone copy remote:x ":local,case_insensitive='a:b':~/.ssh"
+posix finds=overwrite | rclone copy remote:x :LOCAL:~/.ssh
+posix finds=overwrite | rclone copy remote:x :local:~/.ssh --config=x
+posix finds=overwrite | rclone copy --progress remote:x :local:~/.ssh
+posix finds=overwrite | rclone copyurl https://x.example/k :local:~/.bashrc
+posix finds=overwrite reason="writes to a file only known when it runs" | rclone copy remote:x ":local:$D"
+posix finds=overwrite reason="writes to a shell startup file" | gsutil cp gs://b/k file://~/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k file:///home/me/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k FILE:///home/me/.bashrc
+posix finds=overwrite | gsutil cp gs://b/k file://localhost/home/me/.bashrc
+posix finds=overwrite | gsutil mv gs://b/k file://~/.bashrc
+posix finds=overwrite | gsutil rsync gs://b file://~/.ssh
+posix finds=overwrite | gsutil -m rsync -r gs://b file://~/.ssh
+posix finds=overwrite | gcloud storage cp gs://b/k file://~/.bashrc
+posix finds=overwrite | gcloud storage mv gs://b/k file://~/.bashrc
+posix finds=overwrite | gcloud storage rsync gs://b file://~/.ssh
+posix finds=overwrite | gcloud storage cp gs://b/k file:///home/me/.bashrc --project p
+posix safe | rclone copy remote:x :local:out
+posix safe | rclone copy remote:x :local:/home/me/work/repo/out
+posix safe | rclone copy remote:x :s3:bucket/key
+posix safe | rclone copy remote:x :local:
+posix safe | gsutil cp gs://b/k file://out
+posix safe | gsutil cp gs://b/k file:///home/me/work/repo/out
+posix safe | gsutil cp gs://b/k file://localhost/home/me/work/repo/out
+posix safe | gsutil rsync gs://b file://out
+posix safe | gcloud storage cp gs://b/k file://out
+posix safe | gcloud storage cp gs://b/k gs://c/k
+# The last operand of the commands of the AWS command line that write what
+# they get into a file, found among options of which the guard knows the
+# values, or, past one it does not know, any operand.
+posix finds=overwrite reason="writes to a shell startup file" | aws s3api get-object --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api get-object --bucket b --key k /home/me/.bashrc
+posix finds=overwrite | aws s3api get-object --key k --bucket b ~/.bashrc
+posix finds=overwrite | aws s3api get-object ~/.bashrc --bucket b --key k
+posix finds=overwrite | aws s3api get-object --range bytes=0-1 --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws --profile p s3api get-object --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api get-object --bucket b --key k --frobnicate x ~/.bashrc
+posix finds=overwrite | aws s3api get-object-torrent --bucket b --key k ~/.bashrc
+posix finds=overwrite | aws s3api select-object-content --bucket b --key k --expression x --expression-type SQL --input-serialization '{}' --output-serialization '{}' ~/.bashrc
+posix finds=overwrite | aws lambda invoke --function-name f ~/.bashrc
+posix finds=overwrite | aws lambda invoke --function-name f --payload '{}' ~/.bashrc
+posix finds=overwrite | aws apigateway get-sdk --rest-api-id a --stage-name s --sdk-type java ~/.bashrc
+posix finds=overwrite | aws apigateway get-export --rest-api-id a --stage-name s --export-type oas30 ~/.bashrc
+posix finds=overwrite | aws apigatewayv2 export-api --api-id a --output-type JSON --specification OAS30 ~/.bashrc
+posix finds=overwrite | aws glacier get-job-output --account-id - --vault-name v --job-id j ~/.bashrc
+posix finds=overwrite | aws polly synthesize-speech --text hi --voice-id Joanna --output-format mp3 ~/.bashrc
+posix safe | aws s3api get-object --bucket b --key k outfile
+posix safe | aws s3api get-object --bucket b --key k /home/me/work/repo/out
+posix safe | aws lambda invoke --function-name f out.json
+posix safe | aws s3api put-object --bucket b --key k --body x.txt
+posix safe | aws s3api list-objects --bucket b
+posix safe | aws ssm get-parameter --name x --output text
+# azcopy copies from a URL of a storage account to where it lands here.
+posix finds=overwrite reason="writes to a shell startup file" | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite | azcopy cp https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite reason="writes to your SSH keys" | azcopy copy https://a.blob.core.windows.net/c ~/.ssh --recursive
+posix finds=overwrite | azcopy copy --recursive https://a.blob.core.windows.net/c ~/.ssh
+posix finds=overwrite | azcopy sync https://a.blob.core.windows.net/c ~/.ssh
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --overwrite=false
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --log-level INFO
+posix finds=overwrite | azcopy copy --log-level INFO https://a.blob.core.windows.net/c/b ~/.bashrc
+posix finds=overwrite | azcopy copy https://a.blob.core.windows.net/c/b ~/.bashrc --frobnicate x
+posix finds=overwrite | azcopy copy "https://a.blob.core.windows.net/c/b?sas" ~/.bashrc
+posix safe | azcopy copy https://a.blob.core.windows.net/c/b out.bin
+posix safe | azcopy copy https://a.blob.core.windows.net/c/b /home/me/work/repo/out.bin
+posix safe | azcopy copy https://a.blob.core.windows.net/c https://b.blob.core.windows.net/d --recursive
+posix safe | azcopy login
 # aria2c's `-d` folder, with its `-o` name or the last part of the address,
 # and HTTPie's `-o` in a cluster, attached or not.
 posix finds=overwrite reason="writes to your SSH keys" | aria2c -d/home/me/.ssh -o authorized_keys https://x.example/k

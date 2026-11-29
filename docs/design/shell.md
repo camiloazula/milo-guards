@@ -4578,7 +4578,18 @@ guard does not know is not judged as a writer; these are the ones it knows.
   `name:path`, `aws s3`, `gsutil` and `gcloud storage` (`cp`, `mv`,
   `sync`, `rsync`) from a bucket: `scp host:x ~/.ssh/authorized_keys` and
   `aws s3 cp s3://b/k ~/.bashrc` are `overwrite`. A destination on another
-  machine is a send, the send rule's.
+  machine is a send, the send rule's. A place of this machine written as a
+  remote one is the place: rclone's `:local:PATH` (with options before the
+  second colon) and the `file://PATH` of `gsutil` and `gcloud storage`, a
+  copy to it a write where it lands and a copy from it a read of the path.
+  `azcopy` (`copy`, `cp`, `sync`) copies from a URL as the others do, and the
+  commands of the AWS command line that write what they get into their last
+  operand (`aws s3api get-object --bucket b --key k OUTFILE`, `aws lambda
+  invoke`, and `get-object-torrent`, `select-object-content`, `apigateway
+  get-sdk` and `get-export`, `apigatewayv2 export-api`, `glacier
+  get-job-output`, `polly synthesize-speech`) write that file; past an option
+  of which the guard does not know whether it takes a value, every operand
+  after the command may be it.
 - **`aria2c`** writes its `-o` (and the names `-O` gives a torrent's files)
   in its `-d` folder, and its log, the cookies and the session it saves, the
   statistics of its servers and its DHT table where it is told to; each

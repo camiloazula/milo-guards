@@ -749,7 +749,10 @@ impl Checker<'_> {
             }
             // A copy from another machine writes where it lands on this one,
             // as `cp` and `rsync` do.
-            "scp" | "sftp" | "rclone" | "aws" | "gsutil" | "gcloud" => {
+            "scp" | "sftp" | "rclone" | "aws" | "gsutil" | "gcloud" | "azcopy" => {
+                for file in outfiles(key, args) {
+                    self.write(shell, unit.scope(), &file, "writes to");
+                }
                 if let Some(copy) = fetched(key, args) {
                     let sources: Vec<&Arg> = copy.sources.iter().collect();
                     let leaves = leaves(unit, &sources);
@@ -1487,6 +1490,61 @@ const AWS_VALUED: Valued = Valued {
         "expected-size",
         "checksum-algorithm",
         "request-payer",
+        // What the commands that write an output file take (`s3api
+        // get-object`, `lambda invoke`, `apigateway get-sdk` and the others
+        // of [`AWS_OUTFILES`]).
+        "bucket",
+        "key",
+        "range",
+        "version-id",
+        "if-match",
+        "if-none-match",
+        "if-modified-since",
+        "if-unmodified-since",
+        "response-cache-control",
+        "response-content-disposition",
+        "response-content-encoding",
+        "response-content-language",
+        "response-content-type",
+        "response-expires",
+        "part-number",
+        "sse-customer-algorithm",
+        "sse-customer-key",
+        "sse-customer-key-md5",
+        "checksum-mode",
+        "expected-bucket-owner",
+        "expression",
+        "expression-type",
+        "input-serialization",
+        "output-serialization",
+        "scan-range",
+        "function-name",
+        "invocation-type",
+        "log-type",
+        "client-context",
+        "payload",
+        "qualifier",
+        "rest-api-id",
+        "stage-name",
+        "sdk-type",
+        "export-type",
+        "parameters",
+        "api-id",
+        "specification",
+        "output-type",
+        "export-version",
+        "account-id",
+        "vault-name",
+        "job-id",
+        "text",
+        "voice-id",
+        "output-format",
+        "engine",
+        "language-code",
+        "sample-rate",
+        "text-type",
+        "cli-input-json",
+        "cli-input-yaml",
     ],
     short: "",
     flags: &[
@@ -1507,6 +1565,58 @@ const AWS_VALUED: Valued = Valued {
         "no-verify-ssl",
         "no-paginate",
         "no-sign-request",
+    ],
+    letters: None,
+    after_command: None,
+};
+
+const AZCOPY_VALUED: Valued = Valued {
+    long: &[
+        "from-to",
+        "include-pattern",
+        "exclude-pattern",
+        "include-path",
+        "exclude-path",
+        "include-regex",
+        "exclude-regex",
+        "include-after",
+        "include-before",
+        "log-level",
+        "overwrite",
+        "cap-mbps",
+        "block-size-mb",
+        "output-type",
+        "list-of-files",
+        "list-of-versions",
+        "blob-type",
+        "block-blob-tier",
+        "page-blob-tier",
+        "content-type",
+        "content-encoding",
+        "content-language",
+        "content-disposition",
+        "cache-control",
+        "metadata",
+        "tags",
+        "check-md5",
+        "delete-destination",
+        "trusted-microsoft-suffixes",
+    ],
+    short: "",
+    flags: &[
+        "recursive",
+        "dry-run",
+        "follow-symlinks",
+        "put-md5",
+        "as-subdir",
+        "preserve-info",
+        "preserve-permissions",
+        "preserve-smb-info",
+        "preserve-smb-permissions",
+        "no-guess-mime-type",
+        "force-if-read-only",
+        "disable-auto-decoding",
+        "check-length",
     ],
     letters: None,
     after_command: None,
@@ -1684,6 +1794,15 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
             let recursive = !verb.ends_with("to");
             (all[1..].to_vec(), unsure, false, recursive)
         }
+        "azcopy" => {
+            let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
+            let verb = all.first()?.known()?;
+            if !matches!(verb, "copy" | "cp" | "sync") {
+                return None;
+            }
+            let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
+            (all[1..].to_vec(), unsure, true, recursive)
+        }
         "aws" | "gsutil" | "gcloud" => {
             let valued = match key {
                 "aws" => &AWS_VALUED,
@@ -1707,13 +1826,22 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
         }
         _ => return None,
     };
+    // A word that names a place of this machine as a remote one is the place.
+    for operand in &mut operands {
+        if let Some(local) = super::transfers::local_form(key, operand) {
+            *operand = local;
+        }
+    }
     if operands.len() < 2 {
         return None;
     }
     let elsewhere = |arg: &Arg| {
         if url {
-            arg.known()
-                .is_some_and(|text| text.starts_with("s3://") || text.starts_with("gs://"))
+            arg.known().is_some_and(|text| {
+                text.starts_with("s3://")
+                    || text.starts_with("gs://")
+                    || (key == "azcopy" && text.contains("://"))
+            })
         } else {
             remote(arg)
         }
@@ -1812,6 +1940,47 @@ impl Checker<'_> {
             }
         };
         settings_variable(key, unit, windows, &at_home)
+    }
+}
+
+/// The commands of the AWS command line that take the file they write what
+/// they get into as their last operand, by their service and name: `aws s3api
+/// get-object --bucket b --key k OUTFILE`.
+const AWS_OUTFILES: [(&str, &str); 9] = [
+    ("s3api", "get-object"),
+    ("s3api", "get-object-torrent"),
+    ("s3api", "select-object-content"),
+    ("lambda", "invoke"),
+    ("apigateway", "get-sdk"),
+    ("apigateway", "get-export"),
+    ("apigatewayv2", "export-api"),
+    ("glacier", "get-job-output"),
+    ("polly", "synthesize-speech"),
+];
+
+/// The file a command of the AWS command line writes what it gets into
+/// ([`AWS_OUTFILES`]): its last operand, or, when an option the guard does
+/// not know may have taken a word as its value, every operand after the
+/// command.
+fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
+    if key != "aws" {
+        return Vec::new();
+    }
+    let (all, unsure) = tool_operands(args, &AWS_VALUED);
+    let (Some(service), Some(name)) = (
+        all.first().and_then(Arg::known),
+        all.get(1).and_then(Arg::known),
+    ) else {
+        return Vec::new();
+    };
+    if !AWS_OUTFILES.contains(&(service, name)) {
+        return Vec::new();
+    }
+    let rest = all.get(2..).unwrap_or_default();
+    if unsure {
+        rest.to_vec()
+    } else {
+        rest.last().cloned().into_iter().collect()
     }
 }
 
