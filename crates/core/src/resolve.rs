@@ -3086,6 +3086,42 @@ impl Resolver {
             .any(|landed| matches!(landed.loc.root, Root::Unc(_)))
     }
 
+    /// Whether `name` is the user whose home directory the caller gave: the
+    /// folder it is in has that name (`me` for `/home/me`, `C:\Users\me` and
+    /// `/Users/me`), without regard to case on a Mac and on Windows, where
+    /// the system takes none. `~me` is the home directory itself, not
+    /// another user's.
+    // Not API: a question the guards ask of the home directory, which may
+    // change in any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_own_name(&self, name: &str) -> bool {
+        self.spelled_home.parts.last().is_some_and(|own| {
+            if self.mac || self.spelled_home.windows() {
+                own.eq_ignore_ascii_case(name)
+            } else {
+                own == name
+            }
+        })
+    }
+
+    /// The most serious of `places`, or [`Place::Outside`] when none is more
+    /// than that: a path that may be in any of several folders lands where
+    /// the most serious of them does, and never in the workspace's own place.
+    /// The first of two as serious as each other.
+    // Not API: the order places are told by, which may change in any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn most_serious_beyond(places: impl IntoIterator<Item = Place>) -> Place {
+        places.into_iter().fold(Place::Outside, |best, place| {
+            if severity(place) > severity(best) {
+                place
+            } else {
+                best
+            }
+        })
+    }
+
     /// Whether a link the caller named has a wildcard or a brace in its
     /// name (`[x]`, `{a,b}`): then a word that spells that name is the one
     /// path through it, not a pattern.

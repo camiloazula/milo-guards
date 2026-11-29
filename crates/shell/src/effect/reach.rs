@@ -257,7 +257,15 @@ impl Context<'_> {
     /// runs (`joined` as in [`record`](Self::record)): the place it lands, and
     /// `Unknown` when that cannot be said.
     fn land_arg(&self, shell: Shell, from: &Arg, joined: bool, how: Manner) -> Kind {
-        let place = self.resolver.place_joined(from, shell, how.hidden);
+        let mut place = self.resolver.place_joined(from, shell, how.hidden);
+        // Another user's home is read as the places it may be, but it is not
+        // one that can be named as a path: it stays only known when it runs.
+        if from
+            .known()
+            .is_some_and(|text| self.resolver.other_home(text, shell))
+        {
+            place = Place::Unknown;
+        }
         self.record(shell, from, joined, place, how);
         if matches!(place, Place::Unknown) {
             Kind::Unknown

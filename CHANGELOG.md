@@ -26,6 +26,24 @@ a caller is here, what it changes inside a guard is in the commits.
   disk by any such spelling is `wipe_disk`, as it is in PowerShell and cmd; a
   read of one is `read_secret`; the null device in that namespace is the null
   device.
+- `milo-guards-shell`, `milo-guards-script`: in a POSIX shell, and in the
+  code a script guard reads, another user's home directory (`~user`) is read
+  as the folders a system keeps it in, not as a place only known when it runs:
+  a script a shell or an interpreter runs from under it is `unknown` for
+  running a script outside the workspace, as one under a spelled-out home is,
+  and a delete, a write, a permission change or an unpack there is judged as
+  beyond the workspace, or as the key, the startup file or the home directory
+  it is in one of those folders. A read of one of its files that is no key is
+  `safe`, as one beyond the workspace is; the shell guard's `effect` of a line
+  that only reads it is still `unknown`, since it cannot name the path. Of
+  the folders a home may be in, the most serious is where it lands. The
+  caller's own home directory spelled with its name is the home directory.
+  A `~` that is quoted or escaped before a name is a name in the working
+  folder, no one's home. An output of `dd` in another user's home may be a
+  disk, so it is `wipe_disk` as one only known when it runs is. A word that
+  starts with a directory stack entry (`~-`, `~+2`) is a folder only known
+  when it runs that may be the home directory, so a key or a credential under
+  it is read as one.
 
 ## 0.3.3 (2026-11-28)
 

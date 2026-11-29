@@ -901,8 +901,11 @@ A guard keeps everything that depends on the syntax of its input. The shell
 guard keeps these:
 
 - Its `Arg` type, which says whether an argument's value is known.
-- `~` and `~user`: it hands core `Home` for the first and answers `Unknown` for
-  the second.
+- `~` and `~user`: it hands core `Home` for the first; for the second, in a
+  POSIX shell, it hands core each folder a system may keep that home in
+  (`/home/user`, `/Users/user`, and `/root` and `/var/root` for `root`; on
+  Windows `C:\Users\user`) and answers where the most serious of them lands,
+  a path beyond the workspace at the least. Any other shell answers `Unknown`.
 - `$HOME`, `%USERPROFILE%` and `$env:TEMP`: it turns each into the place it
   names before it asks, unless the line sets that variable.
 - PowerShell's provider paths and drives, such as `HKLM:` and

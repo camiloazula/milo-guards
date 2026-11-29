@@ -47,7 +47,8 @@ enum Start<'a> {
     /// `C:*`): from that drive's own working directory. The drive letter,
     /// and the path after it.
     DriveRelative(char, &'a str),
-    /// Another user's home (`~user`): the spelling does not say.
+    /// Another user's home (`~user`): the spelling does not say which folder
+    /// it is (see [`user_homes`]).
     Unknown,
 }
 
@@ -124,6 +125,59 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
         };
     }
     Start::Plain
+}
+
+/// A name after a `~` that is no user's: a directory stack entry of bash's
+/// (`~-`, the previous folder, `~+2`, `~-2`).
+fn stack_name(name: &str) -> bool {
+    name == "-"
+        || name
+            .strip_prefix(['+', '-'])
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `~-/.ssh/id_rsa` as the home directory it may be (`~/.ssh/id_rsa`): a
+/// word that starts with a directory stack entry (`~-`, the previous folder,
+/// `~+2`, `~-2`, `~2`) is a folder only known when it runs, and the home
+/// directory is one it may be. `None` for any other word.
+pub(crate) fn stack_home(text: &str) -> Option<String> {
+    let user = text.strip_prefix('~')?;
+    let (name, _) = user.split_once('/').unwrap_or((user, ""));
+    let entry = stack_name(name) || (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()));
+    entry.then(|| format!("~{}", &user[name.len()..]))
+}
+
+/// `~alice/.ssh/id_rsa` as the paths it can be: the user's home directory is
+/// `/home/alice` or `/Users/alice`, and the root user's is `/root` or
+/// `/var/root`, as core reads them, and the rest of the word is below it; on
+/// a Windows machine (`windows`) it is `C:\Users\alice`. `None` for any other
+/// word, and for a directory stack entry (see [`stack_home`]).
+pub(crate) fn user_homes(text: &str, windows: bool) -> Option<Vec<String>> {
+    let user = text.strip_prefix('~')?;
+    let (name, rest) = user.split_once('/').unwrap_or((user, ""));
+    if name.is_empty()
+        || stack_name(name)
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    {
+        return None;
+    }
+    let folders = if windows {
+        vec![format!("C:\\Users\\{name}")]
+    } else {
+        let mut folders = vec![format!("/home/{name}"), format!("/Users/{name}")];
+        if name == "root" {
+            folders.extend(["/root".to_string(), "/var/root".to_string()]);
+        }
+        folders
+    };
+    Some(
+        folders
+            .into_iter()
+            .map(|folder| format!("{folder}/{rest}"))
+            .collect(),
+    )
 }
 
 /// A path on PowerShell's `Temp:` drive as the part of it below the home
@@ -367,6 +421,30 @@ impl Resolver {
     /// list of folders is split at `;` whatever the shell of the line.
     pub(crate) fn windows_machine(&self) -> bool {
         self.core.flavour() == Flavour::Windows
+    }
+
+    /// What follows `~name` in `text` when `name` is the user the caller's
+    /// home directory is of (`~me/work` is `~/work`, so `/work`); `None` for
+    /// any other word, another user's home directory included.
+    fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
+        let user = text.strip_prefix('~')?;
+        let (name, _) = user.split_once('/').unwrap_or((user, ""));
+        (shell == Shell::Posix && user_homes(text, false).is_some() && self.core.is_own_name(name))
+            .then(|| &user[name.len()..])
+    }
+
+    /// Whether `text` is another user's home directory in a POSIX shell
+    /// (`~user`, `~user/x`; the caller's own, `~me`, is the home directory):
+    /// the classifier reads it as each place it may be (see [`user_homes`]),
+    /// but a place the line reads is not one that can be spelled out as a
+    /// path, so what only reads it is still only known when it runs, and what
+    /// writes it may write a disk (`dd of=~user/x`: a system may keep a
+    /// user's home in `/dev`).
+    pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
+        shell == Shell::Posix
+            && matches!(start(text, shell), Start::Unknown)
+            && user_homes(text, false).is_some()
+            && self.own_home(text, shell).is_none()
     }
 
     pub(crate) fn new(paths: &Paths) -> Self {
@@ -1424,7 +1502,7 @@ impl Resolver {
     }
 
     fn place_spelled_now(&self, text: &str, shell: Shell, hidden: bool, holding: Hold) -> Place {
-        let place_core = |spelling, flavour| match holding {
+        let place_core = |spelling: Spelling<'_>, flavour: Flavour| match holding {
             Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
             Hold::Into => self.core.place_into(spelling, flavour, hidden),
             Hold::Name => self.core.place_name(spelling, flavour, hidden),
@@ -1489,7 +1567,32 @@ impl Resolver {
                 Some(rest) => place_core(Spelling::Plain(rest), flavour),
                 None => Place::Outside,
             },
-            Start::Unknown => Place::Unknown,
+            // The caller's own home directory, spelled with its name (`~me`),
+            // is `~`. Another user's, in a POSIX shell, is a folder of the
+            // user that no spelling says, wherever the system keeps it: it
+            // is read as each place it may be, and lands where the most
+            // serious of them does, never as a path of the workspace, which
+            // the home of another user is not.
+            Start::Unknown => {
+                if let Some(rest) = self.own_home(text, shell) {
+                    return place_core(Spelling::Home(rest), flavour);
+                }
+                let windows = self.windows_machine();
+                let homes_flavour = if windows {
+                    Flavour::Windows
+                } else {
+                    Flavour::Posix
+                };
+                user_homes(text, windows)
+                    .filter(|_| shell == Shell::Posix)
+                    .map_or(Place::Unknown, |homes| {
+                        milo_guards_core::Resolver::most_serious_beyond(
+                            homes
+                                .iter()
+                                .map(|home| place_core(Spelling::Plain(home), homes_flavour)),
+                        )
+                    })
+            }
         }
     }
 }

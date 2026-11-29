@@ -3899,7 +3899,9 @@ does not show, and a rule takes the worst it may be:
   wholly only known then (`dd if=a "$OUT"`), and one that may split into
   words (`bs=$B`) may each name a disk, so each is `wipe_disk`, "writes over
   a disk or file only known when it runs", as an unknown output of `cp` is
-  `overwrite`. So is a known `of=` after a `cd` the guard cannot follow.
+  `overwrite`. So is a known `of=` after a `cd` the guard cannot follow, and
+  one in another user's home directory (`of=~user/x`), which a system may keep
+  anywhere.
   `dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a
   of=out.bin` stay safe.
 - **Words a value splits into.** A value that may split into several words
@@ -4151,10 +4153,26 @@ plain name there is looked up in full. Without a link named, every line is
 judged as it was. The cases are in `tests/cases/resolved_links.cases`.
 
 - `~` is the home directory. `~user` is another user's, which the spelling
-  does not say, so it is unknown. `~+` is `$PWD`, and read as `$PWD` is: the
-  working directory (`cat ~+/../../.ssh/id_rsa` reads the home directory's
-  key), or a folder only known when it runs after a `cd` the guard cannot
-  follow.
+  does not say and a system keeps wherever it likes: in a POSIX shell it is
+  read as each place it may be (`/home/user`, `/Users/user`, and for `root`
+  also `/root` and `/var/root`), and lands where the most serious of them
+  does, so a script, a delete or a write under it is beyond the workspace, and
+  a key or a startup file in it is read as one; the most serious of the
+  places is the one it lands in, whatever order a system lists them in. The
+  caller's own home directory spelled with its name (`~me` for `/home/me`,
+  and without regard to case on a Mac and on Windows) is `~`, so a path of
+  the workspace under it is the workspace. A line that only reads it is
+  still `unknown` for `effect`, which cannot name it as a path, and an `of=`
+  of `dd` that names it is `wipe_disk` as one only known when it runs is: a
+  system may keep a user's home in `/dev`. A `~` the shell leaves as it is
+  before a user's name (`\~user`, `~"user"`, `~'user'`) is a name in the
+  working directory, as `./~user` is, and no home at all. `~-`, `~+2`,
+  `~-2` and `~2` are directory stack entries, folders only known when it
+  runs that may be the home directory, so a key or a credential under one is
+  read as one. `~+` is
+  `$PWD`, and read as `$PWD` is: the working directory (`cat
+  ~+/../../.ssh/id_rsa` reads the home directory's key), or a folder only
+  known when it runs after a `cd` the guard cannot follow.
 - A `~` the shell leaves as it is, quoted or escaped (`cat "~/../.env"`,
   `\~/x`, `'~'/x`, `$'~'/x`), hands the program a name in the working
   directory (`./~/../.env`, the workspace's `.env`); a program that expands
@@ -5703,7 +5721,8 @@ syntax adds:
   PowerShell wildcard matches a leading dot. `cat ~/.*` reads every dot file
   in the home directory, which includes `.netrc`.
 - `~alice/.ssh/id_rsa` is read as `/home/alice/.ssh/id_rsa` and
-  `/Users/alice/.ssh/id_rsa`, and `~root` also as `/root` and `/var/root`.
+  `/Users/alice/.ssh/id_rsa`, and `~root` also as `/root` and `/var/root`, for
+  every rule that places a path (`tests/cases/other_homes.cases`).
 - A word that only ends in something known when the line runs lands in the
   folder before it: `cat ~/.ssh/$f` and `cat /proc/$$/environ` are reads
   (`$f` could be `../..`: an accepted false alarm).

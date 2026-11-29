@@ -38,7 +38,7 @@ posix finds=unknown reason="holds fish syntax the guard does not read" | fish -c
 posix finds=unknown reason="holds fish syntax the guard does not read" | fish -c 'echo a\\nb'
 posix finds=unknown reason="holds fish syntax the guard does not read" | fish -c 'echo \\x32>f'
 posix finds=unknown reason="holds fish syntax the guard does not read" | fish -c 'echo \\'
-posix finds=delete,unknown | fish -c 'rm -rf ~\\ca'
+posix finds=unknown | fish -c 'rm -rf ~\\ca'
 posix finds=delete,unknown | fish -c 'rm -rf ~; echo \\n'
 posix finds=delete,unknown | fish -c 'echo hi' -c 'rm -rf ~' -c 'echo \\e'
 posix finds=delete,unknown | fish -C 'echo \\e' -c 'rm -rf ~'

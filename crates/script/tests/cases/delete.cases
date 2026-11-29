@@ -21,8 +21,17 @@ python finds=delete reason="deletes a path outside the workspace" | import os\ng
 # A path only known when the code runs may be any.
 python finds=delete reason="deletes a path only known when it runs" | import os, sys\nos.remove(sys.argv[1])
 python finds=delete reason="deletes a path only known when it runs" | import shutil\nshutil.rmtree(input())
-# Another user's home directory is a place the spelling does not say.
-python finds=delete reason="deletes a path only known when it runs" target="~alice" | import shutil\nshutil.rmtree('~alice')
+# Another user's home directory is a place the spelling does not say, read as
+# each folder a system may keep it in: beyond the workspace.
+python finds=delete reason="deletes a path outside the workspace" target="~alice" | import shutil\nshutil.rmtree('~alice')
+python finds=delete reason="deletes a path outside the workspace" | import shutil\nshutil.rmtree('/home/alice')
+python finds=delete reason="deletes a shell startup file" | import os\nos.remove('~alice/.bashrc')
+# It lands where the most serious of those folders does, on any system, and
+# the caller's own home directory spelled with its name is the home directory.
+python finds=delete reason="deletes a folder holding your home directory" | import shutil\nshutil.rmtree('~root/..')
+python@macos finds=delete reason="deletes a folder holding your home directory" | import shutil\nshutil.rmtree('~root/..')
+python lacks=delete | import shutil\nshutil.rmtree('~me/work/repo/x')
+python finds=delete reason="deletes a path outside the workspace" | import shutil\nshutil.rmtree('~me/x')
 # A delete in a function or a loop is still a delete.
 python finds=delete reason="deletes your home directory" | def f():\n    import shutil\n    shutil.rmtree('/home/me')
 # A delete beyond the workspace says what to do instead; one of a sensitive

@@ -74,9 +74,16 @@ pub(super) fn entered(
     if let Some(place) = context.entered.borrow().get(&key) {
         return *place;
     }
-    let place = context
-        .resolver
-        .place(dir, target, shell, hidden, Access::Item);
+    let place = if target
+        .known()
+        .is_some_and(|text| context.resolver.other_home(text, shell))
+    {
+        Place::Unknown
+    } else {
+        context
+            .resolver
+            .place(dir, target, shell, hidden, Access::Item)
+    };
     context.entered.borrow_mut().insert(key, place);
     place
 }
@@ -149,8 +156,8 @@ pub(super) fn place_kind(
         return (Kind::Unknown, None);
     }
     let place = resolver.place(dir, arg, shell, hidden, Access::Item);
-    if matches!(place, Place::Unknown) {
-        (Kind::Unknown, Some(place))
+    if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
+        (Kind::Unknown, Some(Place::Unknown))
     } else {
         (Kind::Reads, Some(place))
     }

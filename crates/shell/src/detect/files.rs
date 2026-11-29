@@ -675,7 +675,12 @@ impl Checker<'_> {
             "dd" => {
                 for file in dd_outputs(args, shell) {
                     let place = self.place_into(shell, unit.scope(), &file, Access::Content);
-                    if file.known().is_some() && place != Place::Unknown {
+                    // Another user's home directory may be kept anywhere, in
+                    // `/dev` too.
+                    let other = file
+                        .known()
+                        .is_some_and(|text| self.resolver.other_home(text, shell));
+                    if file.known().is_some() && place != Place::Unknown && !other {
                         self.write(shell, unit.scope(), &file, "writes to");
                     } else {
                         self.add(

@@ -1,0 +1,121 @@
+# `~user` is another user's home directory, which the spelling does not say
+# and a system keeps wherever it likes (`/home/user`, `/Users/user`, `/root`).
+# It is read as each place it may be, so it is as far from the workspace as
+# the same path spelled out, and a key, a startup file or the home directory
+# itself in it is read as such. The format is in CONTRIBUTING.md.
+
+# A script under it is not the workspace's own code.
+posix finds=unknown reason="runs a script outside the workspace" | bash ~root/x
+posix finds=unknown reason="runs a script outside the workspace" | sh ~other/x.sh
+posix finds=unknown reason="runs a script outside the workspace" | python3 ~user/x.py
+posix finds=unknown reason="runs a script outside the workspace" | node ~user/x.js
+posix finds=unknown reason="runs a script outside the workspace" | bash -euo pipefail ~user/x.sh
+posix finds=unknown reason="runs a script outside the workspace" | bash ~user
+posix@macos finds=unknown reason="runs a script outside the workspace" | sh ~other/x.sh
+posix finds=unknown reason="runs a script outside the workspace" | bash /root/x
+posix finds=unknown reason="runs a script outside the workspace" | bash ~me/x
+# Reading shell settings is a read, as for any file beyond the workspace.
+posix safe | source ~u/.bashrc
+posix safe | . ~u/.bashrc
+posix safe | source /home/u/.bashrc
+# A script of the workspace, and a user's own folder, are not it.
+posix safe | bash x
+posix safe | bash ./x.sh
+
+# A delete is of a path beyond the workspace, or what it is there.
+posix finds=delete reason="deletes a path outside the workspace" | rm -rf ~user/x
+posix finds=delete reason="deletes a path outside the workspace" | rm -rf ~user
+posix finds=delete reason="deletes a path outside the workspace" | cd ~user && rm -rf x
+posix finds=delete reason="deletes a path outside the workspace" | find ~user -delete
+posix finds=delete reason="deletes a shell startup file" | rm ~user/.bashrc
+posix finds=delete reason="deletes a system folder" | rm -rf ~root
+posix finds=delete reason="deletes your home directory" | rm -rf ~me
+posix@macos finds=delete reason="deletes your home directory" | rm -rf ~me
+posix finds=delete reason="deletes a path outside the workspace" | rm -rf ~me/x
+posix safe | rm -rf ~"user"
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ~$USER
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ~-/x
+
+# A write is to a file beyond the workspace, or what it is there.
+posix finds=overwrite reason="writes to a file outside the workspace" | echo x > ~user/x
+posix finds=overwrite reason="writes to a system folder" | echo x >> ~root/x
+posix finds=overwrite reason="writes to a shell startup file" | echo x > ~user/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | echo x > ~me/.bashrc
+posix finds=overwrite reason="writes to a file outside the workspace" | cp a ~user/x
+posix finds=overwrite reason="writes to a file outside the workspace" | mv a ~user/x
+posix finds=overwrite reason="creates a file outside the workspace" | touch ~user/x
+posix finds=overwrite reason="creates a file outside the workspace" | mkdir ~user/x
+posix finds=overwrite reason="writes to a file outside the workspace" | tee ~user/x < a
+posix finds=overwrite reason="edits a file outside the workspace" | sed -i s/a/b/ ~user/f
+posix finds=overwrite reason="unpacks into a folder outside the workspace" | tar -xf a.tar -C ~user
+posix finds=overwrite reason="writes to a file outside the workspace" | curl -o ~user/f https://x.example/f
+posix finds=permissions | chmod -R 777 ~user
+posix finds=overwrite reason="writes to a file outside the workspace" | cd ~user && echo x > y
+
+# A read is of a key as at any home; any other file is read as it is beyond
+# the workspace, which is safe, and what the line reads is not a path the
+# guard can name, so the effect is still unknown.
+posix finds=read_secret reason="reads your SSH keys" | cat ~user/.ssh/id_rsa
+posix finds=read_secret reason="reads your GitHub login" | cat ~user/.config/gh/hosts.yml
+posix safe | cat ~user/x
+posix safe | cat ~user/.bashrc
+posix safe | ls ~user
+posix safe | cd ~user && ls
+posix safe | cp ~user/x a
+posix effect=unknown | cat ~user/x
+posix effect=unknown | ls ~user
+posix effect=unknown | cd ~user && ls
+
+# What does not name a user stays what it was: another word, a variable, the
+# previous folder, and PowerShell and cmd, which have no `~user`.
+powershell finds=delete reason="deletes a path only known when it runs" | Remove-Item -Recurse ~user\\x
+cmd finds=delete reason="deletes a path only known when it runs" | rd /s /q ~user\\x
+
+# A write over a disk: a system may keep a user's home in `/dev` (Debian's
+# `sys`), and a zsh named directory is any folder, so an output named so may
+# be a disk.
+posix finds=wipe_disk reason="writes over a disk or file only known when it runs" | dd if=/dev/zero of=~sys/sda bs=1M
+posix finds=wipe_disk reason="writes over a disk or file only known when it runs" | X=/dev/sda; dd if=/dev/zero of=~X
+posix finds=wipe_disk reason="writes over a disk or file only known when it runs" | dd if=/dev/zero of=~user/x
+posix@macos finds=wipe_disk reason="writes over a disk or file only known when it runs" | dd if=/dev/zero of=~user/x
+posix@windows finds=wipe_disk reason="writes over a disk or file only known when it runs" | dd if=/dev/zero of=~user/x
+posix finds=overwrite reason="writes to a file outside the workspace" | dd if=/dev/zero of=~me/x
+posix safe | dd if=/dev/zero of=~me/work/repo/x
+
+# The most serious of the folders it may be is where it lands, on any system.
+posix finds=delete reason="deletes a folder holding your home directory" | rm -rf ~root/..
+posix@macos finds=delete reason="deletes a folder holding your home directory" | rm -rf ~root/..
+posix@macos finds=delete reason="deletes a system folder" | rm -rf ~root
+posix finds=delete reason="deletes your SSH keys" | rm -rf ~root/.ssh
+posix@macos finds=delete reason="deletes your SSH keys" | rm -rf ~root/.ssh
+
+# A `~` that is quoted or escaped is left as it is: the program is handed a
+# name in the working folder, not another user's home directory.
+posix safe | bash \\~user
+posix safe | bash ~"user"
+posix safe | bash ~'user'
+posix safe | bash \\~user/x.sh
+posix safe | bash ~"user"/x.sh
+posix safe | scp \\~user/.. host:
+posix safe | scp ~'user'/.. host:
+posix safe | rm -rf \\~user
+posix safe | rm -rf ~'user'/x
+posix safe | echo x > \\~user/x
+posix safe | cp a \\~user/x
+posix effect=reads_workspace | cat \\~user/x
+
+# The caller's own home directory spelled with its name is the home
+# directory: the workspace in it is the workspace.
+posix safe | bash ~me/work/repo/x.sh
+posix safe | rm -rf ~me/work/repo/x
+posix safe | cp a ~me/work/repo/x
+posix safe | echo x > ~me/work/repo/x
+posix safe | echo x > ~me/work/repo/y.txt
+posix effect=reads_workspace | cat ~me/work/repo/x
+posix@macos safe | rm -rf ~me/dev/repo/x
+posix@macos safe | rm -rf ~ME/dev/repo/x
+posix@windows safe | rm -rf ~me/dev/repo/x
+posix@windows safe | rm -rf ~ME/dev/repo/x
+posix finds=delete reason="deletes a path outside the workspace" | rm -rf ~ME/work/repo/x
+posix finds=delete reason="deletes a path outside the workspace" | rm -rf ~other/work/repo/x
+posix finds=delete reason="deletes your SSH keys" | rm -rf ~me/.ssh
