@@ -576,6 +576,8 @@ posix safe | sh -c 'funced -s ls'
 posix safe | zsh -c 'fish_add_path /tmp/evil'
 posix safe | bash -c 'fish_config prompt save'
 posix safe | csh -c 'set -U x 1'
+# csh runs each later `-c` too: two commands are read as csh's, not fish's.
+posix safe | tcsh -c 'set -U x 1' -c 'abbr -a gs x'
 posix safe | zsh-5.9 -c 'set -U x'
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias -s txt=vim'
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias -s md=code pdf=open'

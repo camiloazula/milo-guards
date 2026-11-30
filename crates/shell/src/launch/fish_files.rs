@@ -100,7 +100,8 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], permutes: bool) -> Read<'a> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            if arg.text().len() > 1 && arg.text().starts_with('-') && arg.text() != "--" {
+            // `-$x`: a word only known when it runs may be an option.
+            if arg.text().starts_with('-') {
                 found.flags.push("?");
             }
             found.operands.push(arg);
@@ -402,10 +403,10 @@ fn function_file(folder: Option<&Arg>, name: Option<&str>) -> Arg {
         None => Arg::Known(format!("{FUNCTIONS}/{file}")),
         Some(folder) => {
             let joined = format!("{}/{file}", folder.text().trim_end_matches('/'));
-            if folder.is_unknown() || !matches!(folder, Arg::Known(_)) {
-                Arg::Unknown(joined)
-            } else {
+            if folder.known().is_some() {
                 Arg::Known(joined)
+            } else {
+                Arg::Unknown(joined)
             }
         }
     }

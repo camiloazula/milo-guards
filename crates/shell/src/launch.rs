@@ -639,7 +639,9 @@ fn add_launched(
                 let (outer, outer_other) = (split.dialect, split.other_shell);
                 if is_shell(&key) {
                     split.dialect = foreign_dialect(&key);
-                    split.other_shell = is_other_shell(&key);
+                    // A shell other than fish (`bash`, `zsh`, `tcsh`): what
+                    // it is given is not fish's.
+                    split.other_shell = split.dialect != Some("fish");
                 }
                 run_commands(split, unit, shell, commands, moves, depth);
                 (split.dialect, split.other_shell) = (outer, outer_other);
@@ -982,12 +984,6 @@ fn foreign_dialect(key: &str) -> Option<&'static str> {
     shell_family(key).filter(|family| matches!(*family, "csh" | "tcsh" | "fish"))
 }
 
-/// Whether `key` is a shell other than fish (`bash`, `zsh`, `tcsh`): what it
-/// is given is not fish's, whichever grammar the guard reads it with.
-fn is_other_shell(key: &str) -> bool {
-    shell_family(key).is_some_and(|family| family != "fish")
-}
-
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -1104,7 +1100,7 @@ fn add_script(
             let (outer_dialect, outer_other) = (split.dialect, split.other_shell);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
-                split.other_shell = is_other_shell(key);
+                split.other_shell = split.dialect != Some("fish");
             }
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
