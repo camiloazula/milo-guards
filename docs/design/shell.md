@@ -999,7 +999,7 @@ a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
   (`alias NAME=BODY` and `alias NAME BODY`, the name only). zsh's `alias -s
   txt=vim` defines a suffix alias and saves nothing, so where the shell is
   not known `alias -s` is fish's save only when it is `--save` (or a start
-  of it, which no other shell has), or its first operand has no `=` (`alias
+  of it, which no other shell has), or an operand has no `=` (`alias
   -s ll 'ls -l'`); when every operand is `NAME=BODY` (`alias -s txt=vim`,
   `alias -s md=code pdf=open`) it is zsh's and Safe. In `fish -c` `alias -s
   ll='ls -l'` is a save. A name only
@@ -1028,8 +1028,9 @@ a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
   may write `fish_right_prompt.fish` and `fish_mode_prompt.fish`: one finding
   for the folder is enough), and `fish_config theme save [NAME]` is a write of
   `fish_variables`. Any other subcommand (`prompt choose`, `theme show`,
-  `browse`, none) writes nothing; a subcommand only known when it runs may
-  be a `save`.
+  `browse`, none) writes nothing; a `save` only known when it runs
+  (`fish_config prompt $x`) may be one, but a first word only known when it
+  runs (`fish_config $sub save`) is not read as `prompt` or `theme`.
 - The folder is `~/.config/fish`. fish reads `XDG_CONFIG_HOME` to move it,
   and the guard reads no environment; a line that sets it for the command
   (`XDG_CONFIG_HOME=/x fish -c 'set -U …'`) is not followed either: the
@@ -1037,7 +1038,8 @@ a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
   reads, a short list that is not fish's, and a value is not carried into
   the commands it is given. The answer is the one for `~/.config/fish`, a
   startup file. That is a deliberate limit, on the risky side: what the line
-  writes is never judged safe for it.- `effect` is `changes` for each of these, as it is for `strace -o`: a
+  writes is never judged safe for it.
+- `effect` is `changes` for each of these, as it is for `strace -o`: a
   write is a change whatever it lands on.
 
 GNU **`parallel`** runs a command once for each value: its options, the
