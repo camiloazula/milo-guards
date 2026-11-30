@@ -122,9 +122,10 @@ coverage:
 # (`cfg(any(coverage, debug_assertions))`) and run here, alone: no other test
 # binary runs beside them. `--show-output` prints what each test that passes
 # printed: every timed row's share of its bound, for the timing job's log.
-# The code reader's memory test (`tests/memory.rs`) reads no clock either: it
-# reads the peak memory of the process, which only an optimized build and a
-# system with `/proc` (Linux) show as a caller's would be.
+# The memory tests of the code reader and the shell guard (`tests/memory.rs`)
+# read no clock either: they read the peak memory of the process, which only
+# an optimized build and a system with `/proc` (Linux) show as a caller's
+# would be.
 # The stack tests (`tests/stack.rs`) read no clock and run in every build,
 # each on a thread whose stack fits the build; here they run again in the
 # build a caller runs, on a thread of 1 MiB.
@@ -134,6 +135,7 @@ timing:
     cargo test --release --locked --all-features -p milo-guards-secrets --test timing -- --show-output
     cargo test --release --locked --all-features -p milo-guards-code --test timing -- --show-output
     cargo test --release --locked --all-features -p milo-guards-code --test memory -- --show-output
+    cargo test --release --locked --all-features -p milo-guards-shell --test memory -- --show-output
     cargo test --release --locked --all-features -p milo-guards-code -p milo-guards-script -p milo-guards-shell --test stack
 
 # The examples in the documentation and the README, compiled and run.

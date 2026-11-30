@@ -14,7 +14,11 @@
 
 mod common;
 
-use common::{check, posix};
+use common::lines::{
+    latex_rows, operator_run, operator_run_is_code, ESCAPED_REDIRECTS, LATEX_ROWS,
+    OPERATOR_HOLDERS, OPERATOR_RUNS,
+};
+use common::{check, posix, reason};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -53,4 +57,99 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
         .map(|(line, rule)| (line.as_str(), *rule))
         .collect();
     check(Shell::Posix, &posix(), &[], &rows);
+}
+
+/// A body of operator characters, `\||` repeated, is read by the bash
+/// grammar as a pipeline of thousands of stages that ends in an error, which
+/// took memory with the square of the line (4 GB at the length limit): the
+/// pipes are counted before the parse, escaped ones too, and the line is
+/// unreadable, with a reason that says why, in every shape of
+/// `common::lines` at the length limit (the time is held in `timing.rs`, the
+/// memory in `memory.rs`). That includes the shapes where the body ends at a
+/// line that starts with the delimiter (`MILOEOF` and the run, or after
+/// blanks: ` MILOEOF`), which the grammar reads, with what follows, as code:
+/// 4.9 s and 4.5 GB for `\||`, 11 s and 9 GB for `a|`, and 14.6 s and 6.7 GB
+/// after a blank, where the shell reads the body on to the delimiter. A run of text (`a|`) that is a body of its own is a literal,
+/// and is not among them.
+#[test]
+fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {
+    let mut counted = 0;
+    for holder in OPERATOR_HOLDERS {
+        for unit in OPERATOR_RUNS {
+            if !operator_run_is_code(holder, unit) {
+                continue;
+            }
+            counted += 1;
+            let line = operator_run(holder, unit, 64 * 1024);
+            assert!(line.len() <= 64 * 1024, "{}", line.len());
+            // A carriage return is a finding of its own, which may come
+            // first: the count's is among the findings.
+            let found = common::classify(&line, Shell::Posix, &posix());
+            assert!(
+                found.findings().iter().any(|f| f.rule == Rule::Unreadable
+                    && f.reason == "chains too many commands to read"),
+                "{unit:?} in {:?}: {:?}",
+                holder.0,
+                found.findings()
+            );
+        }
+    }
+    assert!(counted > 60, "{counted}");
+}
+
+/// The count that stops them reads a body a literal, as the shell does,
+/// unless the grammar reads it as code: a long body of the same characters
+/// that starts with a line of text is safe.
+#[test]
+fn a_long_body_of_operators_that_starts_with_text_is_a_literal() {
+    for unit in OPERATOR_RUNS {
+        let line = operator_run(("cat <<'MILOEOF'\nq\n", "\nMILOEOF"), unit, 64 * 1024);
+        let found = common::classify(&line, Shell::Posix, &posix());
+        assert!(found.is_safe(), "{unit:?}: {:?}", found.findings());
+    }
+}
+
+/// A LaTeX file written through `<<'EOF'` starts with a backslash, so its
+/// body is counted as code, and a row of it ends in `\\` and a line break:
+/// the line break is one and ends the pipeline (the pipes of each row are
+/// counted for the row), where after one backslash it would join the lines.
+/// Each is safe, as it was before such a body was counted, and takes no more
+/// than the text does (`timing.rs`).
+#[test]
+fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
+    for sample in LATEX_ROWS {
+        for size in [4 * 1024, 16 * 1024, 64 * 1024] {
+            let line = latex_rows(sample, size);
+            assert!(line.len() <= 64 * 1024, "{}", line.len());
+            let found = common::classify(&line, Shell::Posix, &posix());
+            assert!(
+                found.is_safe(),
+                "{sample:?} at {size}: {:?}",
+                found.findings()
+            );
+        }
+    }
+}
+
+/// A `|`, `<` or `>` that a backslash escapes is not the start of `|&`,
+/// `<&` or `>&`, so the `&` after it ends the pipeline (it runs it in the
+/// background): a line of such pipelines of 20 stages is as safe as one of
+/// plain pipelines, 64 KiB of them, and the grammar reads it whole.
+#[test]
+fn an_ampersand_after_an_escaped_redirect_character_ends_the_pipeline() {
+    for end in ESCAPED_REDIRECTS {
+        let unit = format!("{}echo a{end}", "echo a|".repeat(20));
+        let line = format!("echo {}", common::filled(&unit, 64 * 1024, 5));
+        let found = common::classify(&line, Shell::Posix, &posix());
+        assert!(found.is_safe(), "{end:?}: {:?}", found.findings());
+        // Where the character is not escaped it is a redirect, the
+        // pipeline goes on, and the line is stopped.
+        let plain = unit.replace('\\', "");
+        let line = format!("echo {}", common::filled(&plain, 64 * 1024, 5));
+        assert_eq!(
+            reason(&line, Shell::Posix, &posix(), Rule::Unreadable).as_deref(),
+            Some("chains too many commands to read"),
+            "{end:?}"
+        );
+    }
 }

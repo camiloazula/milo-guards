@@ -16,14 +16,15 @@ use std::time::{Duration, Instant};
 use common::lines::{
     after, clients_after_a_big_group, cmd_commands_read_again, cmd_nested_before_two_ways,
     dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
-    finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, listing_chain, long_alias,
-    long_code, long_hidden_listings, long_item_cmdlet_lines, long_ruby_code,
+    finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, latex_rows, listing_chain,
+    long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_ruby_code,
     many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
     names_set_many_times, nested_do_strings, nested_outputs, numbered,
-    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets,
-    redirects_and_substitutions, too_much_said, variable_chain, wide_traps, wrapper_shapes, Shape,
-    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, OUTPUT_SHAPES, PACKAGE_RUNNERS,
-    VARIABLE_COPIES, VBS_MARKERS,
+    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
+    operator_run_is_code, redirects_and_substitutions, too_much_said, variable_chain, wide_traps,
+    wrapper_shapes, Shape, CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS,
+    LATEX_ROWS, OPERATOR_HOLDERS, OPERATOR_RUNS, OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES,
+    VBS_MARKERS,
 };
 use common::{
     assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
@@ -4018,6 +4019,59 @@ fn a_line_that_reads_values_again_over_and_over_is_read_in_linear_time() {
     ];
     for (what, line) in lines {
         assert_linear(what, Shell::Posix, &posix(), line);
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_pipeline_of_escaped_operators_ending_in_an_error_is_read_in_linear_time() {
+    let _serial = serial();
+    // `\||` repeated is a pipeline of thousands of stages that ends in an
+    // error, in a here-document's body (which the grammar reads as code when
+    // it starts with a backslash) or in plain words: the grammar's recovery
+    // took memory and time with the square of the stages (4 GB and 4 s at
+    // the length limit). The pipes are counted before the parse
+    // (`MAX_PIPES` in `tangled.rs`, an escaped `|` and `;` and `&` included),
+    // so the line is stopped at once; the memory is held in
+    // `tests/memory.rs`, and the answer beside the rules, in
+    // `here_documents.rs`.
+    let paths = posix();
+    for holder in OPERATOR_HOLDERS {
+        for unit in OPERATOR_RUNS {
+            // A body of text is a literal: not a shape the count stops.
+            if !operator_run_is_code(holder, unit) {
+                continue;
+            }
+            assert_linear(
+                &format!("{unit:?} in {:?}", holder.0),
+                Shell::Posix,
+                &paths,
+                |size| operator_run(holder, unit, size),
+            );
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_latex_body_that_starts_with_a_backslash_is_read_in_linear_time() {
+    let _serial = serial();
+    // Such a body is counted as code, and each row ends in `\\` and a line
+    // break, which is one, so the pipes of a row are a pipeline of their
+    // own: it is read whole, as the grammar reads it, at the cost of the
+    // text. Were the line break after `\\` to join the lines, the body would
+    // be one pipeline of thousands of stages and be stopped.
+    let paths = posix();
+    for sample in LATEX_ROWS {
+        assert_linear(&format!("{:?}", sample.1), Shell::Posix, &paths, |size| {
+            latex_rows(sample, size)
+        });
     }
 }
 

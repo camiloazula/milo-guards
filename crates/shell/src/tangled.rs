@@ -5,12 +5,19 @@
 //! Text the shell surely reads as a literal is not counted, since nothing in
 //! it is a command: in a POSIX shell a single-quoted string (`'…'`, `$'…'`)
 //! and the body of a here-document whose delimiter is quoted (`<<'EOF'`), or
-//! is a plain name and whose body holds no `$(`, backquote or backslash; in
-//! cmd a string quoted on one line. Each is found by a walk that keeps track
-//! of double quotes, escapes, comments and brackets: a command substitution
-//! (`$( … )`), in a double-quoted string or not, is walked as code up to the
-//! `)` that closes it, and a `<<` in arithmetic (`(( … ))`, `$(( … ))`,
-//! `$[ … ]`) is a shift, not a here-document. The walk stops skipping for
+//! is a plain name and whose body holds no `$(`, backquote or backslash, and
+//! in either case does not start with a backslash (the bash grammar reads the
+//! lines a body starts with, while they start with one, as code: see
+//! [`Heredoc::literal`]), and ends at a line that is the delimiter and
+//! nothing else (the grammar ends it at one that starts with it, after
+//! the blanks at the start of the line, and reads the rest as code: see
+//! [`Heredoc::body_end`]); in cmd a string
+//! quoted on one line. Each is found
+//! by a walk that keeps track of double quotes, escapes, comments and
+//! brackets: a command substitution (`$( … )`), in a double-quoted string or
+//! not, is walked as code up to the `)` that closes it, and a `<<` in
+//! arithmetic (`(( … ))`, `$(( … ))`, `$[ … ]`) is a shift, not a
+//! here-document. The walk stops skipping for
 //! the rest of the text at anything it cannot follow for sure (a backquote
 //! in double quotes, a quote or a here-document that is not closed, a
 //! here-document delimiter with an expansion, a `case` inside brackets,
@@ -38,11 +45,16 @@ const MAX_HEREDOCS: usize = 256;
 const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 
 /// The most pipes (`|`, not `||`) one POSIX pipeline may hold outside
-/// quotes before the line is not read: the bash grammar takes time that
-/// grows with the square of the stages of a pipeline that ends in an error
-/// (`a|` repeated to the length limit takes 20 to 30 seconds in a release
-/// build), and no real pipeline has this many stages. A pipeline ends at `;`,
-/// `&`, `&&`, `||` and a line break that does not follow a `|`, so a line
+/// quotes before the line is not read: the bash grammar takes time and
+/// memory that grow with the square of the stages of a pipeline that ends in
+/// an error (`a|` repeated to the length limit takes 20 to 30 seconds in a
+/// release build, and `\||`, which is the same pipeline, 4 GB), and no real
+/// pipeline has this many stages. A pipeline ends at `;`, `&`, `&&`, `||` and
+/// a line break that does not follow a `|`, each as an operator (the `;` and
+/// `&` of `\;` and `\&` end nothing, and the `|` after a `\|` is a pipe, not
+/// the second of a `||`; the `&` after a `\|`, `\<` or `\>` is no redirect, and a
+/// line break after an even run of backslashes is a line break, not a joined
+/// line), so a line
 /// may hold many short ones (a script of 450 `grep x f | wc -l`); a list in
 /// brackets (`( … )`, `$( … )`, `{ … }`) is part of the pipeline around it,
 /// whose pipes it adds to. A `|` in a double-quoted string or a comment is
@@ -185,6 +197,11 @@ struct Pipelines {
     command: bool,
     /// The last byte of code before this one that is not a blank.
     last: u8,
+    /// Whether the next byte is escaped: a backslash that is not itself
+    /// escaped comes right before it.
+    escaping: bool,
+    /// Whether the byte just before this one was escaped.
+    after_escaped: bool,
 }
 
 /// A bracket or compound command a pipeline may go on around.
@@ -203,6 +220,13 @@ impl Pipelines {
     /// has too many pipes. A line break is the last byte.
     fn too_many(&mut self, bytes: &[u8], at: usize) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');
+        // A byte a backslash escapes is part of a word whatever it is: a `;`
+        // or `&` ends nothing, and a `|` is neither the first nor the second
+        // of a `||` (so `\||` is two pipes, one of them escaped, as `\|`
+        // alone is: it pipes nothing, but the count errs towards more).
+        let escaped = self.escaping;
+        self.escaping = !escaped && byte == b'\\';
+        let before_escaped = std::mem::replace(&mut self.after_escaped, escaped);
         if matches!(byte, b' ' | b'\t') {
             return false;
         }
@@ -211,7 +235,11 @@ impl Pipelines {
         let last = std::mem::replace(&mut self.last, byte);
         let separator = match byte {
             // `||` is a list, not a pipe.
-            b'|' if before == Some(b'|') || after == Some(b'|') => true,
+            b'|' if !escaped
+                && (after == Some(b'|') || (before == Some(b'|') && !before_escaped)) =>
+            {
+                true
+            }
             b'|' => {
                 if let Some(held) = self.held.take() {
                     self.piped = self.piped.max(held);
@@ -221,11 +249,15 @@ impl Pipelines {
                 return self.piped > MAX_PIPES;
             }
             // `|&`, `>&`, `<&` and `&>` are not lists.
-            b'&' => !matches!(before, Some(b'|' | b'<' | b'>')) && after != Some(b'>'),
-            b';' => true,
+            b'&' => {
+                let redirect = matches!(before, Some(b'|' | b'<' | b'>')) && !before_escaped;
+                !escaped && !redirect && after != Some(b'>')
+            }
+            b';' => !escaped,
             // A line break after a `|` goes on with the pipeline, and one
-            // after a backslash joins the lines.
-            b'\n' => last != b'|' && before != Some(b'\\'),
+            // that a backslash escapes (one after an odd run of them: after
+            // `\\\\` it is not) joins the lines.
+            b'\n' => last != b'|' && !escaped,
             _ => false,
         };
         if separator {
@@ -552,13 +584,23 @@ fn posix(bytes: &[u8]) -> Counted {
                 // The bodies of the here-documents the line started follow
                 // it, in order.
                 for heredoc in waiting.drain(..) {
-                    let Some(end) = heredoc.body_end(bytes, at) else {
+                    let Some(close) = heredoc.body_end(bytes, at) else {
                         return counted.rest(bytes, at);
                     };
-                    if !heredoc.literal(&bytes[at..end]) {
-                        counted.extend(&bytes[at..end], Kind::Code);
+                    if !close.exact {
+                        // The grammar ends the body at a line that starts
+                        // with the delimiter after the blanks at the start
+                        // of the line, and reads the rest of that line, and
+                        // what follows, as code.
+                        if !heredoc.literal(&bytes[at..close.line]) {
+                            counted.extend(&bytes[at..close.line], Kind::Code);
+                        }
+                        return counted.rest(bytes, close.line);
                     }
-                    at = end;
+                    if !heredoc.literal(&bytes[at..close.end]) {
+                        counted.extend(&bytes[at..close.end], Kind::Code);
+                    }
+                    at = close.end;
                 }
             }
             _ => {
@@ -603,44 +645,86 @@ struct Heredoc {
     tabs: bool,
 }
 
+/// Where a here-document's body ends (see [`Heredoc::body_end`]).
+struct Close {
+    /// The start of the line that closes it.
+    line: usize,
+    /// Just past that line.
+    end: usize,
+    /// Whether the line is the delimiter and nothing else.
+    exact: bool,
+}
+
 impl Heredoc {
-    /// The end of the body that starts at `from`, just past the line that
-    /// closes it; `None` when no line does.
-    fn body_end(&self, bytes: &[u8], from: usize) -> Option<usize> {
+    /// Where the body that starts at `from` ends; `None` when no line closes
+    /// it. The grammar's scanner skips the whitespace at the start of every
+    /// line (`while (iswspace(lexer->lookahead))`: a space, a tab, a vertical
+    /// tab, a form feed, a `\r`), for every here-document and not only for
+    /// `<<-`, and ends the body at the first line that then starts with the
+    /// delimiter, whatever follows it on the line; it reads what follows as
+    /// code. The shell ends a body only at a line that is the delimiter (after
+    /// the tabs `<<-` takes off). So the first line that starts with it, after
+    /// that whitespace, closes the body here; it is exact only when the shell
+    /// would end the body there too, and any other is counted as code.
+    fn body_end(&self, bytes: &[u8], from: usize) -> Option<Close> {
         let mut start = from;
         while start < bytes.len() {
             let end = bytes[start..]
                 .iter()
                 .position(|byte| *byte == b'\n')
                 .map_or(bytes.len(), |at| start + at);
-            let mut line = &bytes[start..end];
+            let full = &bytes[start..end];
+            let mut line = full;
             while self.tabs && line.first() == Some(&b'\t') {
                 line = &line[1..];
             }
-            if line == self.word.as_slice() {
-                return Some((end + 1).min(bytes.len()));
+            let blanks = full
+                .iter()
+                .take_while(|byte| matches!(**byte, b' ' | b'\t' | b'\r' | 0x0b | 0x0c))
+                .count();
+            if full[blanks..].starts_with(&self.word) {
+                return Some(Close {
+                    line: start,
+                    end: (end + 1).min(bytes.len()),
+                    exact: line == self.word.as_slice(),
+                });
             }
             start = end + 1;
         }
         None
     }
 
-    /// Whether `body` is a literal to the shell: the delimiter was quoted, or
-    /// is a plain name (not the operand of a shift in arithmetic) and the body
-    /// expands nothing that runs and joins no lines.
+    /// Whether `body` (up to the line that closes it, see
+    /// [`body_end`](Self::body_end)) is a literal to the shell: the delimiter
+    /// was quoted, or is a plain name (not the operand of a shift in
+    /// arithmetic) and the body expands nothing that runs and joins no
+    /// lines.
+    ///
+    /// A body that starts with a backslash is not counted as one, whatever
+    /// the shell does with it: the bash grammar reads the lines a body starts
+    /// with as code while they start with a backslash (after any blank
+    /// ones), a whole command line each, quotes and substitutions that span
+    /// lines included, and takes memory and time that grow with the square of
+    /// a pipeline in them that ends in an error. The first line that starts
+    /// with anything else, and a later line that starts with a backslash,
+    /// are body.
     fn literal(&self, body: &[u8]) -> bool {
-        self.quoted
-            || (self
-                .word
-                .first()
-                .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
-                && self
+        let first = body
+            .iter()
+            .find(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c));
+        first != Some(&b'\\')
+            && (self.quoted
+                || (self
                     .word
-                    .iter()
-                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-                && !body.contains(&b'`')
-                && !body.contains(&b'\\')
-                && !body.windows(2).any(|pair| pair == b"$("))
+                    .first()
+                    .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+                    && self
+                        .word
+                        .iter()
+                        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+                    && !body.contains(&b'`')
+                    && !body.contains(&b'\\')
+                    && !body.windows(2).any(|pair| pair == b"$(")))
     }
 }
 
@@ -759,12 +843,56 @@ mod tests {
             ("cat <<\"E\" >x\n(((\nE\n", "cat <<\"E\" >x\n"),
             ("cat <<-\\E\n(\n\tE\n'('", "cat <<-\\E\nx"),
             ("cat <<E\na(b\nE\n", "cat <<E\n"),
+            // A plain delimiter may start with an underscore and hold one.
+            ("cat <<_E\na(b\n_E\n", "cat <<_E\n"),
+            ("cat <<E_1\na(b\nE_1\n", "cat <<E_1\n"),
             ("cat <<E\n$(a)\nE\n", "cat <<E\n$(a)\nE\n"),
             ("cat <<E\na \\\nE\n", "cat <<E\na \\\nE\n"),
             ("cat <<'E'\n(\n", "cat <<'E'\n(\n"),
             ("echo $((1<<2))\n'('", "echo $((1<<2))\nx"),
             ("cat <<$x\n'('\n$x\n", "cat <<$x\n'('\n$x\n"),
             ("cat <<'A' <<B\na\nA\n(\nB\n'('", "cat <<'A' <<B\nx"),
+            // A body that starts with a backslash (after blank lines) is
+            // read by the grammar as code, so it is counted; one whose first
+            // line is anything else is a literal, a later backslash or not.
+            ("cat <<'E'\n\\x(\nE\necho", "cat <<'E'\n\\x(\nE\necho"),
+            ("cat <<'E'\n \n\t\\x(\nE\n", "cat <<'E'\n \n\t\\x(\nE\n"),
+            ("cat <<E\n\\x(\nE\n", "cat <<E\n\\x(\nE\n"),
+            ("cat <<'E'\nq\n\\x(\nE\necho", "cat <<'E'\necho"),
+            ("cat <<'E'\n (\n\\x\nE\necho", "cat <<'E'\necho"),
+            // The grammar ends a body at a line that starts with the
+            // delimiter after the blanks at the start of the line (for every
+            // here-document, not only `<<-`), and reads the rest as code, so
+            // the rest is counted, and all that follows it: the body before
+            // it is a literal as before. A delimiter and a blank, a `\r` or
+            // more is one, and so is one after blanks, the first or the last
+            // of several here-documents and one in a substitution.
+            ("cat <<'E'\nq(\nE x(\n'('", "cat <<'E'\nE x(\n'('"),
+            ("cat <<'E'\nE(\n'('", "cat <<'E'\nE(\n'('"),
+            ("cat <<'E'\nEOF\n'('", "cat <<'E'\nEOF\n'('"),
+            ("cat <<E\nE\r\n'('", "cat <<E\nE\r\n'('"),
+            ("cat <<-E\n\t\tE (\n'('", "cat <<-E\n\t\tE (\n'('"),
+            ("cat <<'E'\n E(\n'('", "cat <<'E'\n E(\n'('"),
+            (
+                "cat <<E\n \t\x0b\x0cE (\n'('",
+                "cat <<E\n \t\x0b\x0cE (\n'('",
+            ),
+            ("cat <<'E'\n x\n E\n'('", "cat <<'E'\n E\n'('"),
+            (
+                "cat <<'A' <<'B'\nA\nB x(\n'('",
+                "cat <<'A' <<'B'\nB x(\n'('",
+            ),
+            (
+                "cat <<'A' <<'B'\nA x\nB(\n'('",
+                "cat <<'A' <<'B'\nA x\nB(\n'('",
+            ),
+            (
+                "echo $(cat <<'E'\nE (\n) '('",
+                "echo $(cat <<'E'\nE (\n) '('",
+            ),
+            // The exact line that comes first ends the body, and what
+            // follows it is code as ever.
+            ("cat <<'E'\n(\nE\nE(\n'('", "cat <<'E'\nE(\nx"),
             // A substitution is walked to its `)`, in a string or not; a
             // backquote in a string ends the walk.
             ("echo \"$(echo ')')\" '('", "echo \"$(echo x)\" x"),
@@ -819,6 +947,118 @@ mod tests {
         assert!(pipes(&"a | ".repeat(401)).is_some());
         assert!(pipes(&"a | ".repeat(400)).is_none());
         assert!(pipes(&"a || ".repeat(1_000)).is_none());
+    }
+
+    #[test]
+    fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
+        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        // `\||` is an escaped pipe, which counts as one as `\|` does, and
+        // a pipe: not a `||`, which the grammar reads as a pipeline of this
+        // many stages (4 GB at the length limit).
+        for unit in ["\\||", "\\|\\||"] {
+            let stages = if unit.len() == 3 { 100 } else { 67 };
+            let line = |n: usize| format!("echo {}", unit.repeat(n));
+            assert!(!pipes(&line(stages)), "{unit}");
+            assert!(pipes(&line(stages * 2 + 2)), "{unit}");
+            let body = |n: usize| format!("cat <<'E'\n{}\nE", unit.repeat(n));
+            assert!(pipes(&body(stages * 2 + 2)), "{unit}");
+            // Not at the start of the body: it is a literal.
+            let later = format!("cat <<'E'\nq\n{}\nE", unit.repeat(500));
+            assert!(!pipes(&later), "{unit}");
+        }
+        // A `;` or `&` that is escaped ends no pipeline, so the pipes
+        // around it are one.
+        for unit in ["\\;a|", "\\&a|", "\\;|", "\\&|"] {
+            assert!(pipes(&format!("a{}", unit.repeat(401))), "{unit}");
+            assert!(!pipes(&format!("a{}", unit.repeat(399))), "{unit}");
+        }
+        // An escaped backslash escapes nothing: `\\||` is a list, and
+        // `\\;` ends the pipeline.
+        for unit in ["a\\\\|| ", "a\\\\; a | "] {
+            assert!(!pipes(&unit.repeat(1_000)), "{unit}");
+        }
+        // The word `a||` and a `||` after a blank are lists as before.
+        assert!(!pipes(&"a || ".repeat(1_000)));
+        assert!(!pipes(&"\\| ||".repeat(1_000)));
+    }
+
+    #[test]
+    fn a_line_that_starts_with_the_delimiter_ends_the_body_and_the_rest_is_code() {
+        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        // The grammar ends a body at a line that starts with the delimiter
+        // after the blanks at the start of the line (for every here-document,
+        // not only `<<-`), and reads the rest of the line as code (4.9 s and
+        // 4.5 GB at the length limit for `\||`, 11 s and 9 GB for `a|`, 14.6 s
+        // and 6.7 GB after a blank), where the shell ends it only at the
+        // delimiter alone: the count follows the grammar.
+        for (head, tail) in [
+            ("cat <<'E'\nE", "\nE"),
+            ("cat <<'E'\nE ", "\nE"),
+            ("cat <<'E'\nE\r", "\nE"),
+            ("cat <<E\nE ", "\nE"),
+            ("cat <<E >f\nE;", "\nE"),
+            ("cat <<-E\n\t\tE ", "\nE"),
+            ("cat <<'E'\n E", "\nE"),
+            ("cat <<'E'\n E ", "\nE"),
+            ("cat <<-'E'\n  E ", "\nE"),
+            ("cat <<E\n\r\x0b\x0cE ", "\nE"),
+            ("python3 <<'E'\n\tE ", "\nE"),
+            ("python3 <<'E'\nE ", "\nE"),
+            ("cat <<'A' <<'B'\nx\nA\nB ", "\nB"),
+            ("cat <<'A' <<'B'\nA ", "\nB\nB"),
+            ("echo \"$(cat <<'E'\nE ", "\nE\n)\""),
+        ] {
+            for unit in ["\\||", "\\;a|", "a|"] {
+                let at = |n: usize| format!("{head}{}{tail}", unit.repeat(n));
+                assert!(pipes(&at(401)), "{head:?} {unit}");
+                assert!(!pipes(&at(100)), "{head:?} {unit}");
+            }
+        }
+        // A line that does not start with it, after its blanks, is body, and
+        // a body of text is a literal; so is the body before the line that
+        // does.
+        for (head, tail) in [
+            ("cat <<'E'\nq", "\nE"),
+            ("cat <<'E'\n x E", "\nE"),
+            ("cat <<-'E'\n\tx E", "\nE"),
+            ("cat <<'E'\n\tx E", "\nE"),
+            ("cat <<'EE'\nE", "\nEE"),
+            ("cat <<'A'\nq", "\nA\n(;) "),
+        ] {
+            let line = format!("{head}{}{tail}", "a|".repeat(1_000));
+            assert!(!pipes(&line), "{head:?}");
+        }
+        let before = format!("cat <<'E'\n{}\nE \\|||\n", "a|".repeat(1_000));
+        assert!(!pipes(&before));
+        // The first line that starts with it is the end, as the grammar
+        // reads it: what is after it is not a literal even if the exact
+        // line comes later.
+        let later = format!("cat <<'E'\nE {}\nE\n", "a|".repeat(401));
+        assert!(pipes(&later));
+    }
+
+    #[test]
+    fn a_line_break_ends_a_pipeline_after_an_escaped_backslash() {
+        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        // `\\` is a backslash and the line break after it is a line break
+        // (a LaTeX row ends so): one after an odd run joins the lines.
+        for (unit, joined) in [
+            ("a | b \\\\\n", false),
+            ("a | b \\\\\\\n", true),
+            ("a | b \\\\\\\\\n", false),
+            ("a | \\\\\n\\|b\\\\\n", false),
+            ("a | b \\\n", true),
+            ("\\|x\\| \\le \\|y\\| \\\\\n", false),
+        ] {
+            let line = |n: usize| unit.repeat(n);
+            assert_eq!(pipes(&line(1_000)), joined, "{unit:?}");
+            // The same in the body of a here-document, which is code when
+            // it starts with a backslash.
+            let body = format!("cat <<'E' > a.tex\n\\section{{A}}\n{}E\n", line(1_000));
+            assert_eq!(pipes(&body), joined, "{unit:?}");
+        }
+        // The line break that ends a text is one whatever precedes it.
+        assert!(!pipes("a | b \\"));
     }
 
     #[test]

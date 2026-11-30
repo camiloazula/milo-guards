@@ -6,6 +6,54 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.11 (2026-11-30)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a line whose pipes are escaped, or hidden in a
+here-document body the bash grammar reads as code, is counted before it is
+parsed, so a line of 64 KiB that took up to 14.6 s and 9 GB in 0.3.10 takes a
+few milliseconds and 3 MB. Of the 2,934 everyday answers, 2,908 are `safe`,
+as in 0.3.10: a false-alarm share of 0.9 %, and no everyday answer moved.
+
+- `milo-guards-shell`: a line whose pipes are escaped, or hidden in a
+  here-document the bash grammar reads as code, is counted before it is
+  parsed, as a plain pipeline is. A body of `\||` repeated (a pipeline of
+  thousands of stages that ends in an error, to the bash grammar) took memory
+  with the square of the line: 270 MB and 0.23 s at 16 KiB, 4 GB and several
+  seconds at 64 KiB, with `cat`, `python3` or `node` reading it, and the same
+  for `\;a|` and `\&a|`, with or without a here-document, and for a body
+  that the grammar ends at the first line that starts with the delimiter,
+  after the blanks (a space, a tab, a vertical tab, a form feed, a carriage
+  return) at the start of the line, which it skips for every here-document
+  and not only for `<<-` (`EOF` and a blank, a carriage return or a `;`, or
+  ` EOF `, then `\||` or `a|` repeated: 4.9 s and 4.5 GB, 11 s and 9 GB, and
+  14.6 s and 6.7 GB, at 64 KiB), and reads the rest of that line as code,
+  where the shell reads on to the delimiter. Such a line at 64 KiB
+  takes a few milliseconds and 3 MB, and is `unreadable` (`chains too many
+  commands to read`, where a short one is `cannot be read in full`). Every
+  answer that changes from 0.3.10, and no other: a line goes to `unreadable`
+  (from safe or `cannot be read in full`) when one pipeline of it holds over
+  400 pipes that a `\;` or `\&` between its stages used to end, that are
+  escaped (`\||`), or that are in a here-document body the grammar reads as
+  code (a body that starts with a backslash, after blank lines, and what
+  follows a line that starts with the delimiter after its blanks), and when
+  such a body holds over 400 open brackets or over 256 `<<` on a line, which
+  a body counted as code has counted with its pipes. A line that only starts
+  with the delimiter, after blanks or not, stays risky: one that was
+  `unreadable` for its count, where the body before that line is not plain
+  text, may now say why in another finding (`has a here-document line that
+  is only near its delimiter`, or `runs a program only known when it runs`
+  for a `$(` after it). A line goes from
+  `unreadable` to what the grammar says of it when it was held to be one
+  pipeline by an `&` after a `\|`, `\<` or `\>` (`echo a|` twenty times and
+  `echo a\>&`, repeated: the `&` ends the pipeline, so it reads whole), by a
+  line break after `\\` (a LaTeX row), which joins nothing, or by a comment
+  that ends in a backslash. A LaTeX body that starts with a backslash is
+  counted as code now, and is `unreadable` only past those counts (a row that
+  starts with a `|` goes on with the pipeline before it: 150 of
+  `|a|+|b \\` are)
+  ([#401](https://github.com/camiloazula/milo-guards/issues/401)).
+
 ## 0.3.10 (2026-11-30)
 
 A patch release. What the guards answer changes, and what a caller compiles

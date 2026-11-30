@@ -889,3 +889,98 @@ pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
         filled(part, size, head.len() + last.len())
     )
 }
+
+/// What a here-document body (and the words of a line) are made of in the
+/// shapes of [`operator_run`]: runs of the operator characters of a pipeline,
+/// escaped and not, that the bash grammar reads as a pipeline of thousands of
+/// stages ending in an error. `\||` is a pipe that is escaped and one that is
+/// not; `\;a|` and `\&a|` have a `;` or an `&` that ends nothing; `a|` is the
+/// plain pipeline, which a body of text hides from the count and a line that
+/// starts with the delimiter does not.
+pub const OPERATOR_RUNS: [&str; 5] = ["\\||", "\\|\\||", "\\;a|", "\\&a|", "a|"];
+
+/// What holds the run in each shape of [`operator_run`], the head and the
+/// tail around it: a here-document with a quoted delimiter, an unquoted one,
+/// `<<-`, one read by an interpreter, and plain words, where there is no
+/// here-document at all; then the here-documents whose body the grammar ends
+/// at a line that starts with the delimiter after the blanks the grammar
+/// skips at the start of every line (`MILOEOF` and the run, a blank, a `\r`, a
+/// `;`, after a space, tabs or spaces, in the second of two here-documents,
+/// and in a substitution in a string) and reads the rest
+/// of that line, and what follows, as code, where the shell reads a body that
+/// goes on to the line that is the delimiter.
+pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
+    ("cat <<'MILOEOF'\n", "\nMILOEOF"),
+    ("cat <<MILOEOF\n", "\nMILOEOF"),
+    ("cat <<-MILOEOF\n", "\nMILOEOF"),
+    ("python3 <<'MILOEOF'\n", "\nMILOEOF"),
+    ("echo ", ""),
+    ("cat <<'MILOEOF'\nMILOEOF", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\nMILOEOF ", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\nMILOEOF\r", "\nMILOEOF"),
+    ("cat <<MILOEOF\nMILOEOF ", "\nMILOEOF"),
+    ("cat <<-MILOEOF\n\t\tMILOEOF ", "\nMILOEOF"),
+    ("cat <<MILOEOF >a\nMILOEOF;", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\n MILOEOF", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\n MILOEOF ", "\nMILOEOF"),
+    ("cat <<-'MILOEOF'\n  MILOEOF ", "\nMILOEOF"),
+    ("python3 <<'MILOEOF'\n\tMILOEOF ", "\nMILOEOF"),
+    ("python3 <<'MILOEOF'\nMILOEOF ", "\nMILOEOF"),
+    ("cat <<'A' <<'MILOEOF'\nx\nA\nMILOEOF ", "\nMILOEOF"),
+    ("cat <<'MILOEOF' <<'B'\nMILOEOF ", "\nB\nB"),
+    ("echo \"$(cat <<'MILOEOF'\nMILOEOF ", "\nMILOEOF\n)\""),
+];
+
+/// `unit` repeated between the head and the tail of `holder` to fill `size`
+/// bytes (a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`]): the
+/// memory the grammar took for such a line grew with the square of its
+/// length, 4 GB at 64 KiB, with the program that reads the body of no matter.
+pub fn operator_run(holder: (&str, &str), unit: &str, size: usize) -> String {
+    let (head, tail) = holder;
+    format!(
+        "{head}{}{tail}",
+        filled(unit, size, head.len() + tail.len())
+    )
+}
+
+/// Whether the grammar reads the run of [`operator_run`] in `holder` as code,
+/// so the count of pipes stops it: not where it is the body of a
+/// here-document that starts with it and `unit` does not start with a
+/// backslash (`a|` repeated is text there, a literal to the shell and the
+/// count).
+pub fn operator_run_is_code(holder: (&str, &str), unit: &str) -> bool {
+    unit.starts_with('\\') || !holder.0.ends_with('\n')
+}
+
+/// The rows of a LaTeX body, in each of the shapes (`head`, `row`, `tail`)
+/// of [`latex_rows`]: the rows end in `\\` and a line break, and hold the
+/// pipes of an absolute value (`|x|`, `\|x\|`), which a pipeline of the
+/// grammar's reading would count if the line break joined the lines.
+pub const LATEX_ROWS: [(&str, &str, &str); 3] = [
+    (
+        "cat <<'EOF' > a.tex\n\\section{A}\n",
+        "$|x| + |y|$ \\\\\n",
+        "EOF",
+    ),
+    (
+        "cat <<'EOF' > a.tex\n\\begin{equation}\n",
+        "x|a|+|b \\\\\n",
+        "\\end{equation}\nEOF",
+    ),
+    (
+        "cat <<'EOF' > a.tex\n",
+        "\\|x\\| \\le \\|y\\| \\\\\n",
+        "EOF",
+    ),
+];
+
+/// `row` repeated between `head` and `tail` to fill `size` bytes (a sample
+/// of [`LATEX_ROWS`]).
+pub fn latex_rows(sample: (&str, &str, &str), size: usize) -> String {
+    let (head, row, tail) = sample;
+    format!("{head}{}{tail}", filled(row, size, head.len() + tail.len()))
+}
+
+/// An `&` after a character that a backslash escapes, which is not a
+/// redirect with it: `\|&`, `\>&` and `\<&`.
+pub const ESCAPED_REDIRECTS: [&str; 3] = ["\\|&", "\\>&", "\\<&"];
