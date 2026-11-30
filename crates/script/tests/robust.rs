@@ -268,7 +268,7 @@ fn code_longer_than_the_limit_is_unreadable_and_never_safe() {
 
 #[test]
 fn code_well_past_the_old_limit_is_judged_act_by_act() {
-    // The limit was 3 KiB from 0.2.0 to 0.3.9: code of 40 KiB, with a delete
+    // The limit was 3 KiB from 0.2.0 to 0.3.9: code of 12 KiB, with a delete
     // of the home directory at its end, is read now, and the delete found.
     for (language, filler, delete) in [
         (
@@ -287,7 +287,7 @@ fn code_well_past_the_old_limit_is_judged_act_by_act() {
             "require 'fileutils'\nFileUtils.rm_rf('/home/me')\n",
         ),
     ] {
-        let code = format!("{}{delete}", filler.repeat(40 * 1024 / filler.len()));
+        let code = format!("{}{delete}", filler.repeat(12 * 1024 / filler.len()));
         assert!(code.len() > 3 * 1024 && code.len() <= MAX_LEN);
         let assessment = judge(language, &code, &posix());
         assert!(!assessment.is_safe(), "{language:?}");

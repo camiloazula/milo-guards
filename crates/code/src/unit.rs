@@ -53,17 +53,45 @@ pub const MAX_DEPTH: usize = 8;
 /// mebibyte of stack. Real code nests 36 deep at most.
 pub const MAX_TREE_DEPTH: usize = 400;
 
-/// The longest code the reader reads, 64 KiB: longer code is not read, before
+/// The longest code the reader reads, 16 KiB: longer code is not read, before
 /// it is scanned or parsed. It is a limit set by measurement, as 3 KiB was in
 /// 0.2.0, and held to the same bar: the grammars read some code in time and
 /// memory that grow faster than the code, and the scan and the budget below
 /// hold every such shape found, as do the bounds on what a reading keeps (the
-/// names it has worked out, [`NAMES_KEPT`], and the argument lists of a call,
+/// names it has worked out, `NAMES_KEPT`, and the argument lists of a call,
 /// `MAX_LISTED`), so that at this length every one measured costs at most a
-/// quarter of a second (the slowest 0.15 s) and a quarter of a gibibyte (the
-/// most 45 MB), and fits a thread of 1 MiB, whatever the scan before a parse
-/// makes of it. The shell guard's limit on a line is the same (64 KiB).
-pub const MAX_LEN: usize = 64 * 1024;
+/// quarter of a second (the slowest 0.14 s) and a quarter of a gibibyte
+/// (the most 66 MB), and fits a thread of 1 MiB, whatever the scan before
+/// a parse makes of it. It is not longer because a name set to a long value
+/// and then read through a few hundred member chains costs more than the bar
+/// from about 24 KiB on (camiloazula/milo-guards#402). Two shapes stay outside
+/// the bar, as in 0.3.9: a here-document of operator characters, the shell
+/// guard's own reading (#401), and many calls that start a program with
+/// arguments from names that each hold two long strings (#403). The shell
+/// guard's limit on a line is longer (64 KiB): the inline code of a longer
+/// line is not read.
+pub const MAX_LEN: usize = 16 * 1024;
+
+/// The longest code the budget's counts were measured to, 64 KiB, the
+/// reader's limit before 0.3.9 lowered it: the reader's own tests of the
+/// budget read code to it (`testing::lift_length_limit`), so the budget
+/// stays held at every length it was measured at, which is not a claim that
+/// the time at that length is within the bar (it is not, see [`MAX_LEN`]).
+pub(crate) const MEASURED_LEN: usize = 64 * 1024;
+
+/// Whether the reader's own tests lifted [`MAX_LEN`] to [`MEASURED_LEN`].
+#[cfg(feature = "testing")]
+pub(crate) static LIFTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The longest code a reading takes: [`MAX_LEN`], or [`MEASURED_LEN`] in
+/// the reader's tests that lift it.
+pub(crate) fn longest() -> usize {
+    #[cfg(feature = "testing")]
+    if LIFTED.load(std::sync::atomic::Ordering::Relaxed) {
+        return MEASURED_LEN;
+    }
+    MAX_LEN
+}
 
 /// The reports of its progress tree-sitter makes (one each 100 steps of its
 /// parser) that the parses of a [`Budget`] may make in all: one for each
@@ -221,7 +249,7 @@ pub(crate) struct Spent {
     /// The units of the reader's own work.
     pub(crate) walked: usize,
     /// The most bytes of names (with their entries) a reader held at once
-    /// (see [`NAMES_KEPT`]).
+    /// (see `NAMES_KEPT`).
     pub(crate) names: usize,
     /// The parses that met an error, and were stopped there.
     pub(crate) errors: usize,
@@ -288,7 +316,7 @@ impl Budget {
     /// budget allows).
     #[must_use]
     pub fn new(len: usize) -> Self {
-        let len = len.min(MAX_LEN);
+        let len = len.min(longest());
         Self {
             reports: len / REPORT_BYTES + REPORT_BASE,
             handed: len * HANDED_BYTES + HANDED_BASE,
@@ -407,7 +435,7 @@ pub(crate) fn parse(
     if let Some(tree) = kept {
         return tree.map_or(Parsed::Error, Parsed::Tree);
     }
-    if code.len() > MAX_LEN {
+    if code.len() > longest() {
         budget.stop();
         return Parsed::Stopped;
     }

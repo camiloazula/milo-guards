@@ -41,9 +41,12 @@ fn programs(language: Language, code: &str, at: &str) -> Vec<Vec<milo_guards_cod
 
 #[test]
 fn the_lists_of_a_call_hold_at_most_the_arguments_and_bytes_they_may_together() {
+    // Held at every length the bound was measured at, past the reader's own
+    // limit (16 KiB).
+    testing::lift_length_limit();
     for language in [Python, JavaScript, Ruby] {
         for long in [0, 2_000] {
-            for size in [3 * 1024, 16 * 1024, 32 * 1024, MAX_LEN] {
+            for size in [3 * 1024, 16 * 1024, 32 * 1024, testing::MEASURED_LEN] {
                 // Seven names of `long` bytes must fit.
                 if 7 * long + 512 > size {
                     continue;

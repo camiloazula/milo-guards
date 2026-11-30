@@ -63,7 +63,7 @@ fn documents_that_never_end_are_scanned_in_a_bound() {
 }
 
 /// Code at the reader's length limit, the costliest shapes measured when the
-/// limit rose from 3 KiB to 64 KiB (see "The length limit" in
+/// limit rose from 3 KiB to 16 KiB (see "The length limit" in
 /// `docs/design/code.md`), is read and understood in a bound, each call on a
 /// thread of 1 MiB: a plain chain of calls (the slowest), a run of comment
 /// lines in a block, `await` read as a name between operators with a list's
@@ -211,7 +211,11 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
 /// each link past the depth the walk reads (720 to 900 ms), the same of a
 /// chain of plain calls, a name of half the code read thousands of times
 /// (each read a copy of it), and seven names of two strings among thousands
-/// of words (128 lists that each held every word). The counts that hold them
+/// of words (128 lists that each held every word), and a name set to a long
+/// value (0.45 of the code) read through member chains of 300 links on each
+/// line, which costs 14 ms at 16 KiB and more than the bar from about 24 KiB
+/// on (camiloazula/milo-guards#402): the reason the limit stops at 16 KiB.
+/// The counts that hold them
 /// are in `parse_budget.rs` and `argument_lists.rs`, which run in every
 /// build; this is the time they cost in the build a caller runs.
 #[test]

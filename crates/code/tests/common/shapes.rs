@@ -2,7 +2,9 @@
 //! `MAX_LEN` found them, which the timing, the memory and the counts of the
 //! reader's tests read at the same lengths: a chain of calls named again
 //! from each link, a long name read thousands of times, and a call that
-//! starts a program with names of several strings among thousands of words.
+//! starts a program with names of several strings among thousands of words,
+//! and a name set to a long value read through member chains on each line
+//! (the shape that sets the limit at 16 KiB, camiloazula/milo-guards#402).
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -79,6 +81,21 @@ pub fn costly(size: usize) -> Vec<(String, Language, String)> {
             fit(&format!("{set}{}\n", "a".repeat(size / 2)), read, "", size),
         ));
     }
+    // A name set to a value of 0.45 of the size, then member chains of 300
+    // links on that name, on each line.
+    let chain = ".b".repeat(300);
+    for (language, set, end) in [(Python, "x = ", "\n"), (JavaScript, "var x = ", ";\n")] {
+        shapes.push((
+            "a long name read through member chains".to_string(),
+            language,
+            fit(
+                &format!("{set}{}{end}", "a".repeat(size * 45 / 100)),
+                &format!("x{chain}{end}"),
+                "",
+                size,
+            ),
+        ));
+    }
     for language in [Python, JavaScript] {
         shapes.push((
             "names of several strings among many words".to_string(),
@@ -88,7 +105,8 @@ pub fn costly(size: usize) -> Vec<(String, Language, String)> {
         shapes.push((
             "long names of several strings among many words".to_string(),
             language,
-            call(language, 3_000, size),
+            // Seven names of this many bytes each must fit the size.
+            call(language, 3_000.min(size / 8), size),
         ));
     }
     shapes

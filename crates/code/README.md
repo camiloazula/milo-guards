@@ -25,11 +25,16 @@ The reader judges nothing. Whether a delete of a path is risky is the
 caller's: the shell guard of milo-guards turns an act into what it already
 judges (a delete is `rm -rf PATH`, a command line a script a shell reads).
 
-**Code longer than 64 KiB is not read.** The reader reads at most 64 KiB of
+**Code longer than 16 KiB is not read.** The reader reads at most 16 KiB of
 code (`MAX_LEN`), a limit set by measurement that bounds the work any reading
 takes: longer code is an `Act::Unread` and not understood. The
 script guard calls it `unreadable`, and the shell guard calls such inline
-code (`python3 -c`, `node -e`, `ruby -e`, a here-document) `unknown`.
+code (`python3 -c`, `node -e`, `ruby -e`, a here-document) `unknown`, though
+a line may be longer (64 KiB). The limit is 16 KiB, not longer, because the
+costliest shape found past it takes more than the bar from about 24 KiB on
+([#402](https://github.com/camiloazula/milo-guards/issues/402)); see "The
+length limit" in the repository's
+[docs/design/code.md](https://github.com/camiloazula/milo-guards/blob/main/docs/design/code.md#the-length-limit).
 
 ## Install
 

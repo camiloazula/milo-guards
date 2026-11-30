@@ -364,8 +364,8 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
 fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
     use milo_guards_core::testing::windows;
     for (what, language, head, unit, tail, from) in STOPPED {
-        // Each size to the length limit, 64 KiB.
-        for kb in [1, 2, 3, 8, 32, 64] {
+        // Each size to the length limit, 16 KiB.
+        for kb in [1, 2, 3, 8, 16] {
             let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
             let at = format!("{what} ({language:?}), {kb} KB");
             for paths in [posix(), windows()] {
@@ -410,7 +410,7 @@ fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
 fn code_the_reader_reads_whole_is_judged_in_bounded_work() {
     use milo_guards_core::testing::windows;
     for (what, language, head, unit, tail, deep) in READ_WHOLE {
-        for kb in [1, 8, 32, 64] {
+        for kb in [1, 8, 16] {
             let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
             let at = format!("{what} ({language:?}), {kb} KB");
             for paths in [posix(), windows()] {

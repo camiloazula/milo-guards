@@ -9,6 +9,11 @@
 //! memory are in `parse_budget.rs` (`names`) and `argument_lists.rs`, which
 //! run in every build.
 //!
+//! `VmHWM` is the peak of the whole process, so before each shape the test
+//! writes `5` to `/proc/self/clear_refs`, which resets it to the memory held
+//! then: each row is the peak of its own shape. Where that write is refused,
+//! each row is an upper bound (the peak of every shape so far).
+//!
 //! A shape that took 546 MB (a long name read thousands of times, each read
 //! a copy of the name) or 1.1 GB (128 lists that each held every word of a
 //! call) fails here; held by the budget they take some 40 MB.
@@ -90,6 +95,8 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
     ));
     for (what, language, code) in shapes {
         let at = format!("{what}, {language:?}, {} bytes", code.len());
+        // Reset the peak to what the process holds now (Linux, `5`).
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
         std::thread::Builder::new()
             .stack_size(1 << 20)
             .spawn(move || {
