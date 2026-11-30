@@ -116,6 +116,10 @@ pub const WALK_BYTES: usize = crate::unit::WALK_BYTES;
 /// See [`WALK_BYTES`].
 pub const WALK_BASE: usize = crate::unit::WALK_BASE;
 
+/// The bytes the names a reader has worked out may take together while it
+/// keeps them.
+pub const NAMES_KEPT: usize = crate::unit::NAMES_KEPT;
+
 /// The most bytes a grammar is handed at once (more only to end where a
 /// character does): a parse sees that it is past [`HANDED_BYTES`] only
 /// after the piece that took it there.
@@ -139,6 +143,9 @@ pub struct Work {
     pub selected: usize,
     /// The units of the reader's own work.
     pub walked: usize,
+    /// The most bytes of names a reader held at once (with an entry for
+    /// each), at most [`NAMES_KEPT`].
+    pub names: usize,
     /// The bytes the lexers were handed, again or for the first time, each
     /// handed with the log on counted [`LOGGED_WEIGHT`] times.
     pub handed: usize,
@@ -160,6 +167,7 @@ impl From<crate::unit::Spent> for Work {
             tangled: spent.tangled,
             selected: spent.selected,
             walked: spent.walked,
+            names: spent.names,
             handed: spent.handed,
             errors: spent.errors,
             depth: spent.depth,

@@ -870,6 +870,8 @@ struct Reader<'s> {
     /// for from each node in it, and would be built again each time. Only
     /// filled once the names `require` and `import` bound are all known.
     names: HashMap<usize, Option<String>>,
+    /// The bytes the names in `names` take (see [`unit::NAMES_KEPT`]).
+    kept: usize,
     walking: bool,
     reading: Reading,
     /// How many pieces of literal code (`eval("…")`) this code is inside.
@@ -961,6 +963,7 @@ impl<'s> Reader<'s> {
             aliases,
             modules,
             names: HashMap::new(),
+            kept: 0,
             walking: false,
             reading: Reading::default(),
             nesting,
@@ -1443,6 +1446,7 @@ impl<'s> Reader<'s> {
     /// in it.
     fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
+        self.forget();
         self.walking = true;
         walk(self.budget, root, |node, field, above| {
             // A name written with an escape (`\u0072mSync`) is the name it
@@ -1547,6 +1551,48 @@ impl<'s> Reader<'s> {
         shares
     }
 
+    /// Bind `name` to `value`. A name already worked out may have been
+    /// worked out from what `name` stood for, so a change drops them all.
+    fn alias(&mut self, name: String, value: String) {
+        if self.aliases.get(&name) != Some(&value) {
+            self.forget();
+            self.aliases.insert(name, value);
+        }
+    }
+
+    /// Whether the dotted name of a node is kept once worked out (see
+    /// [`Self::names`]): while the reader walks the code, and before it
+    /// whenever no string is put back as a constant, which a name worked out
+    /// may be made of. Never once the code is found too deep to read, since
+    /// an answer cut short at the depth limit is no answer for the node.
+    fn keeps_names(&self) -> bool {
+        self.walking_or_free() && !self.reading.deep
+    }
+
+    /// Drop the names worked out.
+    fn forget(&mut self) {
+        self.names.clear();
+        self.kept = 0;
+    }
+
+    /// Keep the name of a node, while the names kept take no more than
+    /// [`unit::NAMES_KEPT`] bytes: a name of thousands of bytes read from
+    /// each of thousands of nodes would otherwise be held thousands of
+    /// times. A name not kept is worked out again where it is asked.
+    fn keep(&mut self, node: usize, name: Option<&String>) {
+        let size = name.map_or(0, String::len) + unit::NAME_ENTRY;
+        if self.kept.saturating_add(size) <= unit::NAMES_KEPT {
+            self.kept += size;
+            self.budget.names_held(self.kept);
+            self.names.insert(node, name.cloned());
+        }
+    }
+
+    /// Whether names worked out are asked of, and kept in, [`Self::names`].
+    fn walking_or_free(&self) -> bool {
+        self.walking || !self.constants_on
+    }
+
     fn collect_aliases(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         unit::for_each_node(self.budget, root, |node| match node.kind() {
@@ -1600,14 +1646,12 @@ impl<'s> Reader<'s> {
             for part in clause.named_children(&mut inner) {
                 match part.kind() {
                     "identifier" => {
-                        self.aliases
-                            .insert(self.text(part).to_string(), module.clone());
+                        self.alias(self.text(part).to_string(), module.clone());
                         self.modules.insert(module.clone());
                     }
                     "namespace_import" => {
                         if let Some(name) = part.named_child(0) {
-                            self.aliases
-                                .insert(self.text(name).to_string(), module.clone());
+                            self.alias(self.text(name).to_string(), module.clone());
                             self.modules.insert(module.clone());
                         }
                     }
@@ -1626,7 +1670,7 @@ impl<'s> Reader<'s> {
                                     continue;
                                 };
                                 let member = member(&module, &property);
-                                self.aliases.insert(self.text(alias).to_string(), member);
+                                self.alias(self.text(alias).to_string(), member);
                             }
                         }
                     }
@@ -1652,8 +1696,7 @@ impl<'s> Reader<'s> {
         }
         match name.kind() {
             "identifier" => {
-                self.aliases
-                    .insert(self.text(name).to_string(), from.to_string());
+                self.alias(self.text(name).to_string(), from.to_string());
             }
             // `{ rmSync: r = null }`: the name takes the member.
             "assignment_pattern" => {
@@ -1668,7 +1711,7 @@ impl<'s> Reader<'s> {
                         "shorthand_property_identifier_pattern" => {
                             let property = self.text(part);
                             let member = member(from, property);
-                            self.aliases.insert(property.to_string(), member);
+                            self.alias(property.to_string(), member);
                         }
                         // `{ rmSync = null }`: the member, with a default for
                         // when it is not there.
@@ -1676,7 +1719,7 @@ impl<'s> Reader<'s> {
                             if let Some(left) = part.child_by_field_name("left") {
                                 let property = self.text(left);
                                 let member = member(from, property);
-                                self.aliases.insert(property.to_string(), member);
+                                self.alias(property.to_string(), member);
                             }
                         }
                         "pair_pattern" => {
@@ -1764,7 +1807,7 @@ impl<'s> Reader<'s> {
                 self.reading.deep = true;
                 return None;
             }
-            if self.walking && value.id() != node.id() {
+            if self.walking_or_free() && value.id() != node.id() {
                 if let Some(known) = self.names.get(&value.id()) {
                     break known.clone();
                 }
@@ -1776,9 +1819,9 @@ impl<'s> Reader<'s> {
             value = value.child_by_field_id(self.right)?;
             level += 1;
         };
-        if self.walking && !self.reading.deep {
+        if self.keeps_names() {
             for link in links.into_iter().skip(1) {
-                self.names.insert(link, name.clone());
+                self.keep(link, name.as_ref());
             }
         }
         name
@@ -1789,18 +1832,25 @@ impl<'s> Reader<'s> {
         if !self.budget.walk(1) {
             return None;
         }
+        // Code found too deep to read is read no further: the walk that
+        // would use what the passes before it work out stops at its root,
+        // so they work out no more, and each chain too deep for the limit
+        // is told once, not again for each of its links.
+        if self.reading.deep && !self.walking {
+            return None;
+        }
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;
             return None;
         }
-        if self.walking {
+        if self.walking_or_free() {
             if let Some(known) = self.names.get(&node.id()) {
                 return known.clone();
             }
         }
         let name = self.name(node, level);
-        if self.walking && !self.reading.deep {
-            self.names.insert(node.id(), name.clone());
+        if self.keeps_names() {
+            self.keep(node.id(), name.as_ref());
         }
         name
     }

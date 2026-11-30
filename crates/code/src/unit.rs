@@ -54,14 +54,15 @@ pub const MAX_DEPTH: usize = 8;
 pub const MAX_TREE_DEPTH: usize = 400;
 
 /// The longest code the reader reads, 64 KiB: longer code is not read, before
-/// it is scanned or parsed, and the strings it works out from names are held
-/// to a few times this. It is a limit set by measurement, as 3 KiB was in
+/// it is scanned or parsed. It is a limit set by measurement, as 3 KiB was in
 /// 0.2.0, and held to the same bar: the grammars read some code in time and
 /// memory that grow faster than the code, and the scan and the budget below
-/// hold every such shape found, so that at this length every one measured
-/// costs at most a quarter of a second and a quarter of a gibibyte, and fits
-/// a thread of 1 MiB, whatever the scan before a parse makes of it. The shell
-/// guard's limit on a line is the same (64 KiB).
+/// hold every such shape found, as do the bounds on what a reading keeps (the
+/// names it has worked out, [`NAMES_KEPT`], and the argument lists of a call,
+/// `MAX_LISTED`), so that at this length every one measured costs at most a
+/// quarter of a second (the slowest 0.15 s) and a quarter of a gibibyte (the
+/// most 45 MB), and fits a thread of 1 MiB, whatever the scan before a parse
+/// makes of it. The shell guard's limit on a line is the same (64 KiB).
 pub const MAX_LEN: usize = 64 * 1024;
 
 /// The reports of its progress tree-sitter makes (one each 100 steps of its
@@ -173,13 +174,31 @@ const KEPT: usize = 4;
 /// it finds, its readings within a [`Budget`] may spend, for each byte it
 /// is made for, beside [`WALK_BASE`]: one for each node a walk visits and
 /// each name worked out. Past it the reading stops where it is and the
-/// code is not read. Without it a name worked out again from each of
-/// thousands of calls in a chain (`x()()()…`) cost 1.6 s at the length
-/// limit.
+/// code is not read. A backstop: the names worked out are kept, and code
+/// found too deep to read is worked out no further, so a name worked out
+/// again from each of thousands of calls in a chain (`x()()()…`, which cost
+/// 1.6 s at the length limit and, with arguments, 0.7 s with the names not
+/// kept) takes some ten units for each byte; real code takes at most six.
 pub(crate) const WALK_BYTES: usize = 16;
 
 /// See [`WALK_BYTES`].
 pub(crate) const WALK_BASE: usize = 64 * 1024;
+
+/// The bytes the dotted names a reader has worked out may take together
+/// while it keeps them for the next time they are asked (each with
+/// [`NAME_ENTRY`] bytes for its entry): 32 MiB, four times what a member chain
+/// of the most the walk reads (400 levels, a hundred bytes at each) takes to
+/// keep the name of each of its links, and far above what the names of real
+/// code take. A name is the one the code binds a name to,
+/// which may be as long as the code (`x = aaaa…`), and is given back to each
+/// read of the name: kept for each of thousands of reads, it would take the
+/// square of the code's length (546 MB at the length limit). Past it a name
+/// is worked out again where it is asked, which the work counted by
+/// [`WALK_BYTES`] bounds.
+pub(crate) const NAMES_KEPT: usize = 32 * 1024 * 1024;
+
+/// What an entry of the names a reader keeps takes beside the name.
+pub(crate) const NAME_ENTRY: usize = 48;
 
 /// What the readings within a [`Budget`] have done so far, against what
 /// they may do.
@@ -201,6 +220,9 @@ pub(crate) struct Spent {
     pub(crate) handed: usize,
     /// The units of the reader's own work.
     pub(crate) walked: usize,
+    /// The most bytes of names (with their entries) a reader held at once
+    /// (see [`NAMES_KEPT`]).
+    pub(crate) names: usize,
     /// The parses that met an error, and were stopped there.
     pub(crate) errors: usize,
     /// The most a scan of the code before its parse found its openers
@@ -301,6 +323,13 @@ impl Budget {
     pub(crate) fn stop(&self) {
         let mut spent = self.spent.get();
         spent.stopped = true;
+        self.spent.set(spent);
+    }
+
+    /// Note the bytes of names a reader holds.
+    pub(crate) fn names_held(&self, bytes: usize) {
+        let mut spent = self.spent.get();
+        spent.names = spent.names.max(bytes);
         self.spent.set(spent);
     }
 

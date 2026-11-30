@@ -232,8 +232,8 @@ fn every_reading_of_a_line_s_code_draws_from_one_budget() {
     // run inside it, within one budget made for the line: code nested four
     // deep costs what the line's length allows, not four times it. Each row
     // is a shape the reader stops on (an error after which a lexer goes over
-    // the same comments again, the round, a chain of calls named again from
-    // each link) and one it reads whole, nested in `eval` or `exec` from
+    // the same comments again, the round), one it finds too deep to read (a
+    // chain of calls) and one it reads whole, nested in `eval` or `exec` from
     // none to four deep, given as a here-document: its work is held to the
     // budget of the line, written out (see the reader's
     // `tests/parse_budget.rs`), and the answer is never safe.

@@ -11,6 +11,8 @@
     reason = "the reader keeps no clock; only this test times it, to catch a quadratic read"
 )]
 
+mod common;
+
 use std::time::{Duration, Instant};
 
 /// Far above what a linear read of this size takes, far below a quadratic one.
@@ -157,4 +159,108 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
             );
         }
     }
+}
+
+/// How many times what a read of plain code of the same length takes a
+/// reading of a costly shape may take, and a margin for a short read: a
+/// machine's speed, and the load another gate puts on it, cancel out of it.
+/// The shapes below took ten to twenty times what plain code takes (a chain
+/// of calls named again from each link: 720 to 900 ms at the length limit,
+/// where plain code takes 35 to 70 ms); held by the budget they take about
+/// as long.
+const TIMES_PLAIN: u32 = 5;
+const MARGIN: Duration = Duration::from_millis(50);
+
+/// The least of three runs of `read` and of `understand` of `code`, each on
+/// a thread of 1 MiB.
+#[allow(
+    clippy::disallowed_types,
+    reason = "the readings run on a thread of 1 MiB, as a caller's may"
+)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a thread that cannot start or panics fails the test"
+)]
+fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration, Duration) {
+    use milo_guards_code::{read, understand};
+    let mut least = (Duration::MAX, Duration::MAX);
+    for _ in 0..3 {
+        let code = code.to_string();
+        let (took_read, took_understood) = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(move || {
+                let started = Instant::now();
+                let _ = read(language, &code);
+                let took_read = started.elapsed();
+                let started = Instant::now();
+                let _ = understand(language, &code);
+                (took_read, started.elapsed())
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        least = (least.0.min(took_read), least.1.min(took_understood));
+    }
+    least
+}
+
+/// The costly shapes the review of the length limit found (`common::shapes`),
+/// at the limit, are read and understood in a few times what plain code of
+/// the same length takes, not in the time of a count that grows with the
+/// square of the code: a chain of calls with arguments, named again from
+/// each link past the depth the walk reads (720 to 900 ms), the same of a
+/// chain of plain calls, a name of half the code read thousands of times
+/// (each read a copy of it), and seven names of two strings among thousands
+/// of words (128 lists that each held every word). The counts that hold them
+/// are in `parse_budget.rs` and `argument_lists.rs`, which run in every
+/// build; this is the time they cost in the build a caller runs.
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn the_costly_shapes_of_the_review_are_read_in_a_few_times_plain_code() {
+    use milo_guards_code::Language::{JavaScript, Python};
+    use milo_guards_code::MAX_LEN;
+    for (language, plain) in [(JavaScript, "x = 1;\n"), (Python, "x = 1\n")] {
+        let code = plain.repeat(MAX_LEN / plain.len());
+        let (plain_read, plain_understood) = least_of_three(language, &code);
+        for (what, shape_language, code) in common::shapes::costly(MAX_LEN) {
+            if shape_language != language {
+                continue;
+            }
+            assert!(code.len() <= MAX_LEN, "{what}: {} bytes", code.len());
+            let (took_read, took_understood) = least_of_three(language, &code);
+            let at = format!("{what}, {language:?}, {} bytes", code.len());
+            assert!(
+                under_plain(&format!("{at}, read"), took_read, plain_read),
+                "{at}: read {took_read:?}, plain {plain_read:?}"
+            );
+            assert!(
+                under_plain(
+                    &format!("{at}, understand"),
+                    took_understood,
+                    plain_understood
+                ),
+                "{at}: understand {took_understood:?}, plain {plain_understood:?}"
+            );
+        }
+    }
+}
+
+/// Whether `took` is within [`TIMES_PLAIN`] times `plain` and [`MARGIN`],
+/// saying on standard output how near it came, as `timing: 41.0% <the
+/// row>`.
+#[allow(
+    clippy::disallowed_macros,
+    reason = "a timing test prints each row's time, for the timing job's log"
+)]
+fn under_plain(what: &str, took: Duration, plain: Duration) -> bool {
+    let limit = plain * TIMES_PLAIN + MARGIN;
+    let share = took.as_secs_f64() / limit.as_secs_f64();
+    println!(
+        "timing: {:5.1}% {took:.1?} of {limit:.1?} ({TIMES_PLAIN} times plain code's {plain:.1?} and {MARGIN:?}): {what}",
+        share * 100.0
+    );
+    took < limit
 }
