@@ -27,10 +27,14 @@ a caller is here, what it changes inside a guard is in the commits.
   400 pipes that a `\;` or `\&` between its stages used to end, that are
   escaped (`\||`), or that are in a here-document body the grammar reads as
   code (a body that starts with a backslash, after blank lines, and what
-  follows a line that starts with the delimiter after its blanks), and when such a body holds
-  over 400 open brackets or over 256 `<<` on a line, which a body counted as
-  code has counted with its pipes; a line that only starts with the
-  delimiter, after blanks or not, was `unreadable` already and stays so. A line goes from
+  follows a line that starts with the delimiter after its blanks), and when
+  such a body holds over 400 open brackets or over 256 `<<` on a line, which
+  a body counted as code has counted with its pipes. A line that only starts
+  with the delimiter, after blanks or not, stays risky: one that was
+  `unreadable` for its count, where the body before that line is not plain
+  text, may now say why in another finding (`has a here-document line that
+  is only near its delimiter`, or `runs a program only known when it runs`
+  for a `$(` after it). A line goes from
   `unreadable` to what the grammar says of it when it was held to be one
   pipeline by an `&` after a `\|`, `\<` or `\>` (`echo a|` twenty times and
   `echo a\>&`, repeated: the `&` ends the pipeline, so it reads whole), by a
