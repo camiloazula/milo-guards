@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.12 (2026-12-01)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: what fish writes with its own options, and what it
+keeps for every later fish (a universal variable, a saved function or alias,
+an abbreviation, `fish_add_path`, a saved prompt or theme), was safe whatever
+the file, and is now judged as a write of that file, `overwrite` when it is
+fish's configuration. Of the 2,934 everyday answers, 2,908 are `safe`, as in
+0.3.11, and none moved.
+
 - `milo-guards-shell`: the files fish writes with its own options are judged
   as a write, as `strace -o`'s is (#359). `fish -p FILE` (`--profile`),
   `--profile-startup FILE` and `-o FILE` (`--debug-output`), attached
