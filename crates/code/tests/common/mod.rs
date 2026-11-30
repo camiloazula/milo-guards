@@ -4,6 +4,7 @@
 #![allow(dead_code, unreachable_pub)]
 
 pub mod cases;
+pub mod shapes;
 
 use milo_guards_code::{Act, Arg, Language};
 

@@ -229,9 +229,8 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
 /// end; recoveries that wrap an error never closed; a lexer that goes over
 /// the same comments again after an error), and code the reader stops on,
 /// past the work it may do for it (Python read two ways at once that never
-/// part; a chain of calls named again from each link). Each took seconds,
-/// or did not end.
-const STOPPED: [(&str, Language, &str, &str, &str, usize); 13] = [
+/// part). Each took seconds, or did not end.
+const STOPPED: [(&str, Language, &str, &str, &str, usize); 9] = [
     (
         "a round after statements",
         Language::JavaScript,
@@ -289,11 +288,7 @@ const STOPPED: [(&str, Language, &str, &str, &str, usize); 13] = [
         "",
         16,
     ),
-    ("a chain of calls", Language::JavaScript, "x", "()", "", 8),
-    ("a chain of calls", Language::Python, "x", "()", "", 8),
-    // Ruby: code that meets an error, and the shapes that cost most of the
-    // grammar's two ways, read whole (a chain of members, a call and an
-    // index told from a space, command calls in command calls).
+    // Ruby: code that meets an error.
     (
         "an error after statements",
         Language::Ruby,
@@ -302,14 +297,48 @@ const STOPPED: [(&str, Language, &str, &str, &str, usize); 13] = [
         "x = (\n",
         1,
     ),
-    ("a chain of members", Language::Ruby, "x", ".a", "", 64),
+];
+
+/// The code the reader reads whole, or finds too deep to read, within the
+/// work it may do, never stopped: `(what, language, head, unit, tail,
+/// whether past some depth it is too deep to read)`. A chain of calls
+/// named again from each link took a second, and the grammar's two ways
+/// that cost Ruby most (a chain of members, a call and an index told from
+/// a space) are read whole at every size.
+const READ_WHOLE: [(&str, Language, &str, &str, &str, bool); 6] = [
+    (
+        "a chain of calls",
+        Language::JavaScript,
+        "x",
+        "()",
+        "",
+        true,
+    ),
+    ("a chain of calls", Language::Python, "x", "()", "", true),
+    (
+        "a chain of calls with arguments",
+        Language::JavaScript,
+        "x = a",
+        ".b(a,a,a,a,a,a,a,a,a,a)",
+        ";\n",
+        true,
+    ),
+    ("a chain of members", Language::Ruby, "x", ".a", "", false),
     (
         "two ways that never part",
         Language::Ruby,
         "",
         "a [b];",
         "",
-        64,
+        false,
+    ),
+    (
+        "a chain of calls with arguments",
+        Language::Ruby,
+        "x = a",
+        ".b(a,a,a,a,a,a,a,a,a,a)",
+        "\n",
+        false,
     ),
 ];
 
@@ -324,6 +353,7 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
         ("selected", work.selected, 1024 + 4096),
         ("handed", work.handed, len * 64 + (24 << 20) + 259 * 12),
         ("walked", work.walked, len * 16 + (64 << 10) + len),
+        ("names", work.names, 32 << 20),
     ];
     for (what, count, most) in bounds {
         assert!(count <= most, "{at}: {what} {count}, over {most}: {work:?}");
@@ -334,9 +364,8 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
 fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
     use milo_guards_core::testing::windows;
     for (what, language, head, unit, tail, from) in STOPPED {
-        // Each size to the length limit, 3 KiB; a shape the reader stops on
-        // only past it is not read for its length.
-        for kb in [1, 2, 3] {
+        // Each size to the length limit, 16 KiB.
+        for kb in [1, 2, 3, 8, 16] {
             let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
             let at = format!("{what} ({language:?}), {kb} KB");
             for paths in [posix(), windows()] {
@@ -373,6 +402,81 @@ fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn code_the_reader_reads_whole_is_judged_in_bounded_work() {
+    use milo_guards_core::testing::windows;
+    for (what, language, head, unit, tail, deep) in READ_WHOLE {
+        for kb in [1, 8, 16] {
+            let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
+            let at = format!("{what} ({language:?}), {kb} KB");
+            for paths in [posix(), windows()] {
+                let cost = work(language, &code, &paths);
+                let reader = cost.reader.unwrap_or_else(|| panic!("{at}: not read"));
+                within_budget(code.len(), reader, &at);
+                assert!(!reader.stopped, "{at}: {reader:?}");
+                assert_eq!(reader.errors, 0, "{at}: {reader:?}");
+                if deep && kb >= 8 {
+                    // Too deep to read: said so, and never safe.
+                    assert!(!cost.answer.is_safe(), "{at}");
+                    assert!(
+                        cost.answer
+                            .findings()
+                            .iter()
+                            .any(|f| f.rule == Rule::Unreadable
+                                && f.reason == "nests too deeply to read"),
+                        "{at}: {:?}",
+                        cost.answer
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_call_with_names_of_several_strings_among_many_words_is_never_judged_safe() {
+    // `subprocess.run(['rm', a0, …, a6, b0, b0, …])` with seven names set to
+    // two strings: 128 lists that each hold every word once took a second
+    // and a gigabyte at the length limit. The lists the reader gives are
+    // bounded; past the bound the names left are words only known when the
+    // code runs, and the program is still run and still asked about.
+    for size in [3 * 1024, 16 * 1024, MAX_LEN] {
+        for language in [Language::Python, Language::JavaScript] {
+            let sets: String = (0..7)
+                .map(|i| match language {
+                    Language::JavaScript => format!("var a{i} = '/p';\na{i} = '/q';\n"),
+                    _ => format!("a{i} = '/p'\na{i} = '/q'\n"),
+                })
+                .collect();
+            let names = (0..7)
+                .map(|i| format!("a{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let (head, tail) = match language {
+                Language::JavaScript => (
+                    format!(
+                        "var b0 = '/x';\n{sets}require('child_process').spawnSync('rm', [{names}, "
+                    ),
+                    "]);\n",
+                ),
+                _ => (
+                    format!("b0 = '/x'\n{sets}import subprocess\nsubprocess.run(['rm', {names}, "),
+                    "])\n",
+                ),
+            };
+            let code = fit(&head, "b0, ", tail, size);
+            let at = format!("{language:?}, {size} bytes");
+            let cost = work(language, &code, &posix());
+            let reader = cost.reader.unwrap_or_else(|| panic!("{at}: not read"));
+            within_budget(code.len(), reader, &at);
+            assert!(!reader.stopped, "{at}: {reader:?}");
+            assert!(!cost.answer.is_safe(), "{at}");
+            let rules: Vec<Rule> = cost.answer.findings().iter().map(|f| f.rule).collect();
+            assert!(rules.contains(&Rule::RunProgram), "{at}: {rules:?}");
         }
     }
 }

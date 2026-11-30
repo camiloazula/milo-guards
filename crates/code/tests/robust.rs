@@ -276,6 +276,31 @@ fn code_nested_very_deeply_ends() {
 }
 
 #[test]
+fn code_longer_than_the_limit_is_unread_and_never_understood() {
+    // The longest code the reader reads is `MAX_LEN` (16 KiB): a byte more,
+    // whatever it is, is an `unread` act alone and not understood, never a
+    // reading of the part that is harmless.
+    for language in [Python, JavaScript, Ruby] {
+        let line = "x = 1\n";
+        let at_limit = line.repeat(MAX_LEN / line.len());
+        let past = format!("{at_limit}{}", "#".repeat(MAX_LEN - at_limit.len() + 1));
+        assert_eq!(past.len(), MAX_LEN + 1, "{language:?}");
+        assert_eq!(shown(&read(language, &past).acts), "unread", "{language:?}");
+        assert_eq!(
+            understand(language, &past),
+            Understanding::NotUnderstood,
+            "{language:?}"
+        );
+        // Within the limit the same code is read whole.
+        assert_ne!(
+            understand(language, &at_limit),
+            Understanding::NotUnderstood,
+            "{language:?}"
+        );
+    }
+}
+
+#[test]
 fn long_code_and_strings_that_grow_end() {
     for language in [Python, JavaScript, Ruby] {
         let long = match language {

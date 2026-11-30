@@ -10,7 +10,7 @@
 //! same on every machine, and this runs in every build.
 //!
 //! Each shape is read at each size, from a kilobyte to 64 KiB (past the
-//! reader's `MAX_LEN`, which these tests lift: see `MAX_LEN` below),
+//! reader's `MAX_LEN`, 16 KiB, which these tests lift: see `MAX_LEN` below),
 //! and held to the count that stops it, written out here rather than read
 //! from the budget, so that a bound made ten times larger, or taken away,
 //! fails here: the count is past its bound (it stopped the reading), and
@@ -30,7 +30,7 @@ use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
 use milo_guards_code::{Budget, Understanding, MAX_TREE_DEPTH};
 
 /// The longest code read here: the reader reads no code longer than its
-/// `MAX_LEN` (3 KiB), and these tests lift that limit to the length the
+/// `MAX_LEN` (16 KiB), and these tests lift that limit to the length the
 /// budget was measured to, so the budget stays held to every shape it
 /// stops at every length it was measured at, as it is within the limit and
 /// would be past it should the limit rise.
@@ -58,6 +58,7 @@ const HANDED_BASE: usize = 24 * 1024 * 1024;
 const LOGGED_WEIGHT: usize = 12;
 const WALK_BYTES: usize = 16;
 const WALK_BASE: usize = 64 * 1024;
+const NAMES_KEPT: usize = 32 * 1024 * 1024;
 
 /// How far past a bound a count may go before the reading sees it: the
 /// parse looks at its counts at each report (each 100 steps) and each piece
@@ -99,6 +100,7 @@ fn within(len: usize, work: Work, at: &str) {
             len * HANDED_BYTES + HANDED_BASE + OVER_HANDED,
         ),
         ("walked", work.walked, len * WALK_BYTES + WALK_BASE + len),
+        ("names", work.names, NAMES_KEPT),
     ];
     for (what, count, most) in bounds {
         assert!(count <= most, "{at}: {what} {count}, over {most}: {work:?}");
@@ -1072,34 +1074,86 @@ fn a_run_of_comment_lines_in_a_block_is_read_up_to_the_bytes_handed() {
     }
 }
 
+/// The units of the walk a reading of a chain of `unit`, at the length
+/// limit, may take: a few for each byte, never the square of the chain.
+const CHAIN_UNITS: usize = 12;
+
 #[test]
 fn the_reader_s_own_work_is_held_to_its_units() {
     testing::lift_length_limit();
     // A chain of calls or of members that names the same thing again from
-    // each link, past the depth the walk reads: each link costs the walk the
-    // depth again. Past the units the reading stops where it is.
-    let rows: [(Language, &str, &str, &str); 5] = [
+    // each link, past the depth the walk reads: each link once cost the walk
+    // the depth again (some thousands of units for each link at the length
+    // limit, and a second). The names are kept once worked out, and code
+    // found too deep is not read further, so the work grows with the
+    // chain: a few units for each byte, far below the units the budget
+    // allows, and the code is too deep to read, never read as safe.
+    let rows: [(Language, &str, &str, &str); 8] = [
         (JavaScript, "x", "()", ""),
         (JavaScript, "x", "``", ""),
         (JavaScript, "x", ".a()", ""),
+        (JavaScript, "x = a", ".b(a,a,a,a,a,a,a,a,a,a)", ";\n"),
+        (JavaScript, "x = a", ".b(a,a,a)", ";\n"),
         (Python, "x", "()", ""),
         (Python, "x", " = a", ""),
+        (Python, "x = a", ".b(a,a,a,a,a,a,a,a,a,a)", "\n"),
     ];
     for (language, head, unit, tail) in rows {
         let code = fit(head, unit, tail, MAX_LEN);
         let at = format!("{language:?} {head}{unit}…");
         let (reading, work) = testing::read(language, &code);
         within(code.len(), work, &at);
-        assert!(work.stopped, "{at}: {work:?}");
-        assert!(
-            work.walked > code.len() * WALK_BYTES + WALK_BASE,
-            "{at}: {work:?}"
-        );
-        assert!(shown(&reading.acts).contains("unread"), "{at}");
+        assert!(!work.stopped, "{at}: {work:?}");
+        assert!(work.walked <= code.len() * CHAIN_UNITS, "{at}: {work:?}");
+        assert!(reading.deep, "{at}");
         assert_eq!(
             milo_guards_code::understand(language, &code),
             Understanding::NotUnderstood,
             "{at}"
+        );
+    }
+}
+
+#[test]
+fn a_chain_below_the_depth_the_walk_reads_is_read_in_work_that_grows_with_it() {
+    testing::lift_length_limit();
+    // The same chains, as many links in a statement as the walk's depth
+    // lets a name be worked out from (each link a level or two), repeated
+    // to the length limit: each statement's names are worked out once, so
+    // the work is a few units for each byte however the links divide.
+    for links in [20, 100, 190, 199] {
+        for (language, head, link, tail) in [
+            (JavaScript, "x = a", ".b(a,a,a,a,a,a,a,a,a,a)", ";\n"),
+            (JavaScript, "x = a", "(a)", ";\n"),
+            (Python, "x = a", ".b(a,a,a,a,a,a,a,a,a,a)", "\n"),
+            (Python, "x = a", ".b", "\n"),
+        ] {
+            let statement = format!("{head}{}{tail}", link.repeat(links));
+            let code = statement.repeat(MAX_LEN / statement.len());
+            let at = format!("{language:?} {links} links of {link}");
+            let (reading, work) = testing::read(language, &code);
+            within(code.len(), work, &at);
+            assert!(!work.stopped, "{at}: {work:?}");
+            assert!(work.walked <= code.len() * CHAIN_UNITS, "{at}: {work:?}");
+            assert!(!reading.deep, "{at}");
+        }
+    }
+}
+
+#[test]
+fn the_units_of_the_walk_stop_a_reading_when_they_run_out() {
+    testing::lift_length_limit();
+    // The units the readings of one budget may spend: past them a reading
+    // stops where it is and the code is not read, and so is every reading
+    // after it.
+    for code in ["x = 1", "f(a)"] {
+        let budget = nearly_spent(code.len());
+        let _ = budget.read(JavaScript, "f(a)\n".repeat(1_000).as_str());
+        assert!(budget.is_spent(), "{code}");
+        assert_eq!(shown(&budget.read(JavaScript, code).acts), "unread");
+        assert_eq!(
+            budget.understand(JavaScript, code),
+            Understanding::NotUnderstood
         );
     }
 }
@@ -1144,28 +1198,17 @@ fn every_reading_within_one_budget_draws_from_it() {
     assert!(shown(&reading.acts).contains("unread"));
 }
 
-/// The first `budget`, made for `len` bytes and spent on a chain of calls of
-/// `links` links, after which asking `ask` runs out of the units of the
-/// walk inside it: the walk of the chain leaves the budget not spent, and
-/// the question spends it.
-fn spent_inside(
-    language: Language,
-    len: usize,
-    ask: &dyn Fn(&Budget) -> bool,
-) -> Option<(Budget, bool)> {
-    for links in (1..4_000).step_by(7) {
-        let budget = Budget::new(len);
-        let chain = format!("x{}", "()".repeat(links));
-        let _ = budget.read(language, &chain);
-        if budget.is_spent() {
-            return None;
-        }
-        let answer = ask(&budget);
-        if budget.is_spent() {
-            return Some((budget, answer));
-        }
+/// A budget made for `len` bytes whose units of the walk earlier readings
+/// spent but a few thousand: not spent, and a question whose own walk is
+/// longer runs out of them inside.
+fn nearly_spent(len: usize) -> Budget {
+    let budget = Budget::new(len);
+    let units = len * WALK_BYTES + WALK_BASE;
+    while testing::spent(&budget).walked + 2_000 < units {
+        let _ = budget.read(JavaScript, "f(a);");
     }
-    None
+    assert!(!budget.is_spent());
+    budget
 }
 
 #[test]
@@ -1214,16 +1257,20 @@ fn a_question_whose_walk_runs_out_answers_the_cautious_way() {
         assert!(!whole.is_spent(), "{language:?} {name}");
         // With it, the walk runs out first: the same answer, and the budget
         // spent.
-        let ran_out = spent_inside(language, code.len(), &|budget| question(budget, code));
-        let (budget, answer) =
-            ran_out.unwrap_or_else(|| panic!("{language:?} {name}: never ran out inside"));
+        let budget = nearly_spent(code.len());
+        let answer = question(&budget, code);
+        assert!(
+            budget.is_spent(),
+            "{language:?} {name}: never ran out inside"
+        );
         assert!(answer, "{language:?} {name}: {:?}", testing::spent(&budget));
     }
     // Python's input, by the same walk.
-    let ran_out = spent_inside(Python, py.len(), &|budget| budget.gives_input(Python, &py));
+    let budget = nearly_spent(py.len());
+    assert!(budget.gives_input(Python, &py), "Python gives_input");
     assert!(
-        ran_out.is_some_and(|(_, answer)| answer),
-        "Python gives_input"
+        budget.is_spent(),
+        "Python gives_input: never ran out inside"
     );
 }
 
@@ -1304,14 +1351,43 @@ fn code_nested_as_deep_as_the_walk_reads_is_not_stopped() {
 fn a_chain_of_assignments_is_read_in_work_that_grows_with_it() {
     testing::lift_length_limit();
     // `x = a = a = …`: the chain is followed to its end once for the chain,
-    // not again from each assignment; past some hundred links the walk's
-    // units stop it.
-    for (kb, stopped) in [(1, false), (4, true), (64, true)] {
+    // not again from each assignment, and the names of its links are kept:
+    // the work is a few units for each byte, and past the depth the walk
+    // reads the code is too deep, never read as safe.
+    for (kb, deep) in [(1, false), (4, true), (64, true)] {
         let code = fit("x", " = a", "", kb * 1024);
         let at = format!("{kb} KB of assignments");
-        let (_, work) = testing::read(Python, &code);
+        let (reading, work) = testing::read(Python, &code);
         within(code.len(), work, &at);
-        assert_eq!(work.stopped, stopped, "{at}: {work:?}");
+        assert!(!work.stopped, "{at}: {work:?}");
+        assert!(work.walked <= code.len() * 40, "{at}: {work:?}");
+        assert_eq!(reading.deep, deep, "{at}");
+    }
+}
+
+#[test]
+fn a_name_read_many_times_is_kept_within_the_bytes_names_may_take() {
+    testing::lift_length_limit();
+    // `x = aaaa…` binds `x` to a name of half the code, and each read of `x`
+    // is that name again: kept for each of the thousands of reads, the
+    // names took the square of the code (546 MB at the length limit). Past
+    // the bytes names may take they are worked out again where they are
+    // asked, and held no more.
+    for (language, read) in [(Python, "x\n"), (JavaScript, "x;"), (JavaScript, "x=1;x;")] {
+        let mut kept = 0;
+        for kb in [8, 16, 32, 64] {
+            let size = kb * 1024;
+            let code = fit(&format!("x = {}\n", "a".repeat(size / 2)), read, "", size);
+            let at = format!("{language:?} {read:?}, {kb} KB");
+            let (reading, work) = testing::read(language, &code);
+            within(code.len(), work, &at);
+            assert!(!work.stopped, "{at}: {work:?}");
+            assert!(!reading.deep, "{at}");
+            assert!(work.names > 0, "{at}: {work:?}");
+            kept = kept.max(work.names);
+        }
+        // The bytes held reached the bound, and stayed at it.
+        assert!(kept > NAMES_KEPT - 4096, "{language:?} {read:?}: {kept}");
     }
 }
 
@@ -1406,6 +1482,7 @@ fn a_budget_shows_what_it_spent_and_never_the_code() {
 
 #[test]
 fn ruby_past_what_tree_sitter_ruby_s_scanner_holds_is_not_read() {
+    testing::lift_length_limit();
     // tree-sitter-ruby's scanner keeps the literals open at once and the
     // heredocs with their words in a state of 1 KB, and a `%` literal's
     // nesting of its delimiter and a heredoc word's length in a byte: past

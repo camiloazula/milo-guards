@@ -78,7 +78,7 @@ beside it.
 | `run_downloaded` | Code that runs code it downloads (`import('https://…')`): `runs code it downloads`, with what to do instead. | the same |
 | `run_program` | Code that starts a program (`runs a program`: `subprocess.run([…])`, `child_process.spawn`, `os.kill`) or runs a command in a shell (`runs a command in a shell`: `os.system`, `child_process.exec`). | none: see below |
 | `unknown` | Code the guard does not read: what the reader does not follow (`eval` of a name, code loaded from outside the workspace, a path handed to a call it has no row for), a path, a program or a directory only known when the code runs, a read of a path that cannot be placed, code that declares another encoding, and code not read whole. | the same |
-| `unreadable` | Code longer than `MAX_LEN` (3 KiB, the reader's limit), nested deeper than the reader walks, running code inside code deeper than `MAX_DEPTH` (8) or more than the nested budget, that does not parse, or that the reader stops on, past the work its grammar may do for it. | the same |
+| `unreadable` | Code longer than `MAX_LEN` (16 KiB, the reader's limit), nested deeper than the reader walks, running code inside code deeper than `MAX_DEPTH` (8) or more than the nested budget, that does not parse, or that the reader stops on, past the work its grammar may do for it. | the same |
 
 The `Rule` enum is exhaustive, with `Rule::ALL`, an inherent `name` and core's
 `RuleName`, as every guard's.
@@ -285,11 +285,11 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
 
 ## What cannot be read is risky
 
-- **Too long.** Code longer than `MAX_LEN` (3 KiB, the reader's limit, a
-  deliberate limit of 0.2.0: see
+- **Too long.** Code longer than `MAX_LEN` (16 KiB, the reader's limit, set
+  by measurement: see
   [Code: The length limit](code.md#the-length-limit)) is not read:
   `unreadable`, `is too long to read`, with no target. A script longer than
-  that, as many real ones are, is not judged act by act.
+  that is not judged act by act.
 - **Too deep.** Code the reader does not walk in full (`Reading::deep`) is
   `unreadable`, `nests too deeply to read`, beside what the reader found.
   Code that runs code (`exec("…")`, `eval("…")`) is read in its own language
@@ -327,8 +327,9 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   over the same text again and again (a run of comment lines in a block
   longer than 182 to 755 lines after code longer than a kilobyte or two, by
   the length of its lines and of the code before it; see
-  [Code: Limits](code.md#limits)), and a chain of calls named again from each link, each of which
-  took seconds, are answered so on every machine; and so is code that runs
+  [Code: Limits](code.md#limits)), each of which took seconds, are answered
+  so on every machine, and so is a chain of thousands of calls, which
+  nests too deeply to read (`nests too deeply to read`); and so is code that runs
   piece after piece of code each read whole within the bounds of one parse,
   which the one budget adds up. Python the grammar reads two ways at once
   holds a star where Python allows none, and is code that does not parse.

@@ -5568,9 +5568,10 @@ code sets is `unknown` with the reason `starts a program with an environment
 set in the code`, because the variable may be one the shell side judges. A name
 bound by nested code, and a name written with an escape or not in ASCII, is a
 name the reader does not follow. Code too long or nested too deeply to read is
-`unreadable`; inline code longer than the reader's `MAX_LEN` (3 KiB, shorter
-than a line's limit; see [Code: The length limit](code.md#the-length-limit))
-is not read: `unknown`, `runs code the guard does not read`. A string worked out from names is cut at 4 KB, and the strings
+`unreadable`; inline code longer than the reader's `MAX_LEN` (16 KiB, shorter
+than a line's limit of 64 KiB, so a line may hold such code; see
+[Code: The length limit](code.md#the-length-limit)) is not read: `unknown`,
+`runs code the guard does not read`. A string worked out from names is cut at 4 KB, and the strings
 noted for all names together and the paths read out of them are bounded, so a
 few hundred bytes cannot take seconds: a name that went over a limit is dropped,
 not read as any string, and a read of it is `unknown`, so no limit makes a line
@@ -5590,8 +5591,8 @@ and so is every piece of the line read
 after it: `unknown`, `runs code the guard does not read`, and the effect is
 unknown, with what the line does beside it kept. JavaScript the grammar reads
 two ways at once, code nested past the depth the reader walks, a lexer that
-goes over the same text again and again, and a chain of calls named again
-from each link are stopped so. Inline code with a
+goes over the same text again and again are stopped so, and a chain of
+thousands of calls, found too deep to read, is `unknown` the same way. Inline code with a
 syntax error is not read through it either (the reader stops where the
 grammar starts to recover from the error, so a recovery that would go round
 the same tokens with no end costs some milliseconds): `unknown`, with what

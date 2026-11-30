@@ -921,6 +921,8 @@ struct Reader<'s> {
     /// asked for from each node in it, and would be built again each time.
     /// Only filled once the names `import` bound are all known.
     names: HashMap<usize, Option<String>>,
+    /// The bytes the names in `names` take (see [`unit::NAMES_KEPT`]).
+    kept: usize,
     walking: bool,
     reading: Reading,
     /// How many pieces of literal code (`exec("…")`) this code is inside.
@@ -1082,6 +1084,7 @@ impl<'s> Reader<'s> {
             aliases,
             modules,
             names: HashMap::new(),
+            kept: 0,
             walking: false,
             reading: Reading::default(),
             nesting,
@@ -1731,6 +1734,7 @@ impl<'s> Reader<'s> {
     /// read: the line is unreadable whatever else is in it.
     fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
+        self.forget();
         self.walking = true;
         walk(self.budget, root, |node, field, above| {
             // Python reads a name in its NFKC form (`ｒｅｍｏｖｅ` is `remove`),
@@ -1946,7 +1950,49 @@ impl<'s> Reader<'s> {
                 self.reading.unread(self.text(at));
             }
         }
-        self.aliases.insert(name.to_string(), value);
+        self.alias(name.to_string(), value);
+    }
+
+    /// Bind `name` to `value`. A name already worked out may have been
+    /// worked out from what `name` stood for, so a change drops them all.
+    fn alias(&mut self, name: String, value: String) {
+        if self.aliases.get(&name) != Some(&value) {
+            self.forget();
+            self.aliases.insert(name, value);
+        }
+    }
+
+    /// Drop the names worked out.
+    fn forget(&mut self) {
+        self.names.clear();
+        self.kept = 0;
+    }
+
+    /// Keep the name of a node, while the names kept take no more than
+    /// [`unit::NAMES_KEPT`] bytes: a name of thousands of bytes read from
+    /// each of thousands of nodes would otherwise be held thousands of
+    /// times. A name not kept is worked out again where it is asked.
+    fn keep(&mut self, node: usize, name: Option<&String>) {
+        let size = name.map_or(0, String::len) + unit::NAME_ENTRY;
+        if self.kept.saturating_add(size) <= unit::NAMES_KEPT {
+            self.kept += size;
+            self.budget.names_held(self.kept);
+            self.names.insert(node, name.cloned());
+        }
+    }
+
+    /// Whether names worked out are asked of, and kept in, [`Self::names`]:
+    /// while the reader walks the code, and before it whenever no string is
+    /// put back as a constant, which a name worked out may be made of.
+    fn walking_or_free(&self) -> bool {
+        self.walking || !self.constants_on
+    }
+
+    /// Whether a name worked out is kept: never once the code is found too
+    /// deep to read, since an answer cut short at the depth limit is no
+    /// answer for the node.
+    fn keeps_names(&self) -> bool {
+        self.walking_or_free() && !self.reading.deep
     }
 
     /// Whether `name`, a dotted name the reader found, is one it reads calls
@@ -2028,7 +2074,7 @@ impl<'s> Reader<'s> {
         ] {
             let qualified = format!("{module}.{name}");
             if kind(&qualified).is_some() || qualified.starts_with("pathlib.") {
-                self.aliases.insert(name.to_string(), qualified);
+                self.alias(name.to_string(), qualified);
             }
         }
     }
@@ -2055,7 +2101,7 @@ impl<'s> Reader<'s> {
                 self.reading.deep = true;
                 return None;
             }
-            if self.walking && value.id() != node.id() {
+            if self.walking_or_free() && value.id() != node.id() {
                 if let Some(known) = self.names.get(&value.id()) {
                     break known.clone();
                 }
@@ -2067,9 +2113,9 @@ impl<'s> Reader<'s> {
             value = value.child_by_field_id(self.right)?;
             level += 1;
         };
-        if self.walking && !self.reading.deep {
+        if self.keeps_names() {
             for link in links.into_iter().skip(1) {
-                self.names.insert(link, name.clone());
+                self.keep(link, name.as_ref());
             }
         }
         name
@@ -2080,18 +2126,25 @@ impl<'s> Reader<'s> {
         if !self.budget.walk(1) {
             return None;
         }
+        // Code found too deep to read is read no further: the walk that
+        // would use what the passes before it work out stops at its root,
+        // so they work out no more, and each chain too deep for the limit
+        // is told once, not again for each of its links.
+        if self.reading.deep && !self.walking {
+            return None;
+        }
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;
             return None;
         }
-        if self.walking {
+        if self.walking_or_free() {
             if let Some(known) = self.names.get(&node.id()) {
                 return known.clone();
             }
         }
         let name = self.name(node, level);
-        if self.walking && !self.reading.deep {
-            self.names.insert(node.id(), name.clone());
+        if self.keeps_names() {
+            self.keep(node.id(), name.as_ref());
         }
         name
     }
