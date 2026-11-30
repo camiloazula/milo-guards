@@ -577,8 +577,10 @@ the line's length for a body of `\||` repeated (270 MB and 0.23 s at 16 KiB,
 1 GB for 32 KiB, 4 GB for 64 KiB, the same with `cat` as the program). It was
 the bash grammar's recovery from an error at the end of a pipeline of
 thousands of stages, which the count of pipes before the parse missed for an
-escaped `|`, `;` and `&`, and for a body that starts with a backslash, which
-the grammar reads as code. The count reads them now and stops such a line
+escaped `|`, `;` and `&`, for a body that starts with a backslash, which
+the grammar reads as code, and for a body the grammar ends at a line that only
+starts with the delimiter (`EOF` and a blank, and the run), reading the rest
+as code. The count reads them now and stops such a line
 before the parse ([#401](https://github.com/camiloazula/milo-guards/issues/401)),
 and `tests/memory.rs` of the shell guard holds the shapes at 64 KiB to 256
 MB.

@@ -1192,7 +1192,7 @@ that finds the edge by measuring it and asserts both sides (see Tests):
 | Brackets opened with none closed | 400 | counted before parsing, outside the literals below: `(` in every shell, `${` in a POSIX shell (where any other `{` may be a word) and `{`, `${` and `[` in PowerShell, each kind closed only by its own closer, all added up. Past the parse tree depth the line is unreadable whatever the grammar makes of it, and the grammars take long to find that out: cmd's time grows with the square of the depth, PowerShell's lexer reads on to the next `}` at every `${` (`${` repeated took 21 ms on one machine, stopped by the budget of what a lexer reads, and 3.4 s on a slower one), and the grammars recover from an error at each bracket (at the length limit, in POSIX `a${` 0.28 s, `${a` 0.26 s, `${` 0.17 s; in PowerShell `$a{` 0.9 s, `${a}{` 0.8 s, `$[` 0.1 s) |
 | `&`, and `|`, in cmd | 400 of each (`&&` and `||` once) | counted before parsing, outside a string: cmd's grammar nests a chain a level for each, so past the parse tree depth the line is unreadable anyway, and for `&` it takes time that grows with the square of the chain to find that out (a chain of 7,280 commands took 1.6 s on one machine and 2.5 s on another) |
 | Here-documents started on one line (POSIX) | 256 | counted before parsing, outside the literals below: bash's grammar holds each until the line ends (a backslash continues it) and takes time that grows with the square of how many; here-strings are not counted, and nor are here-documents that follow a command on lines of their own (`cat <<A\n` repeated costs the text and no more) |
-| Pipes, `|` and not `||`, in one POSIX pipeline | 400 | counted before parsing, outside the literals below, double quotes and comments: bash's grammar takes time and memory that grow with the square of the stages of a pipeline that ends in an error (`a|` repeated to the length limit took 20 to 30 s, and `\||` repeated, which is the same pipeline, 4 GB), and a real pipeline of 401 commands is unreadable. A pipeline ends at `;`, `&`, `&&`, `||` and a line break that does not follow a `|`, each as an operator: a `;` or `&` after a backslash ends nothing, and a `|` right after an escaped one is a pipe and not the second of a `||` (`\||` is two pipes, an escaped one counted as `\|` always was, so `\;a|` and `\&a|` are pipelines too), so a script of 450 `grep x f | wc -l` reads; a list inside brackets or a compound command (`( … )`, `$( … )`, `{ … }`, `if … fi`, `while … done`, `case … esac`) ends one only back to where it opened, so the pipeline around it goes on (`a|if :;then :;fi|` repeated took 2.6 s); a `|` right after a separator, an error, goes on with the pipeline before it. A `|` in a double-quoted string is text (a table in a pull request's body) |
+| Pipes, `|` and not `||`, in one POSIX pipeline | 400 | counted before parsing, outside the literals below, double quotes and comments: bash's grammar takes time and memory that grow with the square of the stages of a pipeline that ends in an error (`a|` repeated to the length limit took 20 to 30 s, and `\||` repeated, which is the same pipeline, 4 GB), and a real pipeline of 401 commands is unreadable. A pipeline ends at `;`, `&`, `&&`, `||` and a line break that does not follow a `|`, each as an operator: a `;` or `&` after a backslash ends nothing, and a `|` right after an escaped one is a pipe and not the second of a `||` (`\||` is two pipes, an escaped one counted as `\|` always was, so `\;a|` and `\&a|` are pipelines too; the `&` after an escaped `|`, `<` or `>` is no redirect and ends the pipeline, and so does a line break after an even run of backslashes, which does not join the lines), so a script of 450 `grep x f | wc -l` reads; a list inside brackets or a compound command (`( … )`, `$( … )`, `{ … }`, `if … fi`, `while … done`, `case … esac`) ends one only back to where it opened, so the pipeline around it goes on (`a|if :;then :;fi|` repeated took 2.6 s); a `|` right after a separator, an error, goes on with the pipeline before it. A `|` in a double-quoted string is text (a table in a pull request's body) |
 | What the grammars' lexers read for a line | 4 MiB, and 32 times the text parsed | the lexer is handed the text 256 bytes at a time and asks again past each piece and whenever it goes back, so what it reads is counted to within a piece, without a clock; past the budget the parse is stopped and the line is `unreadable`, `takes too long to read`. The budget is the line's, shared by its nested scripts and inline code. A line people write is read once or twice over; a few real shapes a few hundred times over a short text (cmd's chain of 400 commands, its brackets 400 deep, a here-document after a long group), under a megabyte; the noise below reads gigabytes. No edge is measured for it, since what a lexer reads depends on the shape: `tests/timing.rs` times the noise it stops, and the limits tests check that the real shapes above still read |
 | Recoveries from an error the POSIX and PowerShell grammars start for a line | 256 | counted from the grammar's log (each `resume version` it writes), without a clock, shared by the line's nested scripts; past it the parse is stopped and the line is `unreadable`, `takes too long to read`, and no later script of the line is parsed at all (a grammar starts its first recovery in full before the count is looked at, so `pwsh -c '1 2 1 2 1 2'; ` repeated paid for one at every script, 0.35 s), nor is one once either budget of what a lexer reads is spent. Each recovery tries every token the grammar knows as a missing one, with every reduction it allows: up to some tens of microseconds in PowerShell, whose grammar has hundreds of tokens and a dozen levels of expression. Noise that recovers at every token reads no more text, and takes no more steps of the parser, than a plain line, so no other count sees it: at the length limit, in a release build, PowerShell's `${a}` repeated took 0.6 s, `1 2 ` 0.6 s, `${a} ` 0.5 s, `$($a)` and `$a[0]` 0.45 s, `-a ` 0.4 s, `$a${a}` and `(echo) ` 0.4 s, `$a($a)` 0.35 s, `{` ten deep then closed 0.3 s, `()` 0.3 s, and POSIX `${a` ten deep then closed 0.2 s; each now stops in a few milliseconds. A line with any error is unreadable already, so past the count only the findings beside its errors are lost; a line people write recovers a few times, if at all. The log costs a line that reads the same 30 to 70 per cent more, so a parse is first run without it, for as many of the line's steps as are left of 32 progress reports (each report comes after 100 steps of the parser, `MAX_QUIET`): a text it reads whole in them with no error in the tree is read at the grammar's own speed, and started no recovery (a recovery leaves an error or a missing node in the tree); any other, one with an error or one longer than the steps, is read again from its start with the log, so what is counted is what the log of the whole parse says, and the edges above do not move. Without the log nothing sees a recovery, so those steps are what noise can cost before the log is kept: the noisiest measured (PowerShell's `1 2 ` and `$a${a}` repeated, about 0.4 ms for each 100 steps) now stops in 30 to 35 ms instead of 10, and the quiet run stops at the first report that says the parse is in error. cmd's grammar recovers in microseconds (thousands of recoveries take milliseconds) and is not counted: keeping its log would make every byte its lexer reads several times dearer, and its real shapes read hundreds of times their text |
 | Characters the POSIX and PowerShell lexers move over for a line | 512 KiB, and 4 times the text parsed | counted from the same log, which writes an entry for each character a lexer moves over, again or for the first time; the log makes each character dearer, so these grammars are held to less than the budget above. Their real shapes move over a few times the text at most (a double-quoted `${` 400 deep, 160 KiB); noise that goes back over the rest of the line at every token moves over gigabytes. Past it, or past the budget above, the grammar is handed no more text, so a lexer reading on stops at once |
@@ -1207,7 +1207,8 @@ so no command hides there: in a POSIX shell a single-quoted string (`'…'`,
 `$'…'`), and the body of a here-document whose delimiter is quoted
 (`<<'EOF'`, `<<"EOF"`, `<<\EOF`), or is a plain name (`<<EOF`) with no `$(`,
 backquote or backslash in the body, and in either case whose first line that
-is not blank does not start with a backslash; in cmd a string closed on its line
+is not blank does not start with a backslash and which ends at a line that is
+the delimiter and nothing else; in cmd a string closed on its line
 (`"a & b"`, not `^"…"`). The walk that finds them keeps track of double
 quotes, escapes, comments and brackets: a command substitution (`$( … )`),
 in double quotes or not, is walked as code up to the `)` that closes it, so a
@@ -1231,15 +1232,37 @@ that starts with a backslash as text, but tree-sitter-bash reads the lines a
 body starts with as code while each starts with one (after any blank lines),
 as the rest of the line the `<<` is on, a command line a line, with quotes
 and substitutions that run over lines. The first line that starts with
-anything else, and a later line that starts with a backslash, are body (a
-LaTeX file written through `<<'EOF'` is read as before). So such a body is
-counted as code, which a body of `\||` repeated needs (it was a pipeline of
-thousands of stages ending in an error, which took 270 MB and 0.23 s at 16
-KiB and 4 GB at the length limit, with `cat`, `python3` or `node` reading
-it, and the same words with no here-document), and the line is unreadable
-(`chains too many commands to read`, as the plain pipeline is). A line of
-this kind that no count reaches is as before: the grammar's error makes it
-`cannot be read in full`.
+anything else, and a later line that starts with a backslash, are body. So
+such a body is counted as code, all of it (what a quote or a substitution
+that runs over lines holds is code too, so the count does not tell where the
+code stops): not only its pipes, which a body of `\||` repeated needs (it was
+a pipeline of thousands of stages ending in an error, which took 270 MB and
+0.23 s at 16 KiB and 4 GB at the length limit, with `cat`, `python3` or
+`node` reading it, and the same words with no here-document), but its
+brackets and its `<<` as well, as the count of each reads them. The line is
+unreadable (`chains too many commands to read`, as the plain pipeline is,
+or `nests too deeply to read`, or `starts too many here-documents to
+read`). A LaTeX file written through `<<'EOF'` that starts with
+`\documentclass` is a body of this kind: it is read whole, as before, unless
+it holds more than 400 pipes in one pipeline, which a row that ends in `\\`
+and a line break does not add to (the line break after an even run of
+backslashes is a line break, so each row is a pipeline of its own), except a
+row that starts with a `|`, which the count reads as going on with the
+pipeline before it (150 rows of `|a|+|b \\` are unreadable). A line of this
+kind that no count reaches is as before: the grammar's error makes it `cannot
+be read in full`.
+
+The body ends where the grammar ends it, not where the shell does: the
+shell ends a body only at a line that is the delimiter and nothing else (for
+`<<-`, after the tabs), and the grammar ends it at the first line that
+*starts* with the delimiter (`EOF `, `EOF\r`, `EOF;`, `EOFX`), and reads the
+rest of that line, and all that follows, as code. Such a line, and what comes
+after it, is counted as code whatever the delimiter's quoting and whatever
+the body before it held (a pipeline of `a|` or `\||` after `EOF ` took 11 s
+and 9 GB, or 4.9 s and 4.5 GB, at the length limit); the body before it is a
+literal as ever. The line is unreadable already when a count does not reach
+it (a line only near the delimiter is), so what the count changes is the
+reason and the cost of saying so.
 
 The parse tree depth bounds the walk, which recurses once for each level of
 the tree, so what a level takes of the stack is kept small: each kind of

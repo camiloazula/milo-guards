@@ -16,8 +16,10 @@
 //!
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
-//! stages, ending in an error, in a body the grammar reads as code), took
-//! 270 MB at 16 KiB and 4 GB at 64 KiB: the grammar's recovery from the
+//! stages, ending in an error, in a body the grammar reads as code, or after
+//! a line that only starts with the delimiter, where it ends the body and
+//! reads the rest of the line as code), took 270 MB at 16 KiB and 4 GB at
+//! 64 KiB (9 GB for `a|` after `MILOEOF `): the grammar's recovery from the
 //! error took memory with the square of the stages. They are counted before
 //! the parse now and take a few megabytes.
 
@@ -28,7 +30,7 @@
 
 mod common;
 
-use common::lines::{operator_run, OPERATOR_HOLDERS, OPERATOR_RUNS};
+use common::lines::{operator_run, operator_run_is_code, OPERATOR_HOLDERS, OPERATOR_RUNS};
 use milo_guards_shell::{classify, Shell};
 
 /// The most memory, in kilobytes, the readings may bring the process to.
@@ -75,6 +77,10 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
     let paths = common::posix();
     for holder in OPERATOR_HOLDERS {
         for unit in OPERATOR_RUNS {
+            // A body of text is a literal: not a shape the count stops.
+            if !operator_run_is_code(holder, unit) {
+                continue;
+            }
             let line = operator_run(holder, unit, 64 * 1024);
             let at = format!("{:?} in {:?}, {} bytes", unit, holder.0, line.len());
             // Reset the peak to what the process holds now (Linux, `5`).
