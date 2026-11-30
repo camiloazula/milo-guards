@@ -178,7 +178,7 @@ pub fn numbered(size: usize, make: impl Fn(usize) -> String) -> String {
     text
 }
 
-/// Long inline code, up to the reader's length limit (3 KiB), and the chain
+/// Long inline code, up to the reader's length limit (64 KiB), and the chain
 /// of members in it, if any. Reading inline code asked the tree for each
 /// name's parent, which walks it from the root, and built a dotted name
 /// again from each member of it: a long chain of members took a minute.
@@ -189,6 +189,10 @@ pub fn long_code() -> (Vec<String>, String) {
     let chains = format!("x = a{}\n", ".b".repeat(390)).repeat(3);
     // Calls nested just under the limit on every line, a few of them.
     let nested = format!("f({}\n", "f(".repeat(380) + &")".repeat(381)).repeat(2);
+    // Code near the length limit that nests nowhere: a long list, and many
+    // short statements.
+    let list = format!("x = [{}]\n", "1, ".repeat(20_000));
+    let statements = "x = f(a, b)\n".repeat(5_000);
     let mut rows = Vec::new();
     for (interpreter, end) in [("python3", "PY"), ("node", "JS")] {
         for body in [
@@ -196,6 +200,8 @@ pub fn long_code() -> (Vec<String>, String) {
             calls.clone(),
             chains.clone(),
             nested.clone(),
+            list.clone(),
+            statements.clone(),
         ] {
             rows.push(format!("{interpreter} - <<'{end}'\n{body}\n{end}"));
         }
@@ -203,7 +209,7 @@ pub fn long_code() -> (Vec<String>, String) {
     (rows, chain)
 }
 
-/// Long inline Ruby, up to the reader's length limit (3 KiB), given to
+/// Long inline Ruby, up to the reader's length limit (64 KiB), given to
 /// `ruby` as a here-document, the shapes of [`long_code`] and the shapes
 /// the grammar reads two ways. The Ruby reader walks every tree it parses
 /// whole, so none is too deep to read: each is read, or not read, and the

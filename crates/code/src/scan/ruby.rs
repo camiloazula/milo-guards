@@ -518,7 +518,7 @@ fn ruby_raw_nesting(text: &[u8], at: usize, after: &mut Vec<[usize; 4]>) -> bool
 /// depth of its openers, which the budget tells).
 pub(crate) fn ruby_refusal(code: &str) -> Option<&'static str> {
     // Code the reader does not read for its length is not scanned.
-    if code.len() > crate::unit::longest() {
+    if code.len() > crate::unit::MAX_LEN {
         return Some("is longer than the reader reads");
     }
     if let Some(raw) = ruby_raw(code.as_bytes()) {

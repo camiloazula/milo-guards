@@ -119,8 +119,7 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
     // it; each is stopped where the recovery starts.
     let paths = posix();
     let round = "c(.c(''.(X%'''\"';c(=";
-    // Each within the reader's length limit, 3 KiB; longer code is not read
-    // for its length, and gets the same answer.
+    // Each within the reader's length limit, 64 KiB.
     let javascript = format!("{}{round}", "x;\n".repeat(1_000));
     let python = format!("!=]0x ]{}", "\n#".repeat(1_400));
     let wrapped = format!("in {}", "%c=>; ".repeat(500));
@@ -178,12 +177,13 @@ fn long_inline_ruby_is_never_safe_unless_it_is_read() {
 }
 
 #[test]
-fn code_longer_than_the_readers_limit_is_unknown() {
-    // The reader reads code of at most 3 KiB (`MAX_LEN`, a deliberate
-    // limit); a line may be longer (64 KiB), and the inline code in it that
-    // is not read for its length is `unknown`, in each language, however it
-    // is given. Code of the same shape within the limit is read, and safe.
-    const MAX_LEN: usize = 3 * 1024;
+fn code_up_to_the_readers_limit_is_read_and_a_longer_line_is_not() {
+    // The reader reads code of at most 64 KiB (`MAX_LEN`), the length of the
+    // longest line the guard reads: inline code of that length on a line is
+    // read, and safe where it is written whole and does nothing; a line
+    // longer is not read at all (`is too long to read`), in each language,
+    // however the code is given, and is never safe.
+    const MAX_LEN: usize = 64 * 1024;
     let paths = posix();
     let code = |interpreter: &str, filler: usize| match interpreter {
         "python3" => format!("x = '{}'\nprint(x)", "a".repeat(filler)),
@@ -192,7 +192,12 @@ fn code_longer_than_the_readers_limit_is_unknown() {
     };
     for interpreter in ["python3", "node", "ruby"] {
         let flag = if interpreter == "python3" { "-c" } else { "-e" };
-        for (filler, read) in [(2_000, true), (3_100, false), (20_000, false)] {
+        for (filler, read) in [
+            (2_000, true),
+            (3_100, true),
+            (60_000, true),
+            (70_000, false),
+        ] {
             let code = code(interpreter, filler);
             assert_eq!(code.len() <= MAX_LEN, read, "{interpreter}");
             for (whole, line) in [
@@ -202,13 +207,17 @@ fn code_longer_than_the_readers_limit_is_unknown() {
                 let found = format!("{interpreter} {filler}: {:?}", &line[..line.len().min(30)]);
                 let assessment = classify(&line, Shell::Posix, &paths);
                 let unread = assessment.findings().iter().any(|finding| {
-                    finding.rule == Rule::Unknown
-                        && finding.reason == "runs code the guard does not read"
+                    finding.rule == Rule::Unreadable && finding.reason == "is too long to read"
+                        || finding.rule == Rule::Unknown
+                            && finding.reason == "runs code the guard does not read"
                 });
                 assert_eq!(unread, !read, "{found}: {assessment:?}");
                 // A line is safe only for code written whole on it, and read.
                 if read && whole {
                     assert!(assessment.is_safe(), "{found}: {assessment:?}");
+                }
+                if !read {
+                    assert!(!assessment.is_safe(), "{found}: {assessment:?}");
                 }
             }
         }

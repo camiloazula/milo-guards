@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- The code reader reads code of up to 64 KiB again (`MAX_LEN`), where it read
+  3 KiB since 0.2.0. The scan and the budget hold every costly shape found:
+  at 64 KiB the slowest call measured took a fifth of a second and the most
+  memory 180 MB, on a thread of 1 MiB (`docs/design/code.md`, "The length
+  limit"). The script guard judges code of 3 KiB to 64 KiB act by act where it
+  answered `unreadable`, and the shell guard reads inline code that long
+  where it answered `unknown`; what it answers for code within 3 KiB is as
+  before.
+
 ## 0.3.9 (2026-11-29)
 
 A patch release with security fixes. What the guards answer changes, and what

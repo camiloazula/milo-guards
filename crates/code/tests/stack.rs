@@ -40,7 +40,19 @@ fn at_the_bounds() -> Vec<(bool, String)> {
             close.repeat(count)
         )
     };
+    // Lines nested just within the depth, as many as the length limit holds:
+    // every one is read whole, at the longest length the reader reads.
+    let lines = |open: &str, close: &str| {
+        let line = nested(open, "a", close, deep);
+        line.repeat((MAX_LEN - 64) / line.len())
+    };
     vec![
+        (true, lines("(", ")")),
+        (true, lines("f(", ")")),
+        (true, lines("[", "]")),
+        (false, lines("(", ")")),
+        (false, lines("f(", ")")),
+        (false, lines("{a:", "}")),
         (true, nested("(", "a", ")", deep)),
         (true, nested("{1:", "a", "}", deep)),
         (true, nested("f'{", "a", "}'", deep / 2)),
@@ -121,10 +133,17 @@ fn ruby_at_the_bounds() -> Vec<String> {
         )
     };
     let strings = 64;
+    let lines = |open: &str, close: &str| {
+        let line = nested(open, "a", close, deep);
+        line.repeat((MAX_LEN - 64) / line.len())
+    };
     // The brackets of each of eight heredocs' fields: eight of them fit the
     // length limit together.
     let each = deep.min(((MAX_LEN - 256) / 8 - 16) / 2);
     vec![
+        lines("(", ")"),
+        lines("f(", ")"),
+        lines("begin ", " end"),
         nested("(", "a", ")", deep),
         nested("[", "a", "]", deep),
         nested("{a=>", "a", "}", deep),
@@ -293,8 +312,7 @@ fn code_only_one_bound_stops_is_not_read() {
         format!("s = '{}'\n{delete}", "<<A ".repeat(52)),
         format!("x = <<A\nA\n# {}\n{delete}", "'".repeat(210)),
         format!("s = '{}'\n{delete}", "(".repeat(MAX_TREE_DEPTH + 1)),
-        // Twice the depth: the code is at most 3 KiB, which the `deep` of
-        // the other languages' shapes would pass.
+        // Twice the depth, past what the scan lets through.
         format!(
             "x = {}a{}\n{delete}",
             "(".repeat(2 * MAX_TREE_DEPTH),

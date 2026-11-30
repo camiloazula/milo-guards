@@ -222,6 +222,10 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
+/// The size, in KB, from which a row is never stopped: the reader reads it
+/// whole at every size, within the budget.
+const NEVER: usize = usize::MAX;
+
 /// The code the reader does not read, as `(what, language, head, unit,
 /// tail, the size in KB from which it is not read)`: code that meets an
 /// error, stopped where the recovery starts (a recovery that goes round the
@@ -302,14 +306,14 @@ const STOPPED: [(&str, Language, &str, &str, &str, usize); 13] = [
         "x = (\n",
         1,
     ),
-    ("a chain of members", Language::Ruby, "x", ".a", "", 64),
+    ("a chain of members", Language::Ruby, "x", ".a", "", NEVER),
     (
         "two ways that never part",
         Language::Ruby,
         "",
         "a [b];",
         "",
-        64,
+        NEVER,
     ),
 ];
 
@@ -334,9 +338,8 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
 fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
     use milo_guards_core::testing::windows;
     for (what, language, head, unit, tail, from) in STOPPED {
-        // Each size to the length limit, 3 KiB; a shape the reader stops on
-        // only past it is not read for its length.
-        for kb in [1, 2, 3] {
+        // Each size to the length limit, 64 KiB.
+        for kb in [1, 2, 3, 8, 32, 64] {
             let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
             let at = format!("{what} ({language:?}), {kb} KB");
             for paths in [posix(), windows()] {

@@ -110,8 +110,8 @@ Six more functions are for what a caller meets next to the code:
   newline are dropped and the scheme has no case. A relative `./x.js` and an
   installed package (`fs`, `node:fs`) are not foreign.
 
-The limits a caller holds code to are constants: `MAX_LEN` (3 KiB, the
-longest code the reader reads, a deliberate limit of 0.2.0: see
+The limits a caller holds code to are constants: `MAX_LEN` (64 KiB, the
+longest code the reader reads, a limit set by measurement: see
 [The length limit](#the-length-limit)), `MAX_DEPTH` (8, how deep code may run
 code, `exec("…")` inside `exec("…")`) and `MAX_TREE_DEPTH` (400, how deep a
 parse tree is walked). `read` and `understand` refuse longer code
@@ -395,74 +395,102 @@ to its end once for the chain.
 
 ### The length limit
 
-The reader reads code of at most `MAX_LEN` bytes, 3 KiB, and no longer: a
-deliberate limit of 0.2.0. Longer code is not read, before it is scanned or
-parsed: `read` gives an `Unread` act, `understand` says `NotUnderstood`,
-`parses` says no, and `gives_input` and `gives_shell_a_list` say it may; the
-script guard calls it `unreadable`, `is too long to read`, and the shell
-guard calls the inline code of a line (`python3 -c`, `node -e`, an
-interpreter's input, a here-document) that long `unknown`, `runs code the
-guard does not read`, as it calls any code the reader does not read; its
-own limit on a line stays 64 KiB.
+The reader reads code of at most `MAX_LEN` bytes, 64 KiB, and no longer. It
+was 64 KiB in the first releases, 3 KiB from 0.2.0 (a deliberate limit, while
+the cost of a reading was not bounded some other way), and is 64 KiB again
+since the scan and the budget below hold every costly shape found. Longer
+code is not read, before it is scanned or parsed: `read` gives an `Unread`
+act, `understand` says `NotUnderstood`, `parses` says no, and `gives_input`
+and `gives_shell_a_list` say it may; the script guard calls it `unreadable`,
+`is too long to read`, and the shell guard calls the inline code of a line
+(`python3 -c`, `node -e`, an interpreter's input, a here-document) that long
+`unknown`, `runs code the guard does not read`, as it calls any code the
+reader does not read. The shell guard's own limit on a line is the same
+64 KiB, so a line past it is `unreadable` for its length before its code is
+looked at. One limit holds for the three languages: every shape measured fits
+the bar at 64 KiB in each, so none has a limit of its own, and `MAX_LEN` is
+the public upper bound a caller holds code to.
 
-The reader's own tests of its budget (`tests/parse_budget.rs`) lift the
-limit, through its `testing` feature, to the 64 KiB the budget was measured
-to, so the budget stays held to every shape it stops at every length it was
-measured at: within the limit it is what bounds a line of many pieces of
-code, and past it should the limit rise.
+The reader's own tests of its budget (`tests/parse_budget.rs`) read code at
+every size from 1 KiB to the limit, so the budget stays held to every shape
+it stops at every length it is read at.
 
 The scan and the budget below hold every shape of costly code found, as the
 grammars' lexers read the text. What they would not hold costs what the
 grammar's own reading of it costs, and some readings grow faster than the
 code: in time and memory with its square, or in stack with its depth. The
-length limit bounds that cost whatever the scan makes of the code. It was
-set by measurement: every costly shape measured (1,233 files of Python, of
-JavaScript and of shell lines that hand them to an interpreter), brought to
-each size with its repeated units (the runs of a short unit scaled, the
-blocks of a long one scaled, and its first bytes alone) and with its head
-kept, was read by `read` and `understand`, judged by the script guard, and
-given to `python3 -c` or `node -e` and in a here-document to the shell
-guard, each call on a thread of 1 MiB in a release build (the least time of
-three runs, and the most memory allocated, by Rust and by tree-sitter):
+length limit bounds that cost whatever the scan makes of the code. It is set
+by measurement, to one bar: at the limit every costly shape stays within a
+quarter of a second for the slowest single call, 256 MB of memory allocated
+(by Rust and by tree-sitter) and no abort on a thread of 1 MiB, all in a
+release build. A shape is brought to each length by repeating its unit, with
+and without a head (none, a real head of a few lines, and half the code as
+plain lines before it); every call is made on a thread of 1 MiB, and the
+time is the least of three runs and the memory the most allocated:
+`read`, `understand`, the script guard's judgement, the shell guard on
+`python3 -c`, `node -e` and `ruby -e` with the code in one word, and on a
+here-document handing the code to the interpreter.
+
+The shapes measured: every shape of `tests/parse_budget.rs`,
+`tests/timing.rs` and `tests/stack.rs` and every row of the scan's table
+below (some 1,370 for each length, in Python, JavaScript and Ruby, among them
+Python the grammar reads two ways at once, `await` read as a name between
+operators with a list's element every few units, runs of comment lines in a
+block, an opener left open, a document opened on every line, and brackets
+nested to the most the scan lets through, on one line and line after
+line); each unit of one or two tokens of a vocabulary of 54 to 60 tokens of
+each language repeated to the length (9,732 of them, at 32 KiB and 64 KiB);
+and the first 32 KiB and 64 KiB of the real files of this machine's Python
+3.11 (site-packages too), npm's JavaScript and Homebrew's Ruby that are at
+least half as long (1,045 windows of 32 KiB, 467 of 64 KiB), read as data
+only, never run.
 
 | Length | Slowest call | Most memory | Aborted on a thread of 1 MiB |
 | --- | --- | --- | --- |
-| 1 KiB | 34 ms | 31 MB | none |
-| 2 KiB | 67 ms | 108 MB | none |
-| 3 KiB | 151 ms | 221 MB | none |
-| 3,200 B | 163 ms | 235 MB | none |
-| 3,328 B | 176 ms | 266 MB | none |
-| 4 KiB | 257 ms | 469 MB | none |
+| 4 KiB | 26 ms (`read`, Ruby, a backtick opened) | 3 MB | none |
+| 8 KiB | 54 ms (`node -e`, JavaScript, quotes) | 5 MB | none |
+| 16 KiB | 130 ms (`node -e`, JavaScript, quotes) | 12 MB | none |
+| 32 KiB | 131 ms (`python3 -c`, Python, comment lines in a block) | 46 MB | none |
+| 40 KiB | 128 ms (here-document, Ruby, `=begin` on every line) | 71 MB | none |
+| 48 KiB | 137 ms (here-document, Ruby, `=begin` on every line) | 102 MB | none |
+| 56 KiB | 158 ms (`python3 -c`, JavaScript, a chain of calls) | 138 MB | none |
+| 64 KiB | 175 to 220 ms (`read`, JavaScript, a chain of calls) | 180 MB | none |
 
-The costliest at every length from 2 KiB on is Python the grammar reads two
-ways at once; its memory grows with the square of the code. 3 KiB is the
-longest length, in whole KiB, at which every costly shape measured stays
-within a quarter of a second and 256 MB and fits a thread of 1 MiB.
-JavaScript whose stack grows with its depth fits it far past the limit.
+The slowest calls are plain valid code read at the grammar's own speed (a
+chain of calls, 3 to 4 microseconds a byte) and the shapes the budget stops
+at its counts, which take at most what the counts allow: none grows with the
+square of the code past 32 KiB. The costliest in memory is Python and
+JavaScript nested to the most the scan lets through, line after line, whose
+memory is the walk's and grows with the square of the code: 12 MB at 16 KiB,
+46 MB at 32 KiB, 180 MB at 64 KiB, so a limit past about 76 KiB would pass
+256 MB. The 0.2.0 measurement found 469 MB at 4 KiB for Python the grammar
+reads two ways at once; the stars it needs are counted and refused by the
+scan now (`MAX_STARS_AFTER_OPERATORS`, `MAX_RAW_STARS`) and the drops and
+merges of versions are counted over the code (`TANGLE_RATE`), so the same
+shape is stopped before it costs memory, at every length. Of the other
+shapes none passed 38 MB (Ruby, an opened backtick, in a here-document). No
+count of the budget changed to raise the limit. A call varied by up to
+100 ms between runs with the machine's load (a single run of the chain of
+calls took 277 ms, its least of five 219 ms); the table gives the least of
+three runs.
 
-Ruby is held to the same length, and was measured at it the same way (an
-optimized build, a thread of 1 MiB, each call's least of five): the 19,757
-windows of 3 KiB of 11,181 real files, each unit of one or two tokens of a
-vocabulary of 60 repeated to 3 KiB (7,260 of them), 60,000 units of three
-tokens, 30,000 repeated units after a prefix of four tokens, 80,000 strings
-of random tokens and of valid code with random tokens before or after it,
-and the 188 shapes at the scan's bounds with an error before, after or in
-them. The slowest call took 0.1 s (`+:s-%q(\}\}\}…`, a `%q` literal never
-closed, in `understand`: 0.096 s) and no process held more than 19 MB:
-Ruby's grammar has no shape found whose memory grows with the square of the
-code as Python's does, and the budget holds the work of the code a limit
-that rose would let through, as `tests/parse_budget.rs` holds it at every
-size to 64 KB.
+The shell guard's own reading of a here-document, not the reader's, took
+memory with the square of the line's length for a body of `\||` repeated
+(1 GB for 32 KiB, 4 GB for 64 KiB, the same with `cat` as the program): that
+is the shell guard's, past the reader's, and the same at any limit of the
+reader's; it is not held by this limit.
 
-The price is code that is not read: of the 28,299 files of Python and
-JavaScript below (up to 64 KB), 2,164 of the 3,590 of Python (60 %) and
-6,761 of the 24,709 of JavaScript (27 %) are longer than 3 KiB; of the
-72,817 files of both corpora, 24,224 of 38,039 of Python (64 %) and 11,788
-of 34,778 of JavaScript (34 %). The script guard calls each of them
-`unreadable`, where it found the acts in them; inline code that long on a
-shell line is as rare as such lines are (none of the everyday answers, the
-longest of which is 174 bytes, nor any case line holds one). A later release
-may raise the limit once the cost of a reading is bounded some other way.
+The real files, windowed so, cost at most 40 ms (Python), 28 ms (JavaScript)
+and 37 ms (Ruby) a call, and no more than 12 MB.
+
+The price of the limit is code that is not read. Of the files on this
+machine, 61 % of 638 Python, 39 % of 1,135 JavaScript and 40 % of 10,371
+Ruby are longer than 3 KiB, and 1.7 %, 0.9 % and 1.5 % are longer than
+64 KiB: the script guard called each of the first `unreadable` where the
+limit was 3 KiB, and does so for the few of the second now. Every file of
+the earlier corpora below (28,299 files of Python and JavaScript, and 7,820
+of Ruby, each up to 64 KB) is within the limit. Inline code that long on a
+shell line is as rare as such lines are.
 
 ### Errors
 
@@ -548,7 +576,7 @@ scan only ever refuses code, which is then not parsed:
 
 | What the scan counts | Bound | What it stops |
 | --- | --- | --- |
-| the code's length | 3 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
+| the code's length | 64 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
 | the openers left open at once: brackets; in Python each string in a format string's field, and each field; in JavaScript each template and `${…}` field, and each JSX element and `{…}` in one | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, as deep as what is left open, as it merges the ways it reads the code |
 | the brackets (`(`, `[`, `{`) left open at once, counted so that no misreading lowers the count: every opener counts, in strings and comments too; a closer closes the last opener where the reading of the text saw code and no comment may be open by the bytes alone (after a `#`, `//`, `<!--` or `-->` on its line, or between `/*` and `*/`), and anywhere else only an opener of its kind with nothing between them that could start or end a string, a comment, a regular expression, a template's text or JSX | 2,000 (`MAX_RAW_DEPTH`): past it, not read | the same, where the reading of the text was misled: closers inside a comment once cancelled the openers before them, so blocks nested some thousands deep to the grammar overflowed a thread of 1 MiB; tree-sitter's parse overflowed one at some 11,000 blocks nested by labels, the least of any shape the other bounds let through |
 | in JavaScript, on the bytes alone, the word `await` (wherever it stands, after a `.` or `...` too) followed, past anything that is not part of a name, and past an HTML-like comment read both as one, to where the grammar ends it (a line feed, U+2028 or U+2029; it runs past a carriage return), and as none, by a `/`, in strings and comments too | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name divided and as the keyword before a regular expression |
@@ -636,7 +664,8 @@ them, whatever the scan would say:
   grammar, once it has met an error, takes any token for valid and the
   scanner reads one (a quote, `<<`, a backslash and a word the next backtick
   ends, a long way on, took the scanner to the abort in a random noise of
-  3 KiB, which an exception for the place after a quote let through). This
+  3 KiB, which an exception for the place after a quote let through; the
+  limit was 3 KiB then). This
   alone keeps the abort unreachable: a word longer than the scanner holds is
   the only way to it.
 - more than 150 `#{` in all (`MAX_RUBY_INTERPOLATIONS`): a literal opens
@@ -685,14 +714,15 @@ them, whatever the scan would say:
   does not count, every opener of its kind to the end of the code.
 
 Of 7,820 distinct real Ruby files (CRuby's standard library, Homebrew and
-the gems it vendors, up to 64 KB each), 2,876 (37 %) are longer than 3 KiB,
-which the reader does not read (63 of them the raw text refuses besides);
-of the 4,944 within it, the raw text refuses 6, each for a heredoc's word:
-a `<<` and a quote the raw text cannot tell from a heredoc's start (`" +-<<"`
+the gems it vendors, up to 64 KB each, all within the limit), the raw text
+refuses 69, 6 of the 4,944 shorter than 3 KiB (each for a heredoc's word: a
+`<<` and a quote the raw text cannot tell from a heredoc's start (`" +-<<"`
 in a string of minitest's, `'<<'` in rubocop's, and `describe "#<<"` in four
-of Homebrew's own specs). The scan before a parse
-refuses none of the others and stops none: 6 do not parse as the grammar
-reads them (newer syntax). The slowest took 3 ms.
+of Homebrew's own specs)) and 63 of the 2,876 longer. The scan before a
+parse refuses none of the others and stops none: 6 do not parse as the
+grammar reads them (newer syntax). The slowest, measured at 3 KiB when that
+was the limit, took 3 ms; at the limit the real files cost at most 37 ms
+(see [The length limit](#the-length-limit)).
 
 tree-sitter-ruby's parser itself needs little stack: valid Ruby nested 4,000
 deep by any opener, and 64 KB of each shape it reads two ways (`p /a/`, `a
