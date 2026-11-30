@@ -843,6 +843,9 @@ mod tests {
             ("cat <<\"E\" >x\n(((\nE\n", "cat <<\"E\" >x\n"),
             ("cat <<-\\E\n(\n\tE\n'('", "cat <<-\\E\nx"),
             ("cat <<E\na(b\nE\n", "cat <<E\n"),
+            // A plain delimiter may start with an underscore and hold one.
+            ("cat <<_E\na(b\n_E\n", "cat <<_E\n"),
+            ("cat <<E_1\na(b\nE_1\n", "cat <<E_1\n"),
             ("cat <<E\n$(a)\nE\n", "cat <<E\n$(a)\nE\n"),
             ("cat <<E\na \\\nE\n", "cat <<E\na \\\nE\n"),
             ("cat <<'E'\n(\n", "cat <<'E'\n(\n"),
