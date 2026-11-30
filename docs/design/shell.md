@@ -5591,8 +5591,8 @@ and so is every piece of the line read
 after it: `unknown`, `runs code the guard does not read`, and the effect is
 unknown, with what the line does beside it kept. JavaScript the grammar reads
 two ways at once, code nested past the depth the reader walks, a lexer that
-goes over the same text again and again, and a chain of calls named again
-from each link are stopped so. Inline code with a
+goes over the same text again and again are stopped so, and a chain of
+thousands of calls, found too deep to read, is `unknown` the same way. Inline code with a
 syntax error is not read through it either (the reader stops where the
 grammar starts to recover from the error, so a recovery that would go round
 the same tokens with no end costs some milliseconds): `unknown`, with what

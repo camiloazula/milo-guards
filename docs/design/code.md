@@ -390,15 +390,28 @@ a limit is dropped, not read as any string, so a few hundred bytes of
 `a = a + a` cannot take seconds or gigabytes. A name that went over a limit is
 an unknown path, never a known one: no limit makes code understood. A list of
 arguments to a program is built in work that grows with the list: each word
-is put at the end of each list as it is. A chain of assignments is followed
-to its end once for the chain.
+is put at the end of each list as it is. The lists of one call, one for each
+choice of a string for each name that is set to several, hold at most 32 Ki
+arguments and 256 KiB in all, as they would end (`MAX_LISTED`,
+`MAX_LISTED_BYTES`, and 256 lists, `MAX_CHOICES`): past it the names left
+are each one word only known when the code runs, never fewer words, and a
+call of thousands of words with seven names of two strings among them is not
+128 lists that each hold every word (1.1 GB at 64 KiB). The dotted names
+worked out from the code are kept for the next time they are asked, up to
+32 MiB in all (`NAMES_KEPT`): a name as long as the code, read thousands of
+times, is not held thousands of times (546 MB at 64 KiB). A chain of
+assignments is followed to its end once for the chain, and a chain of calls
+or members found too deep to read (past `MAX_TREE_DEPTH` levels) is worked
+out once, not again from each of its links; the code is then `deep`, which
+the guards answer as code too deeply nested to read, never safe.
 
 ### The length limit
 
 The reader reads code of at most `MAX_LEN` bytes, 64 KiB, and no longer. It
 was 64 KiB in the first releases, 3 KiB from 0.2.0 (a deliberate limit, while
 the cost of a reading was not bounded some other way), and is 64 KiB again
-since the scan and the budget below hold every costly shape found. Longer
+since the scan, the budget and the bounds on what a reading keeps (below) hold
+every costly shape found. Longer
 code is not read, before it is scanned or parsed: `read` gives an `Unread`
 act, `understand` says `NotUnderstood`, `parses` says no, and `gives_input`
 and `gives_shell_a_list` say it may; the script guard calls it `unreadable`,
@@ -421,15 +434,18 @@ grammar's own reading of it costs, and some readings grow faster than the
 code: in time and memory with its square, or in stack with its depth. The
 length limit bounds that cost whatever the scan makes of the code. It is set
 by measurement, to one bar: at the limit every costly shape stays within a
-quarter of a second for the slowest single call, 256 MB of memory allocated
-(by Rust and by tree-sitter) and no abort on a thread of 1 MiB, all in a
+quarter of a second for the slowest single call, 256 MB of peak memory
+(Rust and tree-sitter together) and no abort on a thread of 1 MiB, all in a
 release build. A shape is brought to each length by repeating its unit, with
 and without a head (none, a real head of a few lines, and half the code as
 plain lines before it); every call is made on a thread of 1 MiB, and the
-time is the least of three runs and the memory the most allocated:
+time is the least of the runs (three for the slowest rows) and the memory the most allocated:
 `read`, `understand`, the script guard's judgement, the shell guard on
 `python3 -c`, `node -e` and `ruby -e` with the code in one word, and on a
-here-document handing the code to the interpreter.
+here-document handing the code to the interpreter. The memory is counted by
+an allocator written for the measuring program (a program of its own, which
+the workspace's `unsafe_code = forbid` keeps out of the tests) that counts
+Rust's allocations and, through tree-sitter's `set_allocator`, its own.
 
 The shapes measured: every shape of `tests/parse_budget.rs`,
 `tests/timing.rs` and `tests/stack.rs` and every row of the scan's table
@@ -440,48 +456,99 @@ block, an opener left open, a document opened on every line, and brackets
 nested to the most the scan lets through, on one line and line after
 line); each unit of one or two tokens of a vocabulary of 54 to 60 tokens of
 each language repeated to the length (9,732 of them, at 32 KiB and 64 KiB);
-and the first 32 KiB and 64 KiB of the real files of this machine's Python
+the first 32 KiB and 64 KiB of the real files of this machine's Python
 3.11 (site-packages too), npm's JavaScript and Homebrew's Ruby that are at
 least half as long (1,045 windows of 32 KiB, 467 of 64 KiB), read as data
-only, never run.
+only, never run; and the shapes an adversarial review of the first
+measurement found, which that measurement had missed because each is costly
+only through a count that the shapes before it did not make large:
+
+- **A chain of calls with arguments**, `x = a` and `.b(a,a,a,a,a,a,a,a,a,a)`
+  repeated. The name of each link was worked out from the names below it,
+  which are only kept once the walk has begun, and past 400 levels (the most
+  the walk reads) not at all: each link worked out again about 400 levels,
+  each costing a walk of the arguments of a call, 0.7 to 0.9 s at 64 KiB,
+  0.4 s at 32 KiB, and 273 ms for a shell line of 21 pieces of 3,000 bytes
+  (43 ms in 0.3.9). The names are kept in every pass over the tree, dropped
+  when a name is bound anew, and code found too deep to read is worked out
+  no further, so a chain is told once.
+- **A name read many times**, `x = ` and a name of 32 KiB, then `x` on each
+  of the lines after it. Each read gave back the whole name, and each was
+  kept: 546 MB at 64 KiB, with the square of the length (139 MB at 32 KiB).
+  The names kept are held to 32 MiB (`NAMES_KEPT`), past which a name is
+  worked out again where it is asked.
+- **A call with names of several strings among thousands of words**, seven
+  names set to two strings each and `subprocess.run(['rm', a0, …, a6, b0, b0,
+  …])`: 128 lists that each hold every word, 1.1 GB and 1 s at 64 KiB in the
+  shell guard, and with names of 4 KB each 11.8 s and 1.4 GB for 3,000
+  bytes, in 0.3.9 too. The lists of a call hold 32 Ki arguments and 256 KiB
+  together at most (`MAX_LISTED`, `MAX_LISTED_BYTES`), and the names left
+  past it are each one word only known when the code runs.
 
 | Length | Slowest call | Most memory | Aborted on a thread of 1 MiB |
 | --- | --- | --- | --- |
-| 4 KiB | 26 ms (`read`, Ruby, a backtick opened) | 3 MB | none |
-| 8 KiB | 54 ms (`node -e`, JavaScript, quotes) | 5 MB | none |
-| 16 KiB | 130 ms (`node -e`, JavaScript, quotes) | 12 MB | none |
-| 32 KiB | 131 ms (`python3 -c`, Python, comment lines in a block) | 46 MB | none |
-| 40 KiB | 128 ms (here-document, Ruby, `=begin` on every line) | 71 MB | none |
-| 48 KiB | 137 ms (here-document, Ruby, `=begin` on every line) | 102 MB | none |
-| 56 KiB | 158 ms (`python3 -c`, JavaScript, a chain of calls) | 138 MB | none |
-| 64 KiB | 175 to 220 ms (`read`, JavaScript, a chain of calls) | 180 MB | none |
+| 3 KiB | 21 ms (here-document, Python, names of two strings among many words) | 10 MB | none |
+| 16 KiB | 121 ms (`node -e`, JavaScript, quotes) | 36 MB | none |
+| 32 KiB | 131 ms (`read`, JavaScript, a comment opened and left open) | 38 MB | none |
+| 48 KiB | 133 ms (`ruby -e`, Ruby, `=begin` opened) | 41 MB | none |
+| 64 KiB | 145 ms (`node -e`, JavaScript, `/*class ` repeated) | 43 MB | none |
 
-The slowest calls are plain valid code read at the grammar's own speed (a
-chain of calls, 3 to 4 microseconds a byte) and the shapes the budget stops
-at its counts, which take at most what the counts allow: none grows with the
-square of the code past 32 KiB. The costliest in memory is Python and
-JavaScript nested to the most the scan lets through, line after line, whose
-memory is the walk's and grows with the square of the code: 12 MB at 16 KiB,
-46 MB at 32 KiB, 180 MB at 64 KiB, so a limit past about 76 KiB would pass
-256 MB. The 0.2.0 measurement found 469 MB at 4 KiB for Python the grammar
-reads two ways at once; the stars it needs are counted and refused by the
-scan now (`MAX_STARS_AFTER_OPERATORS`, `MAX_RAW_STARS`) and the drops and
-merges of versions are counted over the code (`TANGLE_RATE`), so the same
-shape is stopped before it costs memory, at every length. Of the other
-shapes none passed 38 MB (Ruby, an opened backtick, in a here-document). No
-count of the budget changed to raise the limit. A call varied by up to
-100 ms between runs with the machine's load (a single run of the chain of
-calls took 277 ms, its least of five 219 ms); the table gives the least of
-three runs.
+The most memory, from 16 KiB, is a name of half the code read many times, in
+Python (`python3 -c`), with the names it holds up to the bound. The three
+shapes of the review, at the same lengths, for the slowest call and the most
+memory of a shape (`read`, `understand`, the script guard's judgement and
+the shell guard on its code, the least of three runs):
 
-The shell guard's own reading of a here-document, not the reader's, took
-memory with the square of the line's length for a body of `\||` repeated
-(1 GB for 32 KiB, 4 GB for 64 KiB, the same with `cat` as the program): that
-is the shell guard's, past the reader's, and the same at any limit of the
-reader's; it is not held by this limit.
+| Shape | 3 KiB | 16 KiB | 32 KiB | 48 KiB | 64 KiB |
+| --- | --- | --- | --- | --- | --- |
+| a chain of calls with arguments (JavaScript) | 6 ms, 1 MB | 19 ms, 3 MB | 35 ms, 6 MB | 52 ms, 10 MB | 68 ms, 13 MB |
+| a name read many times (Python) | 3 ms, 2 MB | 14 ms, 36 MB | 30 ms, 38 MB | 48 ms, 41 MB | 70 ms, 43 MB |
+| names of two strings among many words (JavaScript) | 21 ms, 10 MB | 32 ms, 15 MB | 46 ms, 18 MB | 59 ms, 19 MB | 77 ms, 25 MB |
 
-The real files, windowed so, cost at most 40 ms (Python), 28 ms (JavaScript)
-and 37 ms (Ruby) a call, and no more than 12 MB.
+The slowest calls are plain valid code read at the grammar's own speed and
+the shapes the budget stops at its counts, which take at most what the
+counts allow: none grows with the square of the code. The costliest in
+memory is a name as long as half the code read many times, which the cache of
+names holds to 32 MiB, so the memory grows with the length until the cache
+is full and no further (the nested brackets of the first measurement, line
+after line, are the same thing: 180 MB at 64 KiB before the names were held,
+less than 40 MB now). The 0.2.0 measurement found 469 MB at 4 KiB for Python
+the grammar reads two ways at once; the stars it needs are counted and
+refused by the scan now (`MAX_STARS_AFTER_OPERATORS`, `MAX_RAW_STARS`) and
+the drops and merges of versions are counted over the code (`TANGLE_RATE`),
+so the same shape is stopped before it costs memory, at every length. No
+count of the budget changed to raise the limit; the three bounds above were
+added, each a count of what the code is made of, never the clock, so the
+same answer on every machine. The rows of the tables are the least of three
+runs, for the slowest few of each length; the 1,370 shapes, the vocabulary
+and the real files were each read once at the lengths of the table
+(and the slowest rows of them again, three times each), and a call varies
+by some ten milliseconds between runs with the machine's load. The 9,732
+units of the vocabulary were read at 32 KiB and at 64 KiB, as before.
+
+What bounds time and memory is a measured bound, and the tests hold it two
+ways. The counts run in every build (`tests/parse_budget.rs`: the units of
+the walk, the bytes of names kept; `tests/argument_lists.rs`: the lists of a
+call; the script guard's `tests/work.rs`). The clock and the memory are
+read in the optimized build of `just timing`: `tests/timing.rs` holds the
+shapes of the review to a few times what plain code of the same length takes
+in the same run (a ratio, so a machine's speed cancels out of it: the chain
+of calls with arguments took twenty times), and `tests/memory.rs` holds
+them to 256 MB of the process's own peak, read from `/proc` on Linux, where
+the counting allocator that would read it everywhere needs `unsafe`, which
+the workspace forbids.
+
+A shape past what the reader is asked to hold: the shell guard's own reading
+of a here-document, not the reader's, takes memory with the square of the
+line's length for a body of `\||` repeated (1 GB for 32 KiB, 4 GB for
+64 KiB, the same with `cat` as the program). That is the shell guard's, not
+the reader's, the same at any limit of the reader's and unchanged from 0.3.9,
+and not held by this limit; it is filed as
+[#401](https://github.com/camiloazula/milo-guards/issues/401) and kept out
+of the reader's table.
+
+The real files, windowed so, cost at most 41 ms (Python), 28 ms (JavaScript)
+and 36 ms (Ruby) a call, and no more than 12 MB.
 
 The price of the limit is code that is not read. Of the files on this
 machine, 61 % of 638 Python, 39 % of 1,135 JavaScript and 40 % of 10,371
@@ -743,7 +810,7 @@ For a budget made for `len` bytes:
 | drops and merges of the versions a parse keeps (`condense`), over the code the lexers move through: each counts one, each byte takes back a quarter of a thousandth, and what is left over is carried from parse to parse within the budget | 384 left over at any point, so 256 for each KB of any stretch of the code and 384 (`TANGLE_RATE`, `TANGLE_BASE`) | code the grammar reads two ways at once more densely than any real code |
 | choices between the trees of two ways, as a step that goes back through versions merged before builds a tree for each (`select_…`) | 512 in one parse (`MAX_SELECTED`), 1,024 in all (`SELECTED_IN_ALL`) | steps whose work grows with the ways merged, which no count of steps sees |
 | reports a parse makes without the log (below) | 32 in one parse (`MAX_QUIET`), 64 in all (`QUIET_IN_ALL`) | code read in pieces, each to its end where no count sees it |
-| units of the reader's own work: each node a walk visits, each name worked out | `16 · len` and 64 Ki (`WALK_BYTES`, `WALK_BASE`) | a name worked out again from each of many links of a chain |
+| units of the reader's own work: each node a walk visits, each name worked out | `16 · len` and 64 Ki (`WALK_BYTES`, `WALK_BASE`) | the backstop for a name worked out again and again: names are kept once worked out (`NAMES_KEPT`) and a chain found too deep is worked out once, so the chains found take some ten for each byte; it stops what the names kept do not hold (a name longer than the bytes kept) |
 
 The log costs a parse some four times its time, so a parse is first run
 without it, for at most 32 reports (and no more than are left of the

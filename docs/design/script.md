@@ -327,8 +327,9 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   over the same text again and again (a run of comment lines in a block
   longer than 182 to 755 lines after code longer than a kilobyte or two, by
   the length of its lines and of the code before it; see
-  [Code: Limits](code.md#limits)), and a chain of calls named again from each link, each of which
-  took seconds, are answered so on every machine; and so is code that runs
+  [Code: Limits](code.md#limits)), each of which took seconds, are answered
+  so on every machine, and so is a chain of thousands of calls, which
+  nests too deeply to read (`nests too deeply to read`); and so is code that runs
   piece after piece of code each read whole within the bounds of one parse,
   which the one budget adds up. Python the grammar reads two ways at once
   holds a star where Python allows none, and is code that does not parse.
