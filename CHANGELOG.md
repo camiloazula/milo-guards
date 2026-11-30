@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.11 (2026-11-30)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a line whose pipes are escaped, or hidden in a
+here-document body the bash grammar reads as code, is counted before it is
+parsed, so a line of 64 KiB that took up to 14.6 s and 9 GB in 0.3.10 takes a
+few milliseconds and 3 MB. Of the 2,934 everyday answers, 2,908 are `safe`,
+as in 0.3.10: a false-alarm share of 0.9 %, and no everyday answer moved.
+
 - `milo-guards-shell`: a line whose pipes are escaped, or hidden in a
   here-document the bash grammar reads as code, is counted before it is
   parsed, as a plain pipeline is. A body of `\||` repeated (a pipeline of
