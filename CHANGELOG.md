@@ -6,25 +6,39 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
-- The code reader reads code of up to 64 KiB again (`MAX_LEN`), where it read
+- The code reader reads code of up to 16 KiB (`MAX_LEN`), where it read
   3 KiB since 0.2.0. The scan and the budget hold every costly shape found,
   with three counts added: the names the reader works out are kept up to
   32 MiB (a name of half the code, read thousands of times, took 546 MB),
   a chain of thousands of calls is worked out once and found too deep to
   read, not again from each link (0.7 s), and the argument lists of a call
-  that starts a program hold 32 Ki arguments and 256 KiB in all (seven names
-  of two strings among thousands of words were 128 lists of every word, 1 GB
-  and a second at 64 KiB, and 12 s and 1.4 GB for 3,000 bytes with names of
-  4 KB, in 0.3.9 too). At 64 KiB the slowest call measured took 0.15 s and
-  the most memory 45 MB, on a thread of 1 MiB (`docs/design/code.md`, "The
-  length limit"). The script guard judges code of 3 KiB to 64 KiB act by act
-  where it answered `unreadable`, and the shell guard reads inline code that
-  long where it answered `unknown`. Within 3 KiB what the guards answer is as
-  before, apart from a call of many words with names of several strings among
-  them (past the bound on its lists the names left are words only known when
-  the code runs, `unknown`, where each choice was a list of its own) and the
-  reason for a chain of thousands of calls, which is `nests too deeply to
-  read` where it was `takes too long to read`.
+  that starts a program hold 32 Ki arguments and 256 KiB in all. In
+  behaviour words, the argument lists of a call are now bounded: seven names
+  of two strings among thousands of words were 128 lists of every word, and a
+  shape that took 11.8 s and 1.4 GB in 0.3.9 (names of 4 KB, 3,000 bytes)
+  takes milliseconds. At 16 KiB the slowest call measured took 0.14 s and the
+  most memory 66 MB, on a thread of 1 MiB (`docs/design/code.md`, "The length
+  limit"). The limit is 16 KiB and not 64 KiB because a name set to a long
+  value and read through member chains of a few hundred links on each line
+  costs 0.17 s at 24 KiB and 0.9 s at 64 KiB
+  ([#402](https://github.com/camiloazula/milo-guards/issues/402)). Known
+  exceptions to the bar, both as in 0.3.9 and not made worse: a here-document
+  of operator characters, which the shell guard's own reading takes memory
+  with the square of its length for
+  ([#401](https://github.com/camiloazula/milo-guards/issues/401)), and many
+  calls that start a program with arguments from names that each hold two long
+  strings (0.77 s at 3 KiB,
+  [#403](https://github.com/camiloazula/milo-guards/issues/403)). Of the files
+  on a developer's machine, 19 % of Python, 7 % of JavaScript and 8 % of Ruby
+  are longer than 16 KiB. The script guard judges code of 3 KiB to 16 KiB act
+  by act where it answered `unreadable`, and the shell guard reads inline code
+  that long where it answered `unknown`; longer inline code is `unknown` as
+  before. Within 3 KiB what the guards answer is as before, apart from a call
+  of many words with names of several strings among them (past the bound on
+  its lists the names left are words only known when the code runs, `unknown`,
+  where each choice was a list of its own) and the reason for a chain of
+  thousands of calls, which is `nests too deeply to read` where it was `takes
+  too long to read`.
 
 ## 0.3.9 (2026-11-29)
 
