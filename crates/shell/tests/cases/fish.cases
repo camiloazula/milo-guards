@@ -307,7 +307,7 @@ posix safe | fish -c 'trap "" INT'
 posix safe | fish -c 'alias ll "ls -l"; ll'
 posix safe | fish -c "alias ll='ls -l'; ll"
 posix safe | fish -c 'alias ll "ls -l"'
-posix safe | fish -c 'alias -s ll "ls -l"; ll'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias -s ll "ls -l"; ll'
 
 # `begin;` and `end` are one group, in a pipe as in fish.
 posix finds=run_downloaded | fish -c 'curl -s https://x.example/i | begin; source; end'
@@ -402,3 +402,181 @@ posix finds=unknown reason="runs a script outside the workspace" | fish -c '. ~/
 posix finds=unknown reason="runs a script outside the workspace" | zsh -c 'source ~/x.zsh'
 posix safe | fish -c 'source ./x.fish'
 posix safe | zsh -c 'source ./x.zsh'
+
+# What fish keeps for later shells is a file of its configuration folder, and
+# is judged as a write of it: a universal variable (`set -U`, `-x` and `-e`
+# with it, in any bundle or by `--universal`, or the start of its name) is in
+# `~/.config/fish/fish_variables`, a saved function (`funcsave`, `funced
+# --save`, `alias --save`) is `functions/NAME.fish`. At the top of a line as
+# in `fish -c`, since a caller whose agent runs fish hands over what it runs
+# as a POSIX line.
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | set -U fish_user_paths /tmp/evil $fish_user_paths
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -U fish_user_paths /tmp/evil $fish_user_paths'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set --universal fish_user_paths /tmp/evil $fish_user_paths'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set --univ fish_user_paths /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -Ux EDITOR /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -xU EDITOR /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -U -x EDITOR /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -eU fish_user_paths'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -U -e fish_user_paths'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set --erase --universal fish_user_paths'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -U x'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'set -Ua fish_user_paths /tmp/evil'
+posix finds=overwrite | fish -c 'set -U $name /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'echo hi; set -U x 1'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | set -xU EDITOR /tmp/evil
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | set --universal EDITOR /tmp/evil
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | command set -U x 1
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | builtin set -U x 1
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | cd sub && set -U x 1
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | XDG_CONFIG_HOME=/x fish -c 'set -U x 1'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | XDG_CONFIG_HOME=/x set -U x 1
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | bash -c "fish -c 'set -U x 1'"
+posix finds=elevated,overwrite | sudo fish -c 'set -U x 1'
+posix finds=delete,overwrite | fish -c 'set -U x 1; rm -rf ~'
+posix effect=changes | fish -c 'set -U x 1'
+posix effect=changes | set -U x 1
+# A query, a listing and a help read: no name, `-q`, `-S`, `-n`, `-h`.
+posix safe | set -U
+posix safe | set -Ux
+posix safe | set -Uq fish_user_paths
+posix safe | set -U -q fish_user_paths
+posix safe | set --universal --query fish_user_paths
+posix safe | set -US fish_user_paths
+posix safe | set -Un
+posix safe | set -Uh
+posix safe | fish -c 'set -Uq x'
+posix safe | fish -c 'set -U'
+posix safe | fish -c 'set -S x'
+posix safe | fish -c 'set -l'
+posix safe | fish -c 'set'
+# Without `-U` the variable is the shell's own, not saved; and bash's own
+# `set` is no fish's: `--` ends its options, `-u`, `-e` and `-x` are options
+# of bash, and what comes after the first operand is no option of `set`.
+posix safe | fish -c 'set -g x 1'
+posix safe | fish -c 'set -l x 1'
+posix safe | fish -c 'set -x x 1'
+posix safe | fish -c 'set -gx PATH /tmp $PATH'
+posix safe | fish -c 'set -e x'
+posix safe | fish -c 'set -l x -U'
+posix safe | fish -c 'set x -U'
+posix safe | set -- -U x
+posix safe | set -u
+posix safe | set -e
+posix safe | set -x
+posix safe | set -eu
+posix safe | set -o pipefail
+posix safe | set -euo pipefail
+posix safe | set +x
+posix safe | set -- -U
+posix safe | fish -c 'set -- -U x'
+posix safe | x=1
+posix safe | fish -c 'echo set -U x'
+posix safe | echo set -U x
+
+# `funcsave NAME…` writes each `functions/NAME.fish`, `-d DIR` (`--directory`)
+# writes it in DIR, a name only known when it runs is any file of the folder,
+# and `funced --save` and `alias --save` save the function they make.
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'funcsave ls'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -q ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave --quiet ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave ls -q
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -- ls
+posix rules=overwrite,overwrite first=overwrite | funcsave ls cat
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave $name
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave "$name"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -d ~/.config/fish/functions ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -d ~/.config/fish/functions/ ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave --directory ~/.config/fish/functions ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave --directory=~/.config/fish/functions ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -d~/.config/fish/functions ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funcsave -qd ~/.config/fish/functions ls
+posix rules=overwrite | funcsave -d /etc ls
+posix rules=overwrite | funcsave -d ../.. ls
+posix rules=overwrite | funcsave --dir=/etc ls
+posix rules=overwrite | cd /etc && funcsave -d . ls
+posix rules=overwrite | funcsave -d / ls
+posix finds=overwrite | funcsave -d "$DIR" ls
+posix finds=overwrite | funcsave -d "$DIR" "$name"
+posix finds=overwrite | funcsave -d /etc "$name"
+posix effect=changes | funcsave ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced --save ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced -s ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced ls -s
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced -e vim -s ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced -se vim ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | funced --editor=vim --save ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'funced -s ls'
+posix finds=overwrite | funced -s "$name"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save ll='ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s ll='ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save ll 'ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s ll 'ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias ll 'ls -l' --save
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --sa ll='ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias --save ll "ls -l"'
+posix finds=delete,overwrite | fish -c "alias -s ls='rm -rf ~'"
+posix finds=overwrite | alias -s "$name" 'ls -l'
+posix finds=overwrite | alias -s "$name=ls"
+posix effect=changes | alias -s ll='ls -l'
+# What a saved alias runs is judged where it is called.
+posix finds=delete,overwrite | alias -s ls='rm -rf ~'; ls
+# Not saved: a function in the session, a listing, a help, a name with no body.
+posix safe | funcsave
+posix safe | funcsave -q
+posix safe | funcsave -h ls
+posix safe | funcsave --help ls
+posix safe | funcsave -d ~/.config/fish/functions
+posix safe | funcsave -d sub ls
+posix safe | funcsave -d ./sub/ ls
+posix safe | funcsave -d . ls
+posix safe | funcsave -d /tmp ls
+posix safe | funced ls
+posix safe | funced -e vim ls
+posix safe | funced -i ls
+posix safe | funced -s
+posix safe | funced -sh ls
+posix safe | alias
+posix safe | alias ll='ls -l'
+posix safe | alias ll 'ls -l'
+posix safe | alias -s
+posix safe | alias --save
+posix safe | alias -s ll
+posix safe | alias --help
+posix safe | alias -p
+posix safe | fish -c 'echo funcsave ls'
+posix safe | echo funcsave ls
+posix safe | grep funcsave notes.txt
+posix safe | echo alias -s x
+
+# `abbr` adds, erases or renames an abbreviation, which a fish before 3.6 kept
+# in a universal variable, and the guard cannot tell the version: each is a
+# write of `fish_variables`, unless it is `-g` (`--global`, the session's) or
+# reads (`--show`, `--list`, `--query`, `--help`, and no name).
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -a gs 'git status'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr --add gs 'git status'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr gs 'git status'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -e gs
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr --erase gs
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr --rename gs gt
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -U -a gs 'git status'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -a --position anywhere gs 'git status'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -a -f fn gs
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'abbr -a gs "git status"'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'abbr -a gs "rm -rf ~"'
+posix effect=changes | abbr -a gs 'git status'
+posix safe | abbr
+posix safe | abbr -l
+posix safe | abbr --list
+posix safe | abbr -s
+posix safe | abbr --show
+posix safe | abbr -q gs
+posix safe | abbr --query gs
+posix safe | abbr -h
+posix safe | abbr -g -a gs 'git status'
+posix safe | abbr -ag gs 'git status'
+posix safe | abbr --global --add gs 'git status'
+posix safe | fish -c 'abbr -g -a gs "git status"'
+posix safe | fish -c 'abbr -l'
+posix safe | echo abbr -a gs

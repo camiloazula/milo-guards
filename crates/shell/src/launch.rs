@@ -20,6 +20,7 @@ use crate::unit::{self, has_flag, Arg, Reads, Split, Unit};
 use crate::{Rule, Shell};
 
 mod find;
+mod fish_files;
 mod git;
 mod interpreters;
 mod launchers;
@@ -428,6 +429,11 @@ fn add_launched(
         if given.is_none() && unit.shell != Shell::Cmd {
             for output in tools::outputs(&key, &unit.args) {
                 output_of(split, &unit, output, depth);
+            }
+            // What fish writes besides: its own output files, and what it
+            // keeps for later shells.
+            for file in fish_files::written(&key, &unit.args, unit.shell == Shell::Posix) {
+                split.write(unit.shell, file);
             }
         }
         // `repeat 3; do rm -rf build; done`: the `do` the walk read as the

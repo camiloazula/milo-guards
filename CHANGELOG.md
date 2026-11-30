@@ -6,6 +6,41 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the files fish writes with its own options are judged
+  as a write, as `strace -o`'s is (#359). `fish -p FILE` (`--profile`),
+  `--profile-startup FILE` and `-o FILE` (`--debug-output`), attached
+  (`-pFILE`, `--profile=FILE`), in a bundle (`-ip FILE`) or by a start of the
+  long name, wherever they stand before what fish runs, were safe whatever
+  the file: `fish -p ~/.bashrc -c true` is now `overwrite`, `writes to a shell
+  startup file`, and `fish -o /etc/passwd -c true` `overwrite`, while a file
+  in the workspace (`fish -p profile.txt -c true`) stays safe.
+- `milo-guards-shell`: `set` with a universal scope that sets or erases a
+  variable is a write of `~/.config/fish/fish_variables`, which every later
+  fish reads. `set -U fish_user_paths /tmp/evil $fish_user_paths`, `set -xU
+  EDITOR vim`, `set -eU x` and `set --universal x 1`, in `fish -c '…'` and at
+  the top of a line, were safe and are now `overwrite`, `writes to a shell
+  startup file`; `fish -c 'set -U BUNDLE_GEMFILE /etc/Gemfile; ruby
+  -rbundler/setup x.rb'` was `unknown` and is now `overwrite`. A `set -U` with
+  no name, `set -Uq x`, `set -US x` and `set -Un` read and stay safe, as do
+  `set -g`, `-l` and `-x` without it, and bash's own `set -- -U x`, `set -u`,
+  `set -e` and `set -x`.
+- `milo-guards-shell`: `funcsave NAME` is a write of
+  `~/.config/fish/functions/NAME.fish` (`-d DIR` or `--directory DIR`: of
+  `DIR/NAME.fish`), and so are `funced --save NAME` (`-s`) and `alias --save
+  NAME …` (`-s`, `alias --save NAME=BODY`), which were safe: each is now
+  `overwrite`, `writes to a shell startup file`, and `fish -c 'alias -s ll
+  "ls -l"; ll'` with it. A name only known when it runs (`funcsave $name`) is
+  any file of the folder. `funcsave` with no name, `funcsave -h ls`, `funcsave
+  -d sub ls` (a file in the workspace) and `alias ll 'ls -l'` stay safe.
+- `milo-guards-shell`: `abbr -a gs 'git status'` (`--add`, `-e`, `--erase`,
+  `--rename`, and a name and an expansion with no option) is a write of
+  `~/.config/fish/fish_variables`, `overwrite`, `writes to a shell startup
+  file`, in `fish -c '…'` and at the top of a line: before fish 3.6 an
+  abbreviation was saved as a universal variable, and the guard cannot tell
+  which fish runs the line. `abbr -g -a gs 'git status'`, `abbr -l`, `abbr -s`,
+  `abbr -q gs` and `abbr` stay safe. The folder is `~/.config/fish` whatever
+  `XDG_CONFIG_HOME` says, and `fish_add_path` is not read.
+
 ## 0.3.11 (2026-11-30)
 
 A patch release. What the shell guard answers changes, and what a caller
