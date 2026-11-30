@@ -1255,12 +1255,17 @@ be read in full`.
 The body ends where the grammar ends it, not where the shell does: the
 shell ends a body only at a line that is the delimiter and nothing else (for
 `<<-`, after the tabs), and the grammar ends it at the first line that
-*starts* with the delimiter (`EOF `, `EOF\r`, `EOF;`, `EOFX`), and reads the
-rest of that line, and all that follows, as code. Such a line, and what comes
+*starts* with the delimiter (`EOF `, `EOF\r`, `EOF;`, `EOFX`), after the
+blanks at the start of the line (its scanner skips a space, a tab, a vertical
+tab, a form feed and a carriage return there, for every here-document and not
+only for `<<-`: ` EOF`, `\tEOF `, `  EOF;`), and reads the rest of that line,
+and all that follows, as code. Such a line, and what comes
 after it, is counted as code whatever the delimiter's quoting and whatever
 the body before it held (a pipeline of `a|` or `\||` after `EOF ` took 11 s
-and 9 GB, or 4.9 s and 4.5 GB, at the length limit); the body before it is a
-literal as ever. The line is unreadable already when a count does not reach
+and 9 GB, or 4.9 s and 4.5 GB, at the length limit, and 14.6 s and 6.7 GB
+after ` EOF `, 5.4 s and 4.5 GB after `  EOF ` of a `<<-`, 4.8 s and 4.5 GB
+after `\tEOF ` of a `python3 <<'EOF'`; each takes a few milliseconds and 3 MB
+now, at 16 and 64 KiB); the body before it is a literal as ever. The line is unreadable already when a count does not reach
 it (a line only near the delimiter is), so what the count changes is the
 reason and the cost of saying so.
 

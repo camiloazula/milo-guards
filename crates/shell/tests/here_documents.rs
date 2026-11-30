@@ -66,10 +66,10 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
 /// unreadable, with a reason that says why, in every shape of
 /// `common::lines` at the length limit (the time is held in `timing.rs`, the
 /// memory in `memory.rs`). That includes the shapes where the body ends at a
-/// line that only starts with the delimiter (`MILOEOF` and the run), which
-/// the grammar reads, with what follows, as code: 4.9 s and 4.5 GB for `\||`
-/// and 11 s and 9 GB for `a|`, where the shell reads the body on to the
-/// delimiter. A run of text (`a|`) that is a body of its own is a literal,
+/// line that starts with the delimiter (`MILOEOF` and the run, or after
+/// blanks: ` MILOEOF`), which the grammar reads, with what follows, as code:
+/// 4.9 s and 4.5 GB for `\||`, 11 s and 9 GB for `a|`, and 14.6 s and 6.7 GB
+/// after a blank, where the shell reads the body on to the delimiter. A run of text (`a|`) that is a body of its own is a literal,
 /// and is not among them.
 #[test]
 fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {

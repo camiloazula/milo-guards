@@ -903,12 +903,13 @@ pub const OPERATOR_RUNS: [&str; 5] = ["\\||", "\\|\\||", "\\;a|", "\\&a|", "a|"]
 /// tail around it: a here-document with a quoted delimiter, an unquoted one,
 /// `<<-`, one read by an interpreter, and plain words, where there is no
 /// here-document at all; then the here-documents whose body the grammar ends
-/// at a line that only starts with the delimiter (`MILOEOF` and the run, a
-/// blank, a `\r`, a `;`, after tabs that `<<-` takes off, in the second of
-/// two here-documents, and in a substitution in a string) and reads the rest
+/// at a line that starts with the delimiter after the blanks the grammar
+/// skips at the start of every line (`MILOEOF` and the run, a blank, a `\r`, a
+/// `;`, after a space, tabs or spaces, in the second of two here-documents,
+/// and in a substitution in a string) and reads the rest
 /// of that line, and what follows, as code, where the shell reads a body that
 /// goes on to the line that is the delimiter.
-pub const OPERATOR_HOLDERS: [(&str, &str); 15] = [
+pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
     ("cat <<'MILOEOF'\n", "\nMILOEOF"),
     ("cat <<MILOEOF\n", "\nMILOEOF"),
     ("cat <<-MILOEOF\n", "\nMILOEOF"),
@@ -920,6 +921,10 @@ pub const OPERATOR_HOLDERS: [(&str, &str); 15] = [
     ("cat <<MILOEOF\nMILOEOF ", "\nMILOEOF"),
     ("cat <<-MILOEOF\n\t\tMILOEOF ", "\nMILOEOF"),
     ("cat <<MILOEOF >a\nMILOEOF;", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\n MILOEOF", "\nMILOEOF"),
+    ("cat <<'MILOEOF'\n MILOEOF ", "\nMILOEOF"),
+    ("cat <<-'MILOEOF'\n  MILOEOF ", "\nMILOEOF"),
+    ("python3 <<'MILOEOF'\n\tMILOEOF ", "\nMILOEOF"),
     ("python3 <<'MILOEOF'\nMILOEOF ", "\nMILOEOF"),
     ("cat <<'A' <<'MILOEOF'\nx\nA\nMILOEOF ", "\nMILOEOF"),
     ("cat <<'MILOEOF' <<'B'\nMILOEOF ", "\nB\nB"),

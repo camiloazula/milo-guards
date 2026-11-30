@@ -13,10 +13,13 @@ a caller is here, what it changes inside a guard is in the commits.
   with the square of the line: 270 MB and 0.23 s at 16 KiB, 4 GB and several
   seconds at 64 KiB, with `cat`, `python3` or `node` reading it, and the same
   for `\;a|` and `\&a|`, with or without a here-document, and for a body
-  that the grammar ends at a line that only starts with the delimiter (`EOF`
-  and a blank, a carriage return or a `;`, then `\||` or `a|` repeated: 4.9 s
-  and 4.5 GB, and 11 s and 9 GB, at 64 KiB), and reads the rest of that line
-  as code, where the shell reads on to the delimiter. Such a line at 64 KiB
+  that the grammar ends at the first line that starts with the delimiter,
+  after the blanks (a space, a tab, a vertical tab, a form feed, a carriage
+  return) at the start of the line, which it skips for every here-document
+  and not only for `<<-` (`EOF` and a blank, a carriage return or a `;`, or
+  ` EOF `, then `\||` or `a|` repeated: 4.9 s and 4.5 GB, 11 s and 9 GB, and
+  14.6 s and 6.7 GB, at 64 KiB), and reads the rest of that line as code,
+  where the shell reads on to the delimiter. Such a line at 64 KiB
   takes a few milliseconds and 3 MB, and is `unreadable` (`chains too many
   commands to read`, where a short one is `cannot be read in full`). Every
   answer that changes from 0.3.10, and no other: a line goes to `unreadable`
@@ -24,10 +27,10 @@ a caller is here, what it changes inside a guard is in the commits.
   400 pipes that a `\;` or `\&` between its stages used to end, that are
   escaped (`\||`), or that are in a here-document body the grammar reads as
   code (a body that starts with a backslash, after blank lines, and what
-  follows a line that starts with the delimiter), and when such a body holds
+  follows a line that starts with the delimiter after its blanks), and when such a body holds
   over 400 open brackets or over 256 `<<` on a line, which a body counted as
   code has counted with its pipes; a line that only starts with the
-  delimiter was `unreadable` already and stays so. A line goes from
+  delimiter, after blanks or not, was `unreadable` already and stays so. A line goes from
   `unreadable` to what the grammar says of it when it was held to be one
   pipeline by an `&` after a `\|`, `\<` or `\>` (`echo a|` twenty times and
   `echo a\>&`, repeated: the `&` ends the pipeline, so it reads whole), by a

@@ -17,8 +17,8 @@
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
 //! stages, ending in an error, in a body the grammar reads as code, or after
-//! a line that only starts with the delimiter, where it ends the body and
-//! reads the rest of the line as code), took 270 MB at 16 KiB and 4 GB at
+//! a line that starts with the delimiter, after blanks or not, where it ends
+//! the body and reads the rest of the line as code), took 270 MB at 16 KiB and 4 GB at
 //! 64 KiB (9 GB for `a|` after `MILOEOF `): the grammar's recovery from the
 //! error took memory with the square of the stages. They are counted before
 //! the parse now and take a few megabytes.
