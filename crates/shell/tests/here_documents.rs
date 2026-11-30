@@ -14,7 +14,8 @@
 
 mod common;
 
-use common::{check, posix};
+use common::lines::{operator_run, OPERATOR_HOLDERS, OPERATOR_RUNS};
+use common::{check, posix, reason};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -53,4 +54,39 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
         .map(|(line, rule)| (line.as_str(), *rule))
         .collect();
     check(Shell::Posix, &posix(), &[], &rows);
+}
+
+/// A body of operator characters, `\||` repeated, is read by the bash
+/// grammar as a pipeline of thousands of stages that ends in an error, which
+/// took memory with the square of the line (4 GB at the length limit): the
+/// pipes are counted before the parse, escaped ones too, and the line is
+/// unreadable, with a reason that says why, in every shape of
+/// `common::lines` at the length limit (the time is held in `timing.rs`, the
+/// memory in `memory.rs`).
+#[test]
+fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {
+    for holder in OPERATOR_HOLDERS {
+        for unit in OPERATOR_RUNS {
+            let line = operator_run(holder, unit, 64 * 1024);
+            assert!(line.len() <= 64 * 1024, "{}", line.len());
+            assert_eq!(
+                reason(&line, Shell::Posix, &posix(), Rule::Unreadable).as_deref(),
+                Some("chains too many commands to read"),
+                "{unit:?} in {:?}",
+                holder.0
+            );
+        }
+    }
+}
+
+/// The count that stops them reads a body a literal, as the shell does,
+/// unless the grammar reads it as code: a long body of the same characters
+/// that starts with a line of text is safe.
+#[test]
+fn a_long_body_of_operators_that_starts_with_text_is_a_literal() {
+    for unit in OPERATOR_RUNS {
+        let line = operator_run(("cat <<'MILOEOF'\nq\n", "\nMILOEOF"), unit, 64 * 1024);
+        let found = common::classify(&line, Shell::Posix, &posix());
+        assert!(found.is_safe(), "{unit:?}: {:?}", found.findings());
+    }
 }

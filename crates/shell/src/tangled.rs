@@ -5,12 +5,15 @@
 //! Text the shell surely reads as a literal is not counted, since nothing in
 //! it is a command: in a POSIX shell a single-quoted string (`'…'`, `$'…'`)
 //! and the body of a here-document whose delimiter is quoted (`<<'EOF'`), or
-//! is a plain name and whose body holds no `$(`, backquote or backslash; in
-//! cmd a string quoted on one line. Each is found by a walk that keeps track
-//! of double quotes, escapes, comments and brackets: a command substitution
-//! (`$( … )`), in a double-quoted string or not, is walked as code up to the
-//! `)` that closes it, and a `<<` in arithmetic (`(( … ))`, `$(( … ))`,
-//! `$[ … ]`) is a shift, not a here-document. The walk stops skipping for
+//! is a plain name and whose body holds no `$(`, backquote or backslash, and
+//! in either case does not start with a backslash (the bash grammar reads the
+//! lines a body starts with, while they start with one, as code: see
+//! [`Heredoc::literal`]); in cmd a string quoted on one line. Each is found
+//! by a walk that keeps track of double quotes, escapes, comments and
+//! brackets: a command substitution (`$( … )`), in a double-quoted string or
+//! not, is walked as code up to the `)` that closes it, and a `<<` in
+//! arithmetic (`(( … ))`, `$(( … ))`, `$[ … ]`) is a shift, not a
+//! here-document. The walk stops skipping for
 //! the rest of the text at anything it cannot follow for sure (a backquote
 //! in double quotes, a quote or a here-document that is not closed, a
 //! here-document delimiter with an expansion, a `case` inside brackets,
@@ -38,11 +41,14 @@ const MAX_HEREDOCS: usize = 256;
 const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 
 /// The most pipes (`|`, not `||`) one POSIX pipeline may hold outside
-/// quotes before the line is not read: the bash grammar takes time that
-/// grows with the square of the stages of a pipeline that ends in an error
-/// (`a|` repeated to the length limit takes 20 to 30 seconds in a release
-/// build), and no real pipeline has this many stages. A pipeline ends at `;`,
-/// `&`, `&&`, `||` and a line break that does not follow a `|`, so a line
+/// quotes before the line is not read: the bash grammar takes time and
+/// memory that grow with the square of the stages of a pipeline that ends in
+/// an error (`a|` repeated to the length limit takes 20 to 30 seconds in a
+/// release build, and `\||`, which is the same pipeline, 4 GB), and no real
+/// pipeline has this many stages. A pipeline ends at `;`, `&`, `&&`, `||` and
+/// a line break that does not follow a `|`, each as an operator (the `;` and
+/// `&` of `\;` and `\&` end nothing, and the `|` after a `\|` is a pipe, not
+/// the second of a `||`), so a line
 /// may hold many short ones (a script of 450 `grep x f | wc -l`); a list in
 /// brackets (`( … )`, `$( … )`, `{ … }`) is part of the pipeline around it,
 /// whose pipes it adds to. A `|` in a double-quoted string or a comment is
@@ -185,6 +191,11 @@ struct Pipelines {
     command: bool,
     /// The last byte of code before this one that is not a blank.
     last: u8,
+    /// Whether the next byte is escaped: a backslash that is not itself
+    /// escaped comes right before it.
+    escaping: bool,
+    /// Whether the byte just before this one was escaped.
+    after_escaped: bool,
 }
 
 /// A bracket or compound command a pipeline may go on around.
@@ -203,6 +214,13 @@ impl Pipelines {
     /// has too many pipes. A line break is the last byte.
     fn too_many(&mut self, bytes: &[u8], at: usize) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');
+        // A byte a backslash escapes is part of a word whatever it is: a `;`
+        // or `&` ends nothing, and a `|` is neither the first nor the second
+        // of a `||` (so `\||` is two pipes, one of them escaped, as `\|`
+        // alone is: it pipes nothing, but the count errs towards more).
+        let escaped = self.escaping;
+        self.escaping = !escaped && byte == b'\\';
+        let before_escaped = std::mem::replace(&mut self.after_escaped, escaped);
         if matches!(byte, b' ' | b'\t') {
             return false;
         }
@@ -211,7 +229,11 @@ impl Pipelines {
         let last = std::mem::replace(&mut self.last, byte);
         let separator = match byte {
             // `||` is a list, not a pipe.
-            b'|' if before == Some(b'|') || after == Some(b'|') => true,
+            b'|' if !escaped
+                && (after == Some(b'|') || (before == Some(b'|') && !before_escaped)) =>
+            {
+                true
+            }
             b'|' => {
                 if let Some(held) = self.held.take() {
                     self.piped = self.piped.max(held);
@@ -221,8 +243,11 @@ impl Pipelines {
                 return self.piped > MAX_PIPES;
             }
             // `|&`, `>&`, `<&` and `&>` are not lists.
-            b'&' => !matches!(before, Some(b'|' | b'<' | b'>')) && after != Some(b'>'),
-            b';' => true,
+            b'&' => {
+                let redirect = matches!(before, Some(b'|' | b'<' | b'>')) && !before_escaped;
+                !escaped && !redirect && after != Some(b'>')
+            }
+            b';' => !escaped,
             // A line break after a `|` goes on with the pipeline, and one
             // after a backslash joins the lines.
             b'\n' => last != b'|' && before != Some(b'\\'),
@@ -628,19 +653,32 @@ impl Heredoc {
     /// Whether `body` is a literal to the shell: the delimiter was quoted, or
     /// is a plain name (not the operand of a shift in arithmetic) and the body
     /// expands nothing that runs and joins no lines.
+    ///
+    /// A body that starts with a backslash is not counted as one, whatever
+    /// the shell does with it: the bash grammar reads the lines a body starts
+    /// with as code while they start with a backslash (after any blank
+    /// ones), a whole command line each, quotes and substitutions that span
+    /// lines included, and takes memory and time that grow with the square of
+    /// a pipeline in them that ends in an error. The first line that starts
+    /// with anything else, and a later line that starts with a backslash,
+    /// are body.
     fn literal(&self, body: &[u8]) -> bool {
-        self.quoted
-            || (self
-                .word
-                .first()
-                .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
-                && self
+        let first = body
+            .iter()
+            .find(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c));
+        first != Some(&b'\\')
+            && (self.quoted
+                || (self
                     .word
-                    .iter()
-                    .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-                && !body.contains(&b'`')
-                && !body.contains(&b'\\')
-                && !body.windows(2).any(|pair| pair == b"$("))
+                    .first()
+                    .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+                    && self
+                        .word
+                        .iter()
+                        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+                    && !body.contains(&b'`')
+                    && !body.contains(&b'\\')
+                    && !body.windows(2).any(|pair| pair == b"$(")))
     }
 }
 
@@ -765,6 +803,14 @@ mod tests {
             ("echo $((1<<2))\n'('", "echo $((1<<2))\nx"),
             ("cat <<$x\n'('\n$x\n", "cat <<$x\n'('\n$x\n"),
             ("cat <<'A' <<B\na\nA\n(\nB\n'('", "cat <<'A' <<B\nx"),
+            // A body that starts with a backslash (after blank lines) is
+            // read by the grammar as code, so it is counted; one whose first
+            // line is anything else is a literal, a later backslash or not.
+            ("cat <<'E'\n\\x(\nE\necho", "cat <<'E'\n\\x(\nE\necho"),
+            ("cat <<'E'\n \n\t\\x(\nE\n", "cat <<'E'\n \n\t\\x(\nE\n"),
+            ("cat <<E\n\\x(\nE\n", "cat <<E\n\\x(\nE\n"),
+            ("cat <<'E'\nq\n\\x(\nE\necho", "cat <<'E'\necho"),
+            ("cat <<'E'\n (\n\\x\nE\necho", "cat <<'E'\necho"),
             // A substitution is walked to its `)`, in a string or not; a
             // backquote in a string ends the walk.
             ("echo \"$(echo ')')\" '('", "echo \"$(echo x)\" x"),
@@ -819,6 +865,39 @@ mod tests {
         assert!(pipes(&"a | ".repeat(401)).is_some());
         assert!(pipes(&"a | ".repeat(400)).is_none());
         assert!(pipes(&"a || ".repeat(1_000)).is_none());
+    }
+
+    #[test]
+    fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
+        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        // `\||` is an escaped pipe, which counts as one as `\|` does, and
+        // a pipe: not a `||`, which the grammar reads as a pipeline of this
+        // many stages (4 GB at the length limit).
+        for unit in ["\\||", "\\|\\||"] {
+            let stages = if unit.len() == 3 { 100 } else { 67 };
+            let line = |n: usize| format!("echo {}", unit.repeat(n));
+            assert!(!pipes(&line(stages)), "{unit}");
+            assert!(pipes(&line(stages * 2 + 2)), "{unit}");
+            let body = |n: usize| format!("cat <<'E'\n{}\nE", unit.repeat(n));
+            assert!(pipes(&body(stages * 2 + 2)), "{unit}");
+            // Not at the start of the body: it is a literal.
+            let later = format!("cat <<'E'\nq\n{}\nE", unit.repeat(500));
+            assert!(!pipes(&later), "{unit}");
+        }
+        // A `;` or `&` that is escaped ends no pipeline, so the pipes
+        // around it are one.
+        for unit in ["\\;a|", "\\&a|", "\\;|", "\\&|"] {
+            assert!(pipes(&format!("a{}", unit.repeat(401))), "{unit}");
+            assert!(!pipes(&format!("a{}", unit.repeat(399))), "{unit}");
+        }
+        // An escaped backslash escapes nothing: `\\||` is a list, and
+        // `\\;` ends the pipeline.
+        for unit in ["a\\\\|| ", "a\\\\; a | "] {
+            assert!(!pipes(&unit.repeat(1_000)), "{unit}");
+        }
+        // The word `a||` and a `||` after a blank are lists as before.
+        assert!(!pipes(&"a || ".repeat(1_000)));
+        assert!(!pipes(&"\\| ||".repeat(1_000)));
     }
 
     #[test]

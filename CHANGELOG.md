@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a line whose pipes are escaped, or hidden in a
+  here-document whose body starts with a backslash, is counted before it is
+  parsed, as a plain pipeline is. A body of `\||` repeated (a pipeline of
+  thousands of stages that ends in an error, to the bash grammar) took memory
+  with the square of the line: 270 MB and 0.23 s at 16 KiB, 4 GB and several
+  seconds at 64 KiB, with `cat`, `python3` or `node` reading it, and the same
+  for `\;a|` and `\&a|`, with or without a here-document. Such a line at 64
+  KiB takes a few milliseconds and 3 MB, and is `unreadable` (`chains too
+  many commands to read`, where a short one is `cannot be read in full`). No
+  other answer changes, apart from a pipeline written with a `\;` or `\&`
+  between its stages that was never counted, and a body that starts with a
+  backslash, which is counted as code now: a line of either over 400 pipes
+  in one pipeline is unreadable
+  ([#401](https://github.com/camiloazula/milo-guards/issues/401)).
+
 ## 0.3.10 (2026-11-30)
 
 A patch release. What the guards answer changes, and what a caller compiles

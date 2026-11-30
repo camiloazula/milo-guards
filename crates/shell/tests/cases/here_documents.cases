@@ -297,3 +297,12 @@ posix safe | cat <<'E O'\nx\nE O
 posix finds=unreadable | echo "$(cat <<'E;F'\nx\nE;F\n)"\npsql <<'EOF'\nselect 1;\n EOF\ndrop table t;\nEOF
 # A quote that never closes is not read.
 posix finds=unreadable | cat <<'E;F\nx\nE;F
+# A body that starts with a backslash is read by the grammar as code, so it is
+# counted before the parse (a pipeline of thousands of stages in it is not
+# read); a short one is as safe as any other, and so is a body that starts
+# with text, a later line with a backslash or not.
+posix safe | cat <<'EOF' > a.tex\n\\documentclass{article}\n\\begin{document}\nEOF
+posix safe | cat <<'EOF'\nq\n\\x|y|z|\nEOF
+posix safe | cat <<'EOF'\n \\x|y\nEOF
+posix finds=unreadable | cat <<'EOF'\n\\||\nEOF
+posix finds=unreadable | cat <<EOF\n\\||\nEOF

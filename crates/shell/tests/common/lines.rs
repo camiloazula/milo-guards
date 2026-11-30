@@ -889,3 +889,34 @@ pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
         filled(part, size, head.len() + last.len())
     )
 }
+
+/// What a here-document body (and the words of a line) are made of in the
+/// shapes of [`operator_run`]: runs of the operator characters of a pipeline,
+/// escaped and not, that the bash grammar reads as a pipeline of thousands of
+/// stages ending in an error. `\||` is a pipe that is escaped and one that is
+/// not; `\;a|` and `\&a|` have a `;` or an `&` that ends nothing.
+pub const OPERATOR_RUNS: [&str; 4] = ["\\||", "\\|\\||", "\\;a|", "\\&a|"];
+
+/// What holds the run in each shape of [`operator_run`], the head and the
+/// tail around it: a here-document with a quoted delimiter, an unquoted one,
+/// `<<-`, one read by an interpreter, and plain words, where there is no
+/// here-document at all.
+pub const OPERATOR_HOLDERS: [(&str, &str); 5] = [
+    ("cat <<'MILOEOF'\n", "\nMILOEOF"),
+    ("cat <<MILOEOF\n", "\nMILOEOF"),
+    ("cat <<-MILOEOF\n", "\nMILOEOF"),
+    ("python3 <<'MILOEOF'\n", "\nMILOEOF"),
+    ("echo ", ""),
+];
+
+/// `unit` repeated between the head and the tail of `holder` to fill `size`
+/// bytes (a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`]): the
+/// memory the grammar took for such a line grew with the square of its
+/// length, 4 GB at 64 KiB, with the program that reads the body of no matter.
+pub fn operator_run(holder: (&str, &str), unit: &str, size: usize) -> String {
+    let (head, tail) = holder;
+    format!(
+        "{head}{}{tail}",
+        filled(unit, size, head.len() + tail.len())
+    )
+}

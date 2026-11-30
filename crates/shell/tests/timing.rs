@@ -20,10 +20,10 @@ use common::lines::{
     long_code, long_hidden_listings, long_item_cmdlet_lines, long_ruby_code,
     many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
     names_set_many_times, nested_do_strings, nested_outputs, numbered,
-    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets,
+    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
     redirects_and_substitutions, too_much_said, variable_chain, wide_traps, wrapper_shapes, Shape,
-    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, OUTPUT_SHAPES, PACKAGE_RUNNERS,
-    VARIABLE_COPIES, VBS_MARKERS,
+    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, OPERATOR_HOLDERS, OPERATOR_RUNS,
+    OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
 };
 use common::{
     assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
@@ -4018,6 +4018,35 @@ fn a_line_that_reads_values_again_over_and_over_is_read_in_linear_time() {
     ];
     for (what, line) in lines {
         assert_linear(what, Shell::Posix, &posix(), line);
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_pipeline_of_escaped_operators_ending_in_an_error_is_read_in_linear_time() {
+    let _serial = serial();
+    // `\||` repeated is a pipeline of thousands of stages that ends in an
+    // error, in a here-document's body (which the grammar reads as code when
+    // it starts with a backslash) or in plain words: the grammar's recovery
+    // took memory and time with the square of the stages (4 GB and 4 s at
+    // the length limit). The pipes are counted before the parse
+    // (`MAX_PIPES` in `tangled.rs`, an escaped `|` and `;` and `&` included),
+    // so the line is stopped at once; the memory is held in
+    // `tests/memory.rs`, and the answer beside the rules, in
+    // `here_documents.rs`.
+    let paths = posix();
+    for holder in OPERATOR_HOLDERS {
+        for unit in OPERATOR_RUNS {
+            assert_linear(
+                &format!("{unit:?} in {:?}", holder.0),
+                Shell::Posix,
+                &paths,
+                |size| operator_run(holder, unit, size),
+            );
+        }
     }
 }
 

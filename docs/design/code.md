@@ -571,16 +571,21 @@ peak, read from `/proc` on Linux (reset before each shape), where the counting
 allocator that would read it everywhere needs `unsafe`, which the workspace
 forbids.
 
-**Known exceptions to the bar**, each already so before this limit and not
+A shape that was an exception, and is one no longer: the shell guard's own
+reading of a here-document, not the reader's, took memory with the square of
+the line's length for a body of `\||` repeated (270 MB and 0.23 s at 16 KiB,
+1 GB for 32 KiB, 4 GB for 64 KiB, the same with `cat` as the program). It was
+the bash grammar's recovery from an error at the end of a pipeline of
+thousands of stages, which the count of pipes before the parse missed for an
+escaped `|`, `;` and `&`, and for a body that starts with a backslash, which
+the grammar reads as code. The count reads them now and stops such a line
+before the parse ([#401](https://github.com/camiloazula/milo-guards/issues/401)),
+and `tests/memory.rs` of the shell guard holds the shapes at 64 KiB to 256
+MB.
+
+**Known exception to the bar**, already so before this limit and not
 made worse by it:
 
-- A shape past what the reader is asked to hold: the shell guard's own
-  reading of a here-document, not the reader's, takes memory with the square
-  of the line's length for a body of `\||` repeated (270 MB and 0.23 s at
-  16 KiB, 1 GB for 32 KiB, 4 GB for 64 KiB, the same with `cat` as the
-  program). That is the shell guard's, not the reader's, the same at any limit
-  of the reader's and unchanged from 0.3.9, and not held by this limit; it is
-  filed as [#401](https://github.com/camiloazula/milo-guards/issues/401).
 - Many calls that start a program, with arguments from names that each hold
   two long strings (`a0 = b9`, `a0 = b9 + 'y'`, then `r('rm',[a0,a1,a2,a3])`
   repeated): 0.77 s and 86 MB at 3 KiB in 0.3.9 and now, 0.85 s and 99 MB at
@@ -588,7 +593,7 @@ made worse by it:
   [#403](https://github.com/camiloazula/milo-guards/issues/403). Five such
   names took 1.7 s and 185 MB at 3 KiB in 0.3.9 and take 0.25 s and 30 MB now.
 
-So every shape measured fits the bar at 16 KiB but these two, and the claim
+So every shape measured fits the bar at 16 KiB but this one, and the claim
 is that, not that every shape fits.
 
 The real files, windowed so, cost at most 18 ms (Python), 12 ms (JavaScript)
