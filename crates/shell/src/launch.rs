@@ -432,7 +432,14 @@ fn add_launched(
             }
             // What fish writes besides: its own output files, and what it
             // keeps for later shells.
-            for file in fish_files::written(&key, &unit.args, unit.shell == Shell::Posix) {
+            let code = if split.dialect == Some("fish") {
+                fish_files::Code::Fish
+            } else if split.other_shell {
+                fish_files::Code::Other
+            } else {
+                fish_files::Code::Unknown
+            };
+            for file in fish_files::written(&key, &unit.args, unit.shell == Shell::Posix, code) {
                 split.write(unit.shell, file);
             }
         }
@@ -629,12 +636,13 @@ fn add_launched(
                     .flatten();
                 let start = split.units.len() + 1;
                 // fish's `-c` commands are fish's own.
-                let outer = split.dialect;
+                let (outer, outer_other) = (split.dialect, split.other_shell);
                 if is_shell(&key) {
                     split.dialect = foreign_dialect(&key);
+                    split.other_shell = is_other_shell(&key);
                 }
                 run_commands(split, unit, shell, commands, moves, depth);
-                split.dialect = outer;
+                (split.dialect, split.other_shell) = (outer, outer_other);
                 if let Some(file) = input {
                     let end = split.units.len();
                     if start < end {
@@ -974,6 +982,12 @@ fn foreign_dialect(key: &str) -> Option<&'static str> {
     shell_family(key).filter(|family| matches!(*family, "csh" | "tcsh" | "fish"))
 }
 
+/// Whether `key` is a shell other than fish (`bash`, `zsh`, `tcsh`): what it
+/// is given is not fish's, whichever grammar the guard reads it with.
+fn is_other_shell(key: &str) -> bool {
+    shell_family(key).is_some_and(|family| family != "fish")
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -1087,9 +1101,10 @@ fn add_script(
             }
             // What csh, tcsh and fish are given is read with the POSIX
             // grammar, and is theirs: `setenv` and `set -x` export.
-            let outer_dialect = split.dialect;
+            let (outer_dialect, outer_other) = (split.dialect, split.other_shell);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
+                split.other_shell = is_other_shell(key);
             }
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
@@ -1103,7 +1118,7 @@ fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            split.dialect = outer_dialect;
+            (split.dialect, split.other_shell) = (outer_dialect, outer_other);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }

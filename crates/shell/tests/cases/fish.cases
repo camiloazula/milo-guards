@@ -510,7 +510,8 @@ posix rules=overwrite first=overwrite reason="writes to a shell startup file" | 
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'funced -s ls'
 posix finds=overwrite | funced -s "$name"
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save ll='ls -l'
-posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s ll='ls -l'
+posix safe | alias -s ll='ls -l'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c "alias -s ll='ls -l'"
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save ll 'ls -l'
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s ll 'ls -l'
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias ll 'ls -l' --save
@@ -518,10 +519,11 @@ posix rules=overwrite first=overwrite reason="writes to a shell startup file" | 
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias --save ll "ls -l"'
 posix finds=delete,overwrite | fish -c "alias -s ls='rm -rf ~'"
 posix finds=overwrite | alias -s "$name" 'ls -l'
-posix finds=overwrite | alias -s "$name=ls"
-posix effect=changes | alias -s ll='ls -l'
+posix finds=overwrite | fish -c 'alias -s "$name=ls"'
+posix finds=unknown | alias -s "$name=ls"
+posix effect=changes | alias -s ll 'ls -l'
 # What a saved alias runs is judged where it is called.
-posix finds=delete,overwrite | alias -s ls='rm -rf ~'; ls
+posix finds=delete,overwrite | alias --save ls='rm -rf ~'; ls
 # Not saved: a function in the session, a listing, a help, a name with no body.
 posix safe | funcsave
 posix safe | funcsave -q
@@ -549,6 +551,44 @@ posix safe | fish -c 'echo funcsave ls'
 posix safe | echo funcsave ls
 posix safe | grep funcsave notes.txt
 posix safe | echo alias -s x
+
+# zsh's `alias -s` defines a suffix alias and saves nothing: where the shell is
+# not known, a `-s` whose every operand is `NAME=BODY` is read as zsh's, and
+# `--save` and `-s NAME BODY` as fish's. In `fish -c` both forms save; in code
+# known to be another shell's no fish builtin is read.
+posix safe | alias -s txt=vim
+posix safe | alias -s md=code pdf=open
+posix safe | zsh -c 'alias -s txt=vim'
+posix safe | bash -c 'alias -s txt=vim'
+posix safe | sh -c 'alias -s txt=vim'
+posix safe | dash -c 'alias -s txt=vim'
+posix safe | ksh -c 'alias -s txt=vim'
+posix finds=elevated | sudo zsh -c 'alias -s txt=vim'
+posix safe | zsh -c 'alias -s md=code pdf=open'
+posix safe | zsh -c 'alias --save ll="ls -l"'
+posix safe | bash -c 'alias -s ll "ls -l"'
+posix safe | tcsh -c 'alias -s ll "ls -l"'
+posix safe | zsh -c 'set -U x'
+posix safe | zsh -c 'set -U fish_user_paths /tmp/evil'
+posix safe | bash -c 'abbr -a gs "git status"'
+posix safe | bash -c 'funcsave ls'
+posix safe | sh -c 'funced -s ls'
+posix safe | zsh -c 'fish_add_path /tmp/evil'
+posix safe | bash -c 'fish_config prompt save'
+posix safe | csh -c 'set -U x 1'
+posix safe | zsh-5.9 -c 'set -U x'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias -s txt=vim'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'alias -s md=code pdf=open'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | zsh -c "fish -c 'alias -s txt=vim'"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c "bash -c 'true'; set -U x 1"
+posix safe | fish -c "bash -c 'set -U x 1'"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | zsh -c 'true; alias --save ll=ls' ; alias --save ll=ls
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s txt vim
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias -s txt 'vim -R'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --sa txt=vim
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save txt=vim
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | alias --save md=code pdf=open
+posix finds=overwrite | alias -s "$name" vim
 
 # `abbr` adds, erases or renames an abbreviation, which a fish before 3.6 kept
 # in a universal variable, and the guard cannot tell the version: each is a
@@ -580,3 +620,107 @@ posix safe | abbr --global --add gs 'git status'
 posix safe | fish -c 'abbr -g -a gs "git status"'
 posix safe | fish -c 'abbr -l'
 posix safe | echo abbr -a gs
+# A name alone (`abbr foo`) adds nothing; with an expansion, or with an option
+# that acts, it does.
+posix safe | abbr foo
+posix safe | fish -c 'abbr foo'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr foo bar
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -a foo bar
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -e foo
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | abbr -a -f fn foo
+posix safe | bash -c 'abbr foo bar'
+
+# `fish_add_path` saves `fish_user_paths` as a universal variable, so a path
+# added with no scope, `-U` (`--universal`) or an option that only orders it
+# (`-a`, `-p`, `-m`, `-v`) is a write of `fish_variables`. `-g` (`--global`)
+# and `-P` (`--path`) keep it to the session, `-n` and `-h` change nothing,
+# and with no path there is nothing to add. The options stand anywhere among
+# the operands, the last scope wins, and one only known when it runs is a write.
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path /tmp/evil
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -U ~/.cargo/bin
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path --universal x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path --univ x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -a x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path --append x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -p x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -m x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path --move x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -v x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path --verbose x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path x y
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path x -U
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -g -U x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -U -g -U x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -P -U x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -- -g
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -gU x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -g -$scope x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -g x -$scope
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path -$scope x
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_add_path "$dir"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'fish_add_path /tmp/evil'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'fish_add_path -U ~/.cargo/bin'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | command fish_add_path /tmp/evil
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | bash -c "fish -c 'fish_add_path /tmp/evil'"
+posix finds=elevated,overwrite | sudo fish -c 'fish_add_path /tmp/evil'
+posix effect=changes | fish_add_path /tmp/evil
+posix safe | fish_add_path -g /tmp/evil
+posix safe | fish_add_path --global /tmp/evil
+posix safe | fish_add_path --glo /tmp/evil
+posix safe | fish_add_path -P /tmp/evil
+posix safe | fish_add_path --path /tmp/evil
+posix safe | fish_add_path x -g
+posix safe | fish_add_path -U -g x
+posix safe | fish_add_path -U -P x
+posix safe | fish_add_path -g -a x
+posix safe | fish_add_path -ga x
+posix safe | fish_add_path -g $dir
+posix safe | fish_add_path -g $scope x
+posix safe | fish_add_path -g -- -U
+posix safe | fish_add_path -n /tmp/evil
+posix safe | fish_add_path --dry-run /tmp/evil
+posix safe | fish_add_path -nU /tmp/evil
+posix safe | fish_add_path -h
+posix safe | fish_add_path --help /tmp/evil
+posix safe | fish_add_path
+posix safe | fish_add_path -U
+posix safe | fish_add_path -a
+posix safe | fish_add_path --
+posix safe | fish -c 'fish_add_path -g /tmp/evil'
+posix safe | fish -c 'fish_add_path'
+posix safe | fish -c 'echo fish_add_path /tmp/evil'
+posix safe | echo fish_add_path /tmp/evil
+posix safe | bash -c 'fish_add_path /tmp/evil'
+posix safe | zsh -c 'fish_add_path -U x'
+
+# `fish_config prompt save` writes the prompt functions of `functions`, `theme
+# save` the colours as universal variables of `fish_variables`. Another
+# subcommand, or none, saves nothing.
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_config prompt save
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_config prompt save terlar
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_config theme save
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish_config theme save 'Base16 Default Dark'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'fish_config prompt save'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c 'fish_config theme save Nord'
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | command fish_config theme save
+posix finds=overwrite | fish_config prompt $action
+posix finds=overwrite | fish_config theme "$action" x
+posix effect=changes | fish_config prompt save
+posix effect=changes | fish_config theme save
+posix safe | fish_config
+posix safe | fish_config browse
+posix safe | fish_config prompt
+posix safe | fish_config prompt choose terlar
+posix safe | fish_config prompt show
+posix safe | fish_config prompt list
+posix safe | fish_config theme
+posix safe | fish_config theme choose Nord
+posix safe | fish_config theme show
+posix safe | fish_config theme dump
+posix safe | fish_config save prompt
+posix safe | fish_config $sub prompt save
+posix safe | fish -c 'fish_config prompt choose terlar'
+posix safe | fish -c 'fish_config theme show'
+posix safe | fish -c 'echo fish_config prompt save'
+posix safe | echo fish_config theme save
+posix safe | zsh -c 'fish_config theme save'

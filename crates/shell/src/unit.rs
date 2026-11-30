@@ -1882,6 +1882,10 @@ pub(crate) struct Split {
     /// `"tcsh"`, `"fish"`): its `setenv` and `set -x` export a variable as
     /// `export` does.
     pub(crate) dialect: Option<&'static str>,
+    /// Whether the commands being read are known to be another shell's than
+    /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
+    /// (`set -U`, `alias -s`, `abbr`) are not read in them.
+    pub(crate) other_shell: bool,
     /// Whether the line has said it holds a brace list it does not spell out.
     unspelled_said: bool,
     /// Whether the line has said it has a word the guard reads as two.

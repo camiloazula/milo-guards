@@ -39,7 +39,27 @@ a caller is here, what it changes inside a guard is in the commits.
   abbreviation was saved as a universal variable, and the guard cannot tell
   which fish runs the line. `abbr -g -a gs 'git status'`, `abbr -l`, `abbr -s`,
   `abbr -q gs` and `abbr` stay safe. The folder is `~/.config/fish` whatever
-  `XDG_CONFIG_HOME` says, and `fish_add_path` is not read.
+  `XDG_CONFIG_HOME` says. `abbr foo`, a name alone, adds nothing and is safe.
+- `milo-guards-shell`: `fish_add_path /tmp/evil` is a write of
+  `~/.config/fish/fish_variables`, `overwrite`, `writes to a shell startup
+  file`, as are `fish_add_path -U ~/.cargo/bin`, `--universal`, `-a`
+  (`--append`), `-m` (`--move`) and `-v` (`--verbose`); it saves
+  `fish_user_paths` as a universal variable unless a scope says otherwise.
+  `fish_add_path -g x`, `-P x`, `-n x`, `-h` and `fish_add_path` with no path
+  stay safe, and the last scope wins (`-U -g x` is safe, `-g -U x` is not).
+  `fish_config prompt save [NAME]` is a write of
+  `functions/fish_prompt.fish` and `fish_config theme save [NAME]` of
+  `fish_variables`; `fish_config prompt choose`, `theme show` and `browse`
+  stay safe.
+- `milo-guards-shell`: fish's builtins and functions (`set -U`, `alias -s`
+  and `--save`, `abbr`, `funcsave`, `funced`, `fish_add_path`, `fish_config`)
+  are not read in code known to be another shell's: `zsh -c 'set -U x'`,
+  `bash -c 'alias -s txt=vim'`, `sh -c`, `dash -c`, `ksh -c`, csh and tcsh
+  are safe, and `fish -c` inside them is fish's again. At the top of a line
+  `alias -s txt=vim` and `alias -s md=code pdf=open`, every operand a
+  `NAME=BODY`, are zsh's suffix alias, which saves nothing, and are safe as
+  they were in 0.3.11; `alias --save`, `alias -s ll 'ls -l'` and, in `fish -c`,
+  `alias -s ll='ls -l'` are fish's save.
 
 ## 0.3.11 (2026-11-30)
 

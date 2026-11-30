@@ -2,8 +2,10 @@
 //! output files of its own options (`-o`, `-p`, `--profile-startup`), and
 //! what its builtins and functions keep for later shells, which is a file in
 //! its configuration folder: `set -U` (universal variables, in
-//! `fish_variables`), `abbr` (before fish 3.6 the same), and `funcsave`,
-//! `funced --save` and `alias --save` (`functions/NAME.fish`).
+//! `fish_variables`), `abbr` (before fish 3.6 the same), `fish_add_path`
+//! (`fish_user_paths`, universal unless a scope says otherwise) and `fish_config
+//! theme save`, and `funcsave`, `funced --save`, `alias --save` and `fish_config
+//! prompt save` (`functions/NAME.fish`).
 //!
 //! Each is read as a write of the file it really writes, so that the places
 //! of `core` decide what it is (a startup file, a path in the workspace,
@@ -11,12 +13,29 @@
 //! environment, and a line that moves it with `XDG_CONFIG_HOME` is judged
 //! as if it had not, which is as risky or riskier than where it writes.
 //!
-//! A `set` or an `alias` is fish's only when it has an option bash's does
-//! not: `set -U` (bash has no such option, and `set -- -U x` sets
-//! positional parameters, which no option reads past a `--`), `alias -s`.
+//! These are fish's, and code known to be another shell's (`zsh -c`, `bash
+//! -c`, csh and tcsh: [`Code::Other`]) is not read for them. Where it is not
+//! known (the top of a line), a `set` is fish's when it has an option bash's
+//! does not: `set -U` (bash has no such option, and `set -- -U x` sets
+//! positional parameters, which no option reads past a `--`). An `alias` is
+//! fish's with `--save` (no other shell has it), and with `-s` when it reads
+//! as fish's `alias -s NAME BODY`: zsh's `alias -s txt=vim` defines a suffix
+//! alias and saves nothing, so a `-s` whose every operand is `NAME=BODY` is
+//! zsh's. Inside `fish -c` it is a save in either form.
 
 use super::interpreters::{fish_codes, shell_family};
 use crate::unit::Arg;
+
+/// What is known of the shell that reads the line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Code {
+    /// fish's own commands: `fish -c '…'`.
+    Fish,
+    /// Another shell's: `zsh -c`, `bash -c`, csh and tcsh.
+    Other,
+    /// Not known: the top of a line.
+    Unknown,
+}
 
 /// Where fish keeps its universal variables.
 const VARIABLES: &str = "~/.config/fish/fish_variables";
@@ -31,8 +50,11 @@ type Opt = (char, &'static str, bool);
 /// What a command line says of the options in `spec`.
 #[derive(Default)]
 struct Read<'a> {
-    /// The long names of the options given, each once or more.
+    /// The long names of the options given, each once or more, in order. An
+    /// option only known when it runs is `"?"`.
     flags: Vec<&'static str>,
+    /// Those of them given by their long name (`--save`).
+    longs: Vec<&'static str>,
     /// The values of the options that take one, by long name.
     values: Vec<(&'static str, Arg)>,
     /// The words that are no option, or follow a `--`.
@@ -42,6 +64,10 @@ struct Read<'a> {
 impl Read<'_> {
     fn has(&self, name: &str) -> bool {
         self.flags.contains(&name)
+    }
+
+    fn long(&self, name: &str) -> bool {
+        self.longs.contains(&name)
     }
 
     fn value(&self, name: &str) -> Option<&Arg> {
@@ -74,6 +100,9 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], permutes: bool) -> Read<'a> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
+            if arg.text().len() > 1 && arg.text().starts_with('-') && arg.text() != "--" {
+                found.flags.push("?");
+            }
             found.operands.push(arg);
             continue;
         };
@@ -87,6 +116,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], permutes: bool) -> Read<'a> {
                 .map_or((long, None), |(name, value)| (name, Some(value)));
             if let Some((_, long, valued)) = long_of(spec, name) {
                 found.flags.push(long);
+                found.longs.push(long);
                 if valued {
                     let value = match attached {
                         Some(value) => Some(Arg::Known(value.to_string())),
@@ -163,6 +193,19 @@ const ABBR: [Opt; 14] = [
     (' ', "color", true),
 ];
 
+/// The options of `fish_add_path`, none of which takes a value.
+const ADD_PATH: [Opt; 9] = [
+    ('h', "help", false),
+    ('g', "global", false),
+    ('U', "universal", false),
+    ('P', "path", false),
+    ('a', "append", false),
+    ('p', "prepend", false),
+    ('v', "verbose", false),
+    ('n', "dry-run", false),
+    ('m', "move", false),
+];
+
 const ALIAS: [Opt; 2] = [('s', "save", false), ('h', "help", false)];
 
 const FUNCED: [Opt; 4] = [
@@ -180,19 +223,22 @@ const FUNCSAVE: [Opt; 3] = [
 
 /// The files that `key`, run with `args`, writes beyond its output:
 /// fish's own options when `key` is fish (in any shell but cmd), and the
-/// builtins and functions above, which only a POSIX shell (`posix`) runs.
-pub(super) fn written(key: &str, args: &[Arg], posix: bool) -> Vec<Arg> {
+/// builtins and functions above, which only a POSIX shell (`posix`) runs,
+/// and only when the code is not known to be another shell's.
+pub(super) fn written(key: &str, args: &[Arg], posix: bool, code: Code) -> Vec<Arg> {
     if shell_family(key) == Some("fish") {
         return fish_codes(args).files;
     }
-    if !posix {
+    if !posix || code == Code::Other {
         return Vec::new();
     }
     match key {
         "set" => set(args),
         "abbr" => abbr(args),
-        "alias" => saved(args, &ALIAS, |read| alias_names(&read.operands)),
-        "funced" => saved(args, &FUNCED, |read| names(&read.operands)),
+        "alias" => alias(args, code),
+        "fish_add_path" => add_path(args),
+        "fish_config" => config(args),
+        "funced" => funced(args),
         "funcsave" => funcsave(args),
         _ => Vec::new(),
     }
@@ -216,13 +262,16 @@ fn set(args: &[Arg]) -> Vec<Arg> {
 
 /// An abbreviation is added, erased or renamed: before fish 3.6 each is a
 /// universal variable, and the guard cannot tell the version. `-g` keeps it
-/// to the session in every version.
+/// to the session in every version. A name alone (`abbr foo`) adds nothing.
 fn abbr(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &ABBR, true);
+    let alone = read.flags.is_empty()
+        && matches!(read.operands.as_slice(), [name] if name.known().is_some());
     let writes = !["show", "list", "query", "help", "global"]
         .iter()
         .any(|name| read.has(name))
-        && !read.operands.is_empty();
+        && !read.operands.is_empty()
+        && !alone;
     if writes {
         vec![Arg::Known(VARIABLES.to_string())]
     } else {
@@ -230,14 +279,73 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `alias --save` and `funced --save` write a function for each name `names`
-/// reads from what is left.
-fn saved(args: &[Arg], spec: &[Opt], names: impl Fn(&Read<'_>) -> Vec<Option<String>>) -> Vec<Arg> {
-    let read = read(args, spec, true);
+/// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable
+/// unless a scope says otherwise: the last of `-g`, `-U` and `-P` wins, and
+/// one only known when it runs is a write. `-n` and `-h` change nothing, and
+/// no path is nothing to add.
+fn add_path(args: &[Arg]) -> Vec<Arg> {
+    let read = read(args, &ADD_PATH, true);
+    let scope = read
+        .flags
+        .iter()
+        .copied()
+        .rfind(|name| matches!(*name, "global" | "universal" | "path" | "?"));
+    let writes = !read.has("help")
+        && !read.has("dry-run")
+        && !read.operands.is_empty()
+        && !matches!(scope, Some("global" | "path"));
+    if writes {
+        vec![Arg::Known(VARIABLES.to_string())]
+    } else {
+        Vec::new()
+    }
+}
+
+/// `fish_config prompt save` writes the prompt functions, `fish_config theme
+/// save` the colours as universal variables. Any other subcommand does not.
+/// A subcommand only known when it runs may be a `save`.
+fn config(args: &[Arg]) -> Vec<Arg> {
+    let saves = match args.get(1) {
+        Some(Arg::Known(word)) => word == "save",
+        Some(_) => true,
+        None => false,
+    };
+    match (args.first().and_then(Arg::known), saves) {
+        (Some("prompt"), true) => vec![function_file(None, Some("fish_prompt"))],
+        (Some("theme"), true) => vec![Arg::Known(VARIABLES.to_string())],
+        _ => Vec::new(),
+    }
+}
+
+/// `alias --save` writes a function for each name it defines. `alias -s` is
+/// the same in fish, and zsh's suffix alias (`alias -s txt=vim`, every operand
+/// a `NAME=BODY`) saves nothing: where the shell is not known it is read as
+/// zsh's.
+fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
+    let read = read(args, &ALIAS, true);
+    let suffix = !read.operands.is_empty()
+        && read
+            .operands
+            .iter()
+            .all(|operand| operand.text().contains('='));
+    if code == Code::Unknown && !read.long("save") && suffix {
+        return Vec::new();
+    }
+    saved(&read, |read| alias_names(&read.operands))
+}
+
+/// `funced --save` writes a function for each name `names` reads from what is
+/// left.
+fn funced(args: &[Arg]) -> Vec<Arg> {
+    saved(&read(args, &FUNCED, true), |read| names(&read.operands))
+}
+
+/// The functions `names` finds in `read`, when it saves.
+fn saved(read: &Read<'_>, names: impl Fn(&Read<'_>) -> Vec<Option<String>>) -> Vec<Arg> {
     if !read.has("save") || read.has("help") {
         return Vec::new();
     }
-    names(&read)
+    names(read)
         .into_iter()
         .map(|name| function_file(None, name.as_deref()))
         .collect()
