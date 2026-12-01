@@ -564,6 +564,10 @@ pub(crate) struct FishCodes {
     /// is handed, or to read its input.
     pub commands: usize,
     pub unknown: Option<Arg>,
+    /// The files it writes its own output to: `-o` (`--debug-output`) the
+    /// debug output, `-p` (`--profile`) and `--profile-startup` the profile
+    /// of what it runs, each a file as `getopt_long` reads its value.
+    pub files: Vec<Arg>,
 }
 
 const FISH_LONG: [&str; 17] = [
@@ -617,6 +621,7 @@ fn fish_valued(option: &str) -> bool {
 pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
     let mut init = Vec::new();
     let mut commands = Vec::new();
+    let mut files = Vec::new();
     let mut unknown = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -645,6 +650,9 @@ pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
             match (option, found) {
                 ("command", Some(code)) => commands.push(code),
                 ("init-command", Some(code)) => init.push(code),
+                ("debug-output" | "profile" | "profile-startup", Some((file, _))) => {
+                    files.push(file);
+                }
                 _ => {}
             }
             continue;
@@ -662,6 +670,7 @@ pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
                     match (letter, found) {
                         ('c', Some(code)) => commands.push(code),
                         ('C', Some(code)) => init.push(code),
+                        ('o' | 'p', Some((file, _))) => files.push(file),
                         _ => {}
                     }
                     break;
@@ -677,6 +686,7 @@ pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
         codes: init,
         commands: count,
         unknown,
+        files,
     }
 }
 
@@ -696,6 +706,7 @@ fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
         codes,
         commands: given,
         unknown,
+        ..
     } = fish_codes(args);
     if codes.is_empty() {
         return unknown.map(Launch::Unread);

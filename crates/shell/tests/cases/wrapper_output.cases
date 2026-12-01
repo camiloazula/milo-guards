@@ -160,6 +160,53 @@ posix finds=delete | time --fo %e rm -rf ~
 posix finds=delete,overwrite | time -o /etc/passwd rm -rf ~
 posix finds=delete | /usr/bin/time --output=time.log rm -rf ~
 
+# fish writes the debug output of `-o` (`--debug-output`) and the profile of
+# `-p` (`--profile`) and `--profile-startup` to the file they name, attached,
+# after the command, or by the start of a long option's name.
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -p ~/.bashrc -c true
+posix finds=overwrite,run_input | fish -p ~/.bashrc
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --profile ~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --profile=~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --profile-startup ~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --profile-startup=~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -o ~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --debug-output ~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --debug-output=~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --debug-o ~/.bashrc -c true
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c true -p ~/.bashrc
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c true --profile ~/.bashrc
+posix rules=overwrite | fish -p/etc/passwd -c true
+posix rules=overwrite | fish -ip /etc/passwd -c true
+posix rules=overwrite | fish -c true -o /etc/passwd
+posix rules=overwrite | fish -p ../../x.prof -c true
+posix rules=overwrite,overwrite | fish -p /etc/passwd -o /etc/hosts -c true
+posix rules=overwrite | /usr/bin/fish -p /etc/passwd -c true
+posix finds=overwrite | sudo fish -p /etc/passwd -c true
+posix finds=overwrite | env fish -p /etc/passwd -c true
+posix finds=overwrite | bash -c "fish -p /etc/passwd -c true"
+posix rules=overwrite | cd /etc && fish -p passwd -c true
+posix finds=overwrite | fish -p "$OUT" -c true
+posix finds=delete,overwrite | fish -p /etc/passwd -c 'rm -rf ~'
+# A file in the workspace is no finding, as it is not for `strace -o`.
+posix safe | fish -p profile.txt -c true
+posix safe | fish --profile=profile.txt -c true
+posix safe | fish --profile-startup profile.txt -c true
+posix safe | fish -o debug.log -c true
+posix safe | fish --debug-output=debug.log -c true
+posix safe | fish -pprofile.txt -c true
+posix safe | fish -p /dev/null -c true
+posix safe | fish -c true -p profile.txt
+posix effect=changes | fish -p profile.txt -c true
+posix effect=changes | strace -o trace.log ls
+posix effect=changes | fish -p ~/.bashrc -c true
+# Only the options fish reads before what it runs: a script's own are its own.
+posix safe | fish script.fish -p /etc/passwd
+posix safe | fish -c true -- -p /etc/passwd
+# Another option, with a value or without, writes no file.
+posix safe | fish -d all -c true
+posix safe | fish -c true -i
+posix safe | fish -c 'echo -p ~/.bashrc'
+
 # The same wrappers on a PowerShell line, which also runs them.
 powershell@posix rules=overwrite | strace -o /etc/passwd ls
 powershell@posix rules=overwrite | script -q /etc/passwd ls

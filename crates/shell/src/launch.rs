@@ -20,6 +20,7 @@ use crate::unit::{self, has_flag, Arg, Reads, Split, Unit};
 use crate::{Rule, Shell};
 
 mod find;
+mod fish_files;
 mod git;
 mod interpreters;
 mod launchers;
@@ -429,6 +430,18 @@ fn add_launched(
             for output in tools::outputs(&key, &unit.args) {
                 output_of(split, &unit, output, depth);
             }
+            // What fish writes besides: its own output files, and what it
+            // keeps for later shells.
+            let code = if split.dialect == Some("fish") {
+                fish_files::Code::Fish
+            } else if split.other_shell {
+                fish_files::Code::Other
+            } else {
+                fish_files::Code::Unknown
+            };
+            for file in fish_files::written(&key, &unit.args, unit.shell == Shell::Posix, code) {
+                split.write(unit.shell, file);
+            }
         }
         // `repeat 3; do rm -rf build; done`: the `do` the walk read as the
         // list of the `repeat` before it runs the command after it.
@@ -623,12 +636,15 @@ fn add_launched(
                     .flatten();
                 let start = split.units.len() + 1;
                 // fish's `-c` commands are fish's own.
-                let outer = split.dialect;
+                let (outer, outer_other) = (split.dialect, split.other_shell);
                 if is_shell(&key) {
                     split.dialect = foreign_dialect(&key);
+                    // A shell other than fish (`bash`, `zsh`, `tcsh`): what
+                    // it is given is not fish's.
+                    split.other_shell = split.dialect != Some("fish");
                 }
                 run_commands(split, unit, shell, commands, moves, depth);
-                split.dialect = outer;
+                (split.dialect, split.other_shell) = (outer, outer_other);
                 if let Some(file) = input {
                     let end = split.units.len();
                     if start < end {
@@ -1081,9 +1097,10 @@ fn add_script(
             }
             // What csh, tcsh and fish are given is read with the POSIX
             // grammar, and is theirs: `setenv` and `set -x` export.
-            let outer_dialect = split.dialect;
+            let (outer_dialect, outer_other) = (split.dialect, split.other_shell);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
+                split.other_shell = split.dialect != Some("fish");
             }
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
@@ -1097,7 +1114,7 @@ fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            split.dialect = outer_dialect;
+            (split.dialect, split.other_shell) = (outer_dialect, outer_other);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }

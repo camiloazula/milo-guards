@@ -958,6 +958,89 @@ not only the last, which is the one the program keeps.
   read as a file either way) and `--timing=FILE`, wherever they stand, as
   util-linux reads its options, and FreeBSD's `-F pipe`. Both readings of
   `-F` are taken, so the file of either is judged.
+- `fish -o FILE` (`--debug-output`) and `fish -p FILE` (`--profile`) and
+  `--profile-startup FILE`, the debug output and the profiles fish writes,
+  attached (`-pFILE`, `--profile=FILE`), in a bundle (`-ip FILE`), with the
+  long options by any prefix of their name that no other starts with, and
+  among the options before the first operand, where `getopt` stops. A
+  file in the workspace is Safe, as for `strace -o`: `fish -p ~/.bashrc -c
+  true` is `overwrite`, `writes to a shell startup file`, and `fish -p
+  profile.txt -c true` is Safe. The commands it runs are judged as before.
+
+**What fish keeps for later shells** is a write of the file of its
+configuration folder it goes to, so that core's places say what it is: a
+startup file, as `echo x > ~/.config/fish/fish_variables` is. They are read
+at the top of a line as in `fish -c '…'`, since a caller whose agent runs
+fish hands over the lines it runs as POSIX ones. They are fish's own, and not
+read in code known to be another shell's: `zsh -c`, `bash -c`, `sh -c`,
+`dash -c`, `ksh -c`, csh and tcsh (`split.other_shell`, set where the
+guard reads what such a shell is given; `fish -c` inside it is fish's again).
+`zsh -c 'set -U x'` and `bash -c 'alias -s txt=vim'` are Safe. At the top of
+a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
+-U` is rare), and so is `alias` by its form: see below.
+
+- `set` with a universal scope (`-U`, `--universal` or a start of it
+  that no other option starts with, alone or in a bundle, with `-x`, `-a`,
+  `-e` and the rest) and a variable name is a write of
+  `~/.config/fish/fish_variables`: it sets or erases a universal variable,
+  which every later fish reads (`set -U fish_user_paths /tmp/evil
+  $fish_user_paths`, `set -xU EDITOR vim`, `set -eU x`). With no name it
+  lists them, and `-q`, `-S`, `-n` and `-h` read: none is a write. The
+  options are read as fish's `set` reads them, up to the first operand or a
+  `--`: `set -- -U x` sets the positional parameters of bash and `set -l x
+  -U` a variable to `-U`, and `set -u`, `-e` and `-x` of bash are no
+  universal scope. A `set` with no scope that finds the variable already
+  universal changes it where it is, which the guard cannot see; that is a
+  limit, as the environment a variable was inherited with is for the same
+  `set`.
+- `funcsave NAME…` writes `~/.config/fish/functions/NAME.fish` for each name,
+  `-d DIR` (`--directory`) writes `DIR/NAME.fish`, and so do `funced
+  --save` (`-s`) and `alias --save` (`-s`) for the function they make
+  (`alias NAME=BODY` and `alias NAME BODY`, the name only). zsh's `alias -s
+  txt=vim` defines a suffix alias and saves nothing, so where the shell is
+  not known `alias -s` is fish's save only when it is `--save` (or a start
+  of it, which no other shell has), or an operand has no `=` (`alias
+  -s ll 'ls -l'`); when every operand is `NAME=BODY` (`alias -s txt=vim`,
+  `alias -s md=code pdf=open`) it is zsh's and Safe. In `fish -c` `alias -s
+  ll='ls -l'` is a save. A name only
+  known when it runs is any file of the folder (`functions/*.fish`), a
+  folder only known when it runs is a file only known when it runs. Their
+  options are read as `argparse` reads them, among the operands too, and
+  none of them writes without a name, or with `-h`. What a saved alias runs
+  is judged where it is called, as an alias of the line is.
+- `abbr` that adds, erases or renames (`-a`, `-e`, `--rename`, and a name
+  and an expansion with no option) is a write of `fish_variables` too,
+  unless it is `-g` (`--global`), or it lists, shows or queries (`-l`,
+  `-s`, `-q`, `-h`, or no name). Before fish 3.6 `abbr -a` kept the
+  abbreviation in a universal variable, since 3.6 it does not, and the guard
+  cannot tell which fish runs the line: as for an `&` in a word, it takes
+  the riskier reading, and a fish from 3.6 on is asked about an `abbr` that
+  saves nothing. A name alone (`abbr foo`) adds nothing either.
+- `fish_add_path PATH…` saves `fish_user_paths` as a universal variable
+  unless a scope says otherwise, so it is a write of `fish_variables`: with
+  no scope, `-U` (`--universal`) or an option that only orders it (`-a`, `-p`,
+  `-m`, `-v`). `-g` (`--global`) and `-P` (`--path`) keep it to the session,
+  `-n` and `-h` change nothing, and with no path there is nothing to add.
+  The options are read among the operands, as `argparse` does, and the
+  last scope wins (`fish_add_path -U -g x` is Safe, `-g -U` is not); an
+  option only known when it runs (`-$scope`) may be a scope and is a write.
+- `fish_config prompt save [NAME]` writes `functions/fish_prompt.fish` (and
+  may write `fish_right_prompt.fish` and `fish_mode_prompt.fish`: one finding
+  for the folder is enough), and `fish_config theme save [NAME]` is a write of
+  `fish_variables`. Any other subcommand (`prompt choose`, `theme show`,
+  `browse`, none) writes nothing; a `save` only known when it runs
+  (`fish_config prompt $x`) may be one, but a first word only known when it
+  runs (`fish_config $sub save`) is not read as `prompt` or `theme`.
+- The folder is `~/.config/fish`. fish reads `XDG_CONFIG_HOME` to move it,
+  and the guard reads no environment; a line that sets it for the command
+  (`XDG_CONFIG_HOME=/x fish -c 'set -U …'`) is not followed either: the
+  variables a line sets for a program are kept for the files that program
+  reads, a short list that is not fish's, and a value is not carried into
+  the commands it is given. The answer is the one for `~/.config/fish`, a
+  startup file. That is a deliberate limit, on the risky side: what the line
+  writes is never judged safe for it.
+- `effect` is `changes` for each of these, as it is for `strace -o`: a
+  write is a change whatever it lands on.
 
 GNU **`parallel`** runs a command once for each value: its options, the
 command, then the values after `:::` (or the files after `::::`, or `-a`),
