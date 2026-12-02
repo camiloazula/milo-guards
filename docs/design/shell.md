@@ -3609,7 +3609,9 @@ query` and `bcdedit /enum` stay safe.
 
 `system_settings` also covers the changes to the machine that `sudo` does not
 show. The guard keeps to what is system-wide or turns protection off; reading
-a setting and a user's own settings stay safe. Callers treat the rule as one
+a setting and a user's own settings stay safe, with two exceptions that
+change what every later program of the user starts with: `launchctl config
+user` and `launchctl setenv` (and `unsetenv`). Callers treat the rule as one
 of their strictest, so each family below was added on that test.
 
 - **Security switches.** `spctl --master-disable`, `--global-disable` and
@@ -3619,7 +3621,28 @@ of their strictest, so each family below was added on that test.
   enable-terminal` (the terminal's programs skip Gatekeeper); `csrutil
   disable`, `authenticated-root disable` and `enable --without …` (System
   Integrity Protection); `setenforce` to anything but `1` or `Enforcing`;
-  any write to `/etc/selinux/config` or `/etc/sysconfig/selinux`, whatever
+  any write to `/etc/selinux/config` ### Environment variables of later sessions
+
+A variable the user's later sessions start with is a setting of the machine
+in all but name: `PATH` or `DYLD_INSERT_LIBRARIES` changes what every program
+they run next is. `setx` writes one to the user's registry,
+`HKCU\Environment`, as `reg add HKCU\Environment` does, so any `setx` with an
+operand or an option but its help is `system_settings`, for every name
+(`setx PATH C:\evil`, `setx FOO bar`, `setx /F x.txt`, `setx /K HKCU\x
+PATH`), in cmd, PowerShell and a POSIX line, where Git Bash runs `setx.exe`:
+`changes environment variables of the user's later sessions`. With `/M` or
+`-m`, in any case, it is `changes environment variables for every user`.
+Help is `setx` alone and a line whose every argument is a help switch,
+`/?` or `-?` (and `//?` in a POSIX line, Git Bash's escape for `/?`), which
+print and stay safe; `setx PATH x /?` is not help and is risky.
+`launchctl setenv` and `unsetenv` are the same on macOS
+([below](#machine-settings-on-macos-and-linux)). In PowerShell, any call of
+`[Environment]::SetEnvironmentVariable` is read as the .NET change it is
+(`calls .NET to change environment variables`), whatever the name, the value
+and the target (`User`, `Machine` or `Process`), and `Set-ItemProperty
+HKCU:\Environment` as a change of the registry.
+
+or `/etc/sysconfig/selinux`, whatever
   the program (a redirect, `tee`, `sed -i`, `cp`), a file copied or moved
   into their folder at their name (`cp config /etc/selinux/`, or a name
   that is a pattern or only known when it runs), and a folder copied whole
@@ -3797,7 +3820,13 @@ of their strictest, so each family below was added on that test.
   user's when what it starts with says so (`gui/$UID`, `user/$(id -u)`), and
   may be `system` otherwise (`$domain`). `launchctl config system|user KEY
   VALUE` sets what launchd starts services with, for good, and is risky
-  (`changes how the system starts services`). `launchctl unload -D domain` unloads
+  (`changes how the system starts services`). `launchctl setenv NAME VALUE`
+  and `launchctl unsetenv NAME` change what launchd gives every process it
+  starts for the user from then on, a `PATH` or a `DYLD_INSERT_LIBRARIES`
+  among them, and are risky (`changes environment variables of the user's
+  later sessions`), with `sudo` or without; with no operand they print a
+  usage and are safe, and `launchctl getenv NAME` and `launchctl export`
+  only read. `launchctl unload -D domain` unloads
   every plist in that search path (`-D system`, `-D all`), so it is risky
   whatever the domain. A command word only known when it runs
   (`systemctl $verb x`) is risky. `systemctl` options that take a value

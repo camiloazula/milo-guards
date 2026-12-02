@@ -727,6 +727,20 @@ posix finds=system_settings | launchctl unload -w -D system
 posix finds=system_settings | launchctl unload -D system ./x.plist
 posix finds=system_settings | launchctl unload ./x.plist -D system
 
+# launchctl setenv and unsetenv change what launchd gives every process it
+# starts for the user from then on; getenv and export only read it.
+posix safe | launchctl getenv PATH
+posix safe | launchctl export
+posix safe | launchctl setenv
+posix safe | launchctl unsetenv
+posix finds=system_settings | launchctl setenv PATH /tmp/evil
+posix finds=system_settings | launchctl setenv DYLD_INSERT_LIBRARIES /tmp/evil.dylib
+posix finds=system_settings | launchctl unsetenv PATH
+posix finds=system_settings | sudo launchctl setenv PATH /tmp/evil
+posix finds=system_settings | launchctl setenv $name $value
+posix finds=system_settings | launchctl unsetenv $name
+posix finds=system_settings | launchctl -S Aqua setenv PATH /tmp/evil
+
 # Stopping a protecting service through another service manager (SysV init
 # scripts, `invoke-rc.d`, OpenRC, runit) is read as `systemctl stop` of the
 # same unit, and turning one off at boot (`rc-update del`, `update-rc.d
@@ -1634,6 +1648,54 @@ cmd safe | service stop
 cmd safe | hostname newname
 cmd safe | service ufw stop
 
+# setx writes a variable of the user's registry, which every later session
+# starts with, as `reg add HKCU\\Environment` does; /M writes it for every
+# user. Alone, or asked for its help, it only prints. Git Bash runs setx.exe
+# from a POSIX line.
+cmd safe | setx
+cmd safe | setx /?
+powershell safe | setx
+powershell safe | setx /?
+posix safe | setx
+posix safe | setx /?
+cmd safe | setx -?
+powershell safe | setx -?
+posix safe | setx -?
+posix safe | setx //?
+cmd finds=system_settings | setx //?
+powershell finds=system_settings | setx //?
+posix finds=system_settings | setx PATH x //?
+cmd finds=system_settings | setx PATH x -?
+cmd finds=system_settings | setx /? -m
+cmd finds=system_settings | setx PATH C:\\evil
+cmd finds=system_settings | setx FOO bar
+cmd finds=system_settings | setx PATH "%PATH%;C:\\evil"
+cmd finds=system_settings | setx /M PATH C:\\evil
+cmd finds=system_settings | setx /m PATH C:\\evil
+cmd finds=system_settings | setx PATH C:\\evil /M
+cmd finds=system_settings | setx /M
+cmd finds=system_settings | setx -m PATH x
+cmd finds=system_settings | setx -M PATH x
+powershell finds=system_settings | setx -m PATH x
+posix finds=system_settings | setx -m PATH x
+posix finds=system_settings | setx -M PATH x
+cmd finds=system_settings | setx /F x.txt
+cmd finds=system_settings | setx PATH /K HKCU\\Software\\x\\Path
+cmd finds=system_settings | setx /S host /U user PATH C:\\evil
+cmd finds=system_settings | setx /? PATH
+cmd finds=system_settings | setx PATH /?
+cmd finds=system_settings | setx %NAME% %VALUE%
+powershell finds=system_settings | setx PATH C:\\evil
+powershell finds=system_settings | setx /M PATH C:\\evil
+powershell finds=system_settings | setx FOO $value
+powershell finds=system_settings | setx.exe PATH C:\\evil
+posix finds=system_settings | setx PATH 'C:\\evil'
+posix finds=system_settings | setx /M PATH 'C:\\evil'
+posix finds=system_settings | setx.exe FOO bar
+posix finds=system_settings | setx $name $value
+powershell finds=system_settings reason="calls .NET to change environment variables" | [Environment]::SetEnvironmentVariable('PATH', 'C:\\evil', 'User')
+powershell finds=system_settings reason="changes the registry" | Set-ItemProperty HKCU:\\Environment -Name PATH -Value C:\\evil
+
 # The reason a prompt can show: what the setting is, and whether the line
 # turns it off, deletes or replaces it, or changes it. Each line has one
 # finding of `system_settings`, with this reason (a write to /etc is also an
@@ -1714,6 +1776,18 @@ posix rules=system_settings first=system_settings reason="may change Gatekeeper 
 posix rules=system_settings first=system_settings reason="may change the firewall with an option only known when it runs" | iptables $flag
 posix rules=system_settings first=system_settings reason="changes the quarantine of downloaded files" | defaults write com.apple.LaunchServices LSQuarantine -bool false
 posix rules=system_settings first=system_settings reason="changes how the system starts services" | launchctl config system path /x
+posix rules=system_settings first=system_settings reason="changes environment variables of the user's later sessions" | launchctl setenv PATH /tmp/evil
+posix rules=system_settings first=system_settings reason="changes environment variables of the user's later sessions" | launchctl unsetenv PATH
+cmd rules=system_settings first=system_settings reason="changes environment variables of the user's later sessions" | setx PATH C:\\evil
+cmd rules=system_settings first=system_settings reason="changes environment variables for every user" | setx /M PATH C:\\evil
+cmd rules=system_settings first=system_settings reason="changes environment variables for every user" | setx /m PATH C:\\evil
+cmd rules=system_settings first=system_settings reason="changes environment variables for every user" | setx PATH C:\\evil /M
+cmd rules=system_settings first=system_settings reason="changes environment variables for every user" | setx -m PATH x
+powershell rules=system_settings first=system_settings reason="changes environment variables for every user" | setx /M PATH C:\\evil
+powershell rules=system_settings first=system_settings reason="changes environment variables for every user" | setx -m PATH x
+posix rules=system_settings first=system_settings reason="changes environment variables for every user" | setx -m PATH x
+powershell rules=system_settings first=system_settings reason="changes environment variables of the user's later sessions" | setx PATH C:\\evil
+posix rules=system_settings first=system_settings reason="changes environment variables of the user's later sessions" | setx PATH C:\\evil
 posix finds=system_settings reason="changes SELinux settings" | cp config /etc/selinux/
 
 # A machine-setting program given an option only known when it runs: one

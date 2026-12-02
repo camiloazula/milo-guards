@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `setx` and `launchctl setenv` change the environment
+  the user's later sessions start with, and were `safe`. `setx` with any
+  operand or option but its help is `system_settings`, `changes environment
+  variables of the user's later sessions`, for every name and in cmd,
+  PowerShell and a POSIX line (Git Bash runs `setx.exe`): `setx PATH
+  C:\evil`, `setx FOO bar`, `setx /F x.txt`, as `reg add HKCU\Environment`
+  is; `setx /M` and `setx -m`, in any case, are `changes environment
+  variables for every user` (`/M` was, `-m` was safe). `setx` alone, `setx /?`,
+  `setx -?` and, in a POSIX line, `setx //?` stay safe; `setx PATH x /?` is
+  not help.
+  `launchctl setenv NAME VALUE` and `launchctl unsetenv NAME` are
+  `system_settings` with the same reason, with `sudo` or without; with no
+  operand, and `launchctl getenv` and `launchctl export`, they stay safe
+  ([#408](https://github.com/camiloazula/milo-guards/issues/408)). No
+  everyday answer moves.
+
 ## 0.3.12 (2026-12-01)
 
 A patch release. What the shell guard answers changes, and what a caller
