@@ -246,10 +246,22 @@ impl Checker<'_> {
                     );
                 }
             }
-            "setx" if has_switch(args, "m") => {
+            "setx" if has_switch(args, "m") || args.iter().any(is_dash_m) => {
                 self.add(
                     Rule::SystemSettings,
                     "changes environment variables for every user",
+                    None,
+                );
+            }
+            // Any other `setx` but its help (`setx` alone, `setx /?`, `-?`,
+            // and Git Bash's `//?`) writes a variable of `HKCU\Environment`,
+            // `/F` and `/K` forms too, as `reg add` does: every later session
+            // starts with it. Every argument is a help switch, or it is not
+            // help.
+            "setx" if !args.iter().all(|arg| is_setx_help(arg, shell)) => {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes environment variables of the user's later sessions",
                     None,
                 );
             }
@@ -660,4 +672,21 @@ fn lower_words(args: &[Arg]) -> Vec<String> {
         .filter_map(Arg::known)
         .map(str::to_ascii_lowercase)
         .collect()
+}
+
+/// Whether `arg` is `-m`, in any case: `setx` reads a dash for a slash, and
+/// `-m` is its `/M`, for every user (`has_switch` reads slashes only).
+fn is_dash_m(arg: &Arg) -> bool {
+    arg.known()
+        .is_some_and(|text| text.eq_ignore_ascii_case("-m"))
+}
+
+/// Whether `arg` asks `setx` for its help: `/?` or `-?`, and in a POSIX shell
+/// `//?`, which Git Bash passes on as `/?`.
+fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
+    match arg.known() {
+        Some("/?" | "-?") => true,
+        Some("//?") => shell == Shell::Posix,
+        _ => false,
+    }
 }

@@ -1747,6 +1747,18 @@ impl Checker<'_> {
             }
             return;
         }
+        // `setenv NAME VALUE` and `unsetenv NAME` change what launchd gives
+        // every process it starts for the user, from then on.
+        if matches!(sub.as_str(), "setenv" | "unsetenv") {
+            if !rest.is_empty() {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes environment variables of the user's later sessions",
+                    None,
+                );
+            }
+            return;
+        }
         let paths: &[&Arg] = match sub.as_str() {
             // `-D domain` unloads every plist in that search path.
             "unload" => {
