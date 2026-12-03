@@ -515,7 +515,7 @@ impl Checker<'_> {
                     self.make_folder(shell, unit.scope(), target, Access::Content);
                 }
             }
-            "sed" => {
+            "sed" | "gsed" => {
                 let flagged = flagged(args, shell, Some('i'), Some("in-place"));
                 self.flagged(flagged, |checker| {
                     for file in sed_files(args) {

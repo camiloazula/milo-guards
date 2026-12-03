@@ -18,6 +18,14 @@ a caller is here, what it changes inside a guard is in the commits.
   runs`, as the same value in the next word was; so are `rg --pre=$X`, `git
   rebase --exec=$X` and the other options that name a command
   ([#380](https://github.com/camiloazula/milo-guards/issues/380)).
+- `milo-guards-shell`: `gsed`, Homebrew's GNU `sed`, is read as `sed` in a
+  POSIX line, as `gtar` is read as `tar`, and was not judged: `gsed -i
+  's/a/b/' ~/.bashrc` is `overwrite`, `edits a shell startup file`, `gsed
+  's/x/y/e' f` is `unknown`, `runs a command the guard does not read`, and the
+  files its script writes and reads, its `--in-place` and `--file` by any
+  start of the name, and what it passes on in a pipeline are read as
+  `sed`'s are
+  ([#386](https://github.com/camiloazula/milo-guards/issues/386)).
 
 ## 0.3.13 (2026-12-02)
 

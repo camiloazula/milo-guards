@@ -859,7 +859,7 @@ pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, A
         (Shell::Posix, "base64" | "base32" | "basenc") => &BASE64,
         (Shell::Posix, "bat" | "batcat") => &BAT,
         (Shell::Posix, "awk" | "gawk" | "mawk" | "nawk") => &AWK,
-        (Shell::Posix, "sed") => &SED,
+        (Shell::Posix, "sed" | "gsed") => &SED,
         (Shell::Posix, "tar") => {
             // Old style: `tar cf out.tar dir` has its options in the first
             // word, with no dash.

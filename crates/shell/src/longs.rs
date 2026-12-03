@@ -480,7 +480,7 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
         "ln" => (LN, &["target-directory"]),
         "install" => (INSTALL, &["target-directory", "strip-program"]),
         "sort" => (SORT, &["output", "files0-from"]),
-        "sed" => (SED, &["expression", "file", "in-place"]),
+        "sed" | "gsed" => (SED, &["expression", "file", "in-place"]),
         "grep" | "egrep" | "fgrep" => (GREP, &["exclude-from", "file", "regexp"]),
         "diff" => (DIFF, &["exclude-from", "from-file", "to-file"]),
         "tar" | "gtar" => (TAR, &["exclude-from", "files-from"]),

@@ -381,6 +381,13 @@ posix finds=drop_data | sqlite3 -init seed.sql ~/x.db
 posix finds=drop_data | duckdb -f seed.sql ~/x.duckdb
 posix finds=drop_data | echo 'DROP TABLE users' | grep -v x | psql
 posix finds=drop_data | echo 'SELECT 1' | sed 's/SELECT 1/DROP TABLE t/' | psql
+posix finds=drop_data | echo 'SELECT 1' | gsed 's/SELECT 1/DROP TABLE t/' | psql
+posix rules=drop_data,drop_data first=drop_data reason="deletes data in a database" | echo 'DROP TABLE users' | gsed s/a/b/ | psql
+posix rules=drop_data,drop_data first=drop_data reason="deletes data in a database" | echo 'DROP TABLE users' | sed s/a/b/ | psql
+powershell rules=drop_data first=drop_data reason="runs statements the line does not show" | echo 'DROP TABLE users' | gsed s/a/b/ | psql
+powershell rules=drop_data first=drop_data reason="runs statements the line does not show" | echo 'DROP TABLE users' | sed s/a/b/ | psql
+cmd rules=drop_data first=drop_data reason="runs statements the line does not show" | echo DROP TABLE users | gsed s/a/b/ | psql
+cmd rules=drop_data first=drop_data reason="runs statements the line does not show" | echo DROP TABLE users | sed s/a/b/ | psql
 posix finds=drop_data | echo 'DROP TABLE t' | cat | psql
 posix finds=drop_data | echo 'DROP TABLE t' | tee log.txt | psql
 posix finds=drop_data | echo 'DROP TABLE t' | sh -c psql

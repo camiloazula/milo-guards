@@ -4790,7 +4790,9 @@ guard does not know is not judged as a writer; these are the ones it knows.
   parameters as the write cmdlets are (`Export-Csv out.csv ';'` takes `;` as
   the delimiter). `ConvertTo-Json | Set-Content` and `Out-File` are the write
   cmdlets' already.
-- **A `sed` script** is split only as far as it takes to find what it runs,
+- **A `sed` script** (also Homebrew's `gsed`, GNU `sed` under that name, read
+  wherever `sed` is, in a POSIX line only where `sed` is) is split only as far
+  as it takes to find what it runs,
   writes and reads besides editing: its addresses, its commands and their
   flags, the text of `a`, `i` and `c`, and the parts of `s` and `y` between
   their delimiters. The `e` command and the `e` flag of `s` run a command,
@@ -4939,8 +4941,8 @@ curl's and wget's long options are read by their own name, or by a start of
 it that no other option of the program shares: an option that is the start of
 another's name is its own option and not the longer one. So are those of the
 GNU programs whose options the guard reads in the same way (`cp`, `mv`, `ln`,
-`install`, `sed`, `grep`, `diff`, `tar`, and `xargs` among its own options,
-where a long option that takes a value only after `=` takes no word of its
+`install`, `sed` (and `gsed`), `grep`, `diff`, `tar`, and `xargs` among its
+own options, where a long option that takes a value only after `=` takes no word of its
 own): the start of the name of an option that names a folder or a file they
 write, read or take their words from (and `sed`'s option to edit in place) is
 that option, and so is the start of the name of curl's options that read or
@@ -5910,8 +5912,8 @@ contents, or a `<` redirect does (with any program, and in cmd too):
 - **Programs that are not reads-only but show or pass on what they open**, with
   what their own options take: `more`, `tac`, `nl`, `rev`, `fold`, `paste`,
   `cut`, `uniq`, `comm`, `cmp`, `od`, `xxd`, `hexdump`, `strings`, `base64`,
-  `bat`, `awk` and `sed` (after the program), `tar` (every operand but the
-  values of `-C` and the like), `gzip` and the other compressors, `zip`, `7z`,
+  `bat`, `awk` and `sed` or `gsed` (after the program), `tar` (every operand
+  but the values of `-C` and the like), `gzip` and the other compressors, `zip`, `7z`,
   `gpg`, `openssl` (`-in`, `-inkey`, `-key`), `curl` given a `file://` URL,
   `source`, `dd if=` (`curl file://$HOME/.ssh/id_rsa` too, `$HOME` in it being
   the home directory as in a plain word), PowerShell's `Import-Clixml`, `Import-Csv` and
@@ -7294,8 +7296,8 @@ programs of a stage are read for what they hand on:
   `Out-String`, `Tee-Object`, `Write-Output` with no words and `ForEach-Object
   { $_ }` (`%`). `echo 'DROP TABLE t' | cat | psql` drops the table and
   `echo 'SELECT 1' | tee log.txt | psql` is safe.
-- `grep` and `sed` hand on what they are given, which is read, but leave lines
-  out or change them: `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep
+- `grep` and `sed` (`gsed` too) hand on what they are given, which is read,
+  but leave lines out or change them: `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep
   -v WHERE` is a `DELETE` of every row. What they hand on is not shown.
 - `true`, `false`, `:`, `test`, `[`, `sleep` and `wait` print nothing.
 - Anything else (a `cat` of files, `curl`, `gunzip -c`, `pg_dump`,
