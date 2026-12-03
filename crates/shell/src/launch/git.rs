@@ -112,14 +112,22 @@ fn joined_option(text: &str) -> bool {
         })
 }
 
+/// The long options of git that are the whole name of one and also the start
+/// of the name of another the guard reads: `send-email`'s `--to` and `--cc`
+/// (not `--to-cmd` and `--cc-cmd`).
+const WHOLE: [&str; 2] = ["to", "cc"];
+
 /// Whether a git long option `--name` or `--name=value`, as written, is
 /// `long`: git takes any prefix of a long option that names only one, and
 /// refuses a prefix that names several, so a prefix of `long` is `long`
-/// whenever the line runs at all.
+/// whenever the line runs at all. The whole name of another option is not a
+/// start of `long` (`--to` is `--to`, not `--to-cmd`).
 pub(crate) fn is_long(text: &str, long: &str) -> bool {
     text.strip_prefix("--")
         .map(|name| name.split_once('=').map_or(name, |(name, _)| name))
-        .is_some_and(|name| !name.is_empty() && long.starts_with(name))
+        .is_some_and(|name| {
+            !name.is_empty() && long.starts_with(name) && (name == long || !WHOLE.contains(&name))
+        })
 }
 
 /// Whether a git subcommand is `submodule`, or `submodule--helper`, the

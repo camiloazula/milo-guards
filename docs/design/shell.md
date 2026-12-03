@@ -1228,9 +1228,17 @@ that one word.
   `;`, is judged as written, each placeholder (`{}`, `{/}`, `{//}`, `{.}`,
   `{/.}`) a path only known when it runs, put after the words when none is
   written (`fd -x rm -rf` deletes a path only known when it runs). A value
-  attached with `=` to a word only known when it runs
-  (`--compress-program=$X`, `--pre="$X"`, `--exec=$X`) is a command only
-  known when it runs, `unknown`, as the same value in the next word is.
+  joined to its option, with `=` to a long name (`--compress-program=$X`,
+  `--pre="$X"`, `--exec=$X` of git's commands) or to the letter of a short
+  one (`-x$CMD`, `-oProxyCommand=$X`, `-S$X`, `-D$X`, `-u$X`), is a
+  command only known when it runs, `unknown`, as the same value in the next
+  word is, for the options read this way. A known limit
+  ([#412](https://github.com/camiloazula/milo-guards/issues/412)): the
+  same value is not read for `sort --output=$X` and `-o$X`, `git grep
+  -O$X` and `--open-files-in-pager=$X`, `fd --exec=$X` and `git clone
+  --config=core.sshCommand=$X`, which stay safe. A long option that is the
+  whole name of another (`git send-email --to`, `--cc`) is not the start of
+  `--to-cmd` or `--cc-cmd`.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`). A library

@@ -514,8 +514,10 @@ fn values_of(
     while let Some(arg) = args.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            // `--name=$VALUE`: the value is only known when it runs.
+            // `--name=$VALUE` and `-x$VALUE`: the value is only known when
+            // it runs.
             found.extend(unknown_joined(arg, &long));
+            found.extend(unknown_attached(arg, letter, short));
             continue;
         };
         if text == "--" {
@@ -560,6 +562,17 @@ fn values_of(
     found
 }
 
+/// The text of `source`, a word as written, from `start`, with the quote
+/// that opened the word closed again (`"--pre=$X"` has the value `$X`).
+fn written_after(source: &str, start: usize) -> String {
+    let value = source.get(start..).unwrap_or_default();
+    match source.chars().next() {
+        Some(quote @ ('"' | '\'')) => value.strip_suffix(quote).unwrap_or(value),
+        _ => value,
+    }
+    .to_string()
+}
+
 /// The value of a long option `long` says is the one, attached with `=` to
 /// an argument that is only known when it runs (`--pre="$X"`): what is
 /// after the `=`, as written, only known when it runs too.
@@ -568,8 +581,36 @@ fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
         return None;
     };
     let (name, _) = text.strip_prefix("--")?.split_once('=')?;
-    let (_, value) = arg.text().split_once('=')?;
-    (!name.is_empty() && long(&format!("--{name}"))).then(|| Arg::Unknown(value.to_string()))
+    let start = arg.text().find('=')? + 1;
+    long(&format!("--{name}")).then(|| Arg::Unknown(written_after(arg.text(), start)))
+}
+
+/// The value of the option `letter`, attached to it in a bundle of short
+/// options only known when it runs in the end (`-x$CMD`, `-ix"$CMD"`):
+/// what follows the letter, as written, only known when it runs too. A
+/// letter of `short` before it takes the rest of the word as its value.
+fn unknown_attached(arg: &Arg, letter: Option<char>, short: &str) -> Option<Arg> {
+    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
+        return None;
+    };
+    let bundle = text
+        .strip_prefix('-')
+        .filter(|bundle| !bundle.starts_with('-'))?;
+    // What stands for an expansion hides every letter after it.
+    for (index, found) in bundle
+        .char_indices()
+        .take_while(|(_, c)| !"$`%".contains(*c))
+    {
+        if Some(found) == letter {
+            let quoted = usize::from(arg.text().starts_with(['"', '\'']));
+            let start = quoted + 1 + index + found.len_utf8();
+            return Some(Arg::Unknown(written_after(arg.text(), start)));
+        }
+        if short.contains(found) {
+            return None;
+        }
+    }
+    None
 }
 
 /// The commands git's own subcommands are told to run by their options:

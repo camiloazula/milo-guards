@@ -13,11 +13,20 @@ a caller is here, what it changes inside a guard is in the commits.
   directory`, `--compress-program 'rm -rf ~'` and a start of the name
   (`--co='rm -rf ~'`) are too, and `gzip`, `zstd -19` and a program in the
   workspace or outside it stay safe, as they are through `tar -I`. A value
-  attached with `=` to a word only known when it runs
-  (`--compress-program=$X`) is `unknown`, `runs a command only known when it
-  runs`, as the same value in the next word was; so are `rg --pre=$X`, `git
-  rebase --exec=$X` and the other options that name a command
-  ([#380](https://github.com/camiloazula/milo-guards/issues/380)).
+  joined to its option, to a word only known when it runs, was skipped, and
+  is `unknown`, `runs a command only known when it runs`, as the same value
+  in the next word is: `sort --compress-program=$X`, and for the other options
+  that name a command, `rg --pre=$X`, `git rebase --exec=$X` and `-x$CMD`,
+  `git difftool -x$CMD`, `git clone -u$X`, `scp -S$X`, `sftp -D$X` and
+  `ssh -oProxyCommand=$X`. `git send-email --to` and `--cc` are the whole
+  names of options of their own, and are no longer read as the start of
+  `--to-cmd` and `--cc-cmd`: `--to alice@example.com` and
+  `--cc=bob@example.com` were `unreadable` and are `safe`
+  ([#380](https://github.com/camiloazula/milo-guards/issues/380)). The same
+  value joined to `sort --output`, `git grep -O`, `fd --exec` and `git clone
+  --config` is still not read
+  ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No
+  everyday answer moves.
 - `milo-guards-shell`: `gsed`, Homebrew's GNU `sed`, is read as `sed` in a
   POSIX line, as `gtar` is read as `tar`, and was not judged: `gsed -i
   's/a/b/' ~/.bashrc` is `overwrite`, `edits a shell startup file`, `gsed
@@ -25,7 +34,8 @@ a caller is here, what it changes inside a guard is in the commits.
   files its script writes and reads, its `--in-place` and `--file` by any
   start of the name, and what it passes on in a pipeline are read as
   `sed`'s are
-  ([#386](https://github.com/camiloazula/milo-guards/issues/386)).
+  ([#386](https://github.com/camiloazula/milo-guards/issues/386)). No
+  everyday answer moves.
 
 ## 0.3.13 (2026-12-02)
 

@@ -52,3 +52,46 @@ fn the_commands_variables_name_share_a_budget_of_readings() {
     assert!(!too_many(&line(1_000)));
     assert!(too_many(&line(1_100)));
 }
+
+/// The value of an option attached with `=` to a word only known when it
+/// runs is shown as the next word shows it: without the quote that opened
+/// the word.
+#[test]
+fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
+    let target = |line: &str| {
+        let assessment = common::classify(line, milo_guards_shell::Shell::Posix, &common::posix());
+        assessment.findings()[0].target.clone()
+    };
+    for line in [
+        "sort \"--compress-program=$X\" x",
+        "sort --compress-program=$X x",
+        "sort --compress-program $X x",
+    ] {
+        assert_eq!(target(line).as_deref(), Some("$X"), "{line}");
+    }
+    assert_eq!(
+        target("sort --compress-program=\"$X\" x").as_deref(),
+        Some("\"$X\"")
+    );
+    assert_eq!(
+        target("sort --compress-program \"$X\" x").as_deref(),
+        Some("\"$X\"")
+    );
+    assert_eq!(
+        target("ssh -o\"ProxyCommand=$X\" host").as_deref(),
+        Some("\"ProxyCommand=$X\"")
+    );
+    assert_eq!(target("git rebase -x$CMD main").as_deref(), Some("$CMD"));
+    assert_eq!(
+        target("git rebase -ix\"$CMD\" main").as_deref(),
+        Some("\"$CMD\"")
+    );
+    assert_eq!(
+        target("git rebase \"-x$CMD\" main").as_deref(),
+        Some("$CMD")
+    );
+    assert_eq!(
+        target("git rebase \"-ix$CMD\" main").as_deref(),
+        Some("$CMD")
+    );
+}
