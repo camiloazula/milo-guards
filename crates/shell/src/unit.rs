@@ -7660,12 +7660,23 @@ pub(crate) fn has_flag(args: &[Arg], short: Option<char>, long: Option<&str>) ->
 /// with its value attached (`-Kf`) or at the end of a cluster of flags
 /// (`-sK f`, `-sSKf`). `valued` holds the letters of the program that take
 /// a value, so a cluster is read to its first one: a letter after it is
-/// that option's value. Options end at `--`.
+/// that option's value. Options end at `--`. A value attached to a word only
+/// known when it runs (`--long=$X`, `-K$X`) is that word's text after the
+/// option, only known when it runs too.
 pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
+        let Some(text) = arg.known() else {
+            // `--name=$VALUE` and `-o$VALUE`: the value is only known when
+            // it runs, as the next word's is.
+            values.extend(unknown_joined(arg, |name| {
+                name.strip_prefix("--")
+                    .is_some_and(|name| long.contains(&name))
+            }));
+            values.extend(unknown_attached(arg, |c| short.contains(c), valued));
+            continue;
+        };
         if text == "--" {
             break;
         }
@@ -7712,6 +7723,101 @@ pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &s
         }
     }
     values
+}
+
+/// The text of a word only known when it runs that a program reads its
+/// options from: a template's text, which has no quotes, and a word's source
+/// as written (PowerShell's and cmd's `"--pre=$X"`), less the quote that
+/// opened it.
+fn unknown_text(arg: &Arg) -> Option<&str> {
+    match arg {
+        Arg::Unknown(text) => Some(text.strip_prefix(['"', '\'']).unwrap_or(text)),
+        Arg::Template { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
+/// Whether a word only known when it runs starts as an option, a dash and a
+/// letter or a digit (`-F$X`, `"-o$X"`, `-4F$X`, as OpenSSH has `-4` and `-6`):
+/// the program reads it as one, with the value attached to it.
+pub(crate) fn starts_as_option(arg: &Arg) -> bool {
+    unknown_text(arg)
+        .and_then(|text| text.strip_prefix('-'))
+        .is_some_and(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// What a word only known when it runs holds after its first `before` bytes
+/// of text, as written: the quotes the word is written with and the
+/// backslashes that escape in it do not count as text, a quote that closes
+/// right there is left out, and so is the quote that opened the whole word
+/// (`"--pre=$X"` and `'-x'$X` have the value `$X`; `-x"$X"` has `"$X"`).
+pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
+    let source = arg.text();
+    let mut open: Option<char> = None;
+    let mut escaped = false;
+    let mut seen = 0;
+    let mut start = source.len();
+    for (at, c) in source.char_indices() {
+        if seen >= before && open != Some(c) {
+            start = at;
+            break;
+        }
+        if escaped {
+            escaped = false;
+            seen += c.len_utf8();
+        } else if c == '\\' && open != Some('\'') {
+            escaped = true;
+        } else if open == Some(c) {
+            open = None;
+        } else if open.is_none() && matches!(c, '"' | '\'') {
+            open = Some(c);
+        } else {
+            seen += c.len_utf8();
+        }
+    }
+    let value = source.get(start..).unwrap_or_default();
+    Arg::Unknown(
+        match open {
+            Some(quote) => value.strip_suffix(quote).unwrap_or(value),
+            None => value,
+        }
+        .to_string(),
+    )
+}
+
+/// The value of a long option `long` says is the one, attached with `=` to
+/// an argument that is only known when it runs (`--pre="$X"`): what is
+/// after the `=`, as written, only known when it runs too.
+pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
+    let (name, _) = unknown_text(arg)?.strip_prefix("--")?.split_once('=')?;
+    long(&format!("--{name}")).then(|| written_after(arg, 2 + name.len() + 1))
+}
+
+/// The value of the option `letter`, attached to it in a bundle of short
+/// options only known when it runs in the end (`-x$CMD`, `-ix"$CMD"`):
+/// what follows the letter, as written, only known when it runs too. A
+/// letter of `short` before it takes the rest of the word as its value.
+pub(crate) fn unknown_attached(
+    arg: &Arg,
+    letter: impl Fn(char) -> bool,
+    short: &str,
+) -> Option<Arg> {
+    let bundle = unknown_text(arg)?
+        .strip_prefix('-')
+        .filter(|bundle| !bundle.starts_with('-'))?;
+    // What stands for an expansion hides every letter after it.
+    for (index, found) in bundle
+        .char_indices()
+        .take_while(|(_, c)| !"$`%".contains(*c))
+    {
+        if letter(found) {
+            return Some(written_after(arg, 1 + index + found.len_utf8()));
+        }
+        if short.contains(found) {
+            return None;
+        }
+    }
+    None
 }
 
 /// The operands of a POSIX-style program as [`operands`] reads them, but

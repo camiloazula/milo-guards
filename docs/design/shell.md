@@ -1232,16 +1232,25 @@ that one word.
   `--pre="$X"`, `--exec=$X` of git's commands) or to the letter of a short
   one (`-x$CMD`, `-oProxyCommand=$X`, `-S$X`, `-D$X`, `-u$X`), is a
   command only known when it runs, `unknown`, as the same value in the next
-  word is, for the options read this way. A known limit
-  ([#412](https://github.com/camiloazula/milo-guards/issues/412)): the
-  same value is not read for `sort --output=$X` and `-o$X`, `git grep
-  -O$X` and `--open-files-in-pager=$X`, `fd --exec=$X` and `git clone
-  --config=core.sshCommand=$X`, which stay safe. A long option that is the
-  whole name of another (`git send-email --to`, `--cc`) is not the start of
-  `--to-cmd` or `--cc-cmd`.
+  word is, for every option read this way, `git grep -O$X` and
+  `--open-files-in-pager=$X`, `fd --exec=$X`, `--exec-batch=$X`, `-x$X` and
+  `-X$X` among them (`unit::unknown_joined` and `unit::unknown_attached` read
+  it, and a letter of a bundle before it that takes a value of its own takes
+  the rest of the word). A word quoted whole in PowerShell or cmd
+  (`"--exec=$env:X"`, `"-O%X%"`) is read as the same word unquoted, and a
+  quote that closes before the value (`'-x'$CMD`) is no part of it. A long
+  option that is the whole name of another (`git send-email --to`, `--cc`) is
+  not the start of `--to-cmd` or `--cc-cmd`. `git grep` reads its options up
+  to the first word that is not one, and the value of one that takes the next
+  word (`-e`, `-f`, `-A`, `-B`, `-C`, `-m`, `--max-depth`, `--threads`) is not
+  an option; `(` and `)` are options of it, written with no dash, and do not
+  end them. `git grep foo -O$X` runs nothing: git refuses it, an option `-O…`
+  must come before the non-option arguments.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
-clone already uses the config it sets (`core.sshCommand`). A library
+clone already uses the config it sets (`core.sshCommand`), also joined to its
+option and only known when it runs (`--config=core.sshCommand=$X`,
+`-ccore.sshCommand=$X`). A library
 OpenSSH is told to load (`ssh -I LIB`, the `PKCS11Provider` and
 `SecurityKeyProvider` settings) is native code the guard does not read:
 `unknown`, "loads a library into the program".
@@ -1256,7 +1265,11 @@ to and the files the `UserKnownHostsFile` option names (which a host is added
 to) are written files, judged where they land. A setting only known when it
 runs may be an `Include` or a `UserKnownHostsFile`: the first is `unknown`,
 the second a write to a file only known when it runs, as a `-E` only known
-then is; one whose key is written out and is neither is neither. PowerShell's `$env:NAME =
+then is; one whose key is written out and is neither is neither. Each of these
+is read joined to its option too (`ssh -F$X`, `-E$X`, `-oInclude=$X`, also for
+`scp` and `sftp`): a word only known when it runs that starts as an option, a
+dash and a letter or a digit (`-4F$X`: OpenSSH has the flags `-1`, `-2`, `-4`, `-6`
+and scp `-3`), is one, with its value attached, not the host. PowerShell's `$env:NAME =
 $null` removes the variable, and names no command.
 
 A value only known when it runs (`GIT_SSH_COMMAND="$cmd" git fetch`,
@@ -4829,7 +4842,12 @@ guard does not know is not judged as a writer; these are the ones it knows.
 - **`sort -o FILE`** (`--output`, in a bundle, joined to its letter, or as any
   start of the long name that no other long option of `sort` starts with)
   writes the file; `--files0-from=FILE` reads the file, as a key or any other
-  file is read.
+  file is read. A file only known when it runs, joined to the option
+  (`--output=$X`, `-o$X`), is a write to a file only known when it runs, as
+  the same value in the next word is, and so is it for the other options of
+  these programs that name a file written (`git archive --output=$X`, `gh
+  release download -D$X`, `az storage blob download --file=$X`, `http
+  -o$X`, `csplit --prefix=$X`).
 - **`git`** writes the file `config --file FILE` (also `-f`) is given when it
   sets, adds or removes a value (not with `--get`, `--list`, `get`, `list` or
   a key alone), the folder `clone` is given after the repository, which is

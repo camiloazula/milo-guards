@@ -8,7 +8,7 @@
 //! `man -P` are, and judged by every rule.
 
 use super::git::{global as git_global, is_long as git_long};
-use super::{after_getopt, shell_word, Launch};
+use super::{getopt_word, shell_word, Launch};
 use std::collections::HashSet;
 
 use crate::unit::{self, Arg, Split, Unit};
@@ -516,8 +516,8 @@ fn values_of(
         let Some(text) = arg.known() else {
             // `--name=$VALUE` and `-x$VALUE`: the value is only known when
             // it runs.
-            found.extend(unknown_joined(arg, &long));
-            found.extend(unknown_attached(arg, letter, short));
+            found.extend(unit::unknown_joined(arg, &long));
+            found.extend(unit::unknown_attached(arg, |c| Some(c) == letter, short));
             continue;
         };
         if text == "--" {
@@ -562,57 +562,6 @@ fn values_of(
     found
 }
 
-/// The text of `source`, a word as written, from `start`, with the quote
-/// that opened the word closed again (`"--pre=$X"` has the value `$X`).
-fn written_after(source: &str, start: usize) -> String {
-    let value = source.get(start..).unwrap_or_default();
-    match source.chars().next() {
-        Some(quote @ ('"' | '\'')) => value.strip_suffix(quote).unwrap_or(value),
-        _ => value,
-    }
-    .to_string()
-}
-
-/// The value of a long option `long` says is the one, attached with `=` to
-/// an argument that is only known when it runs (`--pre="$X"`): what is
-/// after the `=`, as written, only known when it runs too.
-fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
-    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
-        return None;
-    };
-    let (name, _) = text.strip_prefix("--")?.split_once('=')?;
-    let start = arg.text().find('=')? + 1;
-    long(&format!("--{name}")).then(|| Arg::Unknown(written_after(arg.text(), start)))
-}
-
-/// The value of the option `letter`, attached to it in a bundle of short
-/// options only known when it runs in the end (`-x$CMD`, `-ix"$CMD"`):
-/// what follows the letter, as written, only known when it runs too. A
-/// letter of `short` before it takes the rest of the word as its value.
-fn unknown_attached(arg: &Arg, letter: Option<char>, short: &str) -> Option<Arg> {
-    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
-        return None;
-    };
-    let bundle = text
-        .strip_prefix('-')
-        .filter(|bundle| !bundle.starts_with('-'))?;
-    // What stands for an expansion hides every letter after it.
-    for (index, found) in bundle
-        .char_indices()
-        .take_while(|(_, c)| !"$`%".contains(*c))
-    {
-        if Some(found) == letter {
-            let quoted = usize::from(arg.text().starts_with(['"', '\'']));
-            let start = quoted + 1 + index + found.len_utf8();
-            return Some(Arg::Unknown(written_after(arg.text(), start)));
-        }
-        if short.contains(found) {
-            return None;
-        }
-    }
-    None
-}
-
 /// The commands git's own subcommands are told to run by their options:
 /// `rebase -x CMD` (`--exec`), `bisect run CMD ARGS…`, `grep
 /// -O[CMD]` (`--open-files-in-pager`), `difftool -x CMD` (`--extcmd`),
@@ -646,24 +595,7 @@ fn git_options(args: &[Arg]) -> Vec<Arg> {
             "t",
             &["tool", "rotate-to", "skip-to"],
         ),
-        "grep" => {
-            // `-O` and `--open-files-in-pager` take their command only
-            // joined to them; alone they run the pager.
-            rest.iter()
-                .filter_map(Arg::known)
-                .take_while(|text| *text != "--")
-                .filter_map(|text| {
-                    text.strip_prefix("-O")
-                        .filter(|command| !command.is_empty())
-                        .or_else(|| {
-                            text.split_once('=')
-                                .filter(|(name, _)| git_long(name, "open-files-in-pager"))
-                                .map(|(_, command)| command)
-                        })
-                })
-                .map(|command| Arg::Known(command.to_string()))
-                .collect()
-        }
+        "grep" => git_grep_pager(rest),
         "clone" => values_of(
             rest,
             Some('u'),
@@ -700,6 +632,74 @@ fn git_options(args: &[Arg]) -> Vec<Arg> {
         "bisect" => bisect_run(rest).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+/// The short options of `git grep` that take a value (`-e PATTERN`, `-f FILE`,
+/// the lines of context and `-m`, the most matches a file gives).
+const GREP_VALUED: &str = "ABCefm";
+
+/// The long options of `git grep` that take their value as the next word.
+const GREP_LONG_VALUED: [&str; 7] = [
+    "after-context",
+    "before-context",
+    "context",
+    "max-depth",
+    "max-count",
+    "threads",
+    "parent-basename",
+];
+
+/// The commands `git grep -O` and `--open-files-in-pager` give: they take
+/// their command only joined to them, alone they run the pager. git reads
+/// options up to the first word that is not one, and skips the value of one
+/// that takes the next word (`-e -Oless` searches for `-Oless`). `(` and `)`
+/// are options of it, written with no dash.
+fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
+    let mut commands = Vec::new();
+    // Whether the word is the value of the option before it.
+    let mut value = false;
+    for arg in rest {
+        if value {
+            value = false;
+            continue;
+        }
+        let Some(text) = arg.known() else {
+            commands.extend(unit::unknown_joined(arg, |name| {
+                git_long(name, "open-files-in-pager")
+            }));
+            commands.extend(unit::unknown_attached(arg, |c| c == 'O', GREP_VALUED));
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            match long.split_once('=') {
+                Some((name, command)) if git_long(&format!("--{name}"), "open-files-in-pager") => {
+                    commands.push(Arg::Known(command.to_string()));
+                }
+                Some(_) => {}
+                None => value = GREP_LONG_VALUED.iter().any(|name| git_long(text, name)),
+            }
+        } else if let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
+            for (index, letter) in bundle.char_indices() {
+                let attached = &bundle[index + letter.len_utf8()..];
+                if letter == 'O' {
+                    if !attached.is_empty() {
+                        commands.push(Arg::Known(attached.to_string()));
+                    }
+                    break;
+                }
+                if GREP_VALUED.contains(letter) {
+                    value = attached.is_empty();
+                    break;
+                }
+            }
+        } else if !matches!(text, "(" | ")") {
+            break;
+        }
+    }
+    commands
 }
 
 /// The command `git bisect run CMD ARGS…` runs at each step: the first word
@@ -752,18 +752,41 @@ fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [Arg]>> {
     let valued = ssh_valued(key);
     match key {
         "ssh" | "slogin" | "autossh" => {
-            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            let first = after_ssh_options(args, valued).unwrap_or(args.len());
             let rest = args.get(first + 1..).unwrap_or_default();
-            let end = after_getopt(rest, valued, &[]).unwrap_or(rest.len());
+            let end = after_ssh_options(rest, valued).unwrap_or(rest.len());
             Some(vec![&args[..first.min(args.len())], &rest[..end]])
         }
         "scp" | "sftp" | "ssh-copy-id" => {
-            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            let first = after_ssh_options(args, valued).unwrap_or(args.len());
             Some(vec![&args[..first.min(args.len())]])
         }
         "sshfs" => Some(vec![args]),
         _ => None,
     }
+}
+
+/// The place after the options OpenSSH's programs read as `getopt` does, where a word only known when it
+/// runs that starts as an option (`-F$X`, `-oInclude="$X"`) is an option,
+/// whose value is attached to it, not the host or an operand.
+fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
+    // Whether the word is the value of the option before it.
+    let mut value = false;
+    for (at, arg) in args.iter().enumerate() {
+        if value {
+            value = false;
+            continue;
+        }
+        match arg.known() {
+            Some("--") => return Some(at + 1),
+            Some(text) if text.len() > 1 && text.starts_with('-') => {
+                value = matches!(getopt_word(text, valued, &[]), super::Word::Value);
+            }
+            None if unit::starts_as_option(arg) => {}
+            _ => return Some(at),
+        }
+    }
+    None
 }
 
 /// The values of the options `short` (a letter) of OpenSSH's programs,
@@ -816,30 +839,34 @@ fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
             .filter_map(|one| setting_of(one, keys).map(|value| Arg::Known(value.to_string())))
             .collect();
     }
+    // What the setting is decided on is its text; what is shown of it is as
+    // written, each piece of a list as it was.
     let text = match setting {
         Arg::Template { text, .. } => text.as_str(),
-        other => other.text(),
+        other => other.text().trim_start_matches(['"', '\'']),
     };
-    list(text.trim_start_matches(['"', '\'']))
-        .iter()
-        .filter_map(|one| {
-            let one = one.trim_start();
-            let name = one
-                .split(|c: char| c == '=' || c.is_whitespace())
-                .next()
-                .unwrap_or_default();
-            // A key written out is one of `keys` or no setting of theirs; one
-            // that is not may be any.
-            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) {
-                let value = setting_of(one, keys)?;
-                Some(Arg::Unknown(
-                    value.trim_end_matches(['"', '\'']).to_string(),
-                ))
-            } else {
-                Some(Arg::Unknown(one.to_string()))
-            }
-        })
-        .collect()
+    let written = list(setting.text());
+    let mut values = Vec::new();
+    for (index, piece) in list(text).iter().enumerate() {
+        let one = piece.trim_start();
+        let name = one
+            .split(|c: char| c == '=' || c.is_whitespace())
+            .next()
+            .unwrap_or_default();
+        // A key written out is one of `keys` or no setting of theirs; one
+        // that is not may be any.
+        let shown = if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            let Some(value) = setting_of(one, keys) else {
+                continue;
+            };
+            piece.len() - value.len()
+        } else {
+            piece.len() - one.len()
+        };
+        let source = written.get(index).unwrap_or(piece);
+        values.push(unit::written_after(&Arg::Unknown(source.clone()), shown));
+    }
+    values
 }
 
 /// The files OpenSSH's programs write: the log `ssh -E` appends to, and the
@@ -1218,24 +1245,32 @@ pub(super) fn fd(unit: &Unit, key: &str) -> Launch {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         at += 1;
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            break;
-        }
-        let first = match text {
-            "--exec" | "--exec-batch" => None,
-            _ => match text
-                .strip_prefix("--exec=")
-                .or_else(|| text.strip_prefix("--exec-batch="))
-            {
-                Some(first) => Some(Arg::Known(first.to_string())),
-                None => match fd_bundle(text) {
-                    Some(attached) => {
-                        (!attached.is_empty()).then(|| Arg::Known(attached.to_string()))
-                    }
-                    None => continue,
+        let first = if let Some(text) = arg.known() {
+            if text == "--" {
+                break;
+            }
+            match text {
+                "--exec" | "--exec-batch" => None,
+                _ => match text
+                    .strip_prefix("--exec=")
+                    .or_else(|| text.strip_prefix("--exec-batch="))
+                {
+                    Some(first) => Some(Arg::Known(first.to_string())),
+                    None => match fd_bundle(text) {
+                        Some(attached) => {
+                            (!attached.is_empty()).then(|| Arg::Known(attached.to_string()))
+                        }
+                        None => continue,
+                    },
                 },
-            },
+            }
+        } else {
+            // `--exec=$X` and `-x$X`: the command's first word is only
+            // known when it runs.
+            match fd_unknown(arg) {
+                Some(first) => Some(first),
+                None => continue,
+            }
         };
         let end = args[at..]
             .iter()
@@ -1273,14 +1308,28 @@ pub(super) fn fd(unit: &Unit, key: &str) -> Launch {
     Launch::Itself
 }
 
+/// fd's short options that take a value.
+const FD_VALUED: &str = "dteEcjSoC";
+
+/// The first word of the command `fd --exec=$X` or `-x$X` (also `-Hx$X`,
+/// `-x=$X`) gives, when the option is attached to a word only known when it
+/// runs.
+fn fd_unknown(arg: &Arg) -> Option<Arg> {
+    unit::unknown_joined(arg, |name| matches!(name, "--exec" | "--exec-batch")).or_else(|| {
+        let attached = unit::unknown_attached(arg, |c| matches!(c, 'x' | 'X'), FD_VALUED)?;
+        let text = attached.text();
+        Some(Arg::Unknown(
+            text.strip_prefix('=').unwrap_or(text).to_string(),
+        ))
+    })
+}
+
 /// What a bundle of fd's short options (`-Hx`, `-HIxrm`, `-X=rm`) says
 /// of `-x` or `-X`, read as clap reads one: `None` when it holds neither
 /// before a letter that takes a value of its own (`-dx` gives `-d` the value
 /// `x`); otherwise the command's first word when it is attached, after an
 /// optional `=`, and an empty text when none is.
 fn fd_bundle(text: &str) -> Option<&str> {
-    /// fd's short options that take a value.
-    const VALUED: &str = "dteEcjSoC";
     let bundle = text
         .strip_prefix('-')
         .filter(|rest| !rest.starts_with('-'))?;
@@ -1290,7 +1339,7 @@ fn fd_bundle(text: &str) -> Option<&str> {
             let rest = rest.strip_prefix('=').unwrap_or(rest);
             return Some(rest);
         }
-        if VALUED.contains(letter) {
+        if FD_VALUED.contains(letter) {
             return None;
         }
     }

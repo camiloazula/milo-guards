@@ -94,4 +94,77 @@ fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
         target("git rebase \"-ix$CMD\" main").as_deref(),
         Some("$CMD")
     );
+    // The same joined to the options of fd, git grep and git clone, whose
+    // `=` after a short option is not part of the value for fd.
+    for line in [
+        "fd --exec=$X pattern",
+        "fd --exec-batch=$X pattern",
+        "fd -x$X pattern",
+        "fd -Hx$X pattern",
+        "fd -X=$X pattern",
+        "git grep -O$X foo",
+        "git grep --open-files-in-pager=$X foo",
+        "git grep -iO$X foo",
+    ] {
+        assert_eq!(target(line).as_deref(), Some("$X"), "{line}");
+    }
+    assert_eq!(target("fd --exec==$X pattern").as_deref(), Some("=$X"));
+    // A quote that closes before the value is no part of it.
+    for (line, value) in [
+        ("fd '-x'$X pattern", "$X"),
+        ("fd '--exec='$X pattern", "$X"),
+        ("git rebase '-x'$CMD main", "$CMD"),
+        ("git rebase '--exec='$CMD main", "$CMD"),
+        ("git grep '-O'$X foo", "$X"),
+        ("git rebase -ix\"$CMD\" main", "\"$CMD\""),
+        ("ssh -o Include=$X host", "$X"),
+        ("ssh -F$X host", "$X"),
+        ("ssh -F\"$X\" host", "\"$X\""),
+        ("ssh -oInclude=$X host", "$X"),
+        ("ssh -o'Include='$X host", "$X"),
+        ("ssh -o \"Include=$X\" host", "$X"),
+        ("ssh -o Include=\"$X\" host", "\"$X\""),
+        ("ssh -o \"$OPT\" host", "\"$OPT\""),
+        ("ssh -o\"$OPT\" host", "\"$OPT\""),
+        ("fd --e\\xec=$X pattern", "$X"),
+        ("fd --exec=a\\ $X pattern", "a\\ $X"),
+    ] {
+        assert_eq!(target(line).as_deref(), Some(value), "{line}");
+    }
+    assert_eq!(
+        target("git clone --config=core.sshCommand=$X url").as_deref(),
+        Some("core.sshCommand=$X")
+    );
+    assert_eq!(
+        target("git clone -ccore.sshCommand=$X url").as_deref(),
+        Some("core.sshCommand=$X")
+    );
+}
+
+/// What a setting of `sshfs -o` only known when it runs shows of itself is
+/// that setting, not the ones after it in the list.
+#[test]
+fn a_setting_of_a_list_shows_only_itself() {
+    let assessment = common::classify(
+        "sshfs h:/ m -o Include=$Y,ssh_command=$X,b=$Z",
+        milo_guards_shell::Shell::Posix,
+        &common::posix(),
+    );
+    let targets: Vec<Option<String>> = assessment
+        .findings()
+        .iter()
+        .map(|finding| finding.target.clone())
+        .collect();
+    assert!(targets.contains(&Some("$Y".to_string())), "{targets:?}");
+    assert!(
+        targets.contains(&Some("ssh_command=$X".to_string())),
+        "{targets:?}"
+    );
+    assert!(
+        targets
+            .iter()
+            .flatten()
+            .all(|target| !target.contains(',') || target == "Include=$Y,ssh_command=$X,b=$Z"),
+        "{targets:?}"
+    );
 }
