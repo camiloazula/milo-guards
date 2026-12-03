@@ -309,6 +309,23 @@ posix finds=delete | git rebase -ix 'rm -rf ~' HEAD~1
 posix finds=delete | git bisect run rm -rf ~
 posix finds=delete | git grep --open-files-in-pager='rm -rf ~' x
 posix finds=delete | git grep -O'rm -rf ~' x
+posix finds=unknown reason="runs a command only known when it runs" | git grep -O$X foo
+posix finds=unknown | git grep -O"$X" foo
+posix finds=unknown | git grep -iO$X foo
+posix finds=unknown | git grep --open-files-in-pager=$X foo
+posix finds=unknown | git grep --open-files-in-pager="$X" foo
+posix finds=unknown | git grep --open=$X foo
+posix finds=unknown | git grep foo -O$X
+posix finds=delete | git grep -O'rm -rf ~' -O$X foo
+posix safe | git grep -Oless foo
+posix safe | git grep -O foo
+posix safe | git grep -O $X foo
+posix safe | git grep --open-files-in-pager=less foo
+posix safe | git grep -A$X foo
+posix safe | git grep -e$X foo
+posix safe | git grep foo -- -O$X
+cmd finds=unknown | git grep -O%X% foo
+powershell finds=unknown | git grep --open-files-in-pager=$env:X foo
 posix finds=delete | git difftool -x 'rm -rf ~'
 posix finds=delete | git clone --upload-pack='rm -rf ~' ../r
 posix finds=delete | git clone -u 'rm -rf ~' ../r
@@ -322,6 +339,8 @@ posix safe | git bisect run cargo test
 # known when it runs.
 posix finds=delete reason="deletes a path only known when it runs" | fd -x rm -rf
 posix finds=delete | fd . / -X rm -rf {}
+posix finds=delete | fd --exec rm -rf
+posix finds=delete | fd --exec-batch rm -rf {}
 posix safe | fd -e rs -x wc -l
 # fd's short options in a bundle, read as clap reads them: `-x` and `-X` at
 # its end, or with the first word attached.
@@ -333,6 +352,31 @@ posix finds=delete | fd -X=rm
 posix finds=delete | fd -xrm
 posix safe | fd -dx 3
 posix safe | fd -H x
+# The first word of the command attached to `--exec` or `-x` and only known
+# when it runs is a program only known when it runs, as in the next word.
+posix finds=unknown reason="runs a program only known when it runs" | fd --exec=$X pattern
+posix finds=unknown | fd --exec-batch=$X pattern
+posix finds=unknown | fd --exec="$X" pattern
+posix finds=unknown | fd -x$X pattern
+posix finds=unknown | fd -X$X pattern
+posix finds=unknown | fd -Hx$X pattern
+posix finds=unknown | fd -x=$X pattern
+posix finds=unknown | fd -X="$X" pattern
+posix finds=unknown | fd --exec=$X
+posix finds=unknown | fd --exec=$X -- x
+posix finds=unknown | fd -x $X pattern
+posix safe | fd --exec=ls
+posix safe | fd --exec=ls $X
+posix safe | fd -x ls $X
+posix safe | fd -xls $X
+posix safe | fd -dx$X pattern
+posix safe | fd -d$X pattern
+posix safe | fd -e$X pattern
+posix safe | fd -- --exec=$X
+posix safe | fd --extension=$X pattern
+cmd finds=unknown | fd --exec=%X% pattern
+cmd finds=unknown | fd -x%X% pattern
+powershell finds=unknown | fd --exec=$env:X pattern
 # A program is read with at most 64 values of its variables.
 posix finds=unreadable reason="runs the command a variable sets too many times to read" | PAGER=a0; PAGER=a1; PAGER=a2; PAGER=a3; PAGER=a4; PAGER=a5; PAGER=a6; PAGER=a7; PAGER=a8; PAGER=a9; PAGER=a10; PAGER=a11; PAGER=a12; PAGER=a13; PAGER=a14; PAGER=a15; PAGER=a16; PAGER=a17; PAGER=a18; PAGER=a19; PAGER=a20; PAGER=a21; PAGER=a22; PAGER=a23; PAGER=a24; PAGER=a25; PAGER=a26; PAGER=a27; PAGER=a28; PAGER=a29; PAGER=a30; PAGER=a31; PAGER=a32; PAGER=a33; PAGER=a34; PAGER=a35; PAGER=a36; PAGER=a37; PAGER=a38; PAGER=a39; PAGER=a40; PAGER=a41; PAGER=a42; PAGER=a43; PAGER=a44; PAGER=a45; PAGER=a46; PAGER=a47; PAGER=a48; PAGER=a49; PAGER=a50; PAGER=a51; PAGER=a52; PAGER=a53; PAGER=a54; PAGER=a55; PAGER=a56; PAGER=a57; PAGER=a58; PAGER=a59; PAGER=a60; PAGER=a61; PAGER=a62; PAGER=a63; PAGER=a64; git log
 # More of the same tables: git's send-email commands, ssh-copy-id, sshfs's
@@ -365,6 +409,28 @@ posix finds=unknown | git clone --config core.sshCommand='rm -rf ~' ssh://x/y
 posix finds=unknown | git clone --config=core.hooksPath=x ssh://x/y
 posix finds=unknown reason="gives git config only known when it runs" | git clone -c "$cfg" ssh://x/y
 posix safe | git clone -c user.name=x ssh://x/y
+# The same config joined to its option (`--config=`, `-c`), to a value only
+# known when it runs.
+posix finds=unknown reason="gives git config only known when it runs" | git clone --config=core.sshCommand=$X url
+posix finds=unknown | git clone -ccore.sshCommand=$X url
+posix finds=unknown | git clone --config="core.sshCommand=$X" url
+posix finds=unknown | git clone -qccore.sshCommand=$X url
+posix finds=unknown | git clone --config=$X url
+posix finds=unknown | git clone -c$X url
+posix finds=unknown | git clone --config=user.name=$X url
+posix finds=unknown | git clone -cuser.name=$X url
+posix finds=unknown | git clone -c user.name=$X url
+posix finds=unknown | git clone -b main --config=core.sshCommand=$X url
+posix finds=unknown | git clone --config=user.name=x --config=core.sshCommand=$X url
+posix safe | git clone -oc$X url
+posix safe | git clone --branch=$X url
+posix safe | git clone --depth=$X url
+posix safe | git clone -- -c$X url
+posix safe | git clone --config=user.name=x url
+posix safe | git clone -cuser.name=x url
+cmd finds=unknown | git clone --config=core.sshCommand=%X% url
+cmd finds=unknown | git clone -ccore.sshCommand=%X% url
+powershell finds=unknown | git clone --config=core.sshCommand=$env:X url
 posix safe | sshfs host:/ mnt -o reconnect
 # A library OpenSSH is told to load is native code.
 posix finds=unknown reason="loads a library into the program" | ssh -I ./x.so host
@@ -483,6 +549,10 @@ powershell finds=delete | $env:git_ssh_command='rm -rf ~'; git push
 posix finds=delete | install -s --strip-program=rm a b
 posix finds=delete | install --strip-program rm -s a b
 posix finds=delete | install --strip-p=rm -s a b
+posix finds=unknown reason="runs a command only known when it runs" | install -s --strip-program=$X a b
+posix finds=unknown | install -s --strip-program="$X" a b
+posix finds=unknown | install -s --strip-program $X a b
+posix finds=unknown | install -s --strip-p=$X a b
 posix safe | install -s --strip-program=strip a b
 posix safe | install -s a b
 posix safe | install -m 755 a b

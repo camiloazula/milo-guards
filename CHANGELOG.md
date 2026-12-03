@@ -6,6 +6,24 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a value joined to its option, with `=` to a long name or
+  to the letter of a short one, to a word only known when it runs, was skipped
+  by the readers of a few options, and is now judged as the same value in the
+  next word is: `sort --output=$X x` and `sort -o$X x` are `overwrite`,
+  `writes to a file only known when it runs`, `git grep -O$X foo` and
+  `--open-files-in-pager=$X` are `unknown`, `runs a command only known when it
+  runs`, `fd --exec=$X pattern`, `--exec-batch=$X`, `-x$X` and `-X$X` are
+  `unknown`, `runs a program only known when it runs`, and `git clone
+  --config=core.sshCommand=$X url` and `-ccore.sshCommand=$X` are `unknown`,
+  `gives git config only known when it runs`. The other options whose file is
+  written (`git archive --output=$X`, `git format-patch -o$X`, `git diff
+  --output=$X`, `git config --file=$X`, `git clone --separate-git-dir=$X`,
+  `az storage blob download --file=$X`, `gh release download -D$X`, `http
+  -o$X`, `csplit -f$X` and `--prefix=$X`) are `overwrite` the same way, and
+  `install --strip-program=$X` is `unknown`, as with its next word
+  ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No everyday
+  answer moves.
+
 ## 0.3.14 (2026-12-03)
 
 A patch release. What the shell guard answers changes, and what a caller

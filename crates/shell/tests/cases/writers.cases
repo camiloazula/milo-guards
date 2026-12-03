@@ -1192,6 +1192,63 @@ posix safe | gh release download v1 -O out.tgz
 posix safe | gh release download v1 -O -
 posix safe | gh release view v1
 
+# A file only known when it runs, joined to its option (`--output=$X`,
+# `-o$X`), is written as the same value in the next word is: `overwrite`,
+# `writes to a file only known when it runs`.
+posix finds=overwrite reason="writes to a file only known when it runs" | sort --output=$X x
+posix finds=overwrite reason="writes to a file only known when it runs" | sort -o$X x
+posix finds=overwrite reason="writes to a file only known when it runs" | sort -o "$X" x
+posix finds=overwrite | sort --out=$X x
+posix finds=overwrite | sort --output="$X" x
+posix finds=overwrite | sort -o"$X" x
+posix finds=overwrite | sort -uo$X x
+posix finds=overwrite | sort -k2 -o$X x
+posix finds=overwrite | sort x -o$X
+posix safe | sort -o./out x
+posix safe | sort -o out.txt x
+posix safe | sort --output=out.txt x
+posix safe | sort -t$X x
+posix safe | sort -k$X x
+posix safe | sort -t, -k$X x
+posix safe | sort -- -o$X x
+posix finds=overwrite reason="writes to a file only known when it runs" | git archive --output=$X HEAD
+posix finds=overwrite | git archive -o$X HEAD
+posix finds=overwrite | git archive --out=$X HEAD
+posix finds=overwrite | git format-patch --output-directory=$X -1
+posix finds=overwrite | git format-patch -o$X -1
+posix finds=overwrite | git diff --output=$X
+posix finds=overwrite | git log --output="$X"
+posix finds=overwrite reason="writes to a file only known when it runs" | git clone --separate-git-dir=$X https://x.example/y.git z
+posix finds=overwrite | git config --file=$X user.name x
+posix finds=overwrite | git config -f$X user.name x
+posix finds=overwrite reason="writes to a file only known when it runs" | az storage blob download --file=$X -c c -n n
+posix finds=overwrite | az storage blob download -f$X -c c -n n
+posix finds=overwrite reason="writes to a file only known when it runs" | gh release download v1 --dir=$X
+posix finds=overwrite | gh release download v1 -D$X
+posix finds=overwrite | gh release download v1 -O$X
+posix finds=overwrite reason="writes to a file only known when it runs" | http --output=$X https://x.example
+posix finds=overwrite | http -o$X https://x.example
+posix finds=overwrite | xh -vo$X https://x.example
+posix finds=overwrite reason="writes to a file only known when it runs" | csplit -f$X x.txt 1
+posix finds=overwrite | csplit --prefix=$X x.txt 1
+posix finds=overwrite | csplit --pre="$X" x.txt 1
+posix finds=overwrite | csplit --suffix-format=$X x.txt 1
+posix finds=overwrite | csplit -b$X x.txt 1
+posix safe | git archive --output=out.tar HEAD
+posix safe | git archive -o./out.tar HEAD
+posix safe | git archive --prefix=$X -o out.tar HEAD
+posix safe | git archive --format=$X HEAD
+posix safe | git diff --stat=$X
+posix safe | git format-patch --subject-prefix=$X -1
+posix safe | git config --file=out.cfg user.name x
+posix safe | git clone --depth=$X https://x.example/y.git
+posix safe | az storage blob download --file=out.bin -c c -n n
+posix safe | gh release download v1 --dir=out
+posix safe | gh release download v1 -R$X
+posix safe | http --output=out.txt https://x.example
+posix safe | http -a$X https://x.example
+posix safe | csplit -f out- x.txt 1
+
 # A copy to a bucket, a storage account or a pod writes no local file: the
 # last operand is the destination, and an option that may take a value shifts
 # the operands after it, never makes a source the destination.

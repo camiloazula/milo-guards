@@ -7,8 +7,8 @@ use crate::launch::{git_global, git_long, is_submodule, Global, Unread};
 use crate::path::{pattern_folder, within};
 use crate::said::Said;
 use crate::unit::{
-    could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged, Unit,
-    GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
+    self, could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged,
+    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
 };
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -469,7 +469,16 @@ impl Checker<'_> {
     fn clone_config(&mut self, rest: &[Arg], shell: Shell) {
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
-            let Some(text) = arg.known() else { continue };
+            let Some(text) = arg.known() else {
+                // `--config=$VALUE` and `-c$VALUE`: the value is only known
+                // when it runs, as the next word's is.
+                let joined = unit::unknown_joined(arg, |name| name == "--config")
+                    .or_else(|| unit::unknown_attached(arg, |c| c == 'c', "obju"));
+                if let Some(value) = joined {
+                    self.unread_config(&value, shell);
+                }
+                continue;
+            };
             if text == "--" {
                 break;
             }
@@ -486,20 +495,24 @@ impl Checker<'_> {
                     self.add(Rule::Unknown, "runs a command through git config", None);
                 }
                 Some(_) => {}
-                None => {
-                    let setting = Unread {
-                        arg: &value,
-                        prefix: "",
-                    };
-                    if !harmless_setting(&setting, shell) {
-                        self.add(
-                            Rule::Unknown,
-                            "gives git config only known when it runs",
-                            Some(&value),
-                        );
-                    }
-                }
+                None => self.unread_config(&value, shell),
             }
+        }
+    }
+
+    /// A config setting only known when it runs: `unknown`, unless what is
+    /// written of it names a key whose value git never runs.
+    fn unread_config(&mut self, value: &Arg, shell: Shell) {
+        let setting = Unread {
+            arg: value,
+            prefix: "",
+        };
+        if !harmless_setting(&setting, shell) {
+            self.add(
+                Rule::Unknown,
+                "gives git config only known when it runs",
+                Some(value),
+            );
         }
     }
 

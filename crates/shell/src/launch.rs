@@ -1526,7 +1526,14 @@ fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> Vec<Arg> {
     let mut found = unit::option_values(args, short, &[], valued);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
+        let Some(text) = arg.known() else {
+            // `--name=$VALUE`: the value is only known when it runs.
+            found.extend(unit::unknown_joined(arg, |name| {
+                name.strip_prefix("--")
+                    .is_some_and(|name| unit::long_named(name, all) == Some(long))
+            }));
+            continue;
+        };
         if text == "--" {
             break;
         }

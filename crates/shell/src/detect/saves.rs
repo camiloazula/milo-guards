@@ -7,7 +7,7 @@
 //! as the file of a copy is.
 
 use crate::path;
-use crate::unit::{has_flag, operands, option_values, Arg};
+use crate::unit::{self, has_flag, operands, option_values, Arg};
 use crate::Shell;
 
 /// The files and folders `key`, a program of this module, writes when it is
@@ -236,7 +236,18 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     args.iter()
         .map(|arg| {
             let Some(text) = arg.known() else {
-                return arg.clone();
+                // `--out=$X`: the name is read whole, the value as written.
+                let value = names.iter().find_map(|full| {
+                    unit::unknown_joined(arg, |name| {
+                        name.strip_prefix("--")
+                            .is_some_and(|name| !name.is_empty() && full.starts_with(name))
+                    })
+                    .map(|value| (full, value))
+                });
+                return match value {
+                    Some((full, value)) => Arg::Unknown(format!("--{full}={}", value.text())),
+                    None => arg.clone(),
+                };
             };
             if text == "--" {
                 ended = true;

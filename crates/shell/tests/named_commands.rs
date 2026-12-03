@@ -94,4 +94,27 @@ fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
         target("git rebase \"-ix$CMD\" main").as_deref(),
         Some("$CMD")
     );
+    // The same joined to the options of fd, git grep and git clone, whose
+    // `=` after a short option is not part of the value for fd.
+    for line in [
+        "fd --exec=$X pattern",
+        "fd --exec-batch=$X pattern",
+        "fd -x$X pattern",
+        "fd -Hx$X pattern",
+        "fd -X=$X pattern",
+        "git grep -O$X foo",
+        "git grep --open-files-in-pager=$X foo",
+        "git grep -iO$X foo",
+    ] {
+        assert_eq!(target(line).as_deref(), Some("$X"), "{line}");
+    }
+    assert_eq!(target("fd --exec==$X pattern").as_deref(), Some("=$X"));
+    assert_eq!(
+        target("git clone --config=core.sshCommand=$X url").as_deref(),
+        Some("core.sshCommand=$X")
+    );
+    assert_eq!(
+        target("git clone -ccore.sshCommand=$X url").as_deref(),
+        Some("core.sshCommand=$X")
+    );
 }
