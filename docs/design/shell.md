@@ -5977,7 +5977,14 @@ A file a program takes its words or its options from is a file it reads:
 `xargs -a FILE` (`--arg-file`), curl's `-K` (`--config`) and a `--write-out`
 format given as a file, wget's `--config` and `-i` (`--input-file`), and
 aria2c's `--conf-path` and `-i` (`--input-file`), with its cookies, `netrc`,
-keys and certificates.
+keys and certificates. So is the file curl reads cookies from: its `-b`
+(`--cookie`) when its value has no `=` (with one it is the cookies themselves,
+and `-` is the input), after `=`, in a word of its own, attached or at the end
+of a cluster, so `curl --cookie ~/.ssh/id_rsa URL` is `read_secret`, `curl -b
+'a=b' URL` and `curl -b cookies.txt URL` are safe, and so is one only known when
+the line runs, as `curl --key $X` is. It is read in a POSIX shell only, as `-K`
+is a read there: `curl.exe` in PowerShell and cmd answers `unknown` for a file
+of options and is safe for this, as for `curl.exe --key`.
 curl's and wget's options can name a
 file to upload or to write and an address the line does not show, so such
 a file is `unknown` too, "takes options from a file the guard does not
