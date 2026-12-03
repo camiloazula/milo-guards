@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.14 (2026-12-03)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: the program `sort --compress-program` runs is
+judged as `tar -I`'s is, a value joined to an option that names a command is
+read when it is only known when it runs, and `gsed` is read as `sed`. Of the
+2,934 everyday answers, 2,908 are `safe`, as in 0.3.13, and none moved.
+
 - `milo-guards-shell`: the program of `sort --compress-program` was not
   judged, so `sort --compress-program='rm -rf ~' x` was `safe`. `sort` runs
   the program by its name with no shell, but its value is now read as a
