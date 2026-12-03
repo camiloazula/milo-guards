@@ -141,7 +141,7 @@ fn azure(args: &[Arg]) -> Vec<Arg> {
         args,
         "fd",
         &["file", "dest", "destination", "destination-path"],
-        "",
+        AZ_VALUED,
     )
 }
 
@@ -175,6 +175,21 @@ fn is_pod_path(arg: &Arg) -> bool {
     name.is_some_and(|name| !name.is_empty() && name.matches('/').count() <= 1)
 }
 
+/// The short options of `az storage blob download` that take a value and
+/// are not the files it writes: the container (`-c`), the blob (`-n`), the
+/// source (`-s`), the group (`-g`), the output format (`-o`) and a pattern
+/// (`-p`).
+const AZ_VALUED: &str = "cnsgop";
+
+/// The short options of `gh release download` and `gh run download` that
+/// take a value and are not the files they write: `-R`, `-p`, `-A` and `-n`.
+const GH_VALUED: &str = "RpAn";
+
+/// The short options of `git format-patch` that take a value and are not
+/// its folder: the diff's `-S`, `-G`, `-O`, `-U` and `-L`, and `-v`, the
+/// number of the reroll.
+const FORMAT_PATCH_VALUED: &str = "SGOULv";
+
 /// `gh release download -D DIR -O FILE` (`--dir`, `--output`), and `gh run
 /// download -D DIR`.
 fn github(args: &[Arg]) -> Vec<Arg> {
@@ -189,7 +204,7 @@ fn github(args: &[Arg]) -> Vec<Arg> {
     if !download {
         return Vec::new();
     }
-    option_values(args, "DO", &["dir", "output"], "RpA")
+    option_values(args, "DO", &["dir", "output"], GH_VALUED)
         .into_iter()
         .filter(|file| file.known() != Some("-"))
         .collect()
@@ -211,7 +226,7 @@ fn git(args: &[Arg], shell: Shell) -> Vec<Arg> {
         }
         "format-patch" => {
             let rest = whole(&rest, &["output-directory"]);
-            option_values(&rest, "o", &["output-directory"], "")
+            option_values(&rest, "o", &["output-directory"], FORMAT_PATCH_VALUED)
         }
         // Every command that takes the options of a diff: `--output=FILE`.
         "diff" | "log" | "show" | "diff-tree" | "diff-index" | "diff-files" | "range-diff"

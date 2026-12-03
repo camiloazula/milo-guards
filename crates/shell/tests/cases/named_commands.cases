@@ -162,6 +162,38 @@ posix finds=unknown | ssh -o Include=/tmp/cfg host
 posix finds=unknown | ssh -o 'Include /tmp/cfg' host
 posix finds=unknown | ssh -oInclude=/tmp/cfg host
 posix finds=unknown | scp -F /tmp/cfg a host:
+# The value attached to an option of OpenSSH's programs, to a word only
+# known when it runs, is the value in the next word.
+posix finds=unknown reason="takes options from a file the guard does not read" | ssh -F$X host
+posix finds=unknown | ssh -F"$X" host
+posix finds=unknown | ssh -oInclude=$X host
+posix finds=unknown | ssh -o"Include=$X" host
+posix finds=unknown | ssh -p 22 -F$X host
+posix finds=unknown | ssh host -F$X
+posix finds=unknown | scp -F$X a host:
+posix finds=unknown | sftp -F$X host
+posix finds=overwrite reason="writes to a file only known when it runs" | ssh -E$X host
+posix finds=overwrite | ssh -E"$X" host
+posix finds=overwrite | ssh -vE$X host
+posix finds=overwrite | ssh -o UserKnownHostsFile=$X host
+posix finds=overwrite | ssh -oUserKnownHostsFile=$X host
+posix safe | ssh -p$X host
+posix safe | ssh -l$X host
+posix safe | ssh -oUser=$X host
+posix safe | ssh -$X host
+# A word only known when it runs that is not an option is the host, and what
+# follows it is the command's, not read as options.
+posix safe | ssh $H host2 -F /tmp/cfg
+posix safe | ssh - host2 -F /tmp/cfg
+posix safe | ssh -- -F/tmp/cfg host
+posix safe | ssh -- -F /tmp/cfg host
+posix safe | ssh -- -F/tmp/cfg host -o Include=/tmp/cfg
+posix safe | ssh -$H host2 -F /tmp/cfg
+posix safe | ssh -1$H host2 -F /tmp/cfg
+posix finds=unknown | ssh -v$H host2 -F /tmp/cfg
+posix safe | ssh $X
+posix safe | scp -P$X a host:
+posix safe | sftp -P$X host
 posix finds=unknown | sftp -F /tmp/cfg host
 posix finds=unknown | autossh -M 0 -F /tmp/cfg host
 posix finds=unknown | ssh-copy-id -F /tmp/cfg host
@@ -290,15 +322,35 @@ posix finds=unknown | ssh -oProxyCommand=$X host
 posix finds=unknown | ssh -o"ProxyCommand=$X" host
 posix finds=unknown | ssh -o ProxyCommand=$X host
 posix finds=unknown | ssh -p 22 -o"proxycommand=$X" host
-posix safe | ssh -oUser=$X host
 posix safe | ssh -o"User=$X" host
-posix safe | ssh -p$X host
-posix safe | ssh -l$X host
 posix safe | scp -P$X a host:b
 posix safe | scp -o"User=$X" a host:b
 posix safe | git rebase -s$X main
 posix safe | git rebase --strategy=$X main
 posix safe | git clone -b$X url
+# A quote that closes before the value is no part of it, and a word quoted
+# whole in PowerShell and cmd is read as the same word unquoted.
+posix finds=unknown | git rebase '-x'$CMD main
+posix finds=unknown | git rebase '--exec='$CMD main
+posix finds=unknown | fd '-x'$X pattern
+posix finds=unknown | fd '--exec='$X pattern
+posix finds=unknown | git grep '-O'$X foo
+posix finds=unknown | git clone '-c'core.sshCommand=$X url
+posix finds=unknown | git clone '--config='core.sshCommand=$X url
+powershell finds=unknown reason="runs a command only known when it runs" | git rebase "--exec=$env:CMD" main
+powershell finds=unknown | git rebase "-x$env:CMD" main
+powershell finds=unknown | git grep "-O$env:X" foo
+powershell finds=unknown reason="runs a program only known when it runs" | fd "--exec=$env:X" pattern
+powershell finds=unknown | fd "-x$env:X" pattern
+powershell finds=unknown reason="gives git config only known when it runs" | git clone "-ccore.sshCommand=$env:X" url
+powershell finds=unknown | git clone "--config=core.sshCommand=$env:X" url
+powershell safe | git rebase "--onto=$env:X" main
+powershell safe | git clone "-b$env:X" url
+cmd finds=unknown reason="runs a command only known when it runs" | git rebase "--exec=%CMD%" main
+cmd finds=unknown | git rebase "-x%CMD%" main
+cmd finds=unknown | git grep "-O%X%" foo
+cmd finds=unknown | git clone "-ccore.sshCommand=%X%" url
+cmd safe | git rebase "--onto=%X%" main
 posix safe | less +G x
 posix safe | rg --pre ./filter x
 
@@ -315,7 +367,6 @@ posix finds=unknown | git grep -iO$X foo
 posix finds=unknown | git grep --open-files-in-pager=$X foo
 posix finds=unknown | git grep --open-files-in-pager="$X" foo
 posix finds=unknown | git grep --open=$X foo
-posix finds=unknown | git grep foo -O$X
 posix finds=delete | git grep -O'rm -rf ~' -O$X foo
 posix safe | git grep -Oless foo
 posix safe | git grep -O foo
@@ -324,6 +375,39 @@ posix safe | git grep --open-files-in-pager=less foo
 posix safe | git grep -A$X foo
 posix safe | git grep -e$X foo
 posix safe | git grep foo -- -O$X
+# git grep reads options up to the first word that is not one, and a value
+# a valued option takes in the next word is not an option.
+posix safe | git grep foo -O$X
+posix safe | git grep foo -Oless
+posix safe | git grep foo -O'rm -rf ~'
+posix safe | git grep -e -O$X foo
+posix safe | git grep -f -O$X
+posix safe | git grep -A -O$X foo
+posix safe | git grep -e foo -e -O$X
+posix safe | git grep -mO$X foo
+posix safe | git grep --max-depth='rm -rf ~' foo
+posix safe | git grep --threads=1 --max-count='rm -rf ~' foo
+posix safe | git grep -AO$X foo
+posix safe | git grep -BO$X foo
+posix safe | git grep -CO$X foo
+posix safe | git grep -eO$X foo
+posix safe | git grep -fO$X foo
+posix safe | git grep -iAO$X foo
+posix safe | git grep --after-context -O$X foo
+posix safe | git grep --before-context -O$X foo
+posix safe | git grep --context -O$X foo
+posix safe | git grep --max-depth -O$X foo
+posix safe | git grep --max-count -O$X foo
+posix safe | git grep --threads -O$X foo
+posix safe | git grep --parent-basename -O$X foo
+posix finds=unknown | git grep -A3 -O$X foo
+posix finds=unknown | git grep --max-depth 2 -O$X foo
+posix finds=unknown | git grep --threads=2 -O$X foo
+posix finds=unknown | git grep -e foo -O$X
+posix safe | git grep -e foo -- -O$X x
+posix finds=delete | git grep -iO'rm -rf ~' foo
+posix finds=delete | git grep -e foo -O'rm -rf ~'
+posix finds=delete | git grep -O'rm -rf ~' -e -Oless
 cmd finds=unknown | git grep -O%X% foo
 powershell finds=unknown | git grep --open-files-in-pager=$env:X foo
 posix finds=delete | git difftool -x 'rm -rf ~'
@@ -372,6 +456,14 @@ posix safe | fd -xls $X
 posix safe | fd -dx$X pattern
 posix safe | fd -d$X pattern
 posix safe | fd -e$X pattern
+posix safe | fd -tx$X pattern
+posix safe | fd -ex$X pattern
+posix safe | fd -Ex$X pattern
+posix safe | fd -cx$X pattern
+posix safe | fd -jx$X pattern
+posix safe | fd -Sx$X pattern
+posix safe | fd -ox$X pattern
+posix safe | fd -Cx$X pattern
 posix safe | fd -- --exec=$X
 posix safe | fd --extension=$X pattern
 cmd finds=unknown | fd --exec=%X% pattern
@@ -423,6 +515,9 @@ posix finds=unknown | git clone -c user.name=$X url
 posix finds=unknown | git clone -b main --config=core.sshCommand=$X url
 posix finds=unknown | git clone --config=user.name=x --config=core.sshCommand=$X url
 posix safe | git clone -oc$X url
+posix safe | git clone -bc$X url
+posix safe | git clone -jc$X url
+posix rules=unknown | git clone -uc$X url
 posix safe | git clone --branch=$X url
 posix safe | git clone --depth=$X url
 posix safe | git clone -- -c$X url

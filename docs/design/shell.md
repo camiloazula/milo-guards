@@ -1236,9 +1236,14 @@ that one word.
   `--open-files-in-pager=$X`, `fd --exec=$X`, `--exec-batch=$X`, `-x$X` and
   `-X$X` among them (`unit::unknown_joined` and `unit::unknown_attached` read
   it, and a letter of a bundle before it that takes a value of its own takes
-  the rest of the word). A long option that is the whole name of another
-  (`git send-email --to`, `--cc`) is not the start of `--to-cmd` or
-  `--cc-cmd`.
+  the rest of the word). A word quoted whole in PowerShell or cmd
+  (`"--exec=$env:X"`, `"-O%X%"`) is read as the same word unquoted, and a
+  quote that closes before the value (`'-x'$CMD`) is no part of it. A long
+  option that is the whole name of another (`git send-email --to`, `--cc`) is
+  not the start of `--to-cmd` or `--cc-cmd`. `git grep` reads its options up
+  to the first word that is not one (`git grep foo -O$X` has `-O$X` for a
+  path), and the value of one that takes the next word (`-e`, `-f`, `-A`,
+  `-B`, `-C`, `-m`, `--max-depth`, `--threads`) is not an option.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`), also joined to its
@@ -1258,7 +1263,10 @@ to and the files the `UserKnownHostsFile` option names (which a host is added
 to) are written files, judged where they land. A setting only known when it
 runs may be an `Include` or a `UserKnownHostsFile`: the first is `unknown`,
 the second a write to a file only known when it runs, as a `-E` only known
-then is; one whose key is written out and is neither is neither. PowerShell's `$env:NAME =
+then is; one whose key is written out and is neither is neither. Each of these
+is read joined to its option too (`ssh -F$X`, `-E$X`, `-oInclude=$X`, also for
+`scp` and `sftp`): a word only known when it runs that starts as an option, a
+dash and a letter, is one, with its value attached, not the host. PowerShell's `$env:NAME =
 $null` removes the variable, and names no command.
 
 A value only known when it runs (`GIT_SSH_COMMAND="$cmd" git fetch`,

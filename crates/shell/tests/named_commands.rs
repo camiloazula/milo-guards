@@ -109,6 +109,21 @@ fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
         assert_eq!(target(line).as_deref(), Some("$X"), "{line}");
     }
     assert_eq!(target("fd --exec==$X pattern").as_deref(), Some("=$X"));
+    // A quote that closes before the value is no part of it.
+    for (line, value) in [
+        ("fd '-x'$X pattern", "$X"),
+        ("fd '--exec='$X pattern", "$X"),
+        ("git rebase '-x'$CMD main", "$CMD"),
+        ("git rebase '--exec='$CMD main", "$CMD"),
+        ("git grep '-O'$X foo", "$X"),
+        ("git rebase -ix\"$CMD\" main", "\"$CMD\""),
+        ("ssh -o Include=$X host", "$X"),
+        ("ssh -F$X host", "$X"),
+        ("ssh -F\"$X\" host", "\"$X\""),
+        ("ssh -oInclude=$X host", "$X"),
+    ] {
+        assert_eq!(target(line).as_deref(), Some(value), "{line}");
+    }
     assert_eq!(
         target("git clone --config=core.sshCommand=$X url").as_deref(),
         Some("core.sshCommand=$X")

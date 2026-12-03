@@ -8,7 +8,7 @@
 //! `man -P` are, and judged by every rule.
 
 use super::git::{global as git_global, is_long as git_long};
-use super::{after_getopt, shell_word, Launch};
+use super::{getopt_word, shell_word, Launch};
 use std::collections::HashSet;
 
 use crate::unit::{self, Arg, Split, Unit};
@@ -595,32 +595,7 @@ fn git_options(args: &[Arg]) -> Vec<Arg> {
             "t",
             &["tool", "rotate-to", "skip-to"],
         ),
-        "grep" => {
-            // `-O` and `--open-files-in-pager` take their command only
-            // joined to them; alone they run the pager.
-            let mut commands = Vec::new();
-            for arg in rest {
-                let Some(text) = arg.known() else {
-                    commands.extend(unit::unknown_joined(arg, long(&["open-files-in-pager"])));
-                    commands.extend(unit::unknown_attached(arg, |c| c == 'O', "ABCefm"));
-                    continue;
-                };
-                if text == "--" {
-                    break;
-                }
-                commands.extend(
-                    text.strip_prefix("-O")
-                        .filter(|command| !command.is_empty())
-                        .or_else(|| {
-                            text.split_once('=')
-                                .filter(|(name, _)| git_long(name, "open-files-in-pager"))
-                                .map(|(_, command)| command)
-                        })
-                        .map(|command| Arg::Known(command.to_string())),
-                );
-            }
-            commands
-        }
+        "grep" => git_grep_pager(rest),
         "clone" => values_of(
             rest,
             Some('u'),
@@ -657,6 +632,73 @@ fn git_options(args: &[Arg]) -> Vec<Arg> {
         "bisect" => bisect_run(rest).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+/// The short options of `git grep` that take a value (`-e PATTERN`, `-f FILE`,
+/// the lines of context and `-m`, the most matches a file gives).
+const GREP_VALUED: &str = "ABCefm";
+
+/// The long options of `git grep` that take their value as the next word.
+const GREP_LONG_VALUED: [&str; 7] = [
+    "after-context",
+    "before-context",
+    "context",
+    "max-depth",
+    "max-count",
+    "threads",
+    "parent-basename",
+];
+
+/// The commands `git grep -O` and `--open-files-in-pager` give: they take
+/// their command only joined to them, alone they run the pager. git reads
+/// options up to the first word that is not one, and skips the value of one
+/// that takes the next word (`-e -Oless` searches for `-Oless`).
+fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
+    let mut commands = Vec::new();
+    // Whether the word is the value of the option before it.
+    let mut value = false;
+    for arg in rest {
+        if value {
+            value = false;
+            continue;
+        }
+        let Some(text) = arg.known() else {
+            commands.extend(unit::unknown_joined(arg, |name| {
+                git_long(name, "open-files-in-pager")
+            }));
+            commands.extend(unit::unknown_attached(arg, |c| c == 'O', GREP_VALUED));
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            match long.split_once('=') {
+                Some((name, command)) if git_long(&format!("--{name}"), "open-files-in-pager") => {
+                    commands.push(Arg::Known(command.to_string()));
+                }
+                Some(_) => {}
+                None => value = GREP_LONG_VALUED.iter().any(|name| git_long(text, name)),
+            }
+        } else if let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
+            for (index, letter) in bundle.char_indices() {
+                let attached = &bundle[index + letter.len_utf8()..];
+                if letter == 'O' {
+                    if !attached.is_empty() {
+                        commands.push(Arg::Known(attached.to_string()));
+                    }
+                    break;
+                }
+                if GREP_VALUED.contains(letter) {
+                    value = attached.is_empty();
+                    break;
+                }
+            }
+        } else {
+            break;
+        }
+    }
+    commands
 }
 
 /// The command `git bisect run CMD ARGS…` runs at each step: the first word
@@ -709,18 +751,41 @@ fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [Arg]>> {
     let valued = ssh_valued(key);
     match key {
         "ssh" | "slogin" | "autossh" => {
-            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            let first = after_ssh_options(args, valued).unwrap_or(args.len());
             let rest = args.get(first + 1..).unwrap_or_default();
-            let end = after_getopt(rest, valued, &[]).unwrap_or(rest.len());
+            let end = after_ssh_options(rest, valued).unwrap_or(rest.len());
             Some(vec![&args[..first.min(args.len())], &rest[..end]])
         }
         "scp" | "sftp" | "ssh-copy-id" => {
-            let first = after_getopt(args, valued, &[]).unwrap_or(args.len());
+            let first = after_ssh_options(args, valued).unwrap_or(args.len());
             Some(vec![&args[..first.min(args.len())]])
         }
         "sshfs" => Some(vec![args]),
         _ => None,
     }
+}
+
+/// The place after the options OpenSSH's programs read as `getopt` does, where a word only known when it
+/// runs that starts as an option (`-F$X`, `-oInclude="$X"`) is an option,
+/// whose value is attached to it, not the host or an operand.
+fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
+    // Whether the word is the value of the option before it.
+    let mut value = false;
+    for (at, arg) in args.iter().enumerate() {
+        if value {
+            value = false;
+            continue;
+        }
+        match arg.known() {
+            Some("--") => return Some(at + 1),
+            Some(text) if text.len() > 1 && text.starts_with('-') => {
+                value = matches!(getopt_word(text, valued, &[]), super::Word::Value);
+            }
+            None if unit::starts_as_option(arg) => {}
+            _ => return Some(at),
+        }
+    }
+    None
 }
 
 /// The values of the options `short` (a letter) of OpenSSH's programs,
@@ -773,11 +838,7 @@ fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
             .filter_map(|one| setting_of(one, keys).map(|value| Arg::Known(value.to_string())))
             .collect();
     }
-    let text = match setting {
-        Arg::Template { text, .. } => text.as_str(),
-        other => other.text(),
-    };
-    list(text.trim_start_matches(['"', '\'']))
+    list(setting.text().trim_start_matches(['"', '\'']))
         .iter()
         .filter_map(|one| {
             let one = one.trim_start();

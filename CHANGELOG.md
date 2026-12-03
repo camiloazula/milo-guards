@@ -16,11 +16,27 @@ a caller is here, what it changes inside a guard is in the commits.
   `unknown`, `runs a program only known when it runs`, and `git clone
   --config=core.sshCommand=$X url` and `-ccore.sshCommand=$X` are `unknown`,
   `gives git config only known when it runs`. The other options whose file is
-  written (`git archive --output=$X`, `git format-patch -o$X`, `git diff
-  --output=$X`, `git config --file=$X`, `git clone --separate-git-dir=$X`,
-  `az storage blob download --file=$X`, `gh release download -D$X`, `http
-  -o$X`, `csplit -f$X` and `--prefix=$X`) are `overwrite` the same way, and
-  `install --strip-program=$X` is `unknown`, as with its next word
+  written are `overwrite` the same way (`git archive --output=$X`, `git
+  format-patch -o$X`, `git diff --output=$X`, `git config --file=$X`, `git
+  clone --separate-git-dir=$X`, `az storage blob download --file=$X`, `gh
+  release download -D$X`, `http -o$X`, `csplit -f$X` and `--prefix=$X`, `ssh
+  -E$X`, `-oUserKnownHostsFile=$X`), `install --strip-program=$X` is
+  `unknown` as it is with its next word, and so are the configuration files
+  `ssh -F$X`, `-oInclude=$X`, `scp -F$X` and `sftp -F$X` give OpenSSH's
+  programs (`takes options from a file the guard does not read`): a word only
+  known when it runs that starts as an option is one, not the host. A word
+  quoted whole in PowerShell or cmd (`"--output=$env:X"`, `"-O%X%"`) is read as
+  the same word unquoted, and a quote that closes before the value
+  (`sort '-o'$X`) is no part of the value the finding names. A letter after
+  one that takes a value of its own is that value's, which the readers of
+  `az storage blob download`, `gh run download`, `git format-patch`, `git
+  clone` and `git grep` did not all know: `az storage blob download
+  -ndata$X -f out.bin` and `git format-patch -Sfoo$X -1` are `safe`. `git
+  grep` reads its options up to the first word that is not one, and skips the
+  value of an option that takes the next word, as git does: `git grep -e
+  -O$X foo` and `git grep foo -O$X` are `safe`, and `git grep foo -O'rm -rf
+  ~'`, which was `delete`, is `safe`, since git takes it for a path. An
+  `ssh -o Include=$X host` finding names `$X`, not `$__v`
   ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No everyday
   answer moves.
 

@@ -7725,27 +7725,66 @@ pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &s
     values
 }
 
-/// The text of `source`, a word as written, from `start`, with the quote
-/// that opened the word closed again (`"--pre=$X"` has the value `$X`).
-fn written_after(source: &str, start: usize) -> String {
-    let value = source.get(start..).unwrap_or_default();
-    match source.chars().next() {
-        Some(quote @ ('"' | '\'')) => value.strip_suffix(quote).unwrap_or(value),
-        _ => value,
+/// The text of a word only known when it runs that a program reads its
+/// options from: a template's text, which has no quotes, and a word's source
+/// as written (PowerShell's and cmd's `"--pre=$X"`), less the quote that
+/// opened it.
+fn unknown_text(arg: &Arg) -> Option<&str> {
+    match arg {
+        Arg::Unknown(text) => Some(text.strip_prefix(['"', '\'']).unwrap_or(text)),
+        Arg::Template { text, .. } => Some(text),
+        _ => None,
     }
-    .to_string()
+}
+
+/// Whether a word only known when it runs starts as an option, a dash and a
+/// letter (`-F$X`, `"-o$X"`): the program reads it as one, with the value
+/// attached to it.
+pub(crate) fn starts_as_option(arg: &Arg) -> bool {
+    unknown_text(arg)
+        .and_then(|text| text.strip_prefix('-'))
+        .is_some_and(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
+/// What a word only known when it runs holds after its first `before` bytes
+/// of text, as written: the quotes the word is written with do not count as
+/// text, a quote that closes right there is left out, and so is the quote
+/// that opened the whole word (`"--pre=$X"` and `'-x'$X` have the value
+/// `$X`; `-x"$X"` has `"$X"`).
+fn written_after(arg: &Arg, before: usize) -> Arg {
+    let source = arg.text();
+    let mut open: Option<char> = None;
+    let mut seen = 0;
+    let mut start = source.len();
+    for (at, c) in source.char_indices() {
+        if seen >= before && open != Some(c) {
+            start = at;
+            break;
+        }
+        if open == Some(c) {
+            open = None;
+        } else if open.is_none() && matches!(c, '"' | '\'') {
+            open = Some(c);
+        } else {
+            seen += c.len_utf8();
+        }
+    }
+    let value = source.get(start..).unwrap_or_default();
+    Arg::Unknown(
+        match open {
+            Some(quote) => value.strip_suffix(quote).unwrap_or(value),
+            None => value,
+        }
+        .to_string(),
+    )
 }
 
 /// The value of a long option `long` says is the one, attached with `=` to
 /// an argument that is only known when it runs (`--pre="$X"`): what is
 /// after the `=`, as written, only known when it runs too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
-    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
-        return None;
-    };
-    let (name, _) = text.strip_prefix("--")?.split_once('=')?;
-    let start = arg.text().find('=')? + 1;
-    long(&format!("--{name}")).then(|| Arg::Unknown(written_after(arg.text(), start)))
+    let (name, _) = unknown_text(arg)?.strip_prefix("--")?.split_once('=')?;
+    long(&format!("--{name}")).then(|| written_after(arg, 2 + name.len() + 1))
 }
 
 /// The value of the option `letter`, attached to it in a bundle of short
@@ -7757,10 +7796,7 @@ pub(crate) fn unknown_attached(
     letter: impl Fn(char) -> bool,
     short: &str,
 ) -> Option<Arg> {
-    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
-        return None;
-    };
-    let bundle = text
+    let bundle = unknown_text(arg)?
         .strip_prefix('-')
         .filter(|bundle| !bundle.starts_with('-'))?;
     // What stands for an expansion hides every letter after it.
@@ -7769,9 +7805,7 @@ pub(crate) fn unknown_attached(
         .take_while(|(_, c)| !"$`%".contains(*c))
     {
         if letter(found) {
-            let quoted = usize::from(arg.text().starts_with(['"', '\'']));
-            let start = quoted + 1 + index + found.len_utf8();
-            return Some(Arg::Unknown(written_after(arg.text(), start)));
+            return Some(written_after(arg, 1 + index + found.len_utf8()));
         }
         if short.contains(found) {
             return None;
