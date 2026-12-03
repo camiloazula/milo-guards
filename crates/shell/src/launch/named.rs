@@ -31,8 +31,8 @@ enum Through {
 enum Value {
     /// A command line, handed to a shell (`GIT_SSH_COMMAND`, `PAGER`).
     Line,
-    /// A program, run by its name with no shell (`GIT_SSH`,
-    /// `--compress-program`): read as a line of that one word.
+    /// A program, run by its name with no shell (`GIT_SSH`): read as a line
+    /// of that one word.
     Program,
     /// `less`'s input preprocessor: a command line after the `|`, `||` or
     /// `-` that say how less reads its output (`LESSOPEN='|lesspipe %s'`).
@@ -513,7 +513,11 @@ fn values_of(
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         at += 1;
-        let Some(text) = arg.known() else { continue };
+        let Some(text) = arg.known() else {
+            // `--name=$VALUE`: the value is only known when it runs.
+            found.extend(unknown_joined(arg, &long));
+            continue;
+        };
         if text == "--" {
             break;
         }
@@ -554,6 +558,18 @@ fn values_of(
         }
     }
     found
+}
+
+/// The value of a long option `long` says is the one, attached with `=` to
+/// an argument that is only known when it runs (`--pre="$X"`): what is
+/// after the `=`, as written, only known when it runs too.
+fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
+    let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
+        return None;
+    };
+    let (name, _) = text.strip_prefix("--")?.split_once('=')?;
+    let (_, value) = arg.text().split_once('=')?;
+    (!name.is_empty() && long(&format!("--{name}"))).then(|| Arg::Unknown(value.to_string()))
 }
 
 /// The commands git's own subcommands are told to run by their options:
@@ -943,7 +959,10 @@ fn setting_of<'a>(text: &'a str, keys: &[&str]) -> Option<&'a str> {
 
 /// The program GNU `sort --compress-program=PROG` compresses its temporary
 /// files with, also given as any prefix of the name that no other option
-/// starts (`--co`), and with its value as the next word.
+/// starts (`--co`), and with its value as the next word. `sort` runs it by
+/// its name with no shell, but the value is read as a command line, as
+/// `tar -I` reads its own: a value with spaces (`'rm -rf ~'`) is the command
+/// it says.
 fn sort_options(args: &[Arg]) -> Vec<Arg> {
     values_of(
         args,
@@ -967,7 +986,7 @@ fn sort_options(args: &[Arg]) -> Vec<Arg> {
         ],
     )
     .iter()
-    .map(|program| read_value(program, Value::Program))
+    .map(|program| read_value(program, Value::Line))
     .collect()
 }
 

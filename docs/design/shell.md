@@ -1216,14 +1216,21 @@ that one word.
   `push` and `send-pack`, and `send-email`'s `--sendmail-cmd`,
   `--to-cmd`, `--cc-cmd`, `--header-cmd` and a `--smtp-server` that is a
   program's path, a long one by any prefix of its
-  name, as git takes it; GNU `sort --compress-program` (a program, by any
-  prefix that names it alone); `less` started with `+!CMD`, also after
+  name, as git takes it; GNU `sort --compress-program` (by any prefix that
+  names it alone, and as `tar -I` is read, though `sort` runs the program
+  by its name with no shell: its value is a command line, so `sort
+  --compress-program='rm -rf ~'` deletes your home directory, `gzip` and
+  `zstd -19` stay safe, and a program outside the workspace is the answer
+  `tar -I` gives); `less` started with `+!CMD`, also after
   other commands (`+G!CMD`), or `+|mCMD`;
   `rg --pre` and `--hostname-bin` (a program); and `fd -x` (`--exec`) and
   `-X` (`--exec-batch`), whose command, the words after the option up to a
   `;`, is judged as written, each placeholder (`{}`, `{/}`, `{//}`, `{.}`,
   `{/.}`) a path only known when it runs, put after the words when none is
-  written (`fd -x rm -rf` deletes a path only known when it runs).
+  written (`fd -x rm -rf` deletes a path only known when it runs). A value
+  attached with `=` to a word only known when it runs
+  (`--compress-program=$X`, `--pre="$X"`, `--exec=$X`) is a command only
+  known when it runs, `unknown`, as the same value in the next word is.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`). A library
@@ -8726,9 +8733,10 @@ when it runs, is `Unknown`.
   The other readers have no long option that writes or runs a program, and `git`
   and `rg` refuse abbreviations.
 - `sort -o` and `sort --output` write (`Changes`); `--compress-program` runs a
-  program. `file -C` writes. `less -o`, `less -O` and `--log-file` write, `less -k`
-  reads a lesskey file (whose `#env` section can set `LESSOPEN`), and an
-  argument that starts with `+` is a `less` command. `rg --pre`, `rg
+  program, a command line judged as `tar -I`'s is. `file -C` writes. `less
+  -o`, `less -O` and `--log-file` write, `less -k` reads a lesskey file
+  (whose `#env` section can set `LESSOPEN`), and an argument that starts with
+  `+` is a `less` command. `rg --pre`, `rg
   --hostname-bin` and `rg -z` run a program; `fd -x` and `fd -X` run one,
   a unit of its own, judged as one as `find -exec`'s are (`fd -x wc -l`
   is still `Unknown` for `fd`, `fd -x rm` changes), and so is the shell

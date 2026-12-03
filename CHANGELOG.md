@@ -6,6 +6,19 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the program of `sort --compress-program` was not
+  judged, so `sort --compress-program='rm -rf ~' x` was `safe`. `sort` runs
+  the program by its name with no shell, but its value is now read as a
+  command line, as `tar -I`'s is: that line is `delete`, `deletes your home
+  directory`, `--compress-program 'rm -rf ~'` and a start of the name
+  (`--co='rm -rf ~'`) are too, and `gzip`, `zstd -19` and a program in the
+  workspace or outside it stay safe, as they are through `tar -I`. A value
+  attached with `=` to a word only known when it runs
+  (`--compress-program=$X`) is `unknown`, `runs a command only known when it
+  runs`, as the same value in the next word was; so are `rg --pre=$X`, `git
+  rebase --exec=$X` and the other options that name a command
+  ([#380](https://github.com/camiloazula/milo-guards/issues/380)).
+
 ## 0.3.13 (2026-12-02)
 
 A patch release. What the shell guard answers changes, and what a caller

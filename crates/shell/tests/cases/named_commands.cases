@@ -236,6 +236,45 @@ posix finds=delete | less '+!rm -rf ~' x
 posix finds=delete | less '+|arm -rf ~' x
 posix finds=run_input | rg --pre sh x
 posix safe | sort --compress-program=gzip x
+
+# `sort --compress-program` starts its program by name, with no shell, and its
+# value is read as `tar -I` reads its own, as a command line: a value with
+# spaces is the command it says, and one only known when it runs is unknown.
+posix finds=run_input | sort --compress-program sh x
+posix finds=run_input | sort --co=sh x
+posix finds=run_input | sort --co sh x
+posix first=delete reason="deletes your home directory" | sort --compress-program='rm -rf ~' x
+posix finds=delete | sort --compress-program 'rm -rf ~' x
+posix finds=delete | sort --compress-prog='rm -rf ~' x
+posix finds=delete | sort --co 'rm -rf ~' x
+posix finds=delete | sort -u --compress-program='sh -c "rm -rf ~"' x
+posix finds=delete | sort -k 2 --compress-program='rm -rf ~' x
+posix finds=unknown reason="runs a command only known when it runs" | sort --compress-program=$X x
+posix finds=unknown reason="runs a command only known when it runs" | sort --compress-program="$X" x
+posix finds=unknown | sort --compress-program "$X" x
+posix finds=unknown | sort --compress-prog=${X}z x
+posix finds=unknown | sort --co=$(echo sh) x
+posix finds=unknown | sort --compress=$X x
+posix finds=unknown | sort -u --co=$X x
+posix safe | sort --compress-program zstd x
+posix safe | sort --compress-program='zstd -19' x
+posix safe | sort --compress-program=/usr/bin/gzip x
+posix safe | sort --compress-program=./filter x
+posix safe | sort --co=gzip x
+posix safe | sort --output=$X x
+posix safe | sort --c=$X x
+posix safe | sort --check=$X x
+posix safe | sort -- --compress-program=$X x
+posix safe | sort --reverse=$X x
+
+# Every option that names a program is read by its whole value, also when the
+# value is attached with `=` to a word only known when it runs.
+posix finds=unknown | rg --pre=$X x
+posix finds=unknown | rg --pre="$X" x
+posix finds=unknown | git rebase --exec="$X" HEAD~1
+posix finds=unknown | git rebase --exec=$X HEAD~1
+posix safe | git rebase --onto=$X HEAD~1
+posix safe | rg --glob=$X x
 posix safe | less +G x
 posix safe | rg --pre ./filter x
 
