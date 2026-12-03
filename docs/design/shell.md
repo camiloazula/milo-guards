@@ -1216,14 +1216,29 @@ that one word.
   `push` and `send-pack`, and `send-email`'s `--sendmail-cmd`,
   `--to-cmd`, `--cc-cmd`, `--header-cmd` and a `--smtp-server` that is a
   program's path, a long one by any prefix of its
-  name, as git takes it; GNU `sort --compress-program` (a program, by any
-  prefix that names it alone); `less` started with `+!CMD`, also after
+  name, as git takes it; GNU `sort --compress-program` (by any prefix that
+  names it alone, and as `tar -I` is read, though `sort` runs the program
+  by its name with no shell: its value is a command line, so `sort
+  --compress-program='rm -rf ~'` deletes your home directory, `gzip` and
+  `zstd -19` stay safe, and a program outside the workspace is the answer
+  `tar -I` gives); `less` started with `+!CMD`, also after
   other commands (`+G!CMD`), or `+|mCMD`;
   `rg --pre` and `--hostname-bin` (a program); and `fd -x` (`--exec`) and
   `-X` (`--exec-batch`), whose command, the words after the option up to a
   `;`, is judged as written, each placeholder (`{}`, `{/}`, `{//}`, `{.}`,
   `{/.}`) a path only known when it runs, put after the words when none is
-  written (`fd -x rm -rf` deletes a path only known when it runs).
+  written (`fd -x rm -rf` deletes a path only known when it runs). A value
+  joined to its option, with `=` to a long name (`--compress-program=$X`,
+  `--pre="$X"`, `--exec=$X` of git's commands) or to the letter of a short
+  one (`-x$CMD`, `-oProxyCommand=$X`, `-S$X`, `-D$X`, `-u$X`), is a
+  command only known when it runs, `unknown`, as the same value in the next
+  word is, for the options read this way. A known limit
+  ([#412](https://github.com/camiloazula/milo-guards/issues/412)): the
+  same value is not read for `sort --output=$X` and `-o$X`, `git grep
+  -O$X` and `--open-files-in-pager=$X`, `fd --exec=$X` and `git clone
+  --config=core.sshCommand=$X`, which stay safe. A long option that is the
+  whole name of another (`git send-email --to`, `--cc`) is not the start of
+  `--to-cmd` or `--cc-cmd`.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`). A library
@@ -4783,7 +4798,9 @@ guard does not know is not judged as a writer; these are the ones it knows.
   parameters as the write cmdlets are (`Export-Csv out.csv ';'` takes `;` as
   the delimiter). `ConvertTo-Json | Set-Content` and `Out-File` are the write
   cmdlets' already.
-- **A `sed` script** is split only as far as it takes to find what it runs,
+- **A `sed` script** (also Homebrew's `gsed`, GNU `sed` under that name, read
+  wherever `sed` is, in a POSIX line only where `sed` is) is split only as far
+  as it takes to find what it runs,
   writes and reads besides editing: its addresses, its commands and their
   flags, the text of `a`, `i` and `c`, and the parts of `s` and `y` between
   their delimiters. The `e` command and the `e` flag of `s` run a command,
@@ -4932,8 +4949,8 @@ curl's and wget's long options are read by their own name, or by a start of
 it that no other option of the program shares: an option that is the start of
 another's name is its own option and not the longer one. So are those of the
 GNU programs whose options the guard reads in the same way (`cp`, `mv`, `ln`,
-`install`, `sed`, `grep`, `diff`, `tar`, and `xargs` among its own options,
-where a long option that takes a value only after `=` takes no word of its
+`install`, `sed` (and `gsed`), `grep`, `diff`, `tar`, and `xargs` among its
+own options, where a long option that takes a value only after `=` takes no word of its
 own): the start of the name of an option that names a folder or a file they
 write, read or take their words from (and `sed`'s option to edit in place) is
 that option, and so is the start of the name of curl's options that read or
@@ -5903,8 +5920,8 @@ contents, or a `<` redirect does (with any program, and in cmd too):
 - **Programs that are not reads-only but show or pass on what they open**, with
   what their own options take: `more`, `tac`, `nl`, `rev`, `fold`, `paste`,
   `cut`, `uniq`, `comm`, `cmp`, `od`, `xxd`, `hexdump`, `strings`, `base64`,
-  `bat`, `awk` and `sed` (after the program), `tar` (every operand but the
-  values of `-C` and the like), `gzip` and the other compressors, `zip`, `7z`,
+  `bat`, `awk` and `sed` or `gsed` (after the program), `tar` (every operand
+  but the values of `-C` and the like), `gzip` and the other compressors, `zip`, `7z`,
   `gpg`, `openssl` (`-in`, `-inkey`, `-key`), `curl` given a `file://` URL,
   `source`, `dd if=` (`curl file://$HOME/.ssh/id_rsa` too, `$HOME` in it being
   the home directory as in a plain word), PowerShell's `Import-Clixml`, `Import-Csv` and
@@ -7287,8 +7304,8 @@ programs of a stage are read for what they hand on:
   `Out-String`, `Tee-Object`, `Write-Output` with no words and `ForEach-Object
   { $_ }` (`%`). `echo 'DROP TABLE t' | cat | psql` drops the table and
   `echo 'SELECT 1' | tee log.txt | psql` is safe.
-- `grep` and `sed` hand on what they are given, which is read, but leave lines
-  out or change them: `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep
+- `grep` and `sed` (`gsed` too) hand on what they are given, which is read,
+  but leave lines out or change them: `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep
   -v WHERE` is a `DELETE` of every row. What they hand on is not shown.
 - `true`, `false`, `:`, `test`, `[`, `sleep` and `wait` print nothing.
 - Anything else (a `cat` of files, `curl`, `gunzip -c`, `pg_dump`,
@@ -8726,9 +8743,10 @@ when it runs, is `Unknown`.
   The other readers have no long option that writes or runs a program, and `git`
   and `rg` refuse abbreviations.
 - `sort -o` and `sort --output` write (`Changes`); `--compress-program` runs a
-  program. `file -C` writes. `less -o`, `less -O` and `--log-file` write, `less -k`
-  reads a lesskey file (whose `#env` section can set `LESSOPEN`), and an
-  argument that starts with `+` is a `less` command. `rg --pre`, `rg
+  program, a command line judged as `tar -I`'s is. `file -C` writes. `less
+  -o`, `less -O` and `--log-file` write, `less -k` reads a lesskey file
+  (whose `#env` section can set `LESSOPEN`), and an argument that starts with
+  `+` is a `less` command. `rg --pre`, `rg
   --hostname-bin` and `rg -z` run a program; `fd -x` and `fd -X` run one,
   a unit of its own, judged as one as `find -exec`'s are (`fd -x wc -l`
   is still `Unknown` for `fd`, `fd -x rm` changes), and so is the shell

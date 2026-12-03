@@ -236,6 +236,69 @@ posix finds=delete | less '+!rm -rf ~' x
 posix finds=delete | less '+|arm -rf ~' x
 posix finds=run_input | rg --pre sh x
 posix safe | sort --compress-program=gzip x
+
+# `sort --compress-program` starts its program by name, with no shell, and its
+# value is read as `tar -I` reads its own, as a command line: a value with
+# spaces is the command it says, and one only known when it runs is unknown.
+posix finds=run_input | sort --compress-program sh x
+posix finds=run_input | sort --co=sh x
+posix finds=run_input | sort --co sh x
+posix first=delete reason="deletes your home directory" | sort --compress-program='rm -rf ~' x
+posix finds=delete | sort --compress-program 'rm -rf ~' x
+posix finds=delete | sort --compress-prog='rm -rf ~' x
+posix finds=delete | sort --co 'rm -rf ~' x
+posix finds=delete | sort -u --compress-program='sh -c "rm -rf ~"' x
+posix finds=delete | sort -k 2 --compress-program='rm -rf ~' x
+posix finds=unknown reason="runs a command only known when it runs" | sort --compress-program=$X x
+posix finds=unknown reason="runs a command only known when it runs" | sort --compress-program="$X" x
+posix finds=unknown | sort --compress-program "$X" x
+posix finds=unknown | sort --compress-prog=${X}z x
+posix finds=unknown | sort --co=$(echo sh) x
+posix finds=unknown | sort --compress=$X x
+posix finds=unknown | sort -u --co=$X x
+posix safe | sort --compress-program zstd x
+posix safe | sort --compress-program='zstd -19' x
+posix safe | sort --compress-program=/usr/bin/gzip x
+posix safe | sort --compress-program=./filter x
+posix safe | sort --co=gzip x
+posix safe | sort --c=$X x
+posix safe | sort --check=$X x
+posix safe | sort -- --compress-program=$X x
+posix safe | sort --reverse=$X x
+
+# Every option that names a program is read by its whole value, also when the
+# value is attached with `=` to a word only known when it runs.
+posix finds=unknown | rg --pre=$X x
+posix finds=unknown | rg --pre="$X" x
+posix finds=unknown | git rebase --exec="$X" HEAD~1
+posix finds=unknown | git rebase --exec=$X HEAD~1
+posix safe | git rebase --onto=$X HEAD~1
+posix safe | rg --glob=$X x
+cmd finds=unknown | rg --pre=%X% x
+cmd finds=unknown | git rebase --exec=%X% HEAD~1
+
+# The same, with the value joined to the letter of a short option
+# (`-x$CMD`), as the next word gives it.
+posix finds=unknown reason="runs a command only known when it runs" | git rebase -x$CMD main
+posix finds=unknown | git rebase -ix"$CMD" main
+posix finds=unknown | git rebase -x $CMD main
+posix finds=unknown | git difftool -x$CMD
+posix finds=unknown | git clone -u$X url
+posix finds=unknown | scp -S$X a host:b
+posix finds=unknown | sftp -D$X host
+posix finds=unknown | ssh -oProxyCommand=$X host
+posix finds=unknown | ssh -o"ProxyCommand=$X" host
+posix finds=unknown | ssh -o ProxyCommand=$X host
+posix finds=unknown | ssh -p 22 -o"proxycommand=$X" host
+posix safe | ssh -oUser=$X host
+posix safe | ssh -o"User=$X" host
+posix safe | ssh -p$X host
+posix safe | ssh -l$X host
+posix safe | scp -P$X a host:b
+posix safe | scp -o"User=$X" a host:b
+posix safe | git rebase -s$X main
+posix safe | git rebase --strategy=$X main
+posix safe | git clone -b$X url
 posix safe | less +G x
 posix safe | rg --pre ./filter x
 
@@ -278,6 +341,19 @@ posix finds=unreadable reason="runs the command a variable sets too many times t
 posix finds=delete reason="deletes your home directory" | git send-email --to-cmd='rm -rf ~' x.patch
 posix finds=delete | git send-email --cc-cmd='rm -rf ~' x.patch
 posix finds=delete | git send-email --header-cmd='rm -rf ~' x.patch
+posix finds=unknown | git send-email --to-cmd=$X x.patch
+posix finds=unknown | git send-email --to-c=$X x.patch
+posix finds=unknown | git send-email --cc-cmd="$X" x.patch
+posix finds=unknown | git send-email --header-cmd=$X x.patch
+posix finds=unknown | git send-email --smtp-server=$SMTP x.patch
+posix safe | git send-email --cc-cmd ./x x.patch
+posix safe | git send-email --to=$TO x.patch
+posix safe | git send-email --to="$TO" x.patch
+posix safe | git send-email --cc=$CC x.patch
+posix safe | git send-email --to alice@example.com x.patch
+posix safe | git send-email --to=alice@example.com x.patch
+posix safe | git send-email --cc bob@example.com x.patch
+posix safe | git send-email --cc=bob@example.com --to=alice@example.com x.patch
 posix finds=delete | ssh-copy-id -o ProxyCommand='rm -rf ~' host
 posix finds=delete | sshfs host:/ mnt -o ssh_command='rm -rf ~'
 posix finds=delete | sshfs host:/ mnt -o reconnect,ProxyCommand='rm -rf ~'

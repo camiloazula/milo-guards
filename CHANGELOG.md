@@ -6,6 +6,45 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.14 (2026-12-03)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: the program `sort --compress-program` runs is
+judged as `tar -I`'s is, a value joined to an option that names a command is
+read when it is only known when it runs, and `gsed` is read as `sed`. Of the
+2,934 everyday answers, 2,908 are `safe`, as in 0.3.13, and none moved.
+
+- `milo-guards-shell`: the program of `sort --compress-program` was not
+  judged, so `sort --compress-program='rm -rf ~' x` was `safe`. `sort` runs
+  the program by its name with no shell, but its value is now read as a
+  command line, as `tar -I`'s is: that line is `delete`, `deletes your home
+  directory`, `--compress-program 'rm -rf ~'` and a start of the name
+  (`--co='rm -rf ~'`) are too, and `gzip`, `zstd -19` and a program in the
+  workspace or outside it stay safe, as they are through `tar -I`. A value
+  joined to its option, to a word only known when it runs, was skipped, and
+  is `unknown`, `runs a command only known when it runs`, as the same value
+  in the next word is: `sort --compress-program=$X`, and for the other options
+  that name a command, `rg --pre=$X`, `git rebase --exec=$X` and `-x$CMD`,
+  `git difftool -x$CMD`, `git clone -u$X`, `scp -S$X`, `sftp -D$X` and
+  `ssh -oProxyCommand=$X`. `git send-email --to` and `--cc` are the whole
+  names of options of their own, and are no longer read as the start of
+  `--to-cmd` and `--cc-cmd`: `--to alice@example.com` and
+  `--cc=bob@example.com` were `unreadable` and are `safe`
+  ([#380](https://github.com/camiloazula/milo-guards/issues/380)). The same
+  value joined to `sort --output`, `git grep -O`, `fd --exec` and `git clone
+  --config` is still not read
+  ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No
+  everyday answer moves.
+- `milo-guards-shell`: `gsed`, Homebrew's GNU `sed`, is read as `sed` in a
+  POSIX line, as `gtar` is read as `tar`, and was not judged: `gsed -i
+  's/a/b/' ~/.bashrc` is `overwrite`, `edits a shell startup file`, `gsed
+  's/x/y/e' f` is `unknown`, `runs a command the guard does not read`, and the
+  files its script writes and reads, its `--in-place` and `--file` by any
+  start of the name, and what it passes on in a pipeline are read as
+  `sed`'s are
+  ([#386](https://github.com/camiloazula/milo-guards/issues/386)). No
+  everyday answer moves.
+
 ## 0.3.13 (2026-12-02)
 
 A patch release. What the shell guard answers changes, and what a caller

@@ -130,6 +130,8 @@ posix finds=overwrite | mkdir -p /etc/x
 posix finds=overwrite | sed -i '' 's/^/#/' ~/.zshrc
 posix finds=overwrite | sed -i.bak -e 's/a/b/' /etc/hosts
 posix finds=overwrite | sed --in-place 's/a/b/' ~/.bashrc
+posix finds=overwrite | gsed -i 's/a/b/' ~/.bashrc
+posix finds=unknown | gsed 's/x/y/e' f
 
 # Disks are risky.
 posix finds=wipe_disk | dd if=/dev/zero of=/dev/sda bs=1M

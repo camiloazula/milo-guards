@@ -1874,7 +1874,7 @@ fn stage_kind(unit: &Unit) -> Producer {
             changes: false,
             files: false,
         },
-        "grep" | "egrep" | "fgrep" | "sed" if posix => Producer::Passes {
+        "grep" | "egrep" | "fgrep" | "sed" | "gsed" if posix => Producer::Passes {
             changes: true,
             files: false,
         },

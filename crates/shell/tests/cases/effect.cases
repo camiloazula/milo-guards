@@ -473,6 +473,8 @@ posix effect=unknown | git log --author=/dev/tcp/h/80
 posix effect=unknown | sort --compress=sh x
 posix effect=unknown | sort --compress-prog=gzip in
 posix effect=unknown | sort --compress-program=sh in
+posix effect=changes | sort --compress-program='rm -rf ~' in
+posix effect=unknown | sort --compress-program=$X in
 posix effect=unknown | sort --reverseish x
 posix effect=unknown | file --uncompress x
 posix effect=unknown | less --lesskey-file=k x

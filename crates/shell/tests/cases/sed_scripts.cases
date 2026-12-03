@@ -225,3 +225,24 @@ posix finds=overwrite | sed 's/[\\]/]/w ~/.bashrc' f
 posix finds=overwrite | sed 's/a/[/w ~/.bashrc' f
 posix safe | sed 's/[[:alpha:]/]*//' f
 posix safe | sed 's/[\\]/x/' f
+
+# Homebrew's GNU sed, `gsed`, is read as `sed` in a POSIX line, as `gtar` is
+# read as `tar`: its script's commands that run, write and read are judged
+# too, and a script it cannot read is unknown.
+posix finds=unknown reason="runs a command the guard does not read" | gsed 's/x/y/e' f
+posix finds=unknown | gsed -n '1e id' f
+posix finds=unknown | gsed -e 'p' -e '1e id' f
+posix finds=unknown | gsed --expression='1e id' f
+posix finds=unknown | gsed --expr='1e id' f
+posix finds=unknown | gsed -i 's/a/b/e' f
+posix finds=unknown reason="runs a sed script the guard does not read" | gsed -f script.sed x
+posix finds=unknown reason="runs a sed script the guard cannot read" | gsed 's/a/b' f
+posix finds=overwrite reason="writes to a shell startup file" | gsed 's/a/b/w ~/.bashrc' f
+posix finds=overwrite | gsed -n 'w ~/.bashrc' f
+posix finds=read_secret reason="reads your SSH keys" | gsed 'r ~/.ssh/id_rsa' f
+posix finds=read_secret | gsed -e 'R ~/.ssh/id_rsa' f
+posix safe | gsed 's/a/b/' file.txt
+posix safe | gsed -n '/a/p' f
+posix safe | gsed -e 's/a/b/' -e 'p' f
+posix safe | gsed -i 's/a/b/' src/lib.rs
+posix safe | nl -ba f | gsed -n '20,60p'

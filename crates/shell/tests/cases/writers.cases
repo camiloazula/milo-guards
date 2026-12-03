@@ -1006,6 +1006,17 @@ posix finds=overwrite | sed --expr=p --in-pl ~/.bashrc
 posix safe | sed --inp s/a/b/ ~/.bashrc
 posix safe | sed --s s/a/b/ x
 posix safe | sed s/a/b/ x
+posix finds=overwrite reason="edits a shell startup file" | gsed -i 's/a/b/' ~/.bashrc
+posix finds=overwrite | gsed -i '' 's/^/#/' ~/.zshrc
+posix finds=overwrite | gsed -i.bak -e 's/a/b/' /etc/hosts
+posix finds=overwrite | gsed --in-place 's/a/b/' ~/.bashrc
+posix finds=overwrite | gsed --in-pl s/a/b/ ~/.bashrc
+posix finds=overwrite | gsed --in-p=.bak s/a/b/ ~/.bashrc
+posix finds=overwrite | gsed --expr=p --in-pl ~/.bashrc
+posix safe | gsed --inp s/a/b/ ~/.bashrc
+posix safe | gsed --s s/a/b/ x
+posix safe | gsed s/a/b/ x
+posix safe | gsed -n p ~/.bashrc
 posix safe | cp --no-t x y
 posix safe | cp --target=out x
 posix safe | cp --target=./sub x

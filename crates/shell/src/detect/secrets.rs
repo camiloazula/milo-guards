@@ -518,6 +518,7 @@ fn opens(shell: Shell, key: &str) -> bool {
                 | "mawk"
                 | "nawk"
                 | "sed"
+                | "gsed"
                 | "tar"
                 | "gzip"
                 | "gunzip"
@@ -682,7 +683,7 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             .collect(),
         // The files a script reads with `r` and `R`, besides the ones it is
         // given to edit.
-        "sed" => {
+        "sed" | "gsed" => {
             let mut places = table::extra_paths(unit, key).unwrap_or_default();
             places.extend(crate::sed::read(args).reads.into_iter().map(Cow::Owned));
             places
