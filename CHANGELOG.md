@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.15 (2026-12-03)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a value joined to its option, to a word only known
+when it runs, is judged as the same value in the next word is, for every
+reader of options that run a program or write a file, in POSIX, PowerShell
+and cmd. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.14, and
+none moved.
+
 - `milo-guards-shell`: a value joined to its option, with `=` to a long name or
   to the letter of a short one, to a word only known when it runs, was skipped
   by the readers of a few options, and is now judged as the same value in the
@@ -40,8 +49,7 @@ a caller is here, what it changes inside a guard is in the commits.
   non-option arguments), while `git grep '(' -e foo ')' -O'rm -rf ~'` is
   `delete`. OpenSSH's flags that are digits (`-4`, `-6`, `-1`, `-2`, and scp's
   `-3`) start a bundle as letters do: `ssh -4F$X host` is `unknown`, `ssh
-  -6E$X host` `overwrite`. An
-  `ssh -o Include=$X host` finding names `$X`, not `$__v`
+  -6E$X host` `overwrite`. An `ssh -o Include=$X host` finding names `$X`, not `$__v`
   ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No everyday
   answer moves.
 
