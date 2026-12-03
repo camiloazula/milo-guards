@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.16 (2026-12-03)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `s3cmd sync` from a bucket into a local folder is
+judged as a write where it lands, as `s3cmd get` is. Of the 2,934 everyday
+answers, 2,908 are `safe`, as in 0.3.15, and none moved.
+
 - `milo-guards-shell`: `s3cmd sync` from a bucket into a local folder writes
   that folder, as `s3cmd get` does, and is judged where the last operand
   lands: `s3cmd sync s3://b/ ~/.ssh/` is `overwrite`, `writes to your SSH
