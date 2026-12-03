@@ -33,9 +33,14 @@ a caller is here, what it changes inside a guard is in the commits.
   clone` and `git grep` did not all know: `az storage blob download
   -ndata$X -f out.bin` and `git format-patch -Sfoo$X -1` are `safe`. `git
   grep` reads its options up to the first word that is not one, and skips the
-  value of an option that takes the next word, as git does: `git grep -e
-  -O$X foo` and `git grep foo -O$X` are `safe`, and `git grep foo -O'rm -rf
-  ~'`, which was `delete`, is `safe`, since git takes it for a path. An
+  value of an option that takes the next word, as git does (`(` and `)` are
+  options of it, written with no dash): `git grep -e -O$X foo` and `git grep
+  foo -O$X` are `safe`, and `git grep foo -O'rm -rf ~'`, which was `delete`,
+  is `safe`, since git refuses the line (an option `-O…` must come before the
+  non-option arguments), while `git grep '(' -e foo ')' -O'rm -rf ~'` is
+  `delete`. OpenSSH's flags that are digits (`-4`, `-6`, `-1`, `-2`, and scp's
+  `-3`) start a bundle as letters do: `ssh -4F$X host` is `unknown`, `ssh
+  -6E$X host` `overwrite`. An
   `ssh -o Include=$X host` finding names `$X`, not `$__v`
   ([#412](https://github.com/camiloazula/milo-guards/issues/412)). No everyday
   answer moves.

@@ -7738,22 +7738,23 @@ fn unknown_text(arg: &Arg) -> Option<&str> {
 }
 
 /// Whether a word only known when it runs starts as an option, a dash and a
-/// letter (`-F$X`, `"-o$X"`): the program reads it as one, with the value
-/// attached to it.
+/// letter or a digit (`-F$X`, `"-o$X"`, `-4F$X`, as OpenSSH has `-4` and `-6`):
+/// the program reads it as one, with the value attached to it.
 pub(crate) fn starts_as_option(arg: &Arg) -> bool {
     unknown_text(arg)
         .and_then(|text| text.strip_prefix('-'))
-        .is_some_and(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .is_some_and(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphanumeric()))
 }
 
 /// What a word only known when it runs holds after its first `before` bytes
-/// of text, as written: the quotes the word is written with do not count as
-/// text, a quote that closes right there is left out, and so is the quote
-/// that opened the whole word (`"--pre=$X"` and `'-x'$X` have the value
-/// `$X`; `-x"$X"` has `"$X"`).
-fn written_after(arg: &Arg, before: usize) -> Arg {
+/// of text, as written: the quotes the word is written with and the
+/// backslashes that escape in it do not count as text, a quote that closes
+/// right there is left out, and so is the quote that opened the whole word
+/// (`"--pre=$X"` and `'-x'$X` have the value `$X`; `-x"$X"` has `"$X"`).
+pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
     let source = arg.text();
     let mut open: Option<char> = None;
+    let mut escaped = false;
     let mut seen = 0;
     let mut start = source.len();
     for (at, c) in source.char_indices() {
@@ -7761,7 +7762,12 @@ fn written_after(arg: &Arg, before: usize) -> Arg {
             start = at;
             break;
         }
-        if open == Some(c) {
+        if escaped {
+            escaped = false;
+            seen += c.len_utf8();
+        } else if c == '\\' && open != Some('\'') {
+            escaped = true;
+        } else if open == Some(c) {
             open = None;
         } else if open.is_none() && matches!(c, '"' | '\'') {
             open = Some(c);

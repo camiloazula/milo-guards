@@ -27,6 +27,8 @@ fn a_file_only_known_when_it_runs_joined_to_its_option_is_the_target() {
         "sort \"-o$X\" x",
         "sort -o $X x",
         "sort '-o'$X x",
+        "sort --out\\put=$X a",
+        "sort --output\\=$X a",
         "sort '--output='$X x",
         "sort \"--output=$X\" x",
         "ssh -E$X host",

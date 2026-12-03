@@ -652,7 +652,8 @@ const GREP_LONG_VALUED: [&str; 7] = [
 /// The commands `git grep -O` and `--open-files-in-pager` give: they take
 /// their command only joined to them, alone they run the pager. git reads
 /// options up to the first word that is not one, and skips the value of one
-/// that takes the next word (`-e -Oless` searches for `-Oless`).
+/// that takes the next word (`-e -Oless` searches for `-Oless`). `(` and `)`
+/// are options of it, written with no dash.
 fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     // Whether the word is the value of the option before it.
@@ -694,7 +695,7 @@ fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
                     break;
                 }
             }
-        } else {
+        } else if !matches!(text, "(" | ")") {
             break;
         }
     }
@@ -838,26 +839,34 @@ fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
             .filter_map(|one| setting_of(one, keys).map(|value| Arg::Known(value.to_string())))
             .collect();
     }
-    list(setting.text().trim_start_matches(['"', '\'']))
-        .iter()
-        .filter_map(|one| {
-            let one = one.trim_start();
-            let name = one
-                .split(|c: char| c == '=' || c.is_whitespace())
-                .next()
-                .unwrap_or_default();
-            // A key written out is one of `keys` or no setting of theirs; one
-            // that is not may be any.
-            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) {
-                let value = setting_of(one, keys)?;
-                Some(Arg::Unknown(
-                    value.trim_end_matches(['"', '\'']).to_string(),
-                ))
-            } else {
-                Some(Arg::Unknown(one.to_string()))
-            }
-        })
-        .collect()
+    // What the setting is decided on is its text; what is shown of it is as
+    // written, each piece of a list as it was.
+    let text = match setting {
+        Arg::Template { text, .. } => text.as_str(),
+        other => other.text().trim_start_matches(['"', '\'']),
+    };
+    let written = list(setting.text());
+    let mut values = Vec::new();
+    for (index, piece) in list(text).iter().enumerate() {
+        let one = piece.trim_start();
+        let name = one
+            .split(|c: char| c == '=' || c.is_whitespace())
+            .next()
+            .unwrap_or_default();
+        // A key written out is one of `keys` or no setting of theirs; one
+        // that is not may be any.
+        let shown = if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            let Some(value) = setting_of(one, keys) else {
+                continue;
+            };
+            piece.len() - value.len()
+        } else {
+            piece.len() - one.len()
+        };
+        let source = written.get(index).unwrap_or(piece);
+        values.push(unit::written_after(&Arg::Unknown(source.clone()), shown));
+    }
+    values
 }
 
 /// The files OpenSSH's programs write: the log `ssh -E` appends to, and the

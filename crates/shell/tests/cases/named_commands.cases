@@ -180,6 +180,12 @@ posix finds=overwrite | ssh -oUserKnownHostsFile=$X host
 posix safe | ssh -p$X host
 posix safe | ssh -l$X host
 posix safe | ssh -oUser=$X host
+posix safe | ssh -o 'User'=$X host
+posix safe | ssh -o User\\ $X host
+posix safe | ssh -o "User=$X" host
+posix rules=unknown | ssh -o 'Include'=$X host
+posix rules=unknown | ssh -o Include="$X" host
+posix rules=unknown | ssh -o'Include='$X host
 posix safe | ssh -$X host
 # A word only known when it runs that is not an option is the host, and what
 # follows it is the command's, not read as options.
@@ -189,7 +195,18 @@ posix safe | ssh -- -F/tmp/cfg host
 posix safe | ssh -- -F /tmp/cfg host
 posix safe | ssh -- -F/tmp/cfg host -o Include=/tmp/cfg
 posix safe | ssh -$H host2 -F /tmp/cfg
-posix safe | ssh -1$H host2 -F /tmp/cfg
+# OpenSSH's flags 1, 2, 4 and 6 (and scp's 3) start a bundle as the letters do,
+# so the options after the bundle's flags are read, and the host is the next
+# word: the options after it are read again.
+posix finds=unknown | ssh -1$H host2 -F /tmp/cfg
+posix safe | ssh -1$H host2 host3 -F /tmp/cfg
+posix finds=unknown | ssh -4F$X host
+posix finds=unknown | ssh -2F$X host
+posix finds=overwrite | ssh -4E$X host
+posix finds=overwrite | ssh -6E$X host
+posix finds=unknown | scp -4F$X a host:b
+posix finds=unknown | scp -3F$X a host:b
+posix finds=unknown | sftp -4F$X host
 posix finds=unknown | ssh -v$H host2 -F /tmp/cfg
 posix safe | ssh $X
 posix safe | scp -P$X a host:
@@ -384,6 +401,15 @@ posix safe | git grep -e -O$X foo
 posix safe | git grep -f -O$X
 posix safe | git grep -A -O$X foo
 posix safe | git grep -e foo -e -O$X
+# `(` and `)` are options of git grep, written with no dash: they do not end
+# the options.
+posix finds=delete | git grep '(' -e foo ')' -O'rm -rf ~'
+posix finds=unknown | git grep \\( -e foo \\) -O$X
+posix finds=delete | git grep ')' -O'rm -rf ~' foo
+posix finds=delete | git grep -e foo --and '(' -e bar ')' -O'rm -rf ~'
+posix finds=delete | git grep '(' -O'rm -rf ~' -e foo ')'
+posix safe | git grep '(' -e foo ')' foo -O'rm -rf ~'
+cmd finds=unknown | git grep "(" -e foo ")" -O%X%
 posix safe | git grep -mO$X foo
 posix safe | git grep --max-depth='rm -rf ~' foo
 posix safe | git grep --threads=1 --max-count='rm -rf ~' foo

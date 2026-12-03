@@ -1241,9 +1241,11 @@ that one word.
   quote that closes before the value (`'-x'$CMD`) is no part of it. A long
   option that is the whole name of another (`git send-email --to`, `--cc`) is
   not the start of `--to-cmd` or `--cc-cmd`. `git grep` reads its options up
-  to the first word that is not one (`git grep foo -O$X` has `-O$X` for a
-  path), and the value of one that takes the next word (`-e`, `-f`, `-A`,
-  `-B`, `-C`, `-m`, `--max-depth`, `--threads`) is not an option.
+  to the first word that is not one, and the value of one that takes the next
+  word (`-e`, `-f`, `-A`, `-B`, `-C`, `-m`, `--max-depth`, `--threads`) is not
+  an option; `(` and `)` are options of it, written with no dash, and do not
+  end them. `git grep foo -O$X` runs nothing: git refuses it, an option `-O…`
+  must come before the non-option arguments.
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`), also joined to its
@@ -1266,7 +1268,8 @@ the second a write to a file only known when it runs, as a `-E` only known
 then is; one whose key is written out and is neither is neither. Each of these
 is read joined to its option too (`ssh -F$X`, `-E$X`, `-oInclude=$X`, also for
 `scp` and `sftp`): a word only known when it runs that starts as an option, a
-dash and a letter, is one, with its value attached, not the host. PowerShell's `$env:NAME =
+dash and a letter or a digit (`-4F$X`: OpenSSH has the flags `-1`, `-2`, `-4`, `-6`
+and scp `-3`), is one, with its value attached, not the host. PowerShell's `$env:NAME =
 $null` removes the variable, and names no command.
 
 A value only known when it runs (`GIT_SSH_COMMAND="$cmd" git fetch`,
