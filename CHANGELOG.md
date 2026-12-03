@@ -14,6 +14,15 @@ a caller is here, what it changes inside a guard is in the commits.
   `curl -b - URL` stay `safe`
   ([#375](https://github.com/camiloazula/milo-guards/issues/375)). No everyday
   answer moves.
+- `milo-guards-shell`: the files wget reads cookies, a key and a certificate
+  from are judged as aria2c's are, as a read of them: `wget
+  --private-key=~/.ssh/id_rsa https://x.example`, `--load-cookies ~/.netrc` and
+  `--certificate ~/.ssh/id_rsa` are `read_secret`, `reads your SSH keys`, also
+  by a start of the option's name; `--private-key-type PEM`,
+  `--certificate-type PEM`, `--ca-certificate`, `--crl-file` and a file in the
+  workspace stay `safe`
+  ([#366](https://github.com/camiloazula/milo-guards/issues/366)). No everyday
+  answer moves.
 
 ## 0.3.16 (2026-12-03)
 
