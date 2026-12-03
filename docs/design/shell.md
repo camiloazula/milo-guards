@@ -4860,12 +4860,14 @@ guard does not know is not judged as a writer; these are the ones it knows.
   config (`config --file .git/config`) is `config --local`'s, left to the rules
   of the keys it sets.
 - **Copies out of a bucket, a storage account, a pod or a release** write the
-  local file or folder they land in, as `aws s3 cp` does: `s3cmd get`, `mc cp`,
-  `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last operand, and the
-  last one an option that may take a value cannot have taken, when an option
-  stands after the destination; an option only shifts the operands after it, it
-  never makes a source the destination, and a copy whose destination is an
-  address (`s3://b/`) writes no local file,
+  local file or folder they land in, as `aws s3 cp` does: `s3cmd get` and
+  `sync`, `mc cp`, `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last
+  operand, and the last one an option that may take a value cannot have taken,
+  when an option stands after the destination; an option only shifts the
+  operands after it, it never makes a source the destination, and a copy whose
+  destination is an address (`s3://b/`) writes no local file (`s3cmd sync
+  --delete-removed` deletes in the folder it lands in, which is the write
+  already),
   `az storage blob download --file` (`-f`) and `download-batch --destination`
   (`-d`, `--dest`), when `download` is the subcommand and no other word,
   `kubectl cp` and `oc cp` out of a pod (a path with the pod's name and a `:`

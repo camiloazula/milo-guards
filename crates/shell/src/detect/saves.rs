@@ -1,9 +1,9 @@
 //! The files a few programs write that their line names: `sort -o`, the
 //! files and folders of `git`'s `config --file`, `clone`, `archive`,
 //! `format-patch`, `bundle create` and `--output` of its diffs, the local file
-//! a copy from a bucket (`s3cmd get`, `mc cp`, `s5cmd cp`), a storage account
-//! (`az storage blob download`), a pod (`kubectl cp`) or a release
-//! (`gh release download`) writes. Each is judged as a write where it lands,
+//! a copy from a bucket (`s3cmd get` and `sync`, `mc cp`, `s5cmd cp`), a
+//! storage account (`az storage blob download`), a pod (`kubectl cp`) or a
+//! release (`gh release download`) writes. Each is judged as a write where it lands,
 //! as the file of a copy is.
 
 use crate::path;
@@ -17,7 +17,7 @@ pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
         // GNU `sort`, with the long option as any start of its name.
         "sort" => option_values(args, "o", &["output"], "ktST"),
         "git" => git(args, shell),
-        "s3cmd" => fetched_last(args, &["get"]),
+        "s3cmd" => fetched_last(args, &["get", "sync"]),
         "mc" | "s5cmd" => fetched_last(args, &["cp", "mv", "mirror", "sync"]),
         "az" => azure(args),
         "kubectl" | "oc" => kubectl_cp(args),

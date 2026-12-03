@@ -1152,6 +1152,30 @@ posix safe | s3cmd get s3://b/k out
 posix safe | s3cmd get s3://b/k
 posix safe | s3cmd put out s3://b/k
 
+# `s3cmd sync` from a bucket lands its last operand as `get` does, and from a
+# folder into a bucket writes none; `--delete-removed` deletes in that folder,
+# which the write there already is.
+posix finds=overwrite reason="writes to your SSH keys" | s3cmd sync s3://b/ ~/.ssh/
+posix finds=overwrite reason="writes to a shell startup file" | s3cmd sync s3://b/ ~/.bashrc
+posix finds=overwrite reason="writes to your home directory" | s3cmd sync s3://b/ ~
+posix finds=overwrite | s3cmd sync --delete-removed s3://b/ ~/
+posix finds=overwrite | s3cmd sync --exclude '*.tmp' s3://b/ ~/.ssh/
+posix finds=overwrite | s3cmd sync s3://b/ --exclude '*.tmp' ~/.ssh/
+posix finds=overwrite | s3cmd sync s3://b/ ~/.ssh/ --exclude '*.tmp'
+posix finds=overwrite | s3cmd --config ~/.s3cfg sync s3://b/ ~/.ssh/
+posix finds=overwrite | s3cmd --region us-east-1 sync s3://b/ ~/.ssh/
+posix finds=overwrite | s3cmd sync --skip-existing --no-check-md5 s3://b/ ~/.ssh/
+posix finds=overwrite reason="writes to a file outside the workspace" | s3cmd sync s3://b/ ../other
+posix finds=overwrite reason="writes to a file only known when it runs" | s3cmd sync s3://b/ $D
+posix safe | s3cmd sync s3://b/ ./out
+posix safe | s3cmd sync --delete-removed s3://b/ ./out
+posix safe | s3cmd --config ~/.s3cfg sync s3://b/ ./out
+posix safe | s3cmd sync --exclude '*.tmp' s3://b/ ./out
+posix safe | s3cmd sync ./out s3://b/
+posix safe | s3cmd sync ~/.ssh s3://b/
+posix safe | s3cmd sync ./out s3://b/ --exclude '*.tmp'
+posix safe | s3cmd sync s3://a/ s3://b/
+
 posix finds=overwrite reason="writes to a shell startup file" | mc cp myminio/b/k ~/.bashrc
 posix finds=overwrite | mc mirror myminio/b ~/.ssh
 posix finds=overwrite | mc mv myminio/b/k ~/.bashrc
