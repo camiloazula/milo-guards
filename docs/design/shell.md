@@ -5488,6 +5488,18 @@ into several words as the line's shell expands it (`$X`, `"$@"`, `$(…)`, what
 `xargs` hands it, a PowerShell splat `@X`, a cmd variable `%X%`), or is a
 wildcard in a POSIX shell, whose names may be options, and the commands read
 before it are judged still.
+In what csh and tcsh are given, `setenv NAME VALUE` exports a variable as
+`export` does, and so does a `set` of the four variables they tie to the
+environment, `home`, `path`, `term` and `user`: it is read as the `setenv` of
+its twin (`HOME`, `PATH`, `TERM`, `USER`), whether it is `set home=/tmp/evil`,
+`set home = /tmp/evil` or several assignments in one `set`, with a value only
+known when it runs as the `setenv` has it, and a name only known when it runs
+(`set $n=x`) is unknown. `tcsh -c 'set home=/tmp/evil; wget https://x.example'`
+is unknown as `setenv HOME /tmp/evil` is, since `wget` reads `~/.wgetrc`.
+Any other `set` sets a variable of the shell only, `unset` takes one away,
+`cwd`, `shlvl` and `group` are not read, as `setenv PWD`, `SHLVL` and `GROUP`
+are not, and a list (`set path=(/tmp/evil $path)`) is not read by the grammar,
+so it is unreadable. In bash, `set home=x` sets the positional parameters.
 With no
 command, the first word that is no option is the script, or the input when
 it names it (`/dev/stdin`), and the options end there, at `--` and after

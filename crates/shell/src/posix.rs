@@ -4703,7 +4703,9 @@ impl Walker<'_> {
     /// (`--unexport`) and the forms that erase, query, name, show or list
     /// set nothing. An append or a prepend (`-a`, `-p`) is the append of
     /// `NAME+=VALUE`. A name only known when it runs may be any variable, and
-    /// a value of more than one word is only known when it runs.
+    /// a value of more than one word is only known when it runs. In csh and
+    /// tcsh a `set` of one of the four variables they tie to the environment
+    /// is the `setenv` of its twin ([`Self::tied_set`]).
     fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some(dialect) = self.split.dialect else {
             return;
@@ -4722,6 +4724,10 @@ impl Walker<'_> {
         let mut appends = false;
         let at = match (dialect, program) {
             ("csh" | "tcsh", Some("setenv")) => 0,
+            ("csh" | "tcsh", Some("set")) => {
+                self.tied_set(args);
+                return;
+            }
             ("fish", Some("set")) => {
                 let mut at = 0;
                 let (mut exports, mut unexports, mut reads) = (false, false, false);
@@ -4776,6 +4782,54 @@ impl Walker<'_> {
         let Some(name) = args.get(at) else {
             return;
         };
+        self.exported_pair(name, &args[at + 1..], appends);
+    }
+
+    /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`,
+    /// in csh and tcsh: `home`, `path`, `term` and `user` are tied to the
+    /// environment variables `HOME`, `PATH`, `TERM` and `USER`, which the
+    /// programs after it read, so each is the `setenv` of its twin. Any other
+    /// `set` sets a variable of the shell only, and a name only known when
+    /// it runs may be one of the four. A list of words (`set path=(a $path)`)
+    /// is not read by the grammar, and so is unreadable.
+    fn tied_set(&mut self, args: &[Arg]) {
+        let mut words = args.iter().peekable();
+        while let Some(word) = words.next() {
+            let (name, mut value) = match word.text().split_once('=') {
+                Some((name, value)) => (name, Some((value, word))),
+                None => (word.text(), None),
+            };
+            // `set name = value` and `set name =value`: the `=` is a word of
+            // its own or starts the next one.
+            if value.is_none() {
+                if let Some(next) = words.next_if(|next| next.text().starts_with('=')) {
+                    value = Some((&next.text()[1..], next));
+                }
+            }
+            // `set name= value` and `set name = value`: the value is the
+            // word after the `=`.
+            if value.is_some_and(|(text, _)| text.is_empty()) {
+                value = words.next().map(|next| (next.text(), next));
+            }
+            let values: Vec<Arg> = value
+                .map(|(text, from)| match from.known() {
+                    Some(_) => Arg::Known(text.to_string()),
+                    None => Arg::Unknown(text.to_string()),
+                })
+                .into_iter()
+                .collect();
+            let tied = match name {
+                "home" | "path" | "term" | "user" => Arg::Known(name.to_ascii_uppercase()),
+                _ if name.contains(['$', '`']) => Arg::Unknown(name.to_string()),
+                _ => continue,
+            };
+            self.exported_pair(&tied, &values, false);
+        }
+    }
+
+    /// `NAME VALUE…` of a `setenv`, or an assignment of a `set` read as one:
+    /// see [`Self::foreign_export`].
+    fn exported_pair(&mut self, name: &Arg, values: &[Arg], appends: bool) {
         let Some(name_text) = name.known() else {
             self.split.problem(
                 Rule::Unknown,
@@ -4784,7 +4838,6 @@ impl Walker<'_> {
             );
             return;
         };
-        let values = &args[at + 1..];
         let operator = if appends { "+=" } else { "=" };
         let source = std::iter::once(name_text)
             .chain(std::iter::once(operator))
