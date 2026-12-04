@@ -7,11 +7,12 @@ use crate::launch::{git_global, git_long, is_submodule, Global, Unread};
 use crate::path::{pattern_folder, within};
 use crate::said::Said;
 use crate::unit::{
-    self, could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged,
-    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
+    self, could_be, git_config_variable, has_flag, may_be_option, may_split, operands,
+    unknown_start, Arg, Flagged, Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
+use std::collections::BTreeMap;
 
 impl Checker<'_> {
     /// Git, and code run through awk, expect, `AppleScript` or .NET.
@@ -504,18 +505,20 @@ impl Checker<'_> {
     /// its hooks with it: git runs them at the end of a clone and at a later
     /// commit. It is the `--template` the line gives, else the
     /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
-    /// (clone's own `-c` is read after the copy, so it is no template). A
-    /// variable holds any value the line may have given it (see
-    /// [`template_variable`]), and, when none is sure, may be unset, so the
-    /// config is read too. A folder in a workspace is the workspace's own, as
-    /// a script there is; one outside, or only known when it runs, is
-    /// `unknown`. None, written as an empty value, copies nothing.
+    /// (the last one) and of git's environment config (each value it may
+    /// hold, see [`environment_config`]); clone's own `-c` is read after the
+    /// copy, so it is no template. A variable holds any value the line may
+    /// have given it (see [`template_variable`]), and, when none is sure, may
+    /// be unset, so the config is read too. A folder in a workspace is the
+    /// workspace's own, as a script there is; one outside, or only known when
+    /// it runs, is `unknown`. None, written as an empty value, copies
+    /// nothing.
     fn template_hooks(
         &mut self,
         unit: &Unit,
         (sub, repository): (&str, Option<&Arg>),
         rest: &[Arg],
-        configs: &[&str],
+        (given, environment): (&[&str], &[&str]),
     ) {
         let mut found: Vec<(Arg, Option<&Arg>)> = Vec::new();
         if let Some(option) = template_option(rest) {
@@ -532,11 +535,19 @@ impl Checker<'_> {
                 found.push((Arg::Unknown(GIT_TEMPLATE_DIR.to_string()), None));
             }
             if variable.unset {
-                let config = configs
+                let given = given
                     .iter()
                     .rev()
                     .find_map(|config| template_config(config));
-                found.extend(config.map(|value| (Arg::Known(value.to_string()), None)));
+                let environment = environment
+                    .iter()
+                    .filter_map(|config| template_config(config));
+                found.extend(
+                    given
+                        .into_iter()
+                        .chain(environment)
+                        .map(|value| (Arg::Known(value.to_string()), None)),
+                );
             }
         }
         // A relative folder is from where `git -C` moves it to.
@@ -592,6 +603,7 @@ impl Checker<'_> {
         // The config the line gives git through its environment, as `-c`
         // gives it (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_0`).
         let environment = environment_config(unit);
+        let given = configs.len();
         let configs: Vec<&str> = configs
             .into_iter()
             .chain(environment.configs.iter().map(String::as_str))
@@ -646,7 +658,7 @@ impl Checker<'_> {
         // Both copy a template folder, hooks included, into the repository
         // they make.
         if matches!(sub, "clone" | "init") {
-            self.template_hooks(unit, (sub, repository), rest, &configs);
+            self.template_hooks(unit, (sub, repository), rest, configs.split_at(given));
         }
         let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
         // Whether an argument only known when it runs may be the option.
@@ -1639,68 +1651,100 @@ fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
 }
 
 /// The config the line gives git through the variables it reads as its own
-/// `-c` (see [`crate::unit::git_config_variable`]), each value the last the
-/// line gives the variable where git runs.
+/// `-c` (see [`crate::unit::git_config_variable`]), each variable read as
+/// every value the line may have given it where git runs.
 struct Environment {
-    /// The `key=value` settings, as `-c` takes them.
+    /// The `key=value` settings, as `-c` takes them: one for each value a
+    /// variable may hold, the alternatives of a branch among them.
     configs: Vec<String>,
     /// A value only known when it runs, or one the guard does not read,
     /// that may set any key: `GIT_CONFIG_PARAMETERS`, a `GIT_CONFIG_COUNT`
     /// or `GIT_CONFIG_KEY_<n>`, a `GIT_CONFIG_VALUE_<n>` of a key that is
-    /// not sure to be harmless, or the variable itself for a pair the line
-    /// does not set.
+    /// not sure to be harmless, the variable itself for a pair the line
+    /// does not set, or the line's more values than are read one by one
+    /// ([`MOST_PAIRS`]).
     unread: Option<Arg>,
 }
 
-/// The most `GIT_CONFIG_KEY_<n>` pairs read; a count above it may set any
-/// key.
+/// The most `GIT_CONFIG_KEY_<n>` pairs read, and the most values of one
+/// variable read; a count above it, or more of either, may set any key.
 const MOST_PAIRS: usize = 64;
+
+/// The values the line may have given one of the variables git takes config
+/// from, the newest first, back to the newest the line surely gives.
+#[derive(Default)]
+struct Held<'a> {
+    values: Vec<&'a Arg>,
+    /// Whether one of them is sure, so no older value is read.
+    sure: bool,
+    /// Whether there are more than [`MOST_PAIRS`] to read.
+    past: bool,
+}
 
 /// Read what the line sets of the variables git takes config from, for the
 /// git `unit` runs: `GIT_CONFIG_PARAMETERS` as git writes it for `-c`, and
 /// the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs below
 /// `GIT_CONFIG_COUNT`, or every pair the line sets when it sets no count,
-/// which may then be in the environment. A pair whose key the line does not
+/// which may then be in the environment. Each variable holds any value the
+/// line may have given it, as `GIT_SSH_COMMAND` does (a value in a branch, a
+/// subshell, after `||` or a command's own does not hide the one before
+/// it): every count it may hold, and for each pair every key with every
+/// value, at most [`MOST_PAIRS`] pairs. A pair whose key the line does not
 /// give may be any key the environment holds.
 fn environment_config(unit: &Unit) -> Environment {
-    let variables: Vec<(&String, &Arg)> = unit.argument_variables.iter().collect();
     let mut found = Environment {
         configs: Vec::new(),
         unread: None,
     };
-    if variables.is_empty() {
-        return found;
+    // One walk of the line's values, as every variable is read from it.
+    let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
+    for (name, value, sure) in unit.argument_variables.newest_sure_first() {
+        if !git_config_variable(name) {
+            continue;
+        }
+        let held = held.entry(name.as_str()).or_default();
+        if held.sure || held.past {
+            continue;
+        }
+        if held.values.len() == MOST_PAIRS {
+            held.past = true;
+            continue;
+        }
+        if !held.values.contains(&value) {
+            held.values.push(value);
+        }
+        held.sure = sure;
     }
-    let last = |name: &str| {
-        variables
-            .iter()
-            .rev()
-            .find(|(noted, _)| *noted == name)
-            .map(|(_, value)| *value)
-    };
     let unread = |found: &mut Environment, arg: &Arg| {
         if found.unread.is_none() {
             found.unread = Some(arg.clone());
         }
     };
-    if let Some(value) = last(GIT_CONFIG_PARAMETERS) {
+    let past = held.iter().find(|(_, held)| held.past);
+    if let Some((name, _)) = past {
+        unread(&mut found, &Arg::Unknown((*name).to_string()));
+    }
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
+    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
         match value.known().and_then(parameters) {
             Some(configs) => found.configs.extend(configs),
             None => unread(&mut found, value),
         }
     }
-    let indices: Vec<usize> = if let Some(count) = last(GIT_CONFIG_COUNT) {
-        match count.known().and_then(pair_count) {
-            Some(count) if count <= MOST_PAIRS => (0..count).collect(),
-            _ => {
-                unread(&mut found, count);
-                Vec::new()
+    let mut indices: Vec<usize> = Vec::new();
+    if let Some(counts) = values(GIT_CONFIG_COUNT) {
+        let mut most = 0;
+        for count in counts {
+            match count.known().and_then(pair_count) {
+                Some(count) if count <= MOST_PAIRS => most = most.max(count),
+                _ => unread(&mut found, count),
             }
         }
+        indices.extend(0..most);
     } else {
-        let mut indices: Vec<usize> = variables
-            .iter()
-            .filter_map(|(name, _)| {
+        indices = held
+            .keys()
+            .filter_map(|name| {
                 name.strip_prefix("GIT_CONFIG_KEY_")
                     .or_else(|| name.strip_prefix("GIT_CONFIG_VALUE_"))
             })
@@ -1713,23 +1757,41 @@ fn environment_config(unit: &Unit) -> Environment {
             unread(&mut found, &named);
             indices.clear();
         }
-        indices
+    }
+    // Each key may go with each value; none the line gives is the key or
+    // value the environment holds.
+    let alternatives = |name: &str| -> Vec<Option<&Arg>> {
+        values(name).map_or_else(
+            || vec![None],
+            |values| values.iter().map(|&v| Some(v)).collect(),
+        )
     };
-    for index in indices {
+    let mut pairs = 0;
+    'indices: for index in indices {
         let key_name = format!("GIT_CONFIG_KEY_{index}");
         let value_name = format!("GIT_CONFIG_VALUE_{index}");
-        let (key, value) = (last(&key_name), last(&value_name));
-        let Some(written) = key.and_then(Arg::known) else {
-            let named = Arg::Unknown(key_name);
-            unread(&mut found, key.or(value).unwrap_or(&named));
-            continue;
-        };
-        match value.and_then(Arg::known) {
-            Some(text) => found.configs.push(format!("{written}={text}")),
-            None if harmless_key(&written.trim().to_ascii_lowercase()) => {}
-            None => {
-                let named = Arg::Unknown(value_name);
-                unread(&mut found, value.unwrap_or(&named));
+        let (keys, values) = (alternatives(&key_name), alternatives(&value_name));
+        for &key in &keys {
+            for &value in &values {
+                if pairs == MOST_PAIRS {
+                    let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
+                    unread(&mut found, &named);
+                    break 'indices;
+                }
+                pairs += 1;
+                let Some(written) = key.and_then(Arg::known) else {
+                    let named = Arg::Unknown(key_name.clone());
+                    unread(&mut found, key.or(value).unwrap_or(&named));
+                    continue;
+                };
+                match value.and_then(Arg::known) {
+                    Some(text) => found.configs.push(format!("{written}={text}")),
+                    None if harmless_key(&written.trim().to_ascii_lowercase()) => {}
+                    None => {
+                        let named = Arg::Unknown(value_name.clone());
+                        unread(&mut found, value.unwrap_or(&named));
+                    }
+                }
             }
         }
     }

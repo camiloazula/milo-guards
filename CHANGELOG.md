@@ -6,6 +6,33 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.26 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: the git config a line gives through
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and
+`GIT_CONFIG_VALUE_<n>` is read as every value each may hold, not the last.
+Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.25, and none
+moved.
+
+- `milo-guards-shell`: the git config a line gives through the environment
+  (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` with `GIT_CONFIG_KEY_<n>` and
+  `GIT_CONFIG_VALUE_<n>`) is read as every value the line may have given
+  each variable, back to the newest it surely gives, as `GIT_SSH_COMMAND`
+  and `GIT_TEMPLATE_DIR` are ([#431](https://github.com/camiloazula/milo-guards/issues/431)).
+  A value set in a branch, a subshell, after `||` or as a command's own no
+  longer hides the one before it, so `export GIT_CONFIG_COUNT=1
+  GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0="rm -rf ~"; if c; then
+  GIT_CONFIG_COUNT=0; fi; git log` is `unknown`, "runs a command through
+  git config", and `export GIT_CONFIG_COUNT=1
+  GIT_CONFIG_KEY_0=init.templateDir GIT_CONFIG_VALUE_0=/tmp/t; if c; then
+  GIT_CONFIG_VALUE_0=; fi; git clone url` is `unknown`, "runs a command
+  through a template's hooks", where both were `safe`. A value the line
+  surely gives (`GIT_CONFIG_COUNT=0;` after the count) still hides the
+  ones before it. More than 64 values of a variable, or more than 64 pairs
+  of keys and values, are config only known when it runs. No everyday
+  answer moves.
+
 ## 0.3.25 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

@@ -2054,6 +2054,25 @@ fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_rea
         }
         line + "ls"
     });
+    // The config git reads from its environment is read for each git command
+    // from the values the line gave it: each is read once for it, and a
+    // variable of many values is read to the first 64.
+    for (name, part) in [
+        (
+            "GIT_CONFIG_PARAMETERS",
+            "if c; then GIT_CONFIG_PARAMETERS=\"'user.name=a'\"; fi; git log; ",
+        ),
+        (
+            "GIT_CONFIG_VALUE_0",
+            "if c; then GIT_CONFIG_VALUE_0=a; fi; if c; then GIT_CONFIG_VALUE_0=b; fi; git log; ",
+        ),
+    ] {
+        assert_linear(&format!("{name}: {part}…"), shell, &paths, |size| {
+            let head =
+                "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=s; ";
+            format!("{head}{}git log", filled(part, size, head.len() + 64))
+        });
+    }
 }
 
 #[test]

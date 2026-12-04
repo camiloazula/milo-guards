@@ -4262,7 +4262,17 @@ does not show, and a rule takes the worst it may be:
   not in the list above is `unknown`, "gives git config only known when it
   runs" (`GIT_CONFIG_PARAMETERS="$x" git status`). A count the line sets
   reads the pairs below it alone; with none, every pair the line sets is
-  read, since the count may be in the environment.
+  read, since the count may be in the environment. Each of these variables
+  holds any value the line may have given it, back to the newest it surely
+  gives (a value in a branch, a subshell, after `||` or a command's own does
+  not hide the one before it, as for `GIT_SSH_COMMAND`): every count it may
+  hold reads the pairs below it, and each pair is every key with every value
+  its two variables may hold (`export GIT_CONFIG_COUNT=1
+  GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='rm -rf ~'; if c; then
+  GIT_CONFIG_COUNT=0; fi; git log` is `unknown`, as it is without the
+  branch). At most 64 values of a variable and 64 pairs are read one by one;
+  more is config only known when it runs. A value the line surely gives
+  hides those before it, and a harmless key stays so in every branch.
 
   `git config KEY VALUE` (and `git config set`) keeps an argument only known
   when it runs in its place: a key so may be any (`git config "$k"
@@ -5094,7 +5104,8 @@ the clone, and the init's hooks at a later commit. The folder is the last
 with `=` or as the next word), else the `GIT_TEMPLATE_DIR` it sets (in front,
 with `env`, exported, `$env:`, cmd's `set`), else the `init.templateDir` of
 `git -c` or of git's environment config, in any case of the key, the last
-one given; clone's own `-c` is set after the copy, so it is no template. The
+one `-c` gives and every one the environment's variables may hold (see
+above); clone's own `-c` is set after the copy, so it is no template. The
 variable holds any value the line may have given it, back to the newest one
 it surely gives (a value in a branch, a subshell, after `||` or a command's
 own does not hide the one before it, as for `GIT_SSH_COMMAND`), up to 64; with
