@@ -6,7 +6,7 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
-- `milo-guards-shell`, `milo-guards-core`: seven PowerShell lines that run a
+- `milo-guards-shell`: seven PowerShell lines that run a
   program or read a system file and were `safe` are risky
   ([#451](https://github.com/camiloazula/milo-guards/issues/451)). A key or a
   credential the system keeps below a folder only known when it runs is read,
@@ -14,8 +14,7 @@ a caller is here, what it changes inside a guard is in the commits.
   of the disk or a folder on the way to the secret, so `Get-Content
   $x\Windows\System32\config\SAM` and `Get-Content
   $env:FOO\System32\config\SAM` are `read_secret`, "reads the Windows
-  account database" (core's `Resolver::system_secret_in_unknown_folder` says
-  which names; a path of one name of three, `$x\config\SAM`, is not it).
+  account database" (a path of one name of three, `$x\config\SAM`, is not it).
   `Start-Job -FilePath $HOME\x.ps1` and `Start-ThreadJob -FilePath` are
   `unknown`, "runs a script outside the workspace", as `Invoke-Command
   -FilePath` is, and `Invoke-Expression C:\Users\me\x` (a string that is one

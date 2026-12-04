@@ -161,6 +161,36 @@ pub(crate) fn stack_home(text: &str) -> Option<String> {
 /// or a credential is never deeper than that below the home directory.
 const MOST_TAIL: usize = 8;
 
+/// The keys and credentials the system itself keeps, by their names from the
+/// root of the disk: the places core marks under a Windows drive and under
+/// the root of a POSIX system. Which of them this machine has is core's to
+/// say (see [`Resolver::system_secret_below_unknown_folder`]).
+const SYSTEM_SECRETS: [&[&str]; 23] = [
+    &["Windows", "System32", "config"],
+    &["Windows", "Repair"],
+    &["Windows", "System32", "Microsoft", "Protect"],
+    &["ProgramData", "ssh"],
+    &["ProgramData", "Microsoft", "Vault"],
+    &["ProgramData", "Microsoft", "Crypto"],
+    &["etc", "shadow"],
+    &["etc", "gshadow"],
+    &["etc", "master.passwd"],
+    &["etc", "ssh"],
+    &["etc", "ssl", "private"],
+    &["etc", "pki", "tls", "private"],
+    &["etc", "letsencrypt"],
+    &["etc", "wireguard"],
+    &["etc", "krb5.keytab"],
+    &["etc", "NetworkManager", "system-connections"],
+    &["etc", "ppp"],
+    &["var", "db", "dslocal"],
+    &["run", "secrets"],
+    &["var", "run", "secrets"],
+    &["var", "vm"],
+    &["Library", "Keychains"],
+    &["System", "Library", "Keychains"],
+];
+
 /// The paths in the home directory (`~/…`, `~\…` in a shell of Windows)
 /// that `arg` may be when it is a name below a folder only known when it
 /// runs: a word with a variable for a whole part of its path, or a directory
@@ -1192,16 +1222,69 @@ impl Resolver {
     /// The key or credential the system keeps that `home`, a path in the home
     /// directory (`~\Windows\System32\config\SAM`, from
     /// [`below_unknown_folder`]), can name below the root of the disk or a
-    /// folder on the way to it, the folder being only known when it runs (see
-    /// [`milo_guards_core::Resolver::system_secret_in_unknown_folder`]).
+    /// folder on the way to it, the folder being only known when it runs: the
+    /// names of `home` must start with the secret's own names from some such
+    /// folder down, all of them or two or more of the last (`System32\config\SAM`
+    /// for `C:\Windows`; one name, `config`, is every folder of that name).
+    /// The secrets are [`SYSTEM_SECRETS`], and the words are core's for the
+    /// place each is on this machine. A name is matched as a pattern may pick it
+    /// (without case in a Windows flavour), and Windows' trailing dots and spaces are dropped.
     pub(crate) fn system_secret_below_unknown_folder(
         &self,
         home: &str,
         shell: Shell,
     ) -> Option<&'static str> {
-        let rest = home.strip_prefix('~')?.trim_start_matches(['/', '\\']);
-        self.core
-            .system_secret_in_unknown_folder(rest, flavour(shell))
+        let windows = shell != Shell::Posix;
+        let separators: &[char] = if windows { &['/', '\\'] } else { &['/'] };
+        let names: Vec<&str> = home
+            .strip_prefix('~')?
+            .split(separators)
+            .map(|name| {
+                if windows {
+                    name.trim_end_matches(['.', ' '])
+                } else {
+                    name
+                }
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        let spells = |part: &&str, name: &&str| glob::matches(part, name, flavour(shell), true);
+        // A POSIX system keeps what is below `/etc` below `/private/etc` too.
+        let private = ["private"];
+        SYSTEM_SECRETS
+            .iter()
+            .flat_map(|secret| {
+                let spelled: Vec<&str> = secret.to_vec();
+                let under: Vec<&str> = private.iter().chain(secret.iter()).copied().collect();
+                [spelled, under]
+            })
+            .find_map(|secret| {
+                let starts = (0..secret.len())
+                    .filter(|from| *from == 0 || secret.len() - from >= 2)
+                    .any(|from| {
+                        let own = &secret[from..];
+                        names.len() >= own.len() && names.iter().zip(own).all(|(n, o)| spells(o, n))
+                    });
+                starts
+                    .then(|| self.system_secret_words(&secret, shell))
+                    .flatten()
+            })
+    }
+
+    /// The words core has for the system secret at `parts` from the root of
+    /// the disk, on this machine: `None` when the machine keeps no such secret
+    /// there (the Windows ones on a POSIX machine).
+    fn system_secret_words(&self, parts: &[&str], shell: Shell) -> Option<&'static str> {
+        let (separator, drives): (char, &[&str]) = if shell == Shell::Posix {
+            ('/', &[""])
+        } else {
+            ('\\', &["", "C:"])
+        };
+        let path = format!("{separator}{}", parts.join(&separator.to_string()));
+        drives.iter().find_map(|drive| {
+            let spelled = Arg::Known(format!("{drive}{path}"));
+            self.secret(None, &spelled, shell, true)
+        })
     }
 
     /// The key or credential a pattern `arg`, written from `dir`, can pick

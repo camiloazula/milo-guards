@@ -6312,9 +6312,14 @@ secret when it starts with the secret's own names, whole or from two or more
 of them (`Get-Content $x\Windows\System32\config\SAM` and `Get-Content
 $env:FOO\System32\config\SAM` are `read_secret`, "reads the Windows account
 database", where `$x\config\SAM`, a name of one part of the three, and
-`$x\Windows\System32`, a tail that stops short of it, are not). The names are
-judged without case and as a pattern may pick them, and core says which they
-are (`system_secret_in_unknown_folder`); a secret below the user's own home
+`$x\Windows\System32`, a tail that stops short of it, are not). The secrets are
+the places core marks under a Windows drive and under the root of a POSIX
+system, kept in `path.rs` by their names (`SYSTEM_SECRETS`, with `/private`
+before the POSIX ones too), and core's own words for each place on this
+machine decide whether it has it: a Windows one on a POSIX machine, or a
+POSIX one on a Windows machine, is no secret. The names are judged as a
+pattern may pick them (without case in a Windows shell), with the dots and
+spaces Windows drops from the end of a name taken off; a secret below the user's own home
 directory is read as one in it, as before.
 
 ### Variables the line sets

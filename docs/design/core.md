@@ -1029,19 +1029,6 @@ path made absolute, with the working directory and `~` applied.
   folder would have to be that one. `.` and `..` are applied first, and a
   `..` above the first name is dropped (it climbs to another folder only
   known when it runs). `None` for a path with a root, a drive or a `~`.
-- `system_secret_in_unknown_folder(rest, flavour)` is `Some(words)` for a key
-  or a credential the system itself keeps (the Windows account database,
-  `/etc/shadow`; not one under the home directory, which the caller reads
-  as a path in it) that `rest`, a relative path written from a folder only
-  known when it runs, can name: the folder may be the root of the disk or a
-  folder on the way to the secret, so `rest` starts with the secret's own
-  names (`Windows\System32\config\SAM`), whole or from two or more of them
-  (`System32\config\SAM`); one name of three (`config\SAM`) is every folder
-  of that name, and a path that stops short of the secret is not it. Names
-  are compared as `named_secret_in_unknown_folder` does, a pattern part
-  included, and `.` and `..` are applied first. A path is read by its names
-  as written: one with a root is the secret it names, and one with a drive or
-  a `~` has a first name that spells none.
 - `named_protected(path, flavour)` is `Some(words)` for a protected path
   that `path`, read literally as `named_secret` reads it, is or is under: a
   file API's one literal path `app/[id]/x.json` is the protected file of
