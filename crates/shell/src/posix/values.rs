@@ -29,7 +29,7 @@ const NUMBERS: [&str; 4] = ["?", "#", "$", "!"];
 
 /// The variables bash gives a number each time they are read, as long as the
 /// line does not unset or declare them, which takes that away.
-const COUNTERS: [&str; 9] = [
+pub(super) const COUNTERS: [&str; 9] = [
     "RANDOM",
     "SRANDOM",
     "SECONDS",
@@ -320,16 +320,26 @@ impl Walker<'_> {
                 && inner[1..].bytes().all(|byte| {
                     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'[' | b']' | b'@' | b'*')
                 })
-            || COUNTERS.contains(&inner) && self.only_read(inner)
+            || self.only_read(inner)
     }
 
-    /// Whether the line names `name` only where it reads it (`$name`,
-    /// `${name}`): not where it unsets, declares or sets it.
+    /// Whether `name`, one of the [`COUNTERS`], is named by the line only
+    /// where it reads it (`$name`, `${name}`): not where it unsets, declares
+    /// or sets it. Each counter is looked for in the line once, however many
+    /// assignments ask: a search of the line for each made the work grow with
+    /// the square of a line of assignments of `$RANDOM`.
     fn only_read(&self, name: &str) -> bool {
-        let all = self.source.matches(name).count();
-        let read = self.source.matches(&format!("${name}")).count()
-            + self.source.matches(&format!("${{{name}}}")).count();
-        all == read
+        let Some(at) = COUNTERS.iter().position(|counter| *counter == name) else {
+            return false;
+        };
+        self.counters.get_or_init(|| {
+            COUNTERS.map(|counter| {
+                let all = self.source.matches(counter).count();
+                let read = self.source.matches(&format!("${counter}")).count()
+                    + self.source.matches(&format!("${{{counter}}}")).count();
+                all == read
+            })
+        })[at]
     }
 
     /// `for x in a b c`: each word, or a value only known when it runs for a

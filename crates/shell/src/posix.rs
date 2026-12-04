@@ -84,6 +84,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         awaiting: false,
         files: std::collections::HashMap::new(),
         statement_redirects: None,
+        counters: std::cell::OnceCell::new(),
     };
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
@@ -1783,6 +1784,10 @@ struct Walker<'a> {
     /// The body of the redirected statement last entered, by node id, and the
     /// ranges of its redirects.
     statement_redirects: Option<(usize, Vec<Range<usize>>)>,
+    /// Which of the counters (`$RANDOM` and the like) the line names only
+    /// where it reads them, worked out once, when the first is asked about
+    /// (see [`Walker::only_read`]).
+    counters: std::cell::OnceCell<[bool; values::COUNTERS.len()]>,
 }
 
 /// The state just before the last command of a list: a redirect on a list

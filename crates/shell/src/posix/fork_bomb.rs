@@ -262,6 +262,7 @@ impl Walker<'_> {
             awaiting: false,
             files: HashMap::new(),
             statement_redirects: None,
+            counters: std::cell::OnceCell::new(),
         };
         walker.calls_in(root, scope, from, index, &varies, calls);
     }

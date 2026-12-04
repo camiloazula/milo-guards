@@ -6,6 +6,33 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.24 (2026-12-04)
+
+A patch release. No answer changes: a line of many assignments of a counter
+(`D=/x/$RANDOM; …`) and a line of many appends to a variable a program reads
+are read in linear time. Of the 2,934 everyday answers, 2,908 are `safe`, as
+in 0.3.23, and none moved.
+
+A line of many assignments is read in linear time. What the shell guard
+answers does not change: every answer is the one it gave, and none of the
+everyday answers moved.
+
+- `milo-guards-shell`: a line of assignments is no longer read in time that
+  grows with the square of its length
+  ([#388](https://github.com/camiloazula/milo-guards/issues/388)).
+  `D=/x/$RANDOM; ` or `ZIPOPT=-q$RANDOM; ` repeated to the length limit took 11 times as long
+  at 64 KB as at 16 KB (300 ms against 27 ms, where a linear read is about
+  4 times) because the guard searched the whole line for `RANDOM` at each
+  assignment to know it names the counter only to read it; it does so once, and
+  the line takes 41 ms, 3.9 times. A line that gave variables a program reads
+  a value before each command (`if c; then GIT_SSH_COMMAND+=b; fi; ls; ` and
+  `PAGER=a0; ls; PAGER=a1; ls; …`) took 7.1 and 4.4 times as long, because each
+  command looked through every value the line noted for a library to load
+  (`LD_PRELOAD`); it follows the values of those variables only, and they
+  take 4.0 and 3.7 times. The timing test of appends to a variable a program reads,
+  which failed now and then on CI at 6 to 8 times (12.7 and 14.8 on loaded
+  runners) against its limit of 10, takes 3.6 to 3.9 times.
+
 ## 0.3.23 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

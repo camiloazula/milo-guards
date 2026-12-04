@@ -1080,6 +1080,14 @@ struct NotedValue {
     /// The nearest value before this one that is (so a reader of those only
     /// follows them, and is no read of every value).
     ruby_before: Option<Rc<NotedValue>>,
+    /// Whether the value makes every program load a library first (see
+    /// [`crate::launch::loads_library`]).
+    library: bool,
+    /// The nearest value before this one that does, so asking for the library
+    /// a program loads follows those only, and is no read of every value: a
+    /// line of assignments with a command after each asked once for each of
+    /// them, and read all that came before.
+    library_before: Option<Rc<NotedValue>>,
     /// Whether the line set more of those than are noted one by one, up to
     /// this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
@@ -1128,15 +1136,22 @@ impl Noted {
             Some(last) => last.ruby_before.clone(),
             None => None,
         };
+        let library_before = match &before {
+            Some(last) if last.library => Some(Rc::clone(last)),
+            Some(last) => last.library_before.clone(),
+            None => None,
+        };
         let overflow = before.as_ref().map_or(0, |value| value.overflow);
         self.0 = Some(Rc::new(NotedValue {
             ruby: matters_to_ruby(&name),
+            library: crate::launch::loads_library(&name, &value),
             name,
             value,
             sure,
             len,
             before,
             ruby_before,
+            library_before,
             overflow,
         }));
     }
@@ -1175,6 +1190,20 @@ impl Noted {
     pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = (&String, &Arg, bool)> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
             .map(|value| (&value.name, &value.value, value.sure))
+    }
+
+    /// The value the line last gave one of the variables that make a program
+    /// load a library first, and that loads one (see
+    /// [`crate::launch::loads_library`]): found by following those values
+    /// only, so the cost of asking is not the length of the list.
+    pub(crate) fn loaded_library(&self) -> Option<&Arg> {
+        let last = self.0.as_deref()?;
+        let found = if last.library {
+            last
+        } else {
+            last.library_before.as_deref()?
+        };
+        Some(&found.value)
     }
 
     /// The values of the variables Ruby's tools read for every program (the
