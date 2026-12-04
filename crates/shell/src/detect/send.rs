@@ -3029,11 +3029,70 @@ fn blob_files(args: &[Arg]) -> Vec<Upload> {
 }
 
 /// The files the AWS command line reads and sends to the service as a
-/// parameter (see [`aws_file`]).
+/// parameter (see [`aws_file`] and [`aws_bodies`]).
 fn aws_files(args: &[Arg]) -> Vec<Upload> {
     args.iter()
         .filter_map(aws_file)
         .map(|arg| Upload { arg, word: false })
+        .chain(aws_bodies(args))
+        .collect()
+}
+
+/// The options of the `aws` command line that take the path of a file it
+/// uploads as it is written, with no `file://` (a streaming blob), by service
+/// and operation: the object of `s3api put-object`, the part of `s3api
+/// upload-part`, the archive or the part of `glacier`, the documents of
+/// `cloudsearchdomain upload-documents` and the object of `mediastore-data
+/// put-object`. A blob that is not streamed (`lambda update-function-code
+/// --zip-file`, `kms encrypt --plaintext`, `apigateway import-rest-api
+/// --body`) is text unless it is written `fileb://`, read by [`aws_file`].
+const AWS_BODIES: [(&str, &str, &str); 6] = [
+    ("s3api", "put-object", "body"),
+    ("s3api", "upload-part", "body"),
+    ("glacier", "upload-archive", "body"),
+    ("glacier", "upload-multipart-part", "body"),
+    ("cloudsearchdomain", "upload-documents", "documents"),
+    ("mediastore-data", "put-object", "body"),
+];
+
+/// The options of `aws` that take a value as the next word, which are not
+/// operands when the service and the operation are looked for.
+const AWS_GLOBALS: [&str; 10] = [
+    "--profile",
+    "--region",
+    "--endpoint-url",
+    "--output",
+    "--query",
+    "--ca-bundle",
+    "--color",
+    "--cli-read-timeout",
+    "--cli-connect-timeout",
+    "--cli-binary-format",
+];
+
+/// The files an `aws` operation in [`AWS_BODIES`] reads from the plain path
+/// its option is given (`--body ~/.ssh/id_rsa`) and sends to the service,
+/// as the next word or after `=`. The path is judged as `aws s3 cp`'s is. The
+/// operation is the operand after its service, wherever they stand among
+/// the operands: an option of `aws` that is not in [`AWS_GLOBALS`] puts its
+/// value among them before the service (`aws --new-opt v s3api put-object`),
+/// and a word that is the name of a service but another option's value is
+/// not followed by its operation.
+fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
+    let all = operands(args, &AWS_GLOBALS);
+    let options: Vec<&str> = all
+        .windows(2)
+        .filter_map(|pair| Some((pair.first()?.known()?, pair.get(1)?.known()?)))
+        .flat_map(|(service, operation)| {
+            AWS_BODIES
+                .iter()
+                .filter(move |(at, op, _)| *at == service && *op == operation)
+                .map(|(_, _, option)| *option)
+        })
+        .collect();
+    option_values(args, "", &options, "")
+        .into_iter()
+        .map(|arg| Upload { arg, word: true })
         .collect()
 }
 
