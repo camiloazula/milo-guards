@@ -1189,6 +1189,21 @@ impl Resolver {
             .named_secret_in_unknown_folder(text, flavour(shell), hidden)
     }
 
+    /// The key or credential the system keeps that `home`, a path in the home
+    /// directory (`~\Windows\System32\config\SAM`, from
+    /// [`below_unknown_folder`]), can name below the root of the disk or a
+    /// folder on the way to it, the folder being only known when it runs (see
+    /// [`milo_guards_core::Resolver::system_secret_in_unknown_folder`]).
+    pub(crate) fn system_secret_below_unknown_folder(
+        &self,
+        home: &str,
+        shell: Shell,
+    ) -> Option<&'static str> {
+        let rest = home.strip_prefix('~')?.trim_start_matches(['/', '\\']);
+        self.core
+            .system_secret_in_unknown_folder(rest, flavour(shell))
+    }
+
     /// The key or credential a pattern `arg`, written from `dir`, can pick
     /// (see [`milo_guards_core::Resolver::picks_secret`]), a secret the
     /// caller named among them: for a sender handed a pattern.

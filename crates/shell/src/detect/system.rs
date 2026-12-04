@@ -233,7 +233,9 @@ impl Checker<'_> {
                     self.add(Rule::SystemSettings, firewall::OPENS, None);
                 }
             }
-            "sc" if shell != Shell::PowerShell => {
+            // In PowerShell `sc` is `Set-Content`, so the key is the program
+            // only for `sc.exe`.
+            "sc" => {
                 let first = plain(args).first().copied();
                 let sub = first.and_then(Arg::known).map(str::to_ascii_lowercase);
                 if first.is_some_and(|arg| arg.known().is_none())
@@ -244,6 +246,23 @@ impl Checker<'_> {
                         "changes a system service",
                         plain(args).get(1).copied(),
                     );
+                }
+            }
+            // A service runs its program whenever the system starts.
+            "new-service" if shell == Shell::PowerShell => {
+                self.add(Rule::SystemSettings, "creates a system service", None);
+            }
+            // `/w` overwrites the free space of the volume the folder it
+            // names is on.
+            "cipher" => {
+                let wipe = args.iter().find(|arg| {
+                    arg.known().is_some_and(|text| {
+                        let lower = text.to_ascii_lowercase();
+                        lower == "/w" || lower.starts_with("/w:")
+                    })
+                });
+                if let Some(wipe) = wipe {
+                    self.add(Rule::WipeDisk, FREE_SPACE, Some(wipe));
                 }
             }
             "setx" if has_switch(args, "m") || args.iter().any(is_dash_m) => {
@@ -487,6 +506,10 @@ impl Checker<'_> {
         }
     }
 }
+
+/// What a program that overwrites the free space of a disk (`cipher /w`,
+/// `sdelete -z`) does.
+pub(super) const FREE_SPACE: &str = "wipes the free space of a disk";
 
 /// Programs that format, repartition or wipe a disk whenever they change
 /// anything.

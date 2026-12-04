@@ -500,6 +500,7 @@ pub(crate) fn canonical(name: &str) -> &str {
         "nal" => "new-alias",
         "ipal" => "import-alias",
         "nmo" => "new-module",
+        "ipmo" => "import-module",
         "icim" => "invoke-cimmethod",
         "iwmi" => "invoke-wmimethod",
         "r" | "ihy" => "invoke-history",

@@ -758,3 +758,58 @@ posix safe | docker exec db psql -o run.sh -c 'select 1'; sh run.sh
 posix safe | ssh host psql -o run.sh -c 'select\s1'; sh run.sh
 posix finds=unknown | echo x > e.sh; . -- e.sh
 posix finds=unknown | echo x > e.sh; source -- e.sh
+
+# `Start-Job` and `Start-ThreadJob` run the script of `-FilePath` as
+# `Invoke-Command` does, so a script outside the workspace is code the line
+# does not show, and one the line writes is the script it writes.
+powershell finds=unknown reason="runs a script outside the workspace" | Start-Job -FilePath $HOME\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | Start-Job -FilePath C:\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | sajb -FilePath C:\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | Start-ThreadJob -FilePath C:\\x.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; Start-Job -FilePath i.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; Start-ThreadJob -FilePath i.ps1
+powershell safe | Start-Job -FilePath C:\\Users\\me\\dev\\repo\\x.ps1
+powershell safe | Start-Job -FilePath .\\x.ps1
+powershell safe | Start-ThreadJob -FilePath x.ps1
+powershell safe | Start-Job -ScriptBlock { ls }
+cmd safe | Start-Job -FilePath C:\\x.ps1
+
+# `Invoke-Expression` of a string that is one word runs the file the word is,
+# as `powershell -File` does: a path outside the workspace is code the line
+# does not show. A string of more than the path is read as the code it is.
+powershell finds=unknown reason="runs a script outside the workspace" | Invoke-Expression C:\\Users\\me\\x
+powershell finds=unknown reason="runs a script outside the workspace" | iex C:\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | iex "C:\\Users\\me\\x"
+powershell finds=unknown reason="runs a script outside the workspace" | iex -Command C:\\x.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; iex .\\i.ps1
+powershell rules=delete | iex 'C:\\x.ps1; Remove-Item C:\\Windows -Recurse'
+powershell safe | iex C:\\Users\\me\\dev\\repo\\x.ps1
+powershell safe | iex .\\x.ps1
+powershell safe | iex Get-Date
+powershell safe | iex 'Get-Date -Format u'
+cmd safe | iex C:\\x.ps1
+cmd safe | Invoke-Expression C:\\x.ps1
+cmd safe | Invoke-Expression 'Remove-Item -Recurse C:\\Windows'
+
+# `Import-Module` of a path loads the code in it, as a script run by its path
+# is: outside the workspace it is code the line does not show. A module by its
+# name is the installed one.
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module -Name C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | ipmo C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module -Force C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module Az, C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module -Prefix p C:\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Import-Module ~\\x.psm1
+powershell finds=unknown reason="loads a module from outside the workspace" | Set-Location ..; Import-Module C:\\x.psm1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content m.psm1 x; Import-Module .\\m.psm1
+powershell safe | Import-Module Az
+powershell safe | Import-Module -Name Az -Force
+powershell safe | Import-Module Az.Accounts, Az.Storage
+powershell safe | Import-Module C:\\Users\\me\\dev\\repo\\m.psm1
+powershell safe | Import-Module .\\m.psm1
+powershell safe | Import-Module ./modules/m.psm1
+powershell safe | Import-Module -Name .\\m.psd1 -Prefix p
+powershell safe | Import-Module $name
+powershell safe | Import-Module
+cmd safe | Import-Module C:\\x.psm1

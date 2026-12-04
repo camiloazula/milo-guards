@@ -2048,6 +2048,17 @@ fn split_filter(args: &[Arg]) -> Launch {
 /// (`--on-download-complete` and the others): each is run with the download's
 /// number and files as its arguments, which are only known when it runs.
 #[inline(never)]
+/// The string of code `Invoke-Expression` runs: its `-Command`, or the first
+/// word that is no parameter's.
+pub(crate) fn expression_script(args: &[Arg]) -> Option<&Arg> {
+    let params = Params::read(args);
+    params
+        .values(&["command"])
+        .first()
+        .or(params.positional.first())
+        .copied()
+}
+
 fn aria2c(unit: &Unit) -> Launch {
     let hooks = crate::detect::aria2c_hooks(&unit.args);
     if hooks.is_empty() {
@@ -2957,19 +2968,10 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         "invoke-expression" if unit.shell == Shell::PowerShell && unit.downloaded => {
             Launch::Downloaded
         }
-        "invoke-expression" if unit.shell == Shell::PowerShell => {
-            let params = Params::read(args);
-            match params
-                .values(&["command"])
-                .first()
-                .or(params.positional.first())
-            {
-                Some(script) => {
-                    Launch::Script(Shell::PowerShell, (*script).clone(), Source::arg(script))
-                }
-                None => Launch::Reads(Reads::Shell),
-            }
-        }
+        "invoke-expression" if unit.shell == Shell::PowerShell => match expression_script(args) {
+            Some(script) => Launch::Script(Shell::PowerShell, script.clone(), Source::arg(script)),
+            None => Launch::Reads(Reads::Shell),
+        },
         // An editor handed an input reads its commands, or the keys it is
         // typed, from there.
         key if input && crate::detect::EDITORS.contains(&key) => {

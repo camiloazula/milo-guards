@@ -1854,23 +1854,7 @@ impl Resolver {
         {
             return None;
         }
-        // `.` and `..` applied; a `..` above the first name climbs out of a
-        // folder only known when it runs, into another one.
-        let written: Vec<&str> = rest.split(flavour.separators()).collect();
-        let mut names: Vec<&str> = Vec::new();
-        for (at, part) in written.iter().enumerate() {
-            let part = match flavour {
-                Flavour::Windows => windows_name(part, at + 1 == written.len()),
-                Flavour::Posix => part,
-            };
-            match part {
-                "" | "." => {}
-                ".." => {
-                    names.pop();
-                }
-                part => names.push(part),
-            }
-        }
+        let names = names_in_unknown_folder(rest, flavour);
         if names.is_empty() {
             return None;
         }
@@ -1888,6 +1872,67 @@ impl Resolver {
                 .any(|k| (k == names.len() || *is_folder) && spells(k))
                 .then_some(*words)
         })
+    }
+
+    /// The words of a key or a credential the system itself keeps (the
+    /// Windows account database, `/etc/shadow`) that `rest`, a relative path
+    /// written from a folder only known when it runs (`$x\Windows\System32\config\SAM`),
+    /// can name: the folder may be the root of the system's disk, or any
+    /// folder on the way to the secret (`$env:SystemRoot\System32\config\SAM`
+    /// for `C:\Windows`), so `rest` must start with the secret's own
+    /// names from some such folder down, whole when it is one name or two,
+    /// and from at least two of its last names otherwise: one name alone
+    /// (`config`, `private`) is every folder of that name. A key or a
+    /// credential in the home directory is read as `below_unknown_folder`
+    /// reads it, by the caller. `.` and `..` are applied first, as for
+    /// [`named_secret_in_unknown_folder`](Self::named_secret_in_unknown_folder).
+    /// A path is read by its names as written: with a root (`\Windows\…`) it
+    /// is the secret it names, and with a drive or a `~` its first name
+    /// spells none.
+    ///
+    /// ```
+    /// use milo_guards_core::{Flavour, Paths, Resolver};
+    ///
+    /// let paths = Paths::new("C:\\work\\app", "C:\\Users\\me", ["C:\\work\\app"]);
+    /// let resolver = Resolver::new(&paths);
+    /// let system = |rest| resolver.system_secret_in_unknown_folder(rest, Flavour::Windows);
+    /// assert_eq!(system("Windows\\System32\\config\\SAM"), Some("the Windows account database"));
+    /// assert_eq!(system("System32\\config\\sam"), Some("the Windows account database"));
+    /// assert_eq!(system("config\\SAM"), None);
+    /// assert_eq!(system("System32\\drivers"), None);
+    /// ```
+    #[must_use]
+    pub fn system_secret_in_unknown_folder(
+        &self,
+        rest: &str,
+        flavour: Flavour,
+    ) -> Option<&'static str> {
+        let names = names_in_unknown_folder(rest, flavour);
+        self.sensitive
+            .iter()
+            .filter(|(entry, _, kind)| {
+                *kind == Sensitivity::Secret
+                    && !self.home.holds(entry)
+                    && !self
+                        .windows_home
+                        .as_ref()
+                        .is_some_and(|home| home.holds(entry))
+            })
+            .find_map(|(entry, words, _)| {
+                let windows = entry.windows();
+                // The names of the secret from `from` on, which `rest` may
+                // start with: all of them, or two or more of the last.
+                (0..entry.parts.len())
+                    .filter(|from| *from == 0 || entry.parts.len() - from >= 2)
+                    .any(|from| {
+                        let secret = &entry.parts[from..];
+                        names.len() >= secret.len()
+                            && names.iter().zip(secret).all(|(part, name)| {
+                                named_matches(part, name, flavour, true, windows)
+                            })
+                    })
+                    .then_some(*words)
+            })
     }
 
     /// The workspace folder `path` is in, or is, the deepest when folders
@@ -3933,6 +3978,28 @@ fn lead(spelled: &Loc, protected: &Loc) -> bool {
             .iter()
             .zip(&protected.parts)
             .all(|(spelled, name)| same_name(spelled, name, windows))
+}
+
+/// The names of `rest`, a relative path written from a folder only known when
+/// it runs, with `.` and `..` applied: a `..` above the first name climbs out
+/// of that folder into another one, so it is dropped.
+fn names_in_unknown_folder(rest: &str, flavour: Flavour) -> Vec<&str> {
+    let written: Vec<&str> = rest.split(flavour.separators()).collect();
+    let mut names: Vec<&str> = Vec::new();
+    for (at, part) in written.iter().enumerate() {
+        let part = match flavour {
+            Flavour::Windows => windows_name(part, at + 1 == written.len()),
+            Flavour::Posix => part,
+        };
+        match part {
+            "" | "." => {}
+            ".." => {
+                names.pop();
+            }
+            part => names.push(part),
+        }
+    }
+    names
 }
 
 /// Whether a pattern part can pick `name`, the name of a protected path or

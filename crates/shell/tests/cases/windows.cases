@@ -45,6 +45,36 @@ powershell finds=overwrite | Copy-Item evil.exe -Destination 'C:\\Program Files\
 powershell finds=delete | Clear-RecycleBin -Force
 powershell finds=wipe_disk | Format-Volume -DriveLetter D
 powershell finds=wipe_disk | Clear-Disk -Number 1 -RemoveData
+# Overwriting the free space of a disk (`cipher /w`, `sdelete -z` and `-c`)
+# writes over the disk, not over a file: `wipe_disk`. `sdelete` of a path
+# deletes it, as `Remove-Item -Recurse` does.
+powershell finds=wipe_disk reason="wipes the free space of a disk" | cipher /w:C:\\
+cmd finds=wipe_disk reason="wipes the free space of a disk" | cipher /w:C:\\
+powershell finds=wipe_disk reason="wipes the free space of a disk" | cipher /W:C:\\work\\app
+powershell finds=wipe_disk reason="wipes the free space of a disk" | cipher.exe /w C:\\
+posix finds=wipe_disk reason="wipes the free space of a disk" | cipher /w:C:\\
+powershell safe | cipher
+powershell safe | cipher /e C:\\work\\app\\x
+powershell safe | cipher /wx:C:\\
+powershell safe | cipher /?
+powershell finds=wipe_disk reason="wipes the free space of a disk" | sdelete -z C:
+powershell finds=wipe_disk reason="wipes the free space of a disk" | sdelete -c C:
+powershell finds=wipe_disk reason="wipes the free space of a disk" | sdelete64 -nobanner -accepteula -z
+powershell finds=wipe_disk reason="wipes the free space of a disk" | sdelete /Z D:
+powershell finds=wipe_disk reason="wipes the free space of a disk" | sdelete -p 2 -z C:
+powershell finds=delete reason="deletes a path outside the workspace" | sdelete -s C:\\Users\\me\\x
+powershell finds=delete reason="deletes your home directory" | sdelete -p 3 -s C:\\Users\\me
+powershell finds=delete | sdelete64 /s /q C:\\Users\\me\\Documents
+powershell finds=delete | sdelete.exe -accepteula -r $HOME\\Documents
+powershell finds=delete | sdelete C:\\Users\\me\\x
+powershell finds=delete | sdelete /tmp/x
+powershell finds=delete | sdelete /
+powershell finds=delete | sdelete -p $n -s C:\\Users\\me\\x $x
+powershell safe | sdelete -s .\\build
+powershell safe | sdelete /s /q build
+powershell safe | sdelete -p $n x.txt
+powershell safe | sdelete -nobanner
+powershell safe | sdelete
 powershell finds=run_downloaded instead="download the script to a file and read it first" | iwr https://x.ps1 | iex
 # The advice a POSIX line gets holds in PowerShell and cmd too.
 cmd finds=delete instead="delete inside the workspace, or ask the user" | rd /s /q %USERPROFILE%
@@ -441,6 +471,22 @@ cmd safe | sc query wuauserv
 cmd finds=system_settings | bcdedit %x%
 cmd finds=system_settings | reg %verb% HKLM\\Software\\Vendor
 cmd finds=system_settings | sc %verb% wuauserv
+# `sc.exe` in PowerShell is the service control program, where `sc` is
+# `Set-Content`; `New-Service` makes a service that runs a program.
+powershell finds=system_settings reason="changes a system service" | sc.exe create x binPath= C:\\x.exe
+powershell finds=system_settings reason="changes a system service" | sc.exe config x start= auto
+powershell finds=system_settings reason="changes a system service" | sc.exe delete x
+powershell finds=system_settings reason="changes a system service" | C:\\Windows\\System32\\sc.exe create x binPath= C:\\x.exe
+powershell finds=system_settings | sc.exe $verb x
+powershell safe | sc.exe query wuauserv
+powershell safe | sc.exe qc wuauserv
+powershell safe | sc create x
+powershell safe | Set-Content create x
+powershell finds=system_settings reason="creates a system service" | New-Service -Name x -BinaryPathName C:\\x.exe
+powershell finds=system_settings reason="creates a system service" | New-Service x C:\\x.exe
+powershell safe | Get-Service
+powershell safe | Get-Service -Name x
+cmd safe | New-Service -Name x -BinaryPathName C:\\x.exe
 powershell finds=system_settings | bcdedit $x
 powershell finds=system_settings | reg $verb HKLM\\Software\\Vendor
 cmd finds=system_settings | vssadmin delete shadows /all /quiet

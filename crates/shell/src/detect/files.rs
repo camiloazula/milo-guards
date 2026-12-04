@@ -52,6 +52,20 @@ impl Checker<'_> {
                 self.delete_link(unit, &operands(args, &[]), "deletes");
             }
             "rm" | "unlink" | "srm" => self.delete(unit, &operands(args, &[]), "deletes"),
+            // Sysinternals' secure delete overwrites what it deletes, and
+            // with `-z` or `-c` the free space of a drive.
+            "sdelete" | "sdelete64" => {
+                let (targets, free) = sdelete(args);
+                if free {
+                    self.add(
+                        Rule::WipeDisk,
+                        super::system::FREE_SPACE,
+                        targets.first().copied(),
+                    );
+                } else {
+                    self.delete(unit, &targets, "deletes");
+                }
+            }
             "shred" => self.delete(
                 unit,
                 &operands_split(args, &["-n", "-s", "--iterations", "--size"], shell),
@@ -1077,6 +1091,31 @@ fn narrowed<'a>(unit: &Unit, params: &Params<'_>, targets: Vec<&'a Arg>) -> Vec<
         });
     kept.extend(hidden_matches(&wild, &patterns, recurses));
     kept.into_iter().map(Cow::Owned).collect()
+}
+
+/// What `sdelete` is given: its operands, and whether `-z` or `-c` makes
+/// them drives whose free space it overwrites, not files it deletes. Its
+/// options start with `-` or `/` (`-s`, `/q`, `-p 3`); `-p` takes the number
+/// of passes.
+fn sdelete(args: &[Arg]) -> (Vec<&Arg>, bool) {
+    let mut operands = Vec::new();
+    let mut free = false;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let option = arg
+            .known()
+            .and_then(|text| text.strip_prefix(['-', '/']))
+            .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()));
+        match option.map(str::to_ascii_lowercase).as_deref() {
+            Some("z" | "c") => free = true,
+            Some("p") => {
+                iter.next();
+            }
+            Some(_) => {}
+            None => operands.push(arg),
+        }
+    }
+    (operands, free)
 }
 
 /// `items` without one given twice (the same argument, not the same text).
