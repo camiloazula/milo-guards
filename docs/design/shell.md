@@ -5094,7 +5094,11 @@ the clone, and the init's hooks at a later commit. The folder is the last
 with `=` or as the next word), else the `GIT_TEMPLATE_DIR` it sets (in front,
 with `env`, exported, `$env:`, cmd's `set`), else the `init.templateDir` of
 `git -c` or of git's environment config, in any case of the key, the last
-one given; clone's own `-c` is set after the copy, so it is no template. A
+one given; clone's own `-c` is set after the copy, so it is no template. The
+variable holds any value the line may have given it, back to the newest one
+it surely gives (a value in a branch, a subshell, after `||` or a command's
+own does not hide the one before it, as for `GIT_SSH_COMMAND`), up to 64; with
+none sure it may be unset, so the config is read too. A
 folder in a workspace is the workspace's own, as a script there is (a
 relative one from where the line is, or where `git -C` moves it to); one
 outside, or only known when it runs, is `unknown`, "runs a command through a

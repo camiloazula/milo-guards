@@ -505,40 +505,51 @@ impl Checker<'_> {
     /// commit. It is the `--template` the line gives, else the
     /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
     /// (clone's own `-c` is read after the copy, so it is no template). A
-    /// folder in a workspace is the workspace's own, as a script there is;
-    /// one outside, or only known when it runs, is `unknown`. None, written
-    /// as an empty value, copies nothing.
+    /// variable holds any value the line may have given it (see
+    /// [`template_variable`]), and, when none is sure, may be unset, so the
+    /// config is read too. A folder in a workspace is the workspace's own, as
+    /// a script there is; one outside, or only known when it runs, is
+    /// `unknown`. None, written as an empty value, copies nothing.
     fn template_hooks(
         &mut self,
         unit: &Unit,
         (sub, repository): (&str, Option<&Arg>),
         rest: &[Arg],
-        variable: Option<&Arg>,
         configs: &[&str],
     ) {
-        let Some((value, target)) = template_option(rest)
-            .or_else(|| variable.map(|value| (value.clone(), Some(value))))
-            .or_else(|| {
-                configs
+        let mut found: Vec<(Arg, Option<&Arg>)> = Vec::new();
+        if let Some(option) = template_option(rest) {
+            found.push(option);
+        } else {
+            let variable = template_variable(unit);
+            found.extend(
+                variable
+                    .values
+                    .iter()
+                    .map(|&value| (value.clone(), Some(value))),
+            );
+            if variable.past {
+                found.push((Arg::Unknown(GIT_TEMPLATE_DIR.to_string()), None));
+            }
+            if variable.unset {
+                let config = configs
                     .iter()
                     .rev()
-                    .find_map(|config| template_config(config))
-                    .map(|value| (Arg::Known(value.to_string()), None))
-            })
-        else {
-            return;
-        };
+                    .find_map(|config| template_config(config));
+                found.extend(config.map(|value| (Arg::Known(value.to_string()), None)));
+            }
+        }
         // A relative folder is from where `git -C` moves it to.
         let moved = repository.map(|folder| within(unit.dir.as_ref(), folder, unit.shell));
-        let outside = match &value {
+        let outside = found.iter().find(|(value, _)| match value {
             Arg::Known(text) if text.is_empty() => false,
             Arg::Known(_) => self
                 .resolver
-                .workspace_of(moved.as_ref().or(unit.dir.as_ref()), &value, unit.shell)
+                .workspace_of(moved.as_ref().or(unit.dir.as_ref()), value, unit.shell)
                 .is_none(),
             _ => true,
-        };
-        if outside {
+        });
+        if let Some(&(_, target)) = outside {
             let said = if sub == "clone" {
                 "runs a command through a template's hooks"
             } else {
@@ -635,13 +646,7 @@ impl Checker<'_> {
         // Both copy a template folder, hooks included, into the repository
         // they make.
         if matches!(sub, "clone" | "init") {
-            self.template_hooks(
-                unit,
-                (sub, repository),
-                rest,
-                environment.template.as_ref(),
-                &configs,
-            );
+            self.template_hooks(unit, (sub, repository), rest, &configs);
         }
         let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
         // Whether an argument only known when it runs may be the option.
@@ -1645,9 +1650,6 @@ struct Environment {
     /// not sure to be harmless, or the variable itself for a pair the line
     /// does not set.
     unread: Option<Arg>,
-    /// The last value the line gives `GIT_TEMPLATE_DIR`, the folder `git
-    /// clone` and `git init` copy into the new repository.
-    template: Option<Arg>,
 }
 
 /// The most `GIT_CONFIG_KEY_<n>` pairs read; a count above it may set any
@@ -1665,7 +1667,6 @@ fn environment_config(unit: &Unit) -> Environment {
     let mut found = Environment {
         configs: Vec::new(),
         unread: None,
-        template: None,
     };
     if variables.is_empty() {
         return found;
@@ -1677,7 +1678,6 @@ fn environment_config(unit: &Unit) -> Environment {
             .find(|(noted, _)| *noted == name)
             .map(|(_, value)| *value)
     };
-    found.template = last(GIT_TEMPLATE_DIR).cloned();
     let unread = |found: &mut Environment, arg: &Arg| {
         if found.unread.is_none() {
             found.unread = Some(arg.clone());
@@ -1731,6 +1731,48 @@ fn environment_config(unit: &Unit) -> Environment {
                 let named = Arg::Unknown(value_name);
                 unread(&mut found, value.unwrap_or(&named));
             }
+        }
+    }
+    found
+}
+
+/// What the line gives `GIT_TEMPLATE_DIR` where git runs.
+struct TemplateVariable<'a> {
+    /// Each value the line may have given it, the newest first, back to the
+    /// newest the line surely gives (a value in a branch, a subshell, after
+    /// `||`, or a command's own, does not hide the one before it).
+    values: Vec<&'a Arg>,
+    /// Whether no value is sure, so the variable may be unset.
+    unset: bool,
+    /// Whether there are more values than are read one by one: any may be it.
+    past: bool,
+}
+
+/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init`
+/// of `unit`, as `GIT_SSH_COMMAND`'s are read: every one the line may have
+/// given, and one that surely follows hides those before it. At most
+/// [`MOST_PAIRS`] are read.
+fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
+    let mut found = TemplateVariable {
+        values: Vec::new(),
+        unset: true,
+        past: false,
+    };
+    for (_, value, sure) in unit
+        .argument_variables
+        .newest_sure_first()
+        .filter(|(name, _, _)| *name == GIT_TEMPLATE_DIR)
+    {
+        if found.values.len() == MOST_PAIRS {
+            found.past = true;
+            break;
+        }
+        if !found.values.contains(&value) {
+            found.values.push(value);
+        }
+        if sure {
+            found.unset = false;
+            break;
         }
     }
     found
