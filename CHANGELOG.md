@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.22 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: JRuby and TruffleRuby named with a version, and
+`python3-intel64` and `pypy-c`, are read as the interpreters they are. Of the
+2,934 everyday answers, 2,908 are `safe`, as in 0.3.21, and none moved.
+
 - `milo-guards-shell`: a JRuby or TruffleRuby of a version (`jruby9.4`,
   `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`) is read as `jruby` and
   `truffleruby` are, as a `ruby` of a version is: the code it is given inline
