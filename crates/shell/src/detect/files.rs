@@ -21,6 +21,25 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 impl Checker<'_> {
+    /// A write to a key, a credential or a file a tool runs on its own below
+    /// a folder only known when it runs (`of=$X/.ssh/authorized_keys`) is a
+    /// write to that file in the home directory, which the folder may be: the
+    /// finding says so, in the words of the place, as a read of the key does.
+    /// Whether it found one. A name that is no such file (`of=$X/out`) is not.
+    fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
+        let windows = shell != Shell::Posix || self.split.on_windows();
+        for home in Self::home_places(file, shell, windows) {
+            let place = self
+                .resolver
+                .place_into(None, &home, shell, scope.hidden, Access::Content);
+            if let Place::Sensitive(words, _) = place {
+                self.add(Rule::Overwrite, format!("writes to {words}"), Some(&home));
+                return true;
+            }
+        }
+        false
+    }
+
     /// Deleting, moving, copying and writing files.
     pub(super) fn files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
@@ -701,6 +720,9 @@ impl Checker<'_> {
             // output of `cp` is a write, and one of `dd` writes over a disk.
             "dd" => {
                 for file in dd_outputs(args, shell) {
+                    if self.written_in_home(shell, unit.scope(), &file) {
+                        continue;
+                    }
                     let place = self.place_into(shell, unit.scope(), &file, Access::Content);
                     // Another user's home directory may be kept anywhere, in
                     // `/dev` too.

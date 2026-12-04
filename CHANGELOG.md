@@ -6,6 +6,28 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.20 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `dd of=` below a folder only known when it runs is
+read as the key or startup file in the home directory it may be, in POSIX,
+PowerShell and cmd. Of the 2,934 everyday answers, 2,908 are `safe`, as in
+0.3.19, and none moved.
+
+- `milo-guards-shell`: an `of=` of `dd` below a folder only known when it runs
+  that names a key or a file a tool runs on its own is read as that file in
+  the home directory, which the folder may be, as a read of a key is: `dd
+  of=$X/.ssh/authorized_keys` is `overwrite`, `writes to your SSH keys`, and
+  `dd of="$X/.bashrc"` is `writes to a shell startup file`, where both were
+  `wipe_disk`, `writes over a disk or file only known when it runs`. So are
+  PowerShell's `dd of=$X\.ssh\authorized_keys` (also with `$HOME` or
+  `$env:USERPROFILE`) and cmd's `dd of=%X%\.bashrc`. Any other name below such
+  a folder (`dd of=$X/out`) and the folder alone (`dd of=$X`) stay
+  `wipe_disk`, and `dd if=` in PowerShell and cmd is still not read, as the
+  other POSIX readers there are not
+  ([#370](https://github.com/camiloazula/milo-guards/issues/370)). No everyday
+  answer moves.
+
 ## 0.3.19 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller
