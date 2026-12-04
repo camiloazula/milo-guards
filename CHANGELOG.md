@@ -6,6 +6,30 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX line of many short pipelines is stopped before
+  the parse past 4,096 pipes in all, and takes under a fifth of a second at
+  the length limit where it took just over a quarter
+  ([#405](https://github.com/camiloazula/milo-guards/issues/405)).
+  `echo ` and `a|` three hundred times and `a;`, repeated to 64 KB, took
+  0.29 s, and `a|` twenty times and `a&` 0.27 s, as did the same inside
+  `bash -c '…'` (0.29 s): each pipeline was under the 400 pipes the guard
+  counted for one, and the grammar takes about twice as long over a stage as
+  over a command that ends in `;`. The pipes of every pipeline of the line,
+  and of the scripts it runs, are counted together, and past 4,096 the line
+  is `unreadable`, `chains too many commands to read`, as past 400 in one
+  pipeline, in 0.3 ms; a line just under the count takes 0.17 s, and a line
+  of 32,000 commands that end in `;` 0.16 s. PowerShell is not counted: its
+  grammar takes no longer over a pipeline that ends in an error than over one
+  that ends well, and the shapes of the issue take 0.08 s (`echo a|`
+  repeated), 0.14 s (`a|`) and 4 ms (`a;)`, which its recoveries stop), so
+  they are pinned in the timing tests as they are. A `|` a backslash
+  escapes is a word, and the body of a here-document is text, past the lines
+  of it that start with a backslash, which the grammar reads as code: neither
+  is counted, so a table, a log or a LaTeX file of any number of `|` written
+  through `cat > f <<'EOF'` is read as it was. A body of thousands of lines
+  that all start with a backslash (`\a|b|c`), which took 2 to 5 s at 64 KB, is
+  counted and stopped. No everyday answer moves.
+
 - `milo-guards-shell`: a copy from a bucket given many options the guard does
   not know is read in linear time, and a line of many different words is not
   read word by word past a bound

@@ -496,6 +496,87 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
 }
 
 #[test]
+fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
+    // `MAX_LINE_PIPES` in `tangled.rs`: the pipes of every pipeline of the
+    // line and of the scripts it runs add up to 4,096 at most, each pipeline
+    // short (`MAX_PIPES` is the limit of one). A pipeline ended by `;`, `&`
+    // and a line break counts on. A `|` that a backslash escapes is a word
+    // to the grammar and adds nothing to the line (to its pipeline it does),
+    // nor does the body of a here-document past the lines the grammar reads
+    // as code: a table or a log written through `cat <<'EOF'` is full of
+    // them.
+    let why = "too many commands";
+    for (unit, per) in [
+        ("a|a;", 1),
+        ("a|a&", 1),
+        ("a|a\n", 1),
+        ("a|a|a;", 2),
+        ("(a|a);", 1),
+        ("$(a|a);", 1),
+        ("a|a||a;", 1),
+    ] {
+        let found = edge(20_000, |n| {
+            !stopped_by(&unit.repeat(n), Shell::Posix, why) && unit.len() * n <= 64 * 1024
+        });
+        assert_eq!(found, 4_096 / per, "{unit:?}");
+    }
+    // A script the line runs adds its pipes to the line's, and one that holds
+    // a pipeline of its own is counted once however long the line is that
+    // holds it.
+    let nested = |line: String| line.len() <= 64 * 1024 && !stopped_by(&line, Shell::Posix, why);
+    let found = edge(20_000, |n| nested("bash -c 'a|a|a'; ".repeat(n)));
+    assert_eq!(found, 2_048);
+    let found = edge(20_000, |n| {
+        nested(format!(
+            "echo {}; bash -c '{}'",
+            "a|a;".repeat(n),
+            "a|a;".repeat(n)
+        ))
+    });
+    assert_eq!(found, 2_048);
+    // The same words, with no pipe, and the pipes of a string, a comment and
+    // a literal here-document, are not counted, nor are a list (`||`) and
+    // PowerShell's pipes, which are its own to count.
+    for line in [
+        "a||a;".repeat(10_000),
+        "a&&a;".repeat(10_000),
+        format!("echo \"{}\"", "a|".repeat(10_000)),
+        format!("echo '{}'", "a|".repeat(10_000)),
+        format!("# {}\necho x", "a|".repeat(10_000)),
+        format!("cat <<'EOF'\n{}EOF", "a|a\n".repeat(5_000)),
+        "a \\| a;".repeat(10_000),
+        // A body that starts with a backslash is counted as code for its
+        // pipelines, but the grammar reads as code only the lines that start
+        // with one: after them it is text.
+        format!(
+            "cat <<'EOF' > a.tex\n\\section{{A}}\n{}EOF",
+            "$|x| + |y|$ \\\\\n".repeat(4_000)
+        ),
+        format!("cat <<EOF\n\\a\nx\n{}EOF", "\\a|b|c\n".repeat(5_000)),
+        format!("cat <<'EOF'\n\\a\nx\n{}EOF", "p | q\n".repeat(5_000)),
+        format!(
+            "cat <<'EOF'\n{}EOF",
+            "\\|x\\| \\le \\|y\\| \\\\\n".repeat(3_000)
+        ),
+    ] {
+        assert!(!stopped_by(&line, Shell::Posix, why), "{}", &line[..20]);
+    }
+    assert!(!stopped_by(&"a|a;".repeat(10_000), Shell::PowerShell, why));
+    // The lines of a body that start with a backslash are code to the
+    // grammar, which took seconds over thousands of them (each a pipeline of
+    // its own), so they are counted; so is a body that may go on past them.
+    for line in [
+        format!("cat <<'EOF'\n{}EOF", "\\a|b|c\n".repeat(5_000)),
+        format!("cat <<'EOF'\n\\a \"\n{}EOF", "x|y|z\n".repeat(5_000)),
+    ] {
+        assert!(stopped_by(&line, Shell::Posix, why), "{}", &line[..20]);
+    }
+    // What is under the limit is read, as the grammar reads it.
+    let found = classify(&"a|a;".repeat(4_096), Shell::Posix, &posix());
+    assert!(found.is_safe(), "{:?}", found.findings());
+}
+
+#[test]
 fn literal_text_is_not_counted_before_parsing() {
     // Text the shell reads as a literal holds no command, so the counts
     // before parsing skip it (`tangled.rs`): a single-quoted string, and the

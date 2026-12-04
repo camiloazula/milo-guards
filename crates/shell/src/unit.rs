@@ -2154,6 +2154,9 @@ pub(crate) struct Split {
     /// bytes their lexers were handed for it: see [`MAX_LEXED`].
     parsed: usize,
     lexed: usize,
+    /// The pipes the line's scripts hold in all, counted before they are
+    /// parsed: see `MAX_LINE_PIPES` in `tangled.rs`.
+    piped: usize,
     /// Whether the grammar read the line itself (depth 0) with no error, as
     /// the first parse of it in the line's first read found (`split` keeps
     /// it across a read again): `None` while it has not been parsed. Only
@@ -7314,7 +7317,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
             split.problem(Rule::Unreadable, why, None);
         }
     }
-    if let Some(why) = crate::tangled::too_tangled(text, shell) {
+    if let Some(why) = crate::tangled::too_tangled(text, shell, &mut split.piped) {
         split.problem(Rule::Unreadable, why, None);
         return;
     }
