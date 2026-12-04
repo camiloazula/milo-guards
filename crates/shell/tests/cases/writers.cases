@@ -409,6 +409,20 @@ posix safe | aws s3 cp --zz a --zz b --zz c x y
 posix finds=overwrite | gsutil cp --zz x --zz x --zz x x /etc/y
 posix finds=overwrite | aws s3 cp --zz x --zz ~/.bashrc --zz x x y
 posix finds=overwrite | gcloud --project p storage cp gs://b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | gcloud alpha storage cp gs://b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | gcloud beta storage cp gs://b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | gcloud preview storage cp gs://b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | gcloud --project p alpha storage cp gs://b/k ~/.bashrc
+posix finds=overwrite reason="writes to a shell startup file" | gcloud --quiet --verbosity debug beta storage mv gs://b/k ~/.bashrc
+posix finds=overwrite | gcloud --account a --configuration c beta storage rsync gs://b ~/.ssh
+posix finds=overwrite | gcloud beta storage cp gs://b/k file://~/.bashrc
+posix safe | gcloud alpha storage ls gs://b
+posix safe | gcloud beta storage cp gs://b/k ./out
+posix safe | gcloud beta storage cp gs://b/k gs://c/k
+posix safe | gcloud beta storage cat gs://b/k
+posix safe | gcloud beta compute cp gs://b/k ~/.bashrc
+posix safe | gcloud alpha beta storage cp gs://b/k ~/.bashrc
+posix safe | gcloud alpha
 posix finds=overwrite | gsutil -o Credentials:x=y cp gs://b/k ~/.bashrc
 posix finds=overwrite | rclone --config /tmp/rc copy remote:x ~/.ssh/
 posix finds=overwrite | rclone copy remote:x ~/.ssh/ --config /tmp/rc

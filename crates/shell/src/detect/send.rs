@@ -1706,11 +1706,15 @@ impl Checker<'_> {
                 .and_then(|arg| arg.known())
                 .is_some_and(|word| verbs.contains(&word))
         };
+        // gcloud's release track stands before its group.
+        let track = super::transfers::gcloud_track(key, all.first().and_then(|arg| arg.known()));
         let skip = match key {
             "rclone" if verb(0, &["copy", "sync", "move", "copyto", "moveto", "bisync"]) => 1,
             "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
             "gsutil" if verb(0, &["cp", "mv", "rsync"]) => 1,
-            "gcloud" if verb(0, &["storage"]) && verb(1, &["cp", "mv", "rsync"]) => 2,
+            "gcloud" if verb(track, &["storage"]) && verb(track + 1, &["cp", "mv", "rsync"]) => {
+                track + 2
+            }
             "azcopy" if verb(0, &["copy", "cp", "sync"]) => 1,
             "scp" | "sftp" | "rsync" => 0,
             _ => return,
@@ -3716,7 +3720,9 @@ fn takes_input(unit: &Unit, key: &str) -> bool {
                     .and_then(|arg| arg.known())
                     .is_some_and(|word| verbs.contains(&word))
             };
-            (key != "gcloud" || (verb(0, &["storage"]) && verb(1, &["cp", "mv"])))
+            let track =
+                super::transfers::gcloud_track(key, words.first().and_then(|arg| arg.known()));
+            (key != "gcloud" || (verb(track, &["storage"]) && verb(track + 1, &["cp", "mv"])))
                 && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()

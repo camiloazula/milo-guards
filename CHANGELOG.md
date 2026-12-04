@@ -6,6 +6,26 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the release track gcloud takes before the command group
+  (`alpha`, `beta` and `preview`, after any global option) is read through,
+  so `gcloud alpha storage` and `gcloud beta storage` are read as `gcloud
+  storage` is
+  ([#367](https://github.com/camiloazula/milo-guards/issues/367)).
+  `gcloud alpha storage cp gs://b/k ~/.bashrc` was `safe` and is `overwrite`,
+  `writes to a shell startup file`, as `gcloud storage cp` is; so are `gcloud
+  beta storage cp ~/.ssh/id_rsa gs://b/` (`send_secret`, `sends your SSH keys
+  off the machine`), `cat .env | gcloud beta storage cp - gs://b/x`,
+  `gcloud beta storage cp -I gs://b/x` and the `mv`, `rsync` and `file://`
+  forms, and `gcloud beta storage rsync … --delete-unmatched-destination-objects`
+  is `destroy_resources`, `deletes the objects the source does not have`.
+  `gcloud beta compute instances delete x` was read and still is, a delete
+  verb is still read among the first six words after the track, and
+  `preview` is read like `alpha` and `beta` for `gcloud preview container
+  clusters resize c --num-nodes 0`. A global option before the track
+  (`gcloud --project p alpha storage cp …`) is skipped as it is before
+  `storage`, and a line with no track keeps every answer. No everyday answer
+  moves.
+
 - `milo-guards-shell`: a POSIX line of many short pipelines is stopped before
   the parse past 4,096 pipes in all, and takes under a fifth of a second at
   the length limit where it took just over a quarter

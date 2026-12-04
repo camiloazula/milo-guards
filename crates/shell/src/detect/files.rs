@@ -1931,8 +1931,10 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
                 _ => &GSUTIL_VALUED,
             };
             let (all, unsure) = tool_operands(args, valued);
-            let rest = match (key, all.first()?.known()?) {
-                ("aws", "s3") | ("gcloud", "storage") => &all[1..],
+            // gcloud's release track stands before its group.
+            let track = super::transfers::gcloud_track(key, all.first().and_then(Arg::known));
+            let rest = match (key, all.get(track)?.known()?) {
+                ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
                 ("gsutil", _) => &all[..],
                 _ => return None,
             };
