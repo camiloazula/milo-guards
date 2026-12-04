@@ -650,7 +650,8 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         }
         "openssl" => table::openssl_paths(args),
         // `curl file:///etc/shadow` reads the file it names, `-K` the file it
-        // takes its options from, and `-b` the file it takes cookies from.
+        // takes its options from, `-b` the file it takes cookies from and
+        // `--netrc-file` the logins it sends.
         "curl" => args
             .iter()
             .filter_map(|arg| file_url(arg.known()?))
@@ -723,17 +724,24 @@ pub(super) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// trusts are no secret.
 const WGET_CREDENTIALS: [&str; 3] = ["load-cookies", "private-key", "certificate"];
 
-/// The files `curl` and `wget` read cookies, a key or a certificate from:
-/// curl's `-b` (`--cookie`), a file only when its value has no `=` (with one
-/// it is the cookies themselves); wget's `--load-cookies`, `--private-key` and
-/// `--certificate`. Each value is read as the option's is: after `=`, attached,
-/// or at the end of a cluster of flags.
+/// The files `curl` and `wget` read cookies, saved logins, a key or a
+/// certificate from: curl's `-b` (`--cookie`), a file only when its value has
+/// no `=` (with one it is the cookies themselves), and `--netrc-file`, the
+/// file of logins it sends to the host that matches the address; wget's
+/// `--load-cookies`, `--private-key` and `--certificate`. Each value is read as
+/// the option's is: after `=`, attached, or at the end of a cluster of flags.
 pub(super) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let args = &super::transfers::expanded(key, args);
     if key == "curl" {
-        let mut cookies = option_values(args, "b", &["cookie"], super::send::CURL_VALUES);
-        cookies.retain(|value| value.known().is_none_or(|text| !text.contains('=')));
-        cookies
+        let mut files = option_values(args, "b", &["cookie"], super::send::CURL_VALUES);
+        files.retain(|value| value.known().is_none_or(|text| !text.contains('=')));
+        files.extend(option_values(
+            args,
+            "",
+            &["netrc-file"],
+            super::send::CURL_VALUES,
+        ));
+        files
     } else {
         option_values(args, "", &WGET_CREDENTIALS, super::send::WGET_VALUES)
     }

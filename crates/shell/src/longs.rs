@@ -452,9 +452,11 @@ const TAR: &[&str] = &[
 ];
 
 /// The long options of curl whose value names a file it reads, sends or takes
-/// its options from, and that the guard reads by their whole names only. The
-/// files it writes are read by their starts elsewhere.
-const CURL_READ: &[&str] = &[
+/// its options from, or the folder it saves in, and the option that makes it
+/// save every address by its name (`--remote-name-all`), that the guard reads
+/// by their whole names only. The files it writes besides are read by their
+/// starts elsewhere.
+const CURL_FILES: &[&str] = &[
     "config",
     "data",
     "data-ascii",
@@ -463,6 +465,9 @@ const CURL_READ: &[&str] = &[
     "form",
     "header",
     "json",
+    "netrc-file",
+    "output-dir",
+    "remote-name-all",
     "upload-file",
     "variable",
 ];
@@ -472,7 +477,7 @@ const CURL_READ: &[&str] = &[
 /// only: the one that names the folder a copy lands in, `sed`'s script and
 /// option to edit in place, the patterns and files of patterns of `grep`, the
 /// files `diff` and `tar` take their words from, and the files curl reads,
-/// sends and takes its options from.
+/// sends and takes its options from, and the folder it saves in.
 fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static str])> {
     let (all, rewritten): (&'static [&'static str], &'static [&'static str]) = match key {
         "cp" => (CP, &["target-directory"]),
@@ -484,8 +489,9 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
         "grep" | "egrep" | "fgrep" => (GREP, &["exclude-from", "file", "regexp"]),
         "diff" => (DIFF, &["exclude-from", "from-file", "to-file"]),
         "tar" | "gtar" => (TAR, &["exclude-from", "files-from"]),
-        // curl's: the files it reads and sends, and takes its options from.
-        "curl" => return Some((Cow::Owned(curl_long_names()), CURL_READ)),
+        // curl's: the files it reads and sends, takes its options from, and the
+        // folder it saves in.
+        "curl" => return Some((Cow::Owned(curl_long_names()), CURL_FILES)),
         _ => return None,
     };
     Some((Cow::Borrowed(all), rewritten))
