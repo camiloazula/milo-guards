@@ -1719,6 +1719,9 @@ impl Checker<'_> {
             }
             _ => false,
         } && !leaves_out_dotenv(args);
+        let from_input = matches!(key, "gsutil" | "gcloud")
+            && verb(skip - 1, &["cp", "mv"])
+            && has_flag(args, Some('I'), Some("read-paths-from-stdin"));
         let posix = unit.shell == Shell::Posix;
         // A word that names a place of this machine as a remote one is the
         // place.
@@ -1751,6 +1754,26 @@ impl Checker<'_> {
             }
         }
         self.follows.set(None);
+        // `gsutil cp -I` and `gcloud storage cp -I` upload the files their
+        // input names, which are not on the line.
+        if from_input {
+            self.input_sources(unit);
+        }
+    }
+
+    /// The files a copy that reads its sources from its input uploads: the
+    /// ones the stage before it lists, as for `xargs`. A secret among them,
+    /// a folder that holds the home directory included, is sent; a list only
+    /// known when it runs may hold any.
+    fn input_sources(&mut self, unit: &Unit) {
+        let (listed, _) = self.expand(unit, &Arg::Input);
+        for file in &listed {
+            if let Some(hit) = self.secret(unit, file, true, true) {
+                self.sent(&hit);
+            } else if file.known().is_none() {
+                self.add(Rule::Unknown, "uploads the files its input names", None);
+            }
+        }
     }
 }
 
@@ -2797,6 +2820,7 @@ fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
         "socat" => socat_files(&unit.args),
         key if MAILERS.contains(&key) => attachments(&unit.args),
         "gh" => gist_files(&unit.args)
+            .or_else(|| gist_edit_files(&unit.args))
             .or_else(|| gh_files(&unit.args))
             .unwrap_or_default(),
         "az" => blob_files(&unit.args),
@@ -2897,6 +2921,41 @@ fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
             })
             .collect(),
     )
+}
+
+/// The files `gh gist edit` posts: the files `-a` (`--add`) adds, and the
+/// local file after the gist, which replaces the file `-f` (`--filename`)
+/// names; `None` for any other `gh` command.
+fn gist_edit_files(args: &[Arg]) -> Option<Vec<Upload>> {
+    let all = operands(
+        args,
+        &[
+            "-a",
+            "--add",
+            "-d",
+            "--desc",
+            "-f",
+            "--filename",
+            "-r",
+            "--remove",
+        ],
+    );
+    let verb = |at: usize, verb: &str| all.get(at).and_then(|arg| arg.known()) == Some(verb);
+    if !(verb(0, "gist") && verb(1, "edit")) {
+        return None;
+    }
+    let file = |arg: Arg| Upload { arg, word: true };
+    let mut files: Vec<Upload> = option_values(args, "a", &["add"], "adfr")
+        .into_iter()
+        .map(file)
+        .collect();
+    files.extend(
+        all.get(3..)
+            .unwrap_or_default()
+            .iter()
+            .map(|arg| file((*arg).clone())),
+    );
+    Some(files)
 }
 
 /// The files `gh` sends to GitHub besides a gist's: the assets of `release
