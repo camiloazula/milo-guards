@@ -5547,7 +5547,24 @@ path is read as the code it is). `Import-Module` of a module by its path (a
 `-Name` or a word that is no parameter's: `Import-Module C:\x.psm1`, `ipmo
 ~\x.psm1`) loads the code in it, `unknown`, "loads a module from outside the
 workspace"; a module by its name (`Import-Module Az`), a path in the workspace
-and a word only known when it runs are as they were. A script or a module the
+and a word only known when it runs are as they were. A script PowerShell
+runs by its path is judged as `powershell -File` judges it, however it is run:
+dot-sourced (`. C:\evil.ps1`), by the call operator (`& ~/x.ps1`) or as the
+command itself (`C:\Users\me\x.ps1`), when the path ends in `.ps1`,
+`.psm1`, `.bat` or `.cmd`, and a path with no extension run by `.` or `&`
+(`& C:\x`) too, which runs whatever file it names, where the same path alone
+is a program (`runs_as_script`, asked by `program_then_run`, and
+`Unit::called` for the operator). A path in the workspace or a temporary
+folder is safe (`. .\build.ps1`, `& .\scripts\x.ps1`, `.\x.ps1`), one outside
+is `unknown`, "runs a script outside the workspace", and one the line writes
+is "runs a script the same line writes". A program by its path (`& x.exe`,
+`.com`, a file of another kind) is not judged, as `/opt/x` is not in a POSIX
+shell; a block (`& { Get-Date }`), a name only known when it runs (`& $cmd`,
+`. $profile`, and `. $HOME\x.ps1`, which PowerShell makes an expandable
+string the guard does not read as a path) stay `unknown`, "runs a program only
+known when it runs". cmd runs a `.bat` or `.cmd` by its path or by `call` the
+same way (`call C:\evil.bat`, `C:\evil.bat`, `cmd /c C:\evil.bat`); its name
+with no extension may be a program, so it is let be. A script or a module the
 line writes first is the script the line writes. An init script (`sh /etc/init.d/ufw stop`) is judged as the
 program it is, `source` and `.` run the file in the
 shell itself, so a file outside the workspace is judged as `bash FILE` judges
@@ -7031,7 +7048,9 @@ Some risks only show when units are read together.
   with no extension is the `.ps1` PowerShell tries first), the first word that
   is not a parameter (`pwsh i.ps1` runs it as a file), `Invoke-Command
   -FilePath i.ps1` (`Start-Job` and `Start-ThreadJob` too), `Invoke-Expression
-  .\i.ps1` of a string that is one word, and `Import-Module .\i.psm1`. `powershell -File scripts\build.ps1` with nothing written
+  .\i.ps1` of a string that is one word, `Import-Module .\i.psm1`, and a
+  script run by its path, dot-sourced or by `&` (`. .\i.ps1`, `& .\i.ps1`,
+  `.\i.ps1`). `powershell -File scripts\build.ps1` with nothing written
   first stays safe. After `-WorkingDirectory` the file is read from a folder
   the line gives, so it counts as only known when it runs: `unknown` once the
   line writes any file. `pwsh -File i.ps1` from a POSIX shell is read the same

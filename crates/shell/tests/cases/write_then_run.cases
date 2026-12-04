@@ -782,7 +782,7 @@ powershell finds=unknown reason="runs a script outside the workspace" | iex C:\\
 powershell finds=unknown reason="runs a script outside the workspace" | iex "C:\\Users\\me\\x"
 powershell finds=unknown reason="runs a script outside the workspace" | iex -Command C:\\x.ps1
 powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; iex .\\i.ps1
-powershell rules=delete | iex 'C:\\x.ps1; Remove-Item C:\\Windows -Recurse'
+powershell rules=unknown,delete | iex 'C:\\x.ps1; Remove-Item C:\\Windows -Recurse'
 powershell safe | iex C:\\Users\\me\\dev\\repo\\x.ps1
 powershell safe | iex .\\x.ps1
 powershell safe | iex Get-Date
@@ -813,3 +813,97 @@ powershell safe | Import-Module -Name .\\m.psd1 -Prefix p
 powershell safe | Import-Module $name
 powershell safe | Import-Module
 cmd safe | Import-Module C:\\x.psm1
+
+# A script run by PowerShell's `. FILE` (dot-sourcing), `& FILE` (the call
+# operator) or by its path alone is judged as `powershell -File FILE` judges
+# it: outside the workspace it is code the line does not show, a temporary
+# folder and the workspace are ours, and one the line writes is the script
+# it writes (#390). A path with no extension run by `.` or `&` still runs.
+powershell finds=unknown reason="runs a script outside the workspace" | . C:\\evil.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | & ~/x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\Users\\me\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | C:\\Users\\me\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | ~/x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | . ~\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | & 'C:\\x.ps1'
+powershell finds=unknown reason="runs a script outside the workspace" | & "C:\\Program Files\\x.ps1"
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\x.ps1 -Force a
+powershell finds=unknown reason="runs a script outside the workspace" | & \\\\srv\\share\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | & ..\\x.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\x.PS1
+powershell finds=unknown reason="runs a script outside the workspace" | C:\\x.psm1
+powershell finds=unknown reason="runs a script outside the workspace" | C:\\x.bat
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\tools\\x.cmd
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\x
+powershell finds=unknown reason="runs a script outside the workspace" | . C:\\x
+powershell finds=unknown reason="runs a script outside the workspace" | & C:\\x.ps1 | Out-Null
+powershell finds=unknown reason="runs a script outside the workspace" | .\\x.ps1; C:\\y.ps1
+powershell finds=unknown reason="runs a script outside the workspace" | Set-Location ..; & C:\\x.ps1
+powershell safe | Set-Location sub; & .\\x.ps1
+powershell rules=unknown,unknown first=unknown reason="runs a script outside the workspace" | . C:\\x.ps1; . C:\\y.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; . .\\i.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; & .\\i.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; .\\i.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content i.ps1 x; & .\\i
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content C:\\Users\\me\\dev\\repo\\i.ps1 x; & C:\\Users\\me\\dev\\repo\\i.ps1
+powershell finds=unknown reason="runs a script the same line writes" | Set-Content C:\\i.ps1 x; & C:\\i.ps1
+powershell rules=overwrite,unknown | Set-Content C:\\i.ps1 x; & C:\\i.ps1
+powershell rules=unknown | . $HOME\\x.ps1
+powershell rules=unknown | & $HOME\\x.ps1
+powershell safe | . .\\build.ps1
+powershell safe | & .\\scripts\\x.ps1
+powershell safe | .\\x.ps1
+powershell safe | .\\scripts\\x.ps1
+powershell safe | scripts\\x.ps1
+powershell safe | . ./scripts/x.ps1
+powershell safe | & C:\\Users\\me\\dev\\repo\\x.ps1
+powershell safe | C:\\Users\\me\\dev\\repo\\scripts\\x.psm1
+powershell safe | & C:\\Users\\me\\dev\\repo\\x
+powershell safe | & C:\\Users\\me\\AppData\\Local\\Temp\\x.ps1
+powershell safe | . C:\\Users\\me\\AppData\\Local\\Temp\\x
+powershell safe | x.ps1
+powershell safe | & x.ps1
+powershell safe | . build.ps1
+# A name with no extension alone is a program, not a script, and a program or
+# a file of another kind is let be (`& x.exe`, as `/opt/x` is in a POSIX shell).
+powershell safe | C:\\x
+powershell safe | ~/x
+powershell safe | & C:\\tools\\x.exe
+powershell safe | C:\\tools\\x.exe
+powershell safe | & C:\\tools\\x.EXE
+powershell safe | & C:\\tools\\x.com
+powershell safe | & C:\\x.py
+powershell safe | . C:\\x.txt
+posix safe | /opt/x.ps1
+posix safe | ~/x.bat
+# A script block, a command name only known when it runs and the profile are
+# read as they were.
+powershell rules=unknown first=unknown reason="runs a program only known when it runs" | & { Get-Date }
+powershell rules=unknown first=unknown reason="runs a program only known when it runs" | & $cmd
+powershell rules=unknown first=unknown reason="runs a program only known when it runs" | . $profile
+powershell rules=unknown first=unknown reason="runs a program only known when it runs" | . $PROFILE
+powershell safe | $cmd
+
+# cmd runs a `.bat` or `.cmd` by its path, or by `call`, the same way: outside
+# the workspace it is code the line does not show. A name with no extension, a
+# program and the name alone (cmd looks in the working folder first) are let be.
+cmd finds=unknown reason="runs a script outside the workspace" | call C:\\evil.bat
+cmd finds=unknown reason="runs a script outside the workspace" | C:\\evil.bat
+cmd finds=unknown reason="runs a script outside the workspace" | call C:\\Users\\me\\x.cmd
+cmd finds=unknown reason="runs a script outside the workspace" | C:\\evil.CMD arg
+cmd finds=unknown reason="runs a script outside the workspace" | call "C:\\Program Files\\x.bat"
+cmd finds=unknown reason="runs a script outside the workspace" | cmd /c C:\\evil.bat
+cmd finds=unknown reason="runs a script outside the workspace" | echo hi & C:\\evil.bat
+cmd finds=unknown reason="runs a script the same line writes" | echo x > C:\\Users\\me\\dev\\repo\\i.bat & call C:\\Users\\me\\dev\\repo\\i.bat
+cmd safe | call C:\\Users\\me\\dev\\repo\\x.bat
+cmd safe | C:\\Users\\me\\dev\\repo\\scripts\\x.cmd
+cmd safe | call scripts\\x.bat
+cmd safe | call build.bat
+cmd safe | build.bat
+cmd safe | call C:\\Users\\me\\AppData\\Local\\Temp\\x.bat
+cmd safe | call C:\\evil
+cmd safe | C:\\evil
+cmd safe | call C:\\tools\\x.exe
+cmd safe | C:\\tools\\x.exe
+cmd safe | call C:\\x.ps1
+cmd safe | call C:\\x.psm1
