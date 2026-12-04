@@ -8,7 +8,7 @@ use crate::path::{pattern_folder, within};
 use crate::said::Said;
 use crate::unit::{
     self, could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged,
-    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
+    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -500,6 +500,65 @@ impl Checker<'_> {
         }
     }
 
+    /// The folder `git clone` or `git init` copies into the new repository,
+    /// its hooks with it: git runs them at the end of a clone and at a later
+    /// commit. It is the `--template` the line gives, else the
+    /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
+    /// (clone's own `-c` is read after the copy, so it is no template). A
+    /// variable holds any value the line may have given it (see
+    /// [`template_variable`]), and, when none is sure, may be unset, so the
+    /// config is read too. A folder in a workspace is the workspace's own, as
+    /// a script there is; one outside, or only known when it runs, is
+    /// `unknown`. None, written as an empty value, copies nothing.
+    fn template_hooks(
+        &mut self,
+        unit: &Unit,
+        (sub, repository): (&str, Option<&Arg>),
+        rest: &[Arg],
+        configs: &[&str],
+    ) {
+        let mut found: Vec<(Arg, Option<&Arg>)> = Vec::new();
+        if let Some(option) = template_option(rest) {
+            found.push(option);
+        } else {
+            let variable = template_variable(unit);
+            found.extend(
+                variable
+                    .values
+                    .iter()
+                    .map(|&value| (value.clone(), Some(value))),
+            );
+            if variable.past {
+                found.push((Arg::Unknown(GIT_TEMPLATE_DIR.to_string()), None));
+            }
+            if variable.unset {
+                let config = configs
+                    .iter()
+                    .rev()
+                    .find_map(|config| template_config(config));
+                found.extend(config.map(|value| (Arg::Known(value.to_string()), None)));
+            }
+        }
+        // A relative folder is from where `git -C` moves it to.
+        let moved = repository.map(|folder| within(unit.dir.as_ref(), folder, unit.shell));
+        let outside = found.iter().find(|(value, _)| match value {
+            Arg::Known(text) if text.is_empty() => false,
+            Arg::Known(_) => self
+                .resolver
+                .workspace_of(moved.as_ref().or(unit.dir.as_ref()), value, unit.shell)
+                .is_none(),
+            _ => true,
+        });
+        if let Some(&(_, target)) = outside {
+            let said = if sub == "clone" {
+                "runs a command through a template's hooks"
+            } else {
+                "installs a template's hooks"
+            };
+            self.add(Rule::Unknown, said, target);
+        }
+    }
+
     /// A config setting only known when it runs: `unknown`, unless what is
     /// written of it names a key whose value git never runs.
     fn unread_config(&mut self, value: &Arg, shell: Shell) {
@@ -583,6 +642,11 @@ impl Checker<'_> {
         // `core.sshCommand`), as `git -c` does.
         if sub == "clone" {
             self.clone_config(rest, shell);
+        }
+        // Both copy a template folder, hooks included, into the repository
+        // they make.
+        if matches!(sub, "clone" | "init") {
+            self.template_hooks(unit, (sub, repository), rest, &configs);
         }
         let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
         // Whether an argument only known when it runs may be the option.
@@ -1670,6 +1734,89 @@ fn environment_config(unit: &Unit) -> Environment {
         }
     }
     found
+}
+
+/// What the line gives `GIT_TEMPLATE_DIR` where git runs.
+struct TemplateVariable<'a> {
+    /// Each value the line may have given it, the newest first, back to the
+    /// newest the line surely gives (a value in a branch, a subshell, after
+    /// `||`, or a command's own, does not hide the one before it).
+    values: Vec<&'a Arg>,
+    /// Whether no value is sure, so the variable may be unset.
+    unset: bool,
+    /// Whether there are more values than are read one by one: any may be it.
+    past: bool,
+}
+
+/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init`
+/// of `unit`, as `GIT_SSH_COMMAND`'s are read: every one the line may have
+/// given, and one that surely follows hides those before it. At most
+/// [`MOST_PAIRS`] are read.
+fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
+    let mut found = TemplateVariable {
+        values: Vec::new(),
+        unset: true,
+        past: false,
+    };
+    for (_, value, sure) in unit
+        .argument_variables
+        .newest_sure_first()
+        .filter(|(name, _, _)| *name == GIT_TEMPLATE_DIR)
+    {
+        if found.values.len() == MOST_PAIRS {
+            found.past = true;
+            break;
+        }
+        if !found.values.contains(&value) {
+            found.values.push(value);
+        }
+        if sure {
+            found.unset = false;
+            break;
+        }
+    }
+    found
+}
+
+/// The value of the last `--template` (any prefix of it, `--templ=`) a `git
+/// clone` or `git init` is given, with the word that gives it: joined with
+/// `=`, or the word after. An empty value is no template.
+fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
+    let mut found = None;
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let Some(text) = arg.known() else {
+            // `--template=$DIR`: the value is only known when it runs.
+            if let Some(value) = unit::unknown_joined(arg, |name| git_long(name, "template")) {
+                found = Some((value, Some(arg)));
+            }
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if !git_long(text, "template") {
+            continue;
+        }
+        match text.split_once('=') {
+            Some((_, value)) => found = Some((Arg::Known(value.to_string()), Some(arg))),
+            None => {
+                if let Some(value) = words.next() {
+                    found = Some((value.clone(), Some(value)));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The value of an `init.templateDir` setting, as `-c` takes it
+/// (`key=value`, the key in any case).
+fn template_config(config: &str) -> Option<&str> {
+    let (key, value) = config.split_once('=')?;
+    key.trim()
+        .eq_ignore_ascii_case("init.templatedir")
+        .then_some(value)
 }
 
 /// How many pairs `GIT_CONFIG_COUNT` says git reads: a number in decimal,

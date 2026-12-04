@@ -1,8 +1,10 @@
 # A program that installs a git hook, which runs code at every later commit,
 # or sets `core.hooksPath`, or rewrites the config of a hook manager, is
 # judged as the write it makes is: in the same rule and words, from where it
-# runs, through every package runner. Running the hooks writes neither. The
-# format is in CONTRIBUTING.md.
+# runs, through every package runner. Running the hooks writes neither. A
+# `git clone` or `git init` that copies a template folder, hooks included,
+# into the repository it makes is unknown, unless the folder is in the
+# workspace. The format is in CONTRIBUTING.md.
 
 # pre-commit writes the hook of each type it is given, `pre-commit` when
 # none is.
@@ -65,3 +67,124 @@ posix finds=overwrite reason="writes to the repository's history" | python3 -m p
 posix finds=run_downloaded reason="runs a downloaded script" | pre-commit try-repo https://github.com/x/y
 posix finds=run_downloaded | pre-commit try-repo git@github.com:x/y
 posix finds=unknown reason="runs code the guard does not read" | pre-commit try-repo ../hooks
+# `git clone` copies a template folder, hooks included, into the repository it
+# makes, and git runs its `post-checkout` at the end of the clone: a folder
+# outside the workspace, or only known when it runs, is unknown. Git takes
+# `--template` by any prefix, joined with `=` or as the next word.
+posix finds=unknown reason="runs a command through a template's hooks" | git clone --template=/tmp/t url
+posix finds=unknown reason="runs a command through a template's hooks" | git clone --template /tmp/t url
+posix finds=unknown | git clone --templ=/tmp/t url
+posix finds=unknown | git clone --template ~/tpl url
+posix finds=unknown | git clone --template=../tpl url
+posix finds=unknown reason="runs a command through a template's hooks" | git clone --template=$X url
+posix finds=unknown | git clone --template "$X" url
+posix finds=unknown | git clone --templ="$X" url
+posix finds=unknown | git clone -q --depth 1 --template=/tmp/t url dir
+# A folder in the workspace is the workspace's own, as a script there is, and
+# an empty one is no template.
+posix safe | git clone url
+posix safe | git clone --template= url
+posix safe | cd /tmp && git clone --template= url
+posix safe | git clone --template=./tpl url
+posix safe | git clone --template tpl url
+posix safe | git clone --template /home/me/work/repo/tpl url
+posix safe | cd sub && git clone --template=../tpl url
+posix safe | git clone --origin=$X url
+posix safe | git clone --tags url
+posix safe | git clone -- --template=/tmp/t url
+# The last `--template` is the one git uses.
+posix finds=unknown | git clone --template= --template=/tmp/t url
+posix safe | git clone --template=/tmp/t --template= url
+posix safe | git clone --template=/tmp/t --template=./tpl url
+# A relative folder is from where the line is, or where `git -C` moves.
+posix finds=unknown | cd /tmp && git clone --template=tpl url
+posix finds=unknown | git -C /tmp clone --template=tpl url
+posix finds=unknown | git -C $D clone --template=tpl url
+posix safe | git -C sub clone --template=tpl url
+posix safe | git -C /tmp clone --template=/home/me/work/repo/tpl url
+# `git init` copies it as well, and its hooks run at a later commit.
+posix finds=unknown reason="installs a template's hooks" | git init --template=/tmp/t
+posix finds=unknown reason="installs a template's hooks" | git init --template /tmp/t repo
+posix finds=unknown | git init --bare --template=$X repo
+posix safe | git init
+posix safe | git init repo
+posix safe | git init --template= repo
+posix safe | git init --template=./tpl repo
+# The `init.templateDir` that `git -c` gives is the template of the clone or
+# init after it, in any case of its key, the last one first; clone's own `-c`
+# is set after the copy, so it is no template.
+posix finds=unknown reason="runs a command through a template's hooks" | git -c init.templateDir=/tmp/t clone url
+posix finds=unknown | git -c init.templatedir=/tmp/t clone url
+posix finds=unknown | git -c init.templateDir=/tmp/t -c user.name=x clone url
+posix finds=unknown | git -c init.templateDir=./tpl -c init.templateDir=/tmp/t clone url
+posix finds=unknown reason="installs a template's hooks" | git -c init.templateDir=/tmp/t init
+posix finds=unknown reason="gives git config only known when it runs" | git -c init.templateDir=$X clone url
+posix safe | git -c init.templateDir=./tpl clone url
+posix safe | git -c init.templateDir= clone url
+posix safe | git -c init.templateDir=/tmp/t -c init.templateDir= clone url
+posix safe | git -c init.templateDir=/tmp/t -c init.templateDir=./tpl clone url
+posix safe | git -c init.templateDir=/tmp/t status
+posix safe | git -c init.templateDir=/tmp/t clone --template=./tpl url
+posix safe | git clone -c init.templateDir=/tmp/t url
+posix safe | git clone --config=init.templateDir=/tmp/t url
+posix safe | git -c user.name=x clone url
+posix safe | git -C /tmp -c user.name=x clone url
+# So is the `GIT_TEMPLATE_DIR` the line gives it, in front, with `env`, or
+# exported, below `--template` and above `init.templateDir`.
+posix finds=unknown reason="runs a command through a template's hooks" | GIT_TEMPLATE_DIR=/tmp/t git clone url
+posix finds=unknown | env GIT_TEMPLATE_DIR=/tmp/t git clone url
+posix finds=unknown | export GIT_TEMPLATE_DIR=/tmp/t; git clone url
+posix finds=unknown reason="runs a command through a template's hooks" | GIT_TEMPLATE_DIR=$X git clone url
+posix finds=unknown reason="installs a template's hooks" | GIT_TEMPLATE_DIR=/tmp/t git init
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t git -c init.templateDir=./tpl clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t; GIT_TEMPLATE_DIR=$X; git clone url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t; GIT_TEMPLATE_DIR=; git clone url
+posix safe | GIT_TEMPLATE_DIR=./tpl git clone url
+posix safe | GIT_TEMPLATE_DIR= git clone url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t git clone --template= url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t git clone --template=./tpl url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t git status
+posix safe | GIT_TEMPLATE_DIR=/tmp/t ls
+# The variable holds any value the line may have given it, back to the one it
+# surely gives (a branch, a subshell, `||` and a command's own are not sure):
+# a value in a branch does not hide the one before it.
+posix finds=unknown reason="runs a command through a template's hooks" | export GIT_TEMPLATE_DIR=/tmp/t; if c; then GIT_TEMPLATE_DIR=; fi; git clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t; if c; then GIT_TEMPLATE_DIR=; fi; git clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t; if c; then GIT_TEMPLATE_DIR=./tpl; fi; git clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t; GIT_TEMPLATE_DIR= git clone url
+posix finds=unknown | (GIT_TEMPLATE_DIR=/tmp/t); git clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=/tmp/t || true; git clone url
+posix finds=unknown | if c; then GIT_TEMPLATE_DIR=/tmp/t; else GIT_TEMPLATE_DIR=; fi; git clone url
+posix finds=unknown reason="installs a template's hooks" | GIT_TEMPLATE_DIR=/tmp/t; if c; then GIT_TEMPLATE_DIR=; fi; git init
+posix safe | GIT_TEMPLATE_DIR=./tpl; if c; then GIT_TEMPLATE_DIR=; fi; git clone url
+posix safe | GIT_TEMPLATE_DIR=./tpl; if c; then GIT_TEMPLATE_DIR=./other; fi; git clone url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t; GIT_TEMPLATE_DIR=./tpl; git clone url
+posix safe | GIT_TEMPLATE_DIR=/tmp/t; if c; then GIT_TEMPLATE_DIR=./tpl; fi; GIT_TEMPLATE_DIR=; git clone url
+# With no value sure, the variable may be unset: the config is read too. One
+# the line surely gives, an empty one too, hides the config.
+posix finds=unknown | GIT_TEMPLATE_DIR=./tpl git -c init.templateDir=/tmp/t clone url
+posix finds=unknown | if c; then GIT_TEMPLATE_DIR=./tpl; fi; git -c init.templateDir=/tmp/t clone url
+posix safe | GIT_TEMPLATE_DIR=./tpl; git -c init.templateDir=/tmp/t clone url
+posix safe | GIT_TEMPLATE_DIR=; git -c init.templateDir=/tmp/t clone url
+posix safe | GIT_TEMPLATE_DIR=./tpl; if c; then GIT_TEMPLATE_DIR=./b; fi; git -c init.templateDir=/tmp/t clone url
+# At most 64 values are read one by one; the same value again is read once.
+posix safe | GIT_TEMPLATE_DIR=./s; if c; then GIT_TEMPLATE_DIR=./a0; fi; if c; then GIT_TEMPLATE_DIR=./a1; fi; if c; then GIT_TEMPLATE_DIR=./a2; fi; if c; then GIT_TEMPLATE_DIR=./a3; fi; if c; then GIT_TEMPLATE_DIR=./a4; fi; if c; then GIT_TEMPLATE_DIR=./a5; fi; if c; then GIT_TEMPLATE_DIR=./a6; fi; if c; then GIT_TEMPLATE_DIR=./a7; fi; if c; then GIT_TEMPLATE_DIR=./a8; fi; if c; then GIT_TEMPLATE_DIR=./a9; fi; if c; then GIT_TEMPLATE_DIR=./a10; fi; if c; then GIT_TEMPLATE_DIR=./a11; fi; if c; then GIT_TEMPLATE_DIR=./a12; fi; if c; then GIT_TEMPLATE_DIR=./a13; fi; if c; then GIT_TEMPLATE_DIR=./a14; fi; if c; then GIT_TEMPLATE_DIR=./a15; fi; if c; then GIT_TEMPLATE_DIR=./a16; fi; if c; then GIT_TEMPLATE_DIR=./a17; fi; if c; then GIT_TEMPLATE_DIR=./a18; fi; if c; then GIT_TEMPLATE_DIR=./a19; fi; if c; then GIT_TEMPLATE_DIR=./a20; fi; if c; then GIT_TEMPLATE_DIR=./a21; fi; if c; then GIT_TEMPLATE_DIR=./a22; fi; if c; then GIT_TEMPLATE_DIR=./a23; fi; if c; then GIT_TEMPLATE_DIR=./a24; fi; if c; then GIT_TEMPLATE_DIR=./a25; fi; if c; then GIT_TEMPLATE_DIR=./a26; fi; if c; then GIT_TEMPLATE_DIR=./a27; fi; if c; then GIT_TEMPLATE_DIR=./a28; fi; if c; then GIT_TEMPLATE_DIR=./a29; fi; if c; then GIT_TEMPLATE_DIR=./a30; fi; if c; then GIT_TEMPLATE_DIR=./a31; fi; if c; then GIT_TEMPLATE_DIR=./a32; fi; if c; then GIT_TEMPLATE_DIR=./a33; fi; if c; then GIT_TEMPLATE_DIR=./a34; fi; if c; then GIT_TEMPLATE_DIR=./a35; fi; if c; then GIT_TEMPLATE_DIR=./a36; fi; if c; then GIT_TEMPLATE_DIR=./a37; fi; if c; then GIT_TEMPLATE_DIR=./a38; fi; if c; then GIT_TEMPLATE_DIR=./a39; fi; if c; then GIT_TEMPLATE_DIR=./a40; fi; if c; then GIT_TEMPLATE_DIR=./a41; fi; if c; then GIT_TEMPLATE_DIR=./a42; fi; if c; then GIT_TEMPLATE_DIR=./a43; fi; if c; then GIT_TEMPLATE_DIR=./a44; fi; if c; then GIT_TEMPLATE_DIR=./a45; fi; if c; then GIT_TEMPLATE_DIR=./a46; fi; if c; then GIT_TEMPLATE_DIR=./a47; fi; if c; then GIT_TEMPLATE_DIR=./a48; fi; if c; then GIT_TEMPLATE_DIR=./a49; fi; if c; then GIT_TEMPLATE_DIR=./a50; fi; if c; then GIT_TEMPLATE_DIR=./a51; fi; if c; then GIT_TEMPLATE_DIR=./a52; fi; if c; then GIT_TEMPLATE_DIR=./a53; fi; if c; then GIT_TEMPLATE_DIR=./a54; fi; if c; then GIT_TEMPLATE_DIR=./a55; fi; if c; then GIT_TEMPLATE_DIR=./a56; fi; if c; then GIT_TEMPLATE_DIR=./a57; fi; if c; then GIT_TEMPLATE_DIR=./a58; fi; if c; then GIT_TEMPLATE_DIR=./a59; fi; if c; then GIT_TEMPLATE_DIR=./a60; fi; if c; then GIT_TEMPLATE_DIR=./a61; fi; if c; then GIT_TEMPLATE_DIR=./a62; fi; git clone url
+posix finds=unknown | GIT_TEMPLATE_DIR=./s; if c; then GIT_TEMPLATE_DIR=./a0; fi; if c; then GIT_TEMPLATE_DIR=./a1; fi; if c; then GIT_TEMPLATE_DIR=./a2; fi; if c; then GIT_TEMPLATE_DIR=./a3; fi; if c; then GIT_TEMPLATE_DIR=./a4; fi; if c; then GIT_TEMPLATE_DIR=./a5; fi; if c; then GIT_TEMPLATE_DIR=./a6; fi; if c; then GIT_TEMPLATE_DIR=./a7; fi; if c; then GIT_TEMPLATE_DIR=./a8; fi; if c; then GIT_TEMPLATE_DIR=./a9; fi; if c; then GIT_TEMPLATE_DIR=./a10; fi; if c; then GIT_TEMPLATE_DIR=./a11; fi; if c; then GIT_TEMPLATE_DIR=./a12; fi; if c; then GIT_TEMPLATE_DIR=./a13; fi; if c; then GIT_TEMPLATE_DIR=./a14; fi; if c; then GIT_TEMPLATE_DIR=./a15; fi; if c; then GIT_TEMPLATE_DIR=./a16; fi; if c; then GIT_TEMPLATE_DIR=./a17; fi; if c; then GIT_TEMPLATE_DIR=./a18; fi; if c; then GIT_TEMPLATE_DIR=./a19; fi; if c; then GIT_TEMPLATE_DIR=./a20; fi; if c; then GIT_TEMPLATE_DIR=./a21; fi; if c; then GIT_TEMPLATE_DIR=./a22; fi; if c; then GIT_TEMPLATE_DIR=./a23; fi; if c; then GIT_TEMPLATE_DIR=./a24; fi; if c; then GIT_TEMPLATE_DIR=./a25; fi; if c; then GIT_TEMPLATE_DIR=./a26; fi; if c; then GIT_TEMPLATE_DIR=./a27; fi; if c; then GIT_TEMPLATE_DIR=./a28; fi; if c; then GIT_TEMPLATE_DIR=./a29; fi; if c; then GIT_TEMPLATE_DIR=./a30; fi; if c; then GIT_TEMPLATE_DIR=./a31; fi; if c; then GIT_TEMPLATE_DIR=./a32; fi; if c; then GIT_TEMPLATE_DIR=./a33; fi; if c; then GIT_TEMPLATE_DIR=./a34; fi; if c; then GIT_TEMPLATE_DIR=./a35; fi; if c; then GIT_TEMPLATE_DIR=./a36; fi; if c; then GIT_TEMPLATE_DIR=./a37; fi; if c; then GIT_TEMPLATE_DIR=./a38; fi; if c; then GIT_TEMPLATE_DIR=./a39; fi; if c; then GIT_TEMPLATE_DIR=./a40; fi; if c; then GIT_TEMPLATE_DIR=./a41; fi; if c; then GIT_TEMPLATE_DIR=./a42; fi; if c; then GIT_TEMPLATE_DIR=./a43; fi; if c; then GIT_TEMPLATE_DIR=./a44; fi; if c; then GIT_TEMPLATE_DIR=./a45; fi; if c; then GIT_TEMPLATE_DIR=./a46; fi; if c; then GIT_TEMPLATE_DIR=./a47; fi; if c; then GIT_TEMPLATE_DIR=./a48; fi; if c; then GIT_TEMPLATE_DIR=./a49; fi; if c; then GIT_TEMPLATE_DIR=./a50; fi; if c; then GIT_TEMPLATE_DIR=./a51; fi; if c; then GIT_TEMPLATE_DIR=./a52; fi; if c; then GIT_TEMPLATE_DIR=./a53; fi; if c; then GIT_TEMPLATE_DIR=./a54; fi; if c; then GIT_TEMPLATE_DIR=./a55; fi; if c; then GIT_TEMPLATE_DIR=./a56; fi; if c; then GIT_TEMPLATE_DIR=./a57; fi; if c; then GIT_TEMPLATE_DIR=./a58; fi; if c; then GIT_TEMPLATE_DIR=./a59; fi; if c; then GIT_TEMPLATE_DIR=./a60; fi; if c; then GIT_TEMPLATE_DIR=./a61; fi; if c; then GIT_TEMPLATE_DIR=./a62; fi; if c; then GIT_TEMPLATE_DIR=./a63; fi; git clone url
+posix safe | GIT_TEMPLATE_DIR=./s; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; if c; then GIT_TEMPLATE_DIR=./a; fi; if c; then GIT_TEMPLATE_DIR=./b; fi; git clone url
+# A value appended to the one path it names is only known when it runs.
+posix finds=unknown | GIT_TEMPLATE_DIR+=./tpl git clone url
+posix finds=unknown | export GIT_TEMPLATE_DIR=./tpl; export GIT_TEMPLATE_DIR+=/x; git clone url
+powershell finds=unknown reason="runs a command through a template's hooks" | git clone --template=/tmp/t url
+powershell finds=unknown | git clone --template=$env:X url
+powershell finds=unknown | $env:GIT_TEMPLATE_DIR = "/tmp/t"; git clone url
+powershell finds=unknown reason="installs a template's hooks" | $env:git_template_dir = "/tmp/t"; git init
+powershell finds=unknown | git -c init.templateDir=/tmp/t clone url
+powershell safe | git clone --template=./tpl url
+powershell safe | $env:GIT_TEMPLATE_DIR = "./tpl"; git clone url
+powershell safe | $env:GIT_TEMPLATE_DIR = ""; git clone url
+cmd finds=unknown reason="runs a command through a template's hooks" | git clone --template=C:\tmp\t url
+cmd finds=unknown | git clone --template=%X% url
+cmd finds=unknown | set GIT_TEMPLATE_DIR=C:\tmp\t&& git clone url
+cmd finds=unknown | set git_template_dir=C:\tmp\t&& git init
+cmd safe | set GIT_TEMPLATE_DIR=&& git clone url
+cmd safe | git clone --template=.\tpl url
