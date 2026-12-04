@@ -236,12 +236,17 @@ const LIBRARIES: [&str; 3] = ["LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"]
 /// known when it runs. An empty value loads none.
 pub(super) fn loaded_library(unit: &Unit) -> Option<String> {
     unit.argument_variables
-        .newest_first()
-        .filter(|(name, _)| LIBRARIES.contains(&name.as_str()))
-        .find(|(_, value)| {
-            !matches!(value, Arg::Null) && value.known().is_none_or(|text| !text.trim().is_empty())
-        })
-        .map(|(_, value)| value.text().to_string())
+        .loaded_library()
+        .map(|value| value.text().to_string())
+}
+
+/// Whether the line giving the variable `name` the value `value` makes the
+/// programs it starts load a library first: `name` is one of [`LIBRARIES`],
+/// and the value is not empty, or `Arg::Null`.
+pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
+    LIBRARIES.contains(&name)
+        && !matches!(value, Arg::Null)
+        && value.known().is_none_or(|text| !text.trim().is_empty())
 }
 
 /// The name of a variable of [`VARIABLES`] that `name` is, written in any

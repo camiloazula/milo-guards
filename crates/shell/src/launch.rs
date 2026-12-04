@@ -46,7 +46,8 @@ pub(crate) use interpreters::{
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
 pub(crate) use named::{
-    cargo_config_file, command_variable, is_command_variable, ssh_config_file, ssh_written_files,
+    cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,
+    ssh_written_files,
 };
 use wrappers::{
     cmd, env, env_sets, folder_option, getopt, in_folder, powershell, rsh, runner, start,

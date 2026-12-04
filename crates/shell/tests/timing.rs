@@ -2013,6 +2013,54 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_read_in_linear_time() {
+    let _serial = serial();
+    // `$RANDOM` is a number where the line names it only to read it, which
+    // the guard found by searching the line for the name: once for each
+    // assignment that reads it, so the work grew with the square of the line
+    // (11 times as long at 64 KB as at 16 KB). And a command asked which
+    // library the line made it load, through every value the line noted of
+    // the variables a program reads, so a line that set one of them (here
+    // `PAGER`, and a `GIT_SSH_COMMAND` that may not run) before each command
+    // read the square of the line too.
+    let (shell, paths) = (Shell::Posix, posix());
+    for (part, last) in [
+        ("D=/x/$RANDOM; ", "echo hi"),
+        ("D=/x/$RANDOM; ", "rm -rf $D"),
+        ("ZIPOPT=-q$RANDOM; ", "zip x"),
+        ("D=${RANDOM}; ", "echo hi"),
+    ] {
+        assert_linear(&format!("{part}… {last}"), shell, &paths, |size| {
+            format!("{}{last}", filled(part, size, 64))
+        });
+    }
+    assert_linear(
+        "if c; then GIT_SSH_COMMAND+=b; fi; ls; …",
+        shell,
+        &paths,
+        |size| {
+            let part = "if c; then GIT_SSH_COMMAND+=b; fi; ls; ";
+            format!("{}ls", filled(part, size, 64))
+        },
+    );
+    // Each value differs, so each is noted, and each command that follows
+    // asks for the library the line made it load.
+    assert_linear("PAGER=a0; ls; PAGER=a1; ls; …", shell, &paths, |size| {
+        let mut line = String::new();
+        let mut at = 0;
+        while line.len() + 64 < size {
+            let _ = write!(line, "PAGER=a{at}; ls; ");
+            at += 1;
+        }
+        line + "ls"
+    });
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() {
     let _serial = serial();
     // `printf -v NAME FORMAT WORDS…` prints the format again for each word

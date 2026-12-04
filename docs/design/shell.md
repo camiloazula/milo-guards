@@ -2076,8 +2076,10 @@ that is always a number: `$?`, `$#`, `$$`, `$!`, a length (`${#x}`,
 `${#a[@]}`), a range of numbers (`for i in {1..5}`), and the counters bash
 fills (`$RANDOM`, `$SRANDOM`, `$SECONDS`, `$EPOCHSECONDS`, `$LINENO`,
 `$BASHPID`, `$PPID`, `$UID`, `$EUID`) as long as the line names the counter
-nowhere but where it reads it: a counter the line unsets or declares is a
-variable like any other. So `cargo build; rc=$?; [[ $rc -eq 0 ]]`,
+nowhere but where it reads it (looked for in the line once for each counter,
+however many assignments read it: a line of `D=/x/$RANDOM; ` repeated was read
+in time that grew with the square of the line): a counter the line unsets or
+declares is a variable like any other. So `cargo build; rc=$?; [[ $rc -eq 0 ]]`,
 `n=${#arr[@]}; echo $((n-1))` and `x=$RANDOM` stay safe.
 
 A value only known when it runs is `unknown`, with the reason `may run code a
@@ -9653,6 +9655,11 @@ line past a limit is unreadable there as well;
   would build megabytes of jobs and the other wrappers that read their words
   as a command (`wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`,
   `limactl shell`, `sem`, the secret runners).
+  Lines of assignments of `$RANDOM` (`D=/x/$RANDOM; ` and `ZIPOPT=-q$RANDOM; `
+  repeated), and of values of a variable a program reads with a command after
+  each, so that every command asks which library the line made it load (a
+  `GIT_SSH_COMMAND` appended where it may not run, `PAGER=a0; ls; PAGER=a1; ls;`),
+  are held to linear time.
   PowerShell lines that use a name the line sets as an alias, to a hundred
   commands or to one, in every command after it, are held to linear time. Loops with a `cd`, and function bodies a `cd` comes after, are
   held to linear time: one after another, a hundred deep around a long body,

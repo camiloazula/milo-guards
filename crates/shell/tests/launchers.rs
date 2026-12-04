@@ -12,7 +12,48 @@
 
 mod common;
 
+use common::posix;
+use milo_guards_shell::{classify, Shell};
+
 #[test]
 fn every_case_holds() {
     common::cases::check("launchers");
+}
+
+/// The library a prompt shows is the newest the line gave, whatever
+/// variables it set after: a case cannot say a finding's target.
+#[test]
+fn the_library_shown_is_the_newest_the_line_gave() {
+    for (line, library) in [
+        (
+            "LD_PRELOAD=/tmp/a.so; PAGER=less; EDITOR=vi; ls",
+            "/tmp/a.so",
+        ),
+        (
+            "LD_PRELOAD=/tmp/a.so; LD_PRELOAD=/tmp/b.so; ls",
+            "/tmp/b.so",
+        ),
+        (
+            "LD_PRELOAD=/tmp/a.so; LD_PRELOAD=/tmp/b.so; PAGER=less; ls",
+            "/tmp/b.so",
+        ),
+        // An empty value loads none, so the one before it is the library.
+        (
+            "LD_PRELOAD=/tmp/a.so; LD_PRELOAD=; PAGER=less; ls",
+            "/tmp/a.so",
+        ),
+        (
+            "DYLD_INSERT_LIBRARIES=./a.dylib; LD_AUDIT=./b.so; EDITOR=vi; ls",
+            "./b.so",
+        ),
+    ] {
+        let assessment = classify(line, Shell::Posix, &posix());
+        let found: Vec<_> = assessment
+            .findings()
+            .iter()
+            .filter(|finding| finding.reason == "loads a library into the program")
+            .map(|finding| finding.target.as_deref())
+            .collect();
+        assert_eq!(found, [Some(library)], "{line}");
+    }
 }
