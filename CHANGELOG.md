@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.27 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: the `aws` options that upload a file given as a
+plain path (`s3api put-object --body`, `upload-part --body`, the Glacier
+uploads) are read as the files they send. Of the 2,934 everyday answers,
+2,908 are `safe`, as in 0.3.26, and none moved.
+
 - `milo-guards-shell`: an option of the `aws` command line that takes the
   plain path of a file it uploads is judged as a file sent to the service,
   as a value written `file://PATH` is: `aws s3api put-object --bucket b
