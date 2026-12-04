@@ -44,6 +44,19 @@ a caller is here, what it changes inside a guard is in the commits.
   `safe`. A script run by its path inside a string `Invoke-Expression` runs
   (`iex 'C:\x.ps1; Remove-Item C:\Windows -Recurse'`) is found beside what the
   rest does. No everyday answer moves.
+
+## 0.3.35 (2026-12-04)
+
+A patch release, of seven issues. What the shell guard answers changes, and
+what a caller compiles against does not: `gcloud alpha` and `beta` are read,
+and so are gcloud's global options; `curl.exe` and `wget.exe` in PowerShell
+and cmd read the secret files they are given; PowerShell lines that run a
+script, a module, a service or a free-space wipe, or read a system secret
+below a variable, are judged; a PowerShell bare word of a variable and a path
+is read instead of unreadable; two shapes of long line are read in linear
+time; and a coding declaration in `python -c` is pinned as the comment it is.
+Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.34, and none moved.
+
 - `milo-guards-shell`: seven PowerShell lines that run a
   program or read a system file and were `safe` are risky
   ([#451](https://github.com/camiloazula/milo-guards/issues/451)). A key or a
