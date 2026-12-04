@@ -478,6 +478,16 @@ const WGET_OTHER: &[&str] = &[
     "xattr",
 ];
 
+/// How many words gcloud's release track takes: one for `alpha`, `beta` or
+/// `preview` as the first operand of `gcloud`, which stands before the
+/// command group (`gcloud beta storage cp`) and changes nothing of what the
+/// command does; none for any other word or program. A global option before
+/// it (`gcloud --project p alpha storage`) is not an operand, so the track
+/// is still the first.
+pub(super) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
+    usize::from(key == "gcloud" && matches!(first, Some("alpha" | "beta" | "preview")))
+}
+
 /// A word of the line of a copy tool that names a place of this machine
 /// written as a remote one, as the place: rclone's `:local:PATH` (the
 /// `local` backend, with or without options before the second colon, which

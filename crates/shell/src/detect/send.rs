@@ -239,6 +239,32 @@ const RSYNC_VALUES: [&str; 25] = [
     "--bwlimit",
     "-M",
 ];
+/// The global options of gcloud that take a value, with the ones of
+/// [`CLOUD_VALUES`] that it shares: its operands are read past them, as the
+/// write side reads them (`GCLOUD_VALUED`).
+const GCLOUD_GLOBAL_VALUES: [&str; 9] = [
+    "--project",
+    "--account",
+    "--configuration",
+    "--verbosity",
+    "--billing-project",
+    "--impersonate-service-account",
+    "--format",
+    "--flags-file",
+    "--trace-token",
+];
+
+/// The options of `key`, a copier of the clouds, that take a value as the
+/// next word.
+fn cloud_values(key: &str) -> Vec<&'static str> {
+    let own: &[&str] = if key == "gcloud" {
+        &GCLOUD_GLOBAL_VALUES
+    } else {
+        &[]
+    };
+    CLOUD_VALUES.iter().chain(own).copied().collect()
+}
+
 const CLOUD_VALUES: [&str; 31] = [
     "--exclude",
     "--include",
@@ -1691,11 +1717,15 @@ impl Checker<'_> {
     /// copy of a whole folder that holds the workspace sends what it holds,
     /// unless it leaves out `.env` files.
     fn copy(&mut self, unit: &Unit, key: &str) {
+        let cloud;
         let values: &[&str] = match key {
             "scp" => &SCP_VALUES,
             "sftp" => &SFTP_VALUES,
             "rsync" => &RSYNC_VALUES,
-            "rclone" | "aws" | "gcloud" => &CLOUD_VALUES,
+            "rclone" | "aws" | "gcloud" => {
+                cloud = cloud_values(key);
+                &cloud
+            }
             "gsutil" => &GSUTIL_VALUES,
             "azcopy" => &AZCOPY_VALUES,
             _ => return,
@@ -1706,11 +1736,15 @@ impl Checker<'_> {
                 .and_then(|arg| arg.known())
                 .is_some_and(|word| verbs.contains(&word))
         };
+        // gcloud's release track stands before its group.
+        let track = super::transfers::gcloud_track(key, all.first().and_then(|arg| arg.known()));
         let skip = match key {
             "rclone" if verb(0, &["copy", "sync", "move", "copyto", "moveto", "bisync"]) => 1,
             "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
             "gsutil" if verb(0, &["cp", "mv", "rsync"]) => 1,
-            "gcloud" if verb(0, &["storage"]) && verb(1, &["cp", "mv", "rsync"]) => 2,
+            "gcloud" if verb(track, &["storage"]) && verb(track + 1, &["cp", "mv", "rsync"]) => {
+                track + 2
+            }
             "azcopy" if verb(0, &["copy", "cp", "sync"]) => 1,
             "scp" | "sftp" | "rsync" => 0,
             _ => return,
@@ -3709,14 +3743,16 @@ fn takes_input(unit: &Unit, key: &str) -> bool {
         "rclone" => operands(args, &[]).first().and_then(|arg| arg.known()) == Some("rcat"),
         // `gcloud storage cp - gs://b/x` too, as `gsutil cp -` is.
         "aws" | "gsutil" | "gcloud" => {
-            let words = operands(args, &CLOUD_VALUES);
+            let words = operands(args, &cloud_values(key));
             let verb = |at: usize, verbs: &[&str]| {
                 words
                     .get(at)
                     .and_then(|arg| arg.known())
                     .is_some_and(|word| verbs.contains(&word))
             };
-            (key != "gcloud" || (verb(0, &["storage"]) && verb(1, &["cp", "mv"])))
+            let track =
+                super::transfers::gcloud_track(key, words.first().and_then(|arg| arg.known()));
+            (key != "gcloud" || (verb(track, &["storage"]) && verb(track + 1, &["cp", "mv"])))
                 && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()

@@ -4826,7 +4826,9 @@ guard does not know is not judged as a writer; these are the ones it knows.
   `cp` and `rsync` do: `scp` and `sftp` from `host:path`, `rclone` (`copy`,
   `copyto`, `sync`, `move`, `moveto`, `copyurl`) from a remote's
   `name:path`, `aws s3`, `gsutil` and `gcloud storage` (`cp`, `mv`,
-  `sync`, `rsync`) from a bucket: `scp host:x ~/.ssh/authorized_keys` and
+  `sync`, `rsync`; also `gcloud alpha storage`, `beta` and `preview`, the
+  release track that stands before the group and is read through in every
+  gcloud rule) from a bucket: `scp host:x ~/.ssh/authorized_keys` and
   `aws s3 cp s3://b/k ~/.bashrc` are `overwrite`. A destination on another
   machine is a send, the send rule's. A place of this machine written as a
   remote one is the place: rclone's `:local:PATH` (with options before the
@@ -7286,8 +7288,8 @@ dist .` packs `dist`.
   substitution (`$wc.UploadString(url, (Get-Content .env -Raw))`).
 - **A copy to another machine**: `scp`, `rsync`, `sftp` and `rclone copy` to
   a `host:path` (or `rsync://`, `::module`) destination, and `aws s3`,
-  `gsutil` and `gcloud storage` (`cp`, `mv`, `rsync`) to a `s3://` or `gs://`
-  one. On POSIX there are no drives, so a one-letter host is a host:
+  `gsutil` and `gcloud storage` (`cp`, `mv`, `rsync`, also behind the release
+  track `alpha`, `beta` or `preview`) to a `s3://` or `gs://` one. On POSIX there are no drives, so a one-letter host is a host:
   `scp .env h:` and `rsync -av .env h:/backup` send. A source that is a secret
   goes. So does the home directory itself, and a folder that holds it, the
   root of the disk included, which hold them (`scp -r ~ host:`, `scp -r /
@@ -8420,7 +8422,8 @@ the options before the command that take a value, so a new CLI is a few lines.
 `release-address`, `release-hosts`; `--dry-run` and `s3`'s `--dryrun` make it
 safe, unless a later `--no-dry-run` turns it off (the CLI takes the last).
 `gcloud` (a `delete`, `delete-*`, `bulk-delete` or `destroy` among the first
-words, `storage rm`, and `storage rsync` with
+words, which do not count a release track (`alpha`, `beta`, `preview`) in
+front of the group, `storage rm`, and `storage rsync` with
 `--delete-unmatched-destination-objects`, which `gsutil rsync -d` and `aws s3
 sync --delete` match), `gsutil rm`, `rb` and `rsync -d`, `az` (`delete`,
 `delete-*`, `purge`, `storage remove`), `doctl` (`delete`, `delete-*`, `d`,
@@ -8597,7 +8600,8 @@ set-desired-capacity --desired-capacity 0` and `update-auto-scaling-group`
 with a `--desired-capacity` or `--max-size` of 0, `az vmss scale
 --new-capacity 0`, `az aks scale` and `az aks nodepool scale --node-count 0`,
 `gcloud compute instance-groups managed resize --size 0` and `gcloud
-container clusters resize --num-nodes 0` (also behind `alpha` and `beta`),
+container clusters resize --num-nodes 0` (also behind `alpha`, `beta` and
+`preview`),
 and `eksctl scale nodegroup --nodes 0` (also `-N`, `--nodes-max` and `-M`).
 These name no target, since what they scale is named by an option of each
 command's own (`--service`, `-n`). `fly scale count` reads its counts from

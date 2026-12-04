@@ -507,8 +507,33 @@ posix finds=destroy_resources | gcloud storage buckets delete gs://b
 posix finds=destroy_resources | gcloud storage rm -r gs://b
 posix finds=destroy_resources | gcloud storage rm gs://b/o
 posix finds=destroy_resources | gcloud alpha storage rm gs://b/o
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud compute instances delete x
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud beta compute instances delete x
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud alpha compute instances delete x
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud preview compute instances delete x
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud --project p alpha compute instances delete x
+posix finds=destroy_resources reason="deletes Google Cloud resources" | gcloud --quiet --verbosity debug beta compute instances delete x
+posix finds=destroy_resources | gcloud beta storage buckets delete gs://b
+posix finds=destroy_resources | gcloud preview storage rm gs://b/o
+posix finds=destroy_resources reason="deletes the objects the source does not have" | gcloud beta storage rsync -r . gs://b --delete-unmatched-destination-objects
+posix finds=destroy_resources reason="deletes the objects the source does not have" | gcloud --project p alpha storage rsync --delete-unmatched-destination-objects -r . gs://b
+posix safe | gcloud beta storage rsync gs://b ./out
+posix safe | gcloud beta storage cp . gs://b --delete-unmatched-destination-objects
+posix safe | gcloud beta compute instances describe x
+posix safe | gcloud alpha functions deploy delete-user
+posix safe | gcloud beta compute instances create delete
+posix safe | gcloud alpha
+posix safe | gcloud alpha storage
+# A delete verb is read among the first six words after the track, as among the
+# first six of a line without one.
+posix finds=destroy_resources | gcloud a b c d e delete x
+posix finds=destroy_resources | gcloud beta a b c d e delete x
+posix safe | gcloud a b c d e f delete x
+posix safe | gcloud beta a b c d e f delete x
 posix finds=destroy_resources | gcloud storage rsync -r . gs://b --delete-unmatched-destination-objects
 posix finds=destroy_resources | gcloud storage rsync --delete-unmatched-destination-objects -r . gs://b
+posix first=destroy_resources range="src" | gcloud storage rsync -r src gs://b --delete-unmatched-destination-objects
+posix first=destroy_resources range="src" | gcloud beta storage rsync -r src gs://b --delete-unmatched-destination-objects
 posix finds=destroy_resources | gcloud kms keys versions destroy 1 --key k
 posix finds=destroy_resources | gcloud --format json compute instances delete vm
 posix finds=destroy_resources | gcloud firestore bulk-delete --collection-ids=x
@@ -775,6 +800,10 @@ posix finds=destroy_resources | gcloud compute instance-groups managed resize g 
 posix finds=destroy_resources | gcloud compute instance-groups managed resize g --size=0 --zone z
 posix finds=destroy_resources | gcloud container clusters resize c --num-nodes 0
 posix finds=destroy_resources | gcloud beta container clusters resize c --num-nodes 0
+posix finds=destroy_resources | gcloud alpha container clusters resize c --num-nodes 0
+posix finds=destroy_resources | gcloud preview container clusters resize c --num-nodes 0
+posix finds=destroy_resources | gcloud --project p beta compute instance-groups managed resize g --size 0
+posix safe | gcloud preview container clusters resize c --num-nodes 2
 posix finds=destroy_resources | eksctl scale nodegroup --cluster c --name n --nodes 0
 posix finds=destroy_resources | eksctl scale nodegroup --cluster c --name n -N 0
 posix finds=destroy_resources | terraform apply -replace=aws_instance.web -auto-approve

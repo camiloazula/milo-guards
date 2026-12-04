@@ -11,6 +11,7 @@
 use milo_guards_core::spelling::glob;
 
 use super::hedged;
+use super::transfers::gcloud_track;
 use super::Checker;
 use crate::path::brace_list;
 use crate::unit::{
@@ -3545,10 +3546,16 @@ fn rehearses(args: &[Arg]) -> bool {
 /// with `--delete-unmatched-destination-objects`, which deletes what the
 /// source does not have like `gsutil rsync -d`.
 fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'a> {
+    // The release track in front of the group (`gcloud beta compute`) is
+    // not one of the words read.
+    let track = gcloud_track(
+        "gcloud",
+        words(args, values).first().and_then(|word| word.known()),
+    );
     let said = cloud(
         args,
         values,
-        6,
+        6 + track,
         false,
         |before, word| {
             matches!(word, "delete" | "destroy" | "bulk-delete")
@@ -3561,8 +3568,12 @@ fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'a> {
         return said;
     }
     let words = words(args, values);
-    let storage_rsync = words.first().is_some_and(|w| w.known() == Some("storage"))
-        && words.get(1).is_some_and(|w| w.known() == Some("rsync"));
+    let storage_rsync = words
+        .get(track)
+        .is_some_and(|w| w.known() == Some("storage"))
+        && words
+            .get(track + 1)
+            .is_some_and(|w| w.known() == Some("rsync"));
     if storage_rsync {
         let said = destroys(
             flagged(
@@ -3572,7 +3583,7 @@ fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'a> {
                 Some("delete-unmatched-destination-objects"),
             ),
             "deletes the objects the source does not have",
-            words.get(2).copied(),
+            words.get(track + 2).copied(),
         );
         if !matches!(said, Safe) {
             return said;
@@ -3763,12 +3774,11 @@ const SCALES: &[(&str, &[&str], &[&str])] = &[
 ];
 
 /// A count of zero, or one only known when it runs, given to one of the
-/// [`SCALES`] commands of `key`. gcloud's `alpha` and `beta` in front of a
-/// command change nothing here.
+/// [`SCALES`] commands of `key`. gcloud's release track in front of a
+/// command changes nothing here.
 fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a> {
     let words = words(args, values);
-    let skip =
-        usize::from(key == "gcloud" && is_one_of(words.first().copied(), &["alpha", "beta"]));
+    let skip = gcloud_track(key, words.first().and_then(|word| word.known()));
     let words = words.get(skip..).unwrap_or_default();
     let mut found = Replicas::Other;
     for (cli, path, options) in SCALES {
