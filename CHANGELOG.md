@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.32 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `curl --netrc-file` is read as the saved logins it
+reads, and curl's `--output-dir` is read as the folder it writes, by any start
+of the name and under `xargs` and `find -exec`. Of the 2,934 everyday answers,
+2,908 are `safe`, as in 0.3.31, and none moved.
+
 - `milo-guards-shell`: curl's `--netrc-file`, the file of saved logins it
   sends to the host of the address, is read as `-K` and `-b` are, as a read of
   that file, and curl's `--output-dir` and `--remote-name-all` are read by any
