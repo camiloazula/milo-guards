@@ -7193,7 +7193,16 @@ dist .` packs `dist`.
   only known when it runs (`fileb://$X`) or in the workspace and no secret
   stays safe. The CLI opens the path as written, so `file://localhost/…` is
   a relative path and a wildcard is a letter; a scheme later in a value
-  (`--payload '{"a":"file://f"}'`) is text, not a file,
+  (`--payload '{"a":"file://f"}'`) is text, not a file; an option that takes
+  the plain path of a file it uploads is one too, in a short table by
+  service and operation (`s3api put-object --body` and `upload-part
+  --body`, `glacier upload-archive --body` and `upload-multipart-part
+  --body`, `cloudsearchdomain upload-documents --documents`,
+  `mediastore-data put-object --body`), its value the next word or after
+  `=`, judged as the same file is (`aws s3api put-object --bucket b --key k
+  --body ~/.ssh/id_rsa`), while the same option of another operation, and a
+  blob the CLI reads only as `fileb://` (`lambda update-function-code
+  --zip-file`, `kms encrypt --plaintext`), is text,
   and an `sftp` batch: the files its `put`, `reput` and `mput` lines name,
   split into words with sftp's quotes and backslashes (`put ".env"`), read
   from its input (a here-string, an ANSI-C one included, a here-document,
