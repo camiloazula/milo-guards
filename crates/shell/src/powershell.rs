@@ -2235,6 +2235,10 @@ impl Walker<'_> {
             self.env_item(key, &unit.args);
         }
         unit.downloaded = downloads && key.as_deref() == Some("invoke-expression");
+        // `& x` and `. x` run the path `x` names.
+        unit.called = node
+            .child(0)
+            .is_some_and(|first| first.kind() == "command_invokation_operator");
         // A block or a script run by a name only known when it runs (`& $b`)
         // may move the session; one written out (`& { … }`) is read.
         unit.relocates = key.is_none()

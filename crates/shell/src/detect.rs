@@ -2279,7 +2279,13 @@ impl Checker<'_> {
     /// be placed: `dir` and `echo` are programs of cmd, not files). For a
     /// Windows shell a name with no extension may be the file with one of
     /// the executable extensions (`a` runs `a.bat`), and PowerShell also
-    /// tries `a.ps1` first.
+    /// tries `a.ps1` first. A script it runs by its path, from outside the
+    /// workspace, is unknown as one `powershell -File` is given is, and
+    /// the same when it is run by PowerShell's `&` or `.`: a path to a
+    /// `.ps1`, `.psm1`, `.bat` or `.cmd`, however it is run, and a path with
+    /// no extension run by `&` or `.`; in cmd a path to a `.bat` or `.cmd`.
+    /// A program (`.exe`) outside the workspace is not judged, as `/opt/x`
+    /// is not in a POSIX shell.
     fn program_then_run(&mut self, unit: &Unit) {
         let Some(program) = unit.program.known() else {
             return;
@@ -2288,8 +2294,8 @@ impl Checker<'_> {
         if !by_path && unit.shell != Shell::Cmd {
             return;
         }
+        let before = self.found.len();
         if by_path {
-            let before = self.found.len();
             self.runs_written(unit, &unit.program, unit.dir.as_ref());
             if self.found.len() != before {
                 return;
@@ -2299,6 +2305,11 @@ impl Checker<'_> {
             return;
         }
         self.extension_then_run(unit, &unit.program);
+        // A script run by its path from outside the workspace is judged as
+        // `powershell -File` judges it.
+        if by_path && self.found.len() == before && runs_as_script(unit, program) {
+            self.runs_outside(unit, &unit.program, true, SCRIPT_OUTSIDE, false);
+        }
     }
 
     /// `script`, a name with no extension, run on a Windows shell: it may be
@@ -3921,6 +3932,24 @@ fn shell_script<'a>(key: &str, args: &'a [Arg]) -> Option<Cow<'a, Arg>> {
         };
     }
     None
+}
+
+/// Whether the program `path`, a unit runs by its path, is a script: in
+/// PowerShell one of `.ps1`, `.psm1`, `.bat` and `.cmd`, and by `&` or `.` a
+/// path with no extension too; in cmd a `.bat` or `.cmd`. A program (`.exe`,
+/// `.com`) is not, nor is a file of another kind.
+fn runs_as_script(unit: &Unit, path: &str) -> bool {
+    let extensions: &[&str] = match unit.shell {
+        Shell::Posix => return false,
+        Shell::PowerShell => &["ps1", "psm1", "bat", "cmd"],
+        Shell::Cmd => &["bat", "cmd"],
+    };
+    match path::extension(path, unit.shell) {
+        Some(extension) => extensions
+            .iter()
+            .any(|script| extension.eq_ignore_ascii_case(script)),
+        None => unit.called,
+    }
 }
 
 /// The program the command line `text` starts, with its quotes off, when it

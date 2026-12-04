@@ -6,6 +6,24 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a script PowerShell runs by its path from outside
+  the workspace is no longer `safe`
+  ([#390](https://github.com/camiloazula/milo-guards/issues/390)). `. C:\evil.ps1`
+  (dot-sourcing), `& ~/x.ps1` (the call operator) and a path as the command
+  itself (`C:\Users\me\x.ps1`, `~/x.ps1`) are `unknown`, "runs a script
+  outside the workspace", as `powershell -File` is, when the path ends in
+  `.ps1`, `.psm1`, `.bat` or `.cmd`, and so is a path with no extension run by
+  `.` or `&` (`& C:\x`); a script the line writes first is "runs a script the
+  same line writes". A script in the workspace or a temporary folder
+  (`. .\build.ps1`, `& .\scripts\x.ps1`, `.\x.ps1`) stays `safe`, and so does
+  a program by its path (`& C:\tools\x.exe`), as `/opt/x` is in a POSIX
+  shell; `& { Get-Date }`, `& $cmd` and `. $profile` are `unknown` as they
+  were. cmd's `call C:\evil.bat` and `C:\evil.bat` (a `.bat` or `.cmd`, `cmd
+  /c` and `start` of one too) are `unknown` the same way, where they were
+  `safe`. A script run by its path inside a string `Invoke-Expression` runs
+  (`iex 'C:\x.ps1; Remove-Item C:\Windows -Recurse'`) is found beside what the
+  rest does. No everyday answer moves.
+
 ## 0.3.35 (2026-12-04)
 
 A patch release, of seven issues. What the shell guard answers changes, and

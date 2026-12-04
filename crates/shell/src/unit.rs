@@ -171,6 +171,11 @@ pub(crate) struct Unit {
     /// runs (`& $b`, `. $b`) may hold a `cd`, and the session has one
     /// location, whatever scope the block runs in.
     pub(crate) relocates: bool,
+    /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`,
+    /// `. x`): a name that is a path is run whatever it is called, a script
+    /// when it has no extension, where a bare path alone is run as the
+    /// program it names.
+    pub(crate) called: bool,
     /// Whether it is run for each file a `find` that follows the places it
     /// searches finds (`find -L data -exec rm -rf {} +`): a link among them
     /// is gone through, so a program that acts on a link it is given acts
@@ -318,6 +323,7 @@ impl Unit {
             repeated: false,
             downloaded: false,
             relocates: false,
+            called: false,
             followed: false,
             autocd: false,
             aliased: false,
