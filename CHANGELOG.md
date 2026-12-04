@@ -6,6 +6,18 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a JRuby or TruffleRuby of a version (`jruby9.4`,
+  `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`) is read as `jruby` and
+  `truffleruby` are, as a `ruby` of a version is: the code it is given inline
+  is read, a library it loads from outside the workspace is `unknown`, and its
+  `-X` is its own option and not a folder to move to. `jruby-9.4
+  -r/etc/x x.rb` is `unknown`, `loads Ruby code from outside the workspace`,
+  and `jruby-9.4 -e 'File.delete("/home/me/x")'` is `delete`, `deletes a path
+  outside the workspace`, where both were `safe`; `jruby-9.4 --version` and a
+  name that only starts like one (`jruby-launcher`) stay `safe`
+  ([#358](https://github.com/camiloazula/milo-guards/issues/358)). No everyday
+  answer moves.
+
 ## 0.3.21 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

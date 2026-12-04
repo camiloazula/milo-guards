@@ -837,6 +837,31 @@ posix finds=delete | jruby -e 'File.delete("/home/me/x")'
 posix finds=delete | truffleruby -e 'File.delete("/home/me/x")'
 posix safe | ruby3.3 -e 'puts 1'
 posix safe | jruby --version
+# A JRuby or TruffleRuby of a version, with or without the dash, is read as the
+# plain name is. A name that only starts like one is no Ruby.
+posix finds=delete reason="deletes a path outside the workspace" | jruby-9.4 -e 'File.delete("/home/me/x")'
+posix finds=delete | jruby9.4 -e 'File.delete("/home/me/x")'
+posix finds=delete | truffleruby-24.0 -e 'File.delete("/home/me/x")'
+posix finds=delete | truffleruby24 -e 'File.delete("/home/me/x")'
+posix finds=unknown reason="loads Ruby code from outside the workspace" | jruby-9.4 -r/etc/x x.rb
+posix finds=unknown | jruby9.4 -r/etc/x x.rb
+posix finds=unknown | truffleruby-24.0 -r/etc/x x.rb
+posix finds=unknown | truffleruby24 -r/etc/x x.rb
+posix finds=unknown | jruby-9.4 -r /tmp/evil x.rb
+posix finds=unknown reason="runs code the guard does not read fully" | cd /tmp && jruby-9.4 -e 'puts 1'
+posix finds=unknown | cd /tmp && truffleruby-24.0 -e 'puts 1'
+posix finds=unknown | jruby-9.4 -C.. -rbundler/setup repo/x.rb
+posix finds=unknown | jruby9.4 -Xjit.threshold=0 -C.. -rbundler/setup repo/x.rb
+posix finds=unknown | truffleruby-24.0 -Xfoo x.rb
+posix finds=unknown | truffleruby24 -Xfoo x.rb
+posix safe | jruby-9.4 --version
+posix safe | jruby9.4 -e 'puts 1'
+posix safe | truffleruby-24.0 -e 'puts 1'
+posix safe | jruby-9.4 x.rb
+posix safe | jruby-9.4 -Xjit.threshold=0 x.rb
+posix safe | jruby9.4 -Xjit.threshold=0 x.rb
+posix safe | jruby-launcher -r/etc/x x.rb
+posix safe | jrubyist -r/etc/x x.rb
 # CRuby reads the options after `-0`'s digits and `-W`'s level in the same
 # word (`-0r./x` loads `./x`): such a word is not read.
 posix finds=unknown | ruby -0r./x -e 'File.delete("/home/me/x")'
@@ -1974,6 +1999,12 @@ posix finds=unknown | truffleruby -Xjit.threshold=0 -C.. -rbundler/setup repo/x.
 posix finds=unknown | jruby -X -rbundler/setup repo/x.rb
 posix finds=unknown | ruby -X.. -rbundler/setup repo/x.rb
 posix safe | jruby -Xjit.threshold=0 x.rb
+posix finds=unknown | ruby -X.. -S rake test
+posix finds=unknown | ruby3.3 -X.. -S rake test
+posix finds=unknown | jruby -X -S rake test
+posix safe | jruby -Xjit.threshold=0 -S rake test
+posix finds=unknown | truffleruby-24.0 -Xfoo -S rake test
+posix safe | jruby-9.4 -Xjit.threshold=0 -S rake test
 posix safe | jruby -X-C x.rb
 posix safe | jruby -Xcompile.mode=OFF -w x.rb
 posix safe | jruby -w -Xjit.threshold=0 -rbundler/setup x.rb

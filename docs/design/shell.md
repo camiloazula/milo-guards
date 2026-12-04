@@ -5554,7 +5554,9 @@ line unknown. The program a `-c` string starts is its first word with the
 quotes off, after any assignments and `exec`, `command` and the like.
 
 **Ruby.** `ruby -e CODE` is read the same way (also `ruby3.3` and any `ruby`
-of a version, `jruby` and `truffleruby`, which read its options), behind
+of a version, `jruby` and `truffleruby` and theirs of a version (`jruby9.4`,
+`jruby-9.4`, `truffleruby24`, `truffleruby-24.0`), which read its options),
+behind
 the guard's `ruby` feature (on by default, with `inline`): `-e` also in a bundle (`-we`) or
 joined (`-eCODE`), and several `-e`, which ruby joins with a line's end into
 one script, read as the one piece they are (a heredoc that one starts,
@@ -5574,9 +5576,9 @@ library, `RUBYLIB` adds where one is looked up, and so does any variable
 the line sets, as for Python), no runner, and code the reader understands
 (the subset written for Ruby in [Code](code.md#the-strict-subset)), which
 loads nothing from the folder it runs in: `ruby -e 'puts 1+1'` is safe
-anywhere, if it is CRuby. `jruby` reads `.jrubyrc` and `.jruby.java_opts`
-there, whose JVM options run code (`-javaagent`), and `truffleruby` is held to
-the same; and `ruby` and a `ruby` of a version are too, because under rvm,
+anywhere, if it is CRuby. `jruby` (also of a version) reads `.jrubyrc` and
+`.jruby.java_opts` there, whose JVM options run code (`-javaagent`), and
+`truffleruby` is held to the same; and `ruby` and a `ruby` of a version are too, because under rvm,
 rbenv or chruby the name `ruby` may be JRuby, which the guard cannot tell from
 the line: the code of each is read whole only in the workspace's folder, as
 inline Python is (`cd /tmp && ruby -e 'puts 1'` is `unknown`). `mruby` and

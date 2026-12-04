@@ -152,17 +152,26 @@ pub(crate) fn is_gem(key: &str) -> bool {
     key == "jgem" || versioned(key, "gem") || versioned(key, "gem-")
 }
 
-/// Whether `key` is `JRuby` or `TruffleRuby`, which read `-X` as an option of
-/// their own and not as a folder to move to.
+/// Whether `key` is `JRuby` or `TruffleRuby`, or one of a version
+/// (`jruby9.4`, `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`), which read
+/// `-X` as an option of their own and not as a folder to move to.
 pub(crate) fn is_jruby(key: &str) -> bool {
-    matches!(key, "jruby" | "truffleruby")
+    ["jruby", "truffleruby"].iter().any(|name| {
+        versioned(key, name)
+            || key
+                .strip_prefix(name)
+                .and_then(|rest| rest.strip_prefix('-'))
+                .is_some_and(|version| versioned(version, ""))
+    })
 }
 
 /// Whether the interpreter `key` is `CRuby` or one that reads its options and
 /// runs its code: `ruby` and a `ruby` of a version (`ruby3.3`, `ruby-3.3`),
-/// `rubyw` (Windows' without a console), `jruby`, `truffleruby`.
+/// `rubyw` (Windows' without a console), `jruby`, `truffleruby` and theirs of a
+/// version.
 pub(crate) fn is_ruby(key: &str) -> bool {
-    matches!(key, "jruby" | "truffleruby" | "rubyw" | "rvm-auto-ruby")
+    is_jruby(key)
+        || matches!(key, "rubyw" | "rvm-auto-ruby")
         || versioned(key, "ruby")
         || versioned(key, "ruby-")
 }
@@ -1601,7 +1610,7 @@ pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
                     // `TruffleRuby`'s is not known to be one or the other,
                     // so no `-X` of it is placed.
                     'X' if is_jruby(key) => {
-                        if rest.is_empty() || key == "truffleruby" {
+                        if rest.is_empty() || key.starts_with("truffleruby") {
                             found.loads = true;
                             found
                                 .dirs
