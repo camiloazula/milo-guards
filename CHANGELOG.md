@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.28 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a build's `--build-context NAME=PATH` and a
+`--secret` that says `type=file` are judged as the folder and file they hand
+the builder. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.27,
+and none moved.
+
 - `milo-guards-shell`: a build's second context and a file secret that says
   its type are judged as the folder and the file they send, as the context and
   `--secret id=k,src=PATH` are: `docker buildx build --build-context
