@@ -37,8 +37,25 @@ posix finds=unknown | node --import ./setup.js <<'JS'\nconsole.log(1)\nJS
 posix safe | NODE_OPTIONS=--import=data:text/javascript,1 echo 1
 # A hashbang not at the start of the code is a syntax error, not a comment.
 posix safe | node -e "console.log(1)"
-# A coding line in code that is not bytes is ignored by Python.
+# A coding line in code given to `-c` is a comment: Python compiles that
+# string as text and ignores it, so the code is read as it is written, in
+# any spelling of the line and under every name and wrapper that runs it.
 posix safe | python3 -c '# coding: utf-7\nprint(1)'
+posix safe | python3 -c '# -*- coding: latin-1 -*-\nprint(1)'
+posix safe | python3 -c '# vim: set fileencoding=utf-16 :\nprint(1)'
+posix safe | python3 -c '#!/usr/bin/python\n# coding: cp037\nprint(1)'
+posix safe | python3 -c '# coding: utf-7\nprint("é")'
+posix finds=delete reason="deletes your home directory" | python3 -c '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python3 -c '# -*- coding: latin-1 -*-\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python3 -c '# coding: utf-7\nprint(1)\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python -c '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | py -c '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python3.12 -c '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python3 -Ic '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | uv run python -c '# coding: utf-7\nimport shutil; shutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | bash -c "python3 -c '# coding: utf-7\nimport shutil; shutil.rmtree(\\"/home/me\\")'"
+# `-c` takes the code as text even when the line gives Python an input too.
+posix safe | python3 -c '# coding: utf-7\nprint(1)' <<'X'\nx\nX
 # Every code flag of node and bun: the last one runs, and an earlier one is
 # read all the same.
 posix finds=delete | node -e "console.log(1)" -e "require('fs').rmSync('/home/me',{recursive:true})"
@@ -239,8 +256,8 @@ posix finds=unknown | node <<'JS'\n#!/usr/bin/env node\nconsole.log(1)\nJS
 # read. (UTF-8 is what the reader reads, in any spelling; an
 # ASCII-compatible encoding reads an ASCII text the same; only the first two
 # lines are a declaration.)
-posix finds=unknown | python3 <<'PY'\n# coding: utf-7\nprint(1)\nPY
-posix finds=unknown | python3 - <<'PY'\n# -*- coding: utf-7 -*-\nprint(1)\nPY
+posix finds=unknown reason="runs code the guard does not read" | python3 <<'PY'\n# coding: utf-7\nprint(1)\nPY
+posix finds=unknown reason="runs code the guard does not read" | python3 - <<'PY'\n# -*- coding: utf-7 -*-\nprint(1)\nPY
 posix finds=delete | python3 - <<'PY'\n# coding: utf-7\nimport shutil\nshutil.rmtree("/home/me")\nPY
 posix finds=unknown | python3 <<<'# coding: utf-7\nprint(1)'
 posix finds=unknown | python3 <<'PY'\n#!/usr/bin/python3\n# coding: utf-16\nprint(1)\nPY
