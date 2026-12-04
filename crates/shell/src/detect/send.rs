@@ -1581,6 +1581,18 @@ impl Checker<'_> {
                 self.sent(&hit);
             }
         }
+        // `find . -exec curl -T {} url \;`: the file handed on is each one
+        // `find` finds, a folder it hands on whole listed as for `xargs`.
+        // The copiers judge it by where they copy to (see `Self::copy`).
+        if network && !matches!(key, "scp" | "sftp" | "rsync" | "rclone") {
+            let hit = unit
+                .args
+                .iter()
+                .find_map(|arg| self.found_workspace(unit, arg));
+            if let Some(hit) = hit {
+                self.sent(&hit);
+            }
+        }
         if network {
             if let Some(hit) = self.flow.fed(at).cloned() {
                 self.sent(&hit);
@@ -1749,7 +1761,8 @@ impl Checker<'_> {
             }
             let hit = self
                 .secret(unit, source, true, true)
-                .or_else(|| whole.then(|| self.workspace(unit, source)).flatten());
+                .or_else(|| whole.then(|| self.workspace(unit, source)).flatten())
+                .or_else(|| self.found_secret(unit, source));
             if let Some(hit) = hit {
                 self.sent(&hit);
             }
@@ -1773,6 +1786,25 @@ impl Checker<'_> {
             self.secret(unit, &root, home, true)
                 .or_else(|| dotfiles.then(|| self.workspace(unit, &root)).flatten())
         })
+    }
+
+    /// The workspace a file `find -exec` hands on stands for: `{}` is each
+    /// file found, and for a folder `find` hands on whole (`find .`, `find
+    /// ..`) the folder holds the workspace and its `.env` file, as `find`
+    /// lists names that start with a dot. A secret named as that folder
+    /// (`find .env`) is the unit's own read, for the senders that read one.
+    fn found_workspace(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
+        let root = Arg::Known(whole_folder(file.known()?)?.to_string());
+        runs_for_find(unit).then(|| self.workspace(unit, &root))?
+    }
+
+    /// The secret a file `find -exec` hands on stands for, for a copier that
+    /// names it in its sources: the listing the piped form is (see
+    /// [`Self::listed_secret`]), with the names that start with a dot.
+    fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
+        runs_for_find(unit)
+            .then(|| self.listed_secret(unit, file, true, true))
+            .flatten()
     }
 
     /// Whether the stage before `unit` lists names that start with a dot:
@@ -1804,6 +1836,12 @@ impl Checker<'_> {
             }
         }
     }
+}
+
+/// Whether `unit` is a program a `find`'s `-exec` (or `-execdir`, `-ok`,
+/// `-okdir`) runs for each file it finds.
+fn runs_for_find(unit: &Unit) -> bool {
+    unit.wrappers.iter().any(|wrapper| wrapper == "find")
 }
 
 /// What runs for a command hands it what it reads: a substitution, or a
