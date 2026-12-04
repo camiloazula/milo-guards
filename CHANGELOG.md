@@ -6,6 +6,17 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: in csh and tcsh, a `set` of `home`, `path`, `term` or
+  `user`, which the shell ties to the environment variable of the same name,
+  is read as the `setenv` of that variable, whether it is spelled `set
+  home=/tmp/evil` or `set home = /tmp/evil`, or sets several in one `set`: `tcsh
+  -c 'set home=/tmp/evil; wget https://x.example'` is `unknown`, `takes
+  options from a file the guard does not read`, as `setenv HOME /tmp/evil`
+  and `HOME=/tmp/evil wget …` are, where it was `safe`. A `set` of any other
+  name, a `set` in bash, and a `set` of `home` to the home folder stay `safe`
+  ([#357](https://github.com/camiloazula/milo-guards/issues/357)). No everyday
+  answer moves.
+
 ## 0.3.22 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

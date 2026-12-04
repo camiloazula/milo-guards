@@ -2194,6 +2194,52 @@ posix safe | fish -c 'set -x GIT_SSH_COMMAND ssh; git fetch'
 posix safe | csh -c 'setenv FOO bar; ls'
 posix safe | tcsh -c 'setenv GIT_SSH_COMMAND ssh; git fetch'
 posix safe | csh -c 'setenv TF_CLI_ARGS -no-color; terraform apply'
+
+# csh and tcsh tie `home`, `path`, `term` and `user` to `HOME`, `PATH`, `TERM`
+# and `USER`: a `set` of one is the `setenv` of its twin, spelled as csh
+# spells it (`name=value`, `name = value`, several in one `set`). Any other
+# `set` sets the shell's own variable, and in bash `set home=x` sets the
+# positional parameters.
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home=/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | csh -c 'set home=/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home = /tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home =/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home= /tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set x=1 home=/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set x = 1 home = /tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home=/tmp/evil x=1; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home=$x; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home = $x; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home="$x/y"; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home=; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set -r home=/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | env tcsh -c 'set home=/tmp/evil; wget https://x.example'
+posix finds=unknown reason="takes options from a file the guard does not read" | bash -c "tcsh -c 'set home=/tmp/evil; wget https://x.example'"
+posix finds=unknown reason="takes options from a file the guard does not read" | tcsh -c 'set home=/tmp/evil; curl https://x.example'
+posix finds=unknown reason="runs code the guard does not read fully" | tcsh -c 'set home=/tmp/evil; python3 -c "print(1)"'
+posix finds=unknown reason="exports a variable only known when it runs" | tcsh -c 'set $n=/tmp/x; ls'
+posix finds=unknown reason="exports a variable only known when it runs" | tcsh -c 'set $n = /tmp/x; ls'
+posix finds=unknown reason="exports a variable only known when it runs" | tcsh -c 'set x=1 $n=/tmp/x; ls'
+posix finds=unreadable | csh -c 'set path=(/tmp/evil $path); ls'
+posix finds=unreadable | tcsh -c 'set home=(/tmp/evil); wget https://x.example'
+posix safe | tcsh -c 'set x=1; ls'
+posix safe | tcsh -c 'set x=$y; ls'
+posix safe | tcsh -c 'set x = $y; ls'
+posix safe | tcsh -c 'set x = 1 y = 2; ls'
+posix safe | csh -c 'set git_ssh_command="rm -rf ~"; git fetch'
+posix safe | tcsh -c 'set home = /tmp/evil; git status'
+posix safe | tcsh -c 'set home=/home/me; ls'
+posix safe | tcsh -c 'set home=/home/me; wget https://x.example'
+posix safe | tcsh -c 'set a=b home=/home/me; wget https://x.example'
+posix safe | tcsh -c 'set a = b home = /home/me; wget https://x.example'
+posix safe | tcsh -c 'set path=/usr/bin; ls'
+posix safe | tcsh -c 'set term=xterm; ls'
+posix safe | tcsh -c 'set user=me; ls'
+posix safe | tcsh -c 'unset home; wget https://x.example'
+posix safe | bash -c 'set home=/tmp/evil; wget https://x.example'
+posix safe | tcsh -c "bash -c 'set home=/tmp/evil; wget https://x.example'"
+posix safe | set home=/tmp/evil; wget https://x.example
 posix finds=unknown | export "$N"="rm -rf ~"; npx foo
 posix finds=unknown | export $N="rm -rf ~"; npx foo
 posix finds=unknown | declare -x "$N"=x; npx foo
