@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.20 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `dd of=` below a folder only known when it runs is
+read as the key or startup file in the home directory it may be, in POSIX,
+PowerShell and cmd. Of the 2,934 everyday answers, 2,908 are `safe`, as in
+0.3.19, and none moved.
+
 - `milo-guards-shell`: an `of=` of `dd` below a folder only known when it runs
   that names a key or a file a tool runs on its own is read as that file in
   the home directory, which the folder may be, as a read of a key is: `dd
