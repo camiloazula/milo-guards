@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.24 (2026-12-04)
+
+A patch release. No answer changes: a line of many assignments of a counter
+(`D=/x/$RANDOM; …`) and a line of many appends to a variable a program reads
+are read in linear time. Of the 2,934 everyday answers, 2,908 are `safe`, as
+in 0.3.23, and none moved.
+
 A line of many assignments is read in linear time. What the shell guard
 answers does not change: every answer is the one it gave, and none of the
 everyday answers moved.
