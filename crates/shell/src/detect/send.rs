@@ -3055,8 +3055,8 @@ const AWS_BODIES: [(&str, &str, &str); 6] = [
     ("mediastore-data", "put-object", "body"),
 ];
 
-/// The options of `aws` that take a value as the next word, before its
-/// service and operation or between them.
+/// The options of `aws` that take a value as the next word, which are not
+/// operands when the service and the operation are looked for.
 const AWS_GLOBALS: [&str; 10] = [
     "--profile",
     "--region",
@@ -3072,19 +3072,23 @@ const AWS_GLOBALS: [&str; 10] = [
 
 /// The files an `aws` operation in [`AWS_BODIES`] reads from the plain path
 /// its option is given (`--body ~/.ssh/id_rsa`) and sends to the service,
-/// as the next word or after `=`. The path is judged as `aws s3 cp`'s is.
+/// as the next word or after `=`. The path is judged as `aws s3 cp`'s is. The
+/// operation is the operand after its service, wherever they stand among
+/// the operands: an option of `aws` that is not in [`AWS_GLOBALS`] puts its
+/// value among them before the service (`aws --new-opt v s3api put-object`),
+/// and a word that is the name of a service but another option's value is
+/// not followed by its operation.
 fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
     let all = operands(args, &AWS_GLOBALS);
-    let (Some(service), Some(operation)) = (
-        all.first().and_then(|arg| arg.known()),
-        all.get(1).and_then(|arg| arg.known()),
-    ) else {
-        return Vec::new();
-    };
-    let options: Vec<&str> = AWS_BODIES
-        .iter()
-        .filter(|(at, op, _)| *at == service && *op == operation)
-        .map(|(_, _, option)| *option)
+    let options: Vec<&str> = all
+        .windows(2)
+        .filter_map(|pair| Some((pair.first()?.known()?, pair.get(1)?.known()?)))
+        .flat_map(|(service, operation)| {
+            AWS_BODIES
+                .iter()
+                .filter(move |(at, op, _)| *at == service && *op == operation)
+                .map(|(_, _, option)| *option)
+        })
         .collect();
     option_values(args, "", &options, "")
         .into_iter()
