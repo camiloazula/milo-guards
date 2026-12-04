@@ -20,7 +20,7 @@ use super::files::remote;
 use super::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
 use crate::located::Owned;
-use crate::path::{Access, Place};
+use crate::path::{whole_folder, Access, Place};
 use crate::unit::{has_flag, operands, option_values, referenced, Arg, Nested, Stage, Unit};
 use crate::{Rule, Shell};
 
@@ -1573,9 +1573,10 @@ impl Checker<'_> {
             && unit.wrappers.iter().any(|wrapper| wrapper == "xargs")
         {
             let (listed, _) = self.expand(unit, &Arg::Input);
+            let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()
-                .find_map(|arg| self.secret(unit, arg, false, true));
+                .find_map(|arg| self.listed_secret(unit, arg, false, dotfiles));
             if let Some(hit) = hit {
                 self.sent(&hit);
             }
@@ -1761,14 +1762,42 @@ impl Checker<'_> {
         }
     }
 
+    /// The secret a name the stage before `unit` lists is: the name itself,
+    /// and for a folder it hands on whole (`find .env`, `find .`) the folder
+    /// too, which is the secret it names (`find .env`), or holds the
+    /// workspace and its `.env` file (`find .`, `find ..`) when the listing
+    /// shows names that start with a dot (`dotfiles`).
+    fn listed_secret(&self, unit: &Unit, file: &Arg, home: bool, dotfiles: bool) -> Option<Hit> {
+        self.secret(unit, file, home, true).or_else(|| {
+            let root = Arg::Known(whole_folder(file.known()?)?.to_string());
+            self.secret(unit, &root, home, true)
+                .or_else(|| dotfiles.then(|| self.workspace(unit, &root)).flatten())
+        })
+    }
+
+    /// Whether the stage before `unit` lists names that start with a dot:
+    /// every listing does but `ls` without `-a` or `-A`.
+    fn lists_dotfiles(&self, unit: &Unit) -> bool {
+        let producer = self
+            .source_stage(unit)
+            .and_then(|stage| self.producers.get(&stage))
+            .and_then(|&at| self.split.units.get(at));
+        producer.is_none_or(|producer| {
+            producer.key().as_deref() != Some("ls")
+                || has_flag(&producer.args, Some('a'), Some("all"))
+                || has_flag(&producer.args, Some('A'), Some("almost-all"))
+        })
+    }
+
     /// The files a copy that reads its sources from its input uploads: the
     /// ones the stage before it lists, as for `xargs`. A secret among them,
     /// a folder that holds the home directory included, is sent; a list only
     /// known when it runs may hold any.
     fn input_sources(&mut self, unit: &Unit) {
         let (listed, _) = self.expand(unit, &Arg::Input);
+        let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
-            if let Some(hit) = self.secret(unit, file, true, true) {
+            if let Some(hit) = self.listed_secret(unit, file, true, dotfiles) {
                 self.sent(&hit);
             } else if file.known().is_none() {
                 self.add(Rule::Unknown, "uploads the files its input names", None);
@@ -3640,8 +3669,17 @@ fn takes_input(unit: &Unit, key: &str) -> bool {
         // `gh gist create` with no file, or `-`, posts its input.
         "gh" => gist_files(args).is_some_and(|files| files.is_empty() || stdin(files)),
         "rclone" => operands(args, &[]).first().and_then(|arg| arg.known()) == Some("rcat"),
-        "aws" | "gsutil" => {
-            args.iter().any(|arg| arg.known() == Some("-"))
+        // `gcloud storage cp - gs://b/x` too, as `gsutil cp -` is.
+        "aws" | "gsutil" | "gcloud" => {
+            let words = operands(args, &CLOUD_VALUES);
+            let verb = |at: usize, verbs: &[&str]| {
+                words
+                    .get(at)
+                    .and_then(|arg| arg.known())
+                    .is_some_and(|word| verbs.contains(&word))
+            };
+            (key != "gcloud" || (verb(0, &["storage"]) && verb(1, &["cp", "mv"])))
+                && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()
                     .any(|arg| to_other_machine(arg, false, unit.shell == Shell::Posix))
