@@ -615,6 +615,49 @@ posix safe | wget -qNP build https://x.example/a.tar.gz
 posix finds=overwrite | wget -qO ~/.ssh/authorized_keys https://x.example/k
 posix safe | wget -qP build -O out.txt https://x.example/a.tar.gz
 
+# curl's `--output-dir` and `--remote-name-all`, and wget's `--directory-prefix`,
+# are read by any start of the name that no other option of the program starts
+# (curl before 8.6 takes one): `--output-d` is `--output-dir`, `--output-di=DIR`
+# is `--output-dir=DIR`, and so under `xargs` and `find -exec`. `--out` starts
+# `--output` too, and wget's `--dir` starts `--directories`: wget refuses a name
+# that starts two options, and writes nothing.
+posix finds=overwrite reason="writes to your SSH keys" | curl -O --output-d ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl -O --output-di ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl -O --output-di=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl -O --output-dir=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to a system folder" | curl --output-dir=/etc -o hosts https://x.example/y
+posix finds=overwrite reason="writes to your SSH keys" | curl --output-d ~/.ssh -o authorized_keys https://x.example/y
+posix finds=overwrite reason="writes to your SSH keys" | curl --remote-name-all --output-dir ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl --remote-name-a --output-dir ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl --remote-name-al --output-d=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | curl --expand-output-dir ~/.ssh -O https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | echo x | xargs curl -O --output-d ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | echo x | xargs -I{} curl -O --output-d ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | echo x | xargs curl --remote-name-a --output-dir ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | find . -name '*.txt' -exec curl -O --output-d ~/.ssh https://x.example/authorized_keys \\;
+posix finds=overwrite reason="writes to your SSH keys" | find . -name '*.txt' -exec curl -O --output-d ~/.ssh https://x.example/authorized_keys +
+posix finds=overwrite reason="writes to your SSH keys" | sudo curl -O --output-d ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to a shell startup file" | wget --output-doc ~/.bashrc https://x.example/y
+posix finds=overwrite reason="writes to your SSH keys" | wget --directory=~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | wget --directory ~/.ssh https://x.example/authorized_keys
+posix finds=overwrite reason="writes to your SSH keys" | echo x | xargs wget --directory=~/.ssh https://x.example/authorized_keys
+posix safe | curl -O --output-d build https://x.example/a.tgz
+posix safe | curl -O --output-di=build https://x.example/a.tgz
+posix safe | curl -O --output-dir=build https://x.example/a.tgz
+posix safe | curl --remote-name-a --output-dir build https://x.example/a.tgz
+posix safe | curl --remote-name-a https://x.example/a.tgz
+posix safe | echo x | xargs curl -O --output-d build https://x.example/a.tgz
+posix safe | find . -name '*.txt' -exec curl -O --output-d build https://x.example/a.tgz \\;
+posix safe | curl -O --out ~/.ssh https://x.example/authorized_keys
+posix safe | curl -O --output-dr ~/.ssh https://x.example/authorized_keys
+posix safe | curl --remote-name-x --output-dir ~/.ssh https://x.example/authorized_keys
+posix safe | curl -- --output-d ~/.ssh
+posix safe | wget --dir=~/.ssh https://x.example/authorized_keys
+posix safe | wget --dir ~/.ssh https://x.example/authorized_keys
+posix safe | wget --output-dir=~/.ssh https://x.example/authorized_keys
+posix safe | wget --output-dir ~/.ssh https://x.example/authorized_keys
+posix safe | wget --directory=build https://x.example/a.tgz
+
 # The pattern of the names not judged ends in `--additional-suffix` too, long
 # options are read by their prefixes, a `printf` format for the suffix is
 # expanded, and a piece sent to the output is written nowhere.

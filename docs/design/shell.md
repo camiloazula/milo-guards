@@ -5036,11 +5036,17 @@ own): the start of the name of an option that names a folder or a file they
 write, read or take their words from (and `sed`'s option to edit in place) is
 that option, and so is the start of the name of curl's options that read or
 send a file or take options from one (`--config`, `--data*`, `--form`,
-`--header`, `--json`, `--upload-file`, `--variable`), among the names of the
-curl that takes a start of a name (before 8.6); the other starts of names are
-read as before. A word only known when it runs that holds such an option and
+`--header`, `--json`, `--netrc-file`, `--upload-file`, `--variable`) and of
+the two that decide where it saves (`--output-dir`, `--remote-name-all`: `curl
+-O --output-d ~/.ssh URL` is `overwrite`, as `--output-dir ~/.ssh` is), among
+the names of the curl that takes a start of a name (before 8.6); the other
+starts of names are read as before. The same holds under `xargs` and `find
+-exec`, which read the program they run as a line of its own. A word only known when it runs that holds such an option and
 its value is read as the option. A start of the names of
-more than one option is none of them, as the program refuses it. `rm`, `split`,
+more than one option is none of them, as the program refuses it (curl's
+`--out` starts `--output` and `--output-dir`, wget's `--dir` starts
+`--directories` and `--directory-prefix`: `wget --directory=DIR` is the
+shortest start of the folder). `rm`, `split`,
 `csplit`, `sort`, `less`, `file` and `git` are read by a start of a name of
 their own, `rsync`, `find`, `dd` and the OpenSSH programs do not take one,
 and aria2c's options are read by any start of the name of one the guard reads. A `--write-out`
@@ -6079,13 +6085,16 @@ format given as a file, wget's `--config` and `-i` (`--input-file`), and
 aria2c's `--conf-path` and `-i` (`--input-file`), with its cookies, `netrc`,
 keys and certificates. So are the files curl and wget read cookies, a key and a
 certificate from, as aria2c's are: curl's `-b` (`--cookie`) when its value has
-no `=` (with one it is the cookies themselves, and `-` is the input), and wget's
-`--load-cookies`, `--private-key` and `--certificate`, after `=`, in a word of
-their own, attached or at the end of a cluster, so `curl --cookie
-~/.ssh/id_rsa URL` and `wget --private-key=~/.ssh/id_rsa URL` are
-`read_secret`, `curl -b 'a=b' URL`, `curl -b cookies.txt URL` and `wget
+no `=` (with one it is the cookies themselves, and `-` is the input) and
+`--netrc-file`, the file of saved logins it sends to the host of the address,
+and wget's `--load-cookies`, `--private-key` and `--certificate`, after `=`, in
+a word of their own, attached or at the end of a cluster, so `curl --cookie
+~/.ssh/id_rsa URL`, `curl --netrc-file ~/.netrc URL` and `wget
+--private-key=~/.ssh/id_rsa URL` are `read_secret`, `curl -b 'a=b' URL`,
+`curl -b cookies.txt URL`, `curl --netrc-file ci.netrc URL` and `wget
 --private-key-type PEM URL` are safe, and so is one only known when the line
-runs, as `curl --key $X` is. The type of a key or a certificate is no file,
+runs, as `curl --key $X` is. curl's `-n` (`--netrc`) reads `~/.netrc` without
+naming it and stays safe, as `--key` and `--cert` do. The type of a key or a certificate is no file,
 and the authorities wget trusts (`--ca-certificate`, `--crl-file`) are no
 secret. These are read in a POSIX shell only, as `-K` is a read there:
 `curl.exe` and `wget.exe` in PowerShell and cmd answer `unknown` for a file of

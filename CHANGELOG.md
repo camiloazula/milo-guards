@@ -6,6 +6,30 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.32 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `curl --netrc-file` is read as the saved logins it
+reads, and curl's `--output-dir` is read as the folder it writes, by any start
+of the name and under `xargs` and `find -exec`. Of the 2,934 everyday answers,
+2,908 are `safe`, as in 0.3.31, and none moved.
+
+- `milo-guards-shell`: curl's `--netrc-file`, the file of saved logins it
+  sends to the host of the address, is read as `-K` and `-b` are, as a read of
+  that file, and curl's `--output-dir` and `--remote-name-all` are read by any
+  start of the name that no other option of curl starts (curl before 8.6),
+  `--output-dir` with `=` too, also under `xargs` and `find -exec`. `curl
+  --netrc-file ~/.netrc https://x.example` (also with `=` and by
+  `--netrc-f`) is `read_secret`, `reads your saved logins`, where it was
+  `safe`, and `curl -O --output-d ~/.ssh URL`, `curl --output-dir=~/.ssh -O
+  URL` and `curl --remote-name-a --output-dir ~/.ssh URL` are `overwrite`,
+  `writes to your SSH keys`, where they were `safe`. A netrc file in the
+  workspace, `curl -n` and `--netrc`, `--key` and `--cert`, a start of the
+  names of more than one option (curl's `--out` and `--net`, wget's `--dir`)
+  and a folder in the workspace stay `safe`
+  ([#378](https://github.com/camiloazula/milo-guards/issues/378)). No everyday
+  answer moves.
+
 ## 0.3.31 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

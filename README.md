@@ -69,7 +69,7 @@ milo-guards = { version = "0.3", default-features = false, features = ["shell"] 
 ```
 
 To depend on a commit instead, the git form works too, pinned to a release
-tag (`v0.3.31` is the latest):
+tag (`v0.3.32` is the latest):
 
 ```toml
 milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.3.10" }

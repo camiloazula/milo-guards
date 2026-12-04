@@ -3272,6 +3272,10 @@ fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                     remote = false;
                 } else if let Some(dir) = text.strip_prefix("--directory-prefix=") {
                     prefix = Some(Arg::Known(dir.to_string()));
+                } else if let Some(dir) =
+                    text.strip_prefix("--output-dir=").filter(|_| key == "curl")
+                {
+                    folder = Some(Arg::Known(dir.to_string()));
                 } else if let Some(bundle) = text
                     .strip_prefix('-')
                     .filter(|bundle| !bundle.starts_with('-'))
