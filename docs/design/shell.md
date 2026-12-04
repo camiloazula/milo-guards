@@ -2815,14 +2815,14 @@ never reads the raw text. `echo "rm -rf /"` is safe, because the program is
 
 | Wire name | What it finds |
 | --- | --- |
-| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a path known only when it runs, also what a search finds in a folder that holds a protected path (`find . -name x -delete`); archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
-| `wipe_disk` | Formats, repartitions or writes over a disk; `dd` writes to a file only known when it runs ([below](#values-only-known-when-they-run)). |
+| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a path known only when it runs, also what a search finds in a folder that holds a protected path (`find . -name x -delete`), by Sysinternals' `sdelete` and `sdelete64` of the operands that are no option (`-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`), judged as `Remove-Item -Recurse` judges them; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
+| `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a file only known when it runs ([below](#values-only-known-when-they-run)). |
 | `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own, also through a database client (`\o`, `.output`, `COPY … TO`); unpacks an archive into such a folder (or copies files into one, `cpio -p`, `pax -rw`, `ditto`), or to the absolute paths stored in it (`tar -xP`, `cpio --absolute-filenames`, `jar xP`, `unrar -ep3`, and by default GNU `cpio -i`, `pax -r` and `python -m tarfile -e` without `--filter`) or renamed as it runs (`pax -s`); writes an archive or a compressed file to such a file (`tar -cf ~/.bashrc src`, `gzip -d ~/.bashrc.gz`); applies a patch, checks out paths, moves a branch, copies recursively or unpacks in a folder that holds a protected path, the workspace itself included (`git apply p.diff`, `git pull`, `cp -r tmpl/. .`). |
 | `git_discard` | Throws away work git cannot give back: uncommitted changes, untracked files, stashes, unmerged branches, tags deleted or moved, a submodule's changes. |
 | `git_remote` | Rewrites or deletes branches on a remote. |
 | `git_history` | Rewrites the repository's history, or what git keeps to recover it. |
 | `permissions` | Changes permissions or ownership beyond the workspace or of a protected file, or opens files to everyone. |
-| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, whose action runs later (`schtasks /create`, `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob`, `Set-ScheduledJob`, whatever the action); on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](#machine-settings-on-macos-and-linux)). |
+| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, whose action runs later (`schtasks /create`, `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob`, `Set-ScheduledJob`, whatever the action), and services on Windows (`sc create`, `config` and `delete`, `sc.exe` in PowerShell, where `sc` is `Set-Content`, and `New-Service`, "creates a system service"); on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](#machine-settings-on-macos-and-linux)). |
 | `read_secret` | Reads a key or a credential: a file a program opens, or a `<` redirect, that lands on a place core marks as holding one (a secret the caller names among them); also a disk, and what the kernel serves. See [Reading a key](#reading-a-key). |
 | `elevated` | Runs as root or administrator. |
 | `run_downloaded` | Runs a script it downloads, through a pipe, `Invoke-Expression`, or code built from it (`[scriptblock]::Create((iwr …))`). |
@@ -4413,7 +4413,7 @@ deletes the link). POSIX `rm`, `unlink` and `mv`, and cmd's `rd`, of a
 path that is itself a link act on the link (`rm .venv/bin/python`), unless
 a trailing `/` goes through it, and a pattern they are given reads the
 links it can pick as names. Every other delete or move of it goes through
-it: `shred` and `srm` overwrite what it points to before they delete,
+it: `shred`, `srm` and Sysinternals' `sdelete` overwrite what it points to before they delete,
 cmd's `del` of a folder deletes the files in it, `Remove-Item` and the
 listings piped to it may follow a junction (Windows PowerShell 5.1 deletes
 through one, and the line does not say which PowerShell runs it), `rsync
@@ -5539,7 +5539,16 @@ One a shell or an interpreter runs by a path outside every workspace folder
 and temporary folder, as written from the working directory (`bash
 ~/.ssh/x`, `python3 /opt/x.py`, `bash ../other/x.sh`, `powershell -File
 C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
-workspace". An init script (`sh /etc/init.d/ufw stop`) is judged as the
+workspace". So is the script PowerShell's `Invoke-Command`, `Start-Job` and
+`Start-ThreadJob` take by `-FilePath` (`Start-Job -FilePath $HOME\x.ps1`), and a
+string of code that is one word and a path, which `Invoke-Expression` (`iex`)
+runs as the file it names (`iex C:\Users\me\x`; a string of more than the
+path is read as the code it is). `Import-Module` of a module by its path (a
+`-Name` or a word that is no parameter's: `Import-Module C:\x.psm1`, `ipmo
+~\x.psm1`) loads the code in it, `unknown`, "loads a module from outside the
+workspace"; a module by its name (`Import-Module Az`), a path in the workspace
+and a word only known when it runs are as they were. A script or a module the
+line writes first is the script the line writes. An init script (`sh /etc/init.d/ufw stop`) is judged as the
 program it is, `source` and `.` run the file in the
 shell itself, so a file outside the workspace is judged as `bash FILE` judges
 it (and one the line writes is a script the line writes), the file standing
@@ -6293,6 +6302,26 @@ folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
 read from it is read the same way. A name that is no key there is no finding.
 
+A key or a credential the system itself keeps (`Windows\System32\config\SAM`,
+`ProgramData\ssh`, `/etc/shadow`) is read below such a folder too, in the
+shells that read a name by its tails of the home directory (PowerShell and cmd
+on any machine; a POSIX shell reads such a word by the name it ends in, and
+does not read these yet): the folder may be the root of the disk, or a folder
+on the way to the secret (`$env:FOO` that is `C:\Windows`), so a tail is the
+secret when it starts with the secret's own names, whole or from two or more
+of them (`Get-Content $x\Windows\System32\config\SAM` and `Get-Content
+$env:FOO\System32\config\SAM` are `read_secret`, "reads the Windows account
+database", where `$x\config\SAM`, a name of one part of the three, and
+`$x\Windows\System32`, a tail that stops short of it, are not). The secrets are
+the places core marks under a Windows drive and under the root of a POSIX
+system, kept in `path.rs` by their names (`SYSTEM_SECRETS`, with `/private`
+before the POSIX ones too), and core's own words for each place on this
+machine decide whether it has it: a Windows one on a POSIX machine, or a
+POSIX one on a Windows machine, is no secret. The names are judged as a
+pattern may pick them (without case in a Windows shell), with the dots and
+spaces Windows drops from the end of a name taken off; a secret below the user's own home
+directory is read as one in it, as before.
+
 ### Variables the line sets
 
 A value the line gives a variable in text is that text where a command
@@ -7000,8 +7029,9 @@ Some risks only show when units are read together.
   same reason when the line writes the file: `powershell` or `pwsh -File
   i.ps1` (`-f`, `-fi`, `/File`, `-File:i.ps1`, after any other option; a name
   with no extension is the `.ps1` PowerShell tries first), the first word that
-  is not a parameter (`pwsh i.ps1` runs it as a file), and `Invoke-Command
-  -FilePath i.ps1`. `powershell -File scripts\build.ps1` with nothing written
+  is not a parameter (`pwsh i.ps1` runs it as a file), `Invoke-Command
+  -FilePath i.ps1` (`Start-Job` and `Start-ThreadJob` too), `Invoke-Expression
+  .\i.ps1` of a string that is one word, and `Import-Module .\i.psm1`. `powershell -File scripts\build.ps1` with nothing written
   first stays safe. After `-WorkingDirectory` the file is read from a folder
   the line gives, so it counts as only known when it runs: `unknown` once the
   line writes any file. `pwsh -File i.ps1` from a POSIX shell is read the same

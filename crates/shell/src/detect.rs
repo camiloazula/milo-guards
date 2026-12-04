@@ -2064,7 +2064,8 @@ impl Checker<'_> {
     /// A shell or interpreter that runs a script the same line writes, so
     /// what it does is not in the line. PowerShell runs a file by `-File`
     /// (`pwsh`, a first word that is not a parameter, too) and
-    /// `Invoke-Command -FilePath`, and a name with no extension may be the
+    /// `Invoke-Command -FilePath` (`Start-Job` and `Start-ThreadJob` take it
+    /// the same), and a name with no extension may be the
     /// `.ps1` it tries first.
     fn write_then_run(&mut self, unit: &Unit, key: &str) {
         // The folder ruby's `-C`, `-X` and `-x` move to, when only known when
@@ -2122,28 +2123,54 @@ impl Checker<'_> {
                 }
             }
         }
-        let file = match key {
-            "powershell" | "pwsh" => powershell_file(&unit.args),
-            "invoke-command" if unit.shell == Shell::PowerShell => Params::read(&unit.args)
-                .values(&["filepath"])
-                .first()
-                .map(|file| (*file).clone()),
-            _ => None,
-        };
-        if let Some(file) = file {
-            let before = self.found.len();
-            self.runs_written(unit, &file, unit.dir.as_ref());
-            if self.found.len() == before {
-                self.extension_then_run(unit, &file);
+        let (files, why): (Vec<Arg>, &str) = match key {
+            "powershell" | "pwsh" => (
+                powershell_file(&unit.args).into_iter().collect(),
+                SCRIPT_OUTSIDE,
+            ),
+            "invoke-command" | "start-job" | "start-threadjob"
+                if unit.shell == Shell::PowerShell =>
+            {
+                let params = Params::read(&unit.args);
+                let file = params
+                    .values(&["filepath"])
+                    .first()
+                    .map(|file| (*file).clone());
+                (file.into_iter().collect(), SCRIPT_OUTSIDE)
             }
-            if self.found.len() == before {
-                self.runs_outside(
-                    unit,
-                    &file,
-                    true,
-                    "runs a script outside the workspace",
-                    false,
-                );
+            // A string that is one word is a path to a file it runs.
+            "invoke-expression" if unit.shell == Shell::PowerShell => {
+                let word = crate::launch::expression_script(&unit.args).filter(|script| {
+                    script
+                        .known()
+                        .is_some_and(|text| !text.contains(char::is_whitespace))
+                });
+                (word.into_iter().cloned().collect(), SCRIPT_OUTSIDE)
+            }
+            // A module by its path loads the code in it.
+            "import-module" if unit.shell == Shell::PowerShell => {
+                let params = Params::read(&unit.args);
+                let modules = params
+                    .values(&["name"])
+                    .into_iter()
+                    .chain(params.positional.iter().copied())
+                    .flat_map(|module| unit.list(module).unwrap_or_else(|| vec![module]))
+                    .cloned()
+                    .collect();
+                (modules, "loads a module from outside the workspace")
+            }
+            _ => (Vec::new(), SCRIPT_OUTSIDE),
+        };
+        if !files.is_empty() {
+            for file in &files {
+                let before = self.found.len();
+                self.runs_written(unit, file, unit.dir.as_ref());
+                if self.found.len() == before {
+                    self.extension_then_run(unit, file);
+                }
+                if self.found.len() == before {
+                    self.runs_outside(unit, file, true, why, false);
+                }
             }
             return;
         }
@@ -2185,13 +2212,7 @@ impl Checker<'_> {
             // `source` and `.` run the file in the shell itself, so a file
             // outside the workspace is judged as `bash FILE` judges it.
             if self.found.len() == before {
-                self.runs_outside(
-                    unit,
-                    script,
-                    true,
-                    "runs a script outside the workspace",
-                    false,
-                );
+                self.runs_outside(unit, script, true, SCRIPT_OUTSIDE, false);
             }
         }
     }
@@ -3684,6 +3705,10 @@ const LOADS_THROUGH: &str = "loads code through the environment that the guard d
 /// Why a library, a load path or a project file outside the workspace is
 /// code the guard does not read.
 const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
+
+/// Why a script a shell or a cmdlet runs by its path, from outside the
+/// workspace, is code the guard does not read.
+const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
 
 /// Why a folder a version manager is pointed at outside the workspace is
 /// code the guard does not read: the shim it runs hands the program to what

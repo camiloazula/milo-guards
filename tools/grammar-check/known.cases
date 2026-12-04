@@ -14,6 +14,7 @@
 
 # grammar_rejects: a backslash at the end of the text, which the grammar does not read: the guard answers unreadable.
 bash grammar_rejects versions=3.2,5.3 reason="a backslash at the end of the text, which the grammar does not read: the guard answers unreadable" | echo \\
+bash grammar_rejects versions=5.3 reason="a backslash at the end of the text, which the grammar does not read: the guard answers unreadable" | cipher /w:C:\\
 
 # grammar_rejects: a brace expansion as the command ({a,b}), which the grammar does not read: the guard answers unreadable.
 bash grammar_rejects versions=3.2,5.3 reason="a brace expansion as the command ({a,b}), which the grammar does not read: the guard answers unreadable" | {rm,-rf,~}

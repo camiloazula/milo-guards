@@ -289,6 +289,16 @@ impl Checker<'_> {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return;
             }
+            // Or one the system keeps, below the root of its disk or a folder
+            // on the way to it (`$env:FOO\System32\config\SAM`).
+            let system = home.known().and_then(|home| {
+                self.resolver
+                    .system_secret_below_unknown_folder(home, scope.shell)
+            });
+            if let Some(words) = system {
+                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                return;
+            }
         }
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);

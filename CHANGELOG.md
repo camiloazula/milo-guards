@@ -6,6 +6,29 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: seven PowerShell lines that run a
+  program or read a system file and were `safe` are risky
+  ([#451](https://github.com/camiloazula/milo-guards/issues/451)). A key or a
+  credential the system keeps below a folder only known when it runs is read,
+  where only the keys of the home directory were: the folder may be the root
+  of the disk or a folder on the way to the secret, so `Get-Content
+  $x\Windows\System32\config\SAM` and `Get-Content
+  $env:FOO\System32\config\SAM` are `read_secret`, "reads the Windows
+  account database" (a path of one name of three, `$x\config\SAM`, is not it).
+  `Start-Job -FilePath $HOME\x.ps1` and `Start-ThreadJob -FilePath` are
+  `unknown`, "runs a script outside the workspace", as `Invoke-Command
+  -FilePath` is, and `Invoke-Expression C:\Users\me\x` (a string that is one
+  path) the same; so is `Import-Module C:\x.psm1` (`ipmo` too, now
+  `Import-Module`), "loads a module from outside the workspace", where a module
+  by its name (`Import-Module Az`) and a path in the workspace stay safe.
+  `sdelete -s C:\Users\me\x` is `delete`, as `Remove-Item -Recurse` is, and
+  `sdelete -z C:`, `sdelete -c C:` and `cipher /w:C:\` are `wipe_disk`, "wipes
+  the free space of a disk". `sc.exe create x binPath= C:\x.exe` is
+  `system_settings`, "changes a system service", as `sc create` is in cmd
+  (`sc` in PowerShell is still `Set-Content`), and `New-Service` is
+  `system_settings`, "creates a system service"; `sc.exe query` and
+  `Get-Service` are as they were. A POSIX shell reading `cat $x/etc/shadow`
+  does not read it yet. No everyday answer moves.
 - `milo-guards-shell`: a PowerShell bare word that is a variable and a path
   (`$HOME/notes.txt`, `$env:USERPROFILE\notes.txt`, `${HOME}\Documents`),
   which PowerShell makes an expandable string of and the grammar fails on, no
