@@ -10,15 +10,22 @@ a caller is here, what it changes inside a guard is in the commits.
   assignment after it, only where the shell has one and the line writes it
   bare (a line, `bash -c`, `zsh -c`, `ksh -c`); where the program `time` runs,
   its first word after its options is the program to run, whatever it looks
-  like. That is a path (`/usr/bin/time`), a word that is quoted or escaped
-  (`'time'`, `\time`), and the script of a plain `sh` (`sh -c`, `dash -c`,
-  `ash -c`, and the text `watch` hands to `sh -c`, which is dash on Debian and
-  Ubuntu). So `dash -c 'time X=/../bin/rm -rf ~'`, `/usr/bin/time
-  X=/../bin/rm -rf ~`, `\time X=/../bin/rm -rf ~` and `watch 'time
-  X=/../bin/rm -rf ~'` are `delete`, `deletes your home directory`, where they
-  were `safe`, a word like `X=1` is `unknown`, `runs a program named like a
-  variable assignment`, and `time X=1 make`, `bash -c 'time X=1 make'` and
-  `/usr/bin/time -v make` stay `safe`
+  like. That is a path (`/usr/bin/time`), another case (`TIME`), a word that
+  is quoted or escaped (`'time'`, `\time`), a `time` after another program
+  `time` (`/usr/bin/time time X=…`), and the script of dash or ash (`dash -c`,
+  `ash -c`, `busybox ash -c`). What is handed to a `sh`, which is dash on
+  Debian and Ubuntu and bash on macOS, Fedora, Arch and openSUSE, is read both
+  ways, and the line takes the findings of each: `sh -c`, `posh -c`, `watch`,
+  and the programs that run a line through `sh -c` (`git submodule foreach`,
+  `git rebase -x`, `npx -c`, `npm exec -c`). So `dash -c 'time X=/../bin/rm
+  -rf ~'`, `sh -c 'time X=/../bin/rm -rf ~'`, `/usr/bin/time X=/../bin/rm -rf
+  ~`, `\time X=/../bin/rm -rf ~`, `watch 'time X=/../bin/rm -rf ~'` and `git
+  submodule foreach 'time X=/../bin/rm -rf ~'` are `delete`, `deletes your home
+  directory`, where they were `safe`; a word like `X=1` is `unknown`, `runs a
+  program named like a variable assignment`, where the program runs (`sh -c
+  'time X=1 make'` is `unknown`, `dash -c 'time X=1 rm -rf ~'` is `unknown`
+  and no longer `delete`, as dash runs no `rm`); and `time X=1 make`, `bash -c
+  'time X=1 make'` and `/usr/bin/time -v make` stay `safe`
   ([#360](https://github.com/camiloazula/milo-guards/issues/360)). No everyday
   answer moves.
 

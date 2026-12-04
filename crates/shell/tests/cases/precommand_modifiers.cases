@@ -392,7 +392,8 @@ posix finds=unknown | 'time' X=1 make
 posix finds=unknown | time \\time X=1 make
 posix finds=unknown | time time \\time X=1 make
 posix finds=unknown | TIME X=1 make
-# A plain `sh` has no `time` word either: `sh` is dash on Debian and Ubuntu.
+# dash and ash have no `time` word: it is the program there, and its first
+# word is the program to run.
 posix finds=delete reason="deletes your home directory" | dash -c 'time X=/../bin/rm -rf ~'
 posix finds=delete | sh -c 'time X=/../bin/rm -rf ~'
 posix finds=delete | ash -c 'time -p X=/../bin/rm -rf ~'
@@ -427,3 +428,62 @@ posix safe | trap 'time X=1 make' EXIT
 # What `time` writes is judged whichever runs.
 posix finds=overwrite reason="writes to a shell startup file" | /usr/bin/time -o ~/.bashrc true
 posix finds=overwrite | sh -c 'time -o ~/.bashrc true'
+# `sh` is dash on Debian and Ubuntu and bash on macOS, Fedora, Arch and
+# openSUSE, which keeps the `time` word in POSIX mode: it and what hands its
+# line to `sh -c` (`watch`, `posh`) are read both ways, and the line takes the
+# findings of each. dash and ash alone are read as the program.
+posix finds=delete | sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | sh -c 'time X=./x rm -rf ~'
+posix finds=delete | sh -c 'time X=a/b rm -rf ~'
+posix finds=delete,unknown | sh -c 'time X=1 rm -rf ~'
+posix finds=delete,unknown | sh -c 'time -p X=1 rm -rf ~'
+posix finds=git_remote | sh -c 'time X=a/b git push --force'
+posix finds=delete | /bin/sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | env sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | busybox sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | sudo sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | posh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | watch 'time X=/bin/true rm -rf ~'
+posix finds=delete | watch time X=/bin/true rm -rf ~
+posix finds=delete | watch -n 1 time X=a/b rm -rf ~
+posix finds=delete,unknown | watch 'time X=1 rm -rf ~'
+posix finds=git_remote | watch 'time X=a/b git push --force'
+posix finds=delete | sh -c 'time X=/bin/true rm -rf ~' -c true
+posix finds=delete | sh -c "eval 'time X=/bin/true rm -rf ~'"
+posix finds=delete | python3 -c 'import os; os.system("time X=/bin/true rm -rf ~")'
+posix finds=delete | node -e 'require("child_process").execSync("time X=/bin/true rm -rf ~")'
+posix safe | dash -c 'time X=/bin/true rm -rf ~'
+posix safe | ash -c 'time X=/bin/true rm -rf ~'
+posix safe | busybox ash -c 'time X=/bin/true rm -rf ~'
+posix rules=elevated | sudo dash -c 'time X=/bin/true rm -rf ~'
+posix safe | sh -c 'time make'
+posix safe | sh -c 'true; time -p make'
+posix safe | bash -c "sh -c 'time make'"
+posix safe | bash -c 'time X=/bin/true rm -rf /tmp/nothing'
+# A line with many `sh -c` is not read any less for the second reading of the
+# ones that name `time`; the ones that do not are read once.
+posix safe | sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'
+# What a line hands to `/bin/sh -c` is read both ways too.
+posix finds=delete | git submodule foreach 'time X=/../bin/rm -rf ~'
+posix finds=delete | git submodule foreach 'time X=/bin/true rm -rf ~'
+posix finds=delete | git rebase -x 'time X=/../bin/rm -rf ~' main
+posix finds=delete | git rebase -x 'time X=/bin/true rm -rf ~' main
+posix finds=delete | npx -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | npx -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | npm exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | npm exec -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | npm --prefix sub exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | pnpm --dir sub exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | fish -c "sh -c 'time X=/../bin/rm -rf ~'"
+posix safe | git submodule foreach 'time make'
+posix safe | npx -c 'time make'
+# A `time` written bare after the program `time` is a program too.
+posix finds=delete | /usr/bin/time time X=/../bin/rm -rf ~
+posix finds=delete | \\time time X=/../bin/rm -rf ~
+posix finds=delete | 'time' time X=/../bin/rm -rf ~
+posix finds=delete | TIME time X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time -v time X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time time time X=/../bin/rm -rf ~
+posix finds=unknown | /usr/bin/time time X=1 make
+posix safe | /usr/bin/time time make
+posix safe | time /usr/bin/time make

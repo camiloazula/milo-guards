@@ -1895,10 +1895,14 @@ pub(crate) struct Split {
     /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
     /// (`set -U`, `alias -s`, `abbr`) are not read in them.
     pub(crate) other_shell: bool,
-    /// Whether the commands being read are a plain `sh`'s (`sh -c`, `dash
-    /// -c`, `ash -c`, the text `watch` hands to `sh -c`), which has no `time`
-    /// word: `time` there is the program.
+    /// Whether the commands being read are dash's or ash's, or the second
+    /// reading of a script handed to a `sh` (`sh -c`, the text `watch` hands
+    /// to `sh -c`), which may be dash: they have no `time` word, and `time`
+    /// there is the program.
     pub(crate) plain_sh: bool,
+    /// Whether the script about to be read is the second reading of one a
+    /// `sh` is given (see [`crate::launch`]): `time` in it is the program.
+    pub(crate) plain_reading: bool,
     /// Whether the line has said it holds a brace list it does not spell out.
     unspelled_said: bool,
     /// Whether the line has said it has a word the guard reads as two.
