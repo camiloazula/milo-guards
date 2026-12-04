@@ -603,16 +603,36 @@ of the shell (`command time X=/bin/rm -rf ~`, `env`, `nohup`, `sudo`, `nice`,
 `timeout`, `xargs`, `stdbuf`, `flock`, `taskset`, `strace`, `chroot`,
 `unbuffer`, `watch`, `find -exec`, and so any program) are programs of that
 name, not the shell's: they step over nothing, and the first word is the
-program, so `X=/bin/rm` is `Delete` and `X=1` is `unknown`. The shell's own
+program, so `X=/bin/rm` is `Delete` and `X=1` is `unknown`. So is `time`
+where the program of that name runs, not the shell's word: written as a
+path (`/usr/bin/time X=/../bin/rm -rf ~`, `./time`), in another case
+(`TIME`), or quoted or escaped (`'time'`, `"time"`, `\time`, `ti\me`, as the
+shell finds a reserved word only unquoted); after another `time` that is the
+program (`/usr/bin/time time X=…`); and in the script of dash or ash, which
+have no `time` word (`dash -c`, `ash -c`, `busybox ash -c`). Its first word
+after its options is the program there, `execvp`'s: `X=/../bin/rm` is judged
+where it lands, as `./x/../bin/rm` is, and `X=1` is `unknown`. A `time`
+written bare in a line, `bash -c`, `zsh -c` or `ksh -c`, or in what `eval`
+and `trap` run there, is the shell's word, which steps over assignments
+(`time X=1 make` is safe). `sh` is dash on Debian and Ubuntu and bash on
+macOS, Fedora, Arch and openSUSE, which keeps the word in POSIX mode, so what
+is handed to a `sh` is read both ways, and the line takes the findings of
+each: `sh -c 'time X=/bin/true rm -rf ~'` is `Delete` (bash steps over the
+assignment), and so is `sh -c 'time X=/../bin/rm -rf ~'` (dash runs the
+path), and `sh -c 'time X=1 make'` is `unknown` (dash runs a program named
+`X=1`). The same holds for `posh` (which comes from pdksh, which has the
+word), `watch`, which hands its text to `sh -c`, and the programs that run a
+line through `sh -c` (`git submodule foreach`, `git rebase -x`, `npx -c`,
+`npm exec -c`, a package runner's shell mode, `mise exec -c`); a script that
+does not name `time` is read once. A shell the line starts inside any of
+them reads its own (`sh -c "bash -c 'time X=1 make'"`). The shell's own
 words, which step over assignments after one another, are `time`, `!`, a
 group's `{`, `coproc`, zsh's `repeat` and `do`, and fish's `begin`, `and`,
 `or` and `not`; fish's `command` and `builtin` are not among them. In fish's
 commands a word is an assignment only as fish takes it: a name of letters,
 digits and `_` directly followed by `=`, so `NAME+=v` and `NAME[i]=v` are
 the program, and a name with an escape in it (`\x58=v`) is spelled with a
-backslash (`\X=v`), which is no assignment to the grammar either. `watch`
-hands its command to `sh -c`, where `time` may be the program (dash), so a
-command of `watch` that starts with `time` is read both ways. So one
+backslash (`\X=v`), which is no assignment to the grammar either. A word
 whose value is only known when it runs (`X=$(f)`, `X="$y"`, `X=$y`) is stepped
 over as well, and the line is `unknown` for the variable, which the command
 may be given for the shell or the program to read (`time RUBYOPT=$X ruby

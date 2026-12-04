@@ -6,6 +6,38 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.21 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: where `time` is the program and not the shell's
+word (a path, a quoted or escaped `time`, dash and ash, and a `sh` read both
+ways), the word after it is the program it runs, even when it looks like an
+assignment. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.20,
+and none moved.
+
+- `milo-guards-shell`: `time` is read as the shell's word, which steps over an
+  assignment after it, only where the shell has one and the line writes it
+  bare (a line, `bash -c`, `zsh -c`, `ksh -c`); where the program `time` runs,
+  its first word after its options is the program to run, whatever it looks
+  like. That is a path (`/usr/bin/time`), another case (`TIME`), a word that
+  is quoted or escaped (`'time'`, `\time`), a `time` after another program
+  `time` (`/usr/bin/time time X=…`), and the script of dash or ash (`dash -c`,
+  `ash -c`, `busybox ash -c`). What is handed to a `sh`, which is dash on
+  Debian and Ubuntu and bash on macOS, Fedora, Arch and openSUSE, is read both
+  ways, and the line takes the findings of each: `sh -c`, `posh -c`, `watch`,
+  and the programs that run a line through `sh -c` (`git submodule foreach`,
+  `git rebase -x`, `npx -c`, `npm exec -c`). So `dash -c 'time X=/../bin/rm
+  -rf ~'`, `sh -c 'time X=/../bin/rm -rf ~'`, `/usr/bin/time X=/../bin/rm -rf
+  ~`, `\time X=/../bin/rm -rf ~`, `watch 'time X=/../bin/rm -rf ~'` and `git
+  submodule foreach 'time X=/../bin/rm -rf ~'` are `delete`, `deletes your home
+  directory`, where they were `safe`; a word like `X=1` is `unknown`, `runs a
+  program named like a variable assignment`, where the program runs (`sh -c
+  'time X=1 make'` is `unknown`, `dash -c 'time X=1 rm -rf ~'` is `unknown`
+  and no longer `delete`, as dash runs no `rm`); and `time X=1 make`, `bash -c
+  'time X=1 make'` and `/usr/bin/time -v make` stay `safe`
+  ([#360](https://github.com/camiloazula/milo-guards/issues/360)). No everyday
+  answer moves.
+
 ## 0.3.20 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

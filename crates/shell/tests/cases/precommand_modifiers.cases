@@ -345,10 +345,145 @@ posix safe | time ! X=1 make
 posix safe | nice X=1 make
 posix safe | timeout 5 make
 posix safe | xargs echo
-# `watch` hands its command to `sh -c`, where `time` may be the program (dash):
-# it is read both ways.
+# `watch` hands its command to `sh -c`, where `time` is the program (dash):
+# its first word is the program, whatever it looks like.
 posix finds=unknown | watch time X=1 make
+posix finds=delete reason="deletes your home directory" | watch 'time X=/../bin/rm -rf ~'
+posix finds=delete | watch -n 2 'time -p X=/../bin/rm -rf ~'
+posix safe | watch 'time make'
+# With `-x` it runs the one word as a program, no script.
+posix safe | watch -x 'time X=1 make'
 posix safe | watch time make
 posix safe | watch -n 5 time -p make
 posix finds=delete | watch -x time X=/../../../../../../../../bin/rm -rf ~
 posix finds=delete | watch -n 1 time X=/../../../../../../../../bin/rm -rf ~
+# `time` is the shell's word only where it is written bare and the shell has
+# it (bash, zsh, ksh); where the program runs, its first word is the program
+# to run, whatever it looks like: a path is judged where it lands, and a word
+# that is no path is a program of that name.
+posix finds=delete reason="deletes your home directory" | /usr/bin/time X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time -v X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time -p -f %e X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time --verbose X=/../bin/rm -rf ~
+posix finds=delete | \\time X=/../bin/rm -rf ~
+posix finds=delete | 'time' X=/../bin/rm -rf ~
+posix finds=delete | "time" X=/../bin/rm -rf ~
+posix finds=delete | ti\\me X=/../bin/rm -rf ~
+posix finds=delete | TIME X=/../bin/rm -rf ~
+posix finds=delete | ./time X=/../bin/rm -rf ~
+posix finds=delete | time \\time X=/../bin/rm -rf ~
+posix finds=delete | time -p 'time' X=/../bin/rm -rf ~
+posix finds=delete | time >out \\time X=/../bin/rm -rf ~
+posix finds=delete | >out \\time X=/../bin/rm -rf ~
+posix finds=delete | time 2>/dev/null 'time' X=/../bin/rm -rf ~
+posix finds=delete | time ! time \\time X=/../bin/rm -rf ~
+posix finds=delete,elevated | sudo /usr/bin/time X=/../bin/rm -rf ~
+posix finds=delete | command 'time' X=/../bin/rm -rf ~
+posix finds=delete | env /usr/bin/time X=/../bin/rm -rf ~
+posix finds=delete | nohup \\time X=/../bin/rm -rf ~
+posix finds=delete | exec /usr/bin/time X=/../bin/rm -rf ~
+posix finds=delete | alias t="'time'"; t X=/../bin/rm -rf ~
+posix safe | alias t=time; t X=1 make
+posix finds=delete | alias t=/usr/bin/time; t X=/../bin/rm -rf ~
+posix finds=unknown reason="runs a program named like a variable assignment" | /usr/bin/time X=1 make
+posix finds=unknown | /usr/bin/time -v X=1 make
+posix finds=unknown | \\time X=1 make
+posix finds=unknown | 'time' X=1 make
+posix finds=unknown | time \\time X=1 make
+posix finds=unknown | time time \\time X=1 make
+posix finds=unknown | TIME X=1 make
+# dash and ash have no `time` word: it is the program there, and its first
+# word is the program to run.
+posix finds=delete reason="deletes your home directory" | dash -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | sh -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | ash -c 'time -p X=/../bin/rm -rf ~'
+posix finds=delete | sudo sh -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | sh -c 'time time X=/../bin/rm -rf ~'
+posix finds=delete | sh -c 'echo hi; time X=/../bin/rm -rf ~'
+posix finds=delete | sh -c "eval 'time X=/../bin/rm -rf ~'"
+posix finds=delete | sh -c 'time X=/../bin/rm -rf ~' -c 'true'
+posix finds=delete | bash -c "sh -c 'time X=/../bin/rm -rf ~'"
+posix finds=unknown | dash -c 'time X=1 make'
+posix finds=unknown | sh -c 'time X=1 make'
+posix finds=unknown | ash -c 'time X=1 make'
+posix safe | dash -c 'time make'
+posix safe | sh -c 'time -p make'
+# Where the shell has `time`, it is the word that steps over assignments.
+posix safe | time X=1 ls
+posix safe | time -p X=1 ls
+posix safe | /usr/bin/time make
+posix safe | /usr/bin/time -v make
+posix safe | /usr/bin/time -o out make
+posix safe | \\time make
+posix safe | bash -c 'time X=1 make'
+posix safe | zsh -c 'time X=1 make'
+posix safe | ksh -c 'time X=1 make'
+posix safe | bash -c 'time X=/../bin/rm'
+posix safe | eval 'time X=1 make'
+posix safe | sh -c "bash -c 'time X=1 make'"
+posix safe | dash -c "zsh -c 'time X=1 make'"
+posix safe | sh -c 'time make' && time X=1 make
+posix safe | dash -c 'true' && time X=1 make
+posix safe | trap 'time X=1 make' EXIT
+# What `time` writes is judged whichever runs.
+posix finds=overwrite reason="writes to a shell startup file" | /usr/bin/time -o ~/.bashrc true
+posix finds=overwrite | sh -c 'time -o ~/.bashrc true'
+# `sh` is dash on Debian and Ubuntu and bash on macOS, Fedora, Arch and
+# openSUSE, which keeps the `time` word in POSIX mode: it and what hands its
+# line to `sh -c` (`watch`, `posh`) are read both ways, and the line takes the
+# findings of each. dash and ash alone are read as the program.
+posix finds=delete | sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | sh -c 'time X=./x rm -rf ~'
+posix finds=delete | sh -c 'time X=a/b rm -rf ~'
+posix finds=delete,unknown | sh -c 'time X=1 rm -rf ~'
+posix finds=delete,unknown | sh -c 'time -p X=1 rm -rf ~'
+posix finds=git_remote | sh -c 'time X=a/b git push --force'
+posix finds=delete | /bin/sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | env sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | busybox sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | sudo sh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | posh -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | watch 'time X=/bin/true rm -rf ~'
+posix finds=delete | watch time X=/bin/true rm -rf ~
+posix finds=delete | watch -n 1 time X=a/b rm -rf ~
+posix finds=delete,unknown | watch 'time X=1 rm -rf ~'
+posix finds=git_remote | watch 'time X=a/b git push --force'
+posix finds=delete | sh -c 'time X=/bin/true rm -rf ~' -c true
+posix finds=delete | sh -c "eval 'time X=/bin/true rm -rf ~'"
+posix finds=delete | python3 -c 'import os; os.system("time X=/bin/true rm -rf ~")'
+posix finds=delete | node -e 'require("child_process").execSync("time X=/bin/true rm -rf ~")'
+posix safe | dash -c 'time X=/bin/true rm -rf ~'
+posix safe | ash -c 'time X=/bin/true rm -rf ~'
+posix safe | busybox ash -c 'time X=/bin/true rm -rf ~'
+posix rules=elevated | sudo dash -c 'time X=/bin/true rm -rf ~'
+posix safe | sh -c 'time make'
+posix safe | sh -c 'true; time -p make'
+posix safe | bash -c "sh -c 'time make'"
+posix safe | bash -c 'time X=/bin/true rm -rf /tmp/nothing'
+# A line with many `sh -c` is not read any less for the second reading of the
+# ones that name `time`; the ones that do not are read once.
+posix safe | sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'; sh -c 'ls'
+# What a line hands to `/bin/sh -c` is read both ways too.
+posix finds=delete | git submodule foreach 'time X=/../bin/rm -rf ~'
+posix finds=delete | git submodule foreach 'time X=/bin/true rm -rf ~'
+posix finds=delete | git rebase -x 'time X=/../bin/rm -rf ~' main
+posix finds=delete | git rebase -x 'time X=/bin/true rm -rf ~' main
+posix finds=delete | npx -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | npx -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | npm exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | npm exec -c 'time X=/bin/true rm -rf ~'
+posix finds=delete | npm --prefix sub exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | pnpm --dir sub exec -c 'time X=/../bin/rm -rf ~'
+posix finds=delete | fish -c "sh -c 'time X=/../bin/rm -rf ~'"
+posix safe | git submodule foreach 'time make'
+posix safe | npx -c 'time make'
+# A `time` written bare after the program `time` is a program too.
+posix finds=delete | /usr/bin/time time X=/../bin/rm -rf ~
+posix finds=delete | \\time time X=/../bin/rm -rf ~
+posix finds=delete | 'time' time X=/../bin/rm -rf ~
+posix finds=delete | TIME time X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time -v time X=/../bin/rm -rf ~
+posix finds=delete | /usr/bin/time time time X=/../bin/rm -rf ~
+posix finds=unknown | /usr/bin/time time X=1 make
+posix safe | /usr/bin/time time make
+posix safe | time /usr/bin/time make

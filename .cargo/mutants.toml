@@ -25,4 +25,10 @@ exclude_re = [
     # `\\…`, they agree. No caller gives either kind, so no case is written
     # for a home no machine has.
     '^crates/url/src/file\.rs:\d+:\d+: replace && with \|\| in flavour$',
+    # The shell guard's `add_plain` hands the walk the wrappers it has left,
+    # `wrappers - used`, with a script to read, which it reads before it
+    # looks at any wrapper: with `+` the walk may take off more wrappers
+    # than the line allows, but the script is the first thing it reads, and
+    # no wrapper stands in front of it, so no input differs.
+    '^crates/shell/src/launch\.rs:\d+:\d+: replace - with \+ in add_plain$',
 ]

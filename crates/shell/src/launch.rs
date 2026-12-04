@@ -119,6 +119,10 @@ pub(super) enum Launch {
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
     Either(Box<Launch>, Box<Launch>),
+    /// It does what the inner launch says, with the `time` of the script it
+    /// runs the program and not the shell's word: the second reading of a
+    /// script handed to a `sh`, which may be dash (see [`both_readings`]).
+    Plain(Box<Launch>),
     /// It does what the inner launch says, started in the folder its own
     /// option names (`env -C DIR`, `pnpm --dir DIR`, `start /d DIR`): what
     /// it runs has its relative paths judged from there, and the rest of
@@ -412,6 +416,12 @@ fn add_launched(
         if let Some(args) = crate::longs::whole(&key, &unit.args) {
             unit.args = args;
         }
+        // `time` is the shell's word only where it is written bare and the
+        // shell has it: a path (`/usr/bin/time`) and a plain `sh`'s `time`
+        // are the program, which runs its first word.
+        if key == "time" && (split.plain_sh || unit.program.text() != key) {
+            unit.plain_time = true;
+        }
         let input = fed(&unit) || split.inherits_input > 0;
         // `LD_PRELOAD=x.so cmd`: the program loads a library the line does
         // not show, once for the unit however many ways it reads.
@@ -477,7 +487,7 @@ fn add_launched(
             } else {
                 launched
             };
-            named::with_commands(split, &key, &unit, launched)
+            both_readings(&key, named::with_commands(split, &key, &unit, launched))
         };
         // A runner that sets a project up from a file outside the workspace
         // runs that file's code (`bundle exec --gemfile=/x/Gemfile`, `uv run
@@ -532,6 +542,10 @@ fn add_launched(
             Launch::Unsure(reason, inner) => {
                 split.problem(Rule::Unknown, reason, Some(unit.program.text()));
                 add_launched(split, unit, depth, wrappers - used, Some(*inner));
+                return;
+            }
+            Launch::Plain(inner) => {
+                add_plain(split, unit, depth, (wrappers, used), *inner);
                 return;
             }
             Launch::Either(first, second) => {
@@ -636,15 +650,19 @@ fn add_launched(
                     .flatten();
                 let start = split.units.len() + 1;
                 // fish's `-c` commands are fish's own.
-                let (outer, outer_other) = (split.dialect, split.other_shell);
+                let plain = std::mem::take(&mut split.plain_reading);
+                let (outer, outer_other, outer_plain) =
+                    (split.dialect, split.other_shell, split.plain_sh);
                 if is_shell(&key) {
                     split.dialect = foreign_dialect(&key);
                     // A shell other than fish (`bash`, `zsh`, `tcsh`): what
                     // it is given is not fish's.
                     split.other_shell = split.dialect != Some("fish");
                 }
+                split.plain_sh = time_is_program(&key, outer_plain, plain);
                 run_commands(split, unit, shell, commands, moves, depth);
-                (split.dialect, split.other_shell) = (outer, outer_other);
+                (split.dialect, split.other_shell, split.plain_sh) =
+                    (outer, outer_other, outer_plain);
                 if let Some(file) = input {
                     let end = split.units.len();
                     if start < end {
@@ -984,6 +1002,91 @@ fn foreign_dialect(key: &str) -> Option<&'static str> {
     shell_family(key).filter(|family| matches!(*family, "csh" | "tcsh" | "fish"))
 }
 
+/// Whether `key` hands the script it is given to `/bin/sh`: `sh` and `posh`
+/// themselves, `watch`, and the programs that run a line through `sh -c`
+/// (`git submodule foreach`, `git rebase -x`, `npx -c`, `npm exec -c`, a
+/// package runner's shell mode, `mise exec -c`). That `sh` is dash on Debian
+/// and Ubuntu, which has no `time` word, and bash on macOS, Fedora, Arch and
+/// openSUSE, which keeps it in POSIX mode.
+fn runs_sh(key: &str) -> bool {
+    key.starts_with("posh")
+        || shell_family(key) == Some("sh")
+        || matches!(
+            key,
+            "watch" | "git" | "npx" | "npm" | "pnpm" | "pnpx" | "pnx" | "yarn" | "bunx" | "mise"
+        )
+}
+
+/// `launched`, what the program `key` does, read both ways when it hands a
+/// script that names `time` to a `sh` (see [`runs_sh`]): as bash reads it,
+/// and as dash does, where `time` is the program. A line takes the findings
+/// of both. A script that does not name `time` reads the same either way.
+fn both_readings(key: &str, launched: Launch) -> Launch {
+    fn names_time(launch: &Launch) -> bool {
+        match launch {
+            Launch::Script(_, script, _) | Launch::Elsewhere(_, script, _) => {
+                script.text().contains("time")
+            }
+            Launch::Commands { commands, .. } => commands
+                .iter()
+                .any(|command| command.text().contains("time")),
+            // Both read the same script, each from where it starts.
+            Launch::Either(first, _) => names_time(first),
+            Launch::In(_, _, inner) | Launch::Unsure(_, inner) => names_time(inner),
+            _ => false,
+        }
+    }
+    /// `launch` with each script it runs marked as the second reading.
+    fn plain(launch: Launch) -> Launch {
+        match launch {
+            script @ (Launch::Script(..) | Launch::Elsewhere(..) | Launch::Commands { .. }) => {
+                Launch::Plain(Box::new(script))
+            }
+            Launch::Either(first, second) => {
+                Launch::Either(Box::new(plain(*first)), Box::new(plain(*second)))
+            }
+            Launch::In(folder, shell, inner) => Launch::In(folder, shell, Box::new(plain(*inner))),
+            Launch::Unsure(reason, inner) => Launch::Unsure(reason, Box::new(plain(*inner))),
+            other => other,
+        }
+    }
+    if runs_sh(key) && names_time(&launched) {
+        Launch::Either(Box::new(launched.clone()), Box::new(plain(launched)))
+    } else {
+        launched
+    }
+}
+
+/// Add `unit`, read as `script` says it runs (a script a `sh` is given) with
+/// its `time` the program, as the second reading of [`both_readings`]. It
+/// leaves the wrappers the walk has not used (`wrappers` of them, `used`
+/// already off), as each launch that reads `unit` again does.
+fn add_plain(
+    split: &mut Split,
+    unit: Unit,
+    depth: usize,
+    (wrappers, used): (usize, usize),
+    script: Launch,
+) {
+    split.plain_reading = true;
+    add_launched(split, unit, depth, wrappers - used, Some(script));
+}
+
+/// Whether `time` in the script the program `key` runs is the program, not
+/// the shell's word: in dash and ash, which have none, and in the second
+/// reading (`second`) of what a `sh` is given (see [`both_readings`]). Any
+/// other shell has the word, and what is not a shell (`eval`, `trap`) runs
+/// its script where it stands (`outer`).
+fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
+    match shell_family(key) {
+        Some("dash") if !key.starts_with("posh") => true,
+        Some("ash") => true,
+        Some(_) => second,
+        None if runs_sh(key) => second,
+        None => outer,
+    }
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -1097,11 +1200,14 @@ fn add_script(
             }
             // What csh, tcsh and fish are given is read with the POSIX
             // grammar, and is theirs: `setenv` and `set -x` export.
-            let (outer_dialect, outer_other) = (split.dialect, split.other_shell);
+            let plain = std::mem::take(&mut split.plain_reading);
+            let (outer_dialect, outer_other, outer_plain) =
+                (split.dialect, split.other_shell, split.plain_sh);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
                 split.other_shell = split.dialect != Some("fish");
             }
+            split.plain_sh = time_is_program(key, outer_plain, plain);
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
@@ -1114,7 +1220,8 @@ fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            (split.dialect, split.other_shell) = (outer_dialect, outer_other);
+            (split.dialect, split.other_shell, split.plain_sh) =
+                (outer_dialect, outer_other, outer_plain);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
@@ -1307,6 +1414,7 @@ fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
 fn joined(used: &Unit, last: &Unit) -> Unit {
     let mut unit = used.clone();
     unit.program = last.program.clone();
+    unit.plain_time = last.plain_time;
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
     // Which words only read as assignments, when both units know theirs.
     unit.lookalikes =
@@ -2370,6 +2478,9 @@ enum Hands {
 /// `hands` says.
 fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
     let mut lookalikes = unit.lookalikes_after(start);
+    // A `time` written quoted or escaped is the program, wherever it stands,
+    // and so is the one a program `time` runs.
+    let plain_time = unit.lookalike(start) || unit.plain_time;
     let Unit {
         shell,
         args,
@@ -2417,6 +2528,7 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
         program,
         args,
         lookalikes,
+        plain_time,
         wrappers,
         stage,
         reads: Reads::Nothing,
@@ -2778,21 +2890,11 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
             let start = after_options(args, &["-n", "--interval"]);
             match start {
                 Some(start) if has_flag(args, Some('x'), Some("exec")) => Launch::Runs(start),
-                Some(start) => {
-                    let script = Launch::Script(
-                        Shell::Posix,
-                        join(&args[start..]),
-                        Source::joined(&args[start..]),
-                    );
-                    // The text goes to `sh -c`, which is not always bash: in
-                    // dash `time` is the program, not the shell's word, and
-                    // its first word is the program. It is read both ways.
-                    if args.get(start).and_then(Arg::known) == Some("time") {
-                        Launch::Either(Box::new(script), Box::new(Launch::Runs(start)))
-                    } else {
-                        script
-                    }
-                }
+                Some(start) => Launch::Script(
+                    Shell::Posix,
+                    join(&args[start..]),
+                    Source::joined(&args[start..]),
+                ),
                 None => Launch::Itself,
             }
         }
@@ -3379,6 +3481,7 @@ impl<'a> Operands<'a> {
         match self.unit {
             Some(unit) => {
                 assignment_at(unit, at, self.fish)
+                    && !unit.plain_time
                     && unit.wrappers.iter().all(|wrapper| is_shell_word(wrapper))
             }
             None => self.args.get(at).is_some_and(is_assignment_word),
