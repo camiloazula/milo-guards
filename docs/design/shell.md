@@ -8020,28 +8020,39 @@ id=k,src=PATH`) is a mount of that path. `service create`, and `buildah`'s
 
 A build sends what it is given to the builder, a daemon that may be on another
 machine (`DOCKER_HOST`), and runs the steps of its file there (`docker build`,
-`docker buildx build`, `docker builder build` and `docker image build`, also of
-`podman` and `nerdctl`, and `buildah`'s `build`, `bud` and
-`build-using-dockerfile`). Its context, the word after the options, is judged
-as a mount of that folder is: a context in the workspace, a URL (`https://…`,
-`git@…`) and `-` are not a mount of the machine, and the home directory, a folder
-that holds keys (`docker build ~/.ssh`), a folder holding the workspace, the
-root of the disk, any other path beyond the workspace and one only known when
-it runs are `unreadable`, "builds an image from" the place. `-f` (`--file`)
-names the Dockerfile, sent as it is: one beyond the workspace is `unreadable`,
-"builds an image with" the place "as its Dockerfile", as `docker run -v` of that
-file is. `--ssh`, with any value or none, gives the build the keys or the agent
-of the machine, and is `unreadable`, "gives a build your SSH keys". The
-options are read wherever they stand, as a build's mounts are: the long
-options that take a value (`--tag`, `--build-arg`, `--platform`, `--iidfile`,
-`--output` and the rest of the list in the code) and the short ones (`-t`,
-`-f`, `-o`, `-v`, podman's `-a`, `-c`, `-e` and `-m`) take the next word or the
-rest of theirs, and any other option is a flag, so that one the guard does not
-know can only make a value a context it judges, never hide the context. A word
-only known when it runs that may be options is read as one by the mounts. A
+`docker buildx build` (also `buildx b`), `docker builder build` and `docker
+image build`, also of `podman` and `nerdctl`, and `buildah`'s `build`, `bud`
+and `build-using-dockerfile`). Its context, the word after the options, is
+judged as a mount of that folder is, with the reason "builds an image from" and
+the place (`your home directory`, `your SSH keys`, `the root of the disk`, `a
+folder holding the workspace`, `a path outside the workspace`, `a path only
+known when it runs`): a context in the workspace, a URL (`https://…`, `git@…`)
+and `-` are not a mount of the machine, and the home directory, a folder that
+holds keys (`docker build ~/.ssh`), a folder holding the workspace, the root of
+the disk, any other path beyond the workspace and one only known when it runs
+are `unreadable`. The folder the line is in, written as a variable or a
+command substitution (`"$(pwd)"`, `$(pwd)`, `$PWD`, with a path written out
+after it), is the workspace, as a mount's source is. `-f` (`--file`) names the
+Dockerfile, sent as it is: one beyond the workspace is `unreadable`, "builds an
+image with" the place "as its Dockerfile", as `docker run -v` of that file is.
+`--ssh`, with any value or none (`--ssh="$X"` too), gives the build the keys or
+the agent of the machine, and is `unreadable`, "gives a build your SSH keys".
+The options are read wherever they stand: the long options that take a value
+(`--tag`, `--build-arg`, `--platform`, `--iidfile`, `--output` and the rest of
+the list in the code, of docker's, buildx's, podman's, buildah's and nerdctl's
+builds) and the short ones (`-t`, `-f`, `-o`, `-v`, `-c` and `-m`) take the next
+word or the rest of theirs, and any other option is a flag, so that one the
+guard does not know can only make a value a context it judges, never hide the
+context. A value that may be several words when it runs (`-t $T`) may be
+options or the context, and is a path only known when it runs. A cluster that
+holds `v` has the mounts' reading, its value being a volume's, not the
+context. A word that starts as an option and is only known when it runs is
+read as any option by the mounts, except `--ssh` and `--file` written so. A
 secret given as a file (`--secret id=k,src=PATH`) is a mount of it, as above;
-`--secret id=k,env=X` and a file of the workspace are not. `--build-context
-NAME=PATH`, which sends a second folder, is not read.
+`--secret id=k,env=X` and a file of the workspace are not. Two things are not
+read, and are safe whatever the path ([#422](https://github.com/camiloazula/milo-guards/issues/422)):
+`--build-context NAME=PATH`, which sends a second folder, and a secret that says
+`type=file`.
 
 A container that reaches the machine with no path to mount runs a command on
 it too, and is `unreadable` for what it is given: `--privileged` ("has every

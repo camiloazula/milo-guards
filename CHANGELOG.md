@@ -10,17 +10,28 @@ a caller is here, what it changes inside a guard is in the commits.
   which may be a daemon on another machine, as a container's mount is: the
   context folder, the file `-f` names as the Dockerfile and `--ssh`. `docker
   build ~`, `docker build ~/.ssh`, `docker build /` and a folder outside the
-  workspace or one only known when it runs are `unreadable`, `builds an image
-  from your home directory`; `docker build -f ~/.ssh/id_rsa .` is `builds an
-  image with your SSH keys as its Dockerfile`; and `docker build --ssh
-  default .`, also `--ssh=default` and `--ssh id=PATH`, is `gives a build your
-  SSH keys`. Also for `docker buildx build`, `docker image build`, `podman
-  build`, `nerdctl build`, `buildah bud` and `sudo`, in any option order;
-  `docker build .`, `docker build -t x ./app`, `docker build -f
-  ./Dockerfile.dev .`, `--build-arg`, a URL or `-` as the context and
-  `--secret id=k,src=.env` in the workspace stay `safe`
-  ([#361](https://github.com/camiloazula/milo-guards/issues/361)). No
-  everyday answer moves.
+  workspace or one only known when it runs are `unreadable`, and the reason
+  names the place: `builds an image from your home directory`, `…from your SSH
+  keys`, `…from the root of the disk`, `…from a path outside the workspace`,
+  `…from a path only known when it runs`; `docker build -f ~/.ssh/id_rsa .` is
+  `builds an image with your SSH keys as its Dockerfile`; and `docker build
+  --ssh default .`, also `--ssh=default`, `--ssh="$X"` and `--ssh id=PATH`, is
+  `gives a build your SSH keys`. Also for `docker buildx build` (and `buildx
+  b`), `docker image build`, `podman build`, `nerdctl build`, `buildah bud`
+  and `sudo`, in any option order; `docker build .`, `docker build -t x
+  ./app`, `docker build -f ./Dockerfile.dev .`, `--build-arg`, a URL or `-` as
+  the context, the folder the line is in written as `"$(pwd)"`, `$(pwd)` or
+  `$PWD`, the value of any option the guard knows takes one (`--tag`,
+  `--source-date-epoch "$X"`, `--sbom-output ../sbom.json`) and `--secret
+  id=k,src=.env` in the workspace stay `safe`. By design, two lines that look
+  everyday are `unreadable` now: `docker build -t x -f Dockerfile ..` run from
+  the workspace root, whose context is a folder holding the workspace, and
+  `docker build "$CONTEXT_DIR"`, a context only known when it runs. `--build-context
+  NAME=PATH`, which sends a second folder, and `--secret id=k,type=file,src=PATH`
+  are not read
+  ([#422](https://github.com/camiloazula/milo-guards/issues/422))
+  ([#361](https://github.com/camiloazula/milo-guards/issues/361)). No answer of
+  the everyday record moves.
 
 ## 0.3.18 (2026-12-04)
 

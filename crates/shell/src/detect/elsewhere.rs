@@ -131,7 +131,7 @@ impl Checker<'_> {
         let given = if let Some(options) = run_options(key, &unit.args) {
             given_mounts(unit, options)
         } else if let Some(options) = scanned_options(key, &unit.args) {
-            scanned_mounts(unit, options)
+            scanned_mounts(unit, options, build_options(key, &unit.args).is_some())
         } else {
             return;
         };
@@ -189,31 +189,31 @@ impl Checker<'_> {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
         };
+        let folders = self.folders(unit.shell);
         for sent in sent_to_build(unit, options) {
-            match sent {
-                Sent::Ssh(word) => self.add(
-                    Rule::Unreadable,
-                    "gives a build your SSH keys".to_string(),
-                    Some(&word),
-                ),
-                Sent::Context(word) => {
-                    if let Some(place) = self.beyond_workspace(unit, &word) {
-                        self.add(
-                            Rule::Unreadable,
-                            format!("builds an image from {}", place.words()),
-                            Some(&word),
-                        );
-                    }
+            let (word, say): (Arg, &dyn Fn(&str) -> String) = match sent {
+                Sent::Ssh(word) => {
+                    self.add(
+                        Rule::Unreadable,
+                        "gives a build your SSH keys".to_string(),
+                        Some(&word),
+                    );
+                    continue;
                 }
-                Sent::Dockerfile(word) => {
-                    if let Some(place) = self.beyond_workspace(unit, &word) {
-                        self.add(
-                            Rule::Unreadable,
-                            format!("builds an image with {} as its Dockerfile", place.words()),
-                            Some(&word),
-                        );
-                    }
-                }
+                Sent::Context(word) => (word, &|place| format!("builds an image from {place}")),
+                Sent::Dockerfile(word) => (word, &|place| {
+                    format!("builds an image with {place} as its Dockerfile")
+                }),
+            };
+            // The folder the line is in, written as a variable or a command
+            // substitution, is the workspace, as a mount's source is.
+            let word = if word.known().is_none() {
+                unknown_source(&word, folders)
+            } else {
+                word
+            };
+            if let Some(place) = self.beyond_workspace(unit, &word) {
+                self.add(Rule::Unreadable, say(place.words()), Some(&word));
             }
         }
     }
@@ -567,7 +567,10 @@ fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
                 "build" => Some(rest),
                 "buildx" | "builder" | "image" => {
                     let (sub, rest) = resources::command(rest, &["--builder"])?;
-                    (sub.known()? == "build").then_some(rest)
+                    // `docker buildx b` is `docker buildx build`.
+                    let build = sub.known()? == "build"
+                        || (command.known()? == "buildx" && sub.known()? == "b");
+                    build.then_some(rest)
                 }
                 _ => None,
             }
@@ -609,14 +612,20 @@ fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
 /// value of `-v` and `--volume`, `--mount` and `--mount-add`, and the source
 /// of a file a build is given as a secret (`--secret id=k,src=PATH`), read as
 /// a mount is. A word only known when it runs that may be options, or that
-/// starts as one, may be any of them.
-fn scanned_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
+/// starts as one, may be any of them; in a `build`, one that does not start
+/// as an option, and `--ssh` and `--file` written with an expansion, are read
+/// by [`sent_to_build`] as what the build is sent.
+fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<Given> {
     let mut given = Vec::new();
     let mut at = 0;
     while let Some(arg) = options.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            if may_split(arg, unit.shell) || starts_as_option(arg, unit.shell) {
+            let sent = build
+                && (!starts_as_option(arg, unit.shell)
+                    || spelled_long(arg, unit.shell)
+                        .is_some_and(|(name, _)| matches!(name, "ssh" | "file")));
+            if !sent && (may_split(arg, unit.shell) || starts_as_option(arg, unit.shell)) {
                 given.push(Given::Unread(arg.clone()));
             }
             continue;
@@ -653,17 +662,17 @@ fn scanned_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
     given
 }
 
-/// The short options of a build that take a value (`-t`, `-f`, `-o`, `-v`,
-/// podman's `-a`, `-c`, `-e` and `-m`), so that the letters of a value in a
-/// cluster are not read as options and the value is not the context.
-const BUILD_VALUED_SHORT: &str = "acefmotv";
+/// The short options of a build that take a value (`-t`, `-f`, `-v`, `-o` of
+/// docker's and nerdctl's, `-c` and `-m`), so that the letters of a value in
+/// a cluster are not read as options and the value is not the context.
+const BUILD_VALUED_SHORT: &str = "cfmotv";
 
 /// The long options of a build that take a value as their own word or after
 /// `=` (docker's, buildx's, podman's and buildah's), which are not the
 /// context. Any other option is read as a flag: a word after it is an operand,
 /// so one missed makes its value a context the guard judges, never hides the
-/// context. An option that takes a value or none (`--pull`, `--tls-verify`,
-/// `--provenance`) is left out.
+/// context. An option that takes a value or none (`--pull`, `--tls-verify`)
+/// is left out.
 const BUILD_VALUED: &[&str] = &[
     "add-host",
     "allow",
@@ -675,20 +684,26 @@ const BUILD_VALUED: &[&str] = &[
     "build-arg-file",
     "build-context",
     "builder",
+    "buildkit-host",
     "cache-from",
     "cache-to",
     "cache-ttl",
+    "call",
     "cap-add",
     "cap-drop",
     "cert-dir",
     "cgroup-parent",
     "cgroupns",
+    "compression-format",
+    "compression-level",
+    "cpp-flag",
     "cpu-period",
     "cpu-quota",
     "cpu-shares",
     "cpuset-cpus",
     "cpuset-mems",
     "creds",
+    "cw",
     "decryption-key",
     "device",
     "dns",
@@ -698,12 +713,16 @@ const BUILD_VALUED: &[&str] = &[
     "file",
     "format",
     "from",
+    "group-add",
     "hooks-dir",
     "ignorefile",
     "iidfile",
+    "iidfile-raw",
+    "ipc",
     "isolation",
     "jobs",
     "label",
+    "layer-label",
     "logfile",
     "manifest",
     "memory",
@@ -713,17 +732,48 @@ const BUILD_VALUED: &[&str] = &[
     "network",
     "no-cache-filter",
     "os",
+    "os-feature",
+    "os-version",
     "output",
+    "pid",
     "platform",
+    "policy",
     "progress",
+    "provenance",
+    "resource",
+    "retry",
+    "retry-delay",
     "runtime",
+    "runtime-flag",
+    "sbom",
+    "sbom-image-output",
+    "sbom-image-purl-output",
+    "sbom-merge-strategy",
+    "sbom-output",
+    "sbom-purl-output",
+    "sbom-scanner-command",
+    "sbom-scanner-image",
     "secret",
     "security-opt",
     "shm-size",
+    "sign-by",
+    "source-date-epoch",
+    "source-policy-file",
     "ssh",
     "tag",
     "target",
+    "timestamp",
     "ulimit",
+    "unsetannotation",
+    "unsetenv",
+    "unsetlabel",
+    "userns",
+    "userns-gid-map",
+    "userns-gid-map-group",
+    "userns-uid-map",
+    "userns-uid-map-user",
+    "uts",
+    "variant",
     "volume",
 ];
 
@@ -749,8 +799,16 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
     while let Some(arg) = options.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            if !(may_split(arg, unit.shell) || starts_as_option(arg, unit.shell)) {
-                sent.push(Sent::Context(arg.clone()));
+            // `--ssh="$X"` and `--file="$F"`: the option and the value written
+            // with it. Any other option written so is a mount's to read.
+            match spelled_long(arg, unit.shell) {
+                Some(("ssh", _)) => sent.push(Sent::Ssh(arg.clone())),
+                Some(("file", Some(value))) => {
+                    sent.push(Sent::Dockerfile(Arg::Unknown(value.to_string())));
+                }
+                Some(_) => {}
+                None if starts_as_option(arg, unit.shell) => {}
+                None => sent.push(Sent::Context(arg.clone())),
             }
             continue;
         };
@@ -768,8 +826,13 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
             if BUILD_VALUED.contains(&name) {
                 let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
                 at += used - 1;
-                if let (true, Some(value)) = (name == "file", value) {
-                    sent.push(Sent::Dockerfile(value));
+                match (name, value) {
+                    ("file", Some(value)) => sent.push(Sent::Dockerfile(value)),
+                    // A value that may be several words when it runs may be
+                    // options too, any of them: read as a context is.
+                    // (The mounts read their own.)
+                    ("volume" | "mount" | "secret" | "ssh", _) | (_, None) => {}
+                    (_, Some(value)) => sent.extend(split_value(unit, value)),
                 }
             }
             continue;
@@ -778,20 +841,44 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
             sent.push(Sent::Context(arg.clone()));
             continue;
         };
-        if let Some((index, letter)) = bundle
+        // `-v` first, as the mounts read a cluster: its value is theirs.
+        let valued = bundle
             .char_indices()
-            .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
-        {
+            .find(|(_, letter)| *letter == 'v')
+            .or_else(|| {
+                bundle
+                    .char_indices()
+                    .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
+            });
+        if let Some((index, letter)) = valued {
             let rest = &bundle[index + letter.len_utf8()..];
             let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
             let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
             at += used - 1;
-            if let (true, Some(value)) = (letter == 'f', value) {
-                sent.push(Sent::Dockerfile(value));
+            match (letter, value) {
+                ('f', Some(value)) => sent.push(Sent::Dockerfile(value)),
+                ('v', _) | (_, None) => {}
+                (_, Some(value)) => sent.extend(split_value(unit, value)),
             }
         }
     }
     sent
+}
+
+/// The value of a build's option as a context when it may be several words
+/// when it runs (`--tag $T`), any of which may be options or the context.
+fn split_value(unit: &Unit, value: Arg) -> Option<Sent> {
+    (value.known().is_none() && may_split(&value, unit.shell)).then_some(Sent::Context(value))
+}
+
+/// The name of the long option a word only known when it runs spells, and the
+/// value written with it, as it is written (`--ssh="$X"`).
+fn spelled_long(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {
+    let long = spelled_option(arg, shell)?.strip_prefix("--")?;
+    Some(
+        long.split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value))),
+    )
 }
 
 /// The commands of `docker`, `podman` and `nerdctl` that copy a file between
