@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.33 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `find -exec` of an uploader over the workspace, or
+over a secret by its own name, is read as sending it, as the piped `find |
+xargs` form is. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.32,
+and none moved.
+
 - `milo-guards-shell`: the file `find -exec` (also `-execdir`, `-ok` and
   `-okdir`) hands an uploader for its `{}` is judged as the listing the piped
   form is, by the folder `find` starts in as well as by what it holds. `find .
