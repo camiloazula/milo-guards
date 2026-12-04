@@ -1248,6 +1248,19 @@ fn attached_short(text: &str) -> Option<(&str, &str)> {
     (!value.is_empty() && !value.starts_with('=')).then_some((option, value))
 }
 
+/// The letters of a short option and the value attached to them, when the
+/// value starts with the first expansion of the word (`-f` and `$__v/…` in
+/// `-f$d/…`): a dash and ASCII letters, nothing else, before it.
+fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
+    let at = text.find(crate::posix::OPAQUE)?;
+    let (option, value) = text.split_at(at);
+    let letters = option.strip_prefix('-')?;
+    letters
+        .chars()
+        .all(|c| c.is_ascii_alphabetic())
+        .then_some((option, value))
+}
+
 /// What stands before the file `arg` names, and the rest of the word: an
 /// option's name and `=` (`--post-file=…`), and, in a value of a curl option
 /// that reads a file from it, what marks the file (`@`, `name=@`, `name=<`,
@@ -1312,6 +1325,19 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                     };
                 }
             }
+        } else if let Some((option, value)) =
+            letters_before_variable(text).filter(|_| matches!(via, Via::Plain | Via::Read))
+        {
+            // A short option of any other program with its value attached
+            // (`-f$d/…`, `-A$d/…`, `-nf$d/…`): the letters stay before the
+            // file, as the program reads them, and the opener of the
+            // program decides which one of them takes it.
+            prefix = option.to_string();
+            word = Arg::Template {
+                text: value.to_string(),
+                source: value.into(),
+                runs: false,
+            };
         } else if text.starts_with('-') {
             if let Some((option, value)) = text.split_once('=') {
                 if matches!(via, Via::Curl(_)) {

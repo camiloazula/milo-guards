@@ -6322,7 +6322,16 @@ known when it runs; in any other POSIX line `//` is a folder of the root, as
 an option or a program puts before the file in a word stays: an option's name
 and `=`, the letters of a short option of curl that has its value attached
 (`-T…`, `-sd@…`, `-Ff=@…`), and, in a value of a curl option that reads a file
-from it, the mark that says so, as curl reads it. A name only partly known is a name in the
+from it, the mark that says so, as curl reads it. The letters of a short option
+of any other program with its value attached to them, before the first
+variable (`grep -f$X/.ssh/id_rsa`, `sed -nf$X/.ssh/id_rsa`, `mail
+-A$X/.ssh/id_rsa a@b`), stay too, and the program's own reading of the word
+says which letter takes the file: it is the file of the option in the next word
+(`grep -f $X/.ssh/id_rsa`), as the word written out
+(`grep -f/home/me/.ssh/id_rsa`) is, and `cat -n$X/.ssh/id_rsa`, whose `-n`
+takes none, is a cluster of flags, as it is written out. Only a dash and
+letters stand before the variable; a word that starts with the variable after
+the dash (`-$X/…`), a digit or a `=` is read as it was. A name only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
 read from it is read the same way. A name that is no key there is no finding.
