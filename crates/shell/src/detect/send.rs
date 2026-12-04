@@ -2878,7 +2878,7 @@ struct Upload {
 /// `Invoke-WebRequest`, whose alias it is in Windows PowerShell: pwsh has no
 /// such alias and runs the program itself, so the word is read as both, and
 /// what either sends counts.
-fn native_web(unit: &Unit, key: &str) -> Option<&'static str> {
+pub(super) fn native_web(unit: &Unit, key: &str) -> Option<&'static str> {
     if unit.shell != Shell::PowerShell || key != "invoke-webrequest" {
         return None;
     }

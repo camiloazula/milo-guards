@@ -32,6 +32,27 @@ a caller is here, what it changes inside a guard is in the commits.
   `send_secret`; the write side skipped them already, and a line with no
   such option keeps every answer. No everyday answer moves.
 
+- `milo-guards-shell`: `curl.exe` and `wget.exe` in PowerShell and cmd, and
+  `curl` in cmd (the `curl.exe` that comes with Windows), read the files they
+  take options, cookies, logins, a key and a certificate from, and a `file:`
+  URL, as they are read in a POSIX shell, a secret among them `read_secret`
+  ([#418](https://github.com/camiloazula/milo-guards/issues/418)).
+  `curl.exe --cookie C:\Users\me\.ssh\id_rsa https://x.example` and
+  `curl.exe -b $HOME\.ssh\id_rsa https://x` in PowerShell, and `wget.exe
+  --private-key=C:\Users\me\.ssh\id_rsa https://x.example` and `wget.exe
+  --load-cookies=%USERPROFILE%\.ssh\id_rsa https://x` in cmd, were `safe` and
+  are `read_secret`, `reads your SSH keys`; `curl.exe -K C:\Users\me\.netrc
+  https://x.example` was `unknown` alone and is `read_secret`, `reads your
+  saved logins`, besides the `unknown`; so are `--netrc-file`, `--config`,
+  wget's `--certificate`, `--config` and `-i`, and `curl.exe
+  file:///C:/Users/me/.ssh/id_rsa`, whose drive after the slashes is read as
+  the drive's path. A bare `curl` or `wget` in PowerShell, which is
+  `Invoke-WebRequest` in Windows PowerShell and the program itself in pwsh, is
+  read as both, as for what it sends. A file in the workspace, `curl.exe -b
+  cookies.txt`, `-b a=b`, `curl.exe -K -` and `Invoke-WebRequest` keep their
+  answers, and a `-K` file that is not a secret stays `unknown`. No everyday
+  answer moves.
+
 - `milo-guards-shell`: a POSIX line of many short pipelines is stopped before
   the parse past 4,096 pipes in all, and takes under a fifth of a second at
   the length limit where it took just over a quarter
