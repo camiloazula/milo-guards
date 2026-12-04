@@ -8,7 +8,7 @@ use crate::path::{pattern_folder, within};
 use crate::said::Said;
 use crate::unit::{
     self, could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged,
-    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
+    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -500,6 +500,54 @@ impl Checker<'_> {
         }
     }
 
+    /// The folder `git clone` or `git init` copies into the new repository,
+    /// its hooks with it: git runs them at the end of a clone and at a later
+    /// commit. It is the `--template` the line gives, else the
+    /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
+    /// (clone's own `-c` is read after the copy, so it is no template). A
+    /// folder in a workspace is the workspace's own, as a script there is;
+    /// one outside, or only known when it runs, is `unknown`. None, written
+    /// as an empty value, copies nothing.
+    fn template_hooks(
+        &mut self,
+        unit: &Unit,
+        (sub, repository): (&str, Option<&Arg>),
+        rest: &[Arg],
+        variable: Option<&Arg>,
+        configs: &[&str],
+    ) {
+        let Some((value, target)) = template_option(rest)
+            .or_else(|| variable.map(|value| (value.clone(), Some(value))))
+            .or_else(|| {
+                configs
+                    .iter()
+                    .rev()
+                    .find_map(|config| template_config(config))
+                    .map(|value| (Arg::Known(value.to_string()), None))
+            })
+        else {
+            return;
+        };
+        // A relative folder is from where `git -C` moves it to.
+        let moved = repository.map(|folder| within(unit.dir.as_ref(), folder, unit.shell));
+        let outside = match &value {
+            Arg::Known(text) if text.is_empty() => false,
+            Arg::Known(_) => self
+                .resolver
+                .workspace_of(moved.as_ref().or(unit.dir.as_ref()), &value, unit.shell)
+                .is_none(),
+            _ => true,
+        };
+        if outside {
+            let said = if sub == "clone" {
+                "runs a command through a template's hooks"
+            } else {
+                "installs a template's hooks"
+            };
+            self.add(Rule::Unknown, said, target);
+        }
+    }
+
     /// A config setting only known when it runs: `unknown`, unless what is
     /// written of it names a key whose value git never runs.
     fn unread_config(&mut self, value: &Arg, shell: Shell) {
@@ -583,6 +631,17 @@ impl Checker<'_> {
         // `core.sshCommand`), as `git -c` does.
         if sub == "clone" {
             self.clone_config(rest, shell);
+        }
+        // Both copy a template folder, hooks included, into the repository
+        // they make.
+        if matches!(sub, "clone" | "init") {
+            self.template_hooks(
+                unit,
+                (sub, repository),
+                rest,
+                environment.template.as_ref(),
+                &configs,
+            );
         }
         let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
         // Whether an argument only known when it runs may be the option.
@@ -1586,6 +1645,9 @@ struct Environment {
     /// not sure to be harmless, or the variable itself for a pair the line
     /// does not set.
     unread: Option<Arg>,
+    /// The last value the line gives `GIT_TEMPLATE_DIR`, the folder `git
+    /// clone` and `git init` copy into the new repository.
+    template: Option<Arg>,
 }
 
 /// The most `GIT_CONFIG_KEY_<n>` pairs read; a count above it may set any
@@ -1603,6 +1665,7 @@ fn environment_config(unit: &Unit) -> Environment {
     let mut found = Environment {
         configs: Vec::new(),
         unread: None,
+        template: None,
     };
     if variables.is_empty() {
         return found;
@@ -1614,6 +1677,7 @@ fn environment_config(unit: &Unit) -> Environment {
             .find(|(noted, _)| *noted == name)
             .map(|(_, value)| *value)
     };
+    found.template = last(GIT_TEMPLATE_DIR).cloned();
     let unread = |found: &mut Environment, arg: &Arg| {
         if found.unread.is_none() {
             found.unread = Some(arg.clone());
@@ -1670,6 +1734,47 @@ fn environment_config(unit: &Unit) -> Environment {
         }
     }
     found
+}
+
+/// The value of the last `--template` (any prefix of it, `--templ=`) a `git
+/// clone` or `git init` is given, with the word that gives it: joined with
+/// `=`, or the word after. An empty value is no template.
+fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
+    let mut found = None;
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let Some(text) = arg.known() else {
+            // `--template=$DIR`: the value is only known when it runs.
+            if let Some(value) = unit::unknown_joined(arg, |name| git_long(name, "template")) {
+                found = Some((value, Some(arg)));
+            }
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if !git_long(text, "template") {
+            continue;
+        }
+        match text.split_once('=') {
+            Some((_, value)) => found = Some((Arg::Known(value.to_string()), Some(arg))),
+            None => {
+                if let Some(value) = words.next() {
+                    found = Some((value.clone(), Some(value)));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The value of an `init.templateDir` setting, as `-c` takes it
+/// (`key=value`, the key in any case).
+fn template_config(config: &str) -> Option<&str> {
+    let (key, value) = config.split_once('=')?;
+    key.trim()
+        .eq_ignore_ascii_case("init.templatedir")
+        .then_some(value)
 }
 
 /// How many pairs `GIT_CONFIG_COUNT` says git reads: a number in decimal,

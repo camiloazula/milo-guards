@@ -996,6 +996,10 @@ pub(crate) const PSQL_PROGRAMS: [&str; 7] = [
 /// The variable git hands the `-c` settings it was given to a git it starts.
 pub(crate) const GIT_CONFIG_PARAMETERS: &str = "GIT_CONFIG_PARAMETERS";
 
+/// The variable that names the folder `git clone` and `git init` copy into
+/// the new repository (its hooks with it), unless `--template` does.
+pub(crate) const GIT_TEMPLATE_DIR: &str = "GIT_TEMPLATE_DIR";
+
 /// The variable that says how many `GIT_CONFIG_KEY_<n>` and
 /// `GIT_CONFIG_VALUE_<n>` pairs git reads.
 pub(crate) const GIT_CONFIG_COUNT: &str = "GIT_CONFIG_COUNT";
@@ -1246,7 +1250,8 @@ pub(crate) fn matters_to_ruby(name: &str) -> bool {
 /// Whether a program reads the variable `name` as arguments or a command
 /// line of its own: terraform's [`tf_cli_args`], npm's [`npm_call`], the
 /// editor, pager and shell `psql` runs ([`PSQL_PROGRAMS`]), the config git
-/// reads from its environment ([`git_config_variable`]), and the commands
+/// reads from its environment ([`git_config_variable`]), the folder it copies
+/// into a repository it makes (`GIT_TEMPLATE_DIR`), and the commands
 /// other programs run that a variable names (`GIT_SSH_COMMAND`,
 /// `LESSOPEN`; see [`crate::launch::is_command_variable`]). The line's
 /// values of these are noted where it sets them (see
@@ -1260,6 +1265,7 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
         || npm_call(name)
         || PSQL_PROGRAMS.contains(&name)
         || git_config_variable(name)
+        || name == GIT_TEMPLATE_DIR
         || crate::launch::is_command_variable(name)
 }
 
@@ -1269,10 +1275,11 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
 /// variable already holds, which the guard cannot see, so what the path is
 /// is only known when it runs. The variables Ruby's tools read for a path,
 /// `BUNDLE_GEMFILE` and `LOCATION` among them, those that name a file a
-/// download tool reads, and the files a shell runs first (`BASH_ENV`, `ENV`).
+/// download tool reads, the files a shell runs first (`BASH_ENV`, `ENV`), and
+/// the template folder git copies into a repository it makes.
 pub(crate) fn names_one_path(name: &str) -> bool {
     SETTINGS_VARIABLES.contains(&name)
-        || matches!(name, "BASH_ENV" | "ENV")
+        || matches!(name, "BASH_ENV" | "ENV" | GIT_TEMPLATE_DIR)
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
         || ruby_loader(name, true).is_some_and(|loader| {
@@ -1525,6 +1532,7 @@ pub(crate) fn argument_variable(name: &str) -> Option<String> {
     let upper = name.to_ascii_uppercase();
     if upper == "TF_CLI_ARGS"
         || git_config_variable(&upper)
+        || upper == GIT_TEMPLATE_DIR
         || SETTINGS_VARIABLES.contains(&upper.as_str())
     {
         return Some(upper);

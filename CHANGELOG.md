@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `git clone` and `git init` given a template folder
+  outside the workspace, or one only known when it runs, are `unknown`
+  ([#414](https://github.com/camiloazula/milo-guards/issues/414)). git
+  copies the template's `hooks` into the new repository and runs
+  `post-checkout` at the end of a clone, and the hooks of an init at a later
+  commit, so `git clone --template=/tmp/t url` (also `--template /tmp/t`, the
+  `--templ=` prefix, `--template=$X`), `GIT_TEMPLATE_DIR=/tmp/t git clone
+  url` and `git -c init.templateDir=/tmp/t clone url` are `unknown`, "runs a
+  command through a template's hooks", and the same for `git init`,
+  "installs a template's hooks". A folder in the workspace
+  (`--template=./tpl`) is its own, an empty one (`--template=`) is no
+  template and wins over the variable and the config, and clone's own `-c
+  init.templateDir=…` is set after the copy, so it is no template. No
+  everyday answer moves.
+
 ## 0.3.24 (2026-12-04)
 
 A patch release. No answer changes: a line of many assignments of a counter

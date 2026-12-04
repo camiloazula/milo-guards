@@ -5087,6 +5087,24 @@ network; `husky` alone, `husky install` and `husky init` set
 add` and `simple-git-hooks` write the hooks in `.git/hooks`. `pre-commit
 run`, `lefthook run` and the like run the hooks and write none.
 
+`git clone` and `git init` copy a template folder, its `hooks` with it, into
+the repository they make: git runs the clone's `post-checkout` at the end of
+the clone, and the init's hooks at a later commit. The folder is the last
+`--template` the line gives (any prefix of the name, `--templ=DIR`, joined
+with `=` or as the next word), else the `GIT_TEMPLATE_DIR` it sets (in front,
+with `env`, exported, `$env:`, cmd's `set`), else the `init.templateDir` of
+`git -c` or of git's environment config, in any case of the key, the last
+one given; clone's own `-c` is set after the copy, so it is no template. A
+folder in a workspace is the workspace's own, as a script there is (a
+relative one from where the line is, or where `git -C` moves it to); one
+outside, or only known when it runs, is `unknown`, "runs a command through a
+template's hooks" for a clone and "installs a template's hooks" for an init,
+since an init's hooks are installed at once and run later. An empty value is
+no template, and `--template=` is none whatever the variable and the config
+say. A `GIT_TEMPLATE_DIR+=x` is only known when it runs, as a value appended
+to the one path a variable names is. Another command that clones (`git
+submodule add`) is not read for it.
+
 ### Protected paths
 
 A caller names what it gates with (its settings, its rules, the folder it keeps
@@ -7014,6 +7032,10 @@ Some risks only show when units are read together.
   unless the key is written out and is one git only records (see [Values
   only known when they run](#values-only-known-when-they-run)). Reading
   them is fine.
+- **A template of hooks.** `git clone` and `git init` given a template
+  folder (`--template`, `GIT_TEMPLATE_DIR`, `-c init.templateDir`) outside
+  the workspace, or one only known when it runs: git copies its hooks into
+  the new repository, and runs them.
 - **In-place edits.** `perl -pi -e` is an edit like `sed -i`, judged by the
   files it edits, when its code is only substitutions (`s/a/b/g`, `tr/.../.../`)
   that run nothing. An `/e` flag, `@{[...]}`, backticks or any other code make
