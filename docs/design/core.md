@@ -447,14 +447,16 @@ itself.
     as before the caller named the secret; `named_secret` gives the secret's
     words for it, and a guard asks it wherever a read lands on a protected
     path, so the read is still a read of the secret. Naming a path twice so
-    loses no finding: the file guard's write is `write_protected` and its read
-    `read_secret`, and the shell guard's write, move or delete is `overwrite`
-    or `delete` in the protected path's words and its read or send
-    `read_secret` or `send_secret` in the secret's, through a pattern too
-    (the guard asks `picks_secret` for a pattern, whose place is `Protected`). The other order
-    (the secret first) would have turned a write's `write_protected` into
-    `write_sensitive`, and a caller that refuses the one and asks on the other
-    would have let through less than it said.
+    loses no finding: the file guard's write is `write_protected` and
+    `write_sensitive` and its read `read_secret`, and the shell guard's write,
+    move or delete is `overwrite` or `delete` in the protected path's words
+    and its read or send `read_secret` or `send_secret` in the secret's,
+    through a pattern too (the guard asks `picks_secret` for a pattern, whose
+    place is `Protected`). The other order (the secret first) would have
+    turned a write's `write_protected` into `write_sensitive`, and a caller
+    that refuses the one and asks on the other would have let through less
+    than it said; so the secret is a second fact a guard asks for, never
+    instead of the protected one.
   - A workspace that holds a named secret, or is under one, is not clear
     (`cwd_is_clear`): a plain name there may be the secret.
   - With no secret named, every answer is what it was.
@@ -977,7 +979,11 @@ path made absolute, with the working directory and `~` applied.
   startup file or the history is not one. A secret the caller names counts,
   its words first, and only a named folder has something below its name. A POSIX part that can match `..`
   (`.*`, `.?`, `.[.]`) is also read as `.` and `..`, here and in `place`, where
-  the most serious reading wins. It is `None` for a path with no
+  the most serious reading wins; a reading with no wildcard left
+  (`.*/.*/.ssh/id_rsa` from `~/work/repo` is `../../.ssh/id_rsa`) that is a key
+  under a protected folder is `Protected` to `place`, and is picked as
+  `named_secret` reads it, so protecting `~/.ssh` hides no key from a pattern
+  that climbs to it. It is `None` for a path with no
   wildcard (that is `place`'s) and for one known only when it runs. It does not
   change `place`, so the shell guard's verdicts for deleting and writing stay
   what they were.

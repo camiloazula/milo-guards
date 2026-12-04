@@ -89,8 +89,11 @@ environment file`), however it is spelled, as a protected path is compared:
 without case on every host, in either canonical spelling, by a Windows short
 name, with the trailing dots and spaces Windows drops. A write to one is
 `write_sensitive`, as a write to a key is. A path both protected and secret
-keeps `write_protected` for a write, and a read of it is `read_secret` in the
-secret's words, so naming a path twice loses neither finding. A file API's
+is a write of both, `write_protected` first and then `write_sensitive`, and a
+read of it is `read_secret` in the secret's words, so naming a path twice loses
+neither finding; so a write to `~/.ssh/authorized_keys` with `~/.ssh`
+protected is `write_protected` and `write_sensitive`, and a path with no secret
+under it (`~/.agent/rules`) is `write_protected` alone. A file API's
 path is one literal path, so a bracket is a character of a named path's name:
 `app/[id]/secret.json` reads the secret named there (and a write to it is
 `write_sensitive`), and a protected path with a bracket in its name is that

@@ -2609,9 +2609,14 @@ impl Resolver {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
         self.picks_one(path, flavour, hidden).or_else(|| {
-            climbing(path.text(), flavour)
-                .iter()
-                .find_map(|variant| self.picks_one(respell(path, variant), flavour, hidden))
+            climbing(path.text(), flavour).iter().find_map(|variant| {
+                let variant = respell(path, variant);
+                // A reading with no wildcard left (`../../.ssh/id_rsa`) is
+                // one path, which a protected folder it is under places as
+                // protected, hiding the key it is.
+                self.picks_one(variant, flavour, hidden)
+                    .or_else(|| self.protected_secret(variant, flavour))
+            })
         })
     }
 

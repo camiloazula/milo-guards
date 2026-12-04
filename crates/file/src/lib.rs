@@ -240,15 +240,17 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         // A secret the caller named, read as the one literal path a file API
         // takes: a bracket is a character of its name (`app/[id]/x.json`),
         // and a path also protected is protected to the resolver, so a
-        // write keeps its own rule there and a read is a read of the secret.
+        // write keeps its protected rule there and a read is a read of the
+        // secret.
         let named = resolver.named_secret(*reading, flavour);
+        // A write to a secret is `write_sensitive`, after the rule of the
+        // place below: a path both protected and secret is a write to both,
+        // the protected one first.
+        let mut also = None;
         if let Some(words) = named {
             match access {
                 Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
-                Access::Write if !matches!(place, Place::Protected(_) | Place::Sensitive(..)) => {
-                    add(Rule::WriteSensitive, format!("writes to {words}"));
-                }
-                Access::Write => {}
+                Access::Write => also = Some(words),
             }
         }
         // A bracket in a named or a protected path's own name is that path,
@@ -283,6 +285,9 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         }
         if let Some((rule, reason)) = of_place(access, place) {
             add(rule, reason);
+        }
+        if let Some(words) = also {
+            add(Rule::WriteSensitive, format!("writes to {words}"));
         }
         // A share of a disk is outside as spelled, and the disk it may be is
         // judged too: the more serious place of the two is not the only

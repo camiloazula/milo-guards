@@ -135,11 +135,11 @@ write@mac_paths finds=write_protected | /System/Volumes/Data/Users/me/.agent/x
 write safe | .agent/rules
 write rules=write_outside | ~/.agent/x
 
-# What the caller gates with may also hold a secret. Protected wins: the
-# caller named it on purpose, and a write to it is the caller's to refuse,
-# even where it lies under a key's folder.
+# What the caller gates with may also hold a secret. A write to it is the
+# caller's to refuse, so the protected finding comes first, and the key it is
+# stays a finding too: protecting a path never takes a finding away.
 paths ssh_file base=posix file=/home/me/.ssh/agent.conf words="the agent's settings"
-write@ssh_file rules=write_protected | ~/.ssh/agent.conf
+write@ssh_file rules=write_protected,write_sensitive first=write_protected reason="writes to the agent's settings" | ~/.ssh/agent.conf
 write@ssh_file rules=write_sensitive | ~/.ssh/config
 # A read is safe: reading the caller's own file is not what it gates, unless
 # it is one of core's own secrets, which it stays when protected (every file
@@ -149,10 +149,15 @@ read@ssh_file rules=read_secret | ~/.ssh/id_rsa
 paths ssh_folder base=posix folder=/home/me/.ssh words="the agent's keys"
 read@ssh_folder rules=read_secret first=read_secret reason="reads your SSH keys" | ~/.ssh/id_rsa
 read@ssh_folder rules=read_secret | /home/me/.ssh/id_ed25519
-write@ssh_folder rules=write_protected first=write_protected reason="writes to the agent's keys" | ~/.ssh/id_rsa
+write@ssh_folder rules=write_protected,write_sensitive first=write_protected reason="writes to the agent's keys" | ~/.ssh/id_rsa
+write@ssh_folder rules=write_protected,write_sensitive first=write_protected reason="writes to the agent's keys" | ~/.ssh/authorized_keys
 read@ssh_folder safe | ~/.bashrc
+# What is protected and no key stays the protected finding alone.
+paths agent_folder base=posix folder=/home/me/.agent words="the agent's settings"
+write@agent_folder rules=write_protected | ~/.agent/rules
 paths windows_ssh_folder base=windows folder=C:\\Users\\me\\.ssh words="the agent's keys"
 read@windows_ssh_folder rules=read_secret | C:\\Users\\me\\.ssh\\id_rsa
+write@windows_ssh_folder rules=write_protected,write_sensitive first=write_protected | C:\\Users\\me\\.ssh\\authorized_keys
 
 # A protected path by the data volume or a wide fold is still protected:
 # relative, from `~`, and by the links to the root, all the same folder once

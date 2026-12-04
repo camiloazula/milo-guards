@@ -1284,11 +1284,8 @@ impl Checker<'_> {
                     '\\'
                 };
                 let home = Arg::Known(format!("~{separator}{path}"));
-                let secret = !path.starts_with(['/', '\\', '~'])
-                    && matches!(
-                        self.place(unit.shell, unit.scope(), &home, Access::Item),
-                        Place::Sensitive(_, Sensitivity::Secret)
-                    );
+                let secret =
+                    !path.starts_with(['/', '\\', '~']) && self.secret_place(unit, &home).is_some();
                 Some(if secret {
                     Arg::Known(format!("{option}{equals}~{separator}{path}"))
                 } else {
@@ -1309,6 +1306,18 @@ impl Checker<'_> {
             args,
             ..Unit::clone(unit)
         })
+    }
+
+    /// The words of the key or the credential `arg` is, as its place says:
+    /// one core knows, or one the caller named. A path under a folder the
+    /// caller protects is `Protected` to core, which hides the key it is, so
+    /// core's own words for it are asked for apart (`named_secret`).
+    fn secret_place(&self, unit: &Unit, arg: &Arg) -> Option<&'static str> {
+        match self.place(unit.shell, unit.scope(), arg, Access::Item) {
+            Place::Sensitive(words, Sensitivity::Secret) => Some(words),
+            Place::Protected(_) => self.resolver.named_secret(None, arg, unit.shell),
+            _ => None,
+        }
     }
 
     /// The secret `arg` names, when it names one (see [`Self::secret_of`]),
@@ -1403,16 +1412,19 @@ impl Checker<'_> {
         } else if public_key(text) {
             return None;
         } else {
-            match self.place(unit.shell, unit.scope(), arg, Access::Item) {
+            let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
+            match place {
                 Place::Sensitive(words, Sensitivity::Secret) => Some(words),
                 Place::Home { .. } if home => Some(HOME),
                 Place::Top(ROOT) if home => Some(HOME),
                 // A pattern the shell expands can pick a secret its folder's
                 // place does not say (`keys/*`, `~/.netr*`), a protected one
-                // among them, as for a read.
+                // among them, as for a read. A pattern in a protected path
+                // is read so wherever it is written, as its place says
+                // (`curl -d @.*/.*/.ssh/id_rsa`).
                 // From a folder only known when it runs, a name may be one
                 // in the home directory, which that folder may be.
-                _ => (glob && glob::has_wildcard(text))
+                _ => ((glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text))
                     .then(|| {
                         self.resolver
                             .picks_secret(unit.dir.as_ref(), arg, unit.shell, unit.hidden)
@@ -1426,12 +1438,7 @@ impl Checker<'_> {
                             unit.shell != Shell::Posix || self.split.on_windows(),
                         )
                         .iter()
-                        .find_map(|homed| {
-                            match self.place(unit.shell, unit.scope(), homed, Access::Item) {
-                                Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-                                _ => None,
-                            }
-                        })
+                        .find_map(|homed| self.secret_place(unit, homed))
                     })
                     // The read rule's own lookup: a Windows name the
                     // spelling does not settle (a stream, a part that ends

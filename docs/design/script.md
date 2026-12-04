@@ -269,7 +269,9 @@ write or a change of mode of a protected path is `delete`, `overwrite` or
 `permissions` in the caller's words, inside the workspace too, and reading
 one is safe; a read of a named secret is `read_secret` in the caller's words;
 a path named both keeps its protected finding for a write or a delete, and a
-read of it is a read of the secret. So is how the caller says the machine
+read of it is a read of the secret (`overwrite` is the one rule for a write to
+a key, protected or not, so `open('/home/me/.ssh/authorized_keys', 'a')` with
+`~/.ssh` protected is `overwrite`, as it is without). So is how the caller says the machine
 spells another system's drives ([Core](core.md#drive-mounts)): on WSL with
 the mount named (`Paths::drive_mounts`), `open('/mnt/c/Users/me/.ssh/id_rsa')`
 is `read_secret`, and the code is judged on the paths as spelled too, every
