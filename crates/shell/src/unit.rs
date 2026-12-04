@@ -7418,6 +7418,33 @@ pub(crate) fn parse(
     language: &tree_sitter::Language,
     recovery: Recovery,
 ) -> Option<tree_sitter::Tree> {
+    parse_reporting(split, text, language, recovery, true)
+}
+
+/// [`parse`] that leaves the finding for an error in the tree to its caller
+/// (see [`not_read_in_full`]), which says whether the tree is read in full
+/// another way; every other finding is made as `parse` makes it.
+pub(crate) fn parse_unreported(
+    split: &mut Split,
+    text: &str,
+    language: &tree_sitter::Language,
+    recovery: Recovery,
+) -> Option<tree_sitter::Tree> {
+    parse_reporting(split, text, language, recovery, false)
+}
+
+/// The finding for a tree with an error in it: the line is not read in full.
+pub(crate) fn not_read_in_full(split: &mut Split) {
+    split.problem(Rule::Unreadable, "cannot be read in full", None);
+}
+
+fn parse_reporting(
+    split: &mut Split,
+    text: &str,
+    language: &tree_sitter::Language,
+    recovery: Recovery,
+    report: bool,
+) -> Option<tree_sitter::Tree> {
     // A grammar's scanner reads a NUL as the end of its input, and stops
     // there inside quotes: a line with one is unreadable already
     // (`controlled`), and the grammar is handed another character in its
@@ -7522,8 +7549,8 @@ pub(crate) fn parse(
         return None;
     }
     if let Some(tree) = run.tree {
-        if tree.root_node().has_error() {
-            split.problem(Rule::Unreadable, "cannot be read in full", None);
+        if report && tree.root_node().has_error() {
+            not_read_in_full(split);
         }
         Some(tree)
     } else {

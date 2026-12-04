@@ -39,29 +39,35 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     let lowered = numbers::lower(ascii.as_ref());
     let original = text;
     let text = lowered.as_ref();
-    let Some(first) = unit::parse(split, text, &language, unit::Recovery::Counted) else {
+    let Some(first) = unit::parse_unreported(split, text, &language, unit::Recovery::Counted)
+    else {
         return;
     };
     // The first reading is the one that decides: a line read again with its
-    // variable paths quoted stays unreadable.
+    // variable paths quoted stays unreadable, unless that reading is whole
+    // and every word it quoted is a command's argument.
     split.note_grammar(depth, &first);
-    // Where the quotes put around a variable that is a path are, when the
-    // line is read for its ranges.
+    // Where the quotes put around a variable that is a path are.
     let mut quoted = Vec::new();
-    let keep = split.placing.is_some();
     // A line the grammar cannot read stays unreadable, whatever else is found
     // in it. When it holds a word that is a variable and a path
     // (`$HOME\.ssh\id_rsa`), which the grammar fails on, it is also read again
     // with those words quoted, so the rules see the paths.
     let fixed;
     let (text, tree) = if first.root_node().has_error() {
-        if let Cow::Owned(rewritten) = variable_paths(text, keep.then_some(&mut quoted)) {
+        if let Cow::Owned(rewritten) = variable_paths(text, Some(&mut quoted)) {
             fixed = rewritten;
-            let Some(again) = unit::parse(split, &fixed, &language, unit::Recovery::Counted) else {
+            let Some(again) =
+                unit::parse_unreported(split, &fixed, &language, unit::Recovery::Counted)
+            else {
                 return;
             };
+            if again.root_node().has_error() || !quoted_arguments(&again, &quoted) {
+                unit::not_read_in_full(split);
+            }
             (fixed.as_str(), again)
         } else {
+            unit::not_read_in_full(split);
             (text, first)
         }
     } else {
@@ -5965,6 +5971,31 @@ fn variable_paths<'t>(text: &'t str, mut quoted: Option<&mut Vec<usize>>) -> Cow
     } else {
         Cow::Borrowed(text)
     }
+}
+
+/// Whether every word [`variable_paths`] put in quotes, whose quotes are at
+/// `quoted` in the text `tree` is the reading of, is a command's argument in
+/// `tree`: a string that is a whole word of the arguments, not a part of an
+/// expression, of a subexpression or of an array.
+fn quoted_arguments(tree: &tree_sitter::Tree, quoted: &[usize]) -> bool {
+    // The opening quotes are every other one.
+    quoted.iter().step_by(2).all(|&at| {
+        let at_quote = tree.root_node().descendant_for_byte_range(at, at);
+        std::iter::successors(at_quote, Node::parent)
+            .find(|node| node.kind() == "string_literal")
+            .is_some_and(|string| {
+                [
+                    "unary_expression",
+                    "array_literal_expression",
+                    "command_elements",
+                ]
+                .iter()
+                .try_fold(string, |below, kind| {
+                    below.parent().filter(|above| above.kind() == *kind)
+                })
+                .is_some()
+            })
+    })
 }
 
 /// Where the single-quoted string that opens at `at` ends (after its closing
