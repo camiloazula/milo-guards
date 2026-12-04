@@ -89,6 +89,63 @@ powershell finds=delete reason="deletes a path only known when it runs" | Remove
 cmd finds=delete reason="deletes a path only known when it runs" | rd /s /q %CD%\\x%B%\\y
 cmd finds=delete reason="deletes a path only known when it runs" | rd /s /q .\\x%B%\\y
 
+# A PowerShell bare word that is a variable and a path is the expandable
+# string PowerShell makes of it: the grammar fails on it, the guard reads it
+# as quoted, and the line is read in full when every such word is an argument
+# of a command, so it is as safe or as risky as the quoted word is.
+powershell safe | Get-Content $HOME/notes.txt
+powershell safe | Get-Content $HOME\\notes.txt
+powershell safe | Get-Content $env:USERPROFILE\\notes.txt
+powershell safe | Get-Content ${HOME}\\notes.txt
+powershell safe | Get-Content ${env:USERPROFILE}\\notes.txt
+powershell safe | Set-Location $HOME\\Documents
+powershell safe | ls $HOME\\Documents
+powershell safe | ls $HOME\\Documents -Force
+powershell safe | Copy-Item $HOME\\a.txt .\\b.txt
+powershell safe | Get-Content -Path:$HOME\\a.txt
+powershell safe | Get-Content $HOME\\a.txt, $HOME\\b.txt
+powershell safe | Write-Output x | Get-Content $HOME\\a.txt
+powershell safe | powershell -Command 'Get-Content $HOME\\notes.txt'
+powershell safe | Get-Content "$HOME/notes.txt"
+powershell safe | Remove-Item $env:TEMP\\x.txt
+powershell rules=read_secret first=read_secret reason="reads your SSH keys" | Get-Content $HOME\\.ssh\\id_rsa
+powershell rules=read_secret first=read_secret reason="reads your SSH keys" | Get-Content $HOME/.ssh/id_rsa
+powershell rules=delete first=delete reason="deletes a path outside the workspace" | Remove-Item -Recurse $HOME\\Documents
+powershell rules=overwrite first=overwrite reason="writes to a shell startup file" | Set-Content $HOME\\.bashrc x
+# A word that is not read whole keeps the line unreadable: a member access or
+# an index after the variable, a word that starts a command, a word in an
+# expression, a subexpression or an array, and a line with another error.
+powershell rules=unreadable | Get-Content $a[0]\\x
+powershell rules=unreadable | $HOME/x arg
+powershell rules=unreadable | $x = $HOME/foo
+powershell rules=unreadable | Get-Content ($HOME/a)
+powershell rules=unreadable | echo @($HOME/a)
+powershell rules=unreadable | Get-Content $HOME\\a.txt; )
+powershell rules=unreadable | Get-Content -Path:$HOME\\a.txt,x -Force ; )
+
+# A space, a comma, a colon or a parenthesis a backtick escapes is a part of the
+# word it is in, so the `$` after it starts no word of its own: it is not put
+# in quotes, and the line stays unreadable, as the text that follows is a part
+# of one argument that a shell, or `Invoke-Expression`, runs.
+powershell finds=unreadable | cmd /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd.exe /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | & cmd /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /k echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /c type` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /c echo` $HOME\\x`&del` /q` C:\\Users\\me\\x
+powershell finds=unreadable | iex Write-Output` $HOME\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | Invoke-Expression echo` $HOME\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | Invoke-Expression -Command Write-Output` $env:USERPROFILE\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | iex Write-Output` ${HOME}\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | iex Write-Output` ${env:USERPROFILE}\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | bash -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | sh -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | wsl -e bash -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | bash -c :` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | Get-Content a`,$HOME\\x
+powershell finds=unreadable | echo `($HOME\\x
+powershell finds=unreadable | Get-Content -Path`:$HOME\\x
+
 # A name only partly known in a folder that holds keys is a name in that
 # folder.
 posix finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B

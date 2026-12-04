@@ -4312,8 +4312,11 @@ stands: `rm $n` deletes a path only known when it runs, and `cp a $n` and
 argument mode as in a double-quoted string, so the reader takes a bare word
 that holds `$name`, `${…}` or `$(…)` (not after a backtick, nor inside single
 quotes) as only known when it runs: `dd if=/dev/zero of=$d` is `wipe_disk`,
-`rm -r x$d` a `delete` and `cp a x$d` an `overwrite`. The one bare word it
-spells out is an option whose attached value is a variable and a path
+`rm -r x$d` a `delete` and `cp a x$d` an `overwrite`. A bare word that
+starts with a variable and goes on with a path (`$HOME\notes.txt`) is read
+as the double-quoted string it is, and where it is an argument it is no
+finding of its own (see the paths below). The other bare word it spells out
+is an option whose attached value is a variable and a path
 (`--post-file=$HOME\.ssh\id_rsa`; see the paths below). PowerShell ends a
 bare word at a comma that is not quoted, escaped or inside an expansion, and
 hands each item to a native program as an argument of its own; the grammar
@@ -4458,11 +4461,22 @@ judged as it was. The cases are in `tests/cases/resolved_links.cases`.
 - `$HOME`, `%USERPROFILE%` and `$env:TEMP` are the places they name.
 - A PowerShell word that is a variable and a path (`$HOME\.agent\config.yaml`,
   `$env:USERPROFILE/x`, `${HOME}\x`) is an expandable string. The grammar
-  fails on it, so the line is `unreadable` as it ever was; and it is read
-  again with such words put in double quotes (a word of plain path characters
-  after a name, where a word can begin; a line with a here-string, or a
-  subexpression in a string, is read as written), so that the rules see the
-  paths. What the second reading finds is added; the line stays `unreadable`.
+  fails on it, so the line is read again with such words put in double
+  quotes (a word of plain path characters after a name, where a word can
+  begin; a line with a here-string, or a subexpression in a string, is read
+  as written), so that the rules see the paths. The first reading's error is
+  not a finding when that second reading has none and every word it quoted
+  is an argument of a command (a string that is a whole word of the
+  `command_elements`, as `Get-Content "$HOME/x"` is), so `Get-Content
+  $HOME/notes.txt` is as `safe` as the quoted word is, and what the rules
+  find in the paths is all the line says. Otherwise the line stays
+  `unreadable` as it ever was: a word that is not an argument (the first word
+  of a command, `$x = $HOME/foo`, `($HOME/a)`, `@($HOME/a)`), a member access
+  or an index after the variable (`$a[0]\x`, which the scan does not quote),
+  a `$` right after a character a backtick escapes (``echo` $HOME\x`, one
+  word: the scan starts no word there),
+  and a line with another error, which no quoting repairs. The finding is made
+  once, after both readings, not by the first alone.
 - A native program's option with such a word as its attached value
   (`wget.exe --post-file=$HOME\.ssh\id_rsa`, `-x=$PWD\.env`), which the
   grammar reads whole as one bare word, is that option with the place spelled

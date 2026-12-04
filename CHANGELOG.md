@@ -6,6 +6,29 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a PowerShell bare word that is a variable and a path
+  (`$HOME/notes.txt`, `$env:USERPROFILE\notes.txt`, `${HOME}\Documents`),
+  which PowerShell makes an expandable string of and the grammar fails on, no
+  longer gets the `unreadable` finding `cannot be read in full` when the
+  guard reads the line again with such words in double quotes and that
+  reading is whole, every word it quoted being an argument of a command
+  ([#449](https://github.com/camiloazula/milo-guards/issues/449)). `Get-Content
+  $HOME/notes.txt`, `Get-Content $env:USERPROFILE\notes.txt`, `ls
+  $HOME\Documents`, `Set-Location $HOME\Documents` and `Copy-Item
+  $HOME\a.txt .\b.txt` were `unreadable` and are `safe`, as they are quoted;
+  `Remove-Item $env:TEMP\x.txt` is `safe` as the quoted word is. What the
+  second reading finds is as before (`Get-Content $HOME\.ssh\id_rsa` is
+  `read_secret`, `Remove-Item -Recurse $HOME\Documents` `delete`, `Set-Content
+  $HOME\.bashrc x` `overwrite`), without the `unreadable` beside it. A word
+  that stays unread keeps the finding: a member access or an index after the
+  variable (`$a[0]\x`), a word that starts a command (`$HOME/x arg`), a word
+  in an expression, a subexpression or an array (`$x = $HOME/foo`,
+  `Get-Content ($HOME/a)`, `echo @($HOME/a)`), a `$` after a character a
+  backtick escapes (``cmd /c echo` $HOME\x`&rd` /s` /q` C:\`` is one argument,
+  not quoted), and a line with another error in it. `effect` follows: `Get-Content $HOME\x` was `Unknown` and is a read
+  (`reads_beyond`, or `reads_workspace` where the home is in the workspace).
+  So `scp -i $HOME\.ssh\id_ed25519 a h:` was `unreadable` and is `safe`, as
+  it is in a POSIX shell. No everyday answer moves.
 - `milo-guards-shell`: the release track gcloud takes before the command group
   (`alpha`, `beta` and `preview`, after any global option) is read through,
   so `gcloud alpha storage` and `gcloud beta storage` are read as `gcloud
