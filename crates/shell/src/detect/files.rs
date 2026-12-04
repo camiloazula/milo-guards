@@ -815,9 +815,13 @@ impl Checker<'_> {
                 if let Some(copy) = fetched(key, args) {
                     let sources: Vec<&Arg> = copy.sources.iter().collect();
                     let leaves = leaves(unit, &sources);
-                    for destination in &copy.destinations {
-                        self.copy_to(shell, unit.scope(), &leaves, destination, copy.recursive);
-                    }
+                    self.copy_to_each(
+                        shell,
+                        unit.scope(),
+                        &leaves,
+                        &copy.destinations,
+                        copy.recursive,
+                    );
                 }
             }
             "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
@@ -2592,5 +2596,8 @@ impl Checker<'_> {
 /// `Move-Item` is read for (see [`Checker::copy_item`]): 64 different paths,
 /// each the destination of the 63 others. A real comma list of sources gives
 /// a few; a line that names thousands of different ones is noise, and
-/// reading each with each would take seconds.
-const MAX_ITEM_PAIRS: usize = 64 * 64;
+/// reading each with each would take seconds. A copy that does not know
+/// which of its operands is the destination (`aws s3 cp --zz a --zz b x y`,
+/// where each may have taken the next word) is read for the same pairs of
+/// the different words that may be one and the names of its files.
+pub(super) const MAX_ITEM_PAIRS: usize = 64 * 64;

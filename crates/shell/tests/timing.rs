@@ -2013,6 +2013,52 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
+    let _serial = serial();
+    // An option the guard does not know the arity of may have taken the
+    // word after it, so any word that is not a bucket's may be where the
+    // copy lands, and each is read as the destination. The names of the
+    // files were made distinct for each destination again (a set of every
+    // source, once for each of thousands of destinations): 0.7 s at 64 KB,
+    // 10 times as long as at 16 KB. And different words, each read with each
+    // name, took seconds (9.5 s at 14 KB, counted now: `MAX_ITEM_PAIRS` in
+    // `detect/files.rs`).
+    let (shell, paths) = (Shell::Posix, posix());
+    for (head, option) in [
+        ("aws s3 cp ", "--zz x "),
+        ("aws s3 sync ", "--zz x "),
+        ("gsutil cp ", "--zz x "),
+        ("gcloud storage cp ", "--zz x "),
+        ("azcopy cp ", "--zz x "),
+        ("rclone copy ", "--zz x "),
+    ] {
+        assert_linear(&format!("{head}{option}… x y"), shell, &paths, |size| {
+            format!("{head}{}x y", filled(option, size, 64))
+        });
+    }
+    for head in ["aws s3 cp ", "gsutil cp ", "gcloud storage cp "] {
+        assert_linear(
+            &format!("{head}--zz a0 --zz a1 … x y"),
+            shell,
+            &paths,
+            |size| {
+                let mut line = String::from(head);
+                let mut at = 0;
+                while line.len() + 64 < size {
+                    let _ = write!(line, "--zz a{at} ");
+                    at += 1;
+                }
+                line + "x y"
+            },
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_read_in_linear_time() {
     let _serial = serial();
     // `$RANDOM` is a number where the line names it only to read it, which

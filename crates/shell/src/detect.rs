@@ -1782,19 +1782,53 @@ impl Checker<'_> {
         destination: &Arg,
         recursive: bool,
     ) {
+        self.copy_to_each(
+            shell,
+            scope,
+            leaves,
+            std::slice::from_ref(destination),
+            recursive,
+        );
+    }
+
+    /// As [`copy_to`](Self::copy_to) for each of `destinations`, which a
+    /// copy that does not know which operand is the destination has many
+    /// of: the names of the files are made distinct once, not once for each
+    /// destination, so the work is the names plus the destinations, not their
+    /// product. The pairs of a different destination and a name are bound
+    /// ([`files::MAX_ITEM_PAIRS`]), as `Copy-Item`'s are.
+    pub(super) fn copy_to_each(
+        &mut self,
+        shell: Shell,
+        scope: Scope<'_>,
+        leaves: &[String],
+        destinations: &[Arg],
+        recursive: bool,
+    ) {
         let mut seen = HashSet::new();
         let distinct: Vec<&str> = leaves
             .iter()
             .map(String::as_str)
             .filter(|leaf| seen.insert(*leaf))
             .collect();
-        self.copy_into(
-            shell,
-            scope,
-            (&distinct, leaves.len() > 1),
-            destination,
-            recursive,
-        );
+        // Each destination is read with each name, so the work is their
+        // product: past a bound the line is not read pair by pair.
+        if destinations.len() > 1 {
+            let places: HashSet<&Arg> = destinations.iter().collect();
+            if places.len().saturating_mul(distinct.len()) > files::MAX_ITEM_PAIRS {
+                self.add(Rule::Unreadable, "names too many paths to read", None);
+                return;
+            }
+        }
+        for destination in destinations {
+            self.copy_into(
+                shell,
+                scope,
+                (&distinct, leaves.len() > 1),
+                destination,
+                recursive,
+            );
+        }
     }
 
     /// As [`copy_to`](Self::copy_to), with the names of the files each once,

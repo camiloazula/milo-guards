@@ -6,6 +6,25 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a copy from a bucket given many options the guard does
+  not know is read in linear time, and a line of many different words is not
+  read word by word past a bound
+  ([#373](https://github.com/camiloazula/milo-guards/issues/373)).
+  `aws s3 cp --zz x --zz x … x y` (also `aws s3 sync`, `gsutil cp`, `gcloud
+  storage cp`, `azcopy cp`, `rclone copy`) to the length limit took 700 ms at
+  64 KB, 11 times as long as at 16 KB (64 ms, where a linear read is about 4
+  times): an option the guard does not know the arity of may have taken the
+  word after it, so each word that is not a bucket's may be where the copy
+  lands, and the names of the files, which are made distinct for a
+  destination, were made distinct again for each of thousands. They are made
+  distinct once, and the line takes 109 ms, 3.9 times. A line of different
+  words (`--zz a0 --zz a1 …`), each read as the destination with the name of
+  each, took 9.5 s at 14 KB, with the square of the words: past 64
+  different words, the bound `Copy-Item` has, it is `unreadable`, `names too
+  many paths to read`, and takes 38 ms at 58 KB. The same word again and again
+  is one, and a line with up to 64 different words keeps every answer. No
+  everyday answer moves.
+
 - `milo-guards-shell`: a PEP 263 coding declaration in the code given to
   `python -c` (`# coding: utf-7`, `# -*- coding: latin-1 -*-`, `# vim: set
   fileencoding=utf-16 :`) is a comment, as it is to Python, which compiles

@@ -776,6 +776,31 @@ fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
 }
 
 #[test]
+fn the_most_paths_a_copy_that_may_land_anywhere_is_read_for_is_the_limit() {
+    // `MAX_ITEM_PAIRS` in `detect/files.rs`, for a copy from a bucket given
+    // options the guard does not know the arity of: each word that is not a
+    // bucket's may be where it lands, and is read with the names of every
+    // word, so 64 different words (the two operands among them) are read and
+    // 65 are too many.
+    for program in ["aws s3 cp", "aws s3 sync", "gsutil cp", "gcloud storage cp"] {
+        let line = |n: usize| {
+            let options: Vec<String> = (0..n).map(|at| format!("--zz a{at}")).collect();
+            format!("{program} {} x y", options.join(" "))
+        };
+        let found = edge(200, |n| {
+            !stopped_by(&line(n), Shell::Posix, "too many paths")
+        });
+        assert_eq!(found, 62, "{program}");
+        // The same word again and again is one.
+        let same = format!("{program} {}x y", "--zz x ".repeat(4_000));
+        assert!(
+            classify(&same, Shell::Posix, &posix()).is_safe(),
+            "{program}"
+        );
+    }
+}
+
+#[test]
 fn the_most_wrappers_in_front_of_a_program_that_read_is_the_limit() {
     // `MAX_WRAPPERS` in `launch.rs`: fifteen wrappers and the program read;
     // with a sixteenth the line is too wrapped.
