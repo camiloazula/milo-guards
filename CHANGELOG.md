@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.18 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a value of the AWS command line written
+`file://PATH` or `fileb://PATH` is read as the file the CLI sends to the
+service, a secret among them `send_secret`, as `aws s3 cp` is. Of the 2,934
+everyday answers, 2,908 are `safe`, as in 0.3.17, and none moved.
+
 - `milo-guards-shell`: a value of an `aws` command written `file://PATH` or
   `fileb://PATH` is judged as a file uploaded to the service, since the CLI
   reads the file and sends what it holds as the parameter: `aws lambda invoke
