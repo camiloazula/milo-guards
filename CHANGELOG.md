@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.29 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: four readings a review of #412 found: `git clone`'s
+`--config` by a start of its name, Windows `sort /o`, an option name with a
+PowerShell escape or a cmd quote inside it, and a single-quoted `$env:X` in
+PowerShell. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.28, and
+none moved.
+
 - `milo-guards-shell`: four options written in a form the guard did not read
   are read: `git clone --con=core.sshCommand=x url` (any start of `--config`
   that git takes, `--conf` too) is `unknown`, `runs a command through git
