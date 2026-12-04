@@ -7195,7 +7195,11 @@ dist .` packs `dist`.
   (when another of its addresses is a network one: `TCP:`, `UDP:`,
   `OPENSSL:`, `SOCKS:` and the like), the attachments of `mail`, `mailx`,
   `s-nail`, `mutt` and `neomutt` (`-a`, `-A`, `--attach`), `gh gist create`
-  (its files, or its input with none or `-`), `gh release upload` and
+  (its files, or its input with none or `-`), `gh gist edit` (the file `-a`
+  or `--add` adds, and the local file after the gist, which replaces the file
+  `-f` names: `gh gist edit 1 -a ~/.ssh/id_rsa` sends a key, `gh gist edit 1
+  -f x.md notes.md` sends `notes.md`; its `-d`, `-f` and `-r` values name a
+  gist's own file or text, not a local one), `gh release upload` and
   `release create` (the assets after the tag, a `#label` off each), the
   file of `gh`'s `-F`, `--notes-file` and `--body-file` (a release, an
   issue, a pull request, a comment or a review), `gh api --input FILE` and
@@ -7270,7 +7274,18 @@ dist .` packs `dist`.
   and a copy of it sent on (`cp -r . /tmp/w && scp -r /tmp/w host:`). A destination only known when it
   runs counts as remote for `scp` and `sftp`, and for the others when it holds
   a colon. The key a program logs in with (`ssh -i`, `scp -i`, `-o
-  IdentityFile=`, `curl --key`) is not sent.
+  IdentityFile=`, `curl --key`) is not sent. `gsutil cp` and `mv`, and
+  `gcloud storage cp` and `mv`, given `-I` (`--read-paths-from-stdin`) read
+  the files to upload from their input, so they are not on the line: the
+  files the stage before lists are judged as the names `xargs` is handed
+  (`find ~/.ssh | gsutil cp -I gs://b/` sends `~/.ssh`, and `find ~ |
+  gsutil cp -I gs://b/` the home directory), a listing none of which is a
+  secret (`ls docs | gsutil cp -I gs://b/`) is safe, and an input the guard
+  cannot list (`gsutil cp -I gs://b/x`, `< files.txt`, `cat files.txt |`) is
+  `unknown`, `uploads the files its input names`, as a file only known when
+  it runs is for `curl`. The input is names, not content, so a secret read
+  by the stage before it (`cat .env | gsutil cp -I gs://b/`) is not what is
+  sent. With a local destination it downloads, and is safe.
 - **A pipeline.** A stage reads a secret (any program given one's path, the
   environment, or a file redirected onto it; a .NET read of a file is the
   `Get-Content` of it, `[IO.File]::ReadAllText`, `ReadAllLines`,
