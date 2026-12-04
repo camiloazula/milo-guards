@@ -8142,11 +8142,21 @@ options or the context, and is a path only known when it runs. A cluster that
 holds `v` has the mounts' reading, its value being a volume's, not the
 context. A word that starts as an option and is only known when it runs is
 read as any option by the mounts, except `--ssh` and `--file` written so. A
-secret given as a file (`--secret id=k,src=PATH`) is a mount of it, as above;
-`--secret id=k,env=X` and a file of the workspace are not. Two things are not
-read, and are safe whatever the path ([#422](https://github.com/camiloazula/milo-guards/issues/422)):
-`--build-context NAME=PATH`, which sends a second folder, and a secret that says
-`type=file`.
+secret given as a file (`--secret id=k,src=PATH`, `source=` too) is a mount of
+it, as above, and so is one that says `type=file`, docker's own name for a file
+secret (`--secret id=k,type=file,src=~/.ssh/id_rsa`; no `--mount` has that
+type, so there it is none of the types read); `--secret id=k,env=X`,
+`type=env` and a file of the workspace are not
+([#422](https://github.com/camiloazula/milo-guards/issues/422)).
+`--build-context NAME=PATH` (also `--build-context=NAME=PATH`, repeated, and
+podman's, buildah's and nerdctl's) sends a second folder, which the Dockerfile
+reads with `COPY --from=NAME`, and its path is judged as the context is, with
+the same reason: `--build-context keys=~/.ssh` "builds an image from your SSH
+keys", `keys=/` from the root of the disk. A URL (`https://…`, `git@…`,
+`github.com/…`), `docker-image://…`, `oci-layout://…` and a value with no `=`
+are not a folder of the machine and stay safe; a path only known when it runs
+is judged as a context is (and a value only known when it runs with no `=` in
+it, which may be the whole of `NAME=PATH`, is a path only known when it runs).
 
 A container that reaches the machine with no path to mount runs a command on
 it too, and is `unreadable` for what it is given: `--privileged` ("has every

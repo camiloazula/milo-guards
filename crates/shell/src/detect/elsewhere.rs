@@ -95,6 +95,8 @@ enum Given {
     Volume(Arg),
     /// The value of `--mount`.
     Mount(Arg),
+    /// The value of `--secret`, whose `type=file` is a file of the machine.
+    Secret(Arg),
     /// A word only known when it runs where the options are read, which may
     /// be any of them (`$OPTS`).
     Unread(Arg),
@@ -155,7 +157,8 @@ impl Checker<'_> {
                     }
                 }
                 Given::Volume(value) => sources.extend(volume_source(&value, folders)),
-                Given::Mount(value) => sources.extend(mount_source(&value, folders)),
+                Given::Mount(value) => sources.extend(mount_source(&value, folders, false)),
+                Given::Secret(value) => sources.extend(mount_source(&value, folders, true)),
                 Given::Unread(word) => sources.push(word),
                 // `PATH[:O]`: the overlay the options after the path ask for.
                 Given::Rootfs(word) => sources.push(match word.known() {
@@ -642,6 +645,7 @@ fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<Given> {
                 at += used - 1;
                 match (name, value) {
                     ("volume", Some(value)) => given.push(Given::Volume(value)),
+                    ("secret", Some(value)) => given.push(Given::Secret(value)),
                     (_, Some(value)) => given.push(Given::Mount(value)),
                     _ => {}
                 }
@@ -828,6 +832,7 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
                 at += used - 1;
                 match (name, value) {
                     ("file", Some(value)) => sent.push(Sent::Dockerfile(value)),
+                    ("build-context", Some(value)) => sent.extend(build_context(value)),
                     // A value that may be several words when it runs may be
                     // options too, any of them: read as a context is.
                     // (The mounts read their own.)
@@ -863,6 +868,22 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
         }
     }
     sent
+}
+
+/// The folder `--build-context NAME=PATH` sends as a second context, judged
+/// as the context is (a URL, `docker-image://` and `oci-layout://` are no
+/// folder of the machine, as the context's are not). A value only known when
+/// it runs with no `=` in it may be the whole of `NAME=PATH`, so any path.
+fn build_context(value: Arg) -> Option<Sent> {
+    let Some((_, path)) = value.text().split_once('=') else {
+        return value.known().is_none().then_some(Sent::Context(value));
+    };
+    let path = path.to_string();
+    Some(Sent::Context(if value.known().is_some() {
+        Arg::Known(path)
+    } else {
+        Arg::Unknown(path)
+    }))
 }
 
 /// The value of a build's option as a context when it may be several words
@@ -1030,8 +1051,9 @@ fn volume_source(value: &Arg, folders: Folders) -> Option<Arg> {
 /// given no type, from a source that is a path; or a volume of the local
 /// driver that is told to bind a path (`volume-opt=device=PATH`). The value
 /// is read as docker reads it, as CSV with the names and the type in any
-/// case.
-fn mount_source(value: &Arg, folders: Folders) -> Option<Arg> {
+/// case. A `--secret` (`secret`) is a file of the machine too when it says
+/// `type=file`, docker's own name for one, which no `--mount` has.
+fn mount_source(value: &Arg, folders: Folders, secret: bool) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_mount(value, folders));
     };
@@ -1058,7 +1080,7 @@ fn mount_source(value: &Arg, folders: Folders) -> Option<Arg> {
             _ => {}
         }
     }
-    if matches!(kind.as_str(), "" | "bind" | "glob") {
+    if matches!(kind.as_str(), "" | "bind" | "glob") || (secret && kind == "file") {
         if let Some(source) = source {
             // A quote left in a source (a Windows `\"` is one) is no name of a
             // path the guard can place.
@@ -1325,7 +1347,7 @@ mod tests {
 
     #[test]
     fn a_mount_source_is_the_source_of_a_bind() {
-        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX);
+        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
         assert_eq!(
             known("type=bind,source=/etc,target=/h"),
             Some(Arg::Known("/etc".to_string()))
@@ -1349,7 +1371,7 @@ mod tests {
 
     #[test]
     fn a_local_volume_told_to_bind_a_device_mounts_it() {
-        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX);
+        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
         let bind = "type=volume,dst=/h,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/";
         assert_eq!(known(bind), Some(Arg::Known("/".to_string())));
         assert_eq!(
@@ -1365,7 +1387,7 @@ mod tests {
 
     #[test]
     fn a_mount_source_that_holds_a_quote_is_only_known_when_it_runs() {
-        let mount = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX);
+        let mount = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
         assert_eq!(
             mount("type=bind,src=C:\" alpine,dst=/h"),
             Some(Arg::Unknown("C:\" alpine".to_string()))
