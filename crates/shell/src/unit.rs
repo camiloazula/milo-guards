@@ -107,8 +107,16 @@ pub(crate) struct Unit {
     /// as one (`'X'=v`, `"X"=v`, `X\=v`, `{X,Y}=v`): the shell takes such a
     /// word for the program, not for an assignment. Set where the words are
     /// read, in step with `args`; empty when none is known to be, or when
-    /// `args` was changed since (see [`Unit::lookalike`]).
+    /// `args` was changed since (see [`Unit::lookalike`]). A `time` written
+    /// quoted or escaped (`'time'`, `\time`) is marked too: it is the
+    /// program, not the shell's word.
     pub(crate) lookalikes: Vec<bool>,
+    /// Whether its program is the program `time` and not the shell's word of
+    /// that name, which steps over assignments: written as a path, or quoted
+    /// or escaped (`/usr/bin/time`, `'time'`, `\time`), or read by a shell
+    /// that has no such word (dash). Its first word is the program to run,
+    /// whatever it looks like.
+    pub(crate) plain_time: bool,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
@@ -295,6 +303,7 @@ impl Unit {
             program,
             args,
             lookalikes: Vec::new(),
+            plain_time: false,
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -1886,6 +1895,10 @@ pub(crate) struct Split {
     /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
     /// (`set -U`, `alias -s`, `abbr`) are not read in them.
     pub(crate) other_shell: bool,
+    /// Whether the commands being read are a plain `sh`'s (`sh -c`, `dash
+    /// -c`, `ash -c`, the text `watch` hands to `sh -c`), which has no `time`
+    /// word: `time` there is the program.
+    pub(crate) plain_sh: bool,
     /// Whether the line has said it holds a brace list it does not spell out.
     unspelled_said: bool,
     /// Whether the line has said it has a word the guard reads as two.

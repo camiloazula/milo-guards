@@ -412,6 +412,12 @@ fn add_launched(
         if let Some(args) = crate::longs::whole(&key, &unit.args) {
             unit.args = args;
         }
+        // `time` is the shell's word only where it is written bare and the
+        // shell has it: a path (`/usr/bin/time`) and a plain `sh`'s `time`
+        // are the program, which runs its first word.
+        if key == "time" && (split.plain_sh || unit.program.text() != key) {
+            unit.plain_time = true;
+        }
         let input = fed(&unit) || split.inherits_input > 0;
         // `LD_PRELOAD=x.so cmd`: the program loads a library the line does
         // not show, once for the unit however many ways it reads.
@@ -636,15 +642,18 @@ fn add_launched(
                     .flatten();
                 let start = split.units.len() + 1;
                 // fish's `-c` commands are fish's own.
-                let (outer, outer_other) = (split.dialect, split.other_shell);
+                let (outer, outer_other, outer_plain) =
+                    (split.dialect, split.other_shell, split.plain_sh);
                 if is_shell(&key) {
                     split.dialect = foreign_dialect(&key);
                     // A shell other than fish (`bash`, `zsh`, `tcsh`): what
                     // it is given is not fish's.
                     split.other_shell = split.dialect != Some("fish");
                 }
+                split.plain_sh = hands_to_plain_sh(&key, outer_plain);
                 run_commands(split, unit, shell, commands, moves, depth);
-                (split.dialect, split.other_shell) = (outer, outer_other);
+                (split.dialect, split.other_shell, split.plain_sh) =
+                    (outer, outer_other, outer_plain);
                 if let Some(file) = input {
                     let end = split.units.len();
                     if start < end {
@@ -984,6 +993,15 @@ fn foreign_dialect(key: &str) -> Option<&'static str> {
     shell_family(key).filter(|family| matches!(*family, "csh" | "tcsh" | "fish"))
 }
 
+/// Whether the script the program `key` runs is a plain `sh`'s, which has no
+/// `time` word: `sh`, `dash` and `ash` are, and so is the text `watch` hands
+/// to `sh -c`, which is dash where `sh` is. Any other shell is not, and what
+/// is not a shell (`eval`, `trap`) runs its script where it stands (`outer`).
+fn hands_to_plain_sh(key: &str, outer: bool) -> bool {
+    key == "watch"
+        || shell_family(key).map_or(outer, |family| matches!(family, "sh" | "dash" | "ash"))
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -1097,11 +1115,13 @@ fn add_script(
             }
             // What csh, tcsh and fish are given is read with the POSIX
             // grammar, and is theirs: `setenv` and `set -x` export.
-            let (outer_dialect, outer_other) = (split.dialect, split.other_shell);
+            let (outer_dialect, outer_other, outer_plain) =
+                (split.dialect, split.other_shell, split.plain_sh);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
                 split.other_shell = split.dialect != Some("fish");
             }
+            split.plain_sh = hands_to_plain_sh(key, outer_plain);
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
@@ -1114,7 +1134,8 @@ fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            (split.dialect, split.other_shell) = (outer_dialect, outer_other);
+            (split.dialect, split.other_shell, split.plain_sh) =
+                (outer_dialect, outer_other, outer_plain);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
@@ -1307,6 +1328,7 @@ fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
 fn joined(used: &Unit, last: &Unit) -> Unit {
     let mut unit = used.clone();
     unit.program = last.program.clone();
+    unit.plain_time = last.plain_time;
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
     // Which words only read as assignments, when both units know theirs.
     unit.lookalikes =
@@ -2370,6 +2392,8 @@ enum Hands {
 /// `hands` says.
 fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
     let mut lookalikes = unit.lookalikes_after(start);
+    // A `time` written quoted or escaped is the program, wherever it stands.
+    let plain_time = unit.lookalike(start);
     let Unit {
         shell,
         args,
@@ -2417,6 +2441,7 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
         program,
         args,
         lookalikes,
+        plain_time,
         wrappers,
         stage,
         reads: Reads::Nothing,
@@ -2778,21 +2803,11 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
             let start = after_options(args, &["-n", "--interval"]);
             match start {
                 Some(start) if has_flag(args, Some('x'), Some("exec")) => Launch::Runs(start),
-                Some(start) => {
-                    let script = Launch::Script(
-                        Shell::Posix,
-                        join(&args[start..]),
-                        Source::joined(&args[start..]),
-                    );
-                    // The text goes to `sh -c`, which is not always bash: in
-                    // dash `time` is the program, not the shell's word, and
-                    // its first word is the program. It is read both ways.
-                    if args.get(start).and_then(Arg::known) == Some("time") {
-                        Launch::Either(Box::new(script), Box::new(Launch::Runs(start)))
-                    } else {
-                        script
-                    }
-                }
+                Some(start) => Launch::Script(
+                    Shell::Posix,
+                    join(&args[start..]),
+                    Source::joined(&args[start..]),
+                ),
                 None => Launch::Itself,
             }
         }
@@ -3379,6 +3394,7 @@ impl<'a> Operands<'a> {
         match self.unit {
             Some(unit) => {
                 assignment_at(unit, at, self.fish)
+                    && !unit.plain_time
                     && unit.wrappers.iter().all(|wrapper| is_shell_word(wrapper))
             }
             None => self.args.get(at).is_some_and(is_assignment_word),

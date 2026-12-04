@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `time` is read as the shell's word, which steps over an
+  assignment after it, only where the shell has one and the line writes it
+  bare (a line, `bash -c`, `zsh -c`, `ksh -c`); where the program `time` runs,
+  its first word after its options is the program to run, whatever it looks
+  like. That is a path (`/usr/bin/time`), a word that is quoted or escaped
+  (`'time'`, `\time`), and the script of a plain `sh` (`sh -c`, `dash -c`,
+  `ash -c`, and the text `watch` hands to `sh -c`, which is dash on Debian and
+  Ubuntu). So `dash -c 'time X=/../bin/rm -rf ~'`, `/usr/bin/time
+  X=/../bin/rm -rf ~`, `\time X=/../bin/rm -rf ~` and `watch 'time
+  X=/../bin/rm -rf ~'` are `delete`, `deletes your home directory`, where they
+  were `safe`, a word like `X=1` is `unknown`, `runs a program named like a
+  variable assignment`, and `time X=1 make`, `bash -c 'time X=1 make'` and
+  `/usr/bin/time -v make` stay `safe`
+  ([#360](https://github.com/camiloazula/milo-guards/issues/360)). No everyday
+  answer moves.
+
 ## 0.3.20 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

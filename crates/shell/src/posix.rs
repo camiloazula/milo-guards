@@ -3822,7 +3822,8 @@ impl Walker<'_> {
                     alts.extend(alt);
                 }
                 let value = literal_user_tilde(self.arg(arg), arg, self.source);
-                if only_reads_as_assignment(&value, unit::text(&arg, self.source)) {
+                let written = unit::text(&arg, self.source);
+                if only_reads_as_assignment(&value, written) || quoted_time(&value, written) {
                     lookalikes.push(args.len());
                 }
                 self.split
@@ -3903,7 +3904,7 @@ impl Walker<'_> {
         if let Some(lost) = self.lost.as_ref().filter(|lost| lost.command == node.id()) {
             for (at, (range, word)) in lost.ranges.iter().zip(&lost.words).enumerate() {
                 let written = self.source.get(range.clone()).unwrap_or_default();
-                if only_reads_as_assignment(word, written) {
+                if only_reads_as_assignment(word, written) || quoted_time(word, written) {
                     lookalikes.push(args.len() + at);
                 }
             }
@@ -4080,8 +4081,10 @@ impl Walker<'_> {
                 msys(&mut spelled);
                 (spelled, spots, looks)
             });
+        let plain_time = quoted_time(&program, unit::text(&name, self.source));
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.lookalikes = looks;
+        unit.plain_time = plain_time;
         if self.split.placing.is_some() {
             // The arguments the grammar left out of the tree (a `-`) have
             // no word of their own.
@@ -6197,6 +6200,13 @@ fn unescape_quoted(text: &str) -> String {
 /// takes the word for the program (see [`crate::unit::Unit::lookalikes`]).
 fn only_reads_as_assignment(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if launch::is_assignment(text) && !launch::is_assignment(written))
+}
+
+/// Whether `value`, the word written `written`, is `time` written quoted or
+/// escaped (`'time'`, `\time`): the shell's reserved word is only found
+/// unquoted, so the word is the program `time`.
+fn quoted_time(value: &Arg, written: &str) -> bool {
+    matches!(value, Arg::Known(text) if text == "time") && written != "time"
 }
 
 #[cfg(test)]
