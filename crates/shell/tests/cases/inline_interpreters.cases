@@ -565,6 +565,23 @@ posix safe | pyw -3 -c "print(1)"
 posix safe | python3.12w -c "print(1)"
 posix safe | python3.13t -c "print(1)"
 posix safe | pythonw --version
+# The Intel-only programs of macOS's universal2 Python (`-intel64` after the
+# version) and PyPy's old program name `pypy-c`: read as the Python they are.
+posix finds=delete reason="deletes your home directory" | python3-intel64 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete reason="deletes your home directory" | python3.12-intel64 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete reason="deletes your home directory" | pypy-c -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=unknown reason="runs a script outside the workspace" | python3-intel64 ~/x.py
+posix finds=unknown reason="runs a script outside the workspace" | pypy-c ~/x.py
+posix finds=unknown reason="runs code the guard does not read fully" | pypy-c -c 'import time; print(time.time())'
+posix safe | python3-intel64 -c 'print(1)'
+posix safe | python3.12-intel64 -c 'print(1)'
+posix safe | pypy-c x.py
+posix safe | python3-intel64 --version
+# A name that only starts like a Python is none of them.
+posix safe | pythonista -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | python3-arm64 -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | pypy-cx -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | python3-c -c "import shutil; shutil.rmtree('/home/me')"
 posix safe | pyw -0
 posix finds=delete | ts-node-esm -e "require('fs').rmSync('/home/me', {recursive: true})"
 posix finds=delete | ts-node-script -e "require('fs').rmSync('/home/me', {recursive: true})"

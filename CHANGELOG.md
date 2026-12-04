@@ -17,6 +17,15 @@ a caller is here, what it changes inside a guard is in the commits.
   name that only starts like one (`jruby-launcher`) stay `safe`
   ([#358](https://github.com/camiloazula/milo-guards/issues/358)). No everyday
   answer moves.
+- `milo-guards-shell`: the Intel-only programs of macOS's universal2 Python
+  (`python3-intel64`, `python3.12-intel64`) and PyPy's old program `pypy-c` are
+  read as Python, as `python3` and `pypy` are: `python3-intel64 -c "import
+  shutil; shutil.rmtree('/home/me')"` and `pypy-c -c …` are `delete`, `deletes
+  your home directory`, where they were `safe`, and a script they run outside
+  the workspace is `unknown`. `python3-intel64 -c 'print(1)'` stays `safe`, and
+  so do names that only start like a Python (`pythonista`, `python3-arm64`)
+  ([#376](https://github.com/camiloazula/milo-guards/issues/376)). No everyday
+  answer moves.
 
 ## 0.3.21 (2026-12-04)
 

@@ -5297,7 +5297,9 @@ questions are answered apart:
 
 1. **The code is written whole on the line**, as the one word after its flag:
    `python -c CODE` (`python3`, `python3.12`, `python2`, `pypy`, `pypy3`,
-   `pypy3.10`, `graalpy`, `micropython`, and the launcher `py`, also past the
+   `pypy3.10`, `pypy-c`, `python3-intel64` and `python3.12-intel64`, the
+   Intel-only programs of macOS's universal2 Python, `graalpy`,
+   `micropython`, and the launcher `py`, also past the
    word that picks its Python: `py -3 -c CODE`, where PowerShell's number
    `-3` is the same word), `node -e CODE` (`nodejs`; also `-p`, `--eval`, `--print`), `bun` the
    same, `deno eval CODE`. `ipython` (`ipython3`), `tsx` and `ts-node` (and
@@ -5427,8 +5429,8 @@ judged from every directory the code may be in, and is only known when it runs
 when they cannot be told.
 
 **Where the code comes from.** `python`, `python3` (and `python3.12`),
-`python2`, `pypy`, `pypy3`, `ipython`, and `py` past the word that picks its
-Python (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`): `-c`, also in a bundle (`-Sc`)
+`python2`, `pypy`, `pypy3`, `pypy-c`, `python3-intel64`, `ipython`, and `py`
+past the word that picks its Python (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`): `-c`, also in a bundle (`-Sc`)
 or attached (`-cCODE`). `node`, `nodejs`, `tsx`, `ts-node` (their TypeScript
 read with the JavaScript grammar, so what it does not parse is not read):
 `-e`, `-p`, `--eval`, `--print`; `bun` the same, and `--cwd DIR`;

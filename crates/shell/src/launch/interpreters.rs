@@ -105,9 +105,8 @@ pub(crate) const INTERPRETERS: [&str; 26] = [
 pub(crate) fn is_interpreter(key: &str) -> bool {
     INTERPRETERS.contains(&key)
         || is_ruby(key)
-        || ["python", "pypy"]
-            .iter()
-            .any(|name| versioned_build(key, name))
+        || versioned_build(key, "python")
+        || is_pypy(key)
         || ["ipython", "graalpy", "micropython"]
             .iter()
             .any(|name| versioned(key, name))
@@ -120,11 +119,13 @@ pub(crate) fn is_interpreter(key: &str) -> bool {
 /// with `pymalloc` (`python3.12w`, `python3.13t`, `pypy3w`); the `w` may be
 /// before the version (the framework build of macOS, `pythonw3.12`), and a
 /// debug build may be named by its suffix (`python_d` of Windows,
-/// `python3-dbg` of Debian).
+/// `python3-dbg` of Debian), and so may the Intel-only program of the
+/// universal2 Python of macOS (`python3-intel64`, `python3.12-intel64`).
 fn versioned_build(key: &str, name: &str) -> bool {
     let key = key
         .strip_suffix("-dbg")
         .or_else(|| key.strip_suffix("_d"))
+        .or_else(|| key.strip_suffix("-intel64"))
         .unwrap_or(key)
         .trim_end_matches(['w', 't', 'd', 'm']);
     let Some(rest) = key.strip_prefix(name) else {
@@ -134,6 +135,12 @@ fn versioned_build(key: &str, name: &str) -> bool {
     version.is_empty()
         || (version.starts_with(|c: char| c.is_ascii_digit())
             && version.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
+/// Whether `key` is `PyPy`, by any of its names: `pypy` of a version and build
+/// (`versioned_build`), and `pypy-c`, its old program.
+fn is_pypy(key: &str) -> bool {
+    key == "pypy-c" || versioned_build(key, "pypy")
 }
 
 /// Whether `key` is `name`, or `name` and a version (`python3.12`,
@@ -191,7 +198,7 @@ pub(crate) fn is_irb(key: &str) -> bool {
 pub(crate) fn is_python(key: &str) -> bool {
     key.starts_with("python")
         || is_py_launcher(key)
-        || versioned_build(key, "pypy")
+        || is_pypy(key)
         || ["ipython", "graalpy", "micropython"]
             .iter()
             .any(|name| versioned(key, name))
