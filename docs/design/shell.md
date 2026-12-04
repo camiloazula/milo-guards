@@ -4473,6 +4473,8 @@ judged as it was. The cases are in `tests/cases/resolved_links.cases`.
   `unreadable` as it ever was: a word that is not an argument (the first word
   of a command, `$x = $HOME/foo`, `($HOME/a)`, `@($HOME/a)`), a member access
   or an index after the variable (`$a[0]\x`, which the scan does not quote),
+  a `$` right after a character a backtick escapes (``echo` $HOME\x`, one
+  word: the scan starts no word there),
   and a line with another error, which no quoting repairs. The finding is made
   once, after both readings, not by the first alone.
 - A native program's option with such a word as its attached value

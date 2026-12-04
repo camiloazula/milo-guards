@@ -23,8 +23,9 @@ a caller is here, what it changes inside a guard is in the commits.
   that stays unread keeps the finding: a member access or an index after the
   variable (`$a[0]\x`), a word that starts a command (`$HOME/x arg`), a word
   in an expression, a subexpression or an array (`$x = $HOME/foo`,
-  `Get-Content ($HOME/a)`, `echo @($HOME/a)`), and a line with another error
-  in it. `effect` follows: `Get-Content $HOME\x` was `Unknown` and is a read
+  `Get-Content ($HOME/a)`, `echo @($HOME/a)`), a `$` after a character a
+  backtick escapes (``cmd /c echo` $HOME\x`&rd` /s` /q` C:\`` is one argument,
+  not quoted), and a line with another error in it. `effect` follows: `Get-Content $HOME\x` was `Unknown` and is a read
   (`reads_beyond`, or `reads_workspace` where the home is in the workspace).
   So `scp -i $HOME\.ssh\id_ed25519 a h:` was `unreadable` and is `safe`, as
   it is in a POSIX shell. No everyday answer moves.

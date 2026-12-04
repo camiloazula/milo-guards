@@ -5898,6 +5898,8 @@ fn variable_paths<'t>(text: &'t str, mut quoted: Option<&mut Vec<usize>>) -> Cow
     let mut out = String::with_capacity(text.len() + 8);
     let mut changed = false;
     let mut at = 0;
+    // Where the last backtick and the character it escapes end.
+    let mut escaped = usize::MAX;
     while let Some(&c) = chars.get(at) {
         let previous = at.checked_sub(1).and_then(|before| chars.get(before));
         match c {
@@ -5923,6 +5925,7 @@ fn variable_paths<'t>(text: &'t str, mut quoted: Option<&mut Vec<usize>>) -> Cow
                 out.push(c);
                 out.extend(chars.get(at + 1));
                 at += 2;
+                escaped = at;
             }
             '<' if chars.get(at + 1) == Some(&'#') => {
                 // A block comment runs to `#>`.
@@ -5942,7 +5945,11 @@ fn variable_paths<'t>(text: &'t str, mut quoted: Option<&mut Vec<usize>>) -> Cow
                 out.extend(&chars[at..end]);
                 at = end;
             }
-            '$' if previous.is_none_or(|p| p.is_whitespace() || matches!(p, '(' | ',' | ':')) => {
+            // What a backtick escapes is part of the word it is in: after an
+            // escaped space (``echo` $HOME\x``) a `$` is no word of its own.
+            '$' if escaped != at
+                && previous.is_none_or(|p| p.is_whitespace() || matches!(p, '(' | ',' | ':')) =>
+            {
                 if let Some(end) = variable_word(&chars, at) {
                     if let Some(quoted) = quoted.as_deref_mut() {
                         quoted.push(out.len());

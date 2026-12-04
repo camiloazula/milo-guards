@@ -123,6 +123,29 @@ powershell rules=unreadable | echo @($HOME/a)
 powershell rules=unreadable | Get-Content $HOME\\a.txt; )
 powershell rules=unreadable | Get-Content -Path:$HOME\\a.txt,x -Force ; )
 
+# A space, a comma, a colon or a parenthesis a backtick escapes is a part of the
+# word it is in, so the `$` after it starts no word of its own: it is not put
+# in quotes, and the line stays unreadable, as the text that follows is a part
+# of one argument that a shell, or `Invoke-Expression`, runs.
+powershell finds=unreadable | cmd /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd.exe /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | & cmd /c echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /k echo` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /c type` $HOME\\x`&rd` /s` /q` C:\\
+powershell finds=unreadable | cmd /c echo` $HOME\\x`&del` /q` C:\\Users\\me\\x
+powershell finds=unreadable | iex Write-Output` $HOME\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | Invoke-Expression echo` $HOME\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | Invoke-Expression -Command Write-Output` $env:USERPROFILE\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | iex Write-Output` ${HOME}\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | iex Write-Output` ${env:USERPROFILE}\\x`;Remove-Item` -Recurse` C:\\Users\\me
+powershell finds=unreadable | bash -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | sh -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | wsl -e bash -c echo` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | bash -c :` $HOME/x`;rm` -rf` ~
+powershell finds=unreadable | Get-Content a`,$HOME\\x
+powershell finds=unreadable | echo `($HOME\\x
+powershell finds=unreadable | Get-Content -Path`:$HOME\\x
+
 # A name only partly known in a folder that holds keys is a name in that
 # folder.
 posix finds=read_secret reason="reads your SSH keys" | cat $HOME/.ssh/id$B
