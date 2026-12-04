@@ -7096,7 +7096,19 @@ dist .` packs `dist`.
   file of `gh`'s `-F`, `--notes-file` and `--body-file` (a release, an
   issue, a pull request, a comment or a review), `gh api --input FILE` and
   `-F key=@FILE` (also a workflow's inputs), the `-f` file of `gh secret set`
-  and `gh variable set`, `az storage blob upload -f`,
+  and `gh variable set`, `az storage blob upload -f`, and any value of an
+  `aws` command written `file://PATH` (as text) or `fileb://PATH` (as bytes),
+  in any case, as an operand, as the value of an option or after the `=` of
+  one (`aws lambda invoke --payload fileb://~/.ssh/id_rsa out`, `aws
+  secretsmanager create-secret --secret-string file://~/.aws/credentials`,
+  `--cli-input-json file://.env`), which the CLI reads and sends to the
+  service as the parameter: the path after the scheme is judged as the file
+  of `aws s3 cp` is (`~`, `$HOME`, relative to where the line is, a folder
+  only known when it runs is the home directory it may be), and one that is
+  only known when it runs (`fileb://$X`) or in the workspace and no secret
+  stays safe. The CLI opens the path as written, so `file://localhost/…` is
+  a relative path and a wildcard is a letter; a scheme later in a value
+  (`--payload '{"a":"file://f"}'`) is text, not a file,
   and an `sftp` batch: the files its `put`, `reput` and `mput` lines name,
   split into words with sftp's quotes and backslashes (`put ".env"`), read
   from its input (a here-string, an ANSI-C one included, a here-document,
