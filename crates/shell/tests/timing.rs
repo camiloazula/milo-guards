@@ -1011,6 +1011,57 @@ fn find_name_tests_over_protected_files_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn lines_of_many_short_pipelines_stay_within_a_quarter_of_a_second() {
+    let _serial = serial();
+    // Lines of pipelines that each stay under the count of one pipeline
+    // (`MAX_PIPES` in `tangled.rs`) and add up to more than a line is read
+    // for (`MAX_LINE_PIPES`) took just over a quarter of a second at the
+    // length limit (0.29 and 0.27 s: the grammar takes about twice as long
+    // over a stage as over a command), and so did the same in a script the
+    // line runs (`bash -c '…'`). They are stopped before the parse and take
+    // a millisecond; the bound is the bar of a quarter of a second. The rows
+    // just under the count take most of the bar, as any line of 32,000
+    // commands does, so they are held to how their time grows instead, in
+    // the table of
+    // `shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time`,
+    // with PowerShell's pipelines, which are not counted: its grammar takes
+    // no longer over a pipeline that ends in an error than over one that
+    // ends well (`echo a|` repeated takes 0.08 to 0.14 s). `a;)` repeated,
+    // which PowerShell's recoveries stop, is held to the bar.
+    const BAR: Duration = Duration::from_millis(250);
+    let long = |part: String, head: &str, shell: Shell| (shell, fit(&part, head, "", 64 * 1024));
+    let rows = [
+        long(format!("{}a;", "a|".repeat(300)), "echo ", Shell::Posix),
+        long(format!("{}a&", "a|".repeat(20)), "", Shell::Posix),
+        long(format!("{}a;", "a|".repeat(300)), "", Shell::Posix),
+        long(
+            format!("bash -c '{}a;'; ", "a|".repeat(300)),
+            "",
+            Shell::Posix,
+        ),
+        long("a;)".to_string(), "", Shell::PowerShell),
+        // The lines of a here-document's body that start with a backslash
+        // are code to the grammar, each a pipeline of its own: 2 to 5 s.
+        (
+            Shell::Posix,
+            fit("\\a|a|a\n", "cat <<'EOF'\n", "EOF", 64 * 1024),
+        ),
+    ];
+    for (shell, line) in rows {
+        let took = took(&line, shell, &paths_for(shell));
+        assert!(
+            under(&format!("{shell:?} {}", head(&line)), took, BAR),
+            "{took:?} for {:?}",
+            head(&line)
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn find_path_tests_over_many_folders_are_read_in_time() {
     let _serial = serial();
     // Each of these short lines asks a path pattern of every name `.git`
@@ -1292,6 +1343,51 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
             Box::new(|size| fit("echo x | ", "", "|", size)),
         ),
         (Shell::Posix, Stops, Box::new(|size| fit("|", "", "", size))),
+        // Many pipelines, each under the count of one (`MAX_PIPES`), that
+        // add up to more than the line is read for (`MAX_LINE_PIPES`): the
+        // grammar takes about twice as long over a stage as over a command,
+        // so each took just over a quarter of a second at the length limit.
+        // Below the count they are read in linear time, past it they stop.
+        (
+            Shell::Posix,
+            Stops,
+            Box::new(|size| fit(&format!("{}a;", "a|".repeat(300)), "echo ", "", size)),
+        ),
+        (
+            Shell::Posix,
+            Stops,
+            Box::new(|size| fit(&format!("{}a&", "a|".repeat(20)), "", "", size)),
+        ),
+        (
+            Shell::Posix,
+            Stops,
+            Box::new(|size| fit(&format!("bash -c '{}a'; ", "a|".repeat(20)), "", "", size)),
+        ),
+        (
+            Shell::Posix,
+            Stops,
+            Box::new(|size| fit("a|a;", "", "", size)),
+        ),
+        (
+            Shell::Posix,
+            Stops,
+            Box::new(|size| fit("a\\|", "", "", size)),
+        ),
+        (
+            Shell::PowerShell,
+            Grows,
+            Box::new(|size| fit("echo a|", "", "", size)),
+        ),
+        (
+            Shell::PowerShell,
+            Grows,
+            Box::new(|size| fit("a|", "", "", size)),
+        ),
+        (
+            Shell::PowerShell,
+            Stops,
+            Box::new(|size| fit("a;)", "", "", size)),
+        ),
         (Shell::Posix, Stops, Box::new(|size| fit(">", "", "", size))),
         (Shell::Posix, Stops, Box::new(|size| fit("<", "", "", size))),
         (
@@ -2004,6 +2100,52 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
             shell,
             &paths,
             |size| format!("{others}{}git fetch", filled(part, size, others.len() + 64)),
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
+    let _serial = serial();
+    // An option the guard does not know the arity of may have taken the
+    // word after it, so any word that is not a bucket's may be where the
+    // copy lands, and each is read as the destination. The names of the
+    // files were made distinct for each destination again (a set of every
+    // source, once for each of thousands of destinations): 0.7 s at 64 KB,
+    // 10 times as long as at 16 KB. And different words, each read with each
+    // name, took seconds (9.5 s at 14 KB, counted now: `MAX_ITEM_PAIRS` in
+    // `detect/files.rs`).
+    let (shell, paths) = (Shell::Posix, posix());
+    for (head, option) in [
+        ("aws s3 cp ", "--zz x "),
+        ("aws s3 sync ", "--zz x "),
+        ("gsutil cp ", "--zz x "),
+        ("gcloud storage cp ", "--zz x "),
+        ("azcopy cp ", "--zz x "),
+        ("rclone copy ", "--zz x "),
+    ] {
+        assert_linear(&format!("{head}{option}… x y"), shell, &paths, |size| {
+            format!("{head}{}x y", filled(option, size, 64))
+        });
+    }
+    for head in ["aws s3 cp ", "gsutil cp ", "gcloud storage cp "] {
+        assert_linear(
+            &format!("{head}--zz a0 --zz a1 … x y"),
+            shell,
+            &paths,
+            |size| {
+                let mut line = String::from(head);
+                let mut at = 0;
+                while line.len() + 64 < size {
+                    let _ = write!(line, "--zz a{at} ");
+                    at += 1;
+                }
+                line + "x y"
+            },
         );
     }
 }

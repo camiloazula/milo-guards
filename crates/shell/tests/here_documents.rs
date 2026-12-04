@@ -134,18 +134,27 @@ fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
 /// A `|`, `<` or `>` that a backslash escapes is not the start of `|&`,
 /// `<&` or `>&`, so the `&` after it ends the pipeline (it runs it in the
 /// background): a line of such pipelines of 20 stages is as safe as one of
-/// plain pipelines, 64 KiB of them, and the grammar reads it whole.
+/// plain pipelines, the grammar reads it whole, up to the pipes a line is
+/// read for in all (`MAX_LINE_PIPES` in `tangled.rs`).
 #[test]
 fn an_ampersand_after_an_escaped_redirect_character_ends_the_pipeline() {
     for end in ESCAPED_REDIRECTS {
         let unit = format!("{}echo a{end}", "echo a|".repeat(20));
-        let line = format!("echo {}", common::filled(&unit, 64 * 1024, 5));
+        let line = format!("echo {}", common::filled(&unit, 24 * 1024, 5));
         let found = common::classify(&line, Shell::Posix, &posix());
         assert!(found.is_safe(), "{end:?}: {:?}", found.findings());
         // Where the character is not escaped it is a redirect, the
         // pipeline goes on, and the line is stopped.
         let plain = unit.replace('\\', "");
-        let line = format!("echo {}", common::filled(&plain, 64 * 1024, 5));
+        let line = format!("echo {}", common::filled(&plain, 24 * 1024, 5));
+        assert_eq!(
+            reason(&line, Shell::Posix, &posix(), Rule::Unreadable).as_deref(),
+            Some("chains too many commands to read"),
+            "{end:?}"
+        );
+        // Past the pipes a line is read for the grammar is not asked: 64 KiB
+        // of them took just over a quarter of a second.
+        let line = format!("echo {}", common::filled(&unit, 64 * 1024, 5));
         assert_eq!(
             reason(&line, Shell::Posix, &posix(), Rule::Unreadable).as_deref(),
             Some("chains too many commands to read"),

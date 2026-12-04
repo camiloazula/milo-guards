@@ -399,6 +399,15 @@ posix finds=overwrite | aws s3 cp --region us-east-1 s3://b/k ~/.ssh/authorized_
 posix finds=overwrite | aws s3 cp s3://b/k ~/.ssh/authorized_keys --profile p
 posix finds=overwrite | aws s3 cp s3://b/k ~/.bashrc --endpoint-url https://x.example
 posix finds=overwrite | aws s3 cp --frobnicate x s3://b/k ~/.bashrc
+# The same unknown option and its word again and again, each word read as the
+# place the copy may land, with the names of the files made distinct once for
+# them all (the shape `timing.rs` holds to linear time): the answers are the
+# ones of one.
+posix safe | aws s3 cp --zz x --zz x --zz x x y
+posix safe | gsutil cp --zz x --zz x --zz x x y
+posix safe | aws s3 cp --zz a --zz b --zz c x y
+posix finds=overwrite | gsutil cp --zz x --zz x --zz x x /etc/y
+posix finds=overwrite | aws s3 cp --zz x --zz ~/.bashrc --zz x x y
 posix finds=overwrite | gcloud --project p storage cp gs://b/k ~/.bashrc
 posix finds=overwrite | gsutil -o Credentials:x=y cp gs://b/k ~/.bashrc
 posix finds=overwrite | rclone --config /tmp/rc copy remote:x ~/.ssh/

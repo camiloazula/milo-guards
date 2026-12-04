@@ -61,6 +61,21 @@ const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 /// text (a table in a pull request's body) and is not counted.
 const MAX_PIPES: usize = MAX_TREE_DEPTH;
 
+/// The most pipes a POSIX line may hold in all, its scripts (`bash -c '…'`)
+/// included, whatever pipelines they make. They are counted as [`MAX_PIPES`]
+/// counts them, but for a `|` a backslash escapes (a word to the grammar) and
+/// the body of a here-document past the lines the grammar reads as code (text
+/// to it, which a table or a log written through `cat <<'EOF'` is full of).
+/// Each stage is a command the line has to judge, and the grammar takes about
+/// twice as long over a stage as over a command that ends in `;`, so a line
+/// of pipelines each under [`MAX_PIPES`] still took just over a quarter of a
+/// second at the length limit (`echo ` and `a|` three hundred times and `a;`,
+/// repeated: 0.29 s; `a|` twenty times and `a&`, repeated: 0.27 s). With this
+/// many, such a line takes under a fifth of a second; no real line has so
+/// many (the most of the everyday ones is five, and a script of 450
+/// `grep x f | wc -l` has 450).
+const MAX_LINE_PIPES: usize = 4096;
+
 /// Whether the grammar of `shell` would take too long over `text`, and why,
 /// found by counting bytes without parsing, outside the literals the module
 /// comment names:
@@ -73,8 +88,22 @@ const MAX_PIPES: usize = MAX_TREE_DEPTH;
 ///   `||` count once);
 /// - in a POSIX shell, more here-documents started on one line (a `\` before
 ///   the line break continues it) than [`MAX_HEREDOCS`], and more pipes in
-///   one pipeline, outside double quotes, than [`MAX_PIPES`].
-pub(crate) fn too_tangled(text: &str, shell: Shell) -> Option<&'static str> {
+///   one pipeline, outside double quotes, than [`MAX_PIPES`], or more in
+///   all than [`MAX_LINE_PIPES`]: `piped` is how many the line's scripts
+///   read before this one held, and has this one's added.
+pub(crate) fn too_tangled(text: &str, shell: Shell, piped: &mut usize) -> Option<&'static str> {
+    let mut pipelines = Pipelines {
+        command: true,
+        total: *piped,
+        ..Pipelines::default()
+    };
+    let found = count(text, shell, &mut pipelines);
+    *piped = pipelines.total;
+    found
+}
+
+/// [`too_tangled`] with the pipes of `pipelines` counted into it.
+fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static str> {
     let counted = match shell {
         Shell::Posix => posix(text.as_bytes()),
         Shell::Cmd => cmd(text.as_bytes()),
@@ -84,11 +113,6 @@ pub(crate) fn too_tangled(text: &str, shell: Shell) -> Option<&'static str> {
     let mut openers = Openers::default();
     let mut heredocs = 0_usize;
     let (mut ands, mut pipes) = (0_usize, 0_usize);
-    let mut pipelines = Pipelines {
-        command: true,
-        last: b'\n',
-        ..Pipelines::default()
-    };
     // How many `<` in a row end just before `at`, and whether the `&` or `|`
     // just before it was the second of a pair.
     let (mut run, mut paired) = (0_usize, false);
@@ -99,7 +123,10 @@ pub(crate) fn too_tangled(text: &str, shell: Shell) -> Option<&'static str> {
         .chain(std::iter::once(b'\n'))
         .enumerate()
     {
-        if shell == Shell::Posix && counted.code(at) && pipelines.too_many(bytes, at) {
+        if shell == Shell::Posix
+            && counted.code(at)
+            && pipelines.too_many(bytes, at, !counted.body(at))
+        {
             return Some("chains too many commands to read");
         }
         if byte == b'<' {
@@ -185,6 +212,9 @@ impl Openers {
 struct Pipelines {
     /// The pipes of the pipeline the count is in.
     piped: usize,
+    /// The pipes of the line so far, in this script and in the scripts read
+    /// before it.
+    total: usize,
     /// The pipes of the pipeline a separator just ended: a `|` right after
     /// it is an error the grammar reads as going on with that pipeline.
     held: Option<usize>,
@@ -218,7 +248,7 @@ enum Group {
 impl Pipelines {
     /// Count the byte of code at `at`; whether the pipeline it is in now
     /// has too many pipes. A line break is the last byte.
-    fn too_many(&mut self, bytes: &[u8], at: usize) -> bool {
+    fn too_many(&mut self, bytes: &[u8], at: usize, counted: bool) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');
         // A byte a backslash escapes is part of a word whatever it is: a `;`
         // or `&` ends nothing, and a `|` is neither the first nor the second
@@ -245,8 +275,12 @@ impl Pipelines {
                     self.piped = self.piped.max(held);
                 }
                 self.piped += 1;
+                // An escaped `|` is no pipe to the grammar, and the body of
+                // a here-document is text to it: neither is work for the
+                // line (the pipeline's count errs towards more).
+                self.total += usize::from(counted && !escaped);
                 self.command = true;
-                return self.piped > MAX_PIPES;
+                return self.piped > MAX_PIPES || self.total > MAX_LINE_PIPES;
             }
             // `|&`, `>&`, `<&` and `&>` are not lists.
             b'&' => {
@@ -359,6 +393,11 @@ struct Counted {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Code,
+    /// In the body of a here-document that is counted as code (see
+    /// [`Heredoc::literal`]) past the lines the grammar reads as code, which
+    /// it reads as the body: counted as code for a pipeline, but its pipes
+    /// are no work for the grammar, so they are not counted for the line.
+    Body,
     /// In a double-quoted string, where a `|` is text.
     Text,
     /// In a comment.
@@ -392,7 +431,21 @@ impl Counted {
 
     /// Whether the byte at `at` is code.
     fn code(&self, at: usize) -> bool {
-        self.kinds.get(at) == Some(&Kind::Code)
+        matches!(self.kinds.get(at), Some(Kind::Code | Kind::Body))
+    }
+
+    /// Whether the byte at `at` is the text of a here-document body counted
+    /// as code (see [`Kind::Body`]).
+    fn body(&self, at: usize) -> bool {
+        self.kinds.get(at) == Some(&Kind::Body)
+    }
+
+    /// The body of a here-document counted as code, as the grammar reads it:
+    /// the lines it reads as code are code, and the rest is [`Kind::Body`].
+    fn heredoc_body(&mut self, body: &[u8]) {
+        let code = code_lines(body);
+        self.extend(&body[..code], Kind::Code);
+        self.extend(&body[code..], Kind::Body);
     }
 
     /// Everything from `at` on counted, and the walk over: what comes next
@@ -593,12 +646,12 @@ fn posix(bytes: &[u8]) -> Counted {
                         // of the line, and reads the rest of that line, and
                         // what follows, as code.
                         if !heredoc.literal(&bytes[at..close.line]) {
-                            counted.extend(&bytes[at..close.line], Kind::Code);
+                            counted.heredoc_body(&bytes[at..close.line]);
                         }
                         return counted.rest(bytes, close.line);
                     }
                     if !heredoc.literal(&bytes[at..close.end]) {
-                        counted.extend(&bytes[at..close.end], Kind::Code);
+                        counted.heredoc_body(&bytes[at..close.end]);
                     }
                     at = close.end;
                 }
@@ -611,6 +664,42 @@ fn posix(bytes: &[u8]) -> Counted {
         }
     }
     counted
+}
+
+/// How many bytes of the start of `body`, a here-document's body that is
+/// counted as code, the grammar reads as code: the lines it starts with while
+/// they start with a backslash (after any blank ones), which is all of `body`
+/// when it cannot be told that the code stops there. A line that may go on
+/// onto the next (an odd run of backslashes, or a `|`, `&&` or `||`, at its
+/// end), start a quote, a substitution, a group or a here-document of its own
+/// (`"`, `'`, a backquote, `(`, `<<`) holds code the lines after it may be
+/// part of, so the whole body is code.
+fn code_lines(body: &[u8]) -> usize {
+    let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r' | 0x0b | 0x0c);
+    let mut end = 0;
+    for line in body.split_inclusive(|byte| *byte == b'\n') {
+        let text = line.strip_suffix(b"\n").unwrap_or(line);
+        let text = text.trim_ascii_end();
+        let start = text.iter().position(|byte| !blank(byte));
+        let Some(start) = start else {
+            end += line.len();
+            continue;
+        };
+        if text[start] != b'\\' {
+            return end;
+        }
+        let slashes = text.iter().rev().take_while(|byte| **byte == b'\\').count();
+        let goes_on = slashes % 2 == 1 || text.ends_with(b"|") || text.ends_with(b"&&");
+        let opens = text
+            .iter()
+            .any(|byte| matches!(byte, b'"' | b'\'' | b'`' | b'('))
+            || text.windows(2).any(|pair| pair == b"<<");
+        if goes_on || opens {
+            return body.len();
+        }
+        end += line.len();
+    }
+    body.len()
 }
 
 /// Where the single-quoted string whose text starts at `from` closes; `ansi`
@@ -934,14 +1023,20 @@ mod tests {
     fn a_pair_in_cmd_counts_once() {
         for separator in ["& ", "| ", "&& ", "|| "] {
             let line = |n| format!("echo {}", separator.repeat(n));
-            assert!(too_tangled(&line(400), Shell::Cmd).is_none(), "{separator}");
-            assert!(too_tangled(&line(401), Shell::Cmd).is_some(), "{separator}");
+            assert!(
+                too_tangled(&line(400), Shell::Cmd, &mut 0).is_none(),
+                "{separator}"
+            );
+            assert!(
+                too_tangled(&line(401), Shell::Cmd, &mut 0).is_some(),
+                "{separator}"
+            );
         }
     }
 
     #[test]
     fn a_pipe_in_double_quotes_is_text() {
-        let pipes = |text: &str| too_tangled(text, Shell::Posix);
+        let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0);
         assert!(pipes(&format!("echo \"{}\"", "| a ".repeat(1_000))).is_none());
         assert!(pipes(&format!("echo a # {}", "| a ".repeat(1_000))).is_none());
         assert!(pipes(&"a | ".repeat(401)).is_some());
@@ -950,8 +1045,74 @@ mod tests {
     }
 
     #[test]
+    fn a_here_document_body_past_its_code_lines_adds_no_pipes_to_the_line() {
+        let total = |text: &str| {
+            let mut piped = 0;
+            let found = too_tangled(text, Shell::Posix, &mut piped);
+            (found.is_some(), piped)
+        };
+        // The lines the grammar reads as code count, in a body that starts
+        // with a backslash; the body after them does not, however many
+        // pipes it holds, and the pipes of a pipeline in it count for the
+        // pipeline as they did.
+        assert_eq!(total("cat <<'E'\n\\a|b|c\n$|x|\nE\n"), (false, 2));
+        assert_eq!(
+            total("cat <<'E'\n\\a|b\n\\c|d\n$|x|\n\\e|f\nE\n"),
+            (false, 2)
+        );
+        assert_eq!(total("cat <<'E'\n\\a|b\n$|x|\nE\na|b\n"), (false, 2));
+        let body = format!("cat <<'E'\n\\a\n{}E\n", "x|y|z\n".repeat(5_000));
+        assert!(!total(&body).0, "a table is no pipes");
+        let body = format!("cat <<'E'\n\\a\nx\n{}E\n", "\\a|b\n".repeat(5_000));
+        assert!(!total(&body).0, "the lines past the first are the body");
+        let body = format!("cat <<'E'\n{}E\n", "\\a|b\n".repeat(5_000));
+        assert!(total(&body).0, "lines that start with one are code");
+        // An escaped `|` is a word, and the one after it a pipe.
+        assert_eq!(total("a \\| b"), (false, 0));
+        assert_eq!(total("a \\|| b"), (false, 1));
+        assert!(!total(&"a \\| b;".repeat(5_000)).0);
+    }
+
+    #[test]
+    fn the_lines_of_a_body_the_grammar_reads_as_code_stop_where_it_cannot_tell() {
+        let lines = |body: &str| code_lines(body.as_bytes());
+        assert_eq!(lines("\\a\n\\b\nx\n\\c\n"), 6);
+        assert_eq!(lines("\n  \n\t\\a\r\nx\n"), 9);
+        assert_eq!(lines("x\n\\a\n"), 0);
+        assert_eq!(lines("\\a\n  \nx\n"), 6);
+        assert_eq!(lines(""), 0);
+        // A line that may go on, or open something that does, makes all of
+        // the body code.
+        for line in [
+            "\\a\\", "\\a|", "\\a&&", "\\a \"", "\\a '", "\\a `", "\\a (", "\\a <<E",
+        ] {
+            let body = format!("{line}\nx\n");
+            assert_eq!(lines(&body), body.len(), "{line:?}");
+        }
+        // An even run of backslashes, and a trailing blank, do not.
+        for line in ["\\a\\\\", "\\a ", "\\a \r", "\\a&", "\\a||b", "\\a<b"] {
+            let body = format!("{line}\nx\n");
+            assert_eq!(lines(&body), line.len() + 1, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn the_first_word_of_a_line_is_in_command_position() {
+        // `case` opens its group, so the `)` that ends a pattern leaves the
+        // next word in command position, and a `{` there opens a group that
+        // a `;` in it ends the pipeline back to: the two pipes of the
+        // pattern, not none.
+        let pipes = |n: usize| {
+            let line = format!("case x in a|b|c) {{ :; {}:; }}", ":|".repeat(n));
+            too_tangled(&line, Shell::Posix, &mut 0).is_some()
+        };
+        assert!(!pipes(398));
+        assert!(pipes(399));
+    }
+
+    #[test]
     fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
-        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
         // `\||` is an escaped pipe, which counts as one as `\|` does, and
         // a pipe: not a `||`, which the grammar reads as a pipeline of this
         // many stages (4 GB at the length limit).
@@ -984,7 +1145,7 @@ mod tests {
 
     #[test]
     fn a_line_that_starts_with_the_delimiter_ends_the_body_and_the_rest_is_code() {
-        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
         // The grammar ends a body at a line that starts with the delimiter
         // after the blanks at the start of the line (for every here-document,
         // not only `<<-`), and reads the rest of the line as code (4.9 s and
@@ -1039,7 +1200,7 @@ mod tests {
 
     #[test]
     fn a_line_break_ends_a_pipeline_after_an_escaped_backslash() {
-        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
         // `\\` is a backslash and the line break after it is a line break
         // (a LaTeX row ends so): one after an odd run joins the lines.
         for (unit, joined) in [
@@ -1063,7 +1224,7 @@ mod tests {
 
     #[test]
     fn pipes_are_counted_in_each_pipeline() {
-        let pipes = |text: &str| too_tangled(text, Shell::Posix).is_some();
+        let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
         // A pipeline ends at a list's separators and a line break.
         for separator in ["; ", "& ", "&& ", "|| ", "\n"] {
             let line = format!("a{}", format!(" | a{separator}a").repeat(1_000));
