@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.34 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a path on a server share whose share is only known
+when it runs, which may be the local disk, is read for the home file its tail
+names. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.33, and none
+moved.
+
 - `milo-guards-shell`: a path on a share whose name is only known when the
   line runs, on a server that is only known when it runs too, may be on this
   machine's disk (`\\localhost\C$\x`, `\\127.0.0.1\c$\x`), so the names
