@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.21 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: where `time` is the program and not the shell's
+word (a path, a quoted or escaped `time`, dash and ash, and a `sh` read both
+ways), the word after it is the program it runs, even when it looks like an
+assignment. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.20,
+and none moved.
+
 - `milo-guards-shell`: `time` is read as the shell's word, which steps over an
   assignment after it, only where the shell has one and the line writes it
   bare (a line, `bash -c`, `zsh -c`, `ksh -c`); where the program `time` runs,
