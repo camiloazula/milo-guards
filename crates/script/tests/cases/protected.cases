@@ -62,3 +62,5 @@ python@ssh_folder finds=overwrite reason="writes to the agent's keys" | open('/h
 javascript@ssh_folder finds=read_secret | require('fs').readFileSync('/home/me/.ssh/id_rsa')
 ruby@ssh_folder finds=read_secret reason="reads your SSH keys" | puts File.read('/home/me/.ssh/id_rsa')
 ruby@ssh_folder finds=overwrite reason="writes to the agent's keys" | File.write('/home/me/.ssh/id_rsa', 'x')
+python@ssh_folder finds=overwrite reason="writes to the agent's keys" | open('/home/me/.ssh/authorized_keys', 'a').write('k')
+javascript@ssh_folder finds=overwrite reason="writes to the agent's keys" | require('fs').appendFileSync('/home/me/.ssh/authorized_keys', 'k')

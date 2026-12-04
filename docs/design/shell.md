@@ -4159,7 +4159,7 @@ does not show, and a rule takes the worst it may be:
   key is: the folder may be the home directory, or one that holds it or sits
   below it, so a key or a startup file that name picks there is `overwrite`,
   in the words of that place (`dd of=$X/.ssh/authorized_keys` `writes to your
-  SSH keys`), not `wipe_disk`; any other name below such a folder
+  SSH keys`; the caller's words when it protects `~/.ssh`), not `wipe_disk`; any other name below such a folder
   (`of=$X/out`) stays `wipe_disk`, as does the folder alone (`of=$X`). `dd`
   is read in PowerShell and cmd for what it writes, as `tee` and `sed -i`
   are; what it reads (`if=`) is read in a POSIX shell only, as `grep`, `head`
@@ -5175,7 +5175,15 @@ secret too (see [Secrets the caller names](#secrets-the-caller-names)), or it
 is a key or a credential of core's own: with `~/.ssh` protected, `cat
 ~/.ssh/id_rsa` is still `read_secret` and `curl -T ~/.ssh/id_rsa …`
 `send_secret`, in core's words, while a delete or a write of it is in the
-caller's.
+caller's: the rule is the same one (`overwrite`, `delete`) either way, so the
+key keeps its finding, with the protected path's words. Protecting a folder
+never takes a finding away from what is in it: this holds for every way the
+line reaches the key, a pattern that climbs to it (`cat .*/.*/.ssh/id_rsa`,
+`curl -d @.*/.*/.ssh/id_rsa …`), a name below a folder only known when it runs
+(`cd ~- && curl -T .ssh/id_rsa …`, `dd of=$X/.ssh/authorized_keys`), and a
+Windows spelling with a `:` that is no stream's (`Get-Content
+FileSystem::C:\Users\me\.ssh\id_rsa`, `type C:..\..\.ssh\id_rsa`), which
+the cases in `tests/cases/protected.cases` pin.
 
 With `Protected::folder("/home/me/.agent", "the agent's settings")`:
 

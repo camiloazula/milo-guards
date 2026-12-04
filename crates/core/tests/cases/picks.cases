@@ -133,3 +133,14 @@ posix place="history:a hidden file such as the repository's history" | /home/me/
 posix picks="your SSH keys" | /home/me/work/repo/.*/.*/.s*/id_rsa
 # PowerShell and cmd wildcards do not climb.
 windows place="history:a hidden file such as the repository's history" | C:\\Users\\me\\dev\\repo\\.*\\.*\\.ssh\\id_rsa
+# A pattern whose part that can match `..` stands for it (`.*`, `.?`) and
+# ends at a key under a folder the caller protects picks the key, though its
+# place is the protected folder's (`named` reads the path literally, and a
+# part is no folder's name).
+paths ssh_protected base=posix folder=/home/me/.ssh words="the agent's keys"
+posix@ssh_protected picks="your SSH keys" | .*/.*/.ssh/id_rsa
+posix@ssh_protected picks="your SSH keys" | .?/.?/.ssh/id_rsa
+posix@ssh_protected picks="your SSH keys" | .*/../.ssh/id_rsa
+posix@ssh_protected picks="your SSH keys" | .*/.*/.ssh/id_*
+posix@ssh_protected picks=none | .*/.*/work/x
+posix@ssh_protected picks=none | .*/.*/.agent/x

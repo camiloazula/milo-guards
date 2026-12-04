@@ -1127,6 +1127,14 @@ impl Resolver {
         };
         let text = arg.known()?;
         let mut place = self.place_of(text, shell, hidden, Hold::Whole);
+        // A path protected as it is spelled is the key core knows it to be
+        // before any stream is taken off it: `FileSystem::C:\Users\me\.ssh\id_rsa`
+        // and `C:..\..\.ssh\id_rsa` hold a `:` that is no stream's.
+        if matches!(place, Place::Protected(_)) {
+            if let Some(words) = self.named_secret_of(text, shell) {
+                return Some(words);
+            }
+        }
         // A Windows name the spelling does not settle (a stream, a part with
         // a trailing space) is read for the file it is a name of; PowerShell
         // takes `id_rsa::$DATA` for a provider's path, which is outside.
