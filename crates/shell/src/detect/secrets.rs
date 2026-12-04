@@ -113,6 +113,10 @@ impl Checker<'_> {
     /// key or a credential. `at` is the unit's place in the split, to find
     /// the `for` loops around it.
     pub(super) fn secrets(&mut self, at: usize, unit: &Unit, key: &str) {
+        // A bare `curl` or `wget` in PowerShell is `Invoke-WebRequest` in
+        // Windows PowerShell and the program itself in pwsh, so it is read as
+        // the program too, as what it sends is.
+        let key = super::send::native_web(unit, key).unwrap_or(key);
         // Only the programs that open a file's contents are looked into: a
         // listing or a check of metadata (`ls`, `stat`, `test -f`) names a
         // file without reading it.
@@ -569,6 +573,8 @@ fn opens(shell: Shell, key: &str) -> bool {
                 | "xcopy"
                 | "robocopy"
                 | "git"
+                | "curl"
+                | "wget"
         ),
         Shell::Cmd => matches!(
             key,
@@ -585,6 +591,8 @@ fn opens(shell: Shell, key: &str) -> bool {
                 | "certutil"
                 | "tar"
                 | "git"
+                | "curl"
+                | "wget"
         ),
     }
 }
@@ -649,24 +657,7 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             }
         }
         "openssl" => table::openssl_paths(args),
-        // `curl file:///etc/shadow` reads the file it names, `-K` the file it
-        // takes its options from, `-b` the file it takes cookies from and
-        // `--netrc-file` the logins it sends.
-        "curl" => args
-            .iter()
-            .filter_map(|arg| file_url(arg.known()?))
-            .map(|path| Cow::Owned(Arg::Known(path)))
-            .chain(config_files(key, args).into_iter().map(Cow::Owned))
-            .chain(credential_files(key, args).into_iter().map(Cow::Owned))
-            .collect(),
-        // wget reads its options from `--config`, the addresses it fetches
-        // from `-i` (`--input-file`), and the cookies, key and certificate it
-        // is given.
-        "wget" => config_files(key, args)
-            .into_iter()
-            .chain(credential_files(key, args))
-            .map(Cow::Owned)
-            .collect(),
+        "curl" | "wget" => fetched(unit.shell, key, args),
         // `docker cp FILE CONTAINER:PATH` reads the file to put in the
         // container.
         "docker" | "podman" | "nerdctl" => super::elsewhere::container_copy(key, args)
@@ -694,6 +685,23 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         }
         _ => table::extra_paths(unit, key).unwrap_or_default(),
     }
+}
+
+/// The files `curl` and `wget` read, in every shell: `curl file:///etc/shadow`
+/// reads the file it names, `-K` the file it takes its options from, `-b` the
+/// file it takes cookies from and `--netrc-file` the logins it sends; wget
+/// reads its options from `--config`, the addresses it fetches from `-i`
+/// (`--input-file`), and the cookies, key and certificate it is given.
+fn fetched<'u>(shell: Shell, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
+    let urls = args
+        .iter()
+        .filter(|_| key == "curl")
+        .filter_map(|arg| file_url(arg.known()?, shell))
+        .map(Arg::Known);
+    urls.chain(config_files(key, args))
+        .chain(credential_files(key, args))
+        .map(Cow::Owned)
+        .collect()
 }
 
 /// The files `curl` and `wget` take their options or addresses from:
@@ -879,6 +887,9 @@ fn powershell<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg
         places.extend(git_objects(args));
         return places;
     }
+    if matches!(key, "curl" | "wget") {
+        return fetched(unit.shell, key, args);
+    }
     if key == "copy-item" {
         let params = Params::read(args);
         let mut operands = params.values(&["path", "literalpath"]);
@@ -904,6 +915,8 @@ fn powershell<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg
 fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     match key {
         "git" => table::git_reads(args),
+        // `curl.exe` and `wget.exe` are the programs themselves.
+        "curl" | "wget" => fetched(unit.shell, key, args),
         // `copy a+b dest`, and `copy a dest`: every operand but the last is
         // read; one alone is copied to the working directory.
         "copy" | "xcopy" => {
@@ -950,8 +963,10 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
 /// `file:///etc/shadow`, `file://localhost/etc/shadow` and `file:/etc/shadow`
 /// are `/etc/shadow`. A word may be the URL or hold it after an `=`
 /// (`--url=file://...`). `$HOME` in it is already `~` (`file://$HOME/.ssh/x`),
-/// which is the home directory as in a plain path.
-fn file_url(text: &str) -> Option<String> {
+/// which is the home directory as in a plain path. In PowerShell and cmd a
+/// drive stands after the slashes (`file:///C:/Users/me`), and the path is
+/// the drive's (`C:/Users/me`).
+fn file_url(text: &str, shell: Shell) -> Option<String> {
     let value = text.split_once('=').map(|(_, value)| value);
     [Some(text), value].into_iter().flatten().find_map(|url| {
         let rest = url
@@ -960,6 +975,13 @@ fn file_url(text: &str) -> Option<String> {
             .map(|_| &url[5..])?;
         let rest = rest.strip_prefix("//").unwrap_or(rest);
         let path = rest.strip_prefix("localhost").unwrap_or(rest);
+        let drive = match path.as_bytes() {
+            [b'/', letter, b':', ..] => letter.is_ascii_alphabetic(),
+            _ => false,
+        };
+        if drive && shell != Shell::Posix {
+            return Some(path[1..].to_string());
+        }
         path.starts_with(['/', '~']).then(|| path.to_string())
     })
 }

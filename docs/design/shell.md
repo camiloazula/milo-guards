@@ -5941,6 +5941,7 @@ unless the caller names it.
 | --- | --- | --- |
 | `cat ~/.ssh/id_ed25519`, `head -c 100 ~/.aws/credentials`, `base64 < ~/.ssh/id_rsa`, `grep key ~/.netrc` | `read_secret` | reads your SSH keys, reads your AWS credentials, reads your saved logins |
 | `Get-Content $HOME\.ssh\id_ed25519`, `type %USERPROFILE%\.aws\credentials` | `read_secret` | reads your SSH keys, reads your AWS credentials |
+| `curl.exe -b $HOME\.ssh\id_rsa URL`, `curl -K %USERPROFILE%\.netrc URL`, `wget.exe --load-cookies=%USERPROFILE%\.ssh\id_rsa URL`, `curl.exe file:///C:/Users/me/.ssh/id_rsa` | `read_secret` | reads your SSH keys, reads your saved logins |
 | `sudo cat ~/.ssh/id_ed25519` | `elevated`, `read_secret` | runs as root, reads your SSH keys |
 | `cat /etc/shadow`, `cat /proc/self/environ`, `dd if=/dev/sda` | `read_secret` | the place's words |
 | `cat .git/config`, `cat ~/.zshrc`, `cat .env`, `cat src/main.rs`, `ls ~/.ssh` | safe | |
@@ -6112,9 +6113,15 @@ a word of their own, attached or at the end of a cluster, so `curl --cookie
 runs, as `curl --key $X` is. curl's `-n` (`--netrc`) reads `~/.netrc` without
 naming it and stays safe, as `--key` and `--cert` do. The type of a key or a certificate is no file,
 and the authorities wget trusts (`--ca-certificate`, `--crl-file`) are no
-secret. These are read in a POSIX shell only, as `-K` is a read there:
-`curl.exe` and `wget.exe` in PowerShell and cmd answer `unknown` for a file of
-options and are safe for these, as for `curl.exe --key`.
+secret. These are read in every shell, as `-K` is: `curl.exe` and `wget.exe`
+in PowerShell and cmd (and `curl` and `wget` in cmd) read them by the paths of
+their shell (`curl.exe -b $HOME\.ssh\id_rsa URL`, `curl -K
+%USERPROFILE%\.netrc URL` and `wget.exe --load-cookies=%USERPROFILE%\.ssh\id_rsa
+URL` are `read_secret`), and so does curl's `file:` URL, whose drive after the
+slashes (`file:///C:/Users/me/.ssh/id_rsa`) is the drive's path. A bare `curl`
+or `wget` in PowerShell is `Invoke-WebRequest` in Windows PowerShell and the
+program in pwsh, so it is read as both, as for what it sends (see "What
+sends" below); `Invoke-WebRequest` itself reads none of these.
 curl's and wget's options can name a
 file to upload or to write and an address the line does not show, so such
 a file is `unknown` too, "takes options from a file the guard does not
