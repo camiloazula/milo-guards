@@ -6,6 +6,29 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.34 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a path on a server share whose share is only known
+when it runs, which may be the local disk, is read for the home file its tail
+names. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.33, and none
+moved.
+
+- `milo-guards-shell`: a path on a share whose name is only known when the
+  line runs, on a server that is only known when it runs too, may be on this
+  machine's disk (`\\localhost\C$\x`, `\\127.0.0.1\c$\x`), so the names
+  after the share are read as below any other folder only known when it runs:
+  a key or a credential in the home directory is read. `type \\%X%\%S%\Users\me\.ssh\id_rsa`, `copy
+  \\%X%\%S%\.ssh\id_rsa x`, `Get-Content
+  \\$env:X\$env:S\Users\me\.ssh\id_rsa` and, in a POSIX line that runs on
+  Windows, `cat //${X}/${S}/.ssh/id_rsa` are `read_secret`, `reads your SSH
+  keys`, where they were `safe`. A path with no key in it
+  (`type \\%X%\%S%\notes.txt`), a share that is named and is not a disk's
+  (`type \\%X%\share\Users\me\.ssh\id_rsa`) and a server and a share both
+  named (`type \\server\share\Users\me\.ssh\id_rsa`) keep their answers
+  ([#362](https://github.com/camiloazula/milo-guards/issues/362)). No
+  everyday answer moves.
+
 ## 0.3.33 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

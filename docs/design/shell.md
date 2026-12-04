@@ -6239,9 +6239,15 @@ are read as a path in the home directory from each place they may start at
 is, for a read and for a send alike (`milo_guards_shell::Rule::ReadSecret`,
 `SendSecret`). The part is a variable of a POSIX shell, of cmd or of
 PowerShell, a user's name in a home path, or a directory stack entry; a path
-on a share of a server only known when it runs is a path on that share, in
-cmd and PowerShell and in a POSIX line that runs on Windows; in any other POSIX
-line `//` is a folder of the root, as `/` and `///` are. What
+on a named share of a server only known when it runs is a path on that share,
+in cmd and PowerShell and in a POSIX line that runs on Windows (a share that
+is a disk's, `C$`, is read as the disk where the path is placed); a path on a
+share whose name is only known when it runs, whatever the server is, may be
+on this machine's disk (`type \\%X%\%S%\Users\me\.ssh\id_rsa`,
+`Get-Content \\$env:X\$env:S\.ssh\id_rsa`, `cat //$X/$S/.ssh/id_rsa` on
+Windows), so the names after the share are read as below any other folder only
+known when it runs; in any other POSIX line `//` is a folder of the root, as
+`/` and `///` are. What
 an option or a program puts before the file in a word stays: an option's name
 and `=`, the letters of a short option of curl that has its value attached
 (`-T…`, `-sd@…`, `-Ff=@…`), and, in a value of a curl option that reads a file

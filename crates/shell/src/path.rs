@@ -191,14 +191,21 @@ pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Ve
         _ => return Vec::new(),
     };
     let separators: &[char] = if posix { &['/'] } else { &['/', '\\'] };
-    // The name of a server only known when it runs, and a share of it: what
-    // is below them is on the server, not in the home directory (a share that
-    // is a drive of this machine is read where the path is placed). A POSIX
-    // line has no share unless it runs on Windows (`windows`): `//` is a
-    // folder of the root there.
-    let mut start = text.splitn(4, separators);
-    if let (Some(""), Some(""), Some(server)) = (start.next(), start.next(), start.next()) {
-        if server.contains(OPAQUE) && (windows || !posix) {
+    // The name of a server only known when it runs, and a share of it that
+    // is named: what is below them is on the server, not in the home
+    // directory (a share that is a drive of this machine is read where the
+    // path is placed). A share that is only known when it runs may be the
+    // drive of this machine, so what is below it is read as below any folder
+    // only known when it runs. A POSIX line has no share unless it runs on
+    // Windows (`windows`): `//` is a folder of the root there.
+    let mut start = text.splitn(5, separators);
+    if let (Some(""), Some(""), Some(server), share) =
+        (start.next(), start.next(), start.next(), start.next())
+    {
+        if server.contains(OPAQUE)
+            && !share.is_some_and(|share| share.contains(OPAQUE))
+            && (windows || !posix)
+        {
             return Vec::new();
         }
     }
