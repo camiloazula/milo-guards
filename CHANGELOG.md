@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.30 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: `gsutil cp -I` and `gcloud storage cp -I`, which
+upload the files their input names, and `gh gist edit`'s added and replacing
+files are read as uploads. Of the 2,934 everyday answers, 2,908 are `safe`,
+as in 0.3.29, and none moved.
+
 - `milo-guards-shell`: the files `gsutil cp -I` and `gcloud storage cp -I`
   read from their input, and the file `gh gist edit` adds to a gist, are
   judged as the uploads they are. `gsutil cp -I gs://b/x` and `gcloud storage
