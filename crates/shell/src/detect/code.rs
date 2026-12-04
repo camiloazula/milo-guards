@@ -463,17 +463,18 @@ impl Checker<'_> {
         });
     }
 
-    /// The config `git clone -c` (`--config`, also `--config=…`) gives the
-    /// new repository, read as `git -c` is: one whose value git runs is
-    /// `unknown`, "runs a command through git config", and one only known
-    /// when it runs is unless its key is one git only records.
+    /// The config `git clone -c` (`--config`, also `--config=…`, and any start
+    /// of its name, see [`git_long`]) gives the new repository, read as
+    /// `git -c` is: one whose value git runs is `unknown`, "runs a command
+    /// through git config", and one only known when it runs is unless its key
+    /// is one git only records.
     fn clone_config(&mut self, rest: &[Arg], shell: Shell) {
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             let Some(text) = arg.known() else {
                 // `--config=$VALUE` and `-c$VALUE`: the value is only known
                 // when it runs, as the next word's is.
-                let joined = unit::unknown_joined(arg, |name| name == "--config")
+                let joined = unit::unknown_joined(arg, |name| git_long(name, "config"))
                     .or_else(|| unit::unknown_attached(arg, |c| c == 'c', "obju"));
                 if let Some(value) = joined {
                     self.unread_config(&value, shell);
@@ -483,10 +484,13 @@ impl Checker<'_> {
             if text == "--" {
                 break;
             }
-            let value = if text == "-c" || text == "--config" {
+            // `--config` is any start of it git takes (`--con`, `--conf`).
+            let value = if text == "-c" || (git_long(text, "config") && !text.contains('=')) {
                 iter.next().cloned()
             } else {
-                text.strip_prefix("--config=")
+                text.split_once('=')
+                    .filter(|(name, _)| git_long(name, "config"))
+                    .map(|(_, value)| value)
                     .or_else(|| text.strip_prefix("-c").filter(|value| !value.is_empty()))
                     .map(|value| Arg::Known(value.to_string()))
             };

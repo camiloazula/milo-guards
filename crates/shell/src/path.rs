@@ -66,8 +66,17 @@ enum Dots {
 /// with `New-PSDrive`: `my_drive:`, `my-drive:`). A PowerShell drive's name
 /// may hold any character but `: / \ . ~` and a wildcard. Read before
 /// anything else, since a wildcard after it (`HKCU:*`) does not change what
-/// it names (`x.txt:stream` is a file's stream, not a drive).
+/// it names (`x.txt:stream` is a file's stream, not a drive). A name that
+/// starts with `$` is no drive the line has not made (see [`named`]): a
+/// variable, `$env:X`, is only known when it runs, and what is left in single
+/// quotes is the text of a file name, not a variable.
 fn qualifier(text: &str, shell: Shell) -> Option<(&str, &str)> {
+    named(text, shell).filter(|(name, _)| !name.starts_with('$'))
+}
+
+/// [`qualifier`], and a drive named with a `$` too, which `New-PSDrive` may
+/// have made.
+fn named(text: &str, shell: Shell) -> Option<(&str, &str)> {
     if shell == Shell::Posix {
         return None;
     }
@@ -674,7 +683,7 @@ impl Resolver {
         if shell != Shell::PowerShell || (self.made.is_empty() && !self.made_unknown) {
             return None;
         }
-        let (name, _) = qualifier(text, shell)?;
+        let (name, _) = named(text, shell)?;
         if self.made_unknown {
             return Some(Place::Unknown);
         }

@@ -527,6 +527,19 @@ posix finds=unknown | git clone --config core.sshCommand='rm -rf ~' ssh://x/y
 posix finds=unknown | git clone --config=core.hooksPath=x ssh://x/y
 posix finds=unknown reason="gives git config only known when it runs" | git clone -c "$cfg" ssh://x/y
 posix safe | git clone -c user.name=x ssh://x/y
+# `--config` is any start of its name git takes: `--con` is it, `--c` is also
+# `--checkout`'s and git refuses it.
+posix finds=unknown reason="runs a command through git config" | git clone --con=core.sshCommand=x ssh://x/y
+posix finds=unknown | git clone --conf=core.sshCommand=x ssh://x/y
+posix finds=unknown | git clone --confi core.sshCommand=x ssh://x/y
+posix finds=unknown | git clone --con core.sshCommand=x ssh://x/y
+posix finds=unknown reason="gives git config only known when it runs" | git clone --con=core.sshCommand=$X url
+posix finds=unknown | git clone --con="$X" url
+posix safe | git clone --checkout ssh://x/y
+posix safe | git clone --ch=x ssh://x/y
+posix safe | git clone --con=user.name=x ssh://x/y
+posix safe | git clone --con user.name=x ssh://x/y
+posix safe | git clone --no-checkout ssh://x/y
 # The same config joined to its option (`--config=`, `-c`), to a value only
 # known when it runs.
 posix finds=unknown reason="gives git config only known when it runs" | git clone --config=core.sshCommand=$X url

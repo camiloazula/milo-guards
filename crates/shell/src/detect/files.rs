@@ -858,10 +858,11 @@ impl Checker<'_> {
                 }
             }
             // The file or folder a few programs write that their line names:
-            // `sort -o`, git's `archive -o` and `clone`, a copy out of a
-            // bucket or a pod.
+            // `sort -o` (Windows' `sort /o`: in PowerShell a bare `sort` is
+            // `Sort-Object`, only `sort.exe` is the program), git's
+            // `archive -o` and `clone`, a copy out of a bucket or a pod.
             "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
-                if key != "sort" || shell == Shell::Posix =>
+                if key != "sort" || shell != Shell::PowerShell || names_exe(unit) =>
             {
                 for file in super::saves::saved_files(key, args, shell) {
                     self.write(shell, unit.scope(), &file, "writes to");
@@ -919,6 +920,18 @@ impl Checker<'_> {
             }
         }
     }
+}
+
+/// Whether the program is written with its `.exe` (`sort.exe`,
+/// `C:\Windows\System32\SORT.EXE`): the program itself, where the bare name
+/// may be a PowerShell alias.
+fn names_exe(unit: &Unit) -> bool {
+    unit.program.known().is_some_and(|program| {
+        let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+        name.trim_end_matches(['.', ' '])
+            .to_ascii_lowercase()
+            .ends_with(".exe")
+    })
 }
 
 /// Whether an argument is a splat (`@p`, `@args`): a hashtable of parameters

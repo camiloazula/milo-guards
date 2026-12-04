@@ -1,7 +1,7 @@
-//! The files a few programs write that their line names: `sort -o`, the
-//! files and folders of `git`'s `config --file`, `clone`, `archive`,
-//! `format-patch`, `bundle create` and `--output` of its diffs, the local file
-//! a copy from a bucket (`s3cmd get` and `sync`, `mc cp`, `s5cmd cp`), a
+//! The files a few programs write that their line names: `sort -o` (and
+//! Windows' `sort /o`), the files and folders of `git`'s `config --file`,
+//! `clone`, `archive`, `format-patch`, `bundle create` and `--output` of its
+//! diffs, the local file a copy from a bucket (`s3cmd get` and `sync`, `mc cp`, `s5cmd cp`), a
 //! storage account (`az storage blob download`), a pod (`kubectl cp`) or a
 //! release (`gh release download`) writes. Each is judged as a write where it lands,
 //! as the file of a copy is.
@@ -15,7 +15,8 @@ use crate::Shell;
 pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     match key {
         // GNU `sort`, with the long option as any start of its name.
-        "sort" => option_values(args, "o", &["output"], "ktST"),
+        "sort" if shell == Shell::Posix => option_values(args, "o", &["output"], "ktST"),
+        "sort" => windows_sort(args),
         "git" => git(args, shell),
         "s3cmd" => fetched_last(args, &["get", "sync"]),
         "mc" | "s5cmd" => fetched_last(args, &["cp", "mv", "mirror", "sync"]),
@@ -24,6 +25,21 @@ pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
         "gh" => github(args),
         _ => Vec::new(),
     }
+}
+
+/// The file Windows' `sort.exe` writes: the word after `/O` (`/OUTPUT`), in
+/// any case.
+fn windows_sort(args: &[Arg]) -> Vec<Arg> {
+    let mut files = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if arg.known().is_some_and(|text| {
+            text.eq_ignore_ascii_case("/o") || text.eq_ignore_ascii_case("/output")
+        }) {
+            files.extend(iter.next().cloned());
+        }
+    }
+    files
 }
 
 /// The local file a copy `verbs` names writes: the operands after the

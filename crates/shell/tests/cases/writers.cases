@@ -1087,6 +1087,26 @@ posix safe | sort --output=sorted.txt x
 posix safe | sort -k2 -t, x
 posix safe | sort x > y
 posix safe | sort -o /tmp/x x
+# Windows' `sort /o FILE` (`/OUTPUT`), in cmd and as `sort.exe` in PowerShell,
+# where a bare `sort` is `Sort-Object`.
+cmd finds=overwrite reason="writes to a system folder" | sort /o C:\\Windows\\win.ini x.txt
+cmd finds=overwrite | sort /O C:\\Windows\\win.ini x.txt
+cmd finds=overwrite | sort /output C:\\Windows\\win.ini x.txt
+cmd finds=overwrite | sort /OUTPUT C:\\Windows\\win.ini x.txt
+cmd finds=overwrite | sort x.txt /o C:\\Windows\\win.ini
+cmd finds=overwrite | sort /r /o C:\\Windows\\win.ini x.txt
+cmd finds=overwrite reason="writes to a file only known when it runs" | sort /o %X% x.txt
+powershell finds=overwrite reason="writes to a system folder" | sort.exe /o C:\\Windows\\win.ini x.txt
+powershell finds=overwrite | sort.exe /OUTPUT C:\\Windows\\win.ini x.txt
+powershell finds=overwrite | C:\\Windows\\System32\\SORT.EXE /o C:\\Windows\\win.ini x.txt
+powershell safe | sort /o C:\\Windows\\win.ini x.txt
+cmd safe | sort /o out.txt x.txt
+cmd safe | sort /r x.txt
+cmd safe | sort.exe x.txt
+cmd safe | sort /r /+3 x.txt
+powershell safe | sort.exe /o out.txt x.txt
+powershell safe | sort.exe /r x.txt
+powershell safe | sort.exe x.txt
 
 posix finds=overwrite reason="writes to a shell startup file" | git config --file ~/.bashrc user.name x
 posix finds=overwrite | git config -f ~/.bashrc user.name x
@@ -1284,8 +1304,29 @@ posix finds=overwrite | sort '-o'$X x
 posix finds=overwrite | sort '--output='$X x
 powershell finds=overwrite reason="writes to a file only known when it runs" | git archive "--output=$env:X" HEAD
 powershell finds=overwrite | git archive "-o$env:X" HEAD
+powershell finds=overwrite reason="writes to a file only known when it runs" | git archive "--out`put=$env:X" HEAD
+powershell finds=overwrite | git archive "--`output=$env:X" HEAD
+powershell finds=overwrite | git archive "-`o$env:X" HEAD
+powershell finds=overwrite | git archive "--out`put=$env:X`n" HEAD
+powershell safe | git archive "--ou`tput=$env:X" HEAD
+powershell safe | git archive "--o`utput=$env:X" HEAD
+powershell safe | git archive "--outpu`e=$env:X" HEAD
+powershell safe | git archive '--output=$env:X' HEAD
+powershell safe | git archive '--output=${env:X}' HEAD
+powershell safe | git archive '--output=$X' HEAD
+powershell safe | Set-Content '$env:X' y
+powershell finds=overwrite reason="writes to a system folder" | cd C:\\Windows; git archive '--output=$env:X' HEAD
+# A drive is a name and a colon, not a variable's: another drive's name, a
+# disk's letter and a drive the line made are still drives.
+powershell finds=overwrite reason="writes to a file outside the workspace" | git archive '--output=ab:X' HEAD
+powershell finds=overwrite reason="writes to a top-level folder" | git archive '--output=C:\\x' HEAD
+powershell finds=overwrite | New-PSDrive -Name '$env' -PSProvider FileSystem -Root C:\\Windows; Set-Content '$env:X' y
+powershell safe | git archive '--output=out.zip' HEAD
+powershell safe | git archive "--out`put=out.zip" HEAD
 cmd finds=overwrite reason="writes to a file only known when it runs" | git archive "--output=%X%" HEAD
 cmd finds=overwrite | git archive "-o%X%" HEAD
+cmd finds=overwrite reason="writes to a file only known when it runs" | git archive "--out"put=%X% HEAD
+cmd safe | git archive "--out"put=out.zip HEAD
 posix safe | git archive --output=out.tar HEAD
 posix safe | git archive -o./out.tar HEAD
 posix safe | git archive --prefix=$X -o out.tar HEAD
