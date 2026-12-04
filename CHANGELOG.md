@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.23 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: in csh and tcsh, `set` of a variable tied to the
+environment (`home`, `path`, `term`, `user`) is read as the `setenv` it also
+is. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.22, and none
+moved.
+
 - `milo-guards-shell`: in csh and tcsh, a `set` of `home`, `path`, `term` or
   `user`, which the shell ties to the environment variable of the same name,
   is read as the `setenv` of that variable, whether it is spelled `set
