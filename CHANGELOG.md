@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a build is judged for what it sends to the builder,
+  which may be a daemon on another machine, as a container's mount is: the
+  context folder, the file `-f` names as the Dockerfile and `--ssh`. `docker
+  build ~`, `docker build ~/.ssh`, `docker build /` and a folder outside the
+  workspace or one only known when it runs are `unreadable`, `builds an image
+  from your home directory`; `docker build -f ~/.ssh/id_rsa .` is `builds an
+  image with your SSH keys as its Dockerfile`; and `docker build --ssh
+  default .`, also `--ssh=default` and `--ssh id=PATH`, is `gives a build your
+  SSH keys`. Also for `docker buildx build`, `docker image build`, `podman
+  build`, `nerdctl build`, `buildah bud` and `sudo`, in any option order;
+  `docker build .`, `docker build -t x ./app`, `docker build -f
+  ./Dockerfile.dev .`, `--build-arg`, a URL or `-` as the context and
+  `--secret id=k,src=.env` in the workspace stay `safe`
+  ([#361](https://github.com/camiloazula/milo-guards/issues/361)). No
+  everyday answer moves.
+
 ## 0.3.18 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller
