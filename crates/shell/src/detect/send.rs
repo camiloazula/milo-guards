@@ -1218,11 +1218,17 @@ impl Checker<'_> {
             return Cow::Borrowed(unit);
         }
         let curl = unit.key().as_deref() == Some("curl");
+        let aws = unit.key().as_deref() == Some("aws");
         let names: Vec<Option<Arg>> = unit
             .args
             .iter()
             .enumerate()
             .map(|(at, arg)| {
+                // A file the AWS command line reads is named after its
+                // scheme, which is read where the upload is judged.
+                if aws.then(|| aws_file(arg)).flatten().is_some() {
+                    return None;
+                }
                 // A key below a folder only known when it runs is a key in
                 // the home directory, which that folder may be. For curl, a
                 // value an option reads a file from is read as the option
@@ -2794,6 +2800,7 @@ fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
             .or_else(|| gh_files(&unit.args))
             .unwrap_or_default(),
         "az" => blob_files(&unit.args),
+        "aws" => aws_files(&unit.args),
         _ => Vec::new(),
     }
 }
@@ -3019,6 +3026,44 @@ fn blob_files(args: &[Arg]) -> Vec<Upload> {
         }
     }
     files
+}
+
+/// The files the AWS command line reads and sends to the service as a
+/// parameter (see [`aws_file`]).
+fn aws_files(args: &[Arg]) -> Vec<Upload> {
+    args.iter()
+        .filter_map(aws_file)
+        .map(|arg| Upload { arg, word: false })
+        .collect()
+}
+
+/// The path a word of the AWS command line names when its value is written
+/// `file://PATH` (read as text) or `fileb://PATH` (read as bytes), the scheme
+/// in any case, as an operand, as the value of an option or after the `=` of
+/// one (`--payload=fileb://f`): the CLI sends what the file holds as the
+/// parameter. The path is what follows the scheme, read as a path is (`~`, a
+/// folder only known when it runs, relative to where the line is): the CLI
+/// opens it as written, with no `localhost` host and no wildcard. A scheme
+/// later in a value (`'{"a":"file://f"}'`) is text, not a file.
+fn aws_file(arg: &Arg) -> Option<Arg> {
+    let path = |text: &str| {
+        let value = crate::unit::attached(text).map_or(text, |(_, value)| value);
+        let scheme = ["fileb://", "file://"].into_iter().find(|scheme| {
+            value
+                .get(..scheme.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+        })?;
+        value.get(scheme.len()..).map(str::to_string)
+    };
+    match arg {
+        Arg::Known(text) => path(text).map(Arg::Known),
+        Arg::Template { text, .. } => path(text).map(|path| Arg::Template {
+            source: path.as_str().into(),
+            text: path,
+            runs: false,
+        }),
+        _ => None,
+    }
 }
 
 /// What `Start-BitsTransfer` uploads: its `-Source` files, when `-TransferType`
