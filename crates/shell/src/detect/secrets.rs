@@ -191,7 +191,7 @@ impl Checker<'_> {
     /// The paths in the home directory `arg` may be a name below (see
     /// [`Self::homed`]), a name only partly known in them read as the folder
     /// it is a name in, whatever the rest is.
-    fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
+    pub(super) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
             .into_iter()
             .filter_map(|home| match home.find(crate::posix::OPAQUE) {

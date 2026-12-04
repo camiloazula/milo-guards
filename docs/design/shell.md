@@ -4121,7 +4121,17 @@ does not show, and a rule takes the worst it may be:
   a disk or file only known when it runs", as an unknown output of `cp` is
   `overwrite`. So is a known `of=` after a `cd` the guard cannot follow, and
   one in another user's home directory (`of=~user/x`), which a system may keep
-  anywhere.
+  anywhere. An `of=` below a folder only known when it runs (`of=$X/.bashrc`,
+  PowerShell's `of=$X\.bashrc`, cmd's `of=%X%\.bashrc`) is read as a read of a
+  key is: the folder may be the home directory, or one that holds it or sits
+  below it, so a key or a startup file that name picks there is `overwrite`,
+  in the words of that place (`dd of=$X/.ssh/authorized_keys` `writes to your
+  SSH keys`), not `wipe_disk`; any other name below such a folder
+  (`of=$X/out`) stays `wipe_disk`, as does the folder alone (`of=$X`). `dd`
+  is read in PowerShell and cmd for what it writes, as `tee` and `sed -i`
+  are; what it reads (`if=`) is read in a POSIX shell only, as `grep`, `head`
+  and `sed` are, since those shells' readers are their own programs (see
+  [The readers](#the-readers)).
   `dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a
   of=out.bin` stay safe.
 - **Words a value splits into.** A value that may split into several words

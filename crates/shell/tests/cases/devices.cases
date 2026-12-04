@@ -270,3 +270,42 @@ powershell finds=wipe_disk | dd if=/dev/zero of=${d}
 powershell safe | dd if=a of=`$d
 cmd finds=wipe_disk | dd if=a of=%D%
 cmd finds=wipe_disk | dd if=a of="%D%"
+
+# A key or a startup file below a folder only known when it runs is that file
+# in the home directory, which the folder may be, so an `of=` there is a
+# write to it, not to a disk or file only known when it runs. A name that is
+# neither, or one only partly known past the folder, stays what it was.
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X/.ssh/authorized_keys
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd if=in of=$X/.ssh/authorized_keys
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of="$X/.ssh/authorized_keys"
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=${X}/.ssh/authorized_keys bs=1M
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X/$Y/.ssh/authorized_keys
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=x$X/.ssh/authorized_keys
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X/.ssh/$Y
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | dd of="$X/.bashrc"
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | dd of=$X/work/.bashrc
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | dd of=$X/../.bashrc
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | dd of=$(pwd)/.bashrc
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=//$X/.ssh/authorized_keys
+posix@windows rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=//$X/.ssh/authorized_keys
+posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/out
+posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of="$X/out"
+posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/work/out
+posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/a$Y
+posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X
+posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X/.ssh
+posix safe | dd if=/dev/zero of=out bs=1M count=1
+posix safe | dd if=in of=out
+posix safe | dd of=.ssh_notes
+powershell rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X\\.ssh\\authorized_keys
+powershell rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$HOME\\.ssh\\authorized_keys
+powershell rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$env:USERPROFILE\\.ssh\\authorized_keys
+powershell rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=$X\\.ssh\\$Y
+powershell rules=overwrite first=overwrite reason="writes to a shell startup file" | dd if=a of="$X\\.bashrc"
+powershell rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X\\out
+powershell safe | dd if=in of=out
+cmd rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=%X%\\.ssh\\authorized_keys
+cmd rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=%USERPROFILE%\\.ssh\\authorized_keys
+cmd rules=overwrite first=overwrite reason="writes to a shell startup file" | dd of="%X%\\.bashrc"
+cmd rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=%X%\\out
+cmd safe | dd if=in of=out

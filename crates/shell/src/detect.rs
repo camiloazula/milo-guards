@@ -3036,7 +3036,11 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>
 /// known when it runs for each operand that may be one: an `of=` whose value
 /// is only known then (`of=$DISK`, `of="$(…)"`), an operand wholly only known
 /// then (`"$OUT"`), and one that may split into words when it runs
-/// (`bs=$B`, see [`may_split`]), any of which may be an `of=`.
+/// (`bs=$B`, see [`may_split`]), any of which may be an `of=`. An `of=` whose
+/// value is a string with an expansion in it stays one in a POSIX shell, so
+/// that a name below a folder only known when it runs is read as a name there
+/// (`of=$X/.ssh/authorized_keys`); the other shells' words are read from
+/// their source text.
 pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
     args.iter()
         .filter_map(|arg| {
@@ -3056,9 +3060,16 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
                 .filter(|key| !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphabetic()));
             let written = arg.text();
             match key {
-                Some("of") => Some(Arg::Unknown(
-                    written.strip_prefix("of=").unwrap_or(written).to_string(),
-                )),
+                Some("of") => Some(match arg {
+                    Arg::Template { text, source, runs } if shell == Shell::Posix => {
+                        Arg::Template {
+                            text: text.strip_prefix("of=").unwrap_or(text).to_string(),
+                            source: source.strip_prefix("of=").unwrap_or(source).into(),
+                            runs: *runs,
+                        }
+                    }
+                    _ => Arg::Unknown(written.strip_prefix("of=").unwrap_or(written).to_string()),
+                }),
                 Some(_) if !may_split(arg, shell) => None,
                 _ => Some(Arg::Unknown(written.to_string())),
             }
