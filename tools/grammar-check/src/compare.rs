@@ -71,6 +71,7 @@ fn grammar_words(grammar: Grammar) -> &'static str {
     match grammar {
         Grammar::Whole => "reads it whole",
         Grammar::Error => "reads it with an error (unreadable)",
+        Grammar::Quoted => "reads it with an error, and whole with its variable paths quoted",
         _ => "never hands it to the grammar (unreadable)",
     }
 }

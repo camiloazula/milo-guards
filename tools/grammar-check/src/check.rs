@@ -15,8 +15,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::thread;
 
-use milo_guards_shell::testing::Grammar;
-
 use crate::cases;
 use crate::compare::{self, Found, Kind as Difference};
 use crate::guard::{self, Reading};
@@ -648,7 +646,7 @@ fn differences(
     let unread_safe: Vec<&Line> = lines
         .iter()
         .zip(readings)
-        .filter(|(_, reading)| reading.grammar != Grammar::Whole && reading.safe)
+        .filter(|(_, reading)| !reading.grammar.read_in_full() && reading.safe)
         .map(|(line, _)| line)
         .collect();
     if options.private && !unread_safe.is_empty() {

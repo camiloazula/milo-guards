@@ -2162,7 +2162,7 @@ pub(crate) struct Split {
     /// it across a read again): `None` while it has not been parsed. Only
     /// the `testing` feature reads it (`testing::grammar`).
     #[cfg(feature = "testing")]
-    grammar: Option<bool>,
+    grammar: Option<Parsed>,
     /// The characters the lexers of the grammars whose recoveries are
     /// counted moved over for the line, and the recoveries from an error
     /// those grammars started: see [`MAX_SCANNED`] and [`MAX_RECOVERIES`].
@@ -7107,19 +7107,41 @@ impl Split {
     /// levels deep, has an error, when it is the line itself (depth 0) and
     /// the first reading of it. Only the `testing` feature keeps it, for
     /// `testing::grammar`; without it this does nothing.
-    pub(crate) fn note_grammar(&mut self, depth: usize, tree: &tree_sitter::Tree) {
+    /// It says whether this call kept it (always `false` without the
+    /// feature).
+    pub(crate) fn note_grammar(&mut self, depth: usize, tree: &tree_sitter::Tree) -> bool {
         #[cfg(feature = "testing")]
-        if depth == 0 && self.grammar.is_none() {
-            self.grammar = Some(!tree.root_node().has_error());
+        if depth == 0 {
+            let first = self.grammar.is_none();
+            self.grammar.get_or_insert(if tree.root_node().has_error() {
+                Parsed::Error
+            } else {
+                Parsed::Whole
+            });
+            return first;
         }
         #[cfg(not(feature = "testing"))]
         let _ = (depth, tree);
+        false
+    }
+
+    /// Keep that the first reading of the line, which [`Self::note_grammar`]
+    /// kept with an error, was read again with its variable paths quoted
+    /// and that reading was whole, every word it quoted a command's
+    /// argument: the guard reads the line in full. Only the `testing`
+    /// feature keeps it, for `testing::grammar`; without it this does
+    /// nothing.
+    pub(crate) fn note_quoted(&mut self) {
+        #[cfg(feature = "testing")]
+        {
+            self.grammar = Some(Parsed::Quoted);
+        }
     }
 
     /// What [`Self::note_grammar`] kept: `None` when the line itself was
     /// never handed to its grammar.
     #[cfg(feature = "testing")]
-    pub(crate) fn grammar(&self) -> Option<bool> {
+    pub(crate) fn grammar(&self) -> Option<Parsed> {
         self.grammar
     }
 }
@@ -7431,6 +7453,20 @@ pub(crate) fn parse_unreported(
     recovery: Recovery,
 ) -> Option<tree_sitter::Tree> {
     parse_reporting(split, text, language, recovery, false)
+}
+
+/// How the grammar read a line itself, as `testing::grammar` gives it.
+#[cfg(feature = "testing")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parsed {
+    /// The first reading had no error.
+    Whole,
+    /// The first reading had an error, and the reading again with the
+    /// line's variable paths in double quotes had none, every word quoted
+    /// a command's argument.
+    Quoted,
+    /// The first reading had an error, and the line stays unreadable.
+    Error,
 }
 
 /// The finding for a tree with an error in it: the line is not read in full.
