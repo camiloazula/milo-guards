@@ -239,6 +239,32 @@ const RSYNC_VALUES: [&str; 25] = [
     "--bwlimit",
     "-M",
 ];
+/// The global options of gcloud that take a value, with the ones of
+/// [`CLOUD_VALUES`] that it shares: its operands are read past them, as the
+/// write side reads them (`GCLOUD_VALUED`).
+const GCLOUD_GLOBAL_VALUES: [&str; 9] = [
+    "--project",
+    "--account",
+    "--configuration",
+    "--verbosity",
+    "--billing-project",
+    "--impersonate-service-account",
+    "--format",
+    "--flags-file",
+    "--trace-token",
+];
+
+/// The options of `key`, a copier of the clouds, that take a value as the
+/// next word.
+fn cloud_values(key: &str) -> Vec<&'static str> {
+    let own: &[&str] = if key == "gcloud" {
+        &GCLOUD_GLOBAL_VALUES
+    } else {
+        &[]
+    };
+    CLOUD_VALUES.iter().chain(own).copied().collect()
+}
+
 const CLOUD_VALUES: [&str; 31] = [
     "--exclude",
     "--include",
@@ -1691,11 +1717,15 @@ impl Checker<'_> {
     /// copy of a whole folder that holds the workspace sends what it holds,
     /// unless it leaves out `.env` files.
     fn copy(&mut self, unit: &Unit, key: &str) {
+        let cloud;
         let values: &[&str] = match key {
             "scp" => &SCP_VALUES,
             "sftp" => &SFTP_VALUES,
             "rsync" => &RSYNC_VALUES,
-            "rclone" | "aws" | "gcloud" => &CLOUD_VALUES,
+            "rclone" | "aws" | "gcloud" => {
+                cloud = cloud_values(key);
+                &cloud
+            }
             "gsutil" => &GSUTIL_VALUES,
             "azcopy" => &AZCOPY_VALUES,
             _ => return,
@@ -3713,7 +3743,7 @@ fn takes_input(unit: &Unit, key: &str) -> bool {
         "rclone" => operands(args, &[]).first().and_then(|arg| arg.known()) == Some("rcat"),
         // `gcloud storage cp - gs://b/x` too, as `gsutil cp -` is.
         "aws" | "gsutil" | "gcloud" => {
-            let words = operands(args, &CLOUD_VALUES);
+            let words = operands(args, &cloud_values(key));
             let verb = |at: usize, verbs: &[&str]| {
                 words
                     .get(at)
