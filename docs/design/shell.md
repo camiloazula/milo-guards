@@ -5503,7 +5503,20 @@ with no option or environment, is read whole. An `-i` (`python3 -i -c`,
 `node -i -e`, and after a script: `python3 -i x.py`, `node -i build.js`)
 makes the interpreter go on to read code from its input, which is
 `unknown`, as a bare `python3` or `node` is, and a here-document handed to it
-is read as its code. A script file (`python3
+is read as its code. A PEP 263 coding declaration (`# coding: utf-7`,
+`# -*- coding: latin-1 -*-`, `# vim: set fileencoding=…`) is a comment in
+the code of `-c`, which Python compiles as text and ignores it for, so that
+code is read as it is written under every name that runs it (`python`, `py`,
+`python3.12`, `uv run python`, a `-c` inside `bash -c`): with a line break
+after `# coding: utf-7`, `print(1)` is `safe` and `shutil.rmtree("/home/me")`
+is `delete`. (Code written as an ANSI-C word, `$'…'`, is only known when it
+runs, with or without such a line, and is `unknown`.) Python honours the
+declaration where it reads bytes, so code from a here-document or here-string
+and the bytes literal of `exec`, `eval` and `compile` that names an encoding
+other than UTF-8 (or an ASCII-compatible one, for a text that is all ASCII) is
+not read: `unknown`, "runs code the guard does not read"
+(`declares_other_encoding`, which only the here-document path asks). A script
+file (`python3
 scripts/gen.py`, `node build.js`) is the workspace's own code and is not read.
 One a shell or an interpreter runs by a path outside every workspace folder
 and temporary folder, as written from the working directory (`bash

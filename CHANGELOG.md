@@ -6,6 +6,23 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a PEP 263 coding declaration in the code given to
+  `python -c` (`# coding: utf-7`, `# -*- coding: latin-1 -*-`, `# vim: set
+  fileencoding=utf-16 :`) is a comment, as it is to Python, which compiles
+  that string as text and ignores the line, so the code is read as it is
+  written under every name and wrapper that runs it (`python`, `py`,
+  `python3.12`, `uv run python`, a `-c` inside `bash -c`): the line followed
+  by `print(1)` is `safe` and by `shutil.rmtree("/home/me")` is `delete`,
+  `deletes your home directory`, as they were; the guard did not change.
+  The line is pinned by cases, and what Python does read as bytes (a
+  here-document, here-string or `-` input, and the bytes literal of `exec`,
+  `eval` and `compile`) keeps its answer: a declaration of an encoding
+  other than UTF-8 is `unknown`, `runs code the guard does not read`. Code
+  written as an ANSI-C word (`python3 -c $'…'`) is only known when it runs,
+  with a coding line or without, and is `unknown` as before
+  ([#347](https://github.com/camiloazula/milo-guards/issues/347)). No
+  everyday answer moves.
+
 ## 0.3.34 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

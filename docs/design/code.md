@@ -100,7 +100,11 @@ Six more functions are for what a caller meets next to the code:
   here-document, the bytes literal of `exec`) honours a coding declaration in
   its first two lines that decodes it to other text than the reader sees. Such
   code is not read. UTF-8, and the ASCII-compatible encodings for a text that
-  is all ASCII, read the same.
+  is all ASCII, read the same. It is asked only of code Python reads as
+  bytes: the string given to `-c` is text, which Python compiles with the
+  coding declaration ignored, so there it is a comment and `read` and
+  `understand` take the code as it is written; a caller that hands them such
+  code does not ask.
 - `is_foreign_module(specifier)` and `is_data_url(specifier)`: whether a
   module a `--import` option or an `import` names is loaded from outside the
   workspace (the network, a registry that downloads it, an absolute path, one
