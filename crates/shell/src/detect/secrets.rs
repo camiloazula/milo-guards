@@ -649,18 +649,21 @@ fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
             }
         }
         "openssl" => table::openssl_paths(args),
-        // `curl file:///etc/shadow` reads the file it names, and `-K` the
-        // file it takes its options from.
+        // `curl file:///etc/shadow` reads the file it names, `-K` the file it
+        // takes its options from, and `-b` the file it takes cookies from.
         "curl" => args
             .iter()
             .filter_map(|arg| file_url(arg.known()?))
             .map(|path| Cow::Owned(Arg::Known(path)))
             .chain(config_files(key, args).into_iter().map(Cow::Owned))
+            .chain(credential_files(key, args).into_iter().map(Cow::Owned))
             .collect(),
-        // wget reads its options from `--config`, and the addresses it
-        // fetches from `-i` (`--input-file`).
+        // wget reads its options from `--config`, the addresses it fetches
+        // from `-i` (`--input-file`), and the cookies, key and certificate it
+        // is given.
         "wget" => config_files(key, args)
             .into_iter()
+            .chain(credential_files(key, args))
             .map(Cow::Owned)
             .collect(),
         // `docker cp FILE CONTAINER:PATH` reads the file to put in the
@@ -712,6 +715,28 @@ pub(super) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
     files.retain(|file| file.known() != Some("-"));
     files
+}
+
+/// The long options of wget (and of wget2) that name a file of cookies, a
+/// private key or a certificate it presents, as aria2c's do. The type of a key
+/// or a certificate (`--private-key-type`) is no file, and the authorities it
+/// trusts are no secret.
+const WGET_CREDENTIALS: [&str; 3] = ["load-cookies", "private-key", "certificate"];
+
+/// The files `curl` and `wget` read cookies, a key or a certificate from:
+/// curl's `-b` (`--cookie`), a file only when its value has no `=` (with one
+/// it is the cookies themselves); wget's `--load-cookies`, `--private-key` and
+/// `--certificate`. Each value is read as the option's is: after `=`, attached,
+/// or at the end of a cluster of flags.
+pub(super) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
+    let args = &super::transfers::expanded(key, args);
+    if key == "curl" {
+        let mut cookies = option_values(args, "b", &["cookie"], super::send::CURL_VALUES);
+        cookies.retain(|value| value.known().is_none_or(|text| !text.contains('=')));
+        cookies
+    } else {
+        option_values(args, "", &WGET_CREDENTIALS, super::send::WGET_VALUES)
+    }
 }
 
 /// The files `curl` and `wget` take options from that the line does not

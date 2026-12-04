@@ -5977,7 +5977,19 @@ A file a program takes its words or its options from is a file it reads:
 `xargs -a FILE` (`--arg-file`), curl's `-K` (`--config`) and a `--write-out`
 format given as a file, wget's `--config` and `-i` (`--input-file`), and
 aria2c's `--conf-path` and `-i` (`--input-file`), with its cookies, `netrc`,
-keys and certificates.
+keys and certificates. So are the files curl and wget read cookies, a key and a
+certificate from, as aria2c's are: curl's `-b` (`--cookie`) when its value has
+no `=` (with one it is the cookies themselves, and `-` is the input), and wget's
+`--load-cookies`, `--private-key` and `--certificate`, after `=`, in a word of
+their own, attached or at the end of a cluster, so `curl --cookie
+~/.ssh/id_rsa URL` and `wget --private-key=~/.ssh/id_rsa URL` are
+`read_secret`, `curl -b 'a=b' URL`, `curl -b cookies.txt URL` and `wget
+--private-key-type PEM URL` are safe, and so is one only known when the line
+runs, as `curl --key $X` is. The type of a key or a certificate is no file,
+and the authorities wget trusts (`--ca-certificate`, `--crl-file`) are no
+secret. These are read in a POSIX shell only, as `-K` is a read there:
+`curl.exe` and `wget.exe` in PowerShell and cmd answer `unknown` for a file of
+options and are safe for these, as for `curl.exe --key`.
 curl's and wget's options can name a
 file to upload or to write and an address the line does not show, so such
 a file is `unknown` too, "takes options from a file the guard does not
