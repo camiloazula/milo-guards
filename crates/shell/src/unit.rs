@@ -7782,13 +7782,43 @@ pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &s
 /// The text of a word only known when it runs that a program reads its
 /// options from: a template's text, which has no quotes, and a word's source
 /// as written (PowerShell's and cmd's `"--pre=$X"`), less the quote that
-/// opened it.
-fn unknown_text(arg: &Arg) -> Option<&str> {
+/// opened it, as the program gets it: the quotes that close and open again
+/// (`"--out"put=%X%`) and the backtick PowerShell escapes a letter with
+/// (``--out`put=$env:X``) are no part of it.
+fn unknown_text(arg: &Arg) -> Option<Cow<'_, str>> {
     match arg {
-        Arg::Unknown(text) => Some(text.strip_prefix(['"', '\'']).unwrap_or(text)),
-        Arg::Template { text, .. } => Some(text),
+        Arg::Unknown(text) => {
+            let mut open = text.chars().next().filter(|c| matches!(c, '"' | '\''));
+            let text = text.strip_prefix(['"', '\'']).unwrap_or(text);
+            if !text.contains(['"', '\'', '`']) {
+                return Some(Cow::Borrowed(text));
+            }
+            let mut read = String::with_capacity(text.len());
+            let mut chars = text.chars().peekable();
+            while let Some(c) = chars.next() {
+                if open == Some(c) {
+                    open = None;
+                } else if open.is_none() && matches!(c, '"' | '\'') {
+                    open = Some(c);
+                } else if c == '`' && open != Some('\'') && escapes_letter(chars.peek().copied()) {
+                    read.extend(chars.next());
+                } else {
+                    read.push(c);
+                }
+            }
+            Some(Cow::Owned(read))
+        }
+        Arg::Template { text, .. } => Some(Cow::Borrowed(text)),
         _ => None,
     }
+}
+
+/// Whether the backtick before `next` in PowerShell is only that letter:
+/// any letter but the ones a backtick makes another character of in a string
+/// in double quotes (`` `n ``, `` `t ``, `` `e ``), which a program that
+/// reads the word gets as that character.
+fn escapes_letter(next: Option<char>) -> bool {
+    next.is_some_and(|c| c.is_ascii_alphabetic() && !"abefnrtuv".contains(c))
 }
 
 /// Whether a word only known when it runs starts as an option, a dash and a
@@ -7796,8 +7826,11 @@ fn unknown_text(arg: &Arg) -> Option<&str> {
 /// the program reads it as one, with the value attached to it.
 pub(crate) fn starts_as_option(arg: &Arg) -> bool {
     unknown_text(arg)
-        .and_then(|text| text.strip_prefix('-'))
-        .is_some_and(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphanumeric()))
+        .and_then(|text| {
+            text.strip_prefix('-')
+                .map(|bundle| bundle.starts_with(|c: char| c.is_ascii_alphanumeric()))
+        })
+        .unwrap_or(false)
 }
 
 /// What a word only known when it runs holds after its first `before` bytes
@@ -7819,7 +7852,9 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
         if escaped {
             escaped = false;
             seen += c.len_utf8();
-        } else if c == '\\' && open != Some('\'') {
+        } else if (c == '\\' && open != Some('\''))
+            || (c == '`' && open != Some('\'') && escapes_letter(source[at + 1..].chars().next()))
+        {
             escaped = true;
         } else if open == Some(c) {
             open = None;
@@ -7843,7 +7878,8 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
 /// an argument that is only known when it runs (`--pre="$X"`): what is
 /// after the `=`, as written, only known when it runs too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
-    let (name, _) = unknown_text(arg)?.strip_prefix("--")?.split_once('=')?;
+    let text = unknown_text(arg)?;
+    let (name, _) = text.strip_prefix("--")?.split_once('=')?;
     long(&format!("--{name}")).then(|| written_after(arg, 2 + name.len() + 1))
 }
 
@@ -7856,7 +7892,8 @@ pub(crate) fn unknown_attached(
     letter: impl Fn(char) -> bool,
     short: &str,
 ) -> Option<Arg> {
-    let bundle = unknown_text(arg)?
+    let text = unknown_text(arg)?;
+    let bundle = text
         .strip_prefix('-')
         .filter(|bundle| !bundle.starts_with('-'))?;
     // What stands for an expansion hides every letter after it.
@@ -8388,6 +8425,31 @@ mod tests {
             .map(|(name, value)| (name.clone(), value.text().to_string()))
             .collect();
         assert_eq!(kept, [("PAGER".to_string(), "a".to_string())]);
+    }
+
+    /// What `--output=…` is given, as `unknown_joined` reads the word `source`.
+    fn joined(source: &str) -> Option<String> {
+        super::unknown_joined(&Arg::Unknown(source.to_string()), |name| name == "--output")
+            .map(|value| value.text().to_string())
+    }
+
+    #[test]
+    fn the_value_of_an_option_is_what_follows_its_name_as_the_program_reads_it() {
+        assert_eq!(joined("\"--output=$X\"").as_deref(), Some("$X"));
+        // The quotes that close and open again, and the backtick PowerShell
+        // escapes a letter with, are no part of the name or of the value.
+        assert_eq!(joined("\"--out\"put=%X%").as_deref(), Some("%X%"));
+        assert_eq!(joined("\"--out`put=$X\"").as_deref(), Some("$X"));
+        assert_eq!(joined("\"--`output=$X\"").as_deref(), Some("$X"));
+        assert_eq!(joined("\"--output=a`b$X\"").as_deref(), Some("a`b$X"));
+        // A backtick before a letter that is another character in double
+        // quotes (`` `t `` is a tab) is not the letter, and in single quotes
+        // none escapes.
+        assert_eq!(joined("\"--ou`tput=$X\""), None);
+        assert_eq!(joined("\"--o`utput=$X\""), None);
+        assert_eq!(joined("'--out`put='$X"), None);
+        // A quote of the other kind inside quotes is a character.
+        assert_eq!(joined("\"--out'put=$X\""), None);
     }
 
     #[test]

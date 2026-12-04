@@ -6,6 +6,31 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.29 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: four readings a review of #412 found: `git clone`'s
+`--config` by a start of its name, Windows `sort /o`, an option name with a
+PowerShell escape or a cmd quote inside it, and a single-quoted `$env:X` in
+PowerShell. Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.28, and
+none moved.
+
+- `milo-guards-shell`: four options written in a form the guard did not read
+  are read: `git clone --con=core.sshCommand=x url` (any start of `--config`
+  that git takes, `--conf` too) is `unknown`, `runs a command through git
+  config`, as `--config=` is, `git clone --checkout url` stays safe;
+  `sort /o C:\Windows\win.ini x.txt` in cmd, and `sort.exe` in PowerShell
+  (`/O` and `/OUTPUT` too), is `overwrite`, `writes to a system folder`, where
+  a bare `sort` in PowerShell, which is `Sort-Object`, and `sort /r x.txt`
+  stay safe; PowerShell ``git archive "--out`put=$env:X" HEAD`` and cmd `git
+  archive "--out"put=%X% HEAD`, whose option the program reads as
+  `--output=…`, are `overwrite`, `writes to a file only known when it runs`,
+  as `"--output=$env:X"` is; and PowerShell `git archive '--output=$env:X'
+  HEAD`, where the single quotes make `$env:X` the name of a file in the
+  folder the line is in and not a drive, is safe, not `writes to a file
+  outside the workspace`, while a drive of another name (`ab:X`) and a
+  disk's (`C:\x`) are read as before (#415). No everyday answer moves.
+
 ## 0.3.28 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller

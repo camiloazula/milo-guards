@@ -1258,7 +1258,14 @@ that one word.
   it, and a letter of a bundle before it that takes a value of its own takes
   the rest of the word). A word quoted whole in PowerShell or cmd
   (`"--exec=$env:X"`, `"-O%X%"`) is read as the same word unquoted, and a
-  quote that closes before the value (`'-x'$CMD`) is no part of it. A long
+  quote that closes before the value (`'-x'$CMD`) is no part of it. The name
+  is read as the program gets it: a quote that closes and opens inside it
+  (cmd's `"--out"put=%X%`) and the backtick PowerShell escapes a letter with
+  (``"--out`put=$env:X"``) are no part of it, so those are `--output=…`. A
+  backtick before `a`, `b`, `e`, `f`, `n`, `r`, `t`, `u` or `v` in double
+  quotes is another character (a tab, an escape), and the name stays as it
+  is. The backtick is read so in every shell, as the quote is: in cmd it is
+  a plain character, and the line then runs a long option git refuses. A long
   option that is the whole name of another (`git send-email --to`, `--cc`) is
   not the start of `--to-cmd` or `--cc-cmd`. `git grep` reads its options up
   to the first word that is not one, and the value of one that takes the next
@@ -1270,7 +1277,10 @@ that one word.
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`), also joined to its
 option and only known when it runs (`--config=core.sshCommand=$X`,
-`-ccore.sshCommand=$X`). A library
+`-ccore.sshCommand=$X`). The long option is read as any start of its name
+git takes, as the other git options are (`--con=core.sshCommand=x`, `--conf`),
+and `--checkout` is not it (`--c` is also its start, which git refuses, and is
+read as `--config` too). A library
 OpenSSH is told to load (`ssh -I LIB`, the `PKCS11Provider` and
 `SecurityKeyProvider` settings) is native code the guard does not read:
 `unknown`, "loads a library into the program".
@@ -4466,6 +4476,12 @@ judged as it was. The cases are in `tests/cases/resolved_links.cases`.
   only known when it runs. A cmdlet is read the same, and takes no such
   word as a parameter: PowerShell refuses `Remove-Item -Path=$HOME\x`, whose
   parameter name it reads as `Path=…`, so it deletes nothing and is safe.
+- A PowerShell drive is a name and a colon (`HKLM:`, `my_drive:`), not a
+  name that starts with `$`: `$env:X` in single quotes is a variable's name
+  written out, not a variable, the file `$env:X` of the folder the line is
+  in (`git archive '--output=$env:X' HEAD` is safe, as `--output='$X'` is),
+  unless a drive of that name was made with `New-PSDrive`. A disk's drive is
+  one letter (`C:\x`, `c:x`).
 - A PowerShell drive such as `HKLM:` is the registry. `Env:` and `Variable:`
   hold the session's environment and variables, as `$env:FOO = 'bar'` sets
   them, so a change there is the session's own and safe: `Set-Item
@@ -4889,7 +4905,10 @@ guard does not know is not judged as a writer; these are the ones it knows.
   the same value in the next word is, and so is it for the other options of
   these programs that name a file written (`git archive --output=$X`, `gh
   release download -D$X`, `az storage blob download --file=$X`, `http
-  -o$X`, `csplit --prefix=$X`).
+  -o$X`, `csplit --prefix=$X`). Windows' `sort.exe` writes the file after
+  `/O` (`/o`, `/OUTPUT`, in any case) in cmd and, as `sort.exe`, in
+  PowerShell, whose bare `sort` is `Sort-Object` and writes nothing: `sort /o
+  C:\Windows\win.ini x.txt` is a write to a system folder.
 - **`git`** writes the file `config --file FILE` (also `-f`) is given when it
   sets, adds or removes a value (not with `--get`, `--list`, `get`, `list` or
   a key alone), the folder `clone` is given after the repository, which is
