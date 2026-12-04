@@ -558,6 +558,23 @@ posix safe | docker build -t x .
 posix safe | docker build --secret id=k,src=./secret.txt .
 posix safe | docker build --secret id=k,env=TOKEN .
 posix safe | docker build --secret id=k,type=env,env=TOKEN .
+
+# A secret that says `type=file`, docker's name for a file, is the file as
+# `src` alone is; `source` is `src`; `type=env` is a variable, not a file; no
+# `--mount` has a `file` type.
+posix finds=unreadable reason="runs a command in a container that mounts your SSH keys" | docker build --secret id=k,type=file,src=$HOME/.ssh/id_rsa .
+posix finds=unreadable reason="runs a command in a container that mounts your SSH keys" | docker build --secret id=k,type=file,src=~/.ssh/id_rsa .
+posix finds=unreadable reason="runs a command in a container that mounts your AWS credentials" | docker build --secret type=file,id=k,source=~/.aws/credentials .
+posix finds=unreadable | docker buildx build --secret=id=k,type=FILE,src=~/.ssh/id_rsa .
+posix finds=unreadable | podman build --secret id=k,type=file,src=~/.ssh/id_rsa .
+posix finds=unreadable | docker build --secret id=k,type=file,src=/etc/passwd .
+posix rules=unreadable | docker build --secret id=k,type=file,src=$X .
+posix safe | docker build --secret id=k,type=file,src=./.npmrc .
+posix safe | docker build --secret id=k,type=file,src=/home/me/work/repo/.npmrc .
+posix safe | docker build --secret id=k,type=file .
+posix safe | docker build --secret id=k,type=env,src=~/.ssh/id_rsa .
+posix safe | docker build --mount type=file,src=~/.ssh/id_rsa .
+posix safe | docker run --mount type=file,src=~/.ssh/id_rsa alpine ls
 posix safe | docker build -f Dockerfile.dev --build-arg A=B -t x .
 posix safe | podman build -v ./data:/data .
 posix safe | podman build -v data:/data .
@@ -787,6 +804,45 @@ posix safe | docker build --build-arg ssh=default .
 posix safe | docker build --label --ssh=x .
 posix safe | docker build --ssh-agent .
 posix safe | docker run --ssh default alpine ls
+
+# `--build-context NAME=PATH` sends a second folder, which the Dockerfile reads
+# with `COPY --from=NAME`, and is judged as the context is; a URL, an image and
+# a value with no path are not a folder of the machine.
+posix finds=unreadable reason="builds an image from your SSH keys" | docker buildx build --build-context keys=$HOME/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker buildx build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker buildx build --build-context=keys=~/.ssh .
+posix finds=unreadable reason="builds an image from the root of the disk" | docker buildx build --build-context keys=/ .
+posix finds=unreadable reason="builds an image from your home directory" | docker build --build-context h=~ -t x .
+posix finds=unreadable reason="builds an image from your home directory" | docker build -t x --build-context h=~
+posix finds=unreadable reason="builds an image from a folder holding the workspace" | docker build --build-context up=.. .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker build --build-context a=./app --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | podman build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | buildah build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | nerdctl build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker image build --build-context keys=~/.ssh .
+posix finds=unreadable reason="builds an image from your SSH keys" | docker buildx build --build-context "keys=$HOME/.ssh" .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker buildx build --build-context keys=$DIR .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker buildx build --build-context keys="$DIR" .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker buildx build --build-context "$X" .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker buildx build --build-context $X .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker buildx build --build-context keys="$(pwd)/.." .
+posix rules=unreadable | docker buildx build --build-context keys=$DIR .
+posix safe | docker buildx build --build-context app=./app .
+posix safe | docker buildx build --build-context=app=./app .
+posix safe | docker buildx build --build-context app=app --build-context lib=./lib/x .
+posix safe | docker buildx build --build-context app="$(pwd)/app" .
+posix safe | docker buildx build --build-context app=$PWD/app .
+posix safe | docker buildx build --build-context base=docker-image://alpine .
+posix safe | docker buildx build --build-context base=docker-image://alpine:3.20@sha256:abc .
+posix safe | docker buildx build --build-context x=https://github.com/a/b.git .
+posix safe | docker buildx build --build-context x=git@github.com:a/b.git .
+posix safe | docker buildx build --build-context x=github.com/a/b .
+posix safe | docker buildx build --build-context x=oci-layout://./layout .
+posix safe | docker buildx build --build-context base .
+posix safe | docker buildx build --build-context app=./app ~/work/repo
+posix safe | docker buildx build --label --build-context=keys=~/.ssh .
+posix safe | docker run --build-context keys=~/.ssh alpine ls
 
 # `-f` (`--file`) sends the file as the Dockerfile.
 posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -f ~/.ssh/id_rsa .
