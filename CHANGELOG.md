@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.25 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: a `git clone` or `git init` that copies a template
+from outside the workspace, whose hooks git runs, is `unknown`. Of the 2,934
+everyday answers, 2,908 are `safe`, as in 0.3.24, and none moved.
+
 - `milo-guards-shell`: `git clone` and `git init` given a template folder
   outside the workspace, or one only known when it runs, are `unknown`
   ([#414](https://github.com/camiloazula/milo-guards/issues/414)). git
