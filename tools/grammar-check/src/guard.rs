@@ -104,6 +104,15 @@ mod tests {
             read("Get-Item {", Family::PowerShell).grammar,
             Grammar::Error
         );
+        // A word that is a variable and a path is an error to the grammar,
+        // and read whole by the guard once it is quoted.
+        let quoted = read("Get-Content $HOME/notes.txt", Family::PowerShell);
+        assert_eq!(quoted.grammar, Grammar::Quoted);
+        assert!(quoted.grammar.read_in_full());
+        assert!(quoted.safe);
+        let stuck = read("$x = $HOME/foo", Family::PowerShell);
+        assert_eq!(stuck.grammar, Grammar::Error);
+        assert!(!stuck.grammar.read_in_full());
         let long = "a".repeat(200_000);
         assert_eq!(read(&long, Family::Posix).grammar, Grammar::NotRead);
     }

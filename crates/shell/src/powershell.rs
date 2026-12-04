@@ -46,7 +46,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     // The first reading is the one that decides: a line read again with its
     // variable paths quoted stays unreadable, unless that reading is whole
     // and every word it quoted is a command's argument.
-    split.note_grammar(depth, &first);
+    let first_kept = split.note_grammar(depth, &first);
     // Where the quotes put around a variable that is a path are.
     let mut quoted = Vec::new();
     // A line the grammar cannot read stays unreadable, whatever else is found
@@ -64,6 +64,8 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
             };
             if again.root_node().has_error() || !quoted_arguments(&again, &quoted) {
                 unit::not_read_in_full(split);
+            } else if first_kept {
+                split.note_quoted();
             }
             (fixed.as_str(), again)
         } else {

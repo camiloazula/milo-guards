@@ -5,6 +5,7 @@
 //! change or go without notice. Nothing here changes what the guard does or
 //! answers; it reads what the guard keeps anyway.
 
+use crate::unit::Parsed;
 use crate::{assessed, Assessment, Paths, Reading, Shell};
 
 /// How many times the bytes of text the grammars parse for a line their
@@ -49,12 +50,30 @@ pub struct Lexed {
 pub enum Grammar {
     /// The grammar read the line with no error.
     Whole,
+    /// The grammar read the line with an error, and the guard read it again
+    /// with its PowerShell words that are a variable and a path
+    /// (`$HOME/notes.txt`) in double quotes, as PowerShell reads them: that
+    /// reading had no error and every word it quoted is an argument of a
+    /// command, so the guard reads the line in full and does not answer
+    /// `unreadable` for it.
+    Quoted,
     /// The grammar read it with an error, so the guard answers
     /// `unreadable` ("cannot be read in full").
     Error,
     /// The line was never handed to its grammar: too long, too tangled, or
     /// past a budget. The guard answers `unreadable` (or `unknown`).
     NotRead,
+}
+
+impl Grammar {
+    /// Whether the guard read the line in full: the grammar read it with no
+    /// error ([`Grammar::Whole`]), or with its variable paths quoted
+    /// ([`Grammar::Quoted`]). A line it does not read in full is
+    /// `unreadable`, never safe.
+    #[must_use]
+    pub const fn read_in_full(self) -> bool {
+        matches!(self, Self::Whole | Self::Quoted)
+    }
 }
 
 /// Read `line` as [`crate::classify`] does, and say how the grammar read the
@@ -70,8 +89,9 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
         .split
         .grammar()
     {
-        Some(true) => Grammar::Whole,
-        Some(false) => Grammar::Error,
+        Some(Parsed::Whole) => Grammar::Whole,
+        Some(Parsed::Quoted) => Grammar::Quoted,
+        Some(Parsed::Error) => Grammar::Error,
         None => Grammar::NotRead,
     }
 }
