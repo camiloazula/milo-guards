@@ -5297,7 +5297,9 @@ questions are answered apart:
 
 1. **The code is written whole on the line**, as the one word after its flag:
    `python -c CODE` (`python3`, `python3.12`, `python2`, `pypy`, `pypy3`,
-   `pypy3.10`, `graalpy`, `micropython`, and the launcher `py`, also past the
+   `pypy3.10`, `pypy-c`, `python3-intel64` and `python3.12-intel64`, the
+   Intel-only programs of macOS's universal2 Python, `graalpy`,
+   `micropython`, and the launcher `py`, also past the
    word that picks its Python: `py -3 -c CODE`, where PowerShell's number
    `-3` is the same word), `node -e CODE` (`nodejs`; also `-p`, `--eval`, `--print`), `bun` the
    same, `deno eval CODE`. `ipython` (`ipython3`), `tsx` and `ts-node` (and
@@ -5427,8 +5429,8 @@ judged from every directory the code may be in, and is only known when it runs
 when they cannot be told.
 
 **Where the code comes from.** `python`, `python3` (and `python3.12`),
-`python2`, `pypy`, `pypy3`, `ipython`, and `py` past the word that picks its
-Python (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`): `-c`, also in a bundle (`-Sc`)
+`python2`, `pypy`, `pypy3`, `pypy-c`, `python3-intel64`, `ipython`, and `py`
+past the word that picks its Python (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`): `-c`, also in a bundle (`-Sc`)
 or attached (`-cCODE`). `node`, `nodejs`, `tsx`, `ts-node` (their TypeScript
 read with the JavaScript grammar, so what it does not parse is not read):
 `-e`, `-p`, `--eval`, `--print`; `bun` the same, and `--cwd DIR`;
@@ -5554,7 +5556,9 @@ line unknown. The program a `-c` string starts is its first word with the
 quotes off, after any assignments and `exec`, `command` and the like.
 
 **Ruby.** `ruby -e CODE` is read the same way (also `ruby3.3` and any `ruby`
-of a version, `jruby` and `truffleruby`, which read its options), behind
+of a version, `jruby` and `truffleruby` and theirs of a version (`jruby9.4`,
+`jruby-9.4`, `truffleruby24`, `truffleruby-24.0`), which read its options),
+behind
 the guard's `ruby` feature (on by default, with `inline`): `-e` also in a bundle (`-we`) or
 joined (`-eCODE`), and several `-e`, which ruby joins with a line's end into
 one script, read as the one piece they are (a heredoc that one starts,
@@ -5574,9 +5578,9 @@ library, `RUBYLIB` adds where one is looked up, and so does any variable
 the line sets, as for Python), no runner, and code the reader understands
 (the subset written for Ruby in [Code](code.md#the-strict-subset)), which
 loads nothing from the folder it runs in: `ruby -e 'puts 1+1'` is safe
-anywhere, if it is CRuby. `jruby` reads `.jrubyrc` and `.jruby.java_opts`
-there, whose JVM options run code (`-javaagent`), and `truffleruby` is held to
-the same; and `ruby` and a `ruby` of a version are too, because under rvm,
+anywhere, if it is CRuby. `jruby` (also of a version) reads `.jrubyrc` and
+`.jruby.java_opts` there, whose JVM options run code (`-javaagent`), and
+`truffleruby` is held to the same; and `ruby` and a `ruby` of a version are too, because under rvm,
 rbenv or chruby the name `ruby` may be JRuby, which the guard cannot tell from
 the line: the code of each is read whole only in the workspace's folder, as
 inline Python is (`cd /tmp && ruby -e 'puts 1'` is `unknown`). `mruby` and

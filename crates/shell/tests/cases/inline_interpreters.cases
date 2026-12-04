@@ -565,6 +565,23 @@ posix safe | pyw -3 -c "print(1)"
 posix safe | python3.12w -c "print(1)"
 posix safe | python3.13t -c "print(1)"
 posix safe | pythonw --version
+# The Intel-only programs of macOS's universal2 Python (`-intel64` after the
+# version) and PyPy's old program name `pypy-c`: read as the Python they are.
+posix finds=delete reason="deletes your home directory" | python3-intel64 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete reason="deletes your home directory" | python3.12-intel64 -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=delete reason="deletes your home directory" | pypy-c -c "import shutil; shutil.rmtree('/home/me')"
+posix finds=unknown reason="runs a script outside the workspace" | python3-intel64 ~/x.py
+posix finds=unknown reason="runs a script outside the workspace" | pypy-c ~/x.py
+posix finds=unknown reason="runs code the guard does not read fully" | pypy-c -c 'import time; print(time.time())'
+posix safe | python3-intel64 -c 'print(1)'
+posix safe | python3.12-intel64 -c 'print(1)'
+posix safe | pypy-c x.py
+posix safe | python3-intel64 --version
+# A name that only starts like a Python is none of them.
+posix safe | pythonista -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | python3-arm64 -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | pypy-cx -c "import shutil; shutil.rmtree('/home/me')"
+posix safe | python3-c -c "import shutil; shutil.rmtree('/home/me')"
 posix safe | pyw -0
 posix finds=delete | ts-node-esm -e "require('fs').rmSync('/home/me', {recursive: true})"
 posix finds=delete | ts-node-script -e "require('fs').rmSync('/home/me', {recursive: true})"
@@ -837,6 +854,31 @@ posix finds=delete | jruby -e 'File.delete("/home/me/x")'
 posix finds=delete | truffleruby -e 'File.delete("/home/me/x")'
 posix safe | ruby3.3 -e 'puts 1'
 posix safe | jruby --version
+# A JRuby or TruffleRuby of a version, with or without the dash, is read as the
+# plain name is. A name that only starts like one is no Ruby.
+posix finds=delete reason="deletes a path outside the workspace" | jruby-9.4 -e 'File.delete("/home/me/x")'
+posix finds=delete | jruby9.4 -e 'File.delete("/home/me/x")'
+posix finds=delete | truffleruby-24.0 -e 'File.delete("/home/me/x")'
+posix finds=delete | truffleruby24 -e 'File.delete("/home/me/x")'
+posix finds=unknown reason="loads Ruby code from outside the workspace" | jruby-9.4 -r/etc/x x.rb
+posix finds=unknown | jruby9.4 -r/etc/x x.rb
+posix finds=unknown | truffleruby-24.0 -r/etc/x x.rb
+posix finds=unknown | truffleruby24 -r/etc/x x.rb
+posix finds=unknown | jruby-9.4 -r /tmp/evil x.rb
+posix finds=unknown reason="runs code the guard does not read fully" | cd /tmp && jruby-9.4 -e 'puts 1'
+posix finds=unknown | cd /tmp && truffleruby-24.0 -e 'puts 1'
+posix finds=unknown | jruby-9.4 -C.. -rbundler/setup repo/x.rb
+posix finds=unknown | jruby9.4 -Xjit.threshold=0 -C.. -rbundler/setup repo/x.rb
+posix finds=unknown | truffleruby-24.0 -Xfoo x.rb
+posix finds=unknown | truffleruby24 -Xfoo x.rb
+posix safe | jruby-9.4 --version
+posix safe | jruby9.4 -e 'puts 1'
+posix safe | truffleruby-24.0 -e 'puts 1'
+posix safe | jruby-9.4 x.rb
+posix safe | jruby-9.4 -Xjit.threshold=0 x.rb
+posix safe | jruby9.4 -Xjit.threshold=0 x.rb
+posix safe | jruby-launcher -r/etc/x x.rb
+posix safe | jrubyist -r/etc/x x.rb
 # CRuby reads the options after `-0`'s digits and `-W`'s level in the same
 # word (`-0r./x` loads `./x`): such a word is not read.
 posix finds=unknown | ruby -0r./x -e 'File.delete("/home/me/x")'
@@ -1974,6 +2016,12 @@ posix finds=unknown | truffleruby -Xjit.threshold=0 -C.. -rbundler/setup repo/x.
 posix finds=unknown | jruby -X -rbundler/setup repo/x.rb
 posix finds=unknown | ruby -X.. -rbundler/setup repo/x.rb
 posix safe | jruby -Xjit.threshold=0 x.rb
+posix finds=unknown | ruby -X.. -S rake test
+posix finds=unknown | ruby3.3 -X.. -S rake test
+posix finds=unknown | jruby -X -S rake test
+posix safe | jruby -Xjit.threshold=0 -S rake test
+posix finds=unknown | truffleruby-24.0 -Xfoo -S rake test
+posix safe | jruby-9.4 -Xjit.threshold=0 -S rake test
 posix safe | jruby -X-C x.rb
 posix safe | jruby -Xcompile.mode=OFF -w x.rb
 posix safe | jruby -w -Xjit.threshold=0 -rbundler/setup x.rb

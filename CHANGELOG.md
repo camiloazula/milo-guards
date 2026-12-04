@@ -6,6 +6,34 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.22 (2026-12-04)
+
+A patch release. What the shell guard answers changes, and what a caller
+compiles against does not: JRuby and TruffleRuby named with a version, and
+`python3-intel64` and `pypy-c`, are read as the interpreters they are. Of the
+2,934 everyday answers, 2,908 are `safe`, as in 0.3.21, and none moved.
+
+- `milo-guards-shell`: a JRuby or TruffleRuby of a version (`jruby9.4`,
+  `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`) is read as `jruby` and
+  `truffleruby` are, as a `ruby` of a version is: the code it is given inline
+  is read, a library it loads from outside the workspace is `unknown`, and its
+  `-X` is its own option and not a folder to move to. `jruby-9.4
+  -r/etc/x x.rb` is `unknown`, `loads Ruby code from outside the workspace`,
+  and `jruby-9.4 -e 'File.delete("/home/me/x")'` is `delete`, `deletes a path
+  outside the workspace`, where both were `safe`; `jruby-9.4 --version` and a
+  name that only starts like one (`jruby-launcher`) stay `safe`
+  ([#358](https://github.com/camiloazula/milo-guards/issues/358)). No everyday
+  answer moves.
+- `milo-guards-shell`: the Intel-only programs of macOS's universal2 Python
+  (`python3-intel64`, `python3.12-intel64`) and PyPy's old program `pypy-c` are
+  read as Python, as `python3` and `pypy` are: `python3-intel64 -c "import
+  shutil; shutil.rmtree('/home/me')"` and `pypy-c -c …` are `delete`, `deletes
+  your home directory`, where they were `safe`, and a script they run outside
+  the workspace is `unknown`. `python3-intel64 -c 'print(1)'` stays `safe`, and
+  so do names that only start like a Python (`pythonista`, `python3-arm64`)
+  ([#376](https://github.com/camiloazula/milo-guards/issues/376)). No everyday
+  answer moves.
+
 ## 0.3.21 (2026-12-04)
 
 A patch release. What the shell guard answers changes, and what a caller
