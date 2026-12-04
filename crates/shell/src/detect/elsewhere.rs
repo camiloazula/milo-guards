@@ -131,7 +131,7 @@ impl Checker<'_> {
         let given = if let Some(options) = run_options(key, &unit.args) {
             given_mounts(unit, options)
         } else if let Some(options) = scanned_options(key, &unit.args) {
-            scanned_mounts(unit, options)
+            scanned_mounts(unit, options, build_options(key, &unit.args).is_some())
         } else {
             return;
         };
@@ -165,27 +165,71 @@ impl Checker<'_> {
             }
         }
         for source in sources {
-            let place = self.place(unit.shell, unit.scope(), &source, Access::Item);
-            // The agent's own: the workspace and what is in it, and a plainly
-            // named folder in a temporary one. The temporary folder itself
-            // holds what other programs keep there (sockets, agents).
-            let own = match place {
-                Place::Temp { exact: false } => plain_temporary(&source),
-                Place::Workspace { exact: true } => true,
-                place => place.harmless(),
-            };
-            if own {
-                continue;
+            if let Some(place) = self.beyond_workspace(unit, &source) {
+                self.add(
+                    Rule::Unreadable,
+                    format!(
+                        "runs a command in a container that mounts {}",
+                        place.words()
+                    ),
+                    Some(&source),
+                );
             }
-            self.add(
-                Rule::Unreadable,
-                format!(
-                    "runs a command in a container that mounts {}",
-                    place.words()
-                ),
-                Some(&source),
-            );
         }
+    }
+
+    /// What a build sends to the builder, which may be a daemon on another
+    /// machine (`DOCKER_HOST`) and which runs the steps of the file: the
+    /// context folder (`docker build ~`), the file `-f` names as the
+    /// Dockerfile, and the keys or the agent `--ssh` gives the build. The
+    /// context and the file are judged as a mount of them is: `unreadable`
+    /// beyond the workspace or when only known when it runs; `--ssh` as a
+    /// mount of the SSH keys.
+    pub(super) fn builds(&mut self, unit: &Unit, key: &str) {
+        let Some(options) = build_options(resources::read_as(key), &unit.args) else {
+            return;
+        };
+        let folders = self.folders(unit.shell);
+        for sent in sent_to_build(unit, options) {
+            let (word, say): (Arg, &dyn Fn(&str) -> String) = match sent {
+                Sent::Ssh(word) => {
+                    self.add(
+                        Rule::Unreadable,
+                        "gives a build your SSH keys".to_string(),
+                        Some(&word),
+                    );
+                    continue;
+                }
+                Sent::Context(word) => (word, &|place| format!("builds an image from {place}")),
+                Sent::Dockerfile(word) => (word, &|place| {
+                    format!("builds an image with {place} as its Dockerfile")
+                }),
+            };
+            // The folder the line is in, written as a variable or a command
+            // substitution, is the workspace, as a mount's source is.
+            let word = if word.known().is_none() {
+                unknown_source(&word, folders)
+            } else {
+                word
+            };
+            if let Some(place) = self.beyond_workspace(unit, &word) {
+                self.add(Rule::Unreadable, say(place.words()), Some(&word));
+            }
+        }
+    }
+
+    /// Where `path` lands when it is not the agent's own: the workspace and
+    /// what is in it, and a plainly named folder in a temporary one. The
+    /// temporary folder itself holds what other programs keep there (sockets,
+    /// agents).
+    fn beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
+        let place = self.place(unit.shell, unit.scope(), path, Access::Item);
+        let own = match place {
+            Place::Temp { exact: false } => plain_temporary(path),
+            Place::Workspace { exact: true } => true,
+            place => place.harmless(),
+        };
+        (!own).then_some(place)
     }
 
     /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`),
@@ -511,11 +555,11 @@ const REACHING_CAPABILITIES: &[&str] = &[
     "SYSLOG",
 ];
 
-/// The options of the commands that mount and have no image or container
-/// before a command of their own, which are read wherever they stand: `build`
-/// (of `docker`, `podman`, `nerdctl`, and `buildah`'s `build` and `bud`),
-/// `pod create` and `service update`. `None` for any other command.
-fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
+/// The arguments after `build` of a build: `docker build`, `docker buildx
+/// build`, `docker builder build` and `docker image build` (also `podman` and
+/// `nerdctl`), and `buildah`'s `build`, `bud` and `build-using-dockerfile`.
+/// `None` for any other command.
+fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     match key {
         "docker" | "podman" | "nerdctl" => {
             let (command, rest) = resources::command(args, ENGINE_VALUES)?;
@@ -523,15 +567,10 @@ fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
                 "build" => Some(rest),
                 "buildx" | "builder" | "image" => {
                     let (sub, rest) = resources::command(rest, &["--builder"])?;
-                    (sub.known()? == "build").then_some(rest)
-                }
-                "pod" => {
-                    let (sub, rest) = resources::command(rest, &[])?;
-                    (sub.known()? == "create").then_some(rest)
-                }
-                "service" => {
-                    let (sub, rest) = resources::command(rest, &[])?;
-                    (sub.known()? == "update").then_some(rest)
+                    // `docker buildx b` is `docker buildx build`.
+                    let build = sub.known()? == "build"
+                        || (command.known()? == "buildx" && sub.known()? == "b");
+                    build.then_some(rest)
                 }
                 _ => None,
             }
@@ -544,18 +583,49 @@ fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
+/// The options of the commands that mount and have no image or container
+/// before a command of their own, which are read wherever they stand: a
+/// build (see [`build_options`]), `pod create` and `service update`. `None`
+/// for any other command.
+fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
+    if let Some(options) = build_options(key, args) {
+        return Some(options);
+    }
+    if !matches!(key, "docker" | "podman" | "nerdctl") {
+        return None;
+    }
+    let (command, rest) = resources::command(args, ENGINE_VALUES)?;
+    match command.known()? {
+        "pod" => {
+            let (sub, rest) = resources::command(rest, &[])?;
+            (sub.known()? == "create").then_some(rest)
+        }
+        "service" => {
+            let (sub, rest) = resources::command(rest, &[])?;
+            (sub.known()? == "update").then_some(rest)
+        }
+        _ => None,
+    }
+}
+
 /// What the options of a command read wherever they stand give to mount: the
 /// value of `-v` and `--volume`, `--mount` and `--mount-add`, and the source
 /// of a file a build is given as a secret (`--secret id=k,src=PATH`), read as
 /// a mount is. A word only known when it runs that may be options, or that
-/// starts as one, may be any of them.
-fn scanned_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
+/// starts as one, may be any of them; in a `build`, one that does not start
+/// as an option, and `--ssh` and `--file` written with an expansion, are read
+/// by [`sent_to_build`] as what the build is sent.
+fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<Given> {
     let mut given = Vec::new();
     let mut at = 0;
     while let Some(arg) = options.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            if may_split(arg, unit.shell) || starts_as_option(arg, unit.shell) {
+            let sent = build
+                && (!starts_as_option(arg, unit.shell)
+                    || spelled_long(arg, unit.shell)
+                        .is_some_and(|(name, _)| matches!(name, "ssh" | "file")));
+            if !sent && (may_split(arg, unit.shell) || starts_as_option(arg, unit.shell)) {
                 given.push(Given::Unread(arg.clone()));
             }
             continue;
@@ -590,6 +660,225 @@ fn scanned_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
         }
     }
     given
+}
+
+/// The short options of a build that take a value (`-t`, `-f`, `-v`, `-o` of
+/// docker's and nerdctl's, `-c` and `-m`), so that the letters of a value in
+/// a cluster are not read as options and the value is not the context.
+const BUILD_VALUED_SHORT: &str = "cfmotv";
+
+/// The long options of a build that take a value as their own word or after
+/// `=` (docker's, buildx's, podman's and buildah's), which are not the
+/// context. Any other option is read as a flag: a word after it is an operand,
+/// so one missed makes its value a context the guard judges, never hides the
+/// context. An option that takes a value or none (`--pull`, `--tls-verify`)
+/// is left out.
+const BUILD_VALUED: &[&str] = &[
+    "add-host",
+    "allow",
+    "annotation",
+    "arch",
+    "attest",
+    "authfile",
+    "build-arg",
+    "build-arg-file",
+    "build-context",
+    "builder",
+    "buildkit-host",
+    "cache-from",
+    "cache-to",
+    "cache-ttl",
+    "call",
+    "cap-add",
+    "cap-drop",
+    "cert-dir",
+    "cgroup-parent",
+    "cgroupns",
+    "compression-format",
+    "compression-level",
+    "cpp-flag",
+    "cpu-period",
+    "cpu-quota",
+    "cpu-shares",
+    "cpuset-cpus",
+    "cpuset-mems",
+    "creds",
+    "cw",
+    "decryption-key",
+    "device",
+    "dns",
+    "dns-option",
+    "dns-search",
+    "env",
+    "file",
+    "format",
+    "from",
+    "group-add",
+    "hooks-dir",
+    "ignorefile",
+    "iidfile",
+    "iidfile-raw",
+    "ipc",
+    "isolation",
+    "jobs",
+    "label",
+    "layer-label",
+    "logfile",
+    "manifest",
+    "memory",
+    "memory-swap",
+    "metadata-file",
+    "mount",
+    "network",
+    "no-cache-filter",
+    "os",
+    "os-feature",
+    "os-version",
+    "output",
+    "pid",
+    "platform",
+    "policy",
+    "progress",
+    "provenance",
+    "resource",
+    "retry",
+    "retry-delay",
+    "runtime",
+    "runtime-flag",
+    "sbom",
+    "sbom-image-output",
+    "sbom-image-purl-output",
+    "sbom-merge-strategy",
+    "sbom-output",
+    "sbom-purl-output",
+    "sbom-scanner-command",
+    "sbom-scanner-image",
+    "secret",
+    "security-opt",
+    "shm-size",
+    "sign-by",
+    "source-date-epoch",
+    "source-policy-file",
+    "ssh",
+    "tag",
+    "target",
+    "timestamp",
+    "ulimit",
+    "unsetannotation",
+    "unsetenv",
+    "unsetlabel",
+    "userns",
+    "userns-gid-map",
+    "userns-gid-map-group",
+    "userns-uid-map",
+    "userns-uid-map-user",
+    "uts",
+    "variant",
+    "volume",
+];
+
+/// What a build sends to the builder.
+enum Sent {
+    /// A word where the context stands (a folder, a URL or `-`).
+    Context(Arg),
+    /// The value of `-f` (`--file`): the file sent as the Dockerfile.
+    Dockerfile(Arg),
+    /// `--ssh`, the option that gives the build the keys or the agent.
+    Ssh(Arg),
+}
+
+/// What the options of a build send to the builder, read as pflag reads
+/// them: wherever the options stand, the value of an option of
+/// [`BUILD_VALUED_SHORT`] and [`BUILD_VALUED`] being the next word or the
+/// rest of the word, and each other word an operand, so a context. A word
+/// that is a flag or may be several words when it runs is left to the mounts,
+/// which read it as any option (see [`scanned_mounts`]).
+fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
+    let mut sent = Vec::new();
+    let mut at = 0;
+    while let Some(arg) = options.get(at) {
+        at += 1;
+        let Some(text) = arg.known() else {
+            // `--ssh="$X"` and `--file="$F"`: the option and the value written
+            // with it. Any other option written so is a mount's to read.
+            match spelled_long(arg, unit.shell) {
+                Some(("ssh", _)) => sent.push(Sent::Ssh(arg.clone())),
+                Some(("file", Some(value))) => {
+                    sent.push(Sent::Dockerfile(Arg::Unknown(value.to_string())));
+                }
+                Some(_) => {}
+                None if starts_as_option(arg, unit.shell) => {}
+                None => sent.push(Sent::Context(arg.clone())),
+            }
+            continue;
+        };
+        if text == "--" {
+            sent.extend(options[at..].iter().cloned().map(Sent::Context));
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, attached) = long
+                .split_once('=')
+                .map_or((long, None), |(name, value)| (name, Some(value)));
+            if name == "ssh" {
+                sent.push(Sent::Ssh(arg.clone()));
+            }
+            if BUILD_VALUED.contains(&name) {
+                let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
+                at += used - 1;
+                match (name, value) {
+                    ("file", Some(value)) => sent.push(Sent::Dockerfile(value)),
+                    // A value that may be several words when it runs may be
+                    // options too, any of them: read as a context is.
+                    // (The mounts read their own.)
+                    ("volume" | "mount" | "secret" | "ssh", _) | (_, None) => {}
+                    (_, Some(value)) => sent.extend(split_value(unit, value)),
+                }
+            }
+            continue;
+        }
+        let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) else {
+            sent.push(Sent::Context(arg.clone()));
+            continue;
+        };
+        // `-v` first, as the mounts read a cluster: its value is theirs.
+        let valued = bundle
+            .char_indices()
+            .find(|(_, letter)| *letter == 'v')
+            .or_else(|| {
+                bundle
+                    .char_indices()
+                    .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
+            });
+        if let Some((index, letter)) = valued {
+            let rest = &bundle[index + letter.len_utf8()..];
+            let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
+            let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
+            at += used - 1;
+            match (letter, value) {
+                ('f', Some(value)) => sent.push(Sent::Dockerfile(value)),
+                ('v', _) | (_, None) => {}
+                (_, Some(value)) => sent.extend(split_value(unit, value)),
+            }
+        }
+    }
+    sent
+}
+
+/// The value of a build's option as a context when it may be several words
+/// when it runs (`--tag $T`), any of which may be options or the context.
+fn split_value(unit: &Unit, value: Arg) -> Option<Sent> {
+    (value.known().is_none() && may_split(&value, unit.shell)).then_some(Sent::Context(value))
+}
+
+/// The name of the long option a word only known when it runs spells, and the
+/// value written with it, as it is written (`--ssh="$X"`).
+fn spelled_long(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {
+    let long = spelled_option(arg, shell)?.strip_prefix("--")?;
+    Some(
+        long.split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value))),
+    )
 }
 
 /// The commands of `docker`, `podman` and `nerdctl` that copy a file between

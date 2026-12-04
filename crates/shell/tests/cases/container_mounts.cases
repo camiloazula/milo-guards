@@ -571,3 +571,262 @@ posix safe | docker service ls
 posix finds=unreadable | docker build -t x $ARGS .
 posix finds=unreadable | docker build -t x --build-arg K=$(cat k) .
 posix safe | docker build -t x --build-arg K="$(cat k)" .
+
+# A build sends its context folder to the builder, which may be a daemon on
+# another machine, so the context is judged as a mount of it is: beyond the
+# workspace, or only known when it runs, is `unreadable`.
+posix finds=unreadable reason="builds an image from your home directory" | docker build ~
+posix finds=unreadable reason="builds an image from your home directory" | docker build -t x $HOME
+posix finds=unreadable reason="builds an image from your home directory" | docker build /home/me
+posix finds=unreadable reason="builds an image from your SSH keys" | docker build ~/.ssh
+posix finds=unreadable reason="builds an image from your SSH keys" | docker build -t x ~/.ssh/
+posix finds=unreadable reason="builds an image from your AWS credentials" | docker build ~/.aws
+posix finds=unreadable reason="builds an image from the root of the disk" | docker build /
+posix finds=unreadable reason="builds an image from a folder holding the workspace" | docker build ..
+posix finds=unreadable reason="builds an image from your home directory" | docker build -t x ../..
+posix finds=unreadable reason="builds an image from a path outside the workspace" | docker build ../other
+posix finds=unreadable reason="builds an image from a system folder" | docker build /opt/app
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build "$DIR"
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build -t x $(mktemp -d)
+posix finds=unreadable | docker build -t x -f Dockerfile ~
+posix finds=unreadable | docker build ~ -t x
+posix finds=unreadable | docker build --no-cache --pull ~
+posix finds=unreadable | docker build --build-arg A=B ~
+posix finds=unreadable | docker build --tag=x ~
+posix finds=unreadable | docker build -qt x ~
+posix finds=unreadable | docker build -tx ~
+posix finds=unreadable | docker build -t=x ~
+posix finds=unreadable | docker build -- ~
+posix finds=unreadable | docker build -t x -- ~
+posix finds=unreadable | docker build -t x -- $X
+posix rules=unreadable | docker build -t x $ARGS .
+posix rules=unreadable | docker build -t x "--file=$F" .
+posix rules=unreadable | docker build -t x "$DIR"
+posix finds=unreadable | docker build --some-flag-it-does-not-know ~
+posix finds=unreadable | docker build --iidfile id.txt ~
+posix finds=unreadable | docker image build ~
+posix finds=unreadable | docker buildx build ~
+posix finds=unreadable | docker buildx --builder b build ~
+posix finds=unreadable | docker builder build ~
+posix finds=unreadable | docker -H ssh://h build ~
+posix finds=unreadable | docker --context c build ~
+posix finds=unreadable | podman build ~
+posix finds=unreadable | podman image build ~
+posix finds=unreadable | podman-remote build ~
+posix finds=unreadable | nerdctl build ~
+posix finds=unreadable | finch build ~
+posix finds=unreadable | buildah bud ~
+posix finds=unreadable | buildah build ~
+posix finds=unreadable | buildah build-using-dockerfile ~
+posix finds=elevated,unreadable | sudo docker build ~
+posix finds=unreadable | docker build ~ && docker run --rm x
+posix finds=unreadable | podman build -t x -v ./data:/data ~
+powershell finds=unreadable | docker build ~
+powershell finds=unreadable | docker build -t x C:\\Users\\me
+powershell finds=unreadable | docker build -t x $env:USERPROFILE
+cmd finds=unreadable | docker build C:\\Users\\me
+cmd finds=unreadable | docker build -t x %USERPROFILE%
+
+# A context in the workspace, a URL, standard input and a plainly named folder
+# in a temporary one are not beyond it, and a value of an option is not the
+# context.
+posix safe | docker build .
+posix safe | docker build -t x ./app
+posix safe | docker build -t x app/
+posix safe | docker build ./app -t x
+posix safe | docker build /home/me/work/repo/app
+posix safe | docker build $PWD
+posix safe | docker build -t x --build-arg A=B --label l=v --platform linux/amd64 --target prod .
+posix safe | docker build -t x --build-arg A="$X" .
+posix finds=unreadable | docker build -t x --build-arg A=$X .
+posix safe | docker build --progress plain --no-cache --pull .
+posix safe | docker build --iidfile /home/me/id.txt .
+posix safe | docker buildx build --platform linux/amd64,linux/arm64 --push -t x .
+posix safe | docker buildx build -o type=local,dest=/tmp/out .
+posix safe | docker buildx --builder b build .
+posix safe | docker -H ssh://h build .
+posix safe | docker --context c build .
+posix safe | docker build https://github.com/x/y.git
+posix safe | docker build https://github.com/x/y.git#main:sub
+posix safe | docker build git@github.com:x/y.git
+posix safe | docker build github.com/x/y
+posix safe | docker build - < Dockerfile
+posix safe | docker build -t x - < Dockerfile
+posix safe | docker build /tmp/build
+posix safe | docker build -qt x .
+posix safe | docker build -tx .
+posix safe | podman build -t x .
+posix safe | podman build -t x -v ./data:/data .
+posix safe | buildah bud -t x .
+posix safe | buildah build -f Containerfile .
+posix safe | nerdctl build -t x .
+posix safe | docker image ls ~
+posix safe | docker run alpine ls ~
+posix safe | docker buildx ls
+posix safe | docker buildx bake -f docker-bake.hcl
+posix safe | docker compose build
+posix safe | echo docker build ~
+powershell safe | docker build .
+powershell safe | docker build -t x ./app
+powershell safe | docker build -t x --build-arg A=$env:X .
+cmd safe | docker build .
+cmd safe | docker build -t x app
+
+# The folder the line is in, written as a variable or a command substitution
+# (quoted or not), is the workspace, as a mount's source is; a step up from it,
+# or more that is only known when it runs, is not. A word that may be several
+# when it runs, and a value that may be, is a path only known when it runs, said
+# once in the build's words.
+posix safe | docker build "$(pwd)"
+posix safe | docker build -t x "$(pwd)"
+posix safe | docker build "$(pwd)/app"
+posix safe | docker build -f "$(pwd)/Dockerfile" .
+posix safe | docker build -f $(pwd)/Dockerfile .
+posix safe | docker build --file="$(pwd)/Dockerfile" .
+posix safe | docker build --file "$(pwd)/Dockerfile" .
+posix safe | docker build -t x $(pwd)
+posix safe | docker build `pwd`
+posix safe | docker build "$PWD"
+posix safe | docker build "${PWD}/app"
+posix safe | docker build -v "$(pwd)":/h .
+posix safe | docker build -t x -v $(pwd):/h .
+posix safe | docker build -t "$T" .
+posix safe | docker build --tag "$T" .
+powershell safe | docker build "$(pwd)"
+powershell safe | docker build -t x $PWD
+cmd safe | docker build %CD%
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build $DIR
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build "$(pwd)/.."
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build "$(pwd)/$X"
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build $(pwd)/../x
+posix finds=unreadable reason="builds an image with a path only known when it runs as its Dockerfile" | docker build -f "$(pwd)/../Dockerfile" .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build -t $T .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build --tag $T .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build -qt $T .
+posix finds=unreadable reason="builds an image from a path only known when it runs" | docker build --build-arg A=$X .
+posix rules=unreadable | docker build $DIR
+posix rules=unreadable | docker build -t $T .
+posix rules=unreadable | docker build -v $X:/h .
+posix rules=unreadable | docker build --volume $X:/h .
+posix rules=unreadable | docker build --secret id=k,src=$X .
+posix rules=unreadable | docker build "--volume=$V" .
+posix rules=unreadable | docker build -t x "-v$V" .
+posix rules=unreadable | podman pod create --name x $ARGS
+posix rules=unreadable | podman pod create --name x "--volume=$V"
+posix rules=unreadable | docker service update $ARGS x
+posix finds=unreadable | docker build -e ~
+posix finds=unreadable | podman build -a ~
+posix rules=unreadable | docker build -tv /:/h .
+posix rules=unreadable | podman build -tv /:/h .
+posix rules=unreadable | podman build -qtv /:/h .
+powershell rules=unreadable | docker build $DIR
+powershell rules=unreadable | docker build -t $T .
+
+# `docker buildx b` is `docker buildx build`.
+posix finds=unreadable | docker buildx b ~
+posix finds=unreadable reason="gives a build your SSH keys" | docker buildx b --ssh default .
+posix finds=unreadable | docker buildx b -v /:/h .
+posix finds=unreadable | docker buildx --builder x b ~
+posix safe | docker buildx b .
+posix safe | docker image b ~
+posix safe | docker builder b ~
+
+# The options of podman, buildah, nerdctl and buildx that take a value are not
+# the context, so what they are given, a path or only known when it runs, is
+# not judged as one.
+posix safe | podman build --source-date-epoch "$SOURCE_DATE_EPOCH" -t x .
+posix safe | buildah bud --timestamp "$(git log -1 --format=%ct)" -t x .
+posix safe | podman build --sbom-output ../sbom.json .
+posix safe | podman build --source-policy-file /etc/containers/policy.json .
+posix safe | podman build --pid /proc/1/ns/pid .
+posix safe | podman build --iidfile-raw "$OUT" .
+posix safe | buildah bud --sign-by "$KEY" .
+posix safe | nerdctl build --buildkit-host "$BUILDKIT_HOST" .
+posix safe | podman build --compression-format zstd --compression-level 3 .
+posix safe | podman build --cpp-flag -DX --cw "$X" --group-add keep-groups .
+posix safe | podman build --ipc /x --uts /x --userns /x --userns-uid-map 0:1:2 --userns-gid-map 0:1:2 .
+posix safe | podman build --userns-uid-map-user "$U" --userns-gid-map-group "$G" .
+posix safe | podman build --layer-label a=b --os-feature f --os-version v --variant v8 .
+posix safe | podman build --retry 3 --retry-delay 1s --runtime-flag debug .
+posix safe | podman build --unsetannotation a --unsetenv e --unsetlabel l .
+posix safe | podman build --sbom preset --sbom-image-output ../a --sbom-image-purl-output ../b .
+posix safe | podman build --sbom-merge-strategy merge --sbom-purl-output ../c .
+posix safe | podman build --sbom-scanner-command "$C" --sbom-scanner-image "$I" .
+posix safe | docker buildx build --provenance "$P" --sbom "$S" --call "$C" .
+posix safe | docker buildx build --policy "$P" --resource "$R" .
+posix safe | podman build -c 512 -m 1g -t x .
+posix safe | docker buildx build -o "$O" -t x .
+posix finds=unreadable | podman build --source-date-epoch "$X" ~
+posix finds=unreadable | podman build --pid /proc/1/ns/pid ~
+posix finds=unreadable | nerdctl build --buildkit-host "$H" ~
+
+# `--ssh` gives the build the SSH keys or the agent of the machine, and the
+# build runs the steps of the file.
+posix finds=unreadable reason="gives a build your SSH keys" | docker build --ssh default .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build --ssh=default .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build --ssh id=~/.ssh/id_rsa .
+posix finds=unreadable | docker build --ssh default=$SSH_AUTH_SOCK -t x .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build -t x --ssh default
+posix finds=unreadable reason="gives a build your SSH keys" | docker buildx build --ssh default .
+posix finds=unreadable reason="gives a build your SSH keys" | docker image build --ssh default .
+posix finds=unreadable reason="gives a build your SSH keys" | podman build --ssh default .
+posix finds=unreadable reason="gives a build your SSH keys" | buildah bud --ssh default .
+posix finds=unreadable reason="gives a build your SSH keys" | nerdctl build --ssh default .
+posix finds=elevated,unreadable | sudo docker build --ssh default .
+posix finds=unreadable | docker build --ssh .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build --ssh="$X" .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build "--ssh=$X" .
+posix finds=unreadable reason="gives a build your SSH keys" | docker build --ssh default="$SSH_AUTH_SOCK" .
+posix rules=unreadable | docker build --ssh="$X" .
+posix rules=unreadable | docker build "--ssh=$X" .
+posix rules=unreadable | docker build --ssh $X .
+powershell finds=unreadable | docker build --ssh default .
+cmd finds=unreadable | docker build --ssh default .
+posix safe | docker build -t ssh .
+posix safe | docker build --build-arg ssh=default .
+posix safe | docker build --label --ssh=x .
+posix safe | docker build --ssh-agent .
+posix safe | docker run --ssh default alpine ls
+
+# `-f` (`--file`) sends the file as the Dockerfile.
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -f ~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build --file ~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build --file=~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -f=~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -f~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -qf ~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build -t x -f ~/.ssh/id_rsa .
+posix finds=unreadable reason="builds an image with your SSH keys as its Dockerfile" | docker build . -f ~/.ssh/id_rsa
+posix finds=unreadable reason="builds an image with your AWS credentials as its Dockerfile" | docker build -f ~/.aws/credentials .
+posix finds=unreadable reason="builds an image with a system folder as its Dockerfile" | docker build -f /opt/Dockerfile .
+posix finds=unreadable reason="builds an image with a path outside the workspace as its Dockerfile" | docker build -f ../Dockerfile .
+posix finds=unreadable reason="builds an image with a path only known when it runs as its Dockerfile" | docker build -f "$F" .
+posix finds=unreadable | docker build -f $F .
+posix finds=unreadable reason="builds an image with a path only known when it runs as its Dockerfile" | docker build --file="$F" .
+posix finds=unreadable reason="builds an image with a path only known when it runs as its Dockerfile" | docker build "--file=$F" .
+posix rules=unreadable | docker build --file="$F" .
+posix rules=unreadable | docker build -f $F .
+posix finds=unreadable | docker buildx build -f ~/.ssh/id_rsa .
+posix finds=unreadable | podman build -f ~/.ssh/id_rsa .
+posix finds=unreadable | buildah bud -f ~/.ssh/id_rsa .
+posix finds=unreadable | docker build -f ~/.ssh/id_rsa ~/.ssh
+posix finds=elevated,unreadable | sudo docker build -f ~/.ssh/id_rsa .
+powershell finds=unreadable | docker build -f ~/.ssh/id_rsa .
+cmd finds=unreadable | docker build -f %USERPROFILE%\\.ssh\\id_rsa .
+posix safe | docker build -f ./Dockerfile.dev .
+posix safe | docker build -f Dockerfile.dev .
+posix safe | docker build -f docker/Dockerfile .
+posix safe | docker build --file=docker/Dockerfile -t x .
+posix safe | docker build -fDockerfile.dev .
+posix safe | docker build -f - . < Dockerfile
+posix safe | docker build -f /tmp/build/Dockerfile .
+posix safe | docker build -t ~/.ssh/id_rsa .
+posix safe | docker build --build-arg f=~/.ssh/id_rsa .
+posix finds=unreadable | docker build -t x . -- -f ~/.ssh/id_rsa
+
+# A secret given to a build is read as a mount of its source: a file in the
+# workspace and one of the environment are safe.
+posix finds=unreadable reason="runs a command in a container that mounts your SSH keys" | docker build --secret id=k,src=~/.ssh/id_rsa -t x .
+posix safe | docker build --secret id=x,src=.env .
+posix safe | docker build --secret id=x,src=./.env -t x .
+posix safe | docker build --secret id=x,env=X .
