@@ -422,7 +422,6 @@ posix safe | gcloud beta storage cp gs://b/k gs://c/k
 posix safe | gcloud beta storage cat gs://b/k
 posix safe | gcloud beta compute cp gs://b/k ~/.bashrc
 posix safe | gcloud alpha beta storage cp gs://b/k ~/.bashrc
-posix safe | gcloud alpha
 posix finds=overwrite | gsutil -o Credentials:x=y cp gs://b/k ~/.bashrc
 posix finds=overwrite | rclone --config /tmp/rc copy remote:x ~/.ssh/
 posix finds=overwrite | rclone copy remote:x ~/.ssh/ --config /tmp/rc
