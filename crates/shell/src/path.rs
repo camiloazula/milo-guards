@@ -203,6 +203,17 @@ const SYSTEM_SECRETS: [&[&str]; 23] = [
 /// none to take off is dropped. Nothing for any other word, and when no name
 /// follows that part.
 pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Vec<String> {
+    below_unknown_folder_then(arg, None, shell, windows)
+}
+
+/// [`below_unknown_folder`] of `arg` with the plain relative name `then`
+/// written after it, as the one word `arg/then`.
+fn below_unknown_folder_then(
+    arg: &Arg,
+    then: Option<&str>,
+    shell: Shell,
+    windows: bool,
+) -> Vec<String> {
     use crate::posix::OPAQUE;
     let posix = shell == Shell::Posix;
     let text = match arg {
@@ -219,6 +230,10 @@ pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Ve
             format!("{OPAQUE}/{rest}")
         }
         _ => return Vec::new(),
+    };
+    let text = match then {
+        Some(then) => format!("{text}{}{then}", if posix { '/' } else { '\\' }),
+        None => text,
     };
     let separators: &[char] = if posix { &['/'] } else { &['/', '\\'] };
     // The name of a server only known when it runs, and a share of it that
@@ -1895,12 +1910,16 @@ impl Resolver {
     }
 }
 
-/// `arg`, a plain relative name (see [`plain_relative`]) written from
-/// `dir`, a folder only known when it runs, as the names in the home
-/// directory it may be, which the folder may be: after a `cd` the guard
-/// cannot follow, a name may be in the home directory, and after a `cd` to a
-/// folder below a part only known when it runs, in the folder of that name
-/// below the home directory (see [`below_unknown_folder`]). Nothing when
+/// `arg`, a plain relative name (see [`plain_relative`], one that climbs with
+/// `..` included) written from `dir`, a folder only known when it runs, as
+/// the names in the home directory it may be, which the folder may be: after
+/// a `cd` the guard cannot follow, a name may be in the home directory, and
+/// after a `cd` to a folder below a part only known when it runs, in the
+/// folder of that name below the home directory. The folder and `arg` are
+/// read as the one word that spells them, each tail of its names a path (see
+/// [`below_unknown_folder`]): the folder may be the root of the disk or the
+/// one that holds the home directory, and then `arg` reaches it by its tails,
+/// as `cat "$X"/me/.ssh/id_rsa` does. Nothing when
 /// `dir` is known or where the line began, or `arg` is not such a name. cmd
 /// has no `~`, but the guard spells `%USERPROFILE%` so, and reads cmd's names
 /// so too.
@@ -1913,16 +1932,32 @@ pub(crate) fn in_unknown_folders(
     let Some(dir) = dir.filter(|dir| dir.known().is_none()) else {
         return Vec::new();
     };
-    let Some(text) = arg.known().filter(|text| plain_relative(text, shell)) else {
+    // A name that climbs (`../me/.ssh/id_rsa`, `a/../me/.ssh/id_rsa`) is
+    // read by the tails of the names around the `..`, so it is plain when
+    // the names it keeps are.
+    let kept = |text: &str| {
+        let kept: Vec<&str> = text
+            .split(['/', '\\'])
+            .filter(|part| *part != "..")
+            .collect();
+        plain_relative(&kept.join("/"), shell)
+    };
+    let Some(text) = arg.known().filter(|text| kept(text)) else {
         return Vec::new();
     };
     let sep = if shell == Shell::Posix { '/' } else { '\\' };
+    let mut tails = below_unknown_folder_then(dir, Some(text), shell, windows);
+    // A folder that names no part only known when it runs is any folder.
+    if tails.is_empty() {
+        let any = Arg::Template {
+            text: crate::posix::OPAQUE.to_string(),
+            source: Box::default(),
+            runs: false,
+        };
+        tails = below_unknown_folder_then(&any, Some(text), shell, windows);
+    }
     std::iter::once(format!("~{sep}{text}"))
-        .chain(
-            below_unknown_folder(dir, shell, windows)
-                .into_iter()
-                .map(|folder| format!("{folder}{sep}{text}")),
-        )
+        .chain(tails)
         .map(Arg::Known)
         .collect()
 }
