@@ -1260,6 +1260,27 @@ impl Resolver {
         home: &str,
         shell: Shell,
     ) -> Option<&'static str> {
+        self.system_secret_named(home, shell)
+            .map(|(_, words)| words)
+    }
+
+    /// The path from the root of the disk of the key or credential the system
+    /// keeps that `home` can name (see
+    /// [`Self::system_secret_below_unknown_folder`]): `/etc/shadow` for
+    /// `~/etc/shadow` and for `~/src/etc/shadow`, for a POSIX word, which is
+    /// read as that path (a name a line writes after a folder only known when
+    /// it runs is otherwise read as a name in the folder the line is in).
+    /// `None` in any other shell.
+    pub(crate) fn system_secret_rooted(&self, home: &str, shell: Shell) -> Option<String> {
+        if shell != Shell::Posix {
+            return None;
+        }
+        self.system_secret_named(home, shell).map(|(path, _)| path)
+    }
+
+    /// The path from the root of the disk and the words of the system secret
+    /// `home` can name (see [`Self::system_secret_below_unknown_folder`]).
+    fn system_secret_named(&self, home: &str, shell: Shell) -> Option<(String, &'static str)> {
         let windows = shell != Shell::Posix;
         let separators: &[char] = if windows { &['/', '\\'] } else { &['/'] };
         let names: Vec<&str> = home
@@ -1291,9 +1312,10 @@ impl Resolver {
                         let own = &secret[from..];
                         names.len() >= own.len() && names.iter().zip(own).all(|(n, o)| spells(o, n))
                     });
-                starts
+                let words = starts
                     .then(|| self.system_secret_words(&secret, shell))
-                    .flatten()
+                    .flatten()?;
+                Some((format!("/{}", secret.join("/")), words))
             })
     }
 
@@ -1301,16 +1323,12 @@ impl Resolver {
     /// [`in_unknown_folders`] reads a name after a `cd` to a folder only known
     /// when it runs as, can name (see
     /// [`Self::system_secret_below_unknown_folder`]), the way a word that
-    /// spells the folder and then the name is read. Only in the shells that
-    /// read such a word so (PowerShell and cmd): a POSIX word is not.
+    /// spells the folder and then the name is read.
     pub(crate) fn system_secret_from_unknown_folder(
         &self,
         home: &Arg,
         shell: Shell,
     ) -> Option<&'static str> {
-        if shell == Shell::Posix {
-            return None;
-        }
         self.system_secret_below_unknown_folder(home.known()?, shell)
     }
 
