@@ -21,6 +21,13 @@
 //! length. The folder is shared by the commands now and the line takes about
 //! 17 MB; `src/unit.rs`'s own tests count the copies in every build.
 //!
+//! Inline code of thousands of `chdir`s took 200 MB at the reader's length
+//! limit (16 KiB): the places the code may be in were built, each run of
+//! `chdir`s from the first holding a copy of its targets, before they were
+//! counted against the twelve there may be, so the memory grew with the
+//! square of the `chdir`s. They are counted first now and the line takes
+//! about 13 MB.
+//!
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
 //! stages, ending in an error, in a body the grammar reads as code, or after
@@ -37,7 +44,9 @@
 
 mod common;
 
-use common::lines::{operator_run, operator_run_is_code, OPERATOR_HOLDERS, OPERATOR_RUNS};
+use common::lines::{
+    many_chdirs, operator_run, operator_run_is_code, CHDIR_SHAPES, OPERATOR_HOLDERS, OPERATOR_RUNS,
+};
 use milo_guards_core::Paths;
 use milo_guards_shell::{classify, Shell};
 
@@ -194,5 +203,44 @@ fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
                 / f64::from(u32::try_from(MOST_KB_FOLDER).unwrap_or(u32::MAX))
         );
         assert!(peak <= MOST_KB_FOLDER, "{at}: peak {peak} kB");
+    }
+}
+
+/// The most memory, in kilobytes, a line of code that is only `chdir`s may
+/// bring the process to: 13 MB measured, 200 MB when the places were built
+/// before they were counted.
+const MOST_KB_CHDIRS: usize = 64 * 1000;
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "memory: `just timing` runs it in an optimized build"
+)]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "a memory test prints each row's peak, for the timing job's log"
+)]
+fn code_of_many_chdirs_is_read_without_building_every_place_it_may_be_in() {
+    let Some(before) = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .as_deref()
+        .and_then(peak_kb)
+    else {
+        println!("memory: skipped, this system has no /proc/self/status");
+        return;
+    };
+    let paths = common::posix();
+    for (what, head, unit, tail) in CHDIR_SHAPES {
+        // The code the reader reads is at most 16 KiB; the head and the tail
+        // are around it.
+        let line = many_chdirs(head, unit, tail, 16 * 1024);
+        let at = format!("{what}, {} bytes", line.len());
+        let peak = peak_reading(line, &paths, before);
+        println!(
+            "memory: {:5.1}% {peak} kB of {MOST_KB_CHDIRS} kB: {at}",
+            f64::from(u32::try_from(peak).unwrap_or(u32::MAX)) * 100.0
+                / f64::from(u32::try_from(MOST_KB_CHDIRS).unwrap_or(u32::MAX))
+        );
+        assert!(peak <= MOST_KB_CHDIRS, "{at}: peak {peak} kB");
     }
 }

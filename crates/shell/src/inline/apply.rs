@@ -213,6 +213,8 @@ const MAX_PLACES: usize = 12;
 /// goes up (`..`) or is only known when it runs, or a nested piece of code
 /// holds a `chdir` (read, not searched for, at any depth) or cannot be read,
 /// the code may be anywhere, and a relative path is only known when it runs.
+/// The count is known before any place is built, so many `chdir`s cost no
+/// more than their number.
 fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     let mut targets = Vec::new();
     let mut hidden = false;
@@ -236,15 +238,21 @@ fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
             _ => unknown = true,
         }
     }
+    // The start, each target, and each run of targets from the first, which
+    // is one fewer than the targets: counted before any is built, as each run
+    // holds the targets before it, so that many `chdir`s cost no more than
+    // their number and not the square of it. (With no target the code is
+    // `unknown` here, from nested code that may change directory.)
+    let count = 2 * targets.len();
+    if unknown || (absolute && below) || count > MAX_PLACES {
+        return vec![Vec::new(), vec![Arg::Unknown("a directory".to_string())]];
+    }
     let mut places = vec![Vec::new()];
     for (at, target) in targets.iter().enumerate() {
         places.push(vec![target.clone()]);
         if at > 0 {
             places.push(targets[..=at].to_vec());
         }
-    }
-    if unknown || (absolute && below) || places.len() > MAX_PLACES {
-        places = vec![Vec::new(), vec![Arg::Unknown("a directory".to_string())]];
     }
     places
 }

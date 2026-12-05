@@ -115,3 +115,9 @@ posix finds=unknown/read_secret | bun -e "process.chdir('..'); process.chdir('..
 posix finds=unknown/read_secret | python3 -c 'import os, shutil; os.chdir(".."); os.chdir(".."); shutil.make_archive("x", "tar", ".ssh")'
 posix finds=unknown/read_secret | python3 -c 'import os; os.chdir(".."); os.chdir(".."); exec("print(open(\\".ssh/id_rsa\\").read())")'
 posix finds=unknown/read_secret | node -e "process.chdir('..'); process.chdir('..'); require('child_process').execSync('cat .ssh/id_rsa')"
+# A function defined before the `chdir`s and called after them is judged from
+# each place they lead to: twelve at most (the start, each target and each run
+# of targets from the first), counted before any is built. Six folders are
+# twelve places, each judged; a seventh is more, so from none known.
+posix rules=delete first=delete reason="deletes your SSH keys" | python3 -c "import os, shutil\ndef g(): shutil.rmtree('.ssh')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\ng()"
+posix rules=delete first=delete reason="deletes a path only known when it runs" | python3 -c "import os, shutil\ndef g(): shutil.rmtree('.ssh')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\nos.chdir('/home/me')\ng()"
