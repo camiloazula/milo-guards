@@ -248,6 +248,7 @@ fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<&str>)
             | "exec"
             | "setsid"
             | "unbuffer"
+            | "winpty"
             | "stdbuf"
             | "caffeinate"
             | "and"
@@ -480,6 +481,28 @@ fn add_launched(
         }
         let launched = if let Some(launched) = given.take() {
             launched
+        } else if key == "start"
+            && unit.shell == Shell::Posix
+            && (split.on_windows() || split.mounted())
+        {
+            // Git Bash's `start` runs `cmd //c start`: cmd's `start`, which
+            // runs the program after its title and options, a `//d` of them
+            // the `/d` the shell hands it where the walk did not read it so
+            // (a host that only names the mount, where the line without the
+            // mount does not know `start`, so its effect is not known).
+            if !split.on_windows() {
+                split.note_mounted_start();
+            }
+            let args: Vec<Arg> = unit
+                .args
+                .iter()
+                .map(|arg| {
+                    arg.known()
+                        .and_then(crate::posix::msys_switch)
+                        .map_or_else(|| arg.clone(), Arg::Known)
+                })
+                .collect();
+            start(&args)
         } else {
             let fish = split.dialect == Some("fish");
             let launched = launch(&key, &unit, input, fish);
@@ -2680,7 +2703,9 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
             args,
             after_options(args, &["-c", "-n", "-p", "-t", "--class", "--classdata"]),
         ),
-        "nohup" | "builtin" | "unbuffer" | "setsid" if posix => {
+        // Git Bash's `winpty` runs the program after its options in a
+        // console of its own.
+        "nohup" | "builtin" | "unbuffer" | "setsid" | "winpty" if posix => {
             runs(args, after_options(args, &[]))
         }
         // bash's and zsh's `time` times a whole command, which may be a

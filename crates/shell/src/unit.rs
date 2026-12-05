@@ -1652,6 +1652,23 @@ pub(crate) struct Split {
     /// The length of the line, which the work the reader of its inline code
     /// may do is made for.
     pub(crate) line_len: usize,
+    /// Whether the line runs on Windows: the working directory or the home is
+    /// on a drive.
+    windows: bool,
+    /// Whether the caller names the root of Git Bash (`/`) or Cygwin
+    /// (`/cygdrive`) as a mount of the drives (see
+    /// [`crate::path::mounts_windows`]): only for the commands that run
+    /// Windows programs and add findings, never for how a word is read.
+    mounted: bool,
+    /// Whether the line has a `start` that only a host that names the mount
+    /// reads as cmd's: without the mount it is a program the guard does not
+    /// know, so what the line does is only known when it runs.
+    mounted_start: bool,
+    /// The words the line writes with one `/`, which Git Bash hands a Windows
+    /// program as a path (`/d` is `D:/`, `/etc` is a folder of Git) and
+    /// Cygwin as written: an option or a path (see [`crate::gitbash`]). Not
+    /// the words written `//`, which are options.
+    pub(crate) slashed: HashSet<String>,
     /// Whether the line may start a cmd that has command extensions off
     /// (`cmd /e:off`), where the variables cmd defines itself are not
     /// defined.
@@ -2643,9 +2660,26 @@ impl Split {
         self.pwd.physical
     }
 
-    /// Whether the line runs on Windows: the home directory is on a drive.
+    /// Whether the line runs on Windows (see [`Split::windows`]).
     pub(crate) fn on_windows(&self) -> bool {
-        self.home_drive.is_some()
+        self.windows
+    }
+
+    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
+    /// the drives (see [`Split::mounted`]).
+    pub(crate) fn mounted(&self) -> bool {
+        self.mounted
+    }
+
+    /// Note that the line has a `start` read as cmd's only because of the
+    /// mount (see [`Split::mounted_start`]).
+    pub(crate) fn note_mounted_start(&mut self) {
+        self.mounted_start = true;
+    }
+
+    /// Whether the line has a `start` read as cmd's only because of the mount.
+    pub(crate) fn has_mounted_start(&self) -> bool {
+        self.mounted_start
     }
 
     /// Whether `$PWD` is plain text here: the line has not moved, or moved to
@@ -7043,9 +7077,12 @@ pub(crate) const MAX_ALIAS_WORDS: usize = MAX_LEN / 2;
 /// are kept together, as one range that holds them all.
 const MAX_BODIES: usize = 4;
 
-/// Split `command`, started on the drive `drive` with home on `home_drive`;
-/// `effect` says it is also read for [`crate::effect`], and `places` that it
-/// keeps where each part of it is, for [`crate::locate`].
+/// Where a line runs: the drive its working directory is on, the drive its
+/// home is on, and whether the caller names a root of Git Bash or Cygwin as a
+/// mount of the drives.
+pub(crate) type Host = (Option<char>, Option<char>, bool);
+
+/// [`split_on`] a host that names no mount.
 pub(crate) fn split(
     command: &str,
     shell: Shell,
@@ -7053,11 +7090,24 @@ pub(crate) fn split(
     effect: bool,
     places: bool,
 ) -> Split {
+    split_on(command, shell, (drive, home_drive, false), effect, places)
+}
+
+/// Split `command`, started on the drive `drive` with home on `home_drive`;
+/// `effect` says it is also read for [`crate::effect`], and `places` that it
+/// keeps where each part of it is, for [`crate::locate`].
+pub(crate) fn split_on(
+    command: &str,
+    shell: Shell,
+    host: Host,
+    effect: bool,
+    places: bool,
+) -> Split {
     let mut split = Split::default();
     if places {
         split.placing = Some(Box::new(Placing::new(command.len())));
     }
-    start(&mut split, false, (drive, home_drive));
+    start(&mut split, false, host);
     split.line_len = command.len();
     split.extensions_off = crate::cmd::extensions_off(command);
     split.kept.on = effect;
@@ -7069,7 +7119,7 @@ pub(crate) fn split(
     if split.psdrive {
         // A drive the line makes may be entered before the text that makes
         // it (a function body, a loop), so read the line again knowing it.
-        start(&mut split, true, (drive, home_drive));
+        start(&mut split, true, host);
         split.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
@@ -7192,7 +7242,7 @@ fn sets_environment(unit: &Unit) -> bool {
 /// `Split` it builds is not held on the stack while [`split`] reads the line:
 /// the walk of a deeply nested line needs all of it.
 #[inline(never)]
-fn start(split: &mut Split, psdrive: bool, (drive, home_drive): (Option<char>, Option<char>)) {
+fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounted): Host) {
     let placing = split
         .placing
         .as_deref()
@@ -7200,6 +7250,8 @@ fn start(split: &mut Split, psdrive: bool, (drive, home_drive): (Option<char>, O
     *split = Split {
         drive,
         home_drive,
+        windows: drive.is_some() || home_drive.is_some(),
+        mounted,
         psdrive,
         placing,
         ..Split::default()
@@ -7220,6 +7272,8 @@ fn start_again_extended(split: &mut Split) {
         autocd_bodies: split.ever_autocd,
         drive: split.drive,
         home_drive: split.home_drive,
+        windows: split.windows,
+        mounted: split.mounted,
         ..Split::default()
     };
     let effect = split.kept.on;
@@ -8466,7 +8520,32 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, read_variable_command, Arg, Recovery, Split, MAX_LEN, MAX_QUIET};
+    use super::{
+        parse, read_variable_command, split, split_on, Arg, Recovery, Split, MAX_LEN, MAX_QUIET,
+    };
+    use crate::Shell;
+
+    #[test]
+    fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
+        let line = |drive, home, mounted| {
+            split_on("ls", Shell::Posix, (drive, home, mounted), false, false)
+        };
+        for (drive, home, windows, mounted) in [
+            (None, None, false, false),
+            (Some('C'), None, true, false),
+            (None, Some('D'), true, false),
+            (None, None, false, true),
+        ] {
+            let split = line(drive, home, mounted);
+            assert_eq!(split.on_windows(), windows);
+            assert_eq!(split.mounted(), mounted);
+        }
+        // A host that names no mount.
+        let alone = split("ls", Shell::Posix, (Some('C'), None), false, false);
+        assert!(alone.on_windows());
+        assert!(!alone.mounted());
+        assert!(!split("ls", Shell::Posix, (None, None), false, false).on_windows());
+    }
 
     #[test]
     fn a_command_a_variable_names_is_read_to_the_budget_and_said_once() {

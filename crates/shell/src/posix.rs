@@ -4172,8 +4172,17 @@ impl Walker<'_> {
         // name to a Windows program with one `/` off (`cmd //c` is `cmd /c`),
         // read as the switch it is for every program, in the words a brace
         // list makes as in the line as written.
+        // A word written with one `/` is kept, for a Windows program to be
+        // read both as the option it is to Cygwin and as the path Git Bash
+        // hands it (see [`crate::gitbash`]).
         let on_windows = self.split.on_windows();
-        let msys = |args: &mut [Arg]| {
+        let mut slashed: Vec<String> = Vec::new();
+        let mut msys = |args: &mut [Arg]| {
+            for arg in args.iter() {
+                if let Some(text) = arg.known().filter(|text| crate::gitbash::slashed(text)) {
+                    slashed.push(text.to_string());
+                }
+            }
             if on_windows {
                 for arg in args {
                     if let Some(switch) = arg.known().and_then(msys_switch) {
@@ -4199,6 +4208,7 @@ impl Walker<'_> {
                 msys(&mut spelled);
                 (spelled, spots, looks)
             });
+        self.split.slashed.extend(slashed);
         let plain_time = quoted_time(&program, unit::text(&name, self.source));
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.lookalikes = looks;
@@ -6310,7 +6320,7 @@ fn unescape(word: &str) -> String {
 /// The switch a word `//name` (no other separator) is to a Windows program
 /// that Git Bash or MSYS2 starts: `/name`. `None` for any other word, a
 /// share (`//server/share`) among them.
-fn msys_switch(text: &str) -> Option<String> {
+pub(crate) fn msys_switch(text: &str) -> Option<String> {
     let name = text.strip_prefix("//")?;
     if name.contains(['/', '\\']) {
         return None;

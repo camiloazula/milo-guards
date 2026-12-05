@@ -582,6 +582,31 @@ pub(crate) fn directory_drive(dir: &str) -> Option<char> {
     drive_of(milo_guards_core::spelling::verbatim(dir).unwrap_or(dir))
 }
 
+/// Whether the caller names the root of Git Bash or MSYS2 (`/`) or Cygwin's
+/// `/cygdrive` as a mount of the drives: such a root only exists on Windows.
+/// A mount is the folder core reads it as (`/./` and `//` are `/`, `//cygdrive`
+/// and `/cygdrive/.` are `/cygdrive`): an absolute path with its empty and
+/// `.` parts dropped and each `..` applied.
+pub(crate) fn mounts_windows(paths: &Paths) -> bool {
+    paths.drive_mounts.iter().any(|mount| {
+        let mount = mount.to_string_lossy();
+        if !mount.starts_with('/') {
+            return false;
+        }
+        let mut parts: Vec<&str> = Vec::new();
+        for part in mount.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                part => parts.push(part),
+            }
+        }
+        matches!(parts.as_slice(), [] | ["cygdrive"])
+    })
+}
+
 /// Judges path arguments against the caller's directories.
 pub(crate) struct Resolver {
     core: milo_guards_core::Resolver,
@@ -598,6 +623,9 @@ pub(crate) struct Resolver {
     /// The drive the working directory is on, upper case; `None` when it is
     /// on no drive.
     cwd_drive: Option<char>,
+    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
+    /// the drives (see [`mounts_windows`]).
+    mounted: bool,
     /// The directories, kept for `effect` only (see [`Resolver::keep`]).
     paths: Option<Paths>,
     /// The drives the line makes with `New-PSDrive`, by name (lower case),
@@ -662,7 +690,7 @@ impl Resolver {
     /// What follows `~name` in `text` when `name` is the user the caller's
     /// home directory is of (`~me/work` is `~/work`, so `/work`); `None` for
     /// any other word, another user's home directory included.
-    fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
+    pub(crate) fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
         let user = text.strip_prefix('~')?;
         let (name, _) = user.split_once('/').unwrap_or((user, ""));
         (shell == Shell::Posix && user_homes(text, false).is_some() && self.core.is_own_name(name))
@@ -703,11 +731,18 @@ impl Resolver {
             },
             core,
             cwd_drive: directory_drive(&paths.cwd.to_string_lossy()),
+            mounted: mounts_windows(paths),
             paths: None,
             made: HashMap::new(),
             made_unknown: false,
             placed: std::cell::RefCell::new(HashMap::new()),
         }
+    }
+
+    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
+    /// the drives: such a root only exists on Windows.
+    pub(crate) fn mounted(&self) -> bool {
+        self.mounted
     }
 
     /// Read every path on a drive the line makes with `New-PSDrive` as
