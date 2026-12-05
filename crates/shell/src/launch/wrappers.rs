@@ -2932,11 +2932,12 @@ pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
     // The options that take a word are `-p`/`--patch` (a patch read from the
     // input), `--version`'s kin and `-s`/`--skip-existing`: none takes one.
     // The first word that is no option is the definition (`ruby-build`'s
-    // second is the folder it installs to), a name when it has no slash.
+    // second is the folder it installs to), a name when it has no slash; one
+    // only known when it runs may be a path.
     operands
         .iter()
         .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
-        .filter(|arg| arg.known().is_some_and(|text| text.contains(['/', '\\'])))
+        .filter(|arg| arg.known().is_none_or(|text| text.contains(['/', '\\'])))
         .cloned()
 }
 

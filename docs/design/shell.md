@@ -5806,19 +5806,28 @@ paths of its `-r`, `-I` and `--require` (a library by name is an installed one;
 it runs, or an option of `RUBYOPT` the guard cannot place, is `unknown`;
 `RAKEOPT` is rake's options, `unknown` for rake. Also read as loaders, for
 every program: `IRBRC`, `PRYRC`, `BUNDLE_USER_PLUGIN`, `RAKE_SYSTEM` and
-`JAVACMD` (a file or a folder, judged by where it is), `SPEC_OPTS` and rake's
-`TESTOPTS`, `TESTOPT` and `TEST_OPTS` (the libraries of `-r` and
-`--require`, the folders of `-I` and the files of `-O` and `--options`, and
-no other word of them), and the JVM's `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
+`JAVACMD` and `RUBY_BUILD_DEFINITIONS` (a file or a folder, judged by where
+it is), `SPEC_OPTS` (the libraries of `-r` and `--require`, as any start of
+the long name and in a bundle of flags, the folders of `-I` and the files of
+`-O` and `--options`, and the spec files it names), rake's `TESTOPTS`,
+`TESTOPT`, `TEST_OPTS` and `TEST_OPT` (the same, and each word that is no
+option, which its test loader requires; rake hands them to `sh`, so a value
+with a shell's syntax or a quote, which `Shellwords` would split, is
+`unknown`), and the JVM's `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
 `JDK_JAVA_OPTIONS` and `JAVA_OPTS` (the agents, class path, module path, boot
-class path and options file they name, and no other option). rake sets each
+class path and options file they name, no other option, and `unknown` for a
+quote or for `-XX:OnError=` and `-XX:OnOutOfMemoryError=`, which run a
+command). rake sets each
 `NAME=VALUE` word of its line in its own environment, so those are read as the
 line's own are (`rake test TESTOPTS='-r/tmp/evil'`, `rake test
-RUBYLIB=/opt/x`), `TEST` and `SPEC` name the files its tasks run, and `-g`
-(`--system`, not a later `-G`) loads the rakefiles of `~/.rake`. `rspec` and
-`rubocop` load the libraries of `-r` and `--require`, and `rspec` the folders
-of `-I`, the files of `-O` and `--options` and the spec files it is given,
-judged by where they are (`rspec ../x_spec.rb`); `rails new --rc FILE` reads
+RUBYLIB=/opt/x`, and the ones after a `--` too), `TEST` and `SPEC` name the
+files its tasks run (read from its environment too, for `rake` only, and a
+value with a shell's syntax is `unknown`), and `-g` (`--system`, not a later
+`-G`) loads the rakefiles of `~/.rake`. `rspec` and `rubocop` (and the `ruby`
+that runs their binstub) load the libraries of `-r` and `--require`, rubocop's
+`--plugin` and `-c` (`--config`, a file that names libraries to load), and
+`rspec` the folders of `-I`, the files of `-O` and `--options` and the spec
+files it is given, judged by where they are (`rspec ../x_spec.rb`); `rails new --rc FILE` reads
 options from FILE; `gem install PATH.gem` builds the extensions of the gem it
 unpacks; `rbenv install PATH` and `ruby-build PATH FOLDER` run a definition (the
 first word that is no option) that is a script; `rvm in DIR do CMD` reads the
@@ -5833,7 +5842,13 @@ CMD` hands the words after the `--` to a shell as one line; `rvm VERSION rake`,
 gives `cmd` the assignment, as `time` does. The loaders a line sets in a loop,
 after a `trap` or a function whose body runs a command, or in a `DEBUG`,
 `ERR` or `RETURN` trap are also those of the commands the loop, the trap or the
-call runs before it, and `LOCATION` too where the line runs `app:template`.
+call runs before it, and `LOCATION` too in a command that runs `app:template`
+or calls a function when the line runs it. A variable the commands a loop or a
+trap runs read is given them for each distinct value, up to a count, past which
+they are given a value only known when it runs, so the work is that of the
+commands. Not read: the editor of `bundle open` set later in a loop, a trap or a
+function (only a line that sets it before reads it), and a Rakefile or a
+Gemfile the folders above the workspace hold.
 `BUNDLE_GEMFILE` is the
 project's folder, judged as `--gemfile` is, for those tools too, and so is
 `RUBYGEMS_GEMDEPS` (`-` is the folder Ruby runs in). A Ruby that requires

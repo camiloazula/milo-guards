@@ -23,7 +23,12 @@ a caller is here, what it changes inside a guard is in the commits.
   ~/x.gem`, and `bundle exec '%X%'` in PowerShell. `rvm-shell -lc 'CMD'`,
   `rvm-exec CMD` with no version, `chruby-exec 3.3 -- echo 'x; CMD'` and the
   `EDITOR`, `VISUAL` or `BUNDLER_EDITOR` of `bundle open`, `gem open` and
-  `rails credentials:edit` are judged as the commands they run. A loader set
+  `rails credentials:edit` are judged as the commands they run. rake hands
+  `TESTOPTS` and `TEST` to `sh` and its test loader requires each word of
+  them that is no option, so `TESTOPTS='$(touch /tmp/pwned)'`,
+  `TESTOPTS=/tmp/evil.rb` and `TEST` of a shell's syntax are `unknown`, as are
+  `SPEC_OPTS='-r "/opt/x"'`, `--req /opt/x`, `rspec -br/opt/x`, `rubocop
+  --plugin /opt/x` and `-c /opt/x.yml`, and `TEST=/opt/x.rb rake test`. A loader set
   later in a loop, by a `trap`, or before a `trap` or a function that runs a
   command that reads it, and `LOCATION` before a function or a `trap` that
   runs `rails app:template`, reach the commands they reach, and `nocorrect

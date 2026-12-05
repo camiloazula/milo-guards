@@ -428,8 +428,9 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
         read.is_ok_and(|(rails, rest)| {
             rails
                 && rest.first().is_some_and(|word| {
-                    word.known()
-                        .is_none_or(|text| matches!(text, "credentials:edit" | "encrypted:edit"))
+                    word.known().is_none_or(|text| {
+                        matches!(text, "credentials:edit" | "encrypted:edit" | "secrets:edit")
+                    })
                 })
         })
     })

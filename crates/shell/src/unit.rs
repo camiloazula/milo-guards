@@ -1501,7 +1501,7 @@ pub(crate) fn is_option_loader(loader: &str) -> bool {
 /// run (`SPEC_OPTS`, `TESTOPTS`), and the JVM's (`JAVA_TOOL_OPTIONS` of every
 /// JVM, `JDK_JAVA_OPTIONS` of `java`, `JAVA_OPTS` of the scripts that start
 /// one, `JRuby`'s among them).
-const OPTION_LOADERS: [&str; 12] = [
+const OPTION_LOADERS: [&str; 13] = [
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
@@ -1510,6 +1510,7 @@ const OPTION_LOADERS: [&str; 12] = [
     "TESTOPTS",
     "TESTOPT",
     "TEST_OPTS",
+    "TEST_OPT",
     "JAVA_TOOL_OPTIONS",
     "_JAVA_OPTIONS",
     "JDK_JAVA_OPTIONS",
@@ -1517,7 +1518,7 @@ const OPTION_LOADERS: [&str; 12] = [
 ];
 
 /// The names of [`ruby_loader`].
-const RUBY_LOADERS: [&str; 28] = [
+const RUBY_LOADERS: [&str; 32] = [
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
@@ -1526,6 +1527,7 @@ const RUBY_LOADERS: [&str; 28] = [
     "TESTOPTS",
     "TESTOPT",
     "TEST_OPTS",
+    "TEST_OPT",
     "JAVA_TOOL_OPTIONS",
     "_JAVA_OPTIONS",
     "JDK_JAVA_OPTIONS",
@@ -1535,6 +1537,9 @@ const RUBY_LOADERS: [&str; 28] = [
     "PRYRC",
     "BUNDLE_USER_PLUGIN",
     "RAKE_SYSTEM",
+    "RUBY_BUILD_DEFINITIONS",
+    "TEST",
+    "SPEC",
     "RUBYLIB",
     "GEM_HOME",
     "GEM_PATH",

