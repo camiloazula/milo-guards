@@ -30,9 +30,10 @@ pub(crate) struct Scanned {
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
-    /// The characters past ASCII JavaScript holds where its grammar's
-    /// scanner may ask the host's C library about them (see
-    /// [`host::javascript`]): code that holds any is not read.
+    /// The characters past ASCII JavaScript or Ruby holds where its
+    /// grammar's scanner may ask the host's C library about them (see
+    /// [`host::javascript`] and [`host_ruby`]): code that holds any is not
+    /// read.
     pub(crate) classed: usize,
 }
 
@@ -1086,6 +1087,8 @@ pub(crate) fn javascript_refusal(code: &str) -> Option<&'static str> {
         .then_some("holds a character that some systems read as a space or a letter")
 }
 
+#[cfg(feature = "ruby")]
+mod host_ruby;
 #[cfg(feature = "ruby")]
 mod ruby;
 #[cfg(feature = "ruby")]

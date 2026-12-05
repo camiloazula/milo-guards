@@ -712,6 +712,7 @@ scan only ever refuses code, which is then not parsed:
 | in Ruby, how deep a `%` literal nests its own delimiter (`%q(((…)))`) | 200 (`MAX_RUBY_NESTING`): past it, not read | the scanner keeps the count in a byte, which comes back to nothing past 255 |
 | in Ruby, a heredoc's word (`<<~WORD`, `<<"WORD"`): its length, and whether it is ASCII; a quoted word a line's end cuts, an empty one | 64 bytes of ASCII (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps the length in a byte: a word longer than it holds fails an assertion that aborts the process, and a long one fills its state; it reads a word not in ASCII by its bytes and compares it by its characters, so it never finds the end (`x = <<"É"`), and the rest of the code is the heredoc's text, where Ruby runs it |
 | in Ruby, the heredocs a line starts, open at once | 8 (`MAX_HEREDOCS`): past it, not read | their words share the scanner's state with the literals |
+| in Ruby, a character past ASCII where the grammar's scanner may ask the host's C library about it: a space (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) in the words of a `%w`, `%W`, `%i` or `%I` literal and after a `\`, a `&` and a `*`; any character right after a `-`, after the flags of a regular expression (`/a/é`, `%r{a}é`), and after `#$`, `#$-`, `#@` and `#@@` in a literal that reads `#{…}` (a string, a symbol, a regular expression, a command string, a `%` literal, a heredoc's body); and a name that holds one and ends at a `:` (not `::`) or a `!` (not `!=`), a hash key `café: 1` or a call `café!`; and every one after a place the scan is unsure of | any: not read, and `refusal` says why | tree-sitter-ruby's scanner asks `iswspace` in the words of a `%w` and after a `\`, a `&`, a `*` and a `**`, `iswdigit` after a `-`, `iswlower` after a regular expression, `iswalpha`, `iswalnum` and `iswdigit` after `#$` and `#@`, and `iswalpha`, `iswupper` and `iswalnum` at the start and through a word to see whether a `:` or a `!` ends it, and the libraries disagree (see JavaScript's above), so one code was read one way on one host and another way on the next; a character past ASCII in a string, a comment, a document, a heredoc's body, a `%` literal's text (but a space in a `%w`), or in a name that no `:` or `!` ends, is read as its ASCII twin is. A heredoc's word past ASCII (`<<~é`) is refused already, as one the scanner cuts to bytes |
 
 Python's grammar asks the C library nothing. The pass over JavaScript for a
 blank past ASCII (`scan/host.rs`) is one of its own over the text, with a
@@ -724,9 +725,17 @@ no other line break), a tag named past ASCII is JSX, and a hashbang is a
 comment after the white space and comments that start the code, so none of
 them leaves the pass reading code as text. A byte-order mark that starts the
 code is read, as the grammar passes over it, unless an HTML-like comment
-follows it after white space, where the scanner asks of it. The Ruby grammar's scanner asks the library
-too, in a literal, a heredoc's word and after an operator; that is not yet
-held to one answer on every host.
+follows it after white space, where the scanner asks of it.
+
+The Ruby scan (`scan/ruby.rs`, with the places in `scan/host_ruby.rs`) counts
+the same in the pass it makes for the openers, since it already reads where a
+string, a `%` literal, a regular expression, a comment, a document and a
+heredoc's body are: a character past ASCII there is text, except a space in a
+`%w` and the character after a `#$` or a `#@` and after a regular expression's
+flags, where the scanner asks, and in code the characters that follow the
+operators and a name that ends at a `:` or a `!`. Where the scan is unsure of
+what the text is (see below), every character past ASCII counts to where it is
+unsure to.
 
 Where the scan cannot tell what the text is (a `/` after a `}`, or after
 `await`, `yield`, `of` or `let`, which may divide or start a regular

@@ -129,6 +129,20 @@ posix safe | node -e 'console.log(`caf\u{e9} ${1}`)'
 posix safe | node -e '/* caf\u{e9} */ console.log(1) // \u{3000}'
 posix safe | python3 -c 'print("caf\u{e9}")'
 
+# Ruby a line gives `ruby -e` is read by the code reader the same way: code
+# that holds a character past ASCII where its scanner may ask the C library
+# (a space in the words of a `%w`, a letter after a regular expression's
+# flags, after `#$` in a string, after a `-`, in a name a `:` ends) is not
+# read, and a character in a string, a comment or a name is text.
+posix finds=unknown reason="runs code the guard does not read" | ruby -e 'x = %w[a\u{3000}b]'
+posix finds=unknown reason="runs code the guard does not read" | ruby -e 'x = /a/\u{e9}'
+posix finds=unknown reason="runs code the guard does not read" | ruby -e 'puts "#$\u{e9}"'
+posix finds=unknown reason="runs code the guard does not read" | ruby -e 'x = -\u{e9}'
+posix finds=unknown reason="runs code the guard does not read" | ruby -e 'h = {caf\u{e9}: 1}'
+posix finds=unknown | ruby -e 'f(*\u{3000}a); FileUtils.rm_rf("/home/me")'
+posix finds=delete | ruby -e 'puts "caf\u{e9}\u{3000}" # \u{a0}\nFileUtils.rm_rf("/home/me")'
+posix finds=delete | ruby -e 'FileUtils.rm_rf("/home/me"); puts %w[caf\u{e9} b].join'
+
 # PowerShell writes a space that is not an ASCII one as one before the
 # grammar sees it; a character past U+FFFF that Microsoft's library reads as
 # a space by its low 16 bits is read as the letter PowerShell reads it as.

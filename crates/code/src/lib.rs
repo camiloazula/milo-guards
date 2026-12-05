@@ -348,10 +348,10 @@ pub fn parses(language: Language, code: &str) -> bool {
 /// it is code the grammar reads otherwise than the language does, or past
 /// what the grammar's scanner keeps: a heredoc's word it cannot hold, an
 /// embedded document it ends elsewhere, an escape the language reads longer,
-/// more literals and heredocs than it holds (Ruby), or, in JavaScript, a
-/// space or blank past ASCII where the grammar's scanner may ask the host's C
-/// library about it (or a character past ASCII where it asks of a letter or a
-/// digit), which the libraries class differently. Code that is
+/// more literals and heredocs than it holds (Ruby), or, in JavaScript and
+/// Ruby, a space or blank past ASCII where the grammar's scanner may ask the
+/// host's C library about it (or a character past ASCII where it asks of a
+/// letter or a digit), which the libraries class differently. Code that is
 /// stopped for the work its parse would take, or that nests too deeply, has
 /// none, and is told by [`Budget`] being spent.
 #[must_use]

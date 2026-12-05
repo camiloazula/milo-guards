@@ -305,7 +305,7 @@ fn escape(chars: &[char], at: usize) -> usize {
 /// Microsoft's library reads it so). Unicode's properties are the same on
 /// every host; the libraries' tables are not, so this is a fixed one that
 /// holds all of them.
-fn blank(c: char) -> bool {
+pub(super) fn blank(c: char) -> bool {
     let low = |c: char| {
         if c.is_ascii() {
             matches!(c, '\u{9}'..='\u{d}' | '\u{1c}'..='\u{1f}' | ' ')

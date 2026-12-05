@@ -158,14 +158,16 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 
 /// Parse `code` as Ruby, within what is left of `budget`. Code whose
 /// openers nest deeper than [`MAX_TREE_DEPTH`] (as the text is read, or on
-/// its bytes alone), or that goes past what the grammar's scanner holds
-/// (see [`scan::ruby`]), is not read.
+/// its bytes alone), that goes past what the grammar's scanner holds, or that
+/// holds a character the scanner reads by the host's C library (see
+/// [`scan::ruby`]), is not read.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     unit::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {
         let scanned = scan::ruby(code);
         let refused = scanned.depth > MAX_TREE_DEPTH
             || scanned.raw_depth > MAX_TREE_DEPTH
-            || scanned.marks > 0;
+            || scanned.marks > 0
+            || scanned.classed > 0;
         (scanned, refused.then_some(Refusal::Stopped))
     })
 }

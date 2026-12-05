@@ -1,7 +1,7 @@
 //! The scan of Ruby code before its parse (see [`ruby`]), behind the
 //! crate's `ruby` feature.
 
-use super::{name_byte, opening, Next, Scanned};
+use super::{host_ruby, name_byte, opening, Next, Scanned};
 use crate::unit::MAX_TREE_DEPTH;
 
 /// The most Ruby literals (strings, symbols, regular expressions, command
@@ -47,6 +47,19 @@ const RUBY_HEADED: [&[u8]; 5] = [b"if", b"unless", b"while", b"until", b"for"];
 /// The bytes a Ruby operator method's name is made of (`def <=>`, `:[]=`).
 const RUBY_OPERATOR_NAME: &[u8] = b"+-*/%<>=!~^&|[]`@";
 
+/// What a literal is, for what the grammar's scanner asks of the host's C
+/// library in it (see [`host_ruby`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lit {
+    /// A string, a symbol, a command string or a `%` literal that is none of
+    /// the others.
+    Plain,
+    /// A `%w`, `%W`, `%i` or `%I` literal: its words end at a space.
+    Words,
+    /// A regular expression, `/…/` or `%r(…)`: its flags follow.
+    Regex,
+}
+
 /// What a frame of the Ruby scan's stack is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rb {
@@ -57,12 +70,13 @@ enum Rb {
     Block { head: bool },
     /// A literal: the byte that closes it, the one that opens it again
     /// inside it (a `%` literal's paired delimiter, or none), whether it
-    /// reads `#{…}`, and how deep it nests its delimiter.
+    /// reads `#{…}`, how deep it nests its delimiter, and what it is.
     Text {
         close: u8,
         open: u8,
         interp: bool,
         nest: usize,
+        kind: Lit,
     },
     /// The code of a `#{…}` field.
     Field,
@@ -88,6 +102,9 @@ struct RubyScan {
     literals: usize,
     /// The scanner's limits the code goes past (see [`ruby`]).
     marks: usize,
+    /// The characters past ASCII the code holds where the scanner may ask
+    /// the host's C library about them (see [`host_ruby`]).
+    classed: usize,
     heredocs: Vec<Heredoc>,
     /// The heredocs started on this line, whose bodies start at its end.
     pending: Vec<usize>,
@@ -514,8 +531,8 @@ fn ruby_raw_nesting(text: &[u8], at: usize, after: &mut Vec<[usize; 4]>) -> bool
 }
 
 /// Why the scan refuses Ruby `code`, in words, when it does for what the
-/// grammar's scanner or the grammar read otherwise than Ruby (not for the
-/// depth of its openers, which the budget tells).
+/// grammar's scanner or the grammar read otherwise than Ruby, or by the host's
+/// C library (not for the depth of its openers, which the budget tells).
 pub(crate) fn ruby_refusal(code: &str) -> Option<&'static str> {
     // Code the reader does not read for its length is not scanned.
     if code.len() > crate::unit::longest() {
@@ -531,7 +548,12 @@ pub(crate) fn ruby_refusal(code: &str) -> Option<&'static str> {
             Raw::Escape => "has an escape Ruby reads longer than the grammar",
         });
     }
-    (ruby(code).marks > 0).then_some("has more than the grammar's scanner holds")
+    let scanned = ruby(code);
+    if scanned.marks > 0 {
+        return Some("has more than the grammar's scanner holds");
+    }
+    (scanned.classed > 0)
+        .then_some("holds a character that some systems read as a space or a letter")
 }
 
 /// What a scan of Ruby `code` finds.
@@ -592,6 +614,9 @@ pub(crate) fn ruby(code: &str) -> Scanned {
     while at < text.len() && !scan.refused() {
         let byte = text[at];
         if scan.unsure {
+            // Where the scan is unsure what the text is, every character
+            // past ASCII may be one the scanner asks of.
+            scan.classed += usize::from(byte >= 0xc0);
             if byte == b'\n' {
                 doubtful_heredocs = 0;
             }
@@ -638,6 +663,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 byte if name_byte(byte) => {
                     let end = ruby_name_end(text, at);
                     let word = &text[at..end];
+                    scan.classed += word.iter().skip(1).filter(|&&b| b >= 0xc0).count();
                     if RUBY_BLOCKS.contains(&word) || RUBY_HEADED.contains(&word) {
                         scan.push(Rb::Block { head: false });
                     }
@@ -655,6 +681,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 open,
                 interp,
                 nest,
+                kind,
             }) => {
                 if byte == b'\\' {
                     at += 1 + text.get(at + 1).map_or(0, |&b| utf8_len(b));
@@ -667,6 +694,12 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                     at += 2;
                     continue;
                 }
+                if interp && byte == b'#' {
+                    scan.classed += host_ruby::interpolated(text, at);
+                }
+                if kind == Lit::Words && byte >= 0xc0 {
+                    scan.classed += usize::from(host_ruby::blank_at(code, at));
+                }
                 if open != 0 && byte == open {
                     if nest + 1 > MAX_RUBY_NESTING {
                         scan.marks += 1;
@@ -676,6 +709,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                         open,
                         interp,
                         nest: nest + 1,
+                        kind,
                     });
                 } else if byte == close {
                     if nest > 0 {
@@ -684,10 +718,14 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                             open,
                             interp,
                             nest: nest - 1,
+                            kind,
                         });
                     } else {
                         scan.pop();
                         at += 1;
+                        if kind == Lit::Regex {
+                            scan.classed += host_ruby::after_regex(text, at);
+                        }
                         if close == b'/' {
                             // A regular expression's flags.
                             while at < text.len() && text[at].is_ascii_lowercase() {
@@ -804,6 +842,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 break;
             }
         }
+        scan.classed += host_ruby::in_code(code, at);
         match byte {
             b'\n' => {
                 if let Some(Rb::Block { head: true }) = scan.top() {
@@ -860,7 +899,11 @@ pub(crate) fn ruby(code: &str) -> Scanned {
         // ``).
         if after_def && !name_byte(byte) && RUBY_OPERATOR_NAME.contains(&byte) {
             after_def = false;
+            let first = at;
             while at < text.len() && RUBY_OPERATOR_NAME.contains(&text[at]) {
+                if at > first {
+                    scan.classed += host_ruby::in_code(code, at);
+                }
                 at += 1;
             }
             scan.next = Next::Operand;
@@ -889,6 +932,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 at += 1;
             }
             at = ruby_name_end(text, at);
+            scan.classed += host_ruby::word(text, start, at);
             let word = &text[start..at];
             let digit = byte.is_ascii_digit();
             if digit {
@@ -991,6 +1035,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                     open: 0,
                     interp: true,
                     nest: 0,
+                    kind: Lit::Plain,
                 });
             }
             b'\'' => scan.push(Rb::Text {
@@ -998,6 +1043,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 open: 0,
                 interp: false,
                 nest: 0,
+                kind: Lit::Plain,
             }),
             // After a name and a space, the grammar reads a `/` or a `%` with no
             // space after it as a literal's start, as Ruby reads a call's
@@ -1010,6 +1056,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                     open: 0,
                     interp: true,
                     nest: 0,
+                    kind: Lit::Regex,
                 });
             }
             b'%' if scan.next == Next::Operand || (either && !spaced_after) => {
@@ -1043,11 +1090,17 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                     other => (0, other),
                 };
                 let interp = !kind.is_some_and(|b| b"qwis".contains(&b));
+                let kind = match kind {
+                    Some(b'w' | b'W' | b'i' | b'I') => Lit::Words,
+                    Some(b'r') => Lit::Regex,
+                    _ => Lit::Plain,
+                };
                 scan.push(Rb::Text {
                     close,
                     open,
                     interp,
                     nest: 0,
+                    kind,
                 });
                 at = delimiter_at + 1;
                 continue;
@@ -1093,6 +1146,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                     open: 0,
                     interp: after == Some(b'"'),
                     nest: 0,
+                    kind: Lit::Plain,
                 });
                 at += 2;
                 continue;
@@ -1226,6 +1280,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
     Scanned {
         depth: scan.most,
         marks: scan.marks,
+        classed: scan.classed,
         raw_depth: raw_depth(text),
         ..Scanned::default()
     }
@@ -1530,6 +1585,78 @@ mod tests {
         // An escaped line end in a heredoc's body is read as the grammar
         // reads it, and the code after the body as code.
         assert_eq!(ruby("x = <<A\n  \"a\" \\\n  b\nA\n(a)(b)(c)").depth, 1);
+    }
+
+    fn classed(code: &str) -> usize {
+        ruby(code).classed
+    }
+
+    #[test]
+    fn ruby_counts_where_the_scanner_asks_of_the_host_s_c_library() {
+        // The words of a `%w` literal end at a space, whatever it is.
+        assert_eq!(classed("x = %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = %w[a\u{3000} \u{a0}b]"), 2);
+        assert_eq!(classed("x = %i[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = %W[a\u{3000}b#{1}\u{a0}]"), 2);
+        assert_eq!(classed("x = %I<a<\u{a0}>b>"), 1);
+        assert_eq!(classed("x = %w[caf\u{e9} b\\\u{a0}c]"), 0);
+        assert_eq!(classed("x = %q[a\u{3000}b] + 'c\u{a0}' + \"d\u{a0}\""), 0);
+        // A regular expression's flags end at a character that is no lower
+        // case letter.
+        assert_eq!(classed("x = /a/i\u{e9}"), 1);
+        assert_eq!(classed("x = %r{a}i\u{e9}"), 1);
+        assert_eq!(classed("x = %r/a/\u{e9}"), 1);
+        assert_eq!(classed("x = /a\u{e9}/i \u{e9}"), 0);
+        assert_eq!(classed("x = %r{a\u{e9}}"), 0);
+        // A short interpolation reads a name or a global.
+        for literal in ["\"#$\u{e9}\"", "`#@\u{e9}`", "/#@@\u{e9}/", "%Q(#$-\u{e9})"] {
+            assert_eq!(classed(&format!("x = {literal}")), 1, "{literal}");
+        }
+        assert_eq!(classed("x = :\"#$\u{e9}\""), 1);
+        assert_eq!(classed("x = '#$\u{e9}' + :'#@\u{e9}' + %q(#$\u{e9})"), 0);
+        assert_eq!(classed("x = \"#{1}\u{e9}#$a\u{e9}\\\u{e9}\""), 0);
+        // Where the scan reads code: after a `\`, a `&`, a `*`, a `-`, a
+        // `<<`, and in a name that ends at a `:` or a `!`.
+        assert_eq!(classed("f(*\u{3000}a)"), 1);
+        assert_eq!(classed("f(&\u{a0}a, **\u{3000}b)"), 2);
+        assert_eq!(classed("x = -\u{e9}"), 1);
+        assert_eq!(classed("x = 1 + \\\u{3000}\n2"), 1);
+        assert_eq!(classed("x = 1 + \\\r\u{3000}2"), 1);
+        assert_eq!(classed("h = {caf\u{e9}: 1}"), 1);
+        assert_eq!(classed("caf\u{e9}!"), 1);
+        assert_eq!(classed("@caf\u{e9}!"), 1);
+        assert_eq!(
+            classed("caf\u{e9}::A + caf\u{e9}!=1 + caf\u{e9}? + caf\u{e9}"),
+            0
+        );
+        assert_eq!(classed("def -\u{e9}; end"), 1);
+        assert_eq!(classed("def +-\u{e9}; end"), 1);
+        assert_eq!(classed("def +*\u{3000}; end"), 1);
+        // A name read as its ASCII twin is, and the text of a string, a
+        // comment, a document and a heredoc.
+        assert_eq!(classed("caf\u{e9} = 1; puts caf\u{e9}, :caf\u{e9}"), 0);
+        assert_eq!(
+            classed("puts 'x' # caf\u{e9} \u{3000}\n=begin\n\u{3000}\n=end\n"),
+            0
+        );
+        assert_eq!(classed("x = <<~A\n  caf\u{e9}\u{3000}\nA\nputs x"), 0);
+        assert_eq!(classed("puts 1\n__END__\n\u{3000}"), 0);
+    }
+
+    #[test]
+    fn ruby_counts_every_character_past_ascii_where_it_is_unsure() {
+        // A `?` that may start a character or a conditional.
+        assert_eq!(classed("x ?\"a\" : \"\u{e9}\u{e9}\""), 2);
+        // To the end of the line, or of the code where the line may start a
+        // literal.
+        assert_eq!(classed("x ?a\n\"\u{e9}\""), 0);
+        assert_eq!(classed("x ?a \u{e9}\n\"\u{e9}\""), 1);
+        assert_eq!(classed("x ?a :b\n\"\u{e9}\""), 1);
+        assert_eq!(classed("x ?a :caf\u{e9}"), 1);
+        assert_eq!(classed("x ?a :\u{e9}b + \u{e9}"), 2);
+        // A short interpolation in a heredoc's body.
+        assert_eq!(classed("x = <<A\n#@a \u{e9} \u{3000}\nA\n"), 2);
+        assert_eq!(classed("x = <<'A'\n#@a \u{e9}\nA\n"), 0);
     }
 
     #[test]
