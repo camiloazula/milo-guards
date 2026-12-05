@@ -6,6 +6,17 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.38 (2026-12-05)
+
+A patch release, of five issues. What the shell guard answers changes, and
+what a caller compiles against does not: on Windows, a POSIX line (Git Bash,
+MSYS2, Cygwin) that starts a Windows program is judged as cmd judges it; Ruby
+holding a character a host's C library may class as a space or a letter is
+`unknown` on every host; and three shapes whose memory grew with the square of
+the line (code with many calls, a long folder after a `cd`, inline code with
+many `chdir`s) are linear. Of the 2,934 everyday answers, 2,908 are `safe`, as
+in 0.3.37, and none moved.
+
 - `milo-guards-shell`: inline code of thousands of `chdir`s is read in memory
   and time linear in the code, not the square of it
   ([#346](https://github.com/camiloazula/milo-guards/issues/346)). The places
