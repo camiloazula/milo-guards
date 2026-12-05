@@ -5,23 +5,28 @@
 //! builtins of cmd: a POSIX shell on Windows runs them, and they take the
 //! words the shell hands them as they take them from cmd. The rules for them
 //! are cmd's, which read `/E` as an option and `C:\x` as a path. This module
-//! makes the unit those rules read from the POSIX unit: the words as the
-//! program is given them.
+//! makes the units those rules read from the POSIX unit: the words as the
+//! program is given them, and the unit is judged by them in place of the
+//! POSIX rules, which know nothing of these programs or only a part.
 //!
 //! - The shell turns a word `/c/Users/me` (or `/cygdrive/c/Users/me`) into
 //!   the drive's `C:/Users/me`. A `~` is the home directory to both.
 //! - Where the program takes `-` for `/` in an option (`xcopy -E`, `robocopy
-//!   -MIR`, `schtasks -create`), `-E` is the option `/E`.
+//!   -MIR`, `schtasks -create`, `findstr -s`), `-E` is the option `/E`.
 //! - A word that is a brace list is only known when it runs.
 //! - A word `//E` is `/E` already: the walk took the extra `/` off.
+//! - A word written with one `/` is read both ways, and every finding of
+//!   each is kept. Git Bash hands the program a path: `/d` is the drive's
+//!   `D:/`, and any other (`/etc`, `/usr/bin`, `/MIR`) is a folder of Git for
+//!   Windows. Cygwin hands it on as written, an option to the program. Which
+//!   shell runs the line is not known.
 //!
-//! Only the programs a POSIX rule does not already judge as cmd's rule does
-//! are read so, and only where the line runs on Windows (see
-//! [`crate::unit::Split::on_windows`]); anywhere else these are names the
-//! guard knows nothing of, as they were.
+//! Only where the line runs on Windows (see [`crate::unit::Split::on_windows`]);
+//! anywhere else these are names the guard knows nothing of, as they were.
 
 use crate::unit::{Arg, Unit};
 use crate::Shell;
+use std::collections::HashSet;
 
 /// The Windows programs on the `PATH` that cmd and PowerShell judge and a
 /// POSIX line does not. Not the ones a POSIX shell has its own of (`find`,
@@ -34,20 +39,37 @@ const PROGRAMS: &[&str] = &[
 
 /// The programs that take `-` for the `/` that starts an option.
 const DASHED: &[&str] = &[
-    "xcopy", "robocopy", "schtasks", "format", "forfiles", "cipher",
+    "xcopy", "robocopy", "schtasks", "format", "forfiles", "cipher", "findstr",
 ];
 
-/// `unit`, a POSIX command that runs the Windows program `key`, as the
-/// unit cmd's rules read: `None` for any other program.
-pub(crate) fn view(unit: &Unit, key: &str) -> Option<Unit> {
-    if unit.shell != Shell::Posix || !PROGRAMS.contains(&key) {
-        return None;
+/// The folder Git for Windows is installed in, which a word `/etc` or
+/// `/usr/bin` is below when it is handed to a Windows program.
+const GIT_ROOT: &str = "C:/Program Files/Git";
+
+/// Whether `text` is a word written with one `/`, which Git Bash hands a
+/// Windows program as a path and Cygwin as written.
+pub(crate) fn slashed(text: &str) -> bool {
+    text.len() > 1 && text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\")
+}
+
+/// The units cmd's rules read in place of `unit`, a POSIX command that runs
+/// a Windows program: the words as the program is given them, and when
+/// `raw` holds a word of it that is read two ways, another with those words
+/// as paths. Empty for any other command.
+pub(crate) fn views(unit: &Unit, raw: &HashSet<String>) -> Vec<Unit> {
+    if unit.shell != Shell::Posix {
+        return Vec::new();
     }
-    let dashed = DASHED.contains(&key);
+    let Some(key) = unit.key() else {
+        return Vec::new();
+    };
+    let ours = unit.program.known().is_some_and(is_windows_program);
+    if !PROGRAMS.contains(&key.as_str()) || !ours {
+        return Vec::new();
+    }
+    let dashed = DASHED.contains(&key.as_str());
     let mut view = unit.clone();
     view.shell = Shell::Cmd;
-    // What wraps the program on Windows is the line's own to judge.
-    view.wrappers.clear();
     for arg in &mut view.args {
         if let Some(read) = arg.known().and_then(|text| reading(text, dashed)) {
             *arg = read;
@@ -61,7 +83,41 @@ pub(crate) fn view(unit: &Unit, key: &str) -> Option<Unit> {
     {
         view.dir = Some(read);
     }
-    Some(view)
+    // The words that are paths for Git Bash.
+    let mut paths = view.clone();
+    let mut two = false;
+    for arg in &mut paths.args {
+        if let Some(path) = arg
+            .known()
+            .filter(|text| raw.contains(*text))
+            .and_then(handed_on)
+        {
+            *arg = Arg::Known(path);
+            two = true;
+        }
+    }
+    let mut views = vec![view];
+    if two {
+        views.push(paths);
+    }
+    views
+}
+
+/// Whether `program`, the word a POSIX line starts a program by, names the
+/// Windows program and not a script of the project that is called so: a bare
+/// name, a path of a drive (`C:/Windows/System32/xcopy.exe`,
+/// `/c/Windows/System32/format`) or an absolute path to an `.exe`. A relative
+/// path (`./scripts/format`, `tools/format`) or any other absolute one
+/// (`/usr/local/bin/format`) is not.
+fn is_windows_program(program: &str) -> bool {
+    if !program.contains(['/', '\\']) {
+        return true;
+    }
+    let on_drive =
+        crate::path::drive_of(program).is_some() && program[2..].starts_with(['/', '\\']);
+    on_drive
+        || drive(program).is_some()
+        || (program.starts_with(['/', '\\']) && program.to_ascii_lowercase().ends_with(".exe"))
 }
 
 /// The word `text` as the program is given it, when that is not the text:
@@ -85,10 +141,27 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
     None
 }
 
+/// The path Git Bash hands a Windows program for a word `text` written with
+/// one `/`: the drive's root for `/d`, and below Git for Windows's folder for
+/// any other name (`/etc`). `None` for a word that is an option with a value
+/// (`/R:1`, `/LOG=x`) or help (`/?`), which the shell does not take for a
+/// path.
+fn handed_on(text: &str) -> Option<String> {
+    let name = text.strip_prefix('/')?;
+    if name.contains([':', '=', '?']) {
+        return None;
+    }
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(letter), None) if letter.is_ascii_alphabetic() => {
+            Some(format!("{}:/", letter.to_ascii_uppercase()))
+        }
+        _ => Some(format!("{GIT_ROOT}{text}")),
+    }
+}
+
 /// The drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
-/// `C:/x`. A word `/c` alone is an option as well as a drive (the shell
-/// reads it as the drive `C:/`, and the rules of `cmd /c` as `/c`): it is
-/// left as written.
+/// `C:/x`. A word `/c` alone is an option as well as a drive (see [`views`]).
 fn drive(text: &str) -> Option<String> {
     let (rest, cygwin) = match text.strip_prefix("/cygdrive") {
         Some(rest) => (rest, true),
@@ -118,6 +191,62 @@ mod tests {
     fn a_word_that_is_not_a_drive_is_not_read_as_one() {
         for text in ["/c", "/E", "/cmd/x", "/home/me", "c/x", "//c/x", "/1/x", ""] {
             assert_eq!(drive(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_word_with_one_slash_is_a_path_to_git_bash() {
+        assert_eq!(handed_on("/d"), Some("D:/".to_string()));
+        assert_eq!(handed_on("/C"), Some("C:/".to_string()));
+        assert_eq!(
+            handed_on("/etc"),
+            Some("C:/Program Files/Git/etc".to_string())
+        );
+        assert_eq!(
+            handed_on("/usr/bin"),
+            Some("C:/Program Files/Git/usr/bin".to_string())
+        );
+        assert_eq!(handed_on("/1"), Some("C:/Program Files/Git/1".to_string()));
+        for text in ["/R:1", "/LOG=x", "/?", "x"] {
+            assert_eq!(handed_on(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_word_is_slashed_when_it_starts_with_one_slash() {
+        for text in ["/d", "/etc", "/usr/bin", "/c/Users", "/R:1"] {
+            assert!(slashed(text), "{text}");
+        }
+        for text in ["/", "//d", "/\\d", "d", "-d", "C:/x", ""] {
+            assert!(!slashed(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_the_windows_one_by_its_name_or_its_drive() {
+        for text in [
+            "xcopy",
+            "xcopy.exe",
+            "C:/Windows/System32/xcopy.exe",
+            "C:\\Windows\\System32\\xcopy.exe",
+            "/c/Windows/System32/format",
+            "/cygdrive/c/Windows/System32/format",
+            "/Windows/System32/xcopy.exe",
+        ] {
+            assert!(is_windows_program(text), "{text}");
+        }
+        for text in [
+            "./format",
+            "./scripts/format",
+            "script/format",
+            "bin/format",
+            "tools/format",
+            "node_modules/.bin/format",
+            "/usr/local/bin/format",
+            "../format.exe",
+            "~/bin/format",
+        ] {
+            assert!(!is_windows_program(text), "{text}");
         }
     }
 

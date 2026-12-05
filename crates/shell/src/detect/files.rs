@@ -250,12 +250,10 @@ impl Checker<'_> {
             "copy" | "xcopy" | "move" if shell == Shell::Cmd => {
                 // `xcopy /exclude:list.txt` names a file of strings to skip,
                 // which it reads: no operand.
-                let kept: Vec<Arg> = args
+                let kept = args
                     .iter()
-                    .filter(|arg| key != "xcopy" || !valued(arg, &["exclude"]))
-                    .cloned()
-                    .collect();
-                let operands = builtin(key, &kept);
+                    .filter(|arg| key != "xcopy" || !valued(arg, &["exclude"]));
+                let operands = builtin(key, kept);
                 let mut operands: Vec<&Arg> = operands.iter().map(AsRef::as_ref).collect();
                 if key == "move" && operands.len() >= 2 {
                     self.move_away(unit, &operands[..operands.len() - 1], "moves");
@@ -1412,8 +1410,8 @@ fn taken<'a>(program: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
 /// which also end an argument at `,`, `;` and `=`: `rd /s /q x,C:\Users\me`
 /// is two folders. Each part is a switch `program` takes (see [`takes`]) or
 /// an operand of its own, so `/q;//evil/s` is the switch `/q` and a share.
-fn builtin<'a>(program: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
-    args.iter()
+fn builtin<'a>(program: &str, args: impl IntoIterator<Item = &'a Arg>) -> Vec<Cow<'a, Arg>> {
+    args.into_iter()
         .flat_map(|arg| match arg {
             // A word cmd does not split is the argument itself.
             Arg::Known(text) if !text.is_empty() && !text.contains([',', ';', '=']) => {

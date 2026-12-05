@@ -4172,10 +4172,17 @@ impl Walker<'_> {
         // name to a Windows program with one `/` off (`cmd //c` is `cmd /c`),
         // read as the switch it is for every program, in the words a brace
         // list makes as in the line as written.
+        // A word written with one `/` is kept, for a Windows program to be
+        // read both as the option it is to Cygwin and as the path Git Bash
+        // hands it (see [`crate::gitbash`]).
         let on_windows = self.split.on_windows();
-        let msys = |args: &mut [Arg]| {
+        let mut slashed: Vec<String> = Vec::new();
+        let mut msys = |args: &mut [Arg]| {
             if on_windows {
                 for arg in args {
+                    if let Some(text) = arg.known().filter(|text| crate::gitbash::slashed(text)) {
+                        slashed.push(text.to_string());
+                    }
                     if let Some(switch) = arg.known().and_then(msys_switch) {
                         *arg = Arg::Known(switch);
                     } else if let Some(path) = arg.known().and_then(msys_drive) {
@@ -4199,6 +4206,7 @@ impl Walker<'_> {
                 msys(&mut spelled);
                 (spelled, spots, looks)
             });
+        self.split.slashed.extend(slashed);
         let plain_time = quoted_time(&program, unit::text(&name, self.source));
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.lookalikes = looks;

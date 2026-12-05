@@ -8,24 +8,40 @@ a caller is here, what it changes inside a guard is in the commits.
 
 - `milo-guards-shell`: on Windows, a POSIX line (Git Bash, MSYS2, Cygwin) that
   starts a Windows program on the `PATH` is judged as cmd and PowerShell judge
-  it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). With the
-  working directory and the home on a drive, `xcopy -E C:/Users/me/.ssh D:/x`
-  was `safe`; it is `read_secret` ("reads your SSH keys") and `overwrite`, as
-  `xcopy /E C:\Users\me\.ssh D:\x` is in cmd. So are `xcopy`, `robocopy`,
-  `findstr`, `certutil` and `comp` (what they read and where they write:
-  `xcopy -E src C:/Windows/System32`, `robocopy ~/.ssh x -E`), `schtasks`
-  (`schtasks -create -tn x -tr evil.exe` is `system_settings`, "creates a
-  scheduled task"), `format` (`wipe_disk`), `cipher -w` and `forfiles -c`. The
-  program is given the words the shell hands it: a drive's `/c/Users/me` and
-  `/cygdrive/c/Users/me` are `C:/Users/me`, `//E` is `/E`, and `-E` is
-  `/E` for the programs that take either (`xcopy`, `robocopy`, `schtasks`,
-  `cipher`, `forfiles`, `format`). What `reg`, `sc`, `net`, `vssadmin`, `wmic`,
-  `bcdedit`, `icacls`, `takeown` and `setx` find is what it was, and `del`,
-  `copy`, `move` and `type`, builtins of cmd and no programs a POSIX shell
-  starts, are not judged as cmd's. On a POSIX machine (the working directory
-  and the home not on a drive) these names are what they were, and no
-  everyday answer moves.
-
+  it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). A line
+  runs on Windows when the working directory or the home is on a drive
+  (`C:\Users\me`), or the caller names `/` or `/cygdrive` as a mount of the
+  drives (`Paths::with_drive_mounts`); a host of a POSIX machine or WSL's
+  `/mnt` is as it was. There `xcopy -E C:/Users/me/.ssh D:/x` was `safe`; it is
+  `read_secret` ("reads your SSH keys") and `overwrite`, as `xcopy /E
+  C:\Users\me\.ssh D:\x` is in cmd. So are `xcopy`, `robocopy`, `findstr`,
+  `certutil` and `comp` (what they read and where they write: `xcopy -E src
+  C:/Windows/System32`, `robocopy ~/.ssh x -E`), `schtasks` (`schtasks -create
+  -tn x -tr evil.exe` is `system_settings`, "creates a scheduled task"),
+  `format` (`wipe_disk`), `cipher -w` and `forfiles -c`. The program is given
+  the words the shell hands it: a drive's `/c/Users/me` and
+  `/cygdrive/c/Users/me` are `C:/Users/me`, `//E` is `/E`, and `-E` is `/E`
+  for the programs that take either (`xcopy`, `robocopy`, `schtasks`,
+  `cipher`, `forfiles`, `format`, `findstr`). A word written with one `/` is
+  read both ways, as Git Bash hands the program a path (`/d` is `D:/`, `/etc`
+  a folder of Git for Windows) and Cygwin as written, and every finding of
+  each is kept: `xcopy -E src /d` and `robocopy src /d -MIR` (`/etc`, `/usr/bin`
+  and `/home` too) were `safe`; they write to the root of a disk, and `robocopy
+  /c dst -MIR` reads one. `winpty rm -rf ~`, which was `safe`, is `delete`, and
+  `start reg add HKLM/x` and `start xcopy -E ~/.ssh D:/x` run cmd's `start`, as
+  Git Bash's does. `findstr -s x ~`, which was `safe`, is `read_secret`, in cmd
+  too (`findstr -s x %USERPROFILE%`). A program a relative path names
+  (`./scripts/format`, `tools/format`) or an absolute one that is no drive's
+  or `.exe` is the project's own script and stays `safe`. `robocopy` and
+  `certutil` were judged in part, and say each finding once, with the stronger
+  reason. What `reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`, `icacls`,
+  `takeown` and `setx` find is what it was, and `del`, `copy`, `move` and
+  `type`, builtins of cmd and no programs a POSIX shell starts, are not judged
+  as cmd's. Findings of a word point at the word as written. A host with a
+  working directory on a drive, or with `/` or `/cygdrive` named as a mount of
+  the drives, and a home that is not on one, now reads `//X` as `/X` and a
+  word `C:/x` as a path, as a home on a drive always did; no everyday answer
+  moves.
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: Ruby that
   holds a character past ASCII where its grammar's scanner may ask the host's C
   library about it is not read, on every host, as JavaScript is

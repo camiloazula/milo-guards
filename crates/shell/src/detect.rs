@@ -1227,6 +1227,28 @@ impl Checker<'_> {
     /// a file the line wrote too, which a copy of it in another folder the
     /// line may be in leaves to the unit itself (see [`Unit::others`]).
     fn unit(&mut self, at: usize, unit: &Unit, runs: bool) {
+        // A Windows program on the `PATH` that a POSIX line runs on Windows
+        // (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge
+        // it, on the words the program is given (see [`crate::gitbash`]),
+        // in place of the POSIX rules; what one reading finds that another
+        // found too is said once.
+        if self.split.on_windows() {
+            let views = crate::gitbash::views(unit, &self.split.slashed);
+            if !views.is_empty() {
+                let before = self.found.len();
+                for view in &views {
+                    let mine = self.found.len();
+                    self.unit_as_read(at, view, runs);
+                    self.once(before, mine);
+                }
+                return;
+            }
+        }
+        self.unit_as_read(at, unit, runs);
+    }
+
+    /// [`Self::unit`] of `unit` as it is read, not as a view of it.
+    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: bool) {
         let outer = self.current;
         if self.idents.is_some() {
             self.current = Some(Current {
@@ -1242,7 +1264,6 @@ impl Checker<'_> {
 
     /// [`Self::unit`], once the unit is the one being judged.
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: bool) {
-        let before = self.found.len();
         self.called(unit);
         let Some(key) = unit.key() else {
             // A program only known when it runs may be a shell, or start one.
@@ -1271,23 +1292,6 @@ impl Checker<'_> {
         self.system(unit, &key);
         self.settings(at, unit, &key);
         self.code(unit, &key);
-        self.windows_program(at, unit, &key, before);
-    }
-
-    /// A Windows program on the `PATH` that a POSIX line runs on Windows
-    /// (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge it, on
-    /// the words the program is given (see [`crate::gitbash`]); what that
-    /// finds that the POSIX rules found too, from `before` on, is said once.
-    fn windows_program(&mut self, at: usize, unit: &Unit, key: &str, before: usize) {
-        if !self.split.on_windows() {
-            return;
-        }
-        let Some(view) = crate::gitbash::view(unit, key) else {
-            return;
-        };
-        let mine = self.found.len();
-        self.unit(at, &view, false);
-        self.once(before, mine);
     }
 
     fn elevated(&mut self, unit: &Unit, key: &str) {

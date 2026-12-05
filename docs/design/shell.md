@@ -4402,24 +4402,36 @@ in every rule. An administrative share on any server (`//localhost/C$/x`,
 `\\localhost\ADMIN$\x`, and as a long path
 `\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
-A Windows program on the `PATH` that cmd and PowerShell judge and a POSIX
-line does not (`xcopy`, `robocopy`, `schtasks`, `format`, `forfiles`,
-`findstr`, `certutil`, `cipher`, `comp`) is judged on such a machine as cmd
-judges it: besides the POSIX reading, the unit is read again as cmd's, on the
-words the program is given, and what both find is said once. A drive's
+A POSIX line runs on Windows when the working directory or the home is on a
+drive, or the caller names the root of Git Bash (`/`) or Cygwin (`/cygdrive`)
+as the mount of the drives (`Paths::with_drive_mounts`): such a root only
+exists on Windows. WSL's `/mnt` is a Linux host. On such a line a Windows
+program on the `PATH` that cmd and PowerShell judge (`xcopy`, `robocopy`,
+`schtasks`, `format`, `forfiles`, `findstr`, `certutil`, `cipher`, `comp`) is
+judged as cmd judges it, on the words the program is given, in place of the
+POSIX rules (which know nothing of most of them, and only a part of
+`robocopy` and `certutil`), so each finding is said once. A drive's
 `/c/Users/me` (and Cygwin's `/cygdrive/c/Users/me`) is `C:/Users/me`, a word
 `//E` is the option `/E`, and `-E` is `/E` for the programs that take either
-(`xcopy`, `robocopy`, `schtasks`, `cipher`, `forfiles`, `format`), so `xcopy
--E C:/Users/me/.ssh D:/x` reads the keys and writes to another disk, as `xcopy
-/E C:\Users\me\.ssh D:\x` does in cmd, and `schtasks -create` creates a task.
-A word `/E` is read as the option, as `//E` is; a word `/c` alone is too, and
-not as the drive the shell would make of it. Programs that the POSIX rules
-already judge as cmd's do (`reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`,
-`icacls`, `takeown`, `setx`) are not read twice, and cmd's builtins (`del`,
+(`xcopy`, `robocopy`, `schtasks`, `cipher`, `forfiles`, `format`, `findstr`),
+so `xcopy -E C:/Users/me/.ssh D:/x` reads the keys and writes to another
+disk, as `xcopy /E C:\Users\me\.ssh D:\x` does in cmd, and `schtasks
+-create` creates a task. A word written with one `/` is read both ways, and
+every finding of each is kept, since the shell is not known: Git Bash hands
+the program a path, the drive's root for `/d` (`xcopy -E src /d` writes to the
+root of `D:`, `robocopy /c dst -MIR` reads the root of `C:`) and a folder of
+Git for Windows for any other name (`robocopy src /etc -MIR`), and Cygwin
+hands it on as written, an option. A word `//E` is the option. A program a
+relative path names (`./scripts/format`, `tools/format`) or any absolute
+path that is no drive's or `.exe` (`/usr/local/bin/format`) is the project's
+own script, not the Windows program. Git Bash's `start` is cmd's `start`, and
+`winpty` runs the program after its options. Programs the POSIX rules already
+judge as cmd's do (`reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`,
+`icacls`, `takeown`, `setx`) are as they were, and cmd's builtins (`del`,
 `copy`, `move`, `type`, `mklink`) are no programs a POSIX shell starts, nor
 are the programs it has of its own (`find`, `sort`, `tar`, `curl`; `fc` is
-bash's builtin). On a POSIX machine these names are the guard's unknown ones,
-as they were. The cases are in `tests/cases/git_bash_programs.cases`.
+bash's builtin). Anywhere else these names are the guard's unknown ones, as
+they were. The cases are in `tests/cases/git_bash_programs.cases`.
 What is left: with the directories spelled as Git Bash spells them (`/c/…`),
 a word `C:/…` is still read as a relative name, and `scp C:/x host:` reads
 `C:` as scp's host. The cases are in `tests/cases/drives.cases` and

@@ -582,6 +582,16 @@ pub(crate) fn directory_drive(dir: &str) -> Option<char> {
     drive_of(milo_guards_core::spelling::verbatim(dir).unwrap_or(dir))
 }
 
+/// Whether the caller names the root of Git Bash or MSYS2 (`/`) or Cygwin's
+/// `/cygdrive` as a mount of the drives: such a root only exists on Windows.
+pub(crate) fn mounts_windows(paths: &Paths) -> bool {
+    paths.drive_mounts.iter().any(|mount| {
+        let mount = mount.to_string_lossy();
+        let name = mount.trim_end_matches('/');
+        (name.is_empty() && !mount.is_empty()) || name == "/cygdrive"
+    })
+}
+
 /// Judges path arguments against the caller's directories.
 pub(crate) struct Resolver {
     core: milo_guards_core::Resolver,

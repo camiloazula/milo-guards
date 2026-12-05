@@ -317,6 +317,7 @@ impl Reading {
             (
                 path::directory_drive(&paths.cwd.to_string_lossy()),
                 path::directory_drive(&paths.home.to_string_lossy()),
+                path::mounts_windows(paths),
             ),
             effect,
             places,
