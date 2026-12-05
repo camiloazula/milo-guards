@@ -2290,6 +2290,63 @@ fn a_long_value_used_many_times_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
+    let _serial = serial();
+    // A folder past what the guard follows keeps its whole text, and every
+    // command after the `cd` held a copy of it: a folder of half the line
+    // with commands in the other half copied half the line for each, so the
+    // memory grew with the square of the line, 286 MB at the limit (held in
+    // `memory.rs`, and by the count of copies in `unit.rs`'s own tests).
+    // The time of the copies was small beside the parse, so these rows hold
+    // the time of such a line to what it is.
+    type Enter = fn(&str) -> String;
+    let (shell, paths) = (Shell::Posix, posix());
+    let rows: [(&str, Enter, &str); 7] = [
+        ("cd <half the line>; ls; …", |d| format!("cd {d}; "), "ls; "),
+        (
+            "cd <half the line> || true; ls; …",
+            |d| format!("cd {d} || true; "),
+            "ls; ",
+        ),
+        (
+            "cd <half the line>; touch x; cat y; …",
+            |d| format!("cd {d}; "),
+            "touch x; cat y; ",
+        ),
+        (
+            "cd <half the line>; ./run.sh; …",
+            |d| format!("cd {d}; "),
+            "./run.sh; ",
+        ),
+        (
+            "f() { ls; }; cd <half the line>; f; …",
+            |d| format!("f() {{ ls; }}; cd {d}; "),
+            "f; ",
+        ),
+        (
+            "M=<half the line>; cd \"$M\"; ls; …",
+            |d| format!("M={d}; cd \"$M\"; "),
+            "ls; ",
+        ),
+        (
+            "cd \"$HOME<half the line>\"; ls; …",
+            |d| format!("cd \"$HOME{d}\"; "),
+            "ls; ",
+        ),
+    ];
+    for (what, enter, unit) in rows {
+        assert_linear(what, shell, &paths, |size| {
+            let folder = format!("/{}", "a".repeat(size / 2 - 64));
+            format!("{}{}", enter(&folder), filled(unit, size / 2, 64))
+        });
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once: as an output of

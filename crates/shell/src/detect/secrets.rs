@@ -26,7 +26,7 @@ impl Checker<'_> {
         if let Some(read) = split.reads.get(at) {
             let scope = Scope {
                 shell: read.shell,
-                dir: read.dir.as_ref(),
+                dir: read.dir.as_deref(),
                 hidden: read.hidden,
             };
             // In a `for` over words written out, with each word in place of
@@ -90,7 +90,7 @@ impl Checker<'_> {
         }
         let scope = Scope {
             shell: unit.shell,
-            dir: unit.dir.as_ref(),
+            dir: unit.dir.as_deref(),
             hidden: unit.hidden,
         };
         match &unit.program {
@@ -280,7 +280,7 @@ impl Checker<'_> {
         let places = opened(unit, key);
         let scope = Scope {
             shell: unit.shell,
-            dir: unit.dir.as_ref(),
+            dir: unit.dir.as_deref(),
             hidden: unit.hidden,
         };
         // `find -exec` runs the program for each file it finds, so a place

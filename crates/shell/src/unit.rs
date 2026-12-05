@@ -128,15 +128,15 @@ pub(crate) struct Unit {
     pub(crate) stdin: Option<Arg>,
     /// Where an earlier `cd` in the line moved to, when one did: relative
     /// paths resolve from there.
-    pub(crate) dir: Option<Arg>,
+    pub(crate) dir: Dir,
     /// The other folders the line may be in when it runs, because a `cd`
     /// before it may not have run (see [`Split::elsewhere`]): a script it
     /// runs may be the file of that name in any of them.
-    pub(crate) elsewhere: Vec<Option<Arg>>,
+    pub(crate) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` before it failed
     /// (see [`Split::stayed`]): a script it runs may be the file of that
     /// name in any of them.
-    pub(crate) stayed: Vec<Option<Arg>>,
+    pub(crate) stayed: Vec<Dir>,
     /// Whether the plain `cd`s before it that may have failed left the line
     /// in more folders than the guard follows (see [`Split::adrift`]): it
     /// may then be in a folder only known when it runs.
@@ -417,7 +417,7 @@ impl Unit {
 
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
-            dir: self.dir.as_ref(),
+            dir: self.dir.as_deref(),
             hidden: self.hidden,
         }
     }
@@ -428,7 +428,7 @@ impl Unit {
     /// line, a folder only known when it runs past the most the guard
     /// follows, and the one a loop or a function body may run it again from
     /// ([`Self::again`]). Its paths are judged from each of them too.
-    pub(crate) fn others(&self) -> Vec<Option<Arg>> {
+    pub(crate) fn others(&self) -> Vec<Dir> {
         let mut folders = self.moved_off();
         let again = self.again_from(&folders);
         folders.extend(again);
@@ -437,9 +437,9 @@ impl Unit {
 
     /// [`Self::others`] but [`Self::again`]: the folders a `cd` before it
     /// that may not have run or may have failed left the line in.
-    pub(crate) fn moved_off(&self) -> Vec<Option<Arg>> {
+    pub(crate) fn moved_off(&self) -> Vec<Dir> {
         others(
-            self.dir.as_ref(),
+            self.dir.as_deref(),
             &self.elsewhere,
             &self.stayed,
             self.adrift,
@@ -449,19 +449,19 @@ impl Unit {
     /// The folders a loop or a function body may run it again from (see
     /// [`Self::rerun`]), each once, but the ones the unit is judged from
     /// already.
-    pub(crate) fn again(&self) -> Vec<Option<Arg>> {
+    pub(crate) fn again(&self) -> Vec<Dir> {
         self.again_from(&self.moved_off())
     }
 
     /// [`Self::again`], given what [`Self::moved_off`] gives.
-    fn again_from(&self, moved_off: &[Option<Arg>]) -> Vec<Option<Arg>> {
-        let mut folders: Vec<Option<Arg>> = Vec::new();
+    fn again_from(&self, moved_off: &[Dir]) -> Vec<Dir> {
+        let mut folders: Vec<Dir> = Vec::new();
         for folder in self.rerun.iter() {
-            let judged = same_folder(folder.as_ref(), self.dir.as_ref())
+            let judged = same_folder(folder.as_deref(), self.dir.as_deref())
                 || moved_off
                     .iter()
                     .chain(&folders)
-                    .any(|known| same_folder(known.as_ref(), folder.as_ref()));
+                    .any(|known| same_folder(known.as_deref(), folder.as_deref()));
             if !judged {
                 folders.push(folder.clone());
             }
@@ -473,7 +473,7 @@ impl Unit {
     /// [`Self::others`]: judged from there alone, so a run of a file the
     /// line wrote, which is judged from every folder already, is not read
     /// again.
-    pub(crate) fn in_folder(&self, dir: Option<Arg>) -> Self {
+    pub(crate) fn in_folder(&self, dir: Dir) -> Self {
         Self {
             dir,
             elsewhere: Vec::new(),
@@ -683,7 +683,7 @@ pub(crate) struct Write {
     pub(crate) shell: Shell,
     pub(crate) target: Arg,
     /// As [`Unit::dir`].
-    pub(crate) dir: Option<Arg>,
+    pub(crate) dir: Dir,
     /// As [`Unit::hidden`].
     pub(crate) hidden: bool,
     /// As [`Unit::place`]: the command it is on.
@@ -707,7 +707,7 @@ pub(crate) struct Write {
 impl Write {
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
-            dir: self.dir.as_ref(),
+            dir: self.dir.as_deref(),
             hidden: self.hidden,
         }
     }
@@ -777,7 +777,7 @@ pub(crate) enum OpensFrom {
     /// read: a call to a function whose body moves the line starts in the
     /// folder the line is in when it is called, which is not known; the
     /// folders it was defined in are the ones the walk can name.
-    Among(Vec<Option<Arg>>),
+    Among(Vec<Dir>),
 }
 
 /// The folder a unit starts in, as [`OpensFrom`] names it. Kept behind a
@@ -786,9 +786,9 @@ pub(crate) enum OpensFrom {
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
     /// As [`Unit::dir`]; `None`: where the line began.
-    dir: Option<Arg>,
+    dir: Dir,
     /// The other folders the line may be in then (as [`Unit::others`]).
-    others: Vec<Option<Arg>>,
+    others: Vec<Dir>,
     /// Whether a `cd` that may not have run is among what left it there
     /// (see [`Split::unsure_writes`]).
     unsure: bool,
@@ -804,11 +804,11 @@ enum Went {
     /// This folder (`None`: where the line began). It is not where the line
     /// is while what the unit's command expands is read from where it
     /// started (see [`Split::enter_start`]).
-    To(Option<Arg>),
+    To(Dir),
 }
 
 impl OpensFrom {
-    fn start(dir: Option<Arg>, others: Vec<Option<Arg>>, unsure: bool) -> Self {
+    fn start(dir: Dir, others: Vec<Dir>, unsure: bool) -> Self {
         Self::Start(Box::new(Start {
             dir,
             others,
@@ -817,7 +817,7 @@ impl OpensFrom {
         }))
     }
 
-    fn both(dir: Option<Arg>, others: Vec<Option<Arg>>, went: Went) -> Self {
+    fn both(dir: Dir, others: Vec<Dir>, went: Went) -> Self {
         Self::Both(Box::new(Start {
             dir,
             others,
@@ -928,7 +928,7 @@ pub(crate) struct Defining {
     /// The function's name, as a call names it.
     pub(crate) name: String,
     /// Where the line is when the definition begins.
-    dir: Option<Arg>,
+    dir: Dir,
     /// How many `cd`s this shell had run, as the walk counts them (a
     /// subshell gives them back), and how many units the walk had.
     moves: usize,
@@ -957,7 +957,7 @@ pub(crate) struct Defining {
 struct Reaching {
     name: String,
     /// Where the line was when the definition began.
-    dir: Option<Arg>,
+    dir: Dir,
     /// How many `cd`s the walk had read when the definition ended.
     moved: usize,
     /// Whether where the line was then is not certain.
@@ -1716,7 +1716,7 @@ pub(crate) struct Split {
     /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
     pub(crate) parents: HashMap<usize, Stage>,
     /// Where the `cd`s read so far moved to.
-    dir: Option<Arg>,
+    dir: Dir,
     /// Whether `dir` is a place the line moved to that may hold code (see
     /// [`holds_code`]) or is only known when it runs, kept as the `cd`s are
     /// read so the folder's whole name is not read again after each one.
@@ -1731,7 +1731,7 @@ pub(crate) struct Split {
     starts: HashMap<(usize, usize), Option<usize>>,
     /// The same for the folders of the functions a range of units calls that
     /// move the line (see [`Self::function_starts`]).
-    called: HashMap<(usize, usize), Vec<Option<Arg>>>,
+    called: HashMap<(usize, usize), Vec<Dir>>,
     /// Whether a `cd` read so far may not have moved the line: it sits in a
     /// branch, a loop, a function body, a pipeline stage or the background,
     /// or is the left side of `||`. Where the next `cd` starts is then not
@@ -1749,7 +1749,7 @@ pub(crate) struct Split {
     /// before such a `cd` and run after it may be the one the line runs. At
     /// most [`MAX_ELSEWHERE`]; past that, one folder only known when it
     /// runs.
-    elsewhere: Vec<Option<Arg>>,
+    elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` failed: one that
     /// is not in a branch, a loop, a function body, a pipeline stage or
     /// behind a wrapper (those are [`Self::elsewhere`]'s). A `cd` to a
@@ -1765,7 +1765,7 @@ pub(crate) struct Split {
     /// [`MAX_ELSEWHERE`]; past that, each file written so far is judged by
     /// its name (see [`Self::written_by_name`]), none are kept, and the line
     /// is [`Self::adrift`].
-    stayed: Vec<Option<Arg>>,
+    stayed: Vec<Dir>,
     /// The shell of the last unit the walk added, whose spelling of a folder
     /// [`Self::distinct`] folds; `None` before the first.
     fold_shell: Option<Shell>,
@@ -1809,7 +1809,7 @@ pub(crate) struct Split {
     pub(crate) defaults: bool,
     /// The folders the last unit added to [`Self::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
-    last_stayed: Vec<Option<Arg>>,
+    last_stayed: Vec<Dir>,
     /// The folders PowerShell's `Push-Location` saved (see [`Locations`]).
     locations: Locations,
     /// How many times the line has saved or taken a folder of a location
@@ -2159,7 +2159,7 @@ pub(crate) struct Split {
     reruns: Vec<Body>,
     /// Every folder the line may be in when it ends (see
     /// [`Split::note_end`]): where zsh runs a `TRAPEXIT` function.
-    end: Vec<Option<Arg>>,
+    end: Vec<Dir>,
     /// Where the line was before each folder a wrapper started its program
     /// in (see [`Self::start_in`]), to put it back once that program is
     /// read.
@@ -2324,10 +2324,10 @@ enum Stack {
 /// goes back to.
 #[derive(Debug, Clone)]
 struct Saved {
-    dir: Option<Arg>,
+    dir: Dir,
     dir_code: bool,
-    elsewhere: Vec<Option<Arg>>,
-    stayed: Vec<Option<Arg>>,
+    elsewhere: Vec<Dir>,
+    stayed: Vec<Dir>,
 }
 
 /// What a line holds that only [`crate::effect`] reads.
@@ -2379,7 +2379,7 @@ pub(crate) struct Read {
     pub(crate) shell: Shell,
     pub(crate) target: Arg,
     /// As [`Unit::dir`].
-    pub(crate) dir: Option<Arg>,
+    pub(crate) dir: Dir,
     /// As [`Unit::hidden`].
     pub(crate) hidden: bool,
     /// As [`Write::place`].
@@ -2397,7 +2397,7 @@ pub(crate) struct Read {
 )]
 pub(crate) struct Importing {
     /// The folder the line had moved to when the code ran.
-    pub(crate) dir: Option<Arg>,
+    pub(crate) dir: Dir,
     /// Whether the code sits in a function body or a loop, which runs again
     /// after any `cd` of the line.
     pub(crate) repeated: bool,
@@ -2454,7 +2454,7 @@ struct BodyStart {
     redirects: Option<(usize, usize)>,
     /// Where the walk had the line, then each other folder it may have
     /// been in ([`Split::elsewhere`], [`Split::stayed`]).
-    places: Vec<Option<Arg>>,
+    places: Vec<Dir>,
     adrift: bool,
     /// [`Split::relative_moves`] then.
     relative_moves: usize,
@@ -2494,7 +2494,7 @@ struct Body {
     units: Range<usize>,
     writes: Range<usize>,
     reads: Range<usize>,
-    from: Vec<Option<Arg>>,
+    from: Vec<Dir>,
     /// Whether it may also run again from a folder only known when it runs.
     again: bool,
 }
@@ -2517,27 +2517,27 @@ struct Moved {
     mover: usize,
     /// How many `cd`s this shell had run then (see [`Split::moves_so_far`]).
     moves: usize,
-    dir: Option<Arg>,
+    dir: Dir,
     dir_code: bool,
-    elsewhere: Vec<Option<Arg>>,
-    stayed: Vec<Option<Arg>>,
+    elsewhere: Vec<Dir>,
+    stayed: Vec<Dir>,
     adrift: bool,
-    last_stayed: Vec<Option<Arg>>,
+    last_stayed: Vec<Dir>,
 }
 
 /// Where the line was, to put back after a subshell or a nested script
 /// whose `cd` must not reach the rest of the line.
 #[derive(Debug, Clone)]
 pub(crate) struct Place {
-    dir: Option<Arg>,
+    dir: Dir,
     dir_code: bool,
     drive: Option<char>,
     drive_guess: bool,
     moves: usize,
     later: usize,
     maybe_moved: bool,
-    elsewhere: Vec<Option<Arg>>,
-    stayed: Vec<Option<Arg>>,
+    elsewhere: Vec<Dir>,
+    stayed: Vec<Dir>,
     locations: Locations,
 }
 
@@ -2546,13 +2546,13 @@ pub(crate) struct Place {
 /// did not fail.
 #[derive(Debug)]
 pub(crate) struct Exit {
-    dir: Option<Arg>,
+    dir: Dir,
     dir_code: bool,
     drive: Option<char>,
     drive_guess: bool,
     maybe_moved: bool,
-    elsewhere: Vec<Option<Arg>>,
-    stayed: Vec<Option<Arg>>,
+    elsewhere: Vec<Dir>,
+    stayed: Vec<Dir>,
 }
 
 /// A list of commands joined by `&&` or `||` being read, from
@@ -2562,7 +2562,7 @@ pub(crate) struct List {
     /// How many `cd`s this shell had run when the list began.
     moves: usize,
     /// Every folder the line may have been in when the list began.
-    places: Vec<Option<Arg>>,
+    places: Vec<Dir>,
     /// The chain of the list this one is in, given back when this one ends;
     /// `None` when this list is the left side of the one being read, whose
     /// chain it is part of.
@@ -2576,7 +2576,7 @@ pub(crate) struct Link {
     /// How many `cd`s this shell had run when it began.
     moves: usize,
     /// Every folder the line may have been in when it began.
-    places: Vec<Option<Arg>>,
+    places: Vec<Dir>,
     /// Whether the left side ends with a plain `cd` that may have failed
     /// (see [`Split::stayed`]): when this side does not run, that `cd`
     /// failed, and the line is where it stayed, not where it went.
@@ -2592,11 +2592,11 @@ struct Chain {
     /// list began. A command later in the list runs only when the ones
     /// before it let it, so only a command after the list may be in one of
     /// them, until an `||` (see [`Self::or`]).
-    stops: Vec<Option<Arg>>,
+    stops: Vec<Dir>,
     /// The same for a plain `cd` that may have failed (see
     /// [`Split::stayed`]): the folders the line stayed in, kept from the
     /// right side of the `&&` after it, which runs only when it ran.
-    stayed: Vec<Option<Arg>>,
+    stayed: Vec<Dir>,
     /// Whether the list has an `||`: a command after one runs when a side
     /// before it failed, or when the left of the `||` ran without the ones
     /// between, so from then on each folder the list may have stopped in is
@@ -2650,7 +2650,7 @@ impl Split {
     }
 
     /// The folder the `cd`s read so far moved the line to.
-    pub(crate) fn directory(&self) -> Option<Arg> {
+    pub(crate) fn directory(&self) -> Dir {
         self.dir.clone()
     }
 
@@ -3379,13 +3379,13 @@ impl Split {
         if shell == Shell::Posix && target.known().is_some_and(names_after_dots) {
             self.pwd.climbed = true;
         }
-        let dir = self.moved_to(self.dir.as_ref(), target, shell);
+        let dir = self.moved_to(self.dir.as_deref(), target, shell);
         // Every other folder the line may be in moves too; a `cd` that
         // may not have run also leaves the line where it was.
-        let mut elsewhere: Vec<Option<Arg>> = self
+        let mut elsewhere: Vec<Dir> = self
             .elsewhere
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         if unsure {
             elsewhere.push(self.dir.clone());
@@ -3395,10 +3395,10 @@ impl Split {
         // on too; a `cd` that may not have run keeps them as they were,
         // and a plain one that may have failed keeps every folder the
         // line may be in now (see [`Self::stayed`]).
-        let mut stayed: Vec<Option<Arg>> = self
+        let mut stayed: Vec<Dir> = self
             .stayed
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let mut added = Vec::new();
         if unsure {
@@ -3424,7 +3424,7 @@ impl Split {
             _ => true,
         };
         self.pwd.unplain |= self.dir_code;
-        self.dir = Some(dir);
+        self.dir = Some(Rc::new(dir));
         self.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
         added.retain(|folder| self.stayed.contains(folder));
@@ -3592,12 +3592,12 @@ impl Split {
     /// Say the line may also be in each of `folders` (see
     /// [`Self::elsewhere`]), once each and not where the walk has it; more
     /// than [`MAX_ELSEWHERE`] is one folder only known when it runs.
-    fn set_elsewhere(&mut self, folders: Vec<Option<Arg>>) {
+    fn set_elsewhere(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
         if kept.len() > MAX_ELSEWHERE {
-            kept = vec![Some(Arg::Unknown(
+            kept = vec![Some(Rc::new(Arg::Unknown(
                 "where a cd that may not have run left the line".to_string(),
-            ))];
+            )))];
         }
         self.elsewhere = kept;
     }
@@ -3606,12 +3606,12 @@ impl Split {
     /// spellings of a folder whose `..` fold to the same one are one folder,
     /// as a `cd` folds them (`a/..` is where `a` is), unless a `cd` may have
     /// followed a link physically (see [`Self::moved_to`]).
-    fn distinct(&self, folders: Vec<Option<Arg>>) -> Vec<Option<Arg>> {
+    fn distinct(&self, folders: Vec<Dir>) -> Vec<Dir> {
         let folds = self.folds();
-        let here = folder_key(self.dir.as_ref(), folds);
+        let here = folder_key(self.dir.as_deref(), folds);
         let keys: Vec<_> = folders
             .iter()
-            .map(|folder| folder_key(folder.as_ref(), folds))
+            .map(|folder| folder_key(folder.as_deref(), folds))
             .collect();
         let mut keep = vec![false; keys.len()];
         for (at, folded) in keys.iter().enumerate() {
@@ -3643,7 +3643,7 @@ impl Split {
     /// their name instead (see [`Self::written_by_name`]), and the line is
     /// [`Self::adrift`]. Once it is, it may be anywhere already: no folder is
     /// kept, and the files written since are judged by their name too.
-    fn set_stayed(&mut self, folders: Vec<Option<Arg>>) {
+    fn set_stayed(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
         if self.adrift || kept.len() > MAX_ELSEWHERE {
             self.written_by_name();
@@ -3863,7 +3863,7 @@ impl Split {
     /// redirected statement began), the function has not been called before,
     /// and the line was surely there when it was defined. When it is not
     /// certain, the call starts in a folder only known when it runs.
-    fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Option<Arg>> {
+    fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Dir> {
         if self.moving == 0 {
             return Vec::new();
         }
@@ -4123,7 +4123,7 @@ impl Split {
                 (start.dir.clone(), others)
             }
             OpensFrom::Among(dirs) => {
-                let mut others: Vec<Option<Arg>> = dirs.iter().skip(1).cloned().collect();
+                let mut others: Vec<Dir> = dirs.iter().skip(1).cloned().collect();
                 others.push(self.dir.clone());
                 (
                     dirs.first().cloned().unwrap_or_else(|| self.dir.clone()),
@@ -4213,22 +4213,22 @@ impl Split {
         let Some((target, shell)) = self.moved_on_to(mover) else {
             return OpensFrom::Line;
         };
-        let went = self.moved_to(self.dir.as_ref(), &target, shell);
-        let mut others: Vec<Option<Arg>> = self
+        let went = self.moved_to(self.dir.as_deref(), &target, shell);
+        let mut others: Vec<Dir> = self
             .elsewhere
             .iter()
             .chain(&self.stayed)
-            .map(|from| Some(self.moved_to(from.as_ref(), &target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), &target, shell))))
             .collect();
         others.extend(self.others());
-        OpensFrom::both(Some(went), others, Went::Here)
+        OpensFrom::both(Some(Rc::new(went)), others, Went::Here)
     }
 
     /// The other folders the line may be in now, besides where the walk has
     /// it, as [`Unit::others`] says them for a unit added now.
-    fn others(&self) -> Vec<Option<Arg>> {
+    fn others(&self) -> Vec<Dir> {
         others(
-            self.dir.as_ref(),
+            self.dir.as_deref(),
             &self.elsewhere,
             &self.stayed,
             self.adrift,
@@ -4237,7 +4237,7 @@ impl Split {
 
     /// Every folder the line may be in now: where the walk has it, then the
     /// others (see [`Self::elsewhere`]).
-    fn places(&self) -> Vec<Option<Arg>> {
+    fn places(&self) -> Vec<Dir> {
         std::iter::once(self.dir.clone())
             .chain(self.elsewhere.iter().cloned())
             .collect()
@@ -4435,7 +4435,7 @@ impl Split {
     /// it is not certain where the unit it is on starts, each with whether
     /// it is one of the other folders the line may be in then (see
     /// [`Unit::others`]), after those.
-    fn redirect_dirs(&self) -> Vec<(Option<Arg>, bool)> {
+    fn redirect_dirs(&self) -> Vec<(Dir, bool)> {
         let (dirs, also) = match &self.opens_from {
             OpensFrom::Line => (vec![self.dir.clone()], self.others()),
             OpensFrom::Start(start) => (vec![start.dir.clone()], start.others.clone()),
@@ -4457,8 +4457,7 @@ impl Split {
                 Vec::new(),
             ),
         };
-        let mut placed: Vec<(Option<Arg>, bool)> =
-            dirs.into_iter().map(|dir| (dir, false)).collect();
+        let mut placed: Vec<(Dir, bool)> = dirs.into_iter().map(|dir| (dir, false)).collect();
         for dir in also {
             if !placed.iter().any(|(known, _)| *known == dir) {
                 placed.push((dir, true));
@@ -5255,12 +5254,12 @@ impl Split {
     /// body has run, in a folder it may not have been in when it began, and
     /// each such folder the walk knows: where the next pass starts; and
     /// whether one of them is only known when it runs.
-    fn ends_elsewhere(&self, start: &BodyStart) -> (bool, Vec<Option<Arg>>, bool) {
+    fn ends_elsewhere(&self, start: &BodyStart) -> (bool, Vec<Dir>, bool) {
         let folds = self.folds();
         let began: Vec<_> = start
             .places
             .iter()
-            .map(|place| folder_key(place.as_ref(), folds))
+            .map(|place| folder_key(place.as_deref(), folds))
             .collect();
         let lost = self.adrift && !start.adrift;
         let (mut new, mut unknown) = (lost, lost);
@@ -5269,10 +5268,12 @@ impl Split {
             .chain(&self.elsewhere)
             .chain(&self.stayed)
         {
-            if !began.contains(&folder_key(place.as_ref(), folds)) {
+            if !began.contains(&folder_key(place.as_deref(), folds)) {
                 new = true;
-                unknown |= place.as_ref().is_some_and(|place| place.known().is_none());
-                add_folder(&mut from, place.as_ref());
+                unknown |= place
+                    .as_deref()
+                    .is_some_and(|place| place.known().is_none());
+                add_folder(&mut from, place);
             }
         }
         (new, from, unknown)
@@ -5290,14 +5291,14 @@ impl Split {
         if reruns.is_empty() {
             return;
         }
-        let again = Some(Arg::Unknown(AGAIN.to_string()));
+        let again = Some(Rc::new(Arg::Unknown(AGAIN.to_string())));
         let folders = |body: &Body| {
             let mut folders = Vec::new();
             if body.again {
                 folders.push(again.clone());
             }
             for folder in &body.from {
-                add_folder(&mut folders, folder.as_ref());
+                add_folder(&mut folders, folder);
             }
             folders
         };
@@ -5314,7 +5315,7 @@ impl Split {
         for (range, folders) in ranges(|body| body.writes.clone()) {
             for write in self.writes.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
-                    if !same_folder(write.dir.as_ref(), folder.as_ref())
+                    if !same_folder(write.dir.as_deref(), folder.as_deref())
                         && seen.insert((
                             write.shell,
                             write.target.clone(),
@@ -5338,7 +5339,7 @@ impl Split {
         for (range, folders) in ranges(|body| body.reads.clone()) {
             for read in self.reads.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
-                    if !same_folder(read.dir.as_ref(), folder.as_ref())
+                    if !same_folder(read.dir.as_deref(), folder.as_deref())
                         && seen.insert((
                             read.shell,
                             read.target.clone(),
@@ -5380,7 +5381,7 @@ impl Split {
         if runs.is_empty() {
             return;
         }
-        let mut called: HashMap<&str, Vec<Option<Arg>>> = runs
+        let mut called: HashMap<&str, Vec<Dir>> = runs
             .iter()
             .map(|run| (run.name.as_str(), Vec::new()))
             .collect();
@@ -5397,9 +5398,9 @@ impl Split {
                 continue;
             };
             if folders.len() < MAX_ELSEWHERE {
-                add_folder(folders, unit.dir.as_ref());
+                add_folder(folders, &unit.dir);
                 for folder in unit.moved_off() {
-                    add_folder(folders, folder.as_ref());
+                    add_folder(folders, &folder);
                 }
             }
         }
@@ -5413,7 +5414,7 @@ impl Split {
                 .is_some_and(|signal| !signal.is_empty())
             {
                 for folder in &end {
-                    add_folder(&mut from, folder.as_ref());
+                    add_folder(&mut from, folder);
                 }
             }
             bodies.push(from);
@@ -5576,7 +5577,9 @@ impl Split {
     pub(crate) fn end_later(&mut self, began: Began, inherited: bool) {
         self.ever_later = true;
         if self.moved != began.moved {
-            self.dir = Some(Arg::Unknown("where the action moves to".to_string()));
+            self.dir = Some(Rc::new(Arg::Unknown(
+                "where the action moves to".to_string(),
+            )));
             self.dir_code = true;
         }
         // A location stack the action saves on or takes from is changed
@@ -5654,16 +5657,16 @@ impl Split {
     /// does (a PowerShell job's `-WorkingDirectory`): it is no `cd` of this
     /// shell, so the caller puts the line back where it was afterwards.
     pub(crate) fn enter(&mut self, target: &Arg, shell: Shell) {
-        let dir = self.moved_to(self.dir.as_ref(), target, shell);
+        let dir = self.moved_to(self.dir.as_deref(), target, shell);
         let elsewhere = self
             .elsewhere
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let stayed = self
             .stayed
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let target_text = target.known();
         self.dir_code = match &dir {
@@ -5673,14 +5676,14 @@ impl Split {
             }
             _ => true,
         };
-        self.dir = Some(dir);
+        self.dir = Some(Rc::new(dir));
         self.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
     }
 
     /// Read an action that runs later from somewhere unknown.
     fn move_later(&mut self, later: &Later) {
-        let moved = Arg::Unknown("where the line moves to".to_string());
+        let moved = Rc::new(Arg::Unknown("where the line moves to".to_string()));
         for unit in self.units.get_mut(later.units.clone()).unwrap_or_default() {
             unit.dir = Some(moved.clone());
         }
@@ -5727,16 +5730,16 @@ impl Split {
                 None => self.change_drive(None),
             }
         }
-        let dir = self.moved_to(self.dir.as_ref(), target, shell);
-        let elsewhere: Vec<Option<Arg>> = self
+        let dir = self.moved_to(self.dir.as_deref(), target, shell);
+        let elsewhere: Vec<Dir> = self
             .elsewhere
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
-        let stayed: Vec<Option<Arg>> = self
+        let stayed: Vec<Dir> = self
             .stayed
             .iter()
-            .map(|from| Some(self.moved_to(from.as_ref(), target, shell)))
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         // As for a `cd`: the folder holds code when the target does, or when
         // the folder did and the target was put after it.
@@ -5749,7 +5752,7 @@ impl Split {
             _ => true,
         };
         self.pwd.unplain |= self.dir_code;
-        self.dir = Some(dir);
+        self.dir = Some(Rc::new(dir));
         self.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
     }
@@ -5778,7 +5781,7 @@ impl Split {
         self.moves += 1;
         self.moved += 1;
         self.note_moved();
-        self.dir = Some(Arg::Unknown(why.to_string()));
+        self.dir = Some(Rc::new(Arg::Unknown(why.to_string())));
         self.dir_code = true;
         self.pwd.unplain = true;
         self.elsewhere.clear();
@@ -6094,10 +6097,10 @@ impl Split {
         shell: Shell,
         windows_only: bool,
     ) {
-        let dir = self.moved_to(self.dir.as_ref(), folder, shell);
+        let dir = self.moved_to(self.dir.as_deref(), folder, shell);
         let place = self.placed_here();
         self.importing.push(Importing {
-            dir: Some(dir),
+            dir: Some(Rc::new(dir)),
             repeated: false,
             finding: Finding {
                 rule: Rule::Unknown,
@@ -6324,23 +6327,18 @@ fn cmd_drive_switch(unit: &Unit) -> Option<char> {
 /// The folders in `elsewhere` and `stayed` that are not `dir`, each once,
 /// and a folder only known when it runs when the line is `adrift` (see
 /// [`Unit::others`]).
-fn others(
-    dir: Option<&Arg>,
-    elsewhere: &[Option<Arg>],
-    stayed: &[Option<Arg>],
-    adrift: bool,
-) -> Vec<Option<Arg>> {
+fn others(dir: Option<&Arg>, elsewhere: &[Dir], stayed: &[Dir], adrift: bool) -> Vec<Dir> {
     let lost = adrift.then(|| {
-        Some(Arg::Unknown(
+        Some(Rc::new(Arg::Unknown(
             "where a cd that may have failed left the line".to_string(),
-        ))
+        )))
     });
-    let mut folders: Vec<Option<Arg>> = Vec::new();
+    let mut folders: Vec<Dir> = Vec::new();
     for folder in elsewhere.iter().chain(stayed).cloned().chain(lost) {
-        if !same_folder(folder.as_ref(), dir)
+        if !same_folder(folder.as_deref(), dir)
             && !folders
                 .iter()
-                .any(|known| same_folder(known.as_ref(), folder.as_ref()))
+                .any(|known| same_folder(known.as_deref(), folder.as_deref()))
         {
             folders.push(folder);
         }
@@ -6351,19 +6349,21 @@ fn others(
 /// Add `folder` to `folders` unless it is there already, or is only known
 /// when it runs (a loop's or a body's folder only known when it runs stands
 /// for every one), and while they are fewer than [`MAX_ELSEWHERE`].
-fn add_folder(folders: &mut Vec<Option<Arg>>, folder: Option<&Arg>) {
-    let unknown = folder.is_some_and(|folder| folder.known().is_none());
+fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
+    let unknown = folder
+        .as_deref()
+        .is_some_and(|folder| folder.known().is_none());
     let known = folders
         .iter()
-        .filter(|known| known.as_ref().is_none_or(|known| known.known().is_some()))
+        .filter(|known| known.as_deref().is_none_or(|known| known.known().is_some()))
         .count();
     if !unknown
         && known < MAX_ELSEWHERE
         && !folders
             .iter()
-            .any(|known| same_folder(known.as_ref(), folder))
+            .any(|known| same_folder(known.as_deref(), folder.as_deref()))
     {
-        folders.push(folder.cloned());
+        folders.push(folder.clone());
     }
 }
 
@@ -6372,9 +6372,7 @@ fn add_folder(folders: &mut Vec<Option<Arg>>, folder: Option<&Arg>) {
 /// are joined with those of the one around it once, and an index is read
 /// once however deep it is (at most [`MAX_ELSEWHERE`] known folders, and the
 /// one only known when it runs, each).
-fn spread(
-    bodies: impl Iterator<Item = (Range<usize>, Vec<Option<Arg>>)>,
-) -> Vec<(Range<usize>, Folders)> {
+fn spread(bodies: impl Iterator<Item = (Range<usize>, Vec<Dir>)>) -> Vec<(Range<usize>, Folders)> {
     let mut bodies: Vec<_> = bodies.filter(|(range, _)| !range.is_empty()).collect();
     bodies.sort_by_key(|(range, _)| (range.start, std::cmp::Reverse(range.end)));
     let mut spread = Vec::new();
@@ -6401,17 +6399,17 @@ fn spread(
             .map_or_else(Vec::new, |(_, outer)| outer.as_ref().clone());
         for folder in own {
             if folder
-                .as_ref()
+                .as_deref()
                 .is_some_and(|folder| folder.known().is_none())
             {
                 if !folders
                     .iter()
-                    .any(|known| same_folder(known.as_ref(), folder.as_ref()))
+                    .any(|known| same_folder(known.as_deref(), folder.as_deref()))
                 {
                     folders.push(folder);
                 }
             } else {
-                add_folder(&mut folders, folder.as_ref());
+                add_folder(&mut folders, &folder);
             }
         }
         open.push((range.end, Rc::new(folders)));
@@ -6420,9 +6418,16 @@ fn spread(
     spread
 }
 
+/// A folder the line is in: `None` where the line began, else the folder a
+/// `cd` moved to. Shared, not copied: every unit after a `cd` holds the
+/// folder it is in, and a folder only known when it runs keeps its whole
+/// text (a path of 30 KB, which no `cd` follows), so a copy per unit made the
+/// memory of a line grow with the square of its length.
+pub(crate) type Dir = Option<Rc<Arg>>;
+
 /// The folders a unit may run again from (see [`Unit::rerun`]), shared by
 /// every unit of a body.
-pub(crate) type Folders = Rc<Vec<Option<Arg>>>;
+pub(crate) type Folders = Rc<Vec<Dir>>;
 
 /// Where a pass of a loop or a call of a function before a unit may have
 /// left the line (see [`Unit::again`]).
@@ -8521,9 +8526,11 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse, read_variable_command, split, split_on, Arg, Recovery, Split, MAX_LEN, MAX_QUIET,
+        parse, read_variable_command, split, split_on, Arg, Dir, Recovery, Split, MAX_DIR_LEN,
+        MAX_LEN, MAX_QUIET,
     };
     use crate::Shell;
+    use std::rc::Rc;
 
     #[test]
     fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
@@ -8611,6 +8618,72 @@ mod tests {
         }
         assert_eq!(split.argument_variables.len(), 200_000);
         drop(split);
+    }
+
+    /// The allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps:
+    /// where each unit, write, read and piece of code runs, and the other
+    /// folders it may run from.
+    fn long_folder_allocations(split: &Split) -> usize {
+        let mut folders: Vec<&Dir> = Vec::new();
+        for unit in &split.units {
+            folders.push(&unit.dir);
+            folders.extend(&unit.elsewhere);
+            folders.extend(&unit.stayed);
+            folders.extend(unit.rerun.iter());
+        }
+        folders.extend(split.writes.iter().map(|write| &write.dir));
+        folders.extend(split.reads.iter().map(|read| &read.dir));
+        folders.extend(split.importing.iter().map(|code| &code.dir));
+        let mut at: Vec<*const Arg> = folders
+            .into_iter()
+            .flatten()
+            .filter(|folder| folder.text().len() > MAX_DIR_LEN)
+            .map(Rc::as_ptr)
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.len()
+    }
+
+    #[test]
+    fn a_folder_a_cd_kept_is_shared_by_every_command_after_it() {
+        // A folder past what the guard follows keeps its whole text, and a
+        // copy of it in each unit was memory that grew with the square of
+        // the line (#369). Every shape holds the folder once for the line,
+        // however many commands come after the `cd`: the count of
+        // allocations does not grow with them.
+        let folder = format!("/{}", "a".repeat(2 * MAX_DIR_LEN));
+        let assigned = format!("d={folder}; cd \"$d\"; ");
+        let moved = format!("cd {folder}; ");
+        let tried = format!("cd {folder} || true; ");
+        let joined = format!("cd \"$HOME{folder}\"; ");
+        let looped = format!("cd {folder}; for i in 1 2; do ");
+        for (head, each, tail) in [
+            (&moved, "ls; ", ""),
+            (&assigned, "ls; ", ""),
+            (&joined, "ls; ", ""),
+            (&moved, "touch x; cat y; ", ""),
+            (&moved, "./run.sh; ", ""),
+            // The `cd` that may not have run leaves the line in the folder
+            // and where it began.
+            (&tried, "ls; ", ""),
+            (&looped, "ls; ", "done"),
+        ] {
+            for count in [8, 64] {
+                let line = format!("{head}{}{tail}", each.repeat(count));
+                let split = split(&line, Shell::Posix, (None, None), false, false);
+                assert!(
+                    split.units.len() > count,
+                    "{head:.20}: {} units",
+                    split.units.len()
+                );
+                let held = long_folder_allocations(&split);
+                assert_eq!(
+                    held, 1,
+                    "{head:.20} then {count} of {each:?}: {held} copies of the folder"
+                );
+            }
+        }
     }
 
     fn parsed(text: &str, language: &tree_sitter::Language) -> Split {

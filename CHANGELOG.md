@@ -6,6 +6,25 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a long folder kept after a `cd` is held once for the
+  line, not copied into every command after it
+  ([#369](https://github.com/camiloazula/milo-guards/issues/369)). A folder
+  past the 1,024 bytes the guard follows is only known when it runs, and keeps
+  its whole text, which `explain` shows; every command, write, read and
+  other folder the line may be in after the `cd` held a copy of it, so the
+  memory of a line grew with the square of its length: a folder of 32 KB and
+  `ls; ` 8,100 times after it, a line of 65 KB (`cd /<32 KB>; ls; …`, literal
+  since 0.3.5; through a variable since 0.3.6: `d=/<32 KB>; cd "$d"; ls; …`;
+  and a `cd` to a string with a variable, a substitution, after `|| true`, or
+  before a loop or a function), took 286 MB and 72 ms, and takes 17 MB and
+  48 ms. The folder is shared by `Rc` now (`Dir` in `src/unit.rs`), so the
+  memory and the time `classify`, `locate`, `effect` and `effect_paths` take
+  for such a line are linear in its length, as for the line without the
+  folder; no answer moves, and `explain` shows the same text, which it still
+  writes into each command's explanation
+  ([#478](https://github.com/camiloazula/milo-guards/issues/478)).
+  A line of several long folders still holds each once, at most the length of
+  the line in all.
 - `milo-guards-shell`: on Windows, a POSIX line (Git Bash, MSYS2, Cygwin) that
   starts a Windows program on the `PATH` is judged as cmd and PowerShell judge
   it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). A line

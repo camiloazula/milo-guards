@@ -31,6 +31,12 @@ exclude_re = [
     # than the line allows, but the script is the first thing it reads, and
     # no wrapper stands in front of it, so no input differs.
     '^crates/shell/src/launch\.rs:\d+:\d+: replace - with \+ in add_plain$',
+    # The shell guard's `place_calls` keeps at most `MAX_ELSEWHERE` folders
+    # for each function the line calls; they come only from `add_folder`,
+    # which adds no folder only known when it runs and refuses one past
+    # `MAX_ELSEWHERE` known folders, so with `<=` the one more call it lets
+    # through adds nothing, and no input differs.
+    '^crates/shell/src/unit\.rs:\d+:\d+: replace < with <= in Split::place_calls$',
     # The Ruby scan keeps where the line of the last `#$` or `#@` in a
     # heredoc's body ends, and whether it ends with the heredoc's word
     # (`heredoc_word_line`), so a line of thousands of them is read once and
