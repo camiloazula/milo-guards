@@ -313,7 +313,7 @@ fn bounded(text: String, separators: &[char]) -> String {
 /// `text`, a word of cmd or PowerShell, with each variable in it
 /// (`%NAME%`, `$name`, `$env:NAME`, `${name}`, `$(…)`) standing as
 /// [`crate::posix::OPAQUE`].
-fn with_holes(text: &str, shell: Shell) -> String {
+pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {

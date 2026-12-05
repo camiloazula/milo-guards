@@ -6331,7 +6331,19 @@ says which letter takes the file: it is the file of the option in the next word
 (`grep -f/home/me/.ssh/id_rsa`) is, and `cat -n$X/.ssh/id_rsa`, whose `-n`
 takes none, is a cluster of flags, as it is written out. Only a dash and
 letters stand before the variable; a word that starts with the variable after
-the dash (`-$X/…`), a digit or a `=` is read as it was. A name only partly known is a name in the
+the dash (`-$X/…`), a digit or a `=` is read as it was. The file field of a
+program that reads a mark in it (`http`, `https` and `xh`: `f=@FILE`, `f:=@FILE`
+and `f@FILE`; `gh api` and `gh workflow run`: `-F f=@FILE`, `--field f=@FILE`,
+`--field=f=@FILE` and `-Ff=@FILE`) keeps its name and its mark before the
+file, whatever stands between the mark and the first variable: `f=@$X/…`,
+`f=@/home/$U/…` and, in PowerShell and cmd, `f=@$HOME\…` and `f=@C:\Users\%U%\…`
+(quoted or not) are the key in the home directory they may be, and so
+`send_secret`, as `f=@~/.ssh/id_rsa` is. The mark is the text up to the first
+separator: a field name and `=@`, `:=@` or `@`, the last only when a path
+follows it (a separator, the variable, or in PowerShell and cmd a drive), so a host
+of `scp` (`me@box:/home/$U/.ssh/id_rsa`) is no mark. `gh`'s
+lowercase `-f` and `--raw-field` are a string, never a file, so `gh api x -f
+f=@$X/.ssh/id_rsa` is safe. A name only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
 read from it is read the same way. A name that is no key there is no finding.
