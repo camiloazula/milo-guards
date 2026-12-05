@@ -4909,3 +4909,45 @@ fn a_long_sed_script_is_read_in_linear_time() {
         distinct(|_| "a text\n".to_string()),
     );
 }
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn words_a_value_is_spliced_into_are_read_in_linear_time() {
+    let _serial = serial();
+    let paths = posix();
+    // A value of the line with several words, put before a variable it does
+    // not give in each word of a command, or in a command repeated: the words
+    // are counted against the budget of readings, so a longer line is read to
+    // it and no further.
+    let shapes: [Shape; 4] = [
+        ("one command of spliced words", |size| {
+            format!("X=\"-T a b c\"; curl{}", filled(" $X$Y", size, 24))
+        }),
+        ("one command of spliced keys", |size| {
+            format!(
+                "X=\"-T a b c\"; curl{}",
+                filled(" $X$Y/.ssh/id_rsa", size, 24)
+            )
+        }),
+        ("a command repeated", |size| {
+            format!(
+                "X=\"-T a b c\"; {}",
+                filled("curl $X$Y/.ssh/id_rsa u; ", size, 24)
+            )
+        }),
+        ("many values", |size| {
+            format!(
+                "{}curl{}",
+                (0..8).fold(String::new(), |line, at| line
+                    + &format!("X=\"-T w{at} b c\"; ")),
+                filled(" $X$Y", size, 160)
+            )
+        }),
+    ];
+    for (what, line) in shapes {
+        assert_linear(what, Shell::Posix, &paths, line);
+    }
+}

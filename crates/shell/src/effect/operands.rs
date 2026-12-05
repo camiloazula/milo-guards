@@ -1420,6 +1420,8 @@ pub(crate) struct Expansion {
     pub(crate) name: Option<String>,
     /// Whether it stands inside double quotes.
     pub(crate) quoted: bool,
+    /// How it is written, for `$name` and `${name}`.
+    pub(crate) written: Option<String>,
 }
 
 /// The expansions in `source`, outside single quotes and not escaped.
@@ -1441,6 +1443,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
             '`' => found.push(Expansion {
                 name: None,
                 quoted: double,
+                written: None,
             }),
             '$' => {
                 let word = |from: usize| -> String {
@@ -1454,6 +1457,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
                 let other = Expansion {
                     name: None,
                     quoted: double,
+                    written: None,
                 };
                 match chars.get(at).copied() {
                     Some('{') => {
@@ -1462,6 +1466,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
                         if !name.is_empty() && chars.get(at + 1 + length) == Some(&'}') {
                             at += length + 2;
                             found.push(Expansion {
+                                written: Some(format!("${{{name}}}")),
                                 name: Some(name),
                                 quoted: double,
                             });
@@ -1473,6 +1478,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
                         let name = word(at);
                         at += name.chars().count();
                         found.push(Expansion {
+                            written: Some(format!("${name}")),
                             name: Some(name),
                             quoted: double,
                         });
@@ -1489,6 +1495,34 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
         }
     }
     found
+}
+
+/// `part`, a piece of `text` (the text a word is read from, each expansion in
+/// it standing as the placeholder [`crate::posix::OPAQUE`]), as the word was
+/// written: each placeholder in it the expansion of `source` it stands for.
+/// The whole `source` when they cannot be told apart, as in a word a value of
+/// the line was put into.
+pub(crate) fn as_written(part: &str, text: &str, source: &str) -> String {
+    let opaque = crate::posix::OPAQUE;
+    if !part.contains(opaque) {
+        return part.to_string();
+    }
+    let found = expansions(source);
+    let written = (found.len() == text.matches(opaque).count())
+        .then(|| {
+            let before = text.get(..text.find(part)?)?.matches(opaque).count();
+            let own = found.get(before..before + part.matches(opaque).count())?;
+            let mut out = String::new();
+            let mut pieces = part.split(opaque);
+            out.push_str(pieces.next()?);
+            for (expansion, piece) in own.iter().zip(pieces) {
+                out.push_str(expansion.written.as_deref()?);
+                out.push_str(piece);
+            }
+            Some(out)
+        })
+        .flatten();
+    written.unwrap_or_else(|| source.to_string())
 }
 
 // A `for` loop over words written out.
@@ -1591,7 +1625,7 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
             .as_deref()
             .and_then(|name| group.iter().find(|binding| binding.variable == name))
         else {
-            return 1;
+            continue;
         };
         if posix && !expansion.quoted {
             let longest = binding
@@ -1633,11 +1667,13 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
     bytes
 }
 
-/// `arg` with the loop variables in `pairs` replaced by their words, when
-/// every expansion in it is one of them and the rest is its text; `None`
-/// when it holds none, or any other. A word with blanks in it, expanded
-/// outside quotes in a POSIX shell, is split at them into the words the shell
-/// makes of it (`posix`), so the word is more than one, or none.
+/// `arg` with the loop variables in `pairs` replaced by their words, the
+/// rest its text; `None` when it holds none of them, or an expansion that is
+/// no variable. An expansion of another variable stays one, only known when
+/// it runs, so that the word is a template (`-T$Y/…` once `$X` is `-T`). A
+/// word with blanks in it, expanded outside quotes in a POSIX shell, is split
+/// at them into the words the shell makes of it (`posix`), so the word is more
+/// than one, or none.
 fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>> {
     let word = |name: &str| {
         pairs
@@ -1662,19 +1698,25 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
                 vec![Arg::Known(word.to_string())]
             })
         }
-        Arg::Template { text, source, .. } => {
+        Arg::Template { text, source, runs } => {
             let found = expansions(source);
             let pieces: Vec<&str> = text.split(crate::posix::OPAQUE).collect();
             if found.is_empty() || pieces.len() != found.len() + 1 {
                 return None;
             }
             // The words the text makes, the first of them the one being
-            // written.
+            // written. An expansion of a variable that is not one of `pairs`
+            // stays one, only known when it runs.
             let mut made: Vec<String> = vec![String::new()];
             let mut split = false;
+            let mut put = false;
             for (piece, expansion) in pieces.iter().zip(&found) {
                 made.last_mut()?.push_str(piece);
-                let value = word(expansion.name.as_deref()?)?;
+                let Some(value) = word(expansion.name.as_deref()?) else {
+                    made.last_mut()?.push_str(crate::posix::OPAQUE);
+                    continue;
+                };
+                put = true;
                 if posix && !expansion.quoted && value.contains(char::is_whitespace) {
                     split = true;
                     for (at, part) in value.split(char::is_whitespace).enumerate() {
@@ -1687,11 +1729,30 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
                     made.last_mut()?.push_str(value);
                 }
             }
+            if !put {
+                return None;
+            }
             made.last_mut()?.push_str(pieces.last()?);
             if split {
                 made.retain(|word| !word.is_empty());
             }
-            Some(made.into_iter().map(Arg::Known).collect())
+            // A word that still holds an expansion is a template, the word as
+            // it was written its source.
+            Some(
+                made.into_iter()
+                    .map(|text| {
+                        if text.contains(crate::posix::OPAQUE) {
+                            Arg::Template {
+                                text,
+                                source: source.clone(),
+                                runs: *runs,
+                            }
+                        } else {
+                            Arg::Known(text)
+                        }
+                    })
+                    .collect(),
+            )
         }
         Arg::Known(_) | Arg::Input | Arg::Null => None,
     }

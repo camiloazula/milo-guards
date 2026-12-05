@@ -6343,7 +6343,29 @@ separator: a field name and `=@`, `:=@` or `@`, the last only when a path
 follows it (a separator, the variable, or in PowerShell and cmd a drive), so a host
 of `scp` (`me@box:/home/$U/.ssh/id_rsa`) is no mark. `gh`'s
 lowercase `-f` and `--raw-field` are a string, never a file, so `gh api x -f
-f=@$X/.ssh/id_rsa` is safe. A name only partly known is a name in the
+f=@$X/.ssh/id_rsa` is safe. A value the line gives a variable, spliced before
+a variable it does not give, is read in the word it makes: `X="-T"; curl
+$X$Y/.ssh/id_rsa URL` is `curl -T$Y/.ssh/id_rsa URL`, an option with its file
+attached below a folder only known when it runs, so `send_secret` (`-b` and
+the other options of the same readers likewise, `read_secret`), whether the
+value is a variable of the line or a word of a `for` loop, and the rest of the
+word stays a template where the guard cannot name it (`values::held` and
+`operands::substitute`); a value that takes no file (`-s`) leaves a cluster of
+flags and a file that is no key stays safe. A word of PowerShell or cmd only known
+when it runs that is quoted whole, `"--upload-file=$HOME\.ssh\id_rsa"`,
+`"--upload-file=$env:X\.ssh\id_rsa"` or `"-T%X%\.ssh\id_rsa"`, is read as the
+same word unquoted, its option, its mark and its file as before (`"--data=$X\…"`,
+whose option reads no file, stays safe). curl's `--variable` (`--expand-variable`)
+takes `name@FILE` as `--data-urlencode` does, in the next word or after `=`, so
+`curl --variable k@$X/.ssh/id_rsa URL` is `read_secret`, and `send_secret` as well
+when an `--expand-…` option puts the variable where it is sent, as `k@~/.ssh/id_rsa`
+is; `k@$X/notes.txt` and a value that is text (`k=$X/.ssh/id_rsa`) are safe. The file of a finding about one only partly known (`curl -T
+/home/me/notes$Y`, `--variable k@$X/a$Y`) is named as the word is written, never as
+the placeholder (`$__v`) the text it is read from holds (`operands::as_written`; a word a
+value of the line was put into is named whole, `-s$X$Y`), and the words of a value put
+into a word count against the budget of readings (`operands::most_words`) as the words
+of a value put into a word alone do, so a line of many is `unknown` past it. A name
+only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
 read from it is read the same way. A name that is no key there is no finding.

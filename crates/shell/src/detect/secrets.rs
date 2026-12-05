@@ -211,10 +211,29 @@ impl Checker<'_> {
     /// `unit` with each word that is a key below a folder only known when it
     /// runs as the path in the home directory it may be (see [`Self::homed`]).
     pub(super) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+        let curl = unit.key().as_deref() == Some("curl");
         let homes: Vec<Option<Arg>> = unit
             .args
             .iter()
-            .map(|arg| self.homed(arg, unit.shell, unit.hidden, Via::Read))
+            .enumerate()
+            .map(|(at, arg)| {
+                // The value of curl's `--variable` is `name@file`, given as
+                // the next word or after `=`: the name stays, as the file it
+                // reads is read from the value.
+                let after = at
+                    .checked_sub(1)
+                    .and_then(|before| unit.args.get(before))
+                    .and_then(Arg::known)
+                    .is_some_and(is_variable_option);
+                let joined = matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text)
+                    if text.split_once('=').is_some_and(|(option, _)| is_variable_option(option)));
+                let via = match (curl, after, joined) {
+                    (true, true, _) => Via::Curl(Some('u')),
+                    (true, false, true) => Via::Curl(None),
+                    _ => Via::Read,
+                };
+                self.homed(arg, unit.shell, unit.hidden, via)
+            })
             .collect();
         if homes.iter().all(Option::is_none) {
             return Cow::Borrowed(unit);
@@ -808,7 +827,19 @@ pub(super) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
                         (text, false)
                     }
                 };
-                expanded_variable_file(text, template)
+                // A file that holds a variable the guard cannot name is the
+                // template it is, its target the word as written.
+                match (expanded_variable_file(text, template)?, &value) {
+                    (Arg::Unknown(file), Arg::Template { source, .. }) => {
+                        let written = crate::effect::operands::as_written(&file, text, source);
+                        Some(Arg::Template {
+                            text: file,
+                            source: written.into(),
+                            runs: false,
+                        })
+                    }
+                    (file, _) => Some(file),
+                }
             }
             _ => {
                 let text = value.known()?;
@@ -1210,6 +1241,12 @@ pub(super) enum Via {
     Curl(Option<char>),
 }
 
+/// Whether `option` is curl's `--variable` or `--expand-variable`, which takes
+/// `name@file` to read a file into a variable.
+fn is_variable_option(option: &str) -> bool {
+    matches!(option, "--variable" | "--expand-variable")
+}
+
 /// The kind of file-reading option the curl word `option` is, by the letter
 /// of `curl_file`: `d` for `-d` and the options that read data like it, `u`
 /// for `--data-urlencode`, `F` for a form field, `H` for a header; `None`
@@ -1220,6 +1257,8 @@ pub(super) fn curl_kind(option: &str) -> Option<char> {
         "--data-urlencode" => Some('u'),
         "--form" => Some('F'),
         "--header" => Some('H'),
+        // A variable read from a file is `name@file`, as a value to urlencode.
+        option if is_variable_option(option) => Some('u'),
         long if long.starts_with("--") => None,
         short => {
             let bundle = short.strip_prefix('-')?;
@@ -1341,6 +1380,13 @@ fn before_file(arg: &Arg, via: Via, shell: Shell) -> Option<(String, Arg)> {
         Via::Plain | Via::Read => None,
     };
     if let Arg::Template { text, .. } | Arg::Unknown(text) = arg {
+        // A word of PowerShell or cmd only known when it runs is kept as it is
+        // written, its quotes on: a quoted option is read as the option
+        // (`"--upload-file=$d\…"` as `--upload-file=$d\…`).
+        let text = match arg {
+            Arg::Unknown(_) => text.trim_matches(['"', '\'']),
+            _ => text.as_str(),
+        };
         // A short option of curl with its value attached (`-T…`, `-d@…`,
         // `-sd@…`, `-Ff=@…`): the option's letters stay before the file, as
         // curl reads them.
