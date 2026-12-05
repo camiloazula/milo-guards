@@ -50,6 +50,31 @@ a caller is here, what it changes inside a guard is in the commits.
   working directory on a drive and a home that is not on one now reads `//X`
   as `/X` and a word `C:/x` as a path, as a home on a drive always did; no
   everyday answer moves.
+- `milo-guards-code`, and the shell guard and the script guard that build on
+  it: the argument lists of all the calls of a piece of code that start a
+  program are held together, not only the lists of each call. Many calls that
+  each have four names among their words, each name set to one of two strings
+  of 3.8 KB, were 16 lists of 15 KB for every call, 4,900 of them in code of
+  16 KiB, and took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9,
+  `node -e` or a here-document); names of two short strings among sixty words
+  took 0.3 s the same way. The bytes of every list a reading builds, each word
+  counting at least 8, are spent from the reader's budget (16 for each byte of
+  the code and 256 KiB), and what is left bounds the lists a call forks into:
+  once it is spent a call is one list, with each name of several strings (and
+  each word over 256 bytes) a word only known when the code runs. The reading
+  is never stopped for it, so what the code does after the calls, and in a
+  later command of the line, is found as before: a line like that takes 20
+  ms, a fifth of the tenth of a second it is held to. What changes is the
+  lists of the calls past the budget: such a call, a list for each string its
+  names might hold, is one list with those names as words only known when the
+  code runs, so a program one of whose strings was a secret the guard judged
+  (`cat` of a key, `curl -T` of one) is `unknown` there ("runs a program with
+  an argument only known when the code runs"), as a call past 256 lists
+  already was; a delete is still a delete, of a path only known when it
+  runs. A call
+  alone is built whole, and real code, calls of a few short
+  words, is never near the count. No everyday answer moves
+  ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: Ruby that
   holds a character past ASCII where its grammar's scanner may ask the host's C
   library about it is not read, on every host, as JavaScript is

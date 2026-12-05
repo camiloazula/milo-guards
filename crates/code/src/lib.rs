@@ -663,9 +663,34 @@ fn read_path(parts: Parts, code: &str) -> Arg {
 /// list of many words is built in time that grows with its words, not with
 /// their square: only a word with several choices copies the lists, and
 /// that can happen only a few times before the bounds are reached.
-pub(crate) fn argument_lists(words: Vec<Vec<Arg>>) -> Vec<Vec<Arg>> {
-    argument_lists_counted(words).0
+///
+/// The bytes of the lists are spent from `budget` (see
+/// [`unit::LISTED_BYTES`]), and what is left of it bounds the lists a call
+/// may fork into: past it a call is one list, each word of several choices
+/// and each word longer than [`LONG_WORD`] one only known when it runs. The
+/// reading goes on, and every act after the call is read, never stopped for
+/// this count: each later call costs its own words.
+pub(crate) fn argument_lists(words: Vec<Vec<Arg>>, budget: &Budget) -> Vec<Vec<Arg>> {
+    let lists = argument_lists_counted(words, budget.listed_left()).0;
+    budget.list(
+        lists
+            .iter()
+            .flatten()
+            .fold(0_usize, |sum, word| sum.saturating_add(charged(word))),
+    );
+    lists
 }
+
+/// What a word of a list spends from the budget of the lists: its bytes, or
+/// [`unit::LISTED_WORD`], the more.
+fn charged(word: &Arg) -> usize {
+    word.text().len().max(unit::LISTED_WORD)
+}
+
+/// The longest word a list holds as it is once the budget of the lists is
+/// spent: a longer one is a word only known when the code runs, so a name of
+/// a few KB put in each of thousands of calls is not copied into each.
+pub(crate) const LONG_WORD: usize = 256;
 
 /// The most arguments all the lists of one call may hold together, as they
 /// would end: a count of the lists times the words of the call, never of
@@ -676,15 +701,16 @@ pub(crate) const MAX_LISTED: usize = 32 * 1024;
 /// together.
 pub(crate) const MAX_LISTED_BYTES: usize = 256 * 1024;
 
-/// [`argument_lists`], and how many arguments it put in a list, copied or
-/// for the first time: the work it did.
-fn argument_lists_counted(words: Vec<Vec<Arg>>) -> (Vec<Vec<Arg>>, usize) {
+/// [`argument_lists`] with `left` bytes of the budget of the lists to spend,
+/// and how many arguments it put in a list, copied or for the first time: the
+/// work it did.
+fn argument_lists_counted(words: Vec<Vec<Arg>>, left: usize) -> (Vec<Vec<Arg>>, usize) {
     let count = words.len();
-    // Each word at its longest: what each list would hold at most.
+    // Each word at its longest, as the budget counts it: what each list
+    // would spend at most.
     let longest: usize = words
         .iter()
-        .map(|choices| choices.iter().map(|choice| choice.text().len()).max())
-        .map(Option::unwrap_or_default)
+        .map(|choices| choices.iter().map(charged).max().unwrap_or_default())
         .fold(0_usize, usize::saturating_add);
     let mut lists: Vec<Vec<Arg>> = vec![Vec::new()];
     let mut put = 0_usize;
@@ -695,7 +721,7 @@ fn argument_lists_counted(words: Vec<Vec<Arg>>) -> (Vec<Vec<Arg>>, usize) {
             let next = lists.len().saturating_mul(choices.len());
             next <= MAX_CHOICES
                 && next.saturating_mul(count) <= MAX_LISTED
-                && next.saturating_mul(longest) <= MAX_LISTED_BYTES
+                && next.saturating_mul(longest) <= MAX_LISTED_BYTES.min(left)
         };
         let mut choices = if choices.is_empty() || (choices.len() > 1 && !forks) {
             let shown = choices.first().map_or("an argument", Arg::text);
@@ -706,13 +732,15 @@ fn argument_lists_counted(words: Vec<Vec<Arg>>) -> (Vec<Vec<Arg>>, usize) {
         if choices.len() == 1 {
             if let Some(mut only) = choices.pop() {
                 // A word that would take the lists past the bytes they may
-                // hold is only known when the code runs.
-                if held.saturating_add(lists.len().saturating_mul(only.text().len()))
+                // hold is only known when the code runs, and so is a long
+                // one once the budget of the lists is spent.
+                if held.saturating_add(lists.len().saturating_mul(charged(&only)))
                     > MAX_LISTED_BYTES
+                    || (left == 0 && only.text().len() > LONG_WORD)
                 {
                     only = Arg::Unknown(shorten(only.text()));
                 }
-                held = held.saturating_add(lists.len().saturating_mul(only.text().len()));
+                held = held.saturating_add(lists.len().saturating_mul(charged(&only)));
                 for list in &mut lists {
                     list.push(only.clone());
                 }
@@ -734,7 +762,7 @@ fn argument_lists_counted(words: Vec<Vec<Arg>>) -> (Vec<Vec<Arg>>, usize) {
         // Each list was copied once for each choice, and each choice put at
         // the end of each of the lists it came from.
         let copies = choices.len();
-        let added: usize = choices.iter().map(|choice| choice.text().len()).sum();
+        let added: usize = choices.iter().map(charged).sum();
         held = held
             .saturating_mul(copies)
             .saturating_add(before.saturating_mul(added));
@@ -1271,6 +1299,7 @@ pub(crate) fn loads(specifier: &str, code: &str) -> Option<Act> {
 #[cfg(test)]
 mod tests {
     use super::{argument_lists_counted, Arg};
+    use crate::unit::LISTED_WORD;
 
     fn word(text: &str) -> Vec<Arg> {
         vec![Arg::Known(text.to_string())]
@@ -1281,7 +1310,7 @@ mod tests {
         // `subprocess.run([x, x, …])` at the length limit: one list, each
         // word put in it once, not the list copied at each word.
         let words: Vec<Vec<Arg>> = (0..20_000).map(|_| word("a")).collect();
-        let (lists, put) = argument_lists_counted(words);
+        let (lists, put) = argument_lists_counted(words, usize::MAX);
         assert_eq!(lists.len(), 1);
         assert_eq!(lists[0].len(), 20_000);
         assert_eq!(put, 20_000);
@@ -1301,7 +1330,7 @@ mod tests {
             } else {
                 several.chain(plain).collect()
             };
-            let (lists, put) = argument_lists_counted(words);
+            let (lists, put) = argument_lists_counted(words, usize::MAX);
             assert_eq!(lists.len(), 256, "{at_end}");
             let made: usize = lists.iter().map(Vec::len).sum();
             assert_eq!(made, 256 * 108, "{at_end}");
@@ -1320,7 +1349,7 @@ mod tests {
                 .map(|_| choices())
                 .chain((0..count).map(|_| word("b")))
                 .collect();
-            let (lists, put) = argument_lists_counted(words);
+            let (lists, put) = argument_lists_counted(words, usize::MAX);
             let made: usize = lists.iter().map(Vec::len).sum();
             assert!(made <= super::MAX_LISTED.max(count + 7), "{count}: {made}");
             assert!(put <= 2 * made.max(count), "{count}: {put}");
@@ -1339,13 +1368,58 @@ mod tests {
     }
 
     #[test]
+    fn what_is_left_of_the_budget_bounds_the_lists_a_call_forks_into() {
+        let choices = |a: &str, b: &str| vec![Arg::Known(a.to_string()), Arg::Known(b.to_string())];
+        let words = || -> Vec<Vec<Arg>> {
+            vec![
+                word("rm"),
+                choices("/p", "/q"),
+                choices("/r", "/s"),
+                word("x"),
+            ]
+        };
+        // With all of it left, one list for each choice.
+        assert_eq!(argument_lists_counted(words(), usize::MAX).0.len(), 4);
+        // With the four lists' bytes left, still four; with one byte less
+        // (each word counts at least eight), the second name is one word.
+        let four = 4 * 4 * LISTED_WORD;
+        assert_eq!(argument_lists_counted(words(), four).0.len(), 4);
+        let (lists, _) = argument_lists_counted(words(), four - 1);
+        assert_eq!(lists.len(), 2);
+        assert!(lists
+            .iter()
+            .all(|list| list.len() == 4 && matches!(list[2], Arg::Unknown(_))));
+        // With none left, one list, every word of the call in it, a name
+        // of several strings a word only known when the code runs.
+        let (lists, _) = argument_lists_counted(words(), 0);
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].len(), 4);
+        assert!(matches!(lists[0][1], Arg::Unknown(_)));
+        assert!(matches!(lists[0][2], Arg::Unknown(_)));
+        assert_eq!(lists[0][0], Arg::Known("rm".to_string()));
+    }
+
+    #[test]
+    fn a_long_word_is_only_known_when_the_code_runs_once_the_budget_is_spent() {
+        let long = "x".repeat(super::LONG_WORD + 1);
+        let exact = "x".repeat(super::LONG_WORD);
+        let words = || vec![word(&exact), word(&long)];
+        let (lists, _) = argument_lists_counted(words(), 1);
+        assert_eq!(lists[0][0], Arg::Known(exact.clone()));
+        assert_eq!(lists[0][1], Arg::Known(long.clone()));
+        let (lists, _) = argument_lists_counted(words(), 0);
+        assert_eq!(lists[0][0], Arg::Known(exact));
+        assert!(matches!(lists[0][1], Arg::Unknown(_)));
+    }
+
+    #[test]
     fn long_words_are_held_to_the_bytes_the_lists_may_hold() {
         // A name of 4 KiB handed as thousands of words: the lists hold at
         // most the bytes allowed, and the rest are words only known when
         // the code runs, which hold some 64 bytes of their source each.
         let long = "x".repeat(4 * 1024);
         let words: Vec<Vec<Arg>> = (0..16_000).map(|_| word(&long)).collect();
-        let (lists, _) = argument_lists_counted(words);
+        let (lists, _) = argument_lists_counted(words, usize::MAX);
         assert_eq!(lists.len(), 1);
         let bytes: usize = lists[0].iter().map(|arg| arg.text().len()).sum();
         assert!(bytes <= super::MAX_LISTED_BYTES + 64 * 16_000, "{bytes}");

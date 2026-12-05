@@ -58,18 +58,19 @@ pub const MAX_TREE_DEPTH: usize = 400;
 /// 0.2.0, and held to the same bar: the grammars read some code in time and
 /// memory that grow faster than the code, and the scan and the budget below
 /// hold every such shape found, as do the bounds on what a reading keeps (the
-/// names it has worked out, `NAMES_KEPT`, and the argument lists of a call,
-/// `MAX_LISTED`), so that at this length every one measured costs at most a
-/// quarter of a second (the slowest 0.14 s) and a quarter of a gibibyte
-/// (the most 66 MB), and fits a thread of 1 MiB, whatever the scan before
-/// a parse makes of it. It is not longer because a name set to a long value
-/// and then read through a few hundred member chains costs more than the bar
-/// from about 24 KiB on (camiloazula/milo-guards#402). Two shapes stay outside
-/// the bar, as in 0.3.9: a here-document of operator characters, the shell
-/// guard's own reading (#401), and many calls that start a program with
-/// arguments from names that each hold two long strings (#403). The shell
-/// guard's limit on a line is longer (64 KiB): the inline code of a longer
-/// line is not read.
+/// names it has worked out, `NAMES_KEPT`, the argument lists of a call,
+/// `MAX_LISTED`, and the lists of all the calls, `LISTED_BYTES`), so that at
+/// this length every one measured costs at most a quarter of a second (the
+/// slowest 0.14 s) and a quarter of a gibibyte (the most 66 MB), and fits a
+/// thread of 1 MiB, whatever the scan before a parse makes of it. It is not
+/// longer because a name set to a long value and then read through a few
+/// hundred member chains costs more than the bar from about 24 KiB on
+/// (camiloazula/milo-guards#402). No shape found stays outside the bar: the
+/// shell guard's own reading of a here-document of operator characters (#401)
+/// is stopped before its parse, and many calls that start a program with
+/// arguments from names that each hold two long strings (#403) are held by
+/// the bytes of their lists (`LISTED_BYTES`). The shell guard's limit on a
+/// line is longer (64 KiB): the inline code of a longer line is not read.
 pub const MAX_LEN: usize = 16 * 1024;
 
 /// The longest code the budget's counts were measured to, 64 KiB, the
@@ -212,6 +213,39 @@ pub(crate) const WALK_BYTES: usize = 16;
 /// See [`WALK_BYTES`].
 pub(crate) const WALK_BASE: usize = 64 * 1024;
 
+/// The bytes of argument lists the readings within a [`Budget`] may build for
+/// the calls that start a program, for each byte it is made for, beside
+/// [`LISTED_BASE`]: the lists of each call, as they end, with every word of
+/// the call in each, each word counting its bytes or [`LISTED_WORD`], the
+/// more. A call is bounded alone (`MAX_LISTED`, `MAX_LISTED_BYTES`), but many
+/// calls that each hold names of two long strings among their words each
+/// build the most, and the shell guard judges every list: 4,900 lists of
+/// 15 KB were 76 MB and 0.33 s at the length limit, and the same with names
+/// of two short strings among sixty words 0.3 s. What is left of it bounds the
+/// lists a call forks into; once it is spent a call is one list, and each
+/// word of several choices, and each word longer than `LONG_WORD`, is a word
+/// only known when the code runs. The reading is never stopped for it: every
+/// act after such a call is read as it was, a later `rm -rf ~` too, so no act
+/// is lost, only the lists of the later calls are fewer. Real code writes few
+/// words, short: a call of a few hundred bytes, a hundred times in a file of
+/// 16 KiB, takes a few tens of KB.
+pub(crate) const LISTED_BYTES: usize = 16;
+
+/// The bytes a word of a list counts at least (see [`LISTED_BYTES`]): what
+/// a list costs to build and to judge is in its words as much as in their
+/// bytes.
+pub(crate) const LISTED_WORD: usize = 8;
+
+/// See [`LISTED_BYTES`]: what any code may build whatever its length, as
+/// much as one call may hold in its lists (`MAX_LISTED_BYTES`, with
+/// [`LISTED_WORD`] for the words shorter than it, which `MAX_LISTED` holds
+/// to as much again), so a call alone is built whole. A call may spend more
+/// than this: its lists are bounded by what is left (and by `MAX_LISTED_BYTES`),
+/// and a word it replaces by one only known when the code runs spends the
+/// bytes of its shortened text (60 characters and an ellipsis, up to 243
+/// bytes), whose count the names' expansions (`MAX_EXPANDED`) bound.
+pub(crate) const LISTED_BASE: usize = 256 * 1024;
+
 /// The bytes the dotted names a reader has worked out may take together
 /// while it keeps them for the next time they are asked (each with
 /// [`NAME_ENTRY`] bytes for its entry): 32 MiB, four times what a member chain
@@ -248,6 +282,11 @@ pub(crate) struct Spent {
     pub(crate) handed: usize,
     /// The units of the reader's own work.
     pub(crate) walked: usize,
+    /// The bytes of argument lists built for the calls that start a program
+    /// (see [`LISTED_BYTES`]): what was spent, which may be more than the
+    /// budget allows by the lists of one call, and of one call for each
+    /// reading a shell line shares the budget with.
+    pub(crate) listed: usize,
     /// The most bytes of names (with their entries) a reader held at once
     /// (see `NAMES_KEPT`).
     pub(crate) names: usize,
@@ -287,6 +326,7 @@ pub struct Budget {
     reports: usize,
     handed: usize,
     walk: usize,
+    listed: usize,
     spent: std::cell::Cell<Spent>,
     kept: std::cell::RefCell<Vec<Kept>>,
 }
@@ -321,6 +361,7 @@ impl Budget {
             reports: len / REPORT_BYTES + REPORT_BASE,
             handed: len * HANDED_BYTES + HANDED_BASE,
             walk: len * WALK_BYTES + WALK_BASE,
+            listed: len * LISTED_BYTES + LISTED_BASE,
             spent: std::cell::Cell::default(),
             kept: std::cell::RefCell::default(),
         }
@@ -382,6 +423,21 @@ impl Budget {
         spent.stopped |= !within;
         self.spent.set(spent);
         within
+    }
+
+    /// Spend `bytes` of argument lists built for a call that starts a
+    /// program. Never stops the reading: what is left (see
+    /// [`Self::listed_left`]) bounds the lists the calls after it fork into.
+    pub(crate) fn list(&self, bytes: usize) {
+        let mut spent = self.spent.get();
+        spent.listed = spent.listed.saturating_add(bytes);
+        self.spent.set(spent);
+    }
+
+    /// The bytes of argument lists the calls after this one may still build
+    /// (see [`LISTED_BYTES`]).
+    pub(crate) fn listed_left(&self) -> usize {
+        self.listed.saturating_sub(self.spent.get().listed)
     }
 }
 

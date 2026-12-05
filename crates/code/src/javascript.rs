@@ -3107,7 +3107,7 @@ impl<'s> Reader<'s> {
 
     /// Run the programs the words give, one for each choice of strings.
     fn programs(&mut self, words: Vec<Vec<Arg>>) {
-        for list in super::argument_lists(words) {
+        for list in super::argument_lists(words, self.budget) {
             self.reading.acts.push(Act::Program(list));
         }
     }
@@ -3196,7 +3196,7 @@ impl<'s> Reader<'s> {
         self.foreign_shell(options, call);
         let shell = options.is_some_and(|options| self.property(options, "shell").is_some());
         if shell {
-            for words in super::argument_lists(words) {
+            for words in super::argument_lists(words, self.budget) {
                 let known = words.iter().all(|word| word.known().is_some());
                 let line = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
                 let script = if known {
