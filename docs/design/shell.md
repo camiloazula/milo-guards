@@ -5804,7 +5804,37 @@ outside), `RUBYOPT` by the libraries and load
 paths of its `-r`, `-I` and `--require` (a library by name is an installed one;
 `-W0`, `--yjit` and the like change nothing loaded), and a value only known when
 it runs, or an option of `RUBYOPT` the guard cannot place, is `unknown`;
-`RAKEOPT` is rake's options, `unknown` for rake. `BUNDLE_GEMFILE` is the
+`RAKEOPT` is rake's options, `unknown` for rake. Also read as loaders, for
+every program: `IRBRC`, `PRYRC`, `BUNDLE_USER_PLUGIN`, `RAKE_SYSTEM` and
+`JAVACMD` (a file or a folder, judged by where it is), `SPEC_OPTS` and rake's
+`TESTOPTS`, `TESTOPT` and `TEST_OPTS` (the libraries of `-r` and
+`--require`, the folders of `-I` and the files of `-O` and `--options`, and
+no other word of them), and the JVM's `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
+`JDK_JAVA_OPTIONS` and `JAVA_OPTS` (the agents, class path, module path, boot
+class path and options file they name, and no other option). rake sets each
+`NAME=VALUE` word of its line in its own environment, so those are read as the
+line's own are (`rake test TESTOPTS='-r/tmp/evil'`, `rake test
+RUBYLIB=/opt/x`), `TEST` and `SPEC` name the files its tasks run, and `-g`
+(`--system`, not a later `-G`) loads the rakefiles of `~/.rake`. `rspec` and
+`rubocop` load the libraries of `-r` and `--require`, and `rspec` the folders
+of `-I`, the files of `-O` and `--options` and the spec files it is given,
+judged by where they are (`rspec ../x_spec.rb`); `rails new --rc FILE` reads
+options from FILE; `gem install PATH.gem` builds the extensions of the gem it
+unpacks; `rbenv install PATH` and `ruby-build PATH FOLDER` run a definition (the
+first word that is no option) that is a script; `rvm in DIR do CMD` reads the
+`.rvmrc` of DIR, and runs CMD there; and `asdf plugin update` pulls and runs a
+plugin as `plugin add` does. The editor of `bundle open` (`BUNDLER_EDITOR`,
+`VISUAL`, `EDITOR`), `gem open` (`-e`, `EDITOR`) and `rails credentials:edit` and
+`encrypted:edit` is a command line, judged as any command. `rvm-shell`'s `-c` may stand in a bundle of flags
+(`-lc`) and without one it reads its commands from its input; `rvm-exec`
+takes a version or none, so each reading is judged; `chruby-exec VERSION --
+CMD` hands the words after the `--` to a shell as one line; `rvm VERSION rake`,
+`gem` and `irb` run as `rvm VERSION ruby` does; and `nocorrect NAME=v cmd`
+gives `cmd` the assignment, as `time` does. The loaders a line sets in a loop,
+after a `trap` or a function whose body runs a command, or in a `DEBUG`,
+`ERR` or `RETURN` trap are also those of the commands the loop, the trap or the
+call runs before it, and `LOCATION` too where the line runs `app:template`.
+`BUNDLE_GEMFILE` is the
 project's folder, judged as `--gemfile` is, for those tools too, and so is
 `RUBYGEMS_GEMDEPS` (`-` is the folder Ruby runs in). A Ruby that requires
 `bundler` (`-rbundler/setup`, any case, the name's `.` and `..` resolved as
