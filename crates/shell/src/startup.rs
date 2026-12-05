@@ -1,11 +1,14 @@
 //! Shell variables whose value a shell runs later: `PS4` (expanded, with
-//! command substitution, each time `set -x` prints a trace line) and
-//! `BASH_ENV` (expanded the same way, then run as a script by every
-//! non-interactive bash). An assignment is read where it is written: a value
-//! with code in it is a script that runs later, a value only known when it
-//! runs is a script nobody can read, and a `BASH_ENV` file is a script the
-//! shell it is handed to runs. `ENV` names a file an interactive POSIX `sh`
-//! runs the same way, so it is read only as the file it names.
+//! command substitution, each time `set -x` prints a trace line), `PS0`,
+//! `PS1` and `PS2` (the prompts, expanded the same way each time an
+//! interactive bash prints one), `PROMPT_COMMAND` (a script an interactive
+//! bash runs before each prompt) and `BASH_ENV` (expanded the same way, then
+//! run as a script by every non-interactive bash). An assignment is read
+//! where it is written: a value with code in it is a script that runs later,
+//! a value only known when it runs is a script nobody can read, and a
+//! `BASH_ENV` file is a script the shell it is handed to runs. `ENV` names a
+//! file an interactive POSIX `sh` runs the same way, so it is read only as the
+//! file it names.
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -14,7 +17,11 @@ use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
 
 /// The variables read here.
-pub(crate) const VARIABLES: [&str; 2] = ["PS4", "BASH_ENV"];
+pub(crate) const VARIABLES: [&str; 6] = ["PS0", "PS1", "PS2", "PS4", PROMPT_COMMAND, "BASH_ENV"];
+
+/// The variable whose value is a script, not a prompt: bash runs it before it
+/// prints each prompt, every element of it when it is an array.
+const PROMPT_COMMAND: &str = "PROMPT_COMMAND";
 
 /// How many different `BASH_ENV` files a line may set before it is too many to
 /// judge each shell against: past it the line is `unknown`.
@@ -101,6 +108,10 @@ pub(crate) fn variable(name: &str) -> &str {
     let Some((base, rest)) = name.split_once('[') else {
         return name;
     };
+    // Each element of `PROMPT_COMMAND` runs.
+    if base == PROMPT_COMMAND {
+        return base;
+    }
     match rest.strip_suffix(']') {
         Some(index)
             if !index.is_empty()
@@ -349,13 +360,14 @@ pub(crate) fn read(
     }
     let Written { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
+    let command = name == PROMPT_COMMAND;
     let text = match value {
         Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
         // An ANSI-C string holds its escapes undecoded, so it is not read.
         Arg::Unknown(_) | Arg::Input | Arg::Null => "",
     };
     // `PS4='\044(cmd)'`: the prompt's escapes are decoded first.
-    let Prompt { text, undecoded } = if bash_env {
+    let Prompt { text, undecoded } = if bash_env || command {
         Prompt {
             text: Cow::Borrowed(text),
             undecoded: false,
@@ -363,16 +375,25 @@ pub(crate) fn read(
     } else {
         prompt(text)
     };
-    let code = runs(&text);
-    if code {
+    // A `PROMPT_COMMAND` is the script itself; a prompt holds code only where
+    // it expands a command.
+    let code = command || runs(&text);
+    if command {
+        later_script(split, &text, depth);
+    } else if code {
         later(split, &text, depth);
     }
     // A `PS4` of text and the shell's own numbers is a prompt; any other
-    // expansion can hold code, which the shell runs each time.
+    // expansion can hold code, which the shell runs each time. A script
+    // given an expansion is one the line does not show whole.
     // An escape the guard cannot decode may print the `$` of a `$(`, or the
     // `(` that follows one, so beside those characters it is not read.
-    let unknown = value.is_unknown() && (bash_env || !plain(value, split))
-        || undecoded && text.contains(['$', '(', '`']);
+    let unknown = if command {
+        !matches!(value, Arg::Known(_))
+    } else {
+        value.is_unknown() && (bash_env || !plain(value, split))
+            || undecoded && text.contains(['$', '(', '`'])
+    };
     // The file `BASH_ENV` names goes through the same expansion.
     let named_by_expansion = bash_env && text.contains(['$', '`']);
     if unknown || named_by_expansion {
@@ -600,10 +621,17 @@ fn later(split: &mut Split, text: &str, depth: usize) {
         );
         return;
     };
+    later_script(split, &quoted, depth);
+}
+
+/// Read `script`, the value of a variable the shell runs as it is (a
+/// `PROMPT_COMMAND`), as the action of a `trap` is: a body, run when something
+/// happens, in this shell.
+fn later_script(split: &mut Split, script: &str, depth: usize) {
     split.branches += 1;
     split.bodies += 1;
     let began = split.begin_later();
-    unit::script_in(split, &quoted, Shell::Posix, depth + 1, false);
+    unit::script_in(split, script, Shell::Posix, depth + 1, false);
     split.branches -= 1;
     split.bodies -= 1;
     split.end_later(began, true);

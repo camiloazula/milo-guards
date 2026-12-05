@@ -3240,7 +3240,7 @@ pub(super) fn coproc(words: Operands<'_>) -> Launch {
 /// How many words name a `coproc` (`coproc NAME { … }`): one or none. A
 /// name stands before a group or a compound command; before a simple
 /// command the first word is the program.
-fn coproc_name(args: &[Arg]) -> usize {
+pub(crate) fn coproc_name(args: &[Arg]) -> usize {
     let word = |at: usize| args.get(at).and_then(Arg::known);
     let opens = |at: usize| word(at).is_some_and(opens_group);
     let compound = |at: usize| word(at).is_some_and(|text| COMPOUND.contains(&text));

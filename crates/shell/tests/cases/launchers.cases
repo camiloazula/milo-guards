@@ -193,6 +193,92 @@ posix finds=unknown | LD_PRELOAD="$lib" ls
 posix safe | LD_PRELOAD= ls
 posix safe | LD_PRELOAD=x.so cd /
 posix safe | LD_LIBRARY_PATH=./lib ls
+# What a line sets a loader variable to in a way that gives no value in text
+# is a value only known when it runs, as `read` gives it: a prefix assignment
+# in front of a special builtin stays set after it (in a POSIX shell, and
+# bash's POSIX mode), `wait -p` sets a variable to a job's process id,
+# `coproc NAME`, `exec {NAME}>` and an assignment of arithmetic set it to
+# what they open or count, and zsh's `print -v` and `zparseopts` set it too.
+posix finds=unknown reason="loads a library into the program" | LD_PRELOAD=/tmp/x.so :; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so . ./f; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so break; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so continue; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so eval true; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so exec true; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so exit; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so export A; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so readonly A; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so return; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so set -e; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so shift; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so times; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so trap true EXIT; ls
+posix finds=unknown | LD_PRELOAD=/tmp/x.so unset A; ls
+posix finds=unknown reason="loads a library into the program" | wait -p LD_PRELOAD; ls
+posix finds=unknown | wait -fp LD_PRELOAD; ls
+posix finds=unknown | wait -pLD_PRELOAD; ls
+posix finds=unknown | wait -p LD_PRELOAD -n; ls
+posix finds=unknown | wait -n -p LD_PRELOAD; ls
+posix finds=unknown | wait -p PID -p LD_PRELOAD; ls
+posix finds=unknown | wait -p PYTHONPATH; python3 -c 'print(1)'
+posix finds=unknown | wait -p RUBYOPT; ruby x.rb
+posix finds=unknown | wait -p NODE_OPTIONS; node -e 'console.log(1)'
+posix finds=unknown reason="sets a variable only known when it runs" | wait -p $v; ls
+posix finds=unknown reason="loads a library into the program" | coproc LD_PRELOAD { cat; }; ls
+posix finds=unknown | coproc LD_PRELOAD {\n cat\n}; ls
+posix finds=unknown reason="loads a library into the program" | exec {LD_PRELOAD}>out.log; ls
+posix finds=unknown | exec {LD_PRELOAD}<in.txt; ls
+posix finds=unknown | echo hi {LD_PRELOAD}>out.log; ls
+posix finds=unknown reason="loads a library into the program" | (( LD_PRELOAD=1 )); ls
+posix finds=unknown | (( LD_PRELOAD += 1 )); ls
+posix finds=unknown | (( LD_PRELOAD++ )); ls
+posix finds=unknown | (( ++LD_PRELOAD )); ls
+posix finds=unknown | (( LD_PRELOAD[0]=1 )); ls
+posix finds=unknown | echo $((LD_PRELOAD=1)); ls
+posix finds=unknown reason="sets a variable only known when it runs" | (( $v=1 )); ls
+posix finds=unknown | (( $v++ )); ls
+posix finds=unknown reason="loads a library into the program" | let LD_PRELOAD=1; ls
+posix finds=unknown | let 'LD_PRELOAD=1'; ls
+posix finds=unknown | let x=1 LD_PRELOAD++; ls
+posix finds=unknown | let "LD_PRELOAD = $n + 1"; ls
+posix finds=unknown reason="sets a variable only known when it runs" | let $v; ls
+posix finds=unknown reason="loads a library into the program" | print -v LD_PRELOAD x; ls
+posix finds=unknown | print -rv LD_PRELOAD x; ls
+posix finds=unknown | print -vLD_PRELOAD x; ls
+posix finds=unknown | print -u 2 -v LD_PRELOAD x; ls
+posix finds=unknown reason="loads a library into the program" | zparseopts -D -E a=LD_PRELOAD; ls
+posix finds=unknown | zparseopts -a LD_PRELOAD a b; ls
+posix finds=unknown | zparseopts -A LD_PRELOAD a b; ls
+posix finds=unknown | zparseopts -D -E -- -flag:=LD_PRELOAD; ls
+posix finds=unknown reason="sets a variable only known when it runs" | zparseopts -D -E -- $specs; ls
+posix safe | FOO=1 :; ls
+posix safe | FOO=1 export BAR; ls
+posix safe | wait -p pid; echo $pid
+posix safe | wait -p pid; ls
+posix safe | wait -p pid -n; ls
+posix safe | wait -n; ls
+posix safe | wait $pid; ls
+posix safe | wait -- -p LD_PRELOAD; ls
+posix safe | wait - -p LD_PRELOAD; ls
+posix safe | wait -p
+posix safe | exec {fd}>out.log
+posix safe | exec {fd}>out.log; ls
+posix safe | echo {LD_PRELOAD}
+posix safe | coproc LD_PRELOAD cat; ls
+posix safe | coproc cat; ls
+posix safe | (( i = 1 )); ls
+posix safe | (( i++ )); ls
+posix safe | (( -LD_PRELOAD )); ls
+posix safe | (( !LD_PRELOAD )); ls
+posix safe | (( LD_PRELOAD == 1 )); ls
+posix safe | (( LD_PRELOAD < 1 )); ls
+posix safe | (( x = LD_PRELOAD + 1 )); ls
+posix safe | let i=i+1; ls
+posix safe | let i++ j=2; ls
+posix safe | print -r hi; ls
+posix safe | print -u 2 hi; ls
+posix safe | zparseopts -D -E a b; ls
+posix safe | zparseopts -D a:=opt; ls
 
 # runuser hands the words after `--` to the shell, which runs the line after
 # a `-c`; pcalua's `-c` runs to its next option, quoted or not, and a

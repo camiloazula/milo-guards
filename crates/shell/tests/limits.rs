@@ -261,6 +261,24 @@ fn the_most_shells_in_shells_that_read_is_the_limit() {
 }
 
 #[test]
+fn a_script_a_builtin_or_a_variable_holds_is_one_shell_deeper() {
+    // `let` reads its words as the arithmetic `(( … ))` holds, and the value
+    // of `PROMPT_COMMAND` is a script the shell runs later: each is read one
+    // level deeper than what holds it, so with eight shells around it the
+    // text is too deep, where a plain `echo` is read.
+    for inner in ["let x=1", "PROMPT_COMMAND='rm -rf /'"] {
+        let found = edge(12, |n| {
+            let mut line = inner.to_string();
+            for _ in 0..n {
+                line = shell_around(&line);
+            }
+            !stopped_by(&line, Shell::Posix, "too deeply")
+        });
+        assert_eq!(found, 7, "{inner}");
+    }
+}
+
+#[test]
 fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
     // `MAX_HEREDOCS` in `tangled.rs`: the bash grammar holds every here-document
     // started on a line until the line ends, and takes time that grows with

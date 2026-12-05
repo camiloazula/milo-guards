@@ -6,6 +6,25 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: more ways a line sets a variable to a value only known
+  when it runs are read as `read` is, and `PROMPT_COMMAND` and the prompts are
+  read as the code they hold
+  ([#356](https://github.com/camiloazula/milo-guards/issues/356)). `wait -p
+  LD_PRELOAD; ls`, `coproc LD_PRELOAD { cat; }; ls`, `exec {LD_PRELOAD}>out.log;
+  ls`, `(( LD_PRELOAD=1 )); ls`, `let LD_PRELOAD=1; ls`, zsh's `print -v
+  LD_PRELOAD x; ls` and `zparseopts -a LD_PRELOAD a; ls` were `safe`; they are
+  `unknown`, "loads a library into the program", as `read LD_PRELOAD; ls` is,
+  and the same for `PYTHONPATH`, `NODE_OPTIONS`, the Ruby loaders and the other
+  variables the guard keeps the value of. `[[ PATH=1 -eq 1 ]]; python3 -c
+  'print(1)'`, which sets a variable as arithmetic does, is `unknown`, "may set
+  a variable in a test's arithmetic". `PROMPT_COMMAND='rm -rf ~'`, a script the
+  shell runs before each prompt, and `PS1='$(rm -rf ~)'`, `PS0` and `PS2` were
+  `safe`; they are `delete`, as `PS4='$(rm -rf ~)'` is, and one with an
+  expansion in it or only known when it runs is `unknown`. A prefix assignment
+  in front of a special builtin (`PYTHONPATH=/tmp :; python3 -c 'print(1)'`) is
+  already read as one more value the variable may hold. `FOO=1 :; ls`, `wait -p
+  pid; echo $pid`, `exec {fd}>out.log`, `coproc cat` and `let i=i+1` stay
+  `safe`. No everyday answer moves.
 - `milo-guards-shell`: a key or a credential the system keeps, named in a
   POSIX word below a folder only known when it runs, or after a `cd` to such a
   folder, is read as the word that spells the folder and then the name is, as

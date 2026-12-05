@@ -138,6 +138,46 @@ posix finds=unreadable | PS4="\\$(echo it's)"
 posix finds=unreadable | PS4='${ rm -rf ~; }'; set -x; true
 posix finds=unreadable | PS4='${| rm -rf ~; }'; set -x; true
 posix finds=unreadable | PS4='${\trm -rf ~; }'; set -x; true
+# The prompts of an interactive bash are expanded as `PS4` is, and
+# `PROMPT_COMMAND` is a script it runs before each of them, each element of it
+# when it is an array: the shell reads the line as its own input, and a later
+# prompt runs what the line sets, as a `trap` does.
+posix finds=delete reason="deletes your home directory" | PS1='$(rm -rf ~)'
+posix finds=delete | PS0='$(rm -rf ~)'
+posix finds=delete | PS2='$(rm -rf ~)'
+posix finds=delete | export PS1='$(rm -rf ~)'
+posix finds=delete | PS1='`rm -rf ~`'
+posix finds=delete reason="deletes your home directory" | PROMPT_COMMAND='rm -rf ~'
+posix finds=delete | export PROMPT_COMMAND='rm -rf ~'
+posix finds=delete | declare -x PROMPT_COMMAND='history -a; rm -rf ~'
+posix finds=delete | PROMPT_COMMAND[1]='rm -rf ~'
+posix finds=delete | PROMPT_COMMAND[0]='rm -rf ~'
+posix finds=delete | PROMPT_COMMAND+='; rm -rf ~'
+posix finds=delete | env PROMPT_COMMAND='rm -rf ~' bash -i
+posix finds=delete | PROMPT_COMMAND='$(rm -rf ~)'
+posix finds=unknown reason="sets a variable the shell runs later to a value only known when it runs" | PROMPT_COMMAND=$x
+posix finds=unknown | PROMPT_COMMAND="history -a; $x"
+posix finds=unknown | PROMPT_COMMAND="$PROMPT_COMMAND; history -a"
+posix finds=unknown | PROMPT_COMMAND=('rm -rf ~')
+posix finds=unknown | PROMPT_COMMAND+=('rm -rf ~')
+posix finds=unknown | read PROMPT_COMMAND
+posix finds=unknown | printf -v PROMPT_COMMAND '%s' "$x"
+posix finds=unknown | PS1="$x> "
+posix safe | PS1='\\u@\\h:\\w\\$ '
+posix safe | PS1='$(git branch --show-current) \\$ '
+posix safe | export PS1="\\u@\\h \\w> "
+posix safe | PS2='> '
+posix safe | PROMPT_COMMAND='history -a'
+posix safe | PROMPT_COMMAND='history -a; echo "$PWD"'
+posix safe | PROMPT_COMMAND=
+posix safe | PROMPT_COMMAND=:
+posix safe | export PROMPT_COMMAND
+posix safe | unset PROMPT_COMMAND
+posix safe | echo $PROMPT_COMMAND
+posix safe | echo PROMPT_COMMAND='rm -rf ~'
+posix safe | PROMPT_COMMAND_X='rm -rf ~'
+posix safe | PROMPT_COMMAND='rm -rf \\176'
+posix safe | PS3='rm -rf ~'
 posix finds=unreadable | PS4='${\nrm -rf ~; }'; set -x; true
 posix finds=unreadable | PS4='+ ${ rm -rf ~; } '; set -x; true
 posix finds=unreadable | export PS4='${ rm -rf ~; }'
