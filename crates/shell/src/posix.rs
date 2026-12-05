@@ -1519,6 +1519,85 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     Some(out)
 }
 
+/// Whether `node` is a numeric comparison of a `[[ … ]]` (`-eq`, `-ne`, `-lt`,
+/// `-le`, `-gt`, `-ge`), one of whose operands, as written, assigns: bash reads
+/// the operands as arithmetic, so `[[ x=1 -eq 1 ]]` and `[[ a[x=1] -eq 1 ]]`
+/// set `x`, as `(( x=1 ))` does. An operand that is an arithmetic expansion
+/// is read where it stands.
+fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
+    node.kind() == "binary_expression"
+        && node
+            .child_by_field_name("operator")
+            .is_some_and(|operator| {
+                matches!(
+                    unit::text(&operator, source),
+                    "-eq" | "-ne" | "-lt" | "-le" | "-gt" | "-ge"
+                )
+            })
+        && ["left", "right"].into_iter().any(|side| {
+            node.child_by_field_name(side).is_some_and(|operand| {
+                let text = unit::text(&operand, source);
+                operand.kind() != "arithmetic_expansion"
+                    && (text.contains('=') || text.contains("++") || text.contains("--"))
+            })
+        })
+}
+
+/// Where in `words`, the arguments of a builtin, the variables that its
+/// options `sets` name are: the word and the byte of it the name starts at.
+/// The options are the words before the first that is not one (`--` ends
+/// them), each a run of letters, and `takes` are the letters that take an
+/// argument, the rest of the word or else the next word. `wait -p NAME`,
+/// `wait -fp NAME`, `wait -pNAME`.
+fn option_variables(words: &[Arg], takes: &str, sets: char) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(flags) = words
+        .get(at)
+        .and_then(Arg::known)
+        .and_then(|word| word.strip_prefix('-'))
+        .filter(|flags| !matches!(*flags, "" | "-"))
+    {
+        let mut next = at + 1;
+        if let Some((offset, flag)) = flags.char_indices().find(|(_, flag)| takes.contains(*flag)) {
+            let from = offset + flag.len_utf8();
+            let attached = from < flags.len();
+            if flag == sets {
+                found.push(if attached {
+                    (at, 1 + from)
+                } else {
+                    (at + 1, 0)
+                });
+            }
+            if !attached {
+                next = at + 2;
+            }
+        }
+        at = next;
+    }
+    found
+}
+
+/// Where in `words`, the arguments of `zparseopts`, the arrays it sets are:
+/// the word after `-a` and `-A`, the part after the last `=` of each word that
+/// has one (a spec: `a=NAME`, `-flag:=NAME`), and any word only known when it
+/// runs, which may be one.
+fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        match word.known() {
+            None => found.push((at, 0)),
+            Some("-a" | "-A") => found.push((at + 1, 0)),
+            Some(text) => {
+                if let Some((before, _)) = text.rsplit_once('=') {
+                    found.push((at, before.len() + 1));
+                }
+            }
+        }
+    }
+    found
+}
+
 /// The variables a builtin that is not an assignment sets: `printf -v
 /// NAME`, the array of `mapfile` and `readarray`, and the variable of
 /// `getopts`. Any word that is not an option may be one.
@@ -2620,7 +2699,23 @@ impl Walker<'_> {
         // be given.
         let assigned = assigns && self.in_arithmetic(node);
         self.split.note_assigned(assigned);
+        if let (true, Some(left)) = (assigned, node.child_by_field_name("left")) {
+            self.set_by_operand(left);
+        }
         self.children(node, stage, level);
+    }
+
+    /// The variable `operand`, the left side of an arithmetic assignment
+    /// or the operand of one that counts, is set to a value only known when
+    /// it runs. One spelled with an expansion may be any variable.
+    fn set_by_operand(&mut self, operand: Node<'_>) {
+        let text = unit::text(&operand, self.source).trim();
+        let name = if text.contains(['$', '`']) {
+            Arg::Unknown(text.to_string())
+        } else {
+            Arg::Known(text.to_string())
+        };
+        self.set_by_reading(&name, Arg::Unknown(text.to_string()));
     }
 
     /// A `${…}` expansion, kept out of `node`, which the walk recurses through.
@@ -2645,6 +2740,11 @@ impl Walker<'_> {
         }
         let assigned = bare.len() < text.len() && self.in_arithmetic(node);
         self.split.note_assigned(assigned);
+        if assigned {
+            if let Some(operand) = node.named_child(0) {
+                self.set_by_operand(operand);
+            }
+        }
         self.children(node, stage, level);
     }
 
@@ -2719,16 +2819,25 @@ impl Walker<'_> {
     #[inline(never)]
     fn test_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut hidden = false;
+        let mut assigns = false;
         unit::for_each_node(node, |inner| {
             hidden |= inner.kind() == "raw_string" && {
                 let text = unit::text(&inner, self.source);
                 text.contains("$(") || text.contains('`')
             };
+            assigns |= assigns_in_test(inner, self.source);
         });
         if hidden {
             self.split.problem(
                 Rule::Unknown,
                 "may run a command hidden in a test's arithmetic",
+                Some(unit::text(&node, self.source)),
+            );
+        }
+        if assigns {
+            self.split.problem(
+                Rule::Unknown,
+                "may set a variable in a test's arithmetic",
                 Some(unit::text(&node, self.source)),
             );
         }
@@ -3731,7 +3840,11 @@ impl Walker<'_> {
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
             // puts the descriptor it opens, not an argument.
-            if self.names_descriptor(arg) {
+            if let Some(name) = self.names_descriptor(arg) {
+                self.set_by_reading(
+                    &Arg::Known(name),
+                    Arg::Unknown(unit::text(&arg, self.source).to_string()),
+                );
                 continue;
             }
             // `$"text"` is a locale-translated string: its `$` comes apart
@@ -4358,21 +4471,24 @@ impl Walker<'_> {
         })
     }
 
-    /// Whether `word`, an argument, is a `{NAME}` (one word to the
-    /// grammar, or a concatenation) stuck to the redirect operator after it (`exec {fd}>out`, `exec {fd}>&-`): bash opens a
-    /// descriptor and puts its number in `NAME`.
-    fn names_descriptor(&self, word: Node<'_>) -> bool {
+    /// The `NAME` of `word`, an argument, when it is a `{NAME}` (one word to
+    /// the grammar, or a concatenation) stuck to the redirect operator after
+    /// it (`exec {fd}>out`, `exec {fd}>&-`): bash opens a descriptor and puts
+    /// its number in `NAME`.
+    fn names_descriptor(&self, word: Node<'_>) -> Option<String> {
         let text = unit::text(&word, self.source);
         text.strip_prefix('{')
             .and_then(|rest| rest.strip_suffix('}'))
-            .is_some_and(|name| {
+            .filter(|name| {
                 name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             })
-            && self
-                .source
-                .get(word.end_byte()..)
-                .is_some_and(|rest| rest.starts_with(['<', '>']))
+            .filter(|_| {
+                self.source
+                    .get(word.end_byte()..)
+                    .is_some_and(|rest| rest.starts_with(['<', '>']))
+            })
+            .map(str::to_string)
     }
 
     /// The words the grammar took for more files of the redirects of
@@ -5071,7 +5187,70 @@ impl Walker<'_> {
                     );
                 }
             }
+            // bash 5.1's `wait -p NAME` sets `NAME` to the process id of the
+            // job it waited for, and zsh's `print -v NAME` to what it prints.
+            Some("wait") => self.set_by_options(words, "p", 'p'),
+            Some("print") => self.set_by_options(words, "CufvxX", 'v'),
+            // The arrays `zparseopts` puts the options in: the one `-a` and
+            // `-A` name, and each `=NAME` of a spec.
+            Some("zparseopts") => {
+                for (at, from) in zparseopts_arrays(words) {
+                    self.set_by_word(words, at, from);
+                }
+            }
+            // `coproc NAME { … }` sets `NAME` to the descriptors it opens.
+            Some("coproc") if launch::coproc_name(words) == 1 => self.set_by_word(words, 0, 0),
+            // `let` reads each word as `(( … ))` does.
+            Some("let") => {
+                for word in words {
+                    self.set_by_arithmetic(word);
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// The variables the options `sets` of a builtin name (see
+    /// [`option_variables`]): each is set to a value only known when it runs.
+    fn set_by_options(&mut self, words: &[Arg], takes: &str, sets: char) {
+        for (at, from) in option_variables(words, takes, sets) {
+            self.set_by_word(words, at, from);
+        }
+    }
+
+    /// The variable the word `at` of `words` names from its byte `from` on,
+    /// set to a value only known when it runs.
+    fn set_by_word(&mut self, words: &[Arg], at: usize, from: usize) {
+        let Some(word) = words.get(at) else {
+            return;
+        };
+        let name = match word.known() {
+            Some(text) => Arg::Known(text.get(from..).unwrap_or_default().to_string()),
+            None => word.clone(),
+        };
+        self.set_by_reading(&name, Arg::Unknown(word.text().to_string()));
+    }
+
+    /// `let WORD`, which reads `WORD` as `(( WORD ))` does: what it assigns is
+    /// read there. A word that is no arithmetic, which `let` refuses, sets
+    /// nothing. A word only known when it runs may assign any variable.
+    fn set_by_arithmetic(&mut self, word: &Arg) {
+        match word {
+            Arg::Known(text) | Arg::Template { text, .. } => {
+                let script = format!("(( {text} ))");
+                let language = tree_sitter_bash::LANGUAGE.into();
+                let sound =
+                    unit::parse_unreported(self.split, &script, &language, unit::Recovery::Counted)
+                        .is_some_and(|tree| !tree.root_node().has_error());
+                if sound {
+                    unit::script_in(self.split, &script, Shell::Posix, self.depth + 1, true);
+                }
+            }
+            _ => self.split.problem(
+                Rule::Unknown,
+                "sets a variable only known when it runs",
+                Some(word.text()),
+            ),
         }
     }
 

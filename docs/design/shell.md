@@ -1802,9 +1802,21 @@ and its findings are the line's, since the shell runs it as the same user.
   `BASH_ENV` value known only when it runs, or with `$` or a backtick, is
   `unknown` too, as the file it names is. `read PS4`, `mapfile BASH_ENV` and
   `printf -v PS4 …` give them a value the line does not show: `unknown`.
-  `PROMPT_COMMAND`, `PS0` and `PS1` run only in an interactive shell,
-  which the guard reads as running its input already. `ENV` is read only as
-  the file it names (below).
+  `PS0`, `PS1` and `PS2` are prompts an interactive bash expands as it does
+  `PS4`, so `PS1='$(rm -rf ~)'` is a `delete` and `PS1='\u@\h:\w\$ '` is
+  safe, and `PROMPT_COMMAND`, which the shell runs before each prompt, every
+  element of it when it is an array, is a script read where it is set as the
+  action of a `trap` is (a body that runs later): `PROMPT_COMMAND='rm -rf ~'`,
+  `PROMPT_COMMAND[1]=…` and `PROMPT_COMMAND+='; rm -rf ~'` are a `delete`,
+  while one with an expansion in it (`PROMPT_COMMAND="$PROMPT_COMMAND;
+  history -a"`), an array (`PROMPT_COMMAND=(…)`) or a value only known when it
+  runs is `unknown`, "sets a variable the shell runs later to a value only
+  known when it runs". An interactive shell is the one that runs them, and the
+  one the agent keeps between lines is one; a `bash -c` never prints a prompt,
+  and the guard does not tell them apart. zsh's `precmd` and `chpwd` are
+  functions, read where they are defined, and `trap … DEBUG` is a `trap`;
+  zsh's `PROMPT` and `RPROMPT` are not read. `ENV` is read only as the file it
+  names (below).
 - **`BASH_ENV=<file>` is running `<file>`.** Every shell the line starts with
   it set (`BASH_ENV=e.sh bash -c true`, `env BASH_ENV=e.sh bash`, `sudo`, or
   `export BASH_ENV=e.sh` before it) runs that file before its own script,
@@ -8545,7 +8557,28 @@ in it is only known when it runs, and what `printf -v` puts in it is what it
 prints when its format is plain text, `%s` and `%%` and every word it is given
 is known, and only known when it runs otherwise (and always when the format
 repeated for the words it has no place for would be longer than the longest
-line); a name only known when it runs may be any variable. `printf` sets a
+line); a name only known when it runs may be any variable. Other ways to set a
+variable to what only the running shell knows are read as `read` is: bash's
+`wait -p NAME` (the process id of a job; `-p` is found in a bundle of options,
+`-fp NAME`, and with its name stuck to it, `-pNAME`, and only among the
+options, so `wait -- -p NAME` waits), `coproc NAME { … }` (the descriptors of
+the coprocess; `coproc NAME cmd` runs a program called `NAME`, and a bare
+`coproc` sets `COPROC`, which nothing reads), `exec {NAME}>file` and any
+command's `{NAME}` stuck to a redirect (the descriptor it opens), an
+arithmetic assignment or count (`((NAME=1))`, `((NAME++))`, `$((NAME=1))`,
+`let NAME=1`, which reads each word as `(( … ))` does, and sets nothing for
+one that is no arithmetic, as `let GLOBIGNORE=` does not), and zsh's `print
+-v NAME` and `zparseopts` (the array `-a` and `-A` name and each `=NAME` of a
+spec); a word of `wait`, `print`'s options or `zparseopts` that is only known
+when it runs may name any. Every `NAME` is the variable `read NAME` would set,
+so `wait -p LD_PRELOAD; ls` is `unknown`, "loads a library into the program",
+and `wait -p pid; echo $pid` and `exec {fd}>out.log` are safe. `[[ … ]]` reads
+the operands of `-eq`, `-ne`, `-lt`, `-le`, `-gt` and `-ge` as arithmetic, so
+`[[ NAME=1 -eq 1 ]]` and `[[ a[NAME=1] -lt 1 ]]` set `NAME`: the guard does not
+look for the name, and the line is `unknown`, "may set a variable in a test's
+arithmetic", when an operand that is no arithmetic expansion (read where it
+stands) holds `=`, `++` or `--`. `[[ x =~ re ]]` sets `BASH_REMATCH`, which
+nothing reads. `printf` sets a
 variable as bash reads its options: only the words before the format are
 options, `--` ends them, `-v NAME` and `-vNAME` set the variable (the last of
 them), and any other word that starts with `-` before the format is an invalid

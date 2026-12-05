@@ -576,6 +576,23 @@ posix finds=unknown | for NODE_OPTIONS in --require=/tmp/x.js; do node -e 'conso
 posix finds=unknown | select PYTHONPATH in /tmp/x; do python3 -c 'import json'; done
 posix finds=unknown | for ((PATH=1; ; )); do python3 -c 'print(1)'; done
 posix finds=unknown | ((PYTHONPATH=1)); python3 -c 'print(1)'
+posix finds=unknown | let PYTHONPATH=1; python3 -c 'print(1)'
+posix finds=unknown | PYTHONPATH=/tmp :; python3 -c 'print(1)'
+posix finds=unknown | PYTHONPATH=/tmp eval true; python3 -c 'print(1)'
+posix finds=unknown reason="may set a variable in a test's arithmetic" | [[ PATH=1 -eq 1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ 1 -ne PATH=1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ a[PATH=1] -lt 1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ PATH+=1 -le 1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ PATH++ -gt 1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ --PATH -ge 1 ]]; python3 -c 'print(1)'
+posix finds=unknown | [[ $((PATH=1)) -eq 1 ]]; python3 -c 'print(1)'
+posix safe | [[ $n -eq 1 ]]; python3 -c 'print(1)'
+posix safe | [[ a = b ]]; python3 -c 'print(1)'
+posix safe | [[ PATH=1 == x ]]; python3 -c 'print(1)'
+posix safe | [[ a =~ b ]]; python3 -c 'print(1)'
+posix safe | [[ x=1 -nt y ]]; python3 -c 'print(1)'
+posix safe | [[ $((i=1)) -eq 1 ]]; ls
+posix safe | [[ -n $x && $y -eq 2 ]]; python3 -c 'print(1)'
 posix finds=unknown | (( PATH += 1 )); python3 -c 'print(1)'
 posix finds=unknown | (( x++ )); python3 -c 'print(1)'
 posix finds=unknown | (( --x )); python3 -c 'print(1)'
