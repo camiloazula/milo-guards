@@ -177,19 +177,31 @@ impl Checker<'_> {
         {
             return None;
         }
-        crate::path::below_unknown_folder(
+        let homes: Vec<String> = crate::path::below_unknown_folder(
             &value,
             shell,
             shell != Shell::Posix || self.split.on_windows(),
         )
         .into_iter()
         .filter(|home| !home.contains(crate::posix::OPAQUE))
-        .map(Arg::Known)
-        .find(|home| self.resolver.secret(None, home, shell, hidden).is_some())
-        .map(|home| match home {
-            Arg::Known(text) if !prefix.is_empty() => Arg::Known(format!("{prefix}{text}")),
-            home => home,
-        })
+        .collect();
+        let home = homes
+            .iter()
+            .find(|home| {
+                let home = Arg::Known((*home).clone());
+                self.resolver.secret(None, &home, shell, hidden).is_some()
+            })
+            .cloned()
+            // Or one the system keeps, below the root of its disk or a folder
+            // on the way to it: a POSIX word is read as that path, as the
+            // name it ends in would otherwise be read from the folder the
+            // line is in (`cat "$X"/etc/shadow`).
+            .or_else(|| {
+                homes
+                    .iter()
+                    .find_map(|home| self.resolver.system_secret_rooted(home, shell))
+            })?;
+        Some(Arg::Known(format!("{prefix}{home}")))
     }
 
     /// The paths in the home directory `arg` may be a name below (see
