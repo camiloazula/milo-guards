@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.3.36 (2026-12-05)
+
+A patch release, of five issues. What the shell guard answers changes, and
+what a caller compiles against does not: PowerShell and cmd scripts run by
+their path from outside the workspace are judged; a key in a protected folder
+keeps its secret finding in every form; a file option attached to its letter,
+an httpie or `gh api` file field, and a value of the line spliced before a
+variable are read wherever a variable stands in the path. Of the 2,934
+everyday answers, 2,908 are `safe`, as in 0.3.35, and none moved.
+
 - `milo-guards-shell`: a value the line gives a variable, spliced before a
   second variable, is read as the option and file it makes, PowerShell's quoted
   `--upload-file=` is read as the unquoted one, and curl's `--variable name@FILE`
