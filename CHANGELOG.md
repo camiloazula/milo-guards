@@ -6,6 +6,42 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a script given as a descriptor, and the config git
+  reads from a file the line points it at, are judged
+  ([#350](https://github.com/camiloazula/milo-guards/issues/350)). `bash
+  /dev/fd/3 3< ~/.nvm/install.sh`, `safe`, is `unknown`, "runs a script
+  outside the workspace": a script named as a descriptor (`/dev/fd/3`, however
+  it is spelled, for a shell, `source`, `.` and every interpreter that runs a
+  file, and for a `BASH_ENV`) is the file a redirect of the same command opens
+  on it, and is judged as running that file, the redirect read from where the
+  command starts (`{ bash /dev/fd/3; } 3< x`, `3< x bash /dev/fd/3`). A file
+  in the workspace or the null device is as it was, a temporary folder is as
+  `bash /tmp/x.sh` is, the input (`3< /dev/stdin`) is `run_input` and a
+  process substitution that downloads (`3< <(curl …)`) is `run_downloaded`. A
+  descriptor the command opens no file on (`bash /dev/fd/3`, one `exec 3< x`
+  opened before), one opened on another descriptor and a file only known when
+  it runs are `unknown`, "runs a script only known when it runs", where the
+  descriptor was `safe`; `bash /dev/stdin < x` and `bash < x` stay
+  `run_input`, and `bash /proc/self/fd/3` a script outside the workspace.
+  Where git reads its config is judged as `HOME` is for curl and wget:
+  `GIT_CONFIG_GLOBAL=/tmp/x git status` and `HOME=/tmp/x git status`, `safe`,
+  are `unknown`, "takes git config from a file the guard does not read",
+  since a config file can run a command as `git -c` can (`core.fsmonitor`,
+  `core.pager`, an alias that starts with `!`, `core.hooksPath`); so are
+  `GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `XDG_CONFIG_HOME`, and on a Windows
+  machine `USERPROFILE`, set in front of git, with `env`, or by `export`,
+  `$env:` and `set`, and a value only known when it runs
+  (`HOME=$(mktemp -d) git init`). A value in the workspace, an empty one, the
+  null device (`GIT_CONFIG_GLOBAL=/dev/null git status`) and a `HOME` set
+  to the home directory (`HOME=~`) or the working folder in the workspace
+  (`HOME=$(pwd)`) are as they were, a descriptor is none of them
+  (`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x` is `unknown`), and so is any other program
+  (`HOME=/tmp/x npm test`). `GIT_DIR`, `git -C` and `--git-dir`, which choose
+  another repository, are not judged. `format C: /q` in a POSIX line on a
+  Windows host was already `wipe_disk`
+  ([#351](https://github.com/camiloazula/milo-guards/issues/351)); its cases
+  are added.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

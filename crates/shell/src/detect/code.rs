@@ -622,6 +622,17 @@ impl Checker<'_> {
                 repository,
             );
         }
+        // The file of config the line points git at, or the folder it looks
+        // for one in, is config the guard does not read, which can run a
+        // command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
+        // `core.hooksPath`).
+        if let Some(file) = self.settings_from_variable("git", unit, shell) {
+            self.add(
+                Rule::Unknown,
+                "takes git config from a file the guard does not read",
+                Some(&file),
+            );
+        }
         // A setting whose value is only known when it runs may be any of
         // those, unless what is written of it names a key whose value git
         // never runs.

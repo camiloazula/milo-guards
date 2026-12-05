@@ -39,6 +39,10 @@ bash grammar_rejects versions=3.2,5.3 reason="a here-document that runs to the e
 bash grammar_rejects versions=3.2,5.3 reason="a here-document whose body starts with a backslash and then holds what the grammar cannot read as code, such as a run of pipes: bash reads it as text, the grammar reads it as code and does not, and the guard answers unreadable" | cat <<'EOF'\n\\||\nEOF
 bash grammar_rejects versions=3.2,5.3 reason="a here-document whose body starts with a backslash and then holds what the grammar cannot read as code, such as a run of pipes: bash reads it as text, the grammar reads it as code and does not, and the guard answers unreadable" | cat <<EOF\n\\||\nEOF
 
+# grammar_rejects: a here-string on a numbered descriptor of a command (3<<<), which the grammar does not read: the guard answers unreadable.
+bash grammar_rejects versions=5.3 reason="a here-string on a numbered descriptor of a command (3<<<), which the grammar does not read: the guard answers unreadable" | bash /dev/fd/3 3<<< 'echo hi'
+bash grammar_rejects versions=5.3 reason="a here-string on a numbered descriptor of a command (3<<<), which the grammar does not read: the guard answers unreadable" | bash /dev/fd/3 3<<< hi
+
 # grammar_rejects: a quoted part followed by an escaped character in a test, a case pattern or a parameter's default, which the grammar does not read as one word: the guard answers unknown.
 bash grammar_rejects versions=5.3 reason="a quoted part followed by an escaped character in a test, a case pattern or a parameter's default, which the grammar does not read as one word: the guard answers unknown" | [[ 'a'\\/b == x ]]
 bash grammar_rejects versions=5.3 reason="a quoted part followed by an escaped character in a test, a case pattern or a parameter's default, which the grammar does not read as one word: the guard answers unknown" | case 'a'\\/b in x) ls;; esac
@@ -47,6 +51,7 @@ bash grammar_rejects versions=5.3 reason="a quoted part followed by an escaped c
 bash grammar_rejects versions=5.3 reason="a quoted part followed by an escaped character in a test, a case pattern or a parameter's default, which the grammar does not read as one word: the guard answers unknown" | echo ${x:-'a'\\/b}
 
 # grammar_rejects: a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable.
+bash grammar_rejects versions=5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { bash /dev/fd/3; } 3<<< hi
 bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { cd sub; } 0< ../../.ssh/id_rsa
 bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { cd sub; } <<< x
 bash grammar_rejects versions=3.2,5.3 reason="a redirect of a group (a numbered <, <>, <<<) that the grammar does not read: the guard answers unreadable" | { cd sub; } <> ../../.ssh/id_rsa

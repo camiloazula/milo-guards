@@ -2116,7 +2116,33 @@ impl Checker<'_> {
                 )
             }
         };
-        settings_variable(key, unit, windows, &at_home)
+        // What git reads from the workspace is the project's own, as a
+        // script there is; a file that is empty or the null device holds
+        // no config. A descriptor holds what the line opened on it, which
+        // is only known when it runs.
+        // The working folder, as `$(pwd)` spells it.
+        let cwd = |value: &Arg| {
+            matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
+                && self
+                    .resolver
+                    .workspace_of(unit.dir.as_deref(), &Arg::Known(".".to_string()), shell)
+                    .is_some()
+        };
+        let ours = |value: &Arg| {
+            key == "git"
+                && match value {
+                    Arg::Known(text) => {
+                        text.is_empty()
+                            || path::empty_device(text, shell)
+                            || self
+                                .resolver
+                                .workspace_of(unit.dir.as_deref(), value, shell)
+                                .is_some()
+                    }
+                    other => cwd(other),
+                }
+        };
+        settings_variable(key, unit, windows, &at_home, &ours)
     }
 }
 
@@ -2262,15 +2288,29 @@ pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// folder it looks for one in, when the line sets it for the program:
 /// wget's `WGETRC` and `SYSTEM_WGETRC`, curl's `CURL_HOME` and
 /// `XDG_CONFIG_HOME`, and the `HOME` both look in. On a Windows machine
-/// (`windows`) `USERPROFILE` too, and for curl `APPDATA`. A home or profile
-/// folder set to the home directory itself (`at_home`) moves nothing.
+/// (`windows`) `USERPROFILE` too, and for curl `APPDATA`. git's are the files
+/// of config it reads (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+/// `GIT_CONFIG`) and the same two folders. A home or profile folder set to
+/// the home directory itself (`at_home`) moves nothing, and a value `ours`
+/// says is the workspace's own, or holds nothing, is none the guard does
+/// not read.
 fn settings_variable(
     key: &str,
     unit: &Unit,
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
+    ours: &dyn Fn(&Arg) -> bool,
 ) -> Option<Arg> {
-    let wanted: &[&str] = if key == "cargo" {
+    let wanted: &[&str] = if key == "git" {
+        &[
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG",
+            "XDG_CONFIG_HOME",
+            "HOME",
+            "USERPROFILE",
+        ]
+    } else if key == "cargo" {
         &["CARGO_HOME", "HOME", "USERPROFILE"]
     } else if key == "aria2c" {
         &["HOME", "XDG_CONFIG_HOME", "USERPROFILE"]
@@ -2300,6 +2340,7 @@ fn settings_variable(
                 && !matches!(value, Arg::Null)
                 && (windows || !matches!(name, "USERPROFILE" | "APPDATA"))
                 && (!matches!(name, "HOME" | "USERPROFILE") || !at_home(value))
+                && !ours(value)
         })
         .map(|(_, value)| value.clone())
 }
