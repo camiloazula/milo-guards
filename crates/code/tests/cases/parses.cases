@@ -219,3 +219,29 @@ ruby parses=no | x = a ? b : c <<A\n%w[a\u{3000}b]
 javascript parses=no | x\u{1c}= 1
 javascript parses=no | f(a) / b; '\u{1f}'
 javascript parses=yes | x = '\u{1c}' // \u{1d}
+# A string key's colon, or one after a value, is an operator, and no symbol
+# starts: `{"name":"José"}` is read as it was; the grammar reads a lone
+# carriage return in a heredoc as a line end, an `__END__` after a line that
+# goes on is no end, and the controls U+001C to U+001F count where the scan is
+# unsure too.
+ruby parses=yes | h = {"name":"Jos\u{e9}"}
+ruby parses=yes | h = {"a":1, "b":2}\nputs "caf\u{e9}"
+ruby parses=yes | puts({"a":[1, 2], "b":"\u{e9}"})
+ruby parses=no | x = a ? (b) :%w[a\u{3000}b]
+ruby parses=no | x = a ? "s" :%w[a\u{3000}b]
+ruby parses=no | x = a ? :b :\u{e9}!
+ruby parses=no | x = a ? b :%w[a\u{1c}b]
+ruby parses=no | x = <<A\nfoo\rA\nputs %w[a\u{3000}b]
+ruby parses=no | x = <<A\n"\rA\nputs %w[a\u{3000}b]
+ruby parses=no | x = <<~A\n  x\r  A\nputs %w[a\u{3000}b]
+ruby parses=no | x = <<A\rfoo\rA\nputs %w[a\u{3000}b]
+ruby parses=yes | x = <<A\r\nfoo caf\u{e9}\r\nA\r\nputs "caf\u{e9}"
+ruby parses=no | foo.\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | x = 1 +\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | x =\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | x = a &&\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | x = a ? b :\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | x = y if\n__END__\ny = %w[a\u{3000}b]
+ruby parses=no | foo &\n__END__\ny = %w[a\u{3000}b]
+ruby parses=yes | puts 1\n\n__END__\ncaf\u{e9} %w[a\u{3000}b]
+ruby parses=yes | puts 1 # c\n# d\n__END__\ncaf\u{e9} %w[a\u{3000}b]

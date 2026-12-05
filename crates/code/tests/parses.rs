@@ -235,6 +235,22 @@ fn ruby_where_the_scan_cannot_tell_the_grammar_s_reading_is_not_read() {
         "x = a ? b : c /%w[a\u{3000}b]",
         "x = a ? b : c <<A\n%w[a\u{3000}b]",
         "x = <<A\nHi #@name caf\u{e9} A\nA\n",
+        "x = a ? (b) :%w[a\u{3000}b]",
+        "x = a ? \"s\" :%w[a\u{3000}b]",
+        "x = a ? :b :\u{e9}!",
+        "x = a ? b :%w[a\u{1c}b]",
+        "x = <<A\nfoo\rA\nputs %w[a\u{3000}b]",
+        "x = <<A\n\"\rA\nputs %w[a\u{3000}b]",
+        "x = <<~A\n  x\r  A\nputs %w[a\u{3000}b]",
+        "x = <<A\rfoo\rA\nputs %w[a\u{3000}b]",
+        "foo.\n__END__\ny = %w[a\u{3000}b]",
+        "x = 1 +\n__END__\ny = %w[a\u{3000}b]",
+        "x =\n__END__\ny = %w[a\u{3000}b]",
+        "x = a &&\n__END__\ny = %w[a\u{3000}b]",
+        "x = a ? b :\n__END__\ny = %w[a\u{3000}b]",
+        "x = y if\n__END__\ny = %w[a\u{3000}b]",
+        "foo &\n__END__\ny = %w[a\u{3000}b]",
+        "x = {\"a\":-\u{10031}}",
     ] {
         assert!(refusal(Ruby, code).is_some(), "{code:?}");
     }
@@ -250,6 +266,10 @@ fn ruby_where_the_scan_cannot_tell_the_grammar_s_reading_is_not_read() {
         "x = <<A\nHi #@name\nA\nputs \"caf\u{e9}\"",
         "x = %w[a\u{1b}b]",
         "puts \"#$0 \u{e9}\" + a % 2.to_s",
+        "h = {\"name\":\"Jos\u{e9}\"}",
+        "h = {\"a\":1, \"b\":2}\nputs \"caf\u{e9}\"",
+        "x = <<A\r\nfoo caf\u{e9}\r\nA\r\nputs \"caf\u{e9}\"",
+        "puts 1\n\n__END__\ncaf\u{e9} %w[a\u{3000}b]",
     ] {
         assert!(refusal(Ruby, code).is_none(), "{code:?}");
     }

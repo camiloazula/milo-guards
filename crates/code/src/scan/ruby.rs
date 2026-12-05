@@ -613,6 +613,11 @@ pub(crate) fn ruby(code: &str) -> Scanned {
     let mut scan = RubyScan::default();
     let mut at = 0;
     let mut line_start = true;
+    // Whether the last line that held a token left a statement open (a
+    // `.` or an operator ends it, `x = 1 +`), and whether this line holds
+    // one: `__END__` ends the code only after a statement is done.
+    let mut continues = false;
+    let mut line_tokens = false;
     // Whether the last word was `def` (a method's name follows, which may
     // be an operator) or `class` (`class << self`), and whether a `.`, `&.`
     // or `::` came last (a member's name is no keyword).
@@ -634,11 +639,12 @@ pub(crate) fn ruby(code: &str) -> Scanned {
         if scan.unsure {
             // Where the scan is unsure what the text is, every character
             // past ASCII may be one the scanner asks of.
-            scan.classed += usize::from(byte >= 0xc0);
+            scan.classed += usize::from(byte >= 0xc0 || matches!(byte, 0x1c..=0x1f));
             if byte == b'\n' {
                 doubtful_heredocs = 0;
             }
             if byte == b'\n' && !scan.unsure_to_end {
+                continues = true;
                 scan.unsure = false;
                 scan.next = Next::Operand;
                 scan.command = false;
@@ -805,6 +811,12 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                         scan.set_top(Rb::Heredoc(index, true));
                         at += 1;
                     }
+                    // The grammar reads the heredoc's end after a carriage return
+                    // as after a line feed; Ruby, only after the line feed.
+                    b'\r' if text.get(at + 1) != Some(&b'\n') => {
+                        scan.doubt(text, at);
+                        scan.unsure_to_end = true;
+                    }
                     b'\\' if interp => {
                         // An escape, as the grammar reads it; it reads the
                         // heredoc's end again after it.
@@ -827,15 +839,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                         // The grammar reads the heredoc's end again after the
                         // variable: it may end it only where the rest of the
                         // line is its word.
-                        let ends = match scan.word_line {
-                            Some((line_end, ends)) if at < line_end => ends,
-                            _ => {
-                                let (line_end, ends) = host_ruby::line_ends_with(text, at, &word);
-                                scan.word_line = Some((line_end, ends));
-                                ends
-                            }
-                        };
-                        if ends {
+                        if heredoc_word_line(&mut scan, text, at, &word) {
                             scan.doubt(text, at);
                             scan.unsure_to_end = true;
                         } else {
@@ -878,6 +882,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
             // field, where it is a name).
             let rest = text.get(at + 7..).unwrap_or_default();
             if scan.frames.is_empty()
+                && !continues
                 && text[at..].starts_with(b"__END__")
                 && (rest.is_empty() || rest.starts_with(b"\n") || rest.starts_with(b"\r\n"))
             {
@@ -893,6 +898,9 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 at += 1;
                 line_start = true;
                 returned = false;
+                if std::mem::take(&mut line_tokens) {
+                    continues = scan.next == Next::Operand || member;
+                }
                 if scan.next != Next::Operand {
                     // A statement ended: no conditional is open.
                     scan.conditionals = Conditionals::default();
@@ -918,6 +926,12 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 }
                 continue;
             }
+            b'\r' if !scan.pending.is_empty() && text.get(at + 1) != Some(&b'\n') => {
+                // The grammar starts a heredoc's body after a carriage return.
+                scan.doubt(text, at);
+                scan.unsure_to_end = true;
+                continue;
+            }
             b' ' | b'\t' | b'\r' | 0x0b | 0x0c => {
                 if scan.command {
                     scan.next = Next::Either;
@@ -937,6 +951,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
             }
             _ => {}
         }
+        line_tokens = true;
         let was_command = scan.command;
         scan.command = false;
         let was_return = std::mem::take(&mut returned);
@@ -1208,13 +1223,25 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 scan.next = Next::Operator;
                 continue;
             }
-            b':' if scan.next != Next::Operand
-                && (scan.conditionals.open > 0 || (scan.next == Next::Operator && !was_symbol))
+            // After a value, as a string or a number or a `)`, no symbol starts: the
+            // grammar reads the colon of a conditional (`a ? (b) :c`) or of a key
+            // that is a string (`{"a":c}`), and what follows is code.
+            b':' if scan.next == Next::Operator
+                && !was_symbol
                 && after.is_some_and(|b| b != b':' && !b.is_ascii_whitespace()) =>
             {
-                // The colon of a conditional (`a ? b :c`) or of a key that is
-                // a string (`"a":c`), or a symbol: the grammar reads the
-                // first two, and what stands after them is code.
+                scan.conditionals.colon |= scan.conditionals.open > 0;
+                scan.conditionals.open = scan.conditionals.open.saturating_sub(1);
+                scan.next = Next::Operand;
+            }
+            // After a name and a space (`a ? b :c`), or a symbol with a
+            // conditional open (`a ? :b :c`), the colon may be a conditional's
+            // or begin a symbol, and the grammar reads the first: what follows
+            // is code, or a symbol's name.
+            b':' if scan.next != Next::Operand
+                && scan.conditionals.open > 0
+                && after.is_some_and(|b| b != b':' && !b.is_ascii_whitespace()) =>
+            {
                 scan.conditionals.open = scan.conditionals.open.saturating_sub(1);
                 scan.doubt(text, at);
                 continue;
@@ -1388,6 +1415,20 @@ pub(crate) fn ruby(code: &str) -> Scanned {
     }
 }
 
+/// Whether the line that holds the `#` at `at` in a heredoc's body ends with
+/// the heredoc's `word` (see [`host_ruby::line_ends_with`]), read once for
+/// each line: where the line ends is kept, and the answer with it.
+fn heredoc_word_line(scan: &mut RubyScan, text: &[u8], at: usize, word: &[u8]) -> bool {
+    match scan.word_line {
+        Some((line_end, ends)) if at < line_end => ends,
+        _ => {
+            let (line_end, ends) = host_ruby::line_ends_with(text, at, word);
+            scan.word_line = Some((line_end, ends));
+            ends
+        }
+    }
+}
+
 /// How long the escape at `at` (its `\`) is, as tree-sitter-ruby's
 /// `escape_sequence` reads it: `\` and one character but `u`, `x` and an
 /// octal digit; `\x` and one or two hex digits; one to three octal digits;
@@ -1453,6 +1494,8 @@ fn heredoc_end(text: &[u8], at: usize, word: &[u8]) -> End {
     }
     match text.get(after) {
         None | Some(b'\n') => End::Ends(end),
+        // A carriage return and a line feed end it as a line feed does.
+        Some(b'\r') if text.get(after + 1) == Some(&b'\n') => End::Ends(end),
         Some(_) => End::Unsure,
     }
 }
@@ -1809,6 +1852,57 @@ mod tests {
         assert_eq!(classed("x = a%2 + \"\u{e9}\""), 0);
         // A call of the backtick method.
         assert_eq!(classed("foo.`%w[a\u{3000}b]"), 1);
+    }
+
+    #[test]
+    fn ruby_reads_the_colon_after_a_value_as_an_operator_and_stays_sure() {
+        assert_eq!(classed("h = {\"name\":\"Jos\u{e9}\"}"), 0);
+        assert_eq!(classed("h = {\"a\":1, \"b\":2}\nputs \"caf\u{e9}\""), 0);
+        assert_eq!(classed("x = a ? (b) :%w[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = a ? 1 :%w[\u{e9}]"), 0);
+        assert_eq!(classed("x = {\"a\":-\u{10031}}"), 1);
+        assert_eq!(classed("x = a ? :b :c\u{e9}!"), 1);
+        assert_eq!(classed("x = a ? b :%w[a\u{1c}b]"), 1);
+        assert_eq!(classed("x = a ? b :%w[a\u{1b}b]"), 0);
+        // A symbol where no value stands, a name given a literal after a
+        // string key's colon only where a conditional's colon came.
+        assert_eq!(classed("x = :caf\u{e9}!"), 0);
+        assert_eq!(classed("x = (a)::\u{e9}!"), 1);
+        assert_eq!(classed("h = {\"a\":c /\u{e9}/}"), 0);
+        assert_eq!(classed("x = a ? (b) :c /\u{e9}/"), 1);
+    }
+
+    #[test]
+    fn ruby_reads_a_carriage_return_in_a_heredoc_as_the_grammar_does() {
+        assert_eq!(classed("x = <<A\nfoo\rA\nputs %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = <<A\rfoo\rA\nputs %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = <<A\r\nfoo\r\nA\r\nputs \"\u{e9}\""), 0);
+        assert_eq!(classed("x = <<A\nfoo\nA\nputs \"\u{e9}\""), 0);
+        // A carriage return after the word, and no line feed, may end it.
+        assert_eq!(classed("x = <<A\nA\rputs \"\u{e9}\""), 1);
+        assert_eq!(classed("x = <<A\nA\r\nputs \"\u{e9}\""), 0);
+    }
+
+    #[test]
+    fn ruby_ends_at_an_end_marker_after_a_statement_only() {
+        for opener in [
+            "foo.",
+            "x = 1 +",
+            "x =",
+            "x = a &&",
+            "x = a ? b :",
+            "x = y if",
+            "foo &",
+        ] {
+            let code = format!("{opener}\n__END__\ny = %w[a{}b]", '\u{3000}');
+            assert_eq!(classed(&code), 1, "{code:?}");
+        }
+        assert_eq!(classed("x = 1\n__END__\ny = %w[a\u{3000}b]"), 0);
+        assert_eq!(classed("x = 1\n\n__END__\ny = %w[a\u{3000}b]"), 0);
+        assert_eq!(classed("x = 1 # c\n# d\n__END__\ny = %w[a\u{3000}b]"), 0);
+        assert_eq!(classed("x = 1 +\n# d\n__END__\ny = %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("x = <<A\nhi\nA\n__END__\ny = %w[a\u{3000}b]"), 0);
+        assert_eq!(classed("x ?a\n__END__\ny = %w[a\u{3000}b]"), 1);
     }
 
     #[test]

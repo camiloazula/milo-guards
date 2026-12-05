@@ -21,13 +21,16 @@ a caller is here, what it changes inside a guard is in the commits.
   does not (glibc, macOS); they are `unknown`, "runs code the guard does not
   read", where the script guard says `unreadable`, "holds a character that
   some systems read as a space or a letter", and `refusal` says why. A `:`
-  right after a value that may be a conditional's colon (`a ? b :c`, `{"a":c}`),
-  a name given a literal after one (`a ? b : c /x/`), a `%` literal's kind
-  right after a name (`a%w[x]`) and a backtick method (`x.\`y`) are read as
-  the grammar may, and to the end of the line (to the end of the code if the
-  line may start a literal) every character past ASCII counts, as it does
-  where the reader cannot tell a division from a regular expression
-  (`x ?"a" : "é"`). A character in a string, a comment, a document, a heredoc's
+  after a value (`{"a":c}`, `a ? (b) :c`) is read as the operator it is. Where
+  the reader cannot tell what the grammar reads, to the end of the line (to the
+  end of the code if the line may start a literal) every character past ASCII
+  counts, as it does where it cannot tell a division from a regular expression
+  (`x ?"a" : "é"`): a `:` after a name and a space with a `?` open (`a ? b
+  :c`), a name given a literal after a conditional's colon (`a ? b : c /x/`), a
+  `%` literal's kind right after a name (`a%w[x]`), a lone carriage return in
+  or right after a heredoc's start, and an `__END__` after a line that goes on
+  (`x = 1 +`, `foo.`) is no end of the code. A backtick method (`x.\`y`) is no
+  string. A character in a string, a comment, a document, a heredoc's
   body (a `#@name` in it too: `x = <<A\nHi #@name, café\nA` is read as it was),
   a `%` literal's text (`puts "café"`, `%q(é)`, `/é/i`), and in a name no `:` or
   `!` ends (`café = 1`, `Café::Bar`), is read as its ASCII twin is, and no
