@@ -36,6 +36,17 @@ a caller is here, what it changes inside a guard is in the commits.
   `!` ends (`café = 1`, `Café::Bar`), is read as its ASCII twin is, and no
   everyday answer moves. JavaScript with an ASCII control U+001C to U+001F in
   its code is `unknown` the same way.
+
+## 0.3.37 (2026-12-05)
+
+A patch release, of five issues. What the shell guard answers changes, and
+what a caller compiles against does not: a name after a `cd` to a folder only
+known when it runs, or to a folder outside the workspace, is judged from where
+the `cd` moved, in POSIX, PowerShell and cmd; a system secret below a folder
+only known when it runs is read in POSIX as in the other shells; and more ways
+a line sets a loader variable, and `PROMPT_COMMAND` and the prompts, are read.
+Of the 2,934 everyday answers, 2,908 are `safe`, as in 0.3.36, and none moved.
+
 - `milo-guards-shell`: more ways a line sets a variable to a value only known
   when it runs are read as `read` is, and `PROMPT_COMMAND` and the prompts are
   read as the code they hold
