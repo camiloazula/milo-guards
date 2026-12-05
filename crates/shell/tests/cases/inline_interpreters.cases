@@ -1451,6 +1451,20 @@ posix finds=unknown | GEM_HOME=.. rake
 posix finds=unknown | GEM_PATH=.. rake
 posix finds=unknown | BUNDLE_PATH=.. bundle exec rake
 posix safe | RUBYLIB=. ruby x.rb
+
+# A relative path a loader names after a `cd` is from the folder the `cd` moved
+# to: outside the workspace, a temporary folder too, it loads code the line
+# does not show.
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd sub && RUBYLIB=../.. ruby x.rb
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd /home/me && RUBYLIB=lib ruby x.rb
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd /tmp && GEMRC=x.rc gem list
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd /tmp && RUBYOPT=-r./x ruby y.rb
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd /home/me && ruby -r ./x y.rb
+posix finds=unknown reason="loads Ruby code from outside the workspace" | cd sub && rake -f ../../Rakefile
+posix safe | cd sub && RUBYLIB=.. ruby x.rb
+posix safe | cd sub && RUBYLIB=lib ruby x.rb
+posix safe | cd sub && GEMRC=x.rc gem list
+posix safe | cd sub && rake -f ../Rakefile
 posix safe | ruby -I . x.rb
 posix safe | ruby -C . x.rb
 # Rake splits the folders of `-R` at the separator.

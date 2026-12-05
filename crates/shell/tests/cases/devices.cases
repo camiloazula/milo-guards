@@ -19,8 +19,8 @@ powershell safe | cd $dir; python x.py | Out-File -FilePath NUL
 powershell safe | Set-Location $dir; python x.py > $null
 powershell safe | cd $dir; python x.py > CON
 # After one it can.
-powershell safe | cd C:\\other; python x.py > $null
-powershell safe | cd C:\\other; python x.py > NUL
+powershell safe | cd sub; python x.py > $null
+powershell safe | cd sub; python x.py > NUL
 # The other reserved device names are devices in any folder too, and the
 # null device in the device namespace is the null device, in any case.
 powershell safe | cd $dir; python x.py > AUX
@@ -108,7 +108,7 @@ cmd safe | cd %X% & bash x.sh 2> nul
 cmd safe | cd %X% & bash x.sh >nul 2>&1
 cmd safe | cd %X% & bash x.sh > nul:
 cmd safe | cd %X% & bash x.sh > con
-cmd safe | cd /d C:\\other & bash x.sh > nul
+cmd safe | cd /d C:\\Users\\me\\dev\\repo\\sub & bash x.sh > nul
 cmd finds=overwrite | cd %X% & bash x.sh > out.txt
 cmd finds=overwrite | cd %X% & bash x.sh > sub\\nul
 cmd finds=overwrite | cd %X% & bash x.sh > nulx

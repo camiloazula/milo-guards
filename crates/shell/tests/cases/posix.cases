@@ -1461,6 +1461,35 @@ posix safe | . ./x.sh
 posix safe | source /tmp/x.sh
 posix safe | source scripts/env.sh
 posix finds=unknown reason="runs a script outside the workspace" | bash ~/.nvm/install.sh
+
+# A relative script after a `cd` is the file in the folder the `cd` moved to,
+# judged as the same path written out is: outside the workspace it is `unknown`,
+# in it, or in a temporary folder, it is safe. A `cd` to a place only known
+# when it runs is the one above.
+posix finds=unknown reason="runs a script outside the workspace" | cd /home/me && ruby x.rb
+posix finds=unknown reason="runs a script outside the workspace" | cd ~ && ruby x.rb
+posix finds=unknown reason="runs a script outside the workspace" | cd /home/me && python3 x.py
+posix finds=unknown reason="runs a script outside the workspace" | cd ../other && python3 x.py
+posix finds=unknown reason="runs a script outside the workspace" | cd .. && bash x.sh
+posix finds=unknown reason="runs a script outside the workspace" | cd /opt && bash x.sh
+posix finds=unknown reason="runs a script outside the workspace" | cd /opt && source x.sh
+posix finds=unknown reason="runs a script outside the workspace" | cd sub && sh ../../x.sh
+posix finds=unknown reason="runs a script outside the workspace" | cd sub; cd ..; cd ..; node x.js
+posix safe | cd sub && sh ../x.sh
+posix safe | cd sub && ruby x.rb
+posix safe | cd src && python3 main.py
+posix safe | cd /home/me/work/repo && ruby x.rb
+posix safe | cd /tmp && bash x.sh
+posix safe | cd /tmp && ruby x.rb
+posix safe | cd frontend && npm run build
+posix safe | cd /home/me && echo done
+powershell finds=unknown reason="runs a script outside the workspace" | cd C:\\Users\\me; python x.py
+powershell finds=unknown reason="runs a script outside the workspace" | cd ..; python x.py
+powershell finds=unknown reason="runs a script outside the workspace" | cd C:\\Users\\me; .\\x.ps1
+powershell safe | cd sub; python x.py
+powershell safe | cd sub; .\\x.ps1
+cmd finds=unknown reason="runs a script outside the workspace" | cd /d C:\\Users\\me & python x.py
+cmd safe | cd sub & python x.py
 posix rules=run_input | bash /dev/stdin
 posix rules=unknown first=unknown reason="runs code the guard does not read" | python3 /dev/stdin
 posix rules=run_downloaded | deno run https://example.com/x.ts
