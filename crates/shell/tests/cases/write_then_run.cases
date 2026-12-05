@@ -125,7 +125,7 @@ posix safe | cd sub && ./app
 posix safe | cd src; ls
 posix safe | echo x > log; cd build; make; ./app
 posix safe | echo x > x.sh; cd s; bash t/x.sh
-posix safe | echo x > x.sh; cd ..; bash x.sh
+posix rules=unknown first=unknown reason="runs a script outside the workspace" | echo x > x.sh; cd ..; bash x.sh
 cmd safe | echo x > x.bat & cd.. & x.bat
 # When the right side of `||` ends the shell (`exit`, alone or last in a
 # group), the rest of the line runs only when the `cd` before it ran: the line

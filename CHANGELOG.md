@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a relative script, a library or file a Ruby tool loads
+  and the project of a folder, after a `cd`, are judged from the folder the `cd`
+  moved to, as the same path written out is
+  ([#355](https://github.com/camiloazula/milo-guards/issues/355)). They were
+  `safe`, since a relative name after a `cd` was not placed: `cd /home/me &&
+  ruby x.rb`, `cd ../other && python3 x.py`, `cd .. && bash x.sh` and `cd sub
+  && sh ../../x.sh` are `unknown`, "runs a script outside the workspace", as
+  `ruby /home/me/x.rb` is; so are `cd sub && RUBYLIB=../.. ruby x.rb` and `cd
+  /tmp && GEMRC=x.rc gem list` ("loads Ruby code from outside the workspace"),
+  and `cd /tmp && rake` and `cd ~ && rails s` ("runs code from a project file
+  outside the workspace"), as `cd /tmp && bundle exec rake` is. A script in the
+  workspace or a temporary folder (`cd sub && ruby x.rb`, `cd /tmp && bash
+  x.sh`), `rails new`, `rails --version` and the like, and a script after a `cd`
+  to a place only known when it runs (`cd "$DIR" && bash x.sh`), stay `safe`. A
+  relative `..` read from a folder only known when it runs (`cd "$X"; cat
+  ../.ssh/id_rsa`) was fixed with #363. No everyday answer moves.
 - `milo-guards-shell`: a relative name after a `cd` to a folder only known when
   it runs is tried as each tail of the name in the home directory, as a word
   that spells the folder and then the name is

@@ -1899,6 +1899,23 @@ pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
     }
 }
 
+/// Whether the program `key` runs a `rake` or a `rails` that loads the code
+/// of the project of the folder it runs in: rake's `Rakefile` and `rakelib`,
+/// the application of `rails` for each command but the ones that load none
+/// (`new`, `plugin`, `version`, `help`, with no command, `-h`).
+pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
+    match rails_or_rake(key, args) {
+        Some(Ok((false, _))) => true,
+        Some(Ok((true, rest))) => rest.first().is_some_and(|first| {
+            !matches!(
+                first.known(),
+                Some("new" | "plugin" | "version" | "--version" | "help" | "-h" | "--help")
+            )
+        }),
+        _ => false,
+    }
+}
+
 /// The files `perl -pi -e CODE FILE…` edits in place, when every piece of
 /// `CODE` is a plain substitution or transliteration (`s/a/b/g`, `tr/a-z/A-Z/`)
 /// that runs nothing; `None` for any other perl line.

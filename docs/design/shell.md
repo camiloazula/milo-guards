@@ -2330,7 +2330,15 @@ project named outside the workspace (`bundle exec --gemfile=/tmp/x/Gemfile`,
 --directory /tmp/p run`) is `unknown`, `runs code from a project file outside
 the workspace`, unless the line has a finding of its own; it is judged with
 the directories, as an import of inline Python is, so after `cd /tmp` a
-relative one is outside too. One inside the workspace is as before. A runner
+relative one is outside too. One inside the workspace is as before. `rake` and
+`rails` (`spring rake`, `ruby bin/rake`) load the project of the folder they
+run in, its `Rakefile` and `rakelib`, or the application: they set up the
+project of `.` as a runner with no option does, so `cd /tmp && rake` and `cd ~
+&& rails s` are `unknown` too, after the `cd` of a place only known when it
+runs as well, and a Ruby's `-C` moves the folder (`ruby -C /work/app bin/rake`
+is the project of `/work/app`). The commands of `rails` that load no
+application (`new`, `plugin`, `version`, `help`, `-h`, `--help`, `--version`,
+and `rails` alone) set none up. A runner
 with no such option sets up the project of where the line is, which is judged
 the same: `cd /tmp && bundle exec rake` and `cd /tmp && uv run pytest` are
 `unknown`, as is every subcommand of bundle but `version`, `help`, `config` and
@@ -5544,10 +5552,16 @@ not read: `unknown`, "runs code the guard does not read"
 file (`python3
 scripts/gen.py`, `node build.js`) is the workspace's own code and is not read.
 One a shell or an interpreter runs by a path outside every workspace folder
-and temporary folder, as written from the working directory (`bash
+and temporary folder, as written from the folder the line is in (`bash
 ~/.ssh/x`, `python3 /opt/x.py`, `bash ../other/x.sh`, `powershell -File
 C:\Users\me\x.ps1`), is not: it is `unknown`, "runs a script outside the
-workspace". So is the script PowerShell's `Invoke-Command`, `Start-Job` and
+workspace". The folder is the working directory, or where a `cd` has moved the
+line to, so a relative name is judged as the path it is there: `cd /home/me &&
+ruby x.rb` and `cd ../other && python3 x.py` are `unknown` as `ruby
+/home/me/x.rb` and `python3 ../other/x.py` are, and so is `cd sub && sh
+../../x.sh`; `cd sub && ruby x.rb` and `cd /tmp && bash x.sh` are safe. After a
+`cd` to a place only known when it runs the script is not placed, and is safe
+unless the line writes a file (`cd "$DIR" && bash x.sh`). So is the script PowerShell's `Invoke-Command`, `Start-Job` and
 `Start-ThreadJob` take by `-FilePath` (`Start-Job -FilePath $HOME\x.ps1`), and a
 string of code that is one word and a path, which `Invoke-Expression` (`iex`)
 runs as the file it names (`iex C:\Users\me\x`; a string of more than the
@@ -5771,8 +5785,10 @@ outside the workspace for its own variables, and `NVM_DIR` and `SDKMAN_DIR`
 `NVM_DIR`, `sdk` for the sdkman folders), and not for any other program (Windows reads
 their names in any case, so a POSIX shell on a Windows machine does:
 `rubylib=/tmp rake` is `unknown` there and safe on a POSIX machine). The folders and
-files they name are judged by where they are (`RUBYLIB=lib` is safe, `RUBYLIB=/tmp/x`
-is `unknown`; a temporary folder is outside), `RUBYOPT` by the libraries and load
+files they name are judged by where they are, a relative one from the folder
+the line is in, where a `cd` moved it to (`RUBYLIB=lib` is safe, `RUBYLIB=/tmp/x`
+is `unknown`, so is `cd sub && RUBYLIB=../.. ruby x.rb`; a temporary folder is
+outside), `RUBYOPT` by the libraries and load
 paths of its `-r`, `-I` and `--require` (a library by name is an installed one;
 `-W0`, `--yjit` and the like change nothing loaded), and a value only known when
 it runs, or an option of `RUBYOPT` the guard cannot place, is `unknown`;

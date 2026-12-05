@@ -1143,6 +1143,38 @@ powershell safe | .\\shutdown.ps1
 # A project a runner sets up runs its code, from the folder the line runs in
 # when the line names none.
 posix safe | bundle exec rake
+
+# rake and rails load the project of the folder they run in, as bundler does:
+# outside the workspace, a temporary folder too, it is `unknown`; rails' own
+# commands that load no application, and a ruby that moves into the workspace
+# first, are not.
+posix safe | rake
+posix safe | rails s
+posix safe | cd sub && rake
+posix safe | cd /home/me/work/repo && rake
+posix safe | cd /home/me/work/repo && rails server
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /home/me && rake
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /tmp && rake
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd ~ && rails s
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd ../other && rake
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /tmp && rails db:migrate
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /tmp && rails server
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /tmp && spring rake
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd /tmp && ruby bin/rake
+posix finds=unknown reason="runs code from a project file outside the workspace" | cd "$X" && rake
+posix safe | cd /tmp && ruby -C /home/me/work/repo bin/rake
+posix safe | cd /tmp && rails
+posix safe | cd /tmp && rails new app
+posix safe | cd /tmp && rails plugin new app
+posix safe | cd /tmp && rails version
+posix safe | cd /tmp && rails --version
+posix safe | cd /tmp && rails help
+posix safe | cd /tmp && rails -h
+posix safe | cd /tmp && rails --help
+powershell finds=unknown reason="runs code from a project file outside the workspace" | cd C:\\Users\\me; rake
+powershell safe | cd sub; rake
+cmd finds=unknown reason="runs code from a project file outside the workspace" | cd /d C:\\Users\\me & rake
+cmd safe | cd sub & rake
 posix finds=unknown | cd /tmp && bundle exec rake
 posix finds=unknown | cd /tmp && bundle exec --gemfile=Gemfile rake
 posix finds=unknown | cd /tmp && uv run pytest

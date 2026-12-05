@@ -2340,6 +2340,11 @@ pub(super) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     // starts (`-`: the `Gemfile` found from the folder it runs in).
     if key != "uv" {
         let moved = ruby_moved(key, unit);
+        // rake and rails load the project of the folder they run in.
+        if super::loads_rake_project(key, &unit.args) {
+            let folder = moved.clone().unwrap_or_else(|| Arg::Known(".".to_string()));
+            found.push((folder, false));
+        }
         for (value, other_case) in variable_values(unit, "RUBYGEMS_GEMDEPS") {
             let folder = match value.known() {
                 Some("-") => moved.clone().unwrap_or_else(|| Arg::Known(".".to_string())),

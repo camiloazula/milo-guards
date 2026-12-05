@@ -2232,18 +2232,8 @@ impl Checker<'_> {
         why: &'static str,
         folder: bool,
     ) {
-        // An init script is judged as the program it is; a relative name
-        // after a `cd` is in the folder the `cd` moved to, which the line's
-        // own rules judge.
+        // An init script is judged as the program it is.
         if script.known().is_some_and(settings::is_init_script) {
-            return;
-        }
-        let rooted = script.known().is_some_and(|text| {
-            text.starts_with(['/', '~'])
-                || (unit.shell != Shell::Posix
-                    && (text.starts_with('\\') || path::drive_of(text).is_some()))
-        });
-        if !rooted && unit.dir.is_some() {
             return;
         }
         let place = self.place(unit.shell, unit.scope(), script, Access::Item);

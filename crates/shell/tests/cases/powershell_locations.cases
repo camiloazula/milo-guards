@@ -69,12 +69,12 @@ powershell finds=overwrite | New-PSDrive -Name X -PSProvider Function -Root \\; 
 # `Env:` and the like `NUL` and `CON` are ordinary item names, so deleting,
 # moving or changing one changes that item.
 # A write or a redirect fails there, so it stays harmless.
-powershell safe | cd HKCU:\\Software\\Foo; python x.py > NUL
-powershell safe | cd HKCU:\\Software\\Foo; python x.py > $null
-powershell safe | cd HKCU:\\Software\\Foo; python x.py | Out-File NUL
+powershell rules=unknown first=unknown reason="runs a script outside the workspace" | cd HKCU:\\Software\\Foo; python x.py > NUL
+powershell rules=unknown first=unknown reason="runs a script outside the workspace" | cd HKCU:\\Software\\Foo; python x.py > $null
+powershell rules=unknown first=unknown reason="runs a script outside the workspace" | cd HKCU:\\Software\\Foo; python x.py | Out-File NUL
 # After a cd to the file system it is the device.
 powershell safe | cd C:\\other; Remove-Item NUL
-powershell safe | cd C:\\other; python x.py > CON
+powershell rules=unknown first=unknown reason="runs a script outside the workspace" | cd C:\\other; python x.py > CON
 # `$null` is the null value in any provider.
 powershell safe | cd HKCU:\\Software\\Foo; Remove-Item $null
 powershell safe | python x.py > $null
@@ -127,7 +127,7 @@ powershell finds=overwrite | cd Alias:; Set-Item NUL -Value Remove-Item
 # `-OutFile`); `Set-Content` and the like take an item of `Function:`,
 # `Alias:`, `Env:` and `Variable:`, and a copy's destination is a key in the
 # registry.
-powershell safe | cd HKCU:\\Software\\Foo; python x.py | Tee-Object -FilePath NUL
+powershell rules=unknown first=unknown reason="runs a script outside the workspace" | cd HKCU:\\Software\\Foo; python x.py | Tee-Object -FilePath NUL
 powershell safe | cd HKCU:\\Software\\Foo; Invoke-WebRequest http://x/y -OutFile NUL
 powershell safe | cd C:\\other; Set-Content NUL x
 powershell safe | cd C:\\other; Copy-Item x NUL
