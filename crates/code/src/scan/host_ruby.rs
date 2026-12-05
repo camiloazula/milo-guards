@@ -103,6 +103,25 @@ pub(super) fn after_regex(text: &[u8], at: usize) -> usize {
     usize::from(past_ascii(text, at + flags))
 }
 
+/// Where the line that holds `at` ends (at its line feed or carriage return,
+/// or the end of the text), and whether the text from `at` to there, but the
+/// spaces and tabs that end it, ends with `word`: where the grammar reads a
+/// heredoc's end again (after a variable a `#$` or a `#@` interpolates), the
+/// heredoc ends only if that is so.
+pub(super) fn line_ends_with(text: &[u8], at: usize, word: &[u8]) -> (usize, bool) {
+    let rest = text.get(at..).unwrap_or_default();
+    let length = rest
+        .iter()
+        .position(|&byte| byte == b'\n' || byte == b'\r')
+        .unwrap_or(rest.len());
+    let line = &rest[..length];
+    let trimmed = line
+        .iter()
+        .rposition(|&byte| !matches!(byte, b' ' | b'\t'))
+        .map_or(&line[..0], |last| &line[..=last]);
+    (at + length, trimmed.ends_with(word))
+}
+
 /// How many characters past ASCII the scanner asks about in the word of
 /// `text` from `start` to `end`: whether a `:` or a `!` follows the word as
 /// the scanner reads it, which it reads as far as its C library classes the

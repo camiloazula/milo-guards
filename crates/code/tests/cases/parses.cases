@@ -177,3 +177,45 @@ ruby parses=yes | puts 1\n__END__\ncaf\u{e9}\u{3000}
 # Where the reader cannot tell what the text is, every character past ASCII
 # counts.
 ruby parses=no | x ?"a" : "\u{e9}"
+# A `:` right after a value may be a conditional's colon (`a ? b :c`) or a
+# string key's (`{"a":c}`), which the grammar reads, and what follows is code;
+# a `%` literal ends at its delimiter before an escape or a field starts; and
+# a short interpolation in a heredoc's body does not make the rest of the code
+# unsure.
+ruby parses=no | y = 1 ? 2 :\u{e9}!
+ruby parses=no | x = a ? b :c\u{e9}!
+ruby parses=no | x = a ? b :%w[a\u{3000}b]
+ruby parses=no | puts(a ? b :/a/\u{e9})
+ruby parses=no | x = a ? b :-\u{10031}
+ruby parses=no | x = {"a":-\u{10031}}
+ruby parses=no | x = {"a":\u{e9}!}
+ruby parses=no | x = a ? b :%q("); y = %w[a\u{3000}b]
+ruby parses=yes | x = a ? :b : "caf\u{e9}"
+ruby parses=yes | puts x ? :yes : :no # \u{e9}
+ruby parses=yes | x = a ? b : c\nputs :c, "caf\u{e9}"
+ruby parses=no | x = %q\\a\\ + 1; y = %w[a\u{3000}b]
+ruby parses=no | x = %x\\a\\ + 1; y = %w[a\u{3000}b]
+ruby parses=no | x = %r\\a\\\u{e9}
+ruby parses=no | foo %#a#{ }\ny = %w[a\u{3000}b]
+ruby parses=no | foo %Q#a#{ }\ny = /a/\u{e9}
+ruby parses=yes | x = %q\\a\\ + "caf\u{e9}"
+ruby parses=no | f(\n__END__\n)\ny = %w[a\u{3000}b]
+ruby parses=no | x = [1,\n__END__\n]; y = %w[a\u{3000}b]
+ruby parses=no | x = "#{\n__END__\n}"\ny = %w[a\u{3000}b]
+ruby parses=yes | puts 1\n__END__\ncaf\u{e9} %w[a\u{3000}b]
+ruby parses=no | x = $a\u{e9}!
+ruby parses=yes | x = $a\u{e9}
+ruby parses=yes | x = <<A\nHi #@name, caf\u{e9}\nA\n
+ruby parses=yes | x = <<A\nHi #@name\nA\nputs "caf\u{e9}"
+ruby parses=no | x = <<A\nHi #@name caf\u{e9} A\nA\n
+ruby parses=no | x = %w[a\u{1c}b]
+ruby parses=no | x = %w[a\u{1f}b]
+ruby parses=no | x = %w[a\u{1001c}b]
+ruby parses=yes | x = %w[a\u{1b}b]
+ruby parses=no | x = foo.`%w[a\u{3000}b]
+ruby parses=no | x = $a%w[a\u{3000}b]
+ruby parses=no | x = a ? b : c /%w[a\u{3000}b]
+ruby parses=no | x = a ? b : c <<A\n%w[a\u{3000}b]
+javascript parses=no | x\u{1c}= 1
+javascript parses=no | f(a) / b; '\u{1f}'
+javascript parses=yes | x = '\u{1c}' // \u{1d}

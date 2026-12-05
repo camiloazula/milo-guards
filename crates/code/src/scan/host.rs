@@ -85,7 +85,7 @@ const OPERAND_KEYWORDS: [&str; 14] = [
 /// everywhere after a place the scan cannot tell code from them. Linear in the
 /// length of the code, with no recursion.
 pub(crate) fn javascript(code: &str) -> usize {
-    if code.is_ascii() {
+    if code.is_ascii() && !code.bytes().any(|byte| matches!(byte, 0x1c..=0x1f)) {
         return 0;
     }
     let chars: Vec<char> = code.chars().collect();
@@ -204,6 +204,10 @@ pub(crate) fn javascript(code: &str) -> usize {
                         head = false;
                     }
                 }
+                if c.is_ascii() && blank(c) {
+                    // An ASCII control Microsoft's library reads as a space.
+                    found += 1;
+                }
                 if !c.is_ascii() {
                     found += usize::from(asked(&chars, i));
                     // A name, as far as the scan needs to know.
@@ -300,8 +304,8 @@ fn escape(chars: &[char], at: usize) -> usize {
 /// A character past ASCII that some C library reads as a space or a blank:
 /// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
 /// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, and a character past U+FFFF whose low 16 bits are one or an ASCII
-/// white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are;
+/// U+FEFF, the ASCII controls U+001C to U+001F, and a character past U+FFFF
+/// whose low 16 bits are one or an ASCII white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are;
 /// Microsoft's library reads it so). Unicode's properties are the same on
 /// every host; the libraries' tables are not, so this is a fixed one that
 /// holds all of them.
@@ -321,7 +325,10 @@ pub(super) fn blank(c: char) -> bool {
     if code > 0xFFFF {
         char::from_u32(code & 0xFFFF).is_some_and(low)
     } else {
-        !c.is_ascii() && low(c)
+        // The ASCII control characters U+001C to U+001F are white space to a
+        // library whose table classes them so (Microsoft's), and no other
+        // ASCII character is read differently by any.
+        matches!(c, '\u{1c}'..='\u{1f}') || (!c.is_ascii() && low(c))
     }
 }
 
@@ -334,11 +341,11 @@ fn asked(chars: &[char], at: usize) -> bool {
     let Some(&c) = chars.get(at) else {
         return false;
     };
-    if c.is_ascii() {
-        return false;
-    }
     if blank(c) {
         return true;
+    }
+    if c.is_ascii() {
+        return false;
     }
     let before = chars.get(..at).unwrap_or_default();
     if before.last() == Some(&'.') {
@@ -421,6 +428,17 @@ mod tests {
         assert_eq!(javascript("\u{feff}\u{feff}a"), 1);
         assert_eq!(javascript("\u{feff}\u{3000}a"), 1);
         assert_eq!(javascript("a\n\u{feff}b"), 1);
+    }
+
+    #[test]
+    fn an_ascii_control_a_library_reads_as_a_space_counts_in_code_only() {
+        assert_eq!(javascript("x\u{1c}= 1; '\u{e9}'"), 1);
+        assert_eq!(javascript("x\u{1f}= 1; '\u{e9}'"), 1);
+        assert_eq!(javascript("x\u{1b}= 1; '\u{e9}'"), 0);
+        assert_eq!(javascript("x\u{20}= 1; '\u{e9}'"), 0);
+        assert_eq!(javascript("x = '\u{1c}' // \u{1d}"), 0);
+        assert_eq!(javascript("f(a) / b; '\u{1c}'"), 1);
+        assert!(blank('\u{1c}') && blank('\u{1f}') && !blank('\u{1b}') && !blank(' '));
     }
 
     #[test]

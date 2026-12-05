@@ -196,3 +196,61 @@ fn ruby_says_why_it_does_not_read_code() {
     assert!(parses(Ruby, &brackets(400)));
     assert!(!parses(Ruby, &brackets(401)));
 }
+
+#[test]
+fn ruby_where_the_scan_cannot_tell_the_grammar_s_reading_is_not_read() {
+    use milo_guards_code::{refusal, Language::Ruby};
+    // A conditional's colon, a string key's, a literal that ends at its
+    // delimiter before an escape or a field, an `__END__` that is no end, a
+    // global's name, a controls some library reads as a space.
+    for code in [
+        "y = 1 ? 2 :\u{e9}!",
+        "x = a ? b :c\u{e9}!",
+        "x = a ? b :<<A\n#$\u{e9}\nA\n",
+        "x = a ? b :%w[a\u{3000}b]",
+        "puts(a ? b :/a/\u{e9})",
+        "x = a ? b :%r{a}\u{e9}",
+        "x = a ? b :`#$\u{e9}`",
+        "x = a ? b :`\"`\nputs %w[a\u{3000}b]",
+        "x = a ? b :%q(\"); y = %w[a\u{3000}b]",
+        "x = 1 ? 2 :-\u{10031}",
+        "x = {\"a\":-\u{10031}}",
+        "x = {\"a\":\u{e9}!}",
+        "x = %q\\a\\ + 1; y = %w[a\u{3000}b]",
+        "x = %x\\a\\ + 1; y = %w[a\u{3000}b]",
+        "x = %r\\a\\\u{e9}",
+        "x = %w\\a\\ + [1]; h = {\u{e9}!: 1}",
+        "foo %#a#{ }\ny = %w[a\u{3000}b]",
+        "foo %Q#a#{ }\ny = /a/\u{e9}",
+        "f(\n__END__\n)\ny = %w[a\u{3000}b]",
+        "x = [1,\n__END__\n]; y = %w[a\u{3000}b]",
+        "x = \"#{\n__END__\n}\"\ny = %w[a\u{3000}b]",
+        "x = $a\u{e9}!",
+        "f \u{e9}:1",
+        "f(\u{e9}:\u{e9})",
+        "x = %w[a\u{1c}b]",
+        "x = %w[a\u{1f}b]",
+        "x = foo.`%w[a\u{3000}b]",
+        "x = $a%w[a\u{3000}b]",
+        "x = a ? b : c /%w[a\u{3000}b]",
+        "x = a ? b : c <<A\n%w[a\u{3000}b]",
+        "x = <<A\nHi #@name caf\u{e9} A\nA\n",
+    ] {
+        assert!(refusal(Ruby, code).is_some(), "{code:?}");
+    }
+    // What an everyday line holds is read.
+    for code in [
+        "x = a ? :b : \"caf\u{e9}\"",
+        "puts x ? :yes : :no # \u{e9}",
+        "x = a ? b : c\nputs :c, \"caf\u{e9}\"",
+        "x = %q\\a\\ + \"caf\u{e9}\"",
+        "puts 1\n__END__\ncaf\u{e9} %w[a\u{3000}b]",
+        "x = $a\u{e9}",
+        "x = <<A\nHi #@name, caf\u{e9}\nA\n",
+        "x = <<A\nHi #@name\nA\nputs \"caf\u{e9}\"",
+        "x = %w[a\u{1b}b]",
+        "puts \"#$0 \u{e9}\" + a % 2.to_s",
+    ] {
+        assert!(refusal(Ruby, code).is_none(), "{code:?}");
+    }
+}

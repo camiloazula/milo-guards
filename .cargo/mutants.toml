@@ -31,4 +31,13 @@ exclude_re = [
     # than the line allows, but the script is the first thing it reads, and
     # no wrapper stands in front of it, so no input differs.
     '^crates/shell/src/launch\.rs:\d+:\d+: replace - with \+ in add_plain$',
+    # The Ruby scan keeps where the line of the last `#$` or `#@` in a
+    # heredoc's body ends, and whether it ends with the heredoc's word, so a
+    # line of thousands of them is read once and not once for each. Read
+    # again each time (the guard `at < line_end` false, or `<` made `==` or
+    # `<=`: `at` is a `#` and `line_end` a line break, so `<=` is `<`) the
+    # answer is the same, and only the time is not: quadratic in the line,
+    # which the 16 KiB the reader reads at most makes a few milliseconds, no
+    # test can tell from the cached one.
+    '^crates/code/src/scan/ruby\.rs:\d+:\d+: replace (match guard at < line_end with false|<\s+with (==|<=)) in ruby$',
 ]
