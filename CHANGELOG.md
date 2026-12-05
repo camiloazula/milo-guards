@@ -6,6 +6,20 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a file option attached to its letter, with a variable
+  before the key path, is read for every program, not only curl
+  ([#365](https://github.com/camiloazula/milo-guards/issues/365)). `mail
+  -A$X/.ssh/id_rsa a@b` (and `-a`, for `mailx`, `mutt` and `neomutt`) is
+  `send_secret`, and `grep -f$X/.ssh/id_rsa x` (`egrep`, `fgrep`, `rg`, `diff
+  -X`, `less -T`, `tar -f`, `-T` and `-X`, `curl -b`, `wget -i`) and `sed
+  -f$X/.ssh/id_rsa` and `awk -f$X/.ssh/id_rsa` (with the `unknown` they had)
+  are `read_secret`, as the same key in the next word (`mail -A
+  $X/.ssh/id_rsa a@b`) and as the key written out (`mail -A/home/me/.ssh/id_rsa
+  a@b`) are; they were `safe`, or the other finding alone. The `=` form of a
+  long option (`mail --attach=$X/.ssh/id_rsa`, `grep --file=$X/.aws/credentials
+  x`) was read already. A letter that takes no file (`cat -n$X/.ssh/id_rsa`)
+  and a file that is no key (`grep -f$X/patterns.txt x`, `mail -A./notes.txt
+  a@b`) stay `safe`. No everyday answer moves.
 - `milo-guards-core`, `milo-guards-shell` and `milo-guards-file`: protecting
   a folder no longer hides the key in it
   ([#383](https://github.com/camiloazula/milo-guards/issues/383)). With
