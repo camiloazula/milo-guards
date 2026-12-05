@@ -5576,7 +5576,16 @@ read all the way down (`TarFile.add`, `copytree`, `make_archive`) is judged as
 `grep -r` is. A `chdir` moves the code's own paths, not the line's, and is read
 where the code runs it: in code that changes directory, each relative path is
 judged from every directory the code may be in, and is only known when it runs
-when they cannot be told.
+when they cannot be told. The code is judged from at most twelve places (the
+start, each `chdir`'s target and each run of targets from the first); past
+twelve, or when the targets mix absolute folders and folders below, go up or
+are only known when it runs, it is judged from none known. The places are
+counted before any is built, so thousands of `chdir`s cost no more than their
+number (200 MB at the reader's length limit when they were built first, 13 MB
+now). A test in `src/inline/apply.rs` holds the count in every build (no place
+is built past twelve); `tests/memory.rs` holds the memory, on Linux in an
+optimized build, and `tests/timing.rs` only a time no worse than ten times for
+four times the code, which the old read met too.
 
 **Where the code comes from.** `python`, `python3` (and `python3.12`),
 `python2`, `pypy`, `pypy3`, `pypy-c`, `python3-intel64`, `ipython`, and `py`

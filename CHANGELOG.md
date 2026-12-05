@@ -6,6 +6,18 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: inline code of thousands of `chdir`s is read in memory
+  and time linear in the code, not the square of it
+  ([#346](https://github.com/camiloazula/milo-guards/issues/346)). The places
+  inline code may be in when it runs an act (the start, each `chdir`'s target
+  and each run of targets from the first) were built before they were counted
+  against the twelve there may be, and each run held a copy of the targets
+  before it: `python3 -c "from os import chdir as c;c('a');…"`, and the same in
+  Node and as a here-document, at the reader's 16 KiB limit, took 200 MB and
+  65 ms, and takes 13 MB and 23 ms (Ruby's `Dir.chdir'a';…`, a longer unit, 64
+  MB and 26 ms, and 10 MB and 14 ms). The places are counted before any is
+  built now, so the answer is the one it was: past twelve places (more than six
+  `chdir`s) the code is judged from none known, as before; no answer moves.
 - `milo-guards-shell`: a long folder kept after a `cd` is held once for the
   line, not copied into every command after it
   ([#369](https://github.com/camiloazula/milo-guards/issues/369)). A folder
