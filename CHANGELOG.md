@@ -6,6 +6,26 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: on Windows, a POSIX line (Git Bash, MSYS2, Cygwin) that
+  starts a Windows program on the `PATH` is judged as cmd and PowerShell judge
+  it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). With the
+  working directory and the home on a drive, `xcopy -E C:/Users/me/.ssh D:/x`
+  was `safe`; it is `read_secret` ("reads your SSH keys") and `overwrite`, as
+  `xcopy /E C:\Users\me\.ssh D:\x` is in cmd. So are `xcopy`, `robocopy`,
+  `findstr`, `certutil` and `comp` (what they read and where they write:
+  `xcopy -E src C:/Windows/System32`, `robocopy ~/.ssh x -E`), `schtasks`
+  (`schtasks -create -tn x -tr evil.exe` is `system_settings`, "creates a
+  scheduled task"), `format` (`wipe_disk`), `cipher -w` and `forfiles -c`. The
+  program is given the words the shell hands it: a drive's `/c/Users/me` and
+  `/cygdrive/c/Users/me` are `C:/Users/me`, `//E` is `/E`, and `-E` is
+  `/E` for the programs that take either (`xcopy`, `robocopy`, `schtasks`,
+  `cipher`, `forfiles`, `format`). What `reg`, `sc`, `net`, `vssadmin`, `wmic`,
+  `bcdedit`, `icacls`, `takeown` and `setx` find is what it was, and `del`,
+  `copy`, `move` and `type`, builtins of cmd and no programs a POSIX shell
+  starts, are not judged as cmd's. On a POSIX machine (the working directory
+  and the home not on a drive) these names are what they were, and no
+  everyday answer moves.
+
 - `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: Ruby that
   holds a character past ASCII where its grammar's scanner may ask the host's C
   library about it is not read, on every host, as JavaScript is

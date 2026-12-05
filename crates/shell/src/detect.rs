@@ -1242,6 +1242,7 @@ impl Checker<'_> {
 
     /// [`Self::unit`], once the unit is the one being judged.
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: bool) {
+        let before = self.found.len();
         self.called(unit);
         let Some(key) = unit.key() else {
             // A program only known when it runs may be a shell, or start one.
@@ -1270,6 +1271,23 @@ impl Checker<'_> {
         self.system(unit, &key);
         self.settings(at, unit, &key);
         self.code(unit, &key);
+        self.windows_program(at, unit, &key, before);
+    }
+
+    /// A Windows program on the `PATH` that a POSIX line runs on Windows
+    /// (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge it, on
+    /// the words the program is given (see [`crate::gitbash`]); what that
+    /// finds that the POSIX rules found too, from `before` on, is said once.
+    fn windows_program(&mut self, at: usize, unit: &Unit, key: &str, before: usize) {
+        if !self.split.on_windows() {
+            return;
+        }
+        let Some(view) = crate::gitbash::view(unit, key) else {
+            return;
+        };
+        let mine = self.found.len();
+        self.unit(at, &view, false);
+        self.once(before, mine);
     }
 
     fn elevated(&mut self, unit: &Unit, key: &str) {

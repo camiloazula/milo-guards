@@ -58,6 +58,7 @@ mod effect;
 mod explain;
 mod extended;
 mod fish;
+mod gitbash;
 mod inline;
 mod launch;
 mod located;
