@@ -8723,7 +8723,7 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
 mod tests {
     use super::{
         is_option_loader, names_one_path, parse, read_variable_command, ruby_loader, ruby_parts,
-        split, split_on, Arg, Recovery, Split, MAX_LEN, MAX_QUIET, MOST_LOOKED_AT,
+        split, split_on, Arg, Recovery, Split, MAX_LEN, MAX_QUIET, MOST_GRANTED, MOST_LOOKED_AT,
         MOST_RUBY_VALUES,
     };
     use crate::Shell;
@@ -8905,6 +8905,79 @@ mod tests {
         let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT)]).ruby_values_since(0);
         assert_eq!(found.len(), 1);
         assert!(unknown(&found));
+    }
+
+    #[test]
+    fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
+        let units = |count: usize| {
+            let line = vec!["ls"; count].join("; ");
+            split_on(&line, Shell::Posix, (None, None, false), false, false)
+        };
+        let held = |split: &Split, at: usize| -> Vec<String> {
+            split.units[at]
+                .argument_variables
+                .ruby_values()
+                .into_iter()
+                .map(|(name, value)| format!("{name}={}", value.text()))
+                .collect()
+        };
+        let value = |name: &str, text: &str| (name.to_string(), Arg::Known(text.to_string()));
+        // A grant reaches the units of its range, not the ones after it, and
+        // where two overlap a value both hold is held once.
+        let mut split = units(6);
+        split.give_granted(&[
+            (1..3, vec![value("IRBRC", "/opt/a")]),
+            (
+                2..4,
+                vec![value("IRBRC", "/opt/a"), value("PRYRC", "/opt/b")],
+            ),
+        ]);
+        let all = ["IRBRC=/opt/a".to_string(), "PRYRC=/opt/b".to_string()];
+        assert!(held(&split, 0).is_empty());
+        assert_eq!(held(&split, 1), all[..1]);
+        assert_eq!(held(&split, 2), all);
+        assert_eq!(held(&split, 3), all);
+        assert!(held(&split, 4).is_empty());
+        assert!(held(&split, 5).is_empty());
+        // A grant that ends where the line does reaches the last unit; one
+        // that starts and ends in the same place reaches none.
+        let mut split = units(3);
+        split.give_granted(&[
+            (2..9, vec![value("IRBRC", "/opt/a")]),
+            (1..1, vec![value("PRYRC", "/opt/b")]),
+        ]);
+        assert!(held(&split, 0).is_empty());
+        assert!(held(&split, 1).is_empty());
+        assert_eq!(held(&split, 2), all[..1]);
+        // Only so many distinct values are kept; past them a unit is given
+        // the one only known when it runs.
+        let mut split = units(MOST_GRANTED + 8);
+        let grants: Vec<_> = (0..MOST_GRANTED + 8)
+            .map(|at| (at..at + 1, vec![value("IRBRC", &format!("/opt/{at}"))]))
+            .collect();
+        split.give_granted(&grants);
+        assert_eq!(held(&split, 0), ["IRBRC=/opt/0".to_string()]);
+        assert_eq!(
+            held(&split, MOST_GRANTED - 2),
+            [format!("IRBRC=/opt/{}", MOST_GRANTED - 2)]
+        );
+        for at in MOST_GRANTED - 1..MOST_GRANTED + 8 {
+            let found = split.units[at].argument_variables.ruby_values();
+            assert_eq!(found.len(), 1, "{at}");
+            assert!(found[0].1.known().is_none(), "{at}");
+        }
+        // More values at once than a unit looks through end in that one too.
+        let mut split = units(2);
+        let many: Vec<_> = (0..MOST_RUBY_VALUES + 3)
+            .map(|at| value("IRBRC", &format!("/opt/{at}")))
+            .collect();
+        split.give_granted(&[(0..1, many)]);
+        let found = split.units[0].argument_variables.ruby_values();
+        assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
+        assert!(found
+            .last()
+            .is_some_and(|(_, value)| value.known().is_none()));
+        assert!(held(&split, 1).is_empty());
     }
 
     #[test]

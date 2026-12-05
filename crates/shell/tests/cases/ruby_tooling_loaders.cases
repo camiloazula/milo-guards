@@ -444,3 +444,14 @@ posix finds=unknown | RUBY_BUILD_DEFINITIONS=/opt/defs rbenv install 3.3.0
 posix safe | RUBY_BUILD_DEFINITIONS=defs rbenv install 3.3.0
 posix safe | LOCATION=/opt/x ls; rails app:template
 posix safe | LOCATION=/opt/x ls && rails app:template
+
+# A word of rake's `TESTOPTS` that is the value of an option of rspec is still
+# a file its test loader requires; the options of `SPEC_OPTS` are rspec's alone.
+posix finds=unknown | rake test TESTOPTS='-f /tmp/evil.rb'
+posix safe | SPEC_OPTS='-f /tmp/x' rspec
+
+# Only the programs that are the tools are read as them: the words of another
+# program are no script or options of rake, rspec or rails.
+posix safe | echo bin/rspec -r /opt/x
+posix safe | RAKEOPT=-w echo rake
+posix safe | LOCATION=/opt/x echo bin/rails app:template
