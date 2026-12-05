@@ -6045,11 +6045,12 @@ by its own name (`keys/signing.pem`), with `.` and `..` applied first
 (`src/../.env` is `.env`; a `..` above the first name climbs to another folder
 only known when it runs). A name that does not spell a named path's own last
 name (`signing.pem` alone) is not counted, since the folder could be any. What
-is left: core's own keys after such a `cd` are still looked for only by a
-plain name in the home directory (`cd "$x" && cat .ssh/id_rsa`, and in cmd
-the same, `%USERPROFILE%` being cmd's home), so `cd "$x"
-&& cat src/../.ssh/id_rsa` and a short name (`cd $root; Get-Content
-SSH~1\id_rsa`) are not read for them, as on `main`.
+is left: core's own keys after such a `cd` are looked for by each tail of
+a plain name in the home directory, as for a word that spells the folder and
+then the name (see below: `cd "$x" && cat me/.ssh/id_rsa` and `cd "$x" && cat
+src/../.ssh/id_rsa` are `read_secret`, and in cmd the same, `%USERPROFILE%`
+being cmd's home), but not a short name (`cd $root; Get-Content
+SSH~1\id_rsa`), as on `main`.
 
 A bracket is a character of a name written out (`cat
 'app/[id]/secret.json'`, `type app\[id]\secret.json`, `Get-Content
@@ -6368,7 +6369,20 @@ of a value put into a word alone do, so a line of many is `unknown` past it. A n
 only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
-read from it is read the same way. A name that is no key there is no finding.
+read from it is read the same way: the names of the folder after its first
+part only known when it runs and the names of the plain relative word (`..`
+included, each taking off the name before it) are read as the names of one
+word, `cd "$X" && cat me/.ssh/id_rsa` as `cat "$X"/me/.ssh/id_rsa`, so each tail
+of them may be a path in the home directory, which the folder may be or sit
+below (`me/.ssh/id_rsa` is `~/me/.ssh/id_rsa` and `~/.ssh/id_rsa`, `cd
+"$X/sub" && cat ../me/.ssh/id_rsa` the same, `cd "$X" && cat home/me/.ssh/id_rsa`
+`~/home/me/.ssh/id_rsa` and so on), whether the word is read, sent
+(`curl -T me/.ssh/id_rsa URL`, `scp`) or put to another command; the last eight
+names are tried, as for a word. A write is the write it is of the word: a file
+only known when it runs (`cd "$X" && echo x >> me/.bashrc`, as `echo x >>
+"$X"/me/.bashrc`), startup files and keys being named only for a word that
+spells them below the variable (`dd of=$X/.bashrc`). A name that is no key
+there (`cd "$X" && cat me/notes.txt`, `src/main.rs`) is no finding.
 
 A key or a credential the system itself keeps (`Windows\System32\config\SAM`,
 `ProgramData\ssh`, `/etc/shadow`) is read below such a folder too, in the
