@@ -12,7 +12,7 @@
 mod common;
 
 use common::inline::nest;
-use common::lines::{long_code, long_ruby_code};
+use common::lines::{long_code, long_program_calls, long_ruby_code, two_way_calls_then};
 use common::{posix, rules};
 use milo_guards_shell::{classify, Rule, Shell};
 
@@ -157,6 +157,55 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
                 "{at}"
             );
         }
+    }
+}
+
+#[test]
+fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them_is_found() {
+    // Four names of two strings of 3.8 KB among the words of each of many
+    // calls that start a program, then a delete of the home directory: the
+    // reader holds the bytes of the lists of all its calls, so the calls past
+    // what the code may build are one list each, and the reading goes on to
+    // the delete, which is found as the path it is (the reader's
+    // `tests/argument_lists.rs` holds the count). Given with `-c`, `-e` or in
+    // a here-document.
+    let paths = posix();
+    for line in long_program_calls() {
+        let at = format!("{:?}", &line[..line.len().min(30)]);
+        assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
+        let assessment = classify(&line, Shell::Posix, &paths);
+        assert!(!assessment.is_safe(), "{at}");
+        let findings = assessment.findings();
+        assert!(
+            findings
+                .iter()
+                .any(|finding| finding.rule == Rule::Delete
+                    && finding.target.as_deref() == Some("~")),
+            "{at}: {assessment:?}"
+        );
+        assert_eq!(
+            milo_guards_shell::effect(&line, Shell::Posix, &paths),
+            milo_guards_shell::Effect::Changes,
+            "{at}"
+        );
+    }
+}
+
+#[test]
+fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
+    // Calls with eight names of two strings among their words spend the
+    // reader's budget of lists in some 16 calls, and the line's, one for
+    // every command of it. What the code does after them, a delete of the
+    // home directory, the send of a key or a read of one, is found as it is
+    // without them, in the same command and in a later command of the line:
+    // the budget never stops the reading (before it did, and only `unknown`
+    // was left).
+    let paths = posix();
+    for (line, rule) in two_way_calls_then() {
+        let at = format!("{:?}", &line[..line.len().min(60)]);
+        assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
+        let found = rules(&line, Shell::Posix, &paths);
+        assert!(found.contains(&rule), "{at}: {found:?}");
     }
 }
 

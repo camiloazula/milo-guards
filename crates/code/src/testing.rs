@@ -130,6 +130,16 @@ pub const WALK_BYTES: usize = crate::unit::WALK_BYTES;
 /// See [`WALK_BYTES`].
 pub const WALK_BASE: usize = crate::unit::WALK_BASE;
 
+/// The bytes of argument lists a budget allows for the calls that start a
+/// program, for each byte, beside [`LISTED_BASE`].
+pub const LISTED_BYTES: usize = crate::unit::LISTED_BYTES;
+
+/// The bytes a word of a list counts at least.
+pub const LISTED_WORD: usize = crate::unit::LISTED_WORD;
+
+/// See [`LISTED_BYTES`].
+pub const LISTED_BASE: usize = crate::unit::LISTED_BASE;
+
 /// The bytes the names a reader has worked out may take together while it
 /// keeps them.
 pub const NAMES_KEPT: usize = crate::unit::NAMES_KEPT;
@@ -157,6 +167,8 @@ pub struct Work {
     pub selected: usize,
     /// The units of the reader's own work.
     pub walked: usize,
+    /// The bytes of argument lists built for the calls that start a program.
+    pub listed: usize,
     /// The most bytes of names a reader held at once (with an entry for
     /// each), at most [`NAMES_KEPT`].
     pub names: usize,
@@ -181,6 +193,7 @@ impl From<crate::unit::Spent> for Work {
             tangled: spent.tangled,
             selected: spent.selected,
             walked: spent.walked,
+            listed: spent.listed,
             names: spent.names,
             handed: spent.handed,
             errors: spent.errors,
