@@ -1437,7 +1437,12 @@ impl Checker<'_> {
                             unit.shell != Shell::Posix || self.split.on_windows(),
                         )
                         .iter()
-                        .find_map(|homed| self.secret_place(unit, homed))
+                        .find_map(|homed| {
+                            self.secret_place(unit, homed).or_else(|| {
+                                self.resolver
+                                    .system_secret_from_unknown_folder(homed, unit.shell)
+                            })
+                        })
                     })
                     // The read rule's own lookup: a Windows name the
                     // spelling does not settle (a stream, a part that ends

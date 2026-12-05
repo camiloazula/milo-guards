@@ -1129,6 +1129,9 @@ impl Resolver {
             if let Some(words) = self.secret(None, &home, shell, hidden) {
                 return Some(words);
             }
+            if let Some(words) = self.system_secret_from_unknown_folder(&home, shell) {
+                return Some(words);
+            }
         }
         if let Some(words) = self.named_from_unknown_folder(dir, arg, shell, hidden) {
             return Some(words);
@@ -1292,6 +1295,23 @@ impl Resolver {
                     .then(|| self.system_secret_words(&secret, shell))
                     .flatten()
             })
+    }
+
+    /// The key or credential the system keeps that `home`, one of the paths
+    /// [`in_unknown_folders`] reads a name after a `cd` to a folder only known
+    /// when it runs as, can name (see
+    /// [`Self::system_secret_below_unknown_folder`]), the way a word that
+    /// spells the folder and then the name is read. Only in the shells that
+    /// read such a word so (PowerShell and cmd): a POSIX word is not.
+    pub(crate) fn system_secret_from_unknown_folder(
+        &self,
+        home: &Arg,
+        shell: Shell,
+    ) -> Option<&'static str> {
+        if shell == Shell::Posix {
+            return None;
+        }
+        self.system_secret_below_unknown_folder(home.known()?, shell)
     }
 
     /// The words core has for the system secret at `parts` from the root of

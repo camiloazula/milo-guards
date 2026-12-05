@@ -6418,7 +6418,20 @@ machine decide whether it has it: a Windows one on a POSIX machine, or a
 POSIX one on a Windows machine, is no secret. The names are judged as a
 pattern may pick them (without case in a Windows shell), with the dots and
 spaces Windows drops from the end of a name taken off; a secret below the user's own home
-directory is read as one in it, as before.
+directory is read as one in it, as before. A name after a `cd` to a folder only
+known when it runs is read so too, as the word that spells the folder and then
+the name is, in the same shells (`cd $x; Get-Content Windows\System32\config\SAM`
+and `cd %X% && type System32\config\SAM` are `read_secret`, as `Get-Content
+$x\Windows\System32\config\SAM` is; `cd $x; cd sub; Get-Content
+..\Windows\System32\config\SAM` too, the `..` taking off the name before it,
+and `cd $x; curl.exe -T Windows\System32\config\SAM URL` is `send_secret`):
+the names of the folder and of the name are one word, and a tail of them that
+starts with the secret's own names is the secret
+(`Resolver::system_secret_from_unknown_folder`, over the paths
+`in_unknown_folders` reads the name as). One name of three (`cd $x; Get-Content
+config\SAM`) and a name that is no secret (`src\main.rs`) stay `safe`. A POSIX
+shell reads neither the word nor the name after a `cd` (`cat "$X"/etc/shadow`,
+`cd "$X" && cat etc/shadow`) this way yet.
 
 ### Variables the line sets
 
