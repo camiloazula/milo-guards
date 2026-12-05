@@ -4403,9 +4403,12 @@ in every rule. An administrative share on any server (`//localhost/C$/x`,
 `\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
 A POSIX line runs on Windows when the working directory or the home is on a
-drive, or the caller names the root of Git Bash (`/`) or Cygwin (`/cygdrive`)
-as the mount of the drives (`Paths::with_drive_mounts`): such a root only
-exists on Windows. WSL's `/mnt` is a Linux host. On such a line a Windows
+drive. The Windows programs below are read on such a line, and also where the
+caller names the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of
+the drives (`Paths::with_drive_mounts`), which only exists on Windows, though
+there the rest of this section (`//X`, `C:/x`, `start`) is not: the guard
+judges the line as the POSIX host it may also be, and never less seriously.
+WSL's `/mnt` is a Linux host. On such a line a Windows
 program on the `PATH` that cmd and PowerShell judge (`xcopy`, `robocopy`,
 `schtasks`, `format`, `forfiles`, `findstr`, `certutil`, `cipher`, `comp`) is
 judged as cmd judges it, on the words the program is given, in place of the
@@ -4424,8 +4427,10 @@ Git for Windows for any other name (`robocopy src /etc -MIR`), and Cygwin
 hands it on as written, an option. A word `//E` is the option. A program a
 relative path names (`./scripts/format`, `tools/format`) or any absolute
 path that is no drive's or `.exe` (`/usr/local/bin/format`) is the project's
-own script, not the Windows program. Git Bash's `start` is cmd's `start`, and
-`winpty` runs the program after its options. Programs the POSIX rules already
+own script, not the Windows program, and so is what a package runner starts
+(`pnpm format`). Git Bash's `start` is cmd's `start` where the working
+directory or the home is on a drive, and `winpty` runs the program after its
+options. Programs the POSIX rules already
 judge as cmd's do (`reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`,
 `icacls`, `takeown`, `setx`) are as they were, and cmd's builtins (`del`,
 `copy`, `move`, `type`, `mklink`) are no programs a POSIX shell starts, nor

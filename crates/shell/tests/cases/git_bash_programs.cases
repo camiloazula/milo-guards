@@ -269,3 +269,35 @@ posix@windows safe | start notepad
 posix@windows safe | start xcopy -E src dst
 posix safe | start reg query HKLM/x
 posix safe | start reg add HKLM/x
+
+# A script a package runner starts is the project's own, whatever it is called.
+posix@windows safe | pnpm format --check
+posix@windows safe | npm run format
+posix@windows safe | bun run format
+posix@windows safe | npx format src
+posix@windows safe | yarn format
+posix@mounted safe | pnpm format --check
+
+# A line that turns on `extendedglob` or `autocd` is read a second time, on the
+# same host.
+posix@windows finds=read_secret,overwrite | setopt extendedglob; f() { xcopy -E ~/.ssh D:/x; }; f
+posix@windows finds=read_secret,overwrite | setopt autocd; for i in 1; do xcopy -E ~/.ssh D:/x; done
+posix safe | setopt extendedglob; f() { xcopy -E ~/.ssh D:/x; }; f
+
+# `winpty` and the other wrappers run no program in cmd or PowerShell.
+cmd safe | winpty del /s /q %USERPROFILE%
+powershell finds=read_secret | tar -cf x.tar ~
+posix@windows safe | findstr x ~
+posix@windows safe | findstr /i x ~
+
+# cmd's `copy` ends an operand at `,`, `;`, `=` and `+`, and an empty word is
+# no operand.
+cmd finds=read_secret | copy a.txt+%USERPROFILE%\\.ssh\\id_rsa x
+cmd finds=read_secret | copy a.txt,%USERPROFILE%\\.ssh\\id_rsa x
+cmd finds=read_secret | copy "" %USERPROFILE%\\.ssh\\id_rsa
+cmd safe | copy a.txt x
+
+# `winpty` hands the program no environment, as `nohup` hands none; `env` may.
+posix safe | winpty python3 -c 'print(1)'
+posix safe | nohup python3 -c 'print(1)'
+posix finds=unknown | env PYTHONSTARTUP=x python3 -c 'print(1)'

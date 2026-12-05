@@ -1232,7 +1232,7 @@ impl Checker<'_> {
         // it, on the words the program is given (see [`crate::gitbash`]),
         // in place of the POSIX rules; what one reading finds that another
         // found too is said once.
-        if self.split.on_windows() {
+        if self.split.on_windows() || self.resolver.mounted() {
             let views = crate::gitbash::views(unit, &self.split.slashed);
             if !views.is_empty() {
                 let before = self.found.len();

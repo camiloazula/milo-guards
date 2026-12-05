@@ -4178,11 +4178,13 @@ impl Walker<'_> {
         let on_windows = self.split.on_windows();
         let mut slashed: Vec<String> = Vec::new();
         let mut msys = |args: &mut [Arg]| {
+            for arg in args.iter() {
+                if let Some(text) = arg.known().filter(|text| crate::gitbash::slashed(text)) {
+                    slashed.push(text.to_string());
+                }
+            }
             if on_windows {
                 for arg in args {
-                    if let Some(text) = arg.known().filter(|text| crate::gitbash::slashed(text)) {
-                        slashed.push(text.to_string());
-                    }
                     if let Some(switch) = arg.known().and_then(msys_switch) {
                         *arg = Arg::Known(switch);
                     } else if let Some(path) = arg.known().and_then(msys_drive) {
@@ -6318,7 +6320,7 @@ fn unescape(word: &str) -> String {
 /// The switch a word `//name` (no other separator) is to a Windows program
 /// that Git Bash or MSYS2 starts: `/name`. `None` for any other word, a
 /// share (`//server/share`) among them.
-fn msys_switch(text: &str) -> Option<String> {
+pub(crate) fn msys_switch(text: &str) -> Option<String> {
     let name = text.strip_prefix("//")?;
     if name.contains(['/', '\\']) {
         return None;

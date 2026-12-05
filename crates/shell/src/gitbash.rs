@@ -21,8 +21,11 @@
 //!   Windows. Cygwin hands it on as written, an option to the program. Which
 //!   shell runs the line is not known.
 //!
-//! Only where the line runs on Windows (see [`crate::unit::Split::on_windows`]);
-//! anywhere else these are names the guard knows nothing of, as they were.
+//! Only where the line runs on Windows: the working directory or the home is on
+//! a drive, or the caller names the root of Git Bash (`/`) or Cygwin
+//! (`/cygdrive`) as a mount of the drives. Anywhere else these are names the
+//! guard knows nothing of, as they were. And not a script a package runner
+//! starts (`pnpm format`, `npx format`).
 
 use crate::unit::{Arg, Unit};
 use crate::Shell;
@@ -64,7 +67,12 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>) -> Vec<Unit> {
         return Vec::new();
     };
     let ours = unit.program.known().is_some_and(is_windows_program);
-    if !PROGRAMS.contains(&key.as_str()) || !ours {
+    // What a package runner starts is a script of the project (`pnpm format`).
+    let script = unit
+        .wrappers
+        .iter()
+        .any(|wrapper| crate::launch::RUNNERS.contains(&wrapper.as_str()));
+    if !PROGRAMS.contains(&key.as_str()) || !ours || script {
         return Vec::new();
     }
     let dashed = DASHED.contains(&key.as_str());
@@ -131,6 +139,11 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
     }
     if let Some(path) = drive(text) {
         return Some(Arg::Known(path));
+    }
+    // The shell takes an extra `/` off a word `//E` (a host with a drive has
+    // read it so already, where the working directory or the home is on one).
+    if let Some(switch) = crate::posix::msys_switch(text) {
+        return Some(Arg::Known(switch));
     }
     if dashed {
         let name = text.strip_prefix('-')?;

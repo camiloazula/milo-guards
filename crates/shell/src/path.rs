@@ -608,6 +608,9 @@ pub(crate) struct Resolver {
     /// The drive the working directory is on, upper case; `None` when it is
     /// on no drive.
     cwd_drive: Option<char>,
+    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
+    /// the drives (see [`mounts_windows`]).
+    mounted: bool,
     /// The directories, kept for `effect` only (see [`Resolver::keep`]).
     paths: Option<Paths>,
     /// The drives the line makes with `New-PSDrive`, by name (lower case),
@@ -713,11 +716,18 @@ impl Resolver {
             },
             core,
             cwd_drive: directory_drive(&paths.cwd.to_string_lossy()),
+            mounted: mounts_windows(paths),
             paths: None,
             made: HashMap::new(),
             made_unknown: false,
             placed: std::cell::RefCell::new(HashMap::new()),
         }
+    }
+
+    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
+    /// the drives: such a root only exists on Windows.
+    pub(crate) fn mounted(&self) -> bool {
+        self.mounted
     }
 
     /// Read every path on a drive the line makes with `New-PSDrive` as

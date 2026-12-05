@@ -1653,13 +1653,12 @@ pub(crate) struct Split {
     /// may do is made for.
     pub(crate) line_len: usize,
     /// Whether the line runs on Windows: the working directory or the home is
-    /// on a drive, or the caller names the root of Git Bash or Cygwin as the
-    /// mount of the drives (`/`, `/cygdrive`).
+    /// on a drive.
     windows: bool,
-    /// On such a line, the words written with one `/` that Git Bash hands a
-    /// Windows program as a path (`/d` is `D:/`, `/etc` is a folder of Git),
-    /// and Cygwin hands it as written: an option or a path (see
-    /// [`crate::gitbash`]). Not the words written `//`, which are options.
+    /// The words the line writes with one `/`, which Git Bash hands a Windows
+    /// program as a path (`/d` is `D:/`, `/etc` is a folder of Git) and
+    /// Cygwin as written: an option or a path (see [`crate::gitbash`]). Not
+    /// the words written `//`, which are options.
     pub(crate) slashed: HashSet<String>,
     /// Whether the line may start a cmd that has command extensions off
     /// (`cmd /e:off`), where the variables cmd defines itself are not
@@ -7052,14 +7051,13 @@ pub(crate) const MAX_ALIAS_WORDS: usize = MAX_LEN / 2;
 /// are kept together, as one range that holds them all.
 const MAX_BODIES: usize = 4;
 
-/// Split `command`, started on the drive `drive` with home on `home_drive`,
-/// `mounted` when the caller names the root of Git Bash or Cygwin as the mount
-/// of the drives; `effect` says it is also read for [`crate::effect`], and `places` that it
+/// Split `command`, started on the drive `drive` with home on `home_drive`;
+/// `effect` says it is also read for [`crate::effect`], and `places` that it
 /// keeps where each part of it is, for [`crate::locate`].
 pub(crate) fn split(
     command: &str,
     shell: Shell,
-    host: (Option<char>, Option<char>, bool),
+    (drive, home_drive): (Option<char>, Option<char>),
     effect: bool,
     places: bool,
 ) -> Split {
@@ -7067,7 +7065,7 @@ pub(crate) fn split(
     if places {
         split.placing = Some(Box::new(Placing::new(command.len())));
     }
-    start(&mut split, false, host);
+    start(&mut split, false, (drive, home_drive));
     split.line_len = command.len();
     split.extensions_off = crate::cmd::extensions_off(command);
     split.kept.on = effect;
@@ -7079,7 +7077,7 @@ pub(crate) fn split(
     if split.psdrive {
         // A drive the line makes may be entered before the text that makes
         // it (a function body, a loop), so read the line again knowing it.
-        start(&mut split, true, host);
+        start(&mut split, true, (drive, home_drive));
         split.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
@@ -7202,11 +7200,7 @@ fn sets_environment(unit: &Unit) -> bool {
 /// `Split` it builds is not held on the stack while [`split`] reads the line:
 /// the walk of a deeply nested line needs all of it.
 #[inline(never)]
-fn start(
-    split: &mut Split,
-    psdrive: bool,
-    (drive, home_drive, mounted): (Option<char>, Option<char>, bool),
-) {
+fn start(split: &mut Split, psdrive: bool, (drive, home_drive): (Option<char>, Option<char>)) {
     let placing = split
         .placing
         .as_deref()
@@ -7214,7 +7208,7 @@ fn start(
     *split = Split {
         drive,
         home_drive,
-        windows: drive.is_some() || home_drive.is_some() || mounted,
+        windows: drive.is_some() || home_drive.is_some(),
         psdrive,
         placing,
         ..Split::default()
