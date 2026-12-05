@@ -107,4 +107,26 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
             assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
         }
     }
+    // The traps that set the variables Ruby loads code through, which gave
+    // each command after them the values of each trap: 4 GB at 64 KiB.
+    for (what, line) in common::lines::loader_trap_runs(64 * 1024) {
+        let at = format!("{what}, {} bytes", line.len());
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+        let paths = paths.clone();
+        std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(move || {
+                let _ = classify(&line, Shell::Posix, &paths);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let peak = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .as_deref()
+            .and_then(peak_kb)
+            .unwrap_or(before);
+        println!("memory: {peak} kB of {MOST_KB} kB: {at}");
+        assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
+    }
 }

@@ -1100,3 +1100,34 @@ pub fn latex_rows(sample: (&str, &str, &str), size: usize) -> String {
 /// An `&` after a character that a backslash escapes, which is not a
 /// redirect with it: `\|&`, `\>&` and `\<&`.
 pub const ESCAPED_REDIRECTS: [&str; 3] = ["\\|&", "\\>&", "\\<&"];
+
+/// The lines of a trap that sets variables Ruby loads code through, with
+/// commands after it, that were read in the square of their length: its name
+/// and the line of about `size` bytes, a trap before each command, a trap with
+/// three variables before each `rake`, and a hundred traps nested in loops
+/// with `rake` in the innermost.
+pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
+    let nested_head = "trap 'export RUBYOPT=-r/x' DEBUG; for i in 1; do ".repeat(100);
+    let nested_tail = "done; ".repeat(100);
+    [
+        (
+            "a trap that sets a loader before each command",
+            filled("trap 'export RUBYOPT=-r/x' DEBUG; true; ", size, 0),
+        ),
+        (
+            "a trap that sets three loaders before each rake",
+            filled(
+                "trap 'export IRBRC=/a PRYRC=/b RUBYOPT=-r/x' DEBUG; rake; ",
+                size,
+                0,
+            ),
+        ),
+        (
+            "traps nested in loops, with rake in the innermost",
+            format!(
+                "{nested_head}{}{nested_tail}",
+                filled("rake; ", size, nested_head.len() + nested_tail.len(),)
+            ),
+        ),
+    ]
+}

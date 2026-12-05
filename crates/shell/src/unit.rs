@@ -1448,6 +1448,11 @@ type RubyValue = (String, Arg);
 /// for those Ruby loads code through; past it, one is only known when it runs.
 const MOST_LOOKED_AT: usize = 256;
 
+/// How many distinct values the grants of a line (those of its loops, traps
+/// and actions that run later) are looked through for; past it, a grant is
+/// given a value only known when it runs.
+const MOST_GRANTED: usize = 32;
+
 /// How many values of any variable an append may look through, for each value
 /// the line noted before it, to find the ones its variable holds: a line of
 /// appends does not look back through every value of the line at each, so the
@@ -5630,22 +5635,96 @@ impl Split {
     /// where the line ends up, so when a `cd` came after it, its relative
     /// paths are known only when it runs.
     fn settle_later(&mut self) {
+        // The values of the variables Ruby loads code through that the line
+        // gives after an action are in its environment when it runs, those a
+        // `DEBUG`, `ERR` or `RETURN` trap gives are in the environment of
+        // each command after it, and those of a loop body are in each
+        // command of it: each as a range of units with its values.
+        let mut grants: Vec<(Range<usize>, Vec<RubyValue>)> = Vec::new();
         for later in std::mem::take(&mut self.later) {
-            // The values of the variables Ruby loads code through that the
-            // line gives after the action are in its environment when it
-            // runs, and those a `DEBUG`, `ERR` or `RETURN` trap gives are in
-            // the environment of each command after it.
             let after = self.ruby_values_since(later.after);
-            self.give_values(later.units.clone(), &after);
-            if later.inherited {
-                self.give_values(later.units.end..self.units.len(), &later.own);
+            if !after.is_empty() {
+                grants.push((later.units.clone(), after));
+            }
+            if later.inherited && !later.own.is_empty() {
+                grants.push((later.units.end..self.units.len(), later.own.clone()));
             }
             if later.moved_since(self.moves, self.moved) {
                 self.move_later(&later);
             }
         }
-        for (units, values) in std::mem::take(&mut self.loop_values) {
-            self.give_values(units, &values);
+        grants.extend(std::mem::take(&mut self.loop_values));
+        self.give_granted(&grants);
+    }
+
+    /// Give each unit the values of the grants (a range of units, and the
+    /// values each of them holds) that reach it, as ones the line may give
+    /// it. A unit is given no more than [`MOST_RUBY_VALUES`] of them, and a
+    /// value only known when it runs past that: the work is that of the
+    /// units and the grants, whatever the number of grants a unit is in.
+    fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
+        // The distinct values of every grant, as far as they are kept; a
+        // grant of more is given the value only known when it runs.
+        let unknown: RubyValue = (
+            "RUBYOPT".to_string(),
+            Arg::Unknown("variables set past what is read".to_string()),
+        );
+        let mut distinct: Vec<RubyValue> = vec![unknown];
+        let mut held: Vec<Vec<usize>> = Vec::with_capacity(grants.len());
+        for (_, values) in grants {
+            let mut indexes = Vec::new();
+            for value in values {
+                let at = match distinct.iter().position(|seen| seen == value) {
+                    Some(at) => at,
+                    None if distinct.len() < MOST_GRANTED => {
+                        distinct.push(value.clone());
+                        distinct.len() - 1
+                    }
+                    None => 0,
+                };
+                if !indexes.contains(&at) {
+                    indexes.push(at);
+                }
+            }
+            held.push(indexes);
+        }
+        let end = self.units.len();
+        let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
+        for (at, (range, _)) in grants.iter().enumerate() {
+            let (from, to) = (range.start.min(end), range.end.min(end));
+            if from < to {
+                events.push((from, true, at));
+                events.push((to, false, at));
+            }
+        }
+        events.sort_unstable_by_key(|&(position, adds, _)| (position, adds));
+        // How many of the grants in force hold each distinct value.
+        let mut counts = vec![0usize; distinct.len()];
+        let mut at = 0;
+        while at < events.len() {
+            let position = events[at].0;
+            while let Some(&(_, adds, grant)) = events.get(at).filter(|event| event.0 == position) {
+                for &index in &held[grant] {
+                    if adds {
+                        counts[index] += 1;
+                    } else {
+                        counts[index] -= 1;
+                    }
+                }
+                at += 1;
+            }
+            let next = events.get(at).map_or(end, |event| event.0);
+            let mut current: Vec<RubyValue> = counts
+                .iter()
+                .zip(&distinct)
+                .filter(|(count, _)| **count > 0)
+                .map(|(_, value)| value.clone())
+                .collect();
+            if current.len() > MOST_RUBY_VALUES {
+                current.truncate(MOST_RUBY_VALUES);
+                current.push(distinct[0].clone());
+            }
+            self.give_values(position..next, &current);
         }
     }
 

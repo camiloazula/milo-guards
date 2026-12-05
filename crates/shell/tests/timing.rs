@@ -2917,6 +2917,25 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     });
 }
 
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn traps_that_set_the_variables_ruby_loads_code_through_are_read_in_linear_time() {
+    let _serial = serial();
+    // The values a `DEBUG` trap gives are in the environment of each command
+    // after it: the commands are given the distinct values, capped, once
+    // each, however many traps there are and however deep they are nested.
+    let (shell, paths) = (Shell::Posix, posix());
+    for at in 0..3 {
+        let what = common::lines::loader_trap_runs(64 * 1024)[at].0;
+        assert_linear(what, shell, &paths, |size| {
+            common::lines::loader_trap_runs(size)[at].1.clone()
+        });
+    }
+}
+
 // ---- `classify`, `explain` and the tree it draws, over the lines `robust.rs` reads ----
 
 /// How long the slowest of `classify`, `explain` and the tree `explain`
