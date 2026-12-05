@@ -18,8 +18,11 @@ a caller is here, what it changes inside a guard is in the commits.
   and a `cd` to a string with a variable, a substitution, after `|| true`, or
   before a loop or a function), took 286 MB and 72 ms, and takes 17 MB and
   48 ms. The folder is shared by `Rc` now (`Dir` in `src/unit.rs`), so the
-  memory and the time of such a line are linear in its length, as the line
-  without the folder is; no answer moves, and `explain` shows the same text.
+  memory and the time `classify`, `locate`, `effect` and `effect_paths` take
+  for such a line are linear in its length, as for the line without the
+  folder; no answer moves, and `explain` shows the same text, which it still
+  writes into each command's explanation
+  ([#478](https://github.com/camiloazula/milo-guards/issues/478)).
   A line of several long folders still holds each once, at most the length of
   the line in all.
 - `milo-guards-shell`: on Windows, a POSIX line (Git Bash, MSYS2, Cygwin) that

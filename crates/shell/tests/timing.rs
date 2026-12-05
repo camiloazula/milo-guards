@@ -2296,7 +2296,7 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
     // command after the `cd` held a copy of it: a folder of half the line
     // with commands in the other half copied half the line for each, so the
     // memory grew with the square of the line, 286 MB at the limit (held in
-    // `memory.rs`, and by the count of copies in `unit.rs`'s own tests). The
+    // `memory.rs`, and by the count of copies in `unit.rs`'s own tests).
     // The time of the copies was small beside the parse, so these rows hold
     // the time of such a line to what it is.
     type Enter = fn(&str) -> String;

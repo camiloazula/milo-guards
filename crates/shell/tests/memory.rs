@@ -15,11 +15,11 @@
 //! each row is an upper bound (the peak of every shape so far).
 //!
 //! A folder past what the guard follows, kept after a `cd`, was copied into
-//! every command after it: a `cd` to 32 KB and 8,000 commands took 270 MB at
+//! every command after it: a `cd` to 32 KB and 8,100 commands took 286 MB at
 //! the length limit, 100 times what the line costs without the folder, and
 //! each such line a caller may be handed takes memory with the square of its
 //! length. The folder is shared by the commands now and the line takes about
-//! 10 MB; `src/unit.rs`'s own tests count the copies in every build.
+//! 17 MB; `src/unit.rs`'s own tests count the copies in every build.
 //!
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
@@ -65,6 +65,12 @@ fn peak_kb(status: &str) -> Option<usize> {
     reason = "a test helper: a thread that cannot start or panics fails the test"
 )]
 fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
+    // The tests run in parallel and the peak is the process's: one reading
+    // at a time, from its reset to its read, so no row holds another's.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // Reset the peak to what the process holds now (Linux, `5`).
     let _ = std::fs::write("/proc/self/clear_refs", "5");
     let paths = paths.clone();
@@ -129,7 +135,7 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
 }
 
 /// The most memory, in kilobytes, a line with a long folder after a `cd` may
-/// bring the process to: 10 MB measured, 270 MB when every command held a copy.
+/// bring the process to: 17 MB measured, 286 MB when every command held a copy.
 const MOST_KB_FOLDER: usize = 64 * 1000;
 
 #[test]
