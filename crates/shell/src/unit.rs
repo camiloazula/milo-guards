@@ -841,6 +841,10 @@ pub(crate) struct Redirect {
     /// The word of its file, when the line is read for its ranges (see
     /// [`Write::spot`]).
     pub(crate) spot: Option<usize>,
+    /// The number of the descriptor it is written on (`3` in `3< file`);
+    /// `None` when none is written, the descriptor then being the operator's
+    /// own, or when the number is no number (`{fd}`).
+    pub(crate) descriptor: Option<u64>,
 }
 
 /// Units a command is handed the result of: what runs in its `$(…)` and
@@ -1313,8 +1317,13 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 /// wget2's `WGET2RC` and `SYSTEM_WGET2RC`), cargo's `CARGO_HOME`, the
 /// folders of curl's `.curlrc` and `curlrc` (`CURL_HOME`, `XDG_CONFIG_HOME`,
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
-/// look in (`HOME`).
-pub(crate) const SETTINGS_VARIABLES: [&str; 10] = [
+/// look in (`HOME`), and the files of config git reads (`GIT_CONFIG_GLOBAL`,
+/// `GIT_CONFIG_SYSTEM` and the older `GIT_CONFIG`), which it looks for in
+/// those two folders as well.
+pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG",
     "WGETRC",
     "SYSTEM_WGETRC",
     "WGET2RC",
@@ -3793,6 +3802,19 @@ impl Split {
         input: bool,
         spot: Option<usize>,
     ) {
+        self.redirect_on(units, target, input, spot, None);
+    }
+
+    /// [`Self::redirect_at`], of a redirect written on the descriptor
+    /// `descriptor` (`3< file`).
+    pub(crate) fn redirect_on(
+        &mut self,
+        units: Range<usize>,
+        target: Arg,
+        input: bool,
+        spot: Option<usize>,
+        descriptor: Option<u64>,
+    ) {
         self.hold_redirect(units.clone());
         self.redirects.push(Redirect {
             units,
@@ -3800,6 +3822,7 @@ impl Split {
             input,
             text: false,
             spot,
+            descriptor,
         });
     }
 
@@ -3813,6 +3836,7 @@ impl Split {
             input: true,
             text: true,
             spot: None,
+            descriptor: None,
         });
     }
 

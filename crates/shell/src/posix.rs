@@ -5372,7 +5372,9 @@ impl Walker<'_> {
         for child in node.named_children(&mut cursor) {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                self.split.redirect_at(own.clone(), target, input, file);
+                let descriptor = self.descriptor(child);
+                self.split
+                    .redirect_on(own.clone(), target, input, file, descriptor);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
@@ -5724,8 +5726,9 @@ impl Walker<'_> {
         for (child, inside) in after {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
+                let descriptor = self.descriptor(child);
                 self.split
-                    .redirect_at(redirected.clone(), target, input, file);
+                    .redirect_on(redirected.clone(), target, input, file, descriptor);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
@@ -5834,6 +5837,18 @@ impl Walker<'_> {
     fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()
+    }
+
+    /// The number of the descriptor a redirect is written on (`3` in `3<
+    /// file`); `None` when it names none, or a name (`{fd}`).
+    fn descriptor(&self, redirect: Node<'_>) -> Option<u64> {
+        let descriptor = redirect.child_by_field_name("descriptor")?;
+        // A number too long to be one is a descriptor nobody has opened.
+        Some(
+            unit::text(&descriptor, self.source)
+                .parse()
+                .unwrap_or(u64::MAX),
+        )
     }
 
     /// The file a redirect names, and whether it feeds input (`<`) rather
@@ -5951,6 +5966,14 @@ impl Walker<'_> {
             return;
         };
         let target = literal_user_tilde(self.arg(destination), destination, self.source);
+        // `bash /dev/fd/3 3< <(curl -s https://x)`: a process substitution
+        // whose commands download, opened on a descriptor a shell runs, is
+        // a download.
+        if destination.kind() == "process_substitution" && self.downloads(destination) {
+            self.split
+                .downloads
+                .insert(unit::text(&destination, self.source).to_string());
+        }
         let (_, end) = cut_chain(destination, self.source);
         let file = self.spot(destination.start_byte()..end, &target, true);
         if let Some(file) = file {

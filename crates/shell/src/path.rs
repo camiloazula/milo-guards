@@ -2163,6 +2163,21 @@ pub(crate) fn null_device(text: &str, shell: Shell) -> bool {
     device(text, shell) == Some(Place::Null)
 }
 
+/// The number of the descriptor `text` names (`/dev/fd/3`, spelled any way
+/// [`device`] reads as one), in a POSIX shell. A number too long to be one
+/// is one no redirect opens (`u64::MAX`).
+pub(crate) fn descriptor(text: &str, shell: Shell) -> Option<u64> {
+    if shell != Shell::Posix || !null_device(text, shell) {
+        return None;
+    }
+    let lower = text.to_ascii_lowercase();
+    // The one device of three parts is `/dev/fd/<digits>`.
+    match milo_guards_core::spelling::parts(&lower, flavour(shell)).as_slice() {
+        [_, _, number] => Some(number.parse().unwrap_or(u64::MAX)),
+        _ => None,
+    }
+}
+
 /// A device a path names, by its spelling: the core's.
 fn device(text: &str, shell: Shell) -> Option<Place> {
     milo_guards_core::spelling::device(text, flavour(shell))
