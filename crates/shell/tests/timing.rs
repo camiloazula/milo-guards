@@ -17,8 +17,8 @@ use common::lines::{
     after, clients_after_a_big_group, cmd_commands_read_again, cmd_nested_before_two_ways,
     dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
     finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, latex_rows, listing_chain,
-    long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_ruby_code,
-    many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
+    long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_program_calls,
+    long_ruby_code, many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
     names_set_many_times, nested_do_strings, nested_outputs, numbered,
     one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
     operator_run_is_code, redirects_and_substitutions, too_much_said, variable_chain, wide_traps,
@@ -3779,6 +3779,30 @@ fn long_inline_code_is_read_in_linear_time() {
         let took = took(&line, Shell::Posix, &posix());
         assert!(
             under(&head(&line), took, Duration::from_secs(2)),
+            "{:?} took {took:?}",
+            &line[..20]
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn many_calls_with_names_of_two_long_strings_stay_within_a_quarter_of_a_second() {
+    let _serial = serial();
+    // Four names that each hold one of two strings of 3.8 KB, among the words
+    // of each of many calls that start a program, at the reader's length
+    // limit: 4,900 lists of 15 KB, which the shell judged in 0.33 s (0.76 s
+    // for the call of 3 KiB, 86 MB), now stopped by the reader's count of
+    // the bytes of its lists (`LISTED_BYTES` in `milo-guards-code`, held
+    // there in every build) at some 40 ms, as `unknown`.
+    const BAR: Duration = Duration::from_millis(250);
+    for line in long_program_calls() {
+        let took = took(&line, Shell::Posix, &posix());
+        assert!(
+            under(&head(&line), took, BAR),
             "{:?} took {took:?}",
             &line[..20]
         );

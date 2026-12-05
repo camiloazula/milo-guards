@@ -59,6 +59,8 @@ const LOGGED_WEIGHT: usize = 12;
 const WALK_BYTES: usize = 16;
 const WALK_BASE: usize = 64 * 1024;
 const NAMES_KEPT: usize = 32 * 1024 * 1024;
+const LISTED_BYTES: usize = 16;
+const LISTED_BASE: usize = 256 * 1024;
 
 /// How far past a bound a count may go before the reading sees it: the
 /// parse looks at its counts at each report (each 100 steps) and each piece
@@ -68,6 +70,9 @@ const OVER_REPORTS: usize = 1;
 const OVER_HANDED: usize = 259 * LOGGED_WEIGHT;
 const OVER_TANGLED: usize = 16;
 const OVER_SELECTED: usize = 4096;
+/// The lists of one call, which the budget sees after it builds them: at
+/// most its base (`MAX_LISTED_BYTES`, `MAX_LISTED` words of `LISTED_WORD`).
+const OVER_LISTED: usize = LISTED_BASE;
 
 /// Whether the reading was stopped by the drops and merges of versions over
 /// the code, or by the choices between the trees of two ways.
@@ -101,6 +106,11 @@ fn within(len: usize, work: Work, at: &str) {
         ),
         ("walked", work.walked, len * WALK_BYTES + WALK_BASE + len),
         ("names", work.names, NAMES_KEPT),
+        (
+            "listed",
+            work.listed,
+            len * LISTED_BYTES + LISTED_BASE + OVER_LISTED,
+        ),
     ];
     for (what, count, most) in bounds {
         assert!(count <= most, "{at}: {what} {count}, over {most}: {work:?}");

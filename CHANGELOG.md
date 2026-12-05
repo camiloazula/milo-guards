@@ -6,6 +6,25 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`, and the shell guard and the script guard that build on
+  it: the argument lists of all the calls of a piece of code that start a
+  program are held together, not only the lists of each call. Many calls that
+  each have four names among their words, each name set to one of two strings
+  of 3.8 KB, were 16 lists of 15 KB for every call, 4,900 of them in code of
+  16 KiB, and took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9,
+  `node -e` or a here-document); names of two short strings among sixty words
+  took 0.3 s the same way. The bytes of every list a reading builds, each word
+  counting at least 8, are now spent from the reader's budget (16 for each
+  byte of the code and 256 KiB), and past it the reading stops and the code is
+  not read, as past its other counts: a line like that takes 20 ms, a twelfth
+  of the quarter of a second the reader's length limit is held to. The answer
+  is what it was, risky, with the same rules (a delete, and `unknown`,
+  "runs code the guard does not read"); the findings that named each of the
+  names are fewer, as the calls past the count are not read. A call alone
+  is built whole, and real code, calls of a few short words, is never near the
+  count. No everyday answer moves
+  ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
+
 ## 0.3.37 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

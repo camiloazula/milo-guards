@@ -7,10 +7,17 @@
 //! they would end; past it the names that are left are each one word only
 //! known when the code runs. Never fewer words, and never a word the code
 //! gave taken for safe: every list holds every word of the call.
+//!
+//! The lists of many calls are held together: the bytes of every list a
+//! reading builds, each word counting at least `LISTED_WORD`, are spent from
+//! its budget (`LISTED_BYTES` for each byte of the code and `LISTED_BASE`),
+//! and past it the reading stops and the code is not read. Many calls of four
+//! names of two strings of 4 KB were 4,900 lists of 15 KB, which the shell
+//! guard judged in a third of a second.
 
 mod common;
 
-use common::shapes::call;
+use common::shapes::{call, long_calls};
 use common::{arg, shown};
 use milo_guards_code::testing;
 use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
@@ -20,6 +27,12 @@ use milo_guards_code::{Act, MAX_LEN};
 const MAX_CHOICES: usize = 256;
 const MAX_LISTED: usize = 32 * 1024;
 const MAX_LISTED_BYTES: usize = 256 * 1024;
+
+/// The budget of the lists the reader builds for all the calls of a piece of
+/// code, as this file holds it (see `src/unit.rs`).
+const LISTED_BYTES: usize = 16;
+const LISTED_WORD: usize = 8;
+const LISTED_BASE: usize = 256 * 1024;
 
 /// What an unknown word of a list holds: its source, cut at 60 characters
 /// and a mark.
@@ -111,5 +124,103 @@ fn names_that_are_not_told_apart_are_words_only_known_when_the_code_runs() {
         );
         let first = shown(&[Act::Program(lists[0].clone())]);
         assert!(first.starts_with("run rm"), "{at}: {first:.80}");
+    }
+}
+
+/// How many bytes a reading's lists count for, as the budget counts them.
+fn counted(lists: &[Vec<milo_guards_code::Arg>]) -> usize {
+    lists
+        .iter()
+        .flatten()
+        .map(|word| word.text().len().max(LISTED_WORD))
+        .sum()
+}
+
+#[test]
+fn many_calls_with_names_of_two_long_strings_are_stopped_by_the_bytes_of_their_lists() {
+    testing::lift_length_limit();
+    for language in [Python, JavaScript] {
+        for size in [
+            3 * 1024,
+            8 * 1024,
+            16 * 1024,
+            32 * 1024,
+            testing::MEASURED_LEN,
+        ] {
+            let code = long_calls(language, size);
+            let at = format!("{language:?}, {size} bytes");
+            let (reading, work) = testing::read(language, &code);
+            let allowed = size * LISTED_BYTES + LISTED_BASE;
+            // Stopped: the lists of the calls went past what the code may
+            // build, by one call at the most (16 lists of 15 KB).
+            assert!(work.stopped, "{at}: {work:?}");
+            assert!(work.listed > allowed, "{at}: {work:?}");
+            assert!(work.listed <= allowed + LISTED_BASE, "{at}: {work:?}");
+            // The reading says the code was not read, and it keeps the
+            // programs it found before: the lists it built, and no more.
+            assert!(
+                reading.acts.iter().any(|act| matches!(act, Act::Unread(_))),
+                "{at}: no `Unread`"
+            );
+            let lists: Vec<_> = reading
+                .acts
+                .iter()
+                .filter_map(|act| match act {
+                    Act::Program(words) => Some(words.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert!(lists.len() >= 16, "{at}: {} lists", lists.len());
+            assert_eq!(counted(&lists), work.listed, "{at}");
+            assert!(counted(&lists) <= allowed + LISTED_BASE, "{at}");
+        }
+    }
+}
+
+#[test]
+fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
+    testing::lift_length_limit();
+    for language in [Python, JavaScript] {
+        // One call of four names of two long strings, 16 lists of 15 KB,
+        // is within the base of the budget at every length.
+        let one = long_calls(language, 3 * 1024);
+        let calls = one.matches("rm").count();
+        assert!(calls > 1, "{language:?}");
+        let first = match language {
+            JavaScript => one.replacen("r('rm', [a0, a1, a2, a3]);\n", "", calls - 1),
+            _ => one.replacen("r(['rm', a0, a1, a2, a3])\n", "", calls - 1),
+        };
+        let at = format!("{language:?}, one call");
+        let lists = programs(language, &first, &at);
+        assert_eq!(lists.len(), 16, "{at}");
+        // Many calls with names of two short strings, as many as a file
+        // of 16 KiB holds, are all read, none stopped.
+        let sets = match language {
+            JavaScript => "var r = require('child_process').spawnSync;\nvar a = '/p';\na = '/q';\nvar b = '/r';\nb = '/s';\n".to_string(),
+            _ => "import subprocess\nr = subprocess.run\na = '/p'\na = '/q'\nb = '/r'\nb = '/s'\n".to_string(),
+        };
+        let call = match language {
+            JavaScript => "r('rm', ['-r', a, b]);\n",
+            _ => "r(['rm', '-r', a, b])\n",
+        };
+        let code = common::shapes::fit(&sets, call, "", MAX_LEN);
+        let at = format!("{language:?}, calls of short words");
+        let (reading, work) = testing::read(language, &code);
+        assert!(!work.stopped, "{at}: {work:?}");
+        // A list for each choice of the two names, and for every call
+        // (the names are read as strings for the first calls, and as words
+        // only known when the code runs past `MAX_EXPANDED`).
+        let calls = code.matches("rm").count();
+        assert!(calls > 300, "{at}: {calls}");
+        let lists = reading
+            .acts
+            .iter()
+            .filter(|act| matches!(act, Act::Program(_)))
+            .count();
+        assert!(
+            lists >= calls + 3 * 200,
+            "{at}: {lists} lists, {calls} calls"
+        );
+        assert!(work.listed < MAX_LEN * LISTED_BYTES, "{at}: {work:?}");
     }
 }

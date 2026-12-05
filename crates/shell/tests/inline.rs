@@ -12,7 +12,7 @@
 mod common;
 
 use common::inline::nest;
-use common::lines::{long_code, long_ruby_code};
+use common::lines::{long_code, long_program_calls, long_ruby_code};
 use common::{posix, rules};
 use milo_guards_shell::{classify, Rule, Shell};
 
@@ -157,6 +157,40 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
                 "{at}"
             );
         }
+    }
+}
+
+#[test]
+fn many_calls_with_names_of_two_long_strings_are_risky_and_not_read_whole() {
+    // Four names of two strings of 3.8 KB among the words of each of many
+    // calls that start a program: the reader holds the bytes of the lists of
+    // all its calls, and past what the code may build it stops, keeps the
+    // programs it found (a delete of a path outside the workspace) and says it
+    // did not read the code (the reader's `tests/argument_lists.rs` holds the
+    // count). The answer is what it was, risky for the delete and for code
+    // not read, with the rules it had, whether the code is given with `-c`,
+    // `-e` or in a here-document; only the time is not.
+    let paths = posix();
+    for line in long_program_calls() {
+        let at = format!("{:?}", &line[..line.len().min(30)]);
+        assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
+        let assessment = classify(&line, Shell::Posix, &paths);
+        assert!(!assessment.is_safe(), "{at}");
+        let findings = assessment.findings();
+        assert!(
+            findings.iter().any(|finding| finding.rule == Rule::Unknown
+                && finding.reason == "runs code the guard does not read"),
+            "{at}: {assessment:?}"
+        );
+        assert!(
+            findings.iter().any(|finding| finding.rule == Rule::Delete),
+            "{at}: {assessment:?}"
+        );
+        assert_eq!(
+            milo_guards_shell::effect(&line, Shell::Posix, &paths),
+            milo_guards_shell::Effect::Changes,
+            "{at}"
+        );
     }
 }
 

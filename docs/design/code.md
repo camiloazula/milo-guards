@@ -400,7 +400,12 @@ arguments and 256 KiB in all, as they would end (`MAX_LISTED`,
 `MAX_LISTED_BYTES`, and 256 lists, `MAX_CHOICES`): past it the names left
 are each one word only known when the code runs, never fewer words, and a
 call of thousands of words with seven names of two strings among them is not
-128 lists that each hold every word (1.1 GB at 64 KiB). The dotted names
+128 lists that each hold every word (1.1 GB at 64 KiB). The lists of all the
+calls of a piece of code are held together too: the bytes of every list a
+reading builds, a word counting at least 8, are spent from the budget
+(`LISTED_BYTES`, `LISTED_WORD`, `LISTED_BASE`), and past it the reading stops
+and the code is not read, so many calls that each build lists of 15 KB are not
+judged by the thousand (4,900 lists took the shell guard 0.33 s). The dotted names
 worked out from the code are kept for the next time they are asked, up to
 32 MiB in all (`NAMES_KEPT`): a name as long as the code, read thousands of
 times, is not held thousands of times (546 MB at 64 KiB). A chain of
@@ -466,7 +471,7 @@ length limit bounds that cost whatever the scan makes of the code. It is set
 by measurement, to one bar: at the limit every costly shape stays within a
 quarter of a second for the slowest single call, 256 MB of peak memory
 (Rust and tree-sitter together) and no abort on a thread of 1 MiB, all in a
-release build, **with the exceptions listed below**. A shape is brought to
+release build. A shape is brought to
 each length by repeating its unit, with
 and without a head (none, a real head of a few lines, and half the code as
 plain lines before it); every call is made on a thread of 1 MiB, and the
@@ -520,11 +525,20 @@ shapes before it did not make large:
   past it are each one word only known when the code runs. In behaviour
   words, the argument lists of a call are bounded now: that shape takes
   milliseconds where 0.3.9 took 11.8 s and 1.4 GB.
+- **Many calls with names of two long strings**, four names that each hold
+  one of two strings of 3.8 KB and `r('rm', [a0, a1, a2, a3])` repeated: each
+  call is 16 lists of 15 KB, within the bound of one call, and 4,900 of them
+  took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9). The bytes
+  of the lists of all the calls of a piece of code are held together
+  (`LISTED_BYTES`: 16 for each byte of the code and 256 KiB, each word
+  counting at least 8), and past them the reading stops and the code is not
+  read: 20 ms through the shell guard
+  ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
 - **A name set to a long value, read through member chains on each line**,
   the shape above, which sets the limit: 13 ms and 35 MB at 16 KiB.
 
 The table is the slowest single call and the most memory of every row
-measured at the length, the exceptions below left out:
+measured at the length:
 
 | Length | Slowest call | Most memory | Aborted on a thread of 1 MiB |
 | --- | --- | --- | --- |
@@ -589,18 +603,8 @@ before the parse ([#401](https://github.com/camiloazula/milo-guards/issues/401))
 and `tests/memory.rs` of the shell guard holds the shapes at 64 KiB to 256
 MB.
 
-**Known exception to the bar**, already so before this limit and not
-made worse by it:
-
-- Many calls that start a program, with arguments from names that each hold
-  two long strings (`a0 = b9`, `a0 = b9 + 'y'`, then `r('rm',[a0,a1,a2,a3])`
-  repeated): 0.77 s and 86 MB at 3 KiB in 0.3.9 and now, 0.85 s and 99 MB at
-  16 KiB. It does not grow with the length; filed as
-  [#403](https://github.com/camiloazula/milo-guards/issues/403). Five such
-  names took 1.7 s and 185 MB at 3 KiB in 0.3.9 and take 0.25 s and 30 MB now.
-
-So every shape measured fits the bar at 16 KiB but this one, and the claim
-is that, not that every shape fits.
+So every shape measured fits the bar at 16 KiB, and the claim is that, not
+that every shape fits.
 
 The real files, windowed so, cost at most 18 ms (Python), 12 ms (JavaScript)
 and 13 ms (Ruby) a call at 16 KiB, and no more than 4 MB.
@@ -865,6 +869,7 @@ For a budget made for `len` bytes:
 | drops and merges of the versions a parse keeps (`condense`), over the code the lexers move through: each counts one, each byte takes back a quarter of a thousandth, and what is left over is carried from parse to parse within the budget | 384 left over at any point, so 256 for each KB of any stretch of the code and 384 (`TANGLE_RATE`, `TANGLE_BASE`) | code the grammar reads two ways at once more densely than any real code |
 | choices between the trees of two ways, as a step that goes back through versions merged before builds a tree for each (`select_…`) | 512 in one parse (`MAX_SELECTED`), 1,024 in all (`SELECTED_IN_ALL`) | steps whose work grows with the ways merged, which no count of steps sees |
 | reports a parse makes without the log (below) | 32 in one parse (`MAX_QUIET`), 64 in all (`QUIET_IN_ALL`) | code read in pieces, each to its end where no count sees it |
+| bytes of the argument lists built for the calls that start a program, each word counting at least 8 | `16 · len` and 256 KiB (`LISTED_BYTES`, `LISTED_BASE`, `LISTED_WORD`) | many calls that each build the most one call may (`MAX_LISTED_BYTES`), which the shell guard judges list by list |
 | units of the reader's own work: each node a walk visits, each name worked out | `16 · len` and 64 Ki (`WALK_BYTES`, `WALK_BASE`) | the backstop for a name worked out again and again: names are kept once worked out (`NAMES_KEPT`) and a chain found too deep is worked out once, so the chains found take some ten for each byte; it stops what the names kept do not hold (a name longer than the bytes kept) |
 
 The log costs a parse some four times its time, so a parse is first run

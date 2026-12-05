@@ -3432,7 +3432,7 @@ impl<'s> Reader<'s> {
 
     /// Run the programs the words give, one for each choice of strings.
     fn programs(&mut self, words: Vec<Vec<Arg>>) {
-        for list in super::argument_lists(words) {
+        for list in super::argument_lists(words, self.budget) {
             self.reading.acts.push(Act::Program(list));
         }
     }

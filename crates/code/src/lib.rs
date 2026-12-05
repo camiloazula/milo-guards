@@ -663,8 +663,16 @@ fn read_path(parts: Parts, code: &str) -> Arg {
 /// list of many words is built in time that grows with its words, not with
 /// their square: only a word with several choices copies the lists, and
 /// that can happen only a few times before the bounds are reached.
-pub(crate) fn argument_lists(words: Vec<Vec<Arg>>) -> Vec<Vec<Arg>> {
-    argument_lists_counted(words).0
+///
+/// The bytes of the lists are spent from `budget` (see [`unit::LISTED_BYTES`]):
+/// past what it allows the reading is stopped, and the code is not read.
+pub(crate) fn argument_lists(words: Vec<Vec<Arg>>, budget: &Budget) -> Vec<Vec<Arg>> {
+    let lists = argument_lists_counted(words).0;
+    let bytes = lists.iter().flatten().fold(0_usize, |sum, word| {
+        sum.saturating_add(word.text().len().max(unit::LISTED_WORD))
+    });
+    budget.list(bytes);
+    lists
 }
 
 /// The most arguments all the lists of one call may hold together, as they
