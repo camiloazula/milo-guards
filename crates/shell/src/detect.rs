@@ -699,6 +699,12 @@ struct Checker<'a> {
     data: data::Cache,
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
+    /// The redirects on each descriptor number, by index in
+    /// [`Split::openings`], the last of those on one range of units and one
+    /// width of what they are written on: worked
+    /// out once for the line, when a script is first read from a descriptor,
+    /// so each is a lookup, not a scan of every redirect.
+    descriptors: Option<HashMap<u64, Vec<usize>>>,
     /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
     /// first asks for it.
     pipelines: HashMap<usize, Option<Rc<processes::Pipeline>>>,
@@ -852,6 +858,7 @@ impl<'a> Checker<'a> {
             scans_keys: None,
             data: data::Cache::default(),
             lengths: HashMap::new(),
+            descriptors: None,
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
             respelled: split.declares_unread
@@ -2267,48 +2274,70 @@ impl Checker<'_> {
     }
 
     /// `unit`, the one at `at`, runs `script`, the descriptor `number`
-    /// (`bash /dev/fd/3`): the file a redirect of the same command opens on
-    /// it (`3< install.sh`), judged as `bash install.sh` is, and its input
-    /// when that is what the redirect opens. A descriptor the command does
+    /// (`bash /dev/fd/3`): the file the redirect the shell uses opens on it
+    /// (`3< install.sh`; of those that cover the unit, the one on the
+    /// narrowest command or group, and of those the last), judged as `bash
+    /// install.sh` is, and its input when that is what the redirect opens. A descriptor the command does
     /// not open a file on, one a here-document or a here-string fills, and
     /// one opened on another descriptor, were opened where the line does not
     /// show, so what they hold is only known when it runs; so is a file that
     /// is, and a download when it is a process substitution that downloads.
     fn runs_descriptor(&mut self, at: usize, unit: &Unit, script: &Arg, number: u64, reads: Reads) {
         let split = self.split;
-        let mut opened = split
-            .redirects
-            .iter()
-            .filter(|redirect| {
-                redirect.input
-                    && !redirect.text
-                    && redirect.descriptor == Some(number)
-                    && redirect.units.contains(&at)
-            })
-            .peekable();
-        if opened.peek().is_none() {
+        let index = self.descriptors.get_or_insert_with(|| {
+            let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
+            for (at, opening) in split.openings.iter().enumerate() {
+                last.entry(opening.number)
+                    .or_default()
+                    .insert((opening.units.start, opening.units.end, opening.width), at);
+            }
+            last.into_iter()
+                .map(|(number, ranges)| {
+                    let mut all: Vec<usize> = ranges.into_values().collect();
+                    all.sort_unstable();
+                    (number, all)
+                })
+                .collect()
+        });
+        // The one the shell uses: of those that cover the unit, the one on
+        // the narrowest command or group (the shell opens a group's first,
+        // and the command's own over it), and of those on the same, the
+        // last.
+        let opened = index.get(&number).and_then(|all| {
+            all.iter()
+                .rev()
+                .map(|at| &split.openings[*at])
+                .filter(|opening| opening.units.contains(&at))
+                .min_by_key(|opening| opening.width)
+        });
+        // A file it opens for input; text, or a file opened for output, is
+        // not a script that is on the line.
+        let redirect = opened
+            .and_then(|opening| opening.redirect)
+            .map(|at| &split.redirects[at])
+            .filter(|redirect| redirect.input);
+        let Some(redirect) = redirect else {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
-        }
-        for redirect in opened {
-            let file = &redirect.target;
-            let Some(text) = file.known() else {
-                if split.downloads.contains(file.text()) {
-                    self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
-                } else {
-                    self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
-                }
-                continue;
-            };
-            if is_stdin(text) {
-                self.reads(unit, reads);
-            } else if path::descriptor(text, unit.shell).is_some() {
-                self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+            return;
+        };
+        let file = &redirect.target;
+        let Some(text) = file.known() else {
+            if split.downloads.contains(file.text()) {
+                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
             } else {
-                let before = self.found.len();
-                self.runs_written(unit, file, unit.dir.as_deref());
-                if self.found.len() == before {
-                    self.runs_outside(unit, file, true, SCRIPT_OUTSIDE, false);
-                }
+                self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+            }
+            return;
+        };
+        if is_stdin(text) {
+            self.reads(unit, reads);
+        } else if path::descriptor(text, unit.shell).is_some() {
+            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+        } else {
+            let before = self.found.len();
+            self.runs_written(unit, file, unit.dir.as_deref());
+            if self.found.len() == before {
+                self.runs_outside(unit, file, true, SCRIPT_OUTSIDE, false);
             }
         }
     }

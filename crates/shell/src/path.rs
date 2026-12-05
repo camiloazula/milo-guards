@@ -2163,6 +2163,21 @@ pub(crate) fn null_device(text: &str, shell: Shell) -> bool {
     device(text, shell) == Some(Place::Null)
 }
 
+/// Whether `text` names a device that holds nothing, whatever the line opens
+/// on it: the null device, and not a descriptor, which holds what the line
+/// opened on it (`/dev/fd/3`, `/dev/stderr`, `/dev/tty`).
+pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
+    if !null_device(text, shell) {
+        return false;
+    }
+    let lower = text.to_ascii_lowercase();
+    let parts = milo_guards_core::spelling::parts(&lower, flavour(shell));
+    !matches!(
+        parts.as_slice(),
+        [dev, name, ..] if dev == "dev" && matches!(name.as_str(), "fd" | "stdout" | "stderr" | "tty")
+    )
+}
+
 /// The number of the descriptor `text` names (`/dev/fd/3`, spelled any way
 /// [`device`] reads as one), in a POSIX shell. A number too long to be one
 /// is one no redirect opens (`u64::MAX`).

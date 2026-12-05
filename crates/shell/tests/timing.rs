@@ -3245,6 +3245,51 @@ fn a_package_runner_read_two_ways_many_times_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn scripts_read_from_descriptors_many_times_are_read_in_linear_time() {
+    let _serial = serial();
+    // A script read from a descriptor is judged by the one redirect the
+    // shell opens it with, found by a lookup: not every redirect of the
+    // line for every script, and not every redirect that covers it. Half of
+    // the line is the commands, half the redirects of the group around them
+    // (the same on each, or each a file of its own), or a group of its own
+    // for each command.
+    let same = |at: usize| " 3<a".repeat(at);
+    let own = |at: usize| (0..at).fold(String::new(), |all, n| all + &format!(" 3<~/{n}"));
+    let redirects: [(&str, Maker<'_>, usize); 3] = [
+        ("{ bash /dev/fd/3;", &same, 4),
+        ("{ . /dev/fd/3;", &same, 4),
+        ("{ bash /dev/fd/3;", &own, 10),
+    ];
+    for (unit, redirect, width) in redirects {
+        assert_linear_by(
+            &format!("{unit}… }}{}…", redirect(2)),
+            |line| took_explained(line, Shell::Posix, &posix()),
+            |size| {
+                let units = filled(unit, size / 2, 1);
+                let count = size / 2 / width;
+                format!("{units}}}{}", redirect(count))
+            },
+        );
+    }
+    assert_linear_by(
+        "{ : ; } 3<~/0; … { bash /dev/fd/3; } 3<a; …",
+        |line| took_explained(line, Shell::Posix, &posix()),
+        |size| {
+            let groups = (0..size / 2 / 20)
+                .fold(String::new(), |all, n| all + &format!("{{ :; }} 3<~/{n}; "));
+            format!(
+                "{groups}{}",
+                filled("{ bash /dev/fd/3; } 3<a; ", size / 2, 0)
+            )
+        },
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn words_zsh_reads_another_way_many_times_are_read_in_linear_time() {
     let _serial = serial();
     // A line past the forks is never slow.

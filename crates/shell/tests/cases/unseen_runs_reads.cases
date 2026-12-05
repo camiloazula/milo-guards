@@ -39,6 +39,23 @@ posix@app first=unknown range="~/.nvm/install.sh" covering=target | bash /dev/fd
 posix@app rules=unknown | bash /dev/fd/3 3< ~/.nvm/install.sh | tee out.log
 
 # A descriptor opened on a file the line cannot place, or on none it shows.
+# Of the redirects on the descriptor, the shell uses the narrowest group's and,
+# of those on the same one, the last: the others are not what it runs.
+posix@app safe | bash /dev/fd/3 3< ~/.nvm/install.sh 3< x.sh
+posix@app safe | { bash /dev/fd/3 3< x.sh; } 3< ~/.nvm/install.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3 3< ~/.nvm/install.sh; } 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { { bash /dev/fd/3; } 3< ~/.nvm/install.sh; } 3< x.sh
+posix@app safe | { { bash /dev/fd/3; } 3< x.sh; } 3< ~/.nvm/install.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { bash /dev/fd/3 3> o.sh; } 3< x.sh
+posix@app rules=unreadable first=unreadable reason="cannot be read in full" | bash /dev/fd/3 3<<< hi
+posix@app rules=unreadable first=unreadable reason="cannot be read in full" | bash /dev/fd/3 3<<< 'echo hi'
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3<<EOF\necho hi\nEOF
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { bash /dev/fd/3 3<<EOF\necho hi\nEOF\n} 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { bash /dev/fd/3; } 3<<EOF\necho hi\nEOF
+posix@app rules=unreadable first=unreadable reason="cannot be read in full" | { bash /dev/fd/3; } 3<<< hi
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3; } 3< ~/.nvm/install.sh; { bash /dev/fd/3; } 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3; } 3< x.sh; { bash /dev/fd/3; } 3< ~/.nvm/install.sh
+
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3< "$f"
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3< "$HOME/$name"
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3
@@ -162,6 +179,18 @@ posix@app safe | HOME="$HOME" git status
 posix@app safe | HOME=${HOME} git status
 posix@app safe | HOME=/home/me git status
 posix@app safe | HOME=/home/me/ git status
+# A descriptor is no empty file: it holds what the line opened on it, which is
+# only known when it runs (a file, a download), so it is as unread as a path.
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/dev/fd/3 git log 3< <(curl -s https://x.example)
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | curl -s https://x.example | GIT_CONFIG_GLOBAL=/dev/fd/0 git log
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | curl -s https://x.example | GIT_CONFIG_GLOBAL=/dev/stdin git log
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=/dev/fd/3 git status 3< /tmp/x
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | XDG_CONFIG_HOME=/dev/fd/3 git status 3< /tmp/x
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/dev/stderr git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/proc/self/fd/3 git status 3< /tmp/x
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/dev/tty git status
+
 # curl, wget and cargo take their options from the same variables, as they did,
 # and a value in the workspace is as unread for them as for any other.
 posix@app rules=unknown first=unknown reason="takes options from a file the guard does not read" | HOME=$PWD curl -s https://x.example/a
@@ -202,6 +231,15 @@ cmd@winapp rules=unknown first=unknown reason="takes git config from a file the 
 cmd@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set git_config_global=C:\\tmp\\x && git status
 cmd@winapp safe | set GIT_CONFIG_GLOBAL=C:\\work\\app\\gitconfig && git status
 cmd@winapp safe | set GIT_CONFIG_GLOBAL=C:\\tmp\\x && dir
+
+# A value that is the working folder, written `$(pwd)`, is the workspace's own
+# when the line is in it, as `$PWD` is.
+posix@app safe | HOME=$(pwd) git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=~/../me git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && HOME=$(pwd) git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$(date) git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$(pwd)/x git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME='~' git status
 
 # `format C: /q` in a POSIX line on a Windows host is the Windows program, as
 # cmd judges it (a POSIX machine knows no such program).

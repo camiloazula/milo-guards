@@ -32,8 +32,10 @@ a caller is here, what it changes inside a guard is in the commits.
   machine `USERPROFILE`, set in front of git, with `env`, or by `export`,
   `$env:` and `set`, and a value only known when it runs
   (`HOME=$(mktemp -d) git init`). A value in the workspace, an empty one, the
-  null device (`GIT_CONFIG_GLOBAL=/dev/null git status`) and a `HOME` set to
-  the home directory (`HOME=~`) are as they were, and so is any other program
+  null device (`GIT_CONFIG_GLOBAL=/dev/null git status`) and a `HOME` set
+  to the home directory (`HOME=~`) or the working folder in the workspace
+  (`HOME=$(pwd)`) are as they were, a descriptor is none of them
+  (`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x` is `unknown`), and so is any other program
   (`HOME=/tmp/x npm test`). `GIT_DIR`, `git -C` and `--git-dir`, which choose
   another repository, are not judged. `format C: /q` in a POSIX line on a
   Windows host was already `wipe_disk`

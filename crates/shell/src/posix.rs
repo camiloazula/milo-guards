@@ -10,7 +10,7 @@ use crate::dotglob;
 use crate::extended::{self, Reading};
 use crate::launch;
 use crate::startup;
-use crate::unit::{self, Arg, Attributes, Defining, Flag, OpensFrom, Split, Stage, Unit};
+use crate::unit::{self, Arg, Attributes, Defining, Flag, OpensFrom, Split, Stage, Unit, Written};
 use crate::{Rule, Shell};
 
 mod fork_bomb;
@@ -5372,11 +5372,15 @@ impl Walker<'_> {
         for child in node.named_children(&mut cursor) {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                let descriptor = self.descriptor(child);
+                let written = self.written(child, node);
                 self.split
-                    .redirect_on(own.clone(), target, input, file, descriptor);
+                    .redirect_on(own.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
+            }
+            if matches!(child.kind(), "herestring_redirect" | "heredoc_redirect") {
+                let written = self.written(child, node);
+                self.split.opens_text(own.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
                 self.split.text_fed(own.clone(), text);
@@ -5726,11 +5730,15 @@ impl Walker<'_> {
         for (child, inside) in after {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                let descriptor = self.descriptor(child);
+                let written = self.written(child, node);
                 self.split
-                    .redirect_on(redirected.clone(), target, input, file, descriptor);
+                    .redirect_on(redirected.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
+            }
+            if matches!(child.kind(), "herestring_redirect" | "heredoc_redirect") {
+                let written = self.written(child, node);
+                self.split.opens_text(redirected.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
                 self.split.text_fed(own.clone(), text);
@@ -5837,6 +5845,15 @@ impl Walker<'_> {
     fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()
+    }
+
+    /// How `redirect` is written on `node`, the command, group or loop it
+    /// is on.
+    fn written(&self, redirect: Node<'_>, node: Node<'_>) -> Written {
+        Written {
+            descriptor: self.descriptor(redirect),
+            width: node.end_byte().saturating_sub(node.start_byte()),
+        }
     }
 
     /// The number of the descriptor a redirect is written on (`3` in `3<

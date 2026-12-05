@@ -4320,8 +4320,11 @@ does not show, and a rule takes the worst it may be:
   curl's options file (see [What reads](#what-reads)); a value in the
   workspace is the project's own, as a script there is, and so are a value
   that is empty or the null device (`GIT_CONFIG_GLOBAL=/dev/null git
-  status`, which reads no config) and a `HOME` set to the home directory
-  itself (`HOME=~`, `HOME=$HOME`). `HOME=/tmp/x npm test` is as it was: only
+  status`, which reads no config), a `HOME` set to the home directory
+  itself (`HOME=~`, `HOME=$HOME`) or the working folder when that is in the
+  workspace (`HOME=$PWD`, `HOME=$(pwd)`). A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
+  status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
+  opened on it, so it is `unknown`. `HOME=/tmp/x npm test` is as it was: only
   the programs that read the variable for their own files are judged, git,
   curl, wget, aria2c and cargo. `GIT_DIR`, `git -C` and `--git-dir` choose
   another repository, whose own config is that repository's, and are not
@@ -5687,7 +5690,9 @@ number are spelled, in any shell or interpreter that runs a file, and in
 `source` and `.`) is the file a redirect of the same command opens on it,
 read from the folder the command starts in (`bash /dev/fd/3 3< ~/.nvm/install.sh`,
 `{ bash /dev/fd/3; } 3< x`, `3< x bash /dev/fd/3`, `BASH_ENV=/dev/fd/3 bash
--c true 3< x`), and judged as running it: `unknown`, "runs a script outside
+-c true 3< x`; of the redirects on that descriptor that cover the command it
+is the one the shell uses, the one on the narrowest command or group, and of those the
+last, found by a lookup, not a scan of every redirect), and judged as running it: `unknown`, "runs a script outside
 the workspace", for a file outside (a temporary folder is not, as for `bash
 /tmp/x.sh`), "runs a script the same line writes" when the line writes it,
 `RunInput` when the file is the input (`3< /dev/stdin`), `RunDownloaded` for

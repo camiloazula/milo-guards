@@ -841,10 +841,34 @@ pub(crate) struct Redirect {
     /// The word of its file, when the line is read for its ranges (see
     /// [`Write::spot`]).
     pub(crate) spot: Option<usize>,
-    /// The number of the descriptor it is written on (`3` in `3< file`);
-    /// `None` when none is written, the descriptor then being the operator's
-    /// own, or when the number is no number (`{fd}`).
+}
+
+/// A redirect written on a descriptor by number (`3< file`, `3<<< text`,
+/// `3> file`), for the script a command is given as that descriptor
+/// (`bash /dev/fd/3`).
+#[derive(Debug, Clone)]
+pub(crate) struct Opening {
+    /// The units it applies to, by index in [`Split::units`].
+    pub(crate) units: Range<usize>,
+    /// The number of the descriptor.
+    pub(crate) number: u64,
+    /// The width in bytes of the command, group or loop it is written on: of
+    /// two redirects on one descriptor, the shell opens the one on the wider
+    /// one first, so the narrower one is what the command gets.
+    pub(crate) width: usize,
+    /// Its index in [`Split::redirects`] when it names a file; `None` when
+    /// it feeds text.
+    pub(crate) redirect: Option<usize>,
+}
+
+/// How a redirect is written on a descriptor: its number, and the width in
+/// bytes of what it is written on (see [`Opening`]). The number is `None`
+/// when the redirect writes none, the descriptor then being the operator's
+/// own, or when the number is no number (`{fd}`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Written {
     pub(crate) descriptor: Option<u64>,
+    pub(crate) width: usize,
 }
 
 /// Units a command is handed the result of: what runs in its `$(…)` and
@@ -1698,6 +1722,9 @@ pub(crate) struct Split {
     /// The redirects of files onto units, for the rules that follow a
     /// secret from a file to where it is sent.
     pub(crate) redirects: Vec<Redirect>,
+    /// The redirects written on a descriptor by number, in the order the
+    /// walk read them.
+    pub(crate) openings: Vec<Opening>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.
     texts: Vec<Arg>,
@@ -3802,27 +3829,34 @@ impl Split {
         input: bool,
         spot: Option<usize>,
     ) {
-        self.redirect_on(units, target, input, spot, None);
+        self.redirect_on(units, target, input, spot, Written::default());
     }
 
-    /// [`Self::redirect_at`], of a redirect written on the descriptor
-    /// `descriptor` (`3< file`).
+    /// [`Self::redirect_at`], of a redirect written as `written` says (on the
+    /// descriptor `3` in `3< file`).
     pub(crate) fn redirect_on(
         &mut self,
         units: Range<usize>,
         target: Arg,
         input: bool,
         spot: Option<usize>,
-        descriptor: Option<u64>,
+        written: Written,
     ) {
         self.hold_redirect(units.clone());
+        if let Some(number) = written.descriptor {
+            self.openings.push(Opening {
+                units: units.clone(),
+                number,
+                width: written.width,
+                redirect: Some(self.redirects.len()),
+            });
+        }
         self.redirects.push(Redirect {
             units,
             target,
             input,
             text: false,
             spot,
-            descriptor,
         });
     }
 
@@ -3836,8 +3870,20 @@ impl Split {
             input: true,
             text: true,
             spot: None,
-            descriptor: None,
         });
+    }
+
+    /// Note that a here-string or a here-document is fed to `units` on the
+    /// descriptor `written` says, if it names one.
+    pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
+        if let Some(number) = written.descriptor {
+            self.openings.push(Opening {
+                units,
+                number,
+                width: written.width,
+                redirect: None,
+            });
+        }
     }
 
     /// Note that the text `text`, a here-string or a here-document, is fed to

@@ -2118,17 +2118,29 @@ impl Checker<'_> {
         };
         // What git reads from the workspace is the project's own, as a
         // script there is; a file that is empty or the null device holds
-        // no config.
-        let ours = |value: &Arg| match value {
-            Arg::Known(text) if key == "git" => {
-                text.is_empty()
-                    || path::null_device(text, shell)
-                    || self
-                        .resolver
-                        .workspace_of(unit.dir.as_deref(), value, shell)
-                        .is_some()
-            }
-            _ => false,
+        // no config. A descriptor holds what the line opened on it, which
+        // is only known when it runs.
+        // The working folder, as `$(pwd)` spells it.
+        let cwd = |value: &Arg| {
+            matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
+                && self
+                    .resolver
+                    .workspace_of(unit.dir.as_deref(), &Arg::Known(".".to_string()), shell)
+                    .is_some()
+        };
+        let ours = |value: &Arg| {
+            key == "git"
+                && match value {
+                    Arg::Known(text) => {
+                        text.is_empty()
+                            || path::empty_device(text, shell)
+                            || self
+                                .resolver
+                                .workspace_of(unit.dir.as_deref(), value, shell)
+                                .is_some()
+                    }
+                    other => cwd(other),
+                }
         };
         settings_variable(key, unit, windows, &at_home, &ours)
     }
