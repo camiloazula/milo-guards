@@ -287,6 +287,11 @@ impl Reading {
     /// cautious of what each judging says on its own and of what they say
     /// together, so that one never hides another's `Unknown`.
     fn effect(&self) -> Effect {
+        // A `start` read as cmd's because the caller names the mount is, to
+        // the line without it, a program the guard does not know.
+        if self.split.has_mounted_start() {
+            return Effect::Unknown;
+        }
         let merged = effect::of(&self.split, &self.judged.found, &self.resolver);
         let Some(spelled) = &self.spelled else {
             return merged;
@@ -311,12 +316,13 @@ impl Reading {
     /// the walk keeps where each part of the line is, for [`locate`]: what
     /// is found is the same either way.
     fn new(command: &str, shell: Shell, paths: &Paths, effect: bool, places: bool) -> Self {
-        let split = unit::split(
+        let split = unit::split_on(
             command,
             shell,
             (
                 path::directory_drive(&paths.cwd.to_string_lossy()),
                 path::directory_drive(&paths.home.to_string_lossy()),
+                path::mounts_windows(paths),
             ),
             effect,
             places,

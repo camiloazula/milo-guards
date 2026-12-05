@@ -1233,7 +1233,7 @@ impl Checker<'_> {
         // in place of the POSIX rules; what one reading finds that another
         // found too is said once.
         if self.split.on_windows() || self.resolver.mounted() {
-            let views = crate::gitbash::views(unit, &self.split.slashed);
+            let views = crate::gitbash::views(unit, &self.split.slashed, self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
                 for view in &views {
@@ -1241,6 +1241,15 @@ impl Checker<'_> {
                     self.unit_as_read(at, view, runs);
                     self.once(before, mine);
                 }
+                return;
+            }
+        }
+        // A host that names the mount judges the line as spelled too, by the
+        // POSIX rules, which read a word `//E` of such a program as the
+        // option it is to the program (and not as a folder of a share).
+        if self.split.mounted() {
+            if let Some(read) = crate::gitbash::switches(unit) {
+                self.unit_as_read(at, &read, runs);
                 return;
             }
         }

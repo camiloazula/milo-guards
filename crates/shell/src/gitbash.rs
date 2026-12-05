@@ -15,6 +15,10 @@
 //!   -MIR`, `schtasks -create`, `findstr -s`), `-E` is the option `/E`.
 //! - A word that is a brace list is only known when it runs.
 //! - A word `//E` is `/E` already: the walk took the extra `/` off.
+//! - A word `~name` is the home directory of the user it names: the caller's
+//!   own is `~`, another's is only known when it runs.
+//! - The value of a switch that is a path of a drive (`-d:/c/Users/me`) is
+//!   `C:/Users/me`.
 //! - A word written with one `/` is read both ways, and every finding of
 //!   each is kept. Git Bash hands the program a path: `/d` is the drive's
 //!   `D:/`, and any other (`/etc`, `/usr/bin`, `/MIR`) is a folder of Git for
@@ -24,9 +28,11 @@
 //! Only where the line runs on Windows: the working directory or the home is on
 //! a drive, or the caller names the root of Git Bash (`/`) or Cygwin
 //! (`/cygdrive`) as a mount of the drives. Anywhere else these are names the
-//! guard knows nothing of, as they were. And not a script a package runner
-//! starts (`pnpm format`, `npx format`).
+//! guard knows nothing of, as they were. And not a `format` that a package
+//! runner starts (`pnpm format`, `uv run format`), which is a script of the
+//! project; any other program a runner starts is the Windows one.
 
+use crate::path::Resolver;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 use std::collections::HashSet;
@@ -59,27 +65,24 @@ pub(crate) fn slashed(text: &str) -> bool {
 /// a Windows program: the words as the program is given them, and when
 /// `raw` holds a word of it that is read two ways, another with those words
 /// as paths. Empty for any other command.
-pub(crate) fn views(unit: &Unit, raw: &HashSet<String>) -> Vec<Unit> {
+pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &Resolver) -> Vec<Unit> {
     if unit.shell != Shell::Posix {
+        return Vec::new();
+    }
+    if !runs_windows_program(unit) {
         return Vec::new();
     }
     let Some(key) = unit.key() else {
         return Vec::new();
     };
-    let ours = unit.program.known().is_some_and(is_windows_program);
-    // What a package runner starts is a script of the project (`pnpm format`).
-    let script = unit
-        .wrappers
-        .iter()
-        .any(|wrapper| crate::launch::RUNNERS.contains(&wrapper.as_str()));
-    if !PROGRAMS.contains(&key.as_str()) || !ours || script {
-        return Vec::new();
-    }
     let dashed = DASHED.contains(&key.as_str());
     let mut view = unit.clone();
     view.shell = Shell::Cmd;
     for arg in &mut view.args {
-        if let Some(read) = arg.known().and_then(|text| reading(text, dashed)) {
+        if let Some(read) = arg
+            .known()
+            .and_then(|text| tilde(text, resolver).or_else(|| reading(text, dashed)))
+        {
             *arg = read;
         }
     }
@@ -87,7 +90,7 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>) -> Vec<Unit> {
         .dir
         .as_ref()
         .and_then(Arg::known)
-        .and_then(|text| reading(text, false))
+        .and_then(|text| tilde(text, resolver).or_else(|| reading(text, false)))
     {
         view.dir = Some(read);
     }
@@ -111,6 +114,50 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>) -> Vec<Unit> {
     views
 }
 
+/// The unit the POSIX rules read in place of `unit`, a Windows program the
+/// POSIX line of a host that names the mount starts, judged again without it:
+/// the words as the shell hands them to the program, a drive's `/c/Users/me`
+/// as `C:/Users/me` and `//E` as `/E`, so the same path is not said twice
+/// under two spellings. `None` for any other command, and for one with no such
+/// word.
+pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
+    if unit.shell != Shell::Posix || !runs_windows_program(unit) {
+        return None;
+    }
+    let mut read = unit.clone();
+    let mut changed = false;
+    for arg in &mut read.args {
+        if let Some(word) = arg
+            .known()
+            .and_then(|text| drive(text).or_else(|| crate::posix::msys_switch(text)))
+        {
+            *arg = Arg::Known(word);
+            changed = true;
+        }
+    }
+    changed.then_some(read)
+}
+
+/// Whether `unit` starts a Windows program of [`PROGRAMS`] and not a script of
+/// the project that is called so.
+fn runs_windows_program(unit: &Unit) -> bool {
+    let Some(key) = unit.key() else {
+        return false;
+    };
+    // What a package runner starts under the name `format` may be a script of
+    // the project (`pnpm format`, `npm run format`, `uv run format`): no
+    // other program is called so, and the runners that start the program
+    // itself (`cross-env`, `shx`) start the Windows one.
+    let script = key == "format"
+        && unit.wrappers.iter().any(|wrapper| {
+            crate::launch::RUNNERS.contains(&wrapper.as_str())
+                && !matches!(wrapper.as_str(), "cross-env" | "shx")
+        });
+    PROGRAMS.contains(&key.as_str())
+        && unit.program.known().is_some_and(is_windows_program)
+        && !script
+}
+
 /// Whether `program`, the word a POSIX line starts a program by, names the
 /// Windows program and not a script of the project that is called so: a bare
 /// name, a path of a drive (`C:/Windows/System32/xcopy.exe`,
@@ -126,6 +173,18 @@ fn is_windows_program(program: &str) -> bool {
     on_drive
         || drive(program).is_some()
         || (program.starts_with(['/', '\\']) && program.to_ascii_lowercase().ends_with(".exe"))
+}
+
+/// A word `~name` as the shell reads it, which cmd's rules do not: the home
+/// directory of the user the caller's is (`~me/.ssh` is `~/.ssh`), and the
+/// home directory of another user, which is only known when it runs.
+fn tilde(text: &str, resolver: &Resolver) -> Option<Arg> {
+    if let Some(rest) = resolver.own_home(text, Shell::Posix) {
+        return Some(Arg::Known(format!("~{rest}")));
+    }
+    resolver
+        .other_home(text, Shell::Posix)
+        .then(|| Arg::Unknown(text.to_string()))
 }
 
 /// The word `text` as the program is given it, when that is not the text:
@@ -145,6 +204,9 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
     if let Some(switch) = crate::posix::msys_switch(text) {
         return Some(Arg::Known(switch));
     }
+    if let Some(valued) = switch_value(text, dashed) {
+        return Some(Arg::Known(valued));
+    }
     if dashed {
         let name = text.strip_prefix('-')?;
         if name.starts_with(|c: char| c.is_ascii_alphabetic()) {
@@ -152,6 +214,20 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
         }
     }
     None
+}
+
+/// A switch with a value that is a path of a drive (`-d:/c/Users/me`,
+/// `/f:/cygdrive/c/x`) as the program is given it, with the value `C:/…` and
+/// the switch `/` where the program takes either.
+fn switch_value(text: &str, dashed: bool) -> Option<String> {
+    let (head, value) = text.split_once(':')?;
+    let name = head.strip_prefix(['-', '/'])?;
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let path = drive(value)?;
+    let sign = if dashed { '/' } else { head.chars().next()? };
+    Some(format!("{sign}{name}:{path}"))
 }
 
 /// The path Git Bash hands a Windows program for a word `text` written with
@@ -260,6 +336,37 @@ mod tests {
             "~/bin/format",
         ] {
             assert!(!is_windows_program(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_value_of_a_switch_is_a_drive_path() {
+        assert_eq!(
+            switch_value("-d:/c/Users/me", true),
+            Some("/d:C:/Users/me".to_string())
+        );
+        assert_eq!(
+            switch_value("/d:/c/Users/me", false),
+            Some("/d:C:/Users/me".to_string())
+        );
+        assert_eq!(
+            switch_value("-d:/c/Users/me", false),
+            Some("-d:C:/Users/me".to_string())
+        );
+        assert_eq!(
+            switch_value("-f:/cygdrive/c/x", true),
+            Some("/f:C:/x".to_string())
+        );
+        for text in [
+            "-d:x",
+            "-d:/etc/x",
+            "-:/c/x",
+            "-1:/c/x",
+            "C:/c/x",
+            "d:/c/x",
+            "-d",
+        ] {
+            assert_eq!(switch_value(text, true), None, "{text}");
         }
     }
 

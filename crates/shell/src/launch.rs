@@ -481,10 +481,28 @@ fn add_launched(
         }
         let launched = if let Some(launched) = given.take() {
             launched
-        } else if key == "start" && unit.shell == Shell::Posix && split.on_windows() {
+        } else if key == "start"
+            && unit.shell == Shell::Posix
+            && (split.on_windows() || split.mounted())
+        {
             // Git Bash's `start` runs `cmd //c start`: cmd's `start`, which
-            // runs the program after its title and options.
-            start(&unit.args)
+            // runs the program after its title and options, a `//d` of them
+            // the `/d` the shell hands it where the walk did not read it so
+            // (a host that only names the mount, where the line without the
+            // mount does not know `start`, so its effect is not known).
+            if !split.on_windows() {
+                split.note_mounted_start();
+            }
+            let args: Vec<Arg> = unit
+                .args
+                .iter()
+                .map(|arg| {
+                    arg.known()
+                        .and_then(crate::posix::msys_switch)
+                        .map_or_else(|| arg.clone(), Arg::Known)
+                })
+                .collect();
+            start(&args)
         } else {
             let fish = split.dialect == Some("fish");
             let launched = launch(&key, &unit, input, fish);

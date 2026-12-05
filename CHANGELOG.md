@@ -11,32 +11,39 @@ a caller is here, what it changes inside a guard is in the commits.
   it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). A line
   runs on Windows when the working directory or the home is on a drive
   (`C:\Users\me`), or the caller names `/` or `/cygdrive`, Git Bash's and
-  Cygwin's root, as a mount of the drives (`Paths::with_drive_mounts`); on a
-  POSIX machine or with WSL's `/mnt` these names are as they were, and a host
-  that only names the mount reads the programs and not Git Bash's `start`.
-  There `xcopy -E C:/Users/me/.ssh D:/x` was `safe`; it is `read_secret`
-  ("reads your SSH keys") and `overwrite`, as `xcopy /E
-  C:\Users\me\.ssh D:\x` is in cmd. So are `xcopy`, `robocopy`, `findstr`,
-  `certutil` and `comp` (what they read and where they write: `xcopy -E src
-  C:/Windows/System32`, `robocopy ~/.ssh x -E`), `schtasks` (`schtasks -create
-  -tn x -tr evil.exe` is `system_settings`, "creates a scheduled task"),
-  `format` (`wipe_disk`), `cipher -w` and `forfiles -c`. The program is given
-  the words the shell hands it: a drive's `/c/Users/me` and
-  `/cygdrive/c/Users/me` are `C:/Users/me`, `//E` is `/E`, and `-E` is `/E`
-  for the programs that take either (`xcopy`, `robocopy`, `schtasks`,
-  `cipher`, `forfiles`, `format`, `findstr`). A word written with one `/` is
-  read both ways, as Git Bash hands the program a path (`/d` is `D:/`, `/etc`
-  a folder of Git for Windows) and Cygwin as written, and every finding of
-  each is kept: `xcopy -E src /d` and `robocopy src /d -MIR` (`/etc`, `/usr/bin`
-  and `/home` too) were `safe`; they write to the root of a disk, and `robocopy
-  /c dst -MIR` reads one. `winpty rm -rf ~`, which was `safe`, is `delete`, and
-  `start reg add HKLM/x` and `start xcopy -E ~/.ssh D:/x`, on a host with a
-  drive, run cmd's `start`, as Git Bash's does. `findstr -s x ~`, which was `safe`, is `read_secret`, in cmd
-  too (`findstr -s x %USERPROFILE%`). A program a relative path names
-  (`./scripts/format`, `tools/format`) or an absolute one that is no drive's
-  or `.exe` is the project's own script and stays `safe`. `robocopy` and
-  `certutil` were judged in part, and say each finding once, with the stronger
-  reason. What `reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`, `icacls`,
+  Cygwin's root, as a mount of the drives (`Paths::with_drive_mounts`; a mount
+  is the folder core reads it as, so `/./` is `/` and `//cygdrive` is
+  `/cygdrive`); on a POSIX machine or with WSL's `/mnt` these names are as
+  they were. A host that only names the mount reads the programs and `start`
+  (the effect of such a line is `unknown` there, as without the mount), and
+  not `//X` and `C:/x` as a host with a drive does. There `xcopy -E
+  C:/Users/me/.ssh D:/x` was `safe`; it is `read_secret` ("reads your SSH
+  keys") and `overwrite`, as `xcopy /E C:\Users\me\.ssh D:\x` is in cmd. So
+  are `xcopy`, `robocopy`, `findstr`, `certutil` and `comp` (what they read
+  and where they write: `xcopy -E src C:/Windows/System32`, `robocopy ~/.ssh
+  x -E`), `schtasks` (`schtasks -create -tn x -tr evil.exe` is
+  `system_settings`, "creates a scheduled task"), `format` (`wipe_disk`),
+  `cipher -w` and `forfiles -c`, also when a package runner or `cross-env`
+  starts them (`uv run xcopy`, `pnpm exec xcopy`, `npm exec -- schtasks`). The
+  program is given the words the shell hands it: a drive's `/c/Users/me` and
+  `/cygdrive/c/Users/me` are `C:/Users/me`, so is the value of a switch
+  (`findstr -d:/c/Users/me/.ssh x *`), `//E` is `/E`, `~me/.ssh` is the home
+  directory's when `me` is the caller, and `-E` is `/E` for the programs that
+  take either (`xcopy`, `robocopy`, `schtasks`, `cipher`, `forfiles`,
+  `format`, `findstr`). A word written with one `/` is read both ways, as Git
+  Bash hands the program a path (`/d` is `D:/`, `/etc` a folder of Git for
+  Windows) and Cygwin as written, and every finding of each is kept: `xcopy -E
+  src /d` and `robocopy src /d -MIR` (`/etc`, `/usr/bin` and `/home` too) were
+  `safe`; they write to the root of a disk, and `robocopy /c dst -MIR` reads
+  one. `winpty rm -rf ~`, which was `safe`, is `delete`, and `start reg add
+  HKLM/x` and `start xcopy -E ~/.ssh D:/x` run cmd's `start`, as Git Bash's
+  does. `findstr -s x ~`, which was `safe`, is `read_secret`, in cmd too
+  (`findstr -s x %USERPROFILE%`). A program a relative path names
+  (`./scripts/format`, `tools/format`) or an absolute one that is no drive's or
+  `.exe` is the project's own script and stays `safe`, and so is a `format` a
+  package runner starts (`pnpm format`, `npm run format`, `uv run format`).
+  `robocopy` and `certutil` were judged in part, and say each finding once,
+  with the stronger reason, on a host that names the mount too. What `reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`, `icacls`,
   `takeown` and `setx` find is what it was, and `del`, `copy`, `move` and
   `type`, builtins of cmd and no programs a POSIX shell starts, are not judged
   as cmd's. Findings of a word point at the word as written. A host with a

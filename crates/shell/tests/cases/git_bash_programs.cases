@@ -15,6 +15,20 @@ paths cygwin cwd=/cygdrive/c/Users/me/dev/repo home=/cygdrive/c/Users/me workspa
 paths drive_cwd cwd=C:\\Users\\me\\dev\\repo home=/c/Users/me workspace=C:\\Users\\me\\dev\\repo
 paths drive_home cwd=/work/app home=C:\\Users\\me workspace=/work/app
 paths wsl cwd=/mnt/c/Users/me/dev/repo home=/home/me workspace=/mnt/c/Users/me/dev/repo drive_mount=/mnt
+# A mount is the folder core reads it as: `/./`, `//` and `/x/..` are `/`, and
+# `//cygdrive`, `/cygdrive/` and `/cygdrive/.` are `/cygdrive`.
+paths mounted_dot cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=/./
+paths mounted_double cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=//
+paths mounted_up cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=/x/..
+paths cygwin_double cwd=/cygdrive/c/Users/me/dev/repo home=/cygdrive/c/Users/me workspace=/cygdrive/c/Users/me/dev/repo drive_mount=//cygdrive
+paths cygwin_dot cwd=/cygdrive/c/Users/me/dev/repo home=/cygdrive/c/Users/me workspace=/cygdrive/c/Users/me/dev/repo drive_mount=/cygdrive/.
+paths cygwin_slash cwd=/cygdrive/c/Users/me/dev/repo home=/cygdrive/c/Users/me workspace=/cygdrive/c/Users/me/dev/repo drive_mount=/cygdrive/
+# Core reads `..` too, and no relative name is a mount.
+paths mounted_parent cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=/..
+paths cygwin_parent cwd=/cygdrive/c/Users/me/dev/repo home=/cygdrive/c/Users/me workspace=/cygdrive/c/Users/me/dev/repo drive_mount=/cygdrive/x/..
+paths mounted_relative cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=cygdrive
+# Not the root of Git Bash or Cygwin: a folder below `/cygdrive`, a relative name.
+paths cygwin_below cwd=/c/Users/me/dev/repo home=/c/Users/me workspace=/c/Users/me/dev/repo drive_mount=/cygdrive/x
 
 # The example of the issue.
 posix@windows rules=read_secret,overwrite first=read_secret reason="reads your SSH keys" | xcopy -E C:/Users/me/.ssh D:/x
@@ -301,3 +315,97 @@ cmd safe | copy a.txt x
 posix safe | winpty python3 -c 'print(1)'
 posix safe | nohup python3 -c 'print(1)'
 posix finds=unknown | env PYTHONSTARTUP=x python3 -c 'print(1)'
+
+# `start` is read on a host that only names the mount too, and `//d` and
+# `//b` in it.
+posix@mounted finds=system_settings reason="changes the registry" | start reg add HKLM/x
+posix@mounted finds=read_secret,overwrite | start xcopy -E ~/.ssh D:/x
+posix@mounted finds=system_settings | start schtasks -create -tn x -tr evil.exe
+posix@mounted finds=read_secret,overwrite | start "" xcopy -E ~/.ssh D:/x
+posix@mounted finds=read_secret | start //b xcopy -E ~/.ssh x
+posix@mounted finds=overwrite | start //d C:/Windows/System32 xcopy -E src.dll .
+posix@mounted safe | start notepad
+posix@mounted safe | start xcopy -E src dst
+posix@mounted safe | start reg query HKLM/x
+posix@cygwin finds=system_settings | start reg add HKLM/x
+posix@cygwin finds=read_secret,overwrite | start xcopy -E ~/.ssh D:/x
+posix@cygwin finds=system_settings | start schtasks -create -tn x -tr evil.exe
+posix@wsl safe | start reg add HKLM/x
+posix@cygwin_below safe | start reg add HKLM/x
+
+# A mount spelled as core reads it is the same mount.
+posix@mounted_dot finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@mounted_dot finds=read_secret | xcopy -E ~/.ssh x
+posix@mounted_double finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@mounted_double finds=read_secret | xcopy -E ~/.ssh x
+posix@mounted_up finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@cygwin_double finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@cygwin_double finds=read_secret | xcopy -E ~/.ssh x
+posix@cygwin_double finds=system_settings | start reg add HKLM/x
+posix@cygwin_dot finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@cygwin_dot finds=read_secret | xcopy -E ~/.ssh x
+posix@cygwin_slash finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@cygwin_below safe | schtasks -create -tn x -tr evil.exe
+posix@cygwin_below safe | xcopy -E ~/.ssh x
+posix@mounted_parent finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@cygwin_parent finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@mounted_relative safe | schtasks -create -tn x -tr evil.exe
+
+# A runner that starts a program starts the Windows one; only `format`, which
+# a project may have a script of, is the project's when a runner starts it.
+posix@windows finds=read_secret,overwrite | cross-env FOO=1 xcopy -E ~/.ssh D:/x
+posix@windows finds=system_settings | cross-env FOO=1 schtasks -create -tn x -tr evil.exe
+posix@windows finds=read_secret,overwrite | uv run xcopy -E ~/.ssh D:/x
+posix@windows finds=system_settings | uv run schtasks -create -tn x -tr evil.exe
+posix@windows finds=read_secret,overwrite | poetry run xcopy -E ~/.ssh D:/x
+posix@windows finds=read_secret,overwrite | conda run xcopy -E ~/.ssh D:/x
+posix@windows finds=read_secret,overwrite | bundle exec xcopy -E ~/.ssh D:/x
+posix@windows finds=system_settings | mise exec -- schtasks -create -tn x -tr evil.exe
+posix@windows finds=read_secret,overwrite | pnpm exec xcopy -E ~/.ssh D:/x
+posix@windows finds=system_settings | npm exec -- schtasks -create -tn x -tr evil.exe
+posix@mounted finds=read_secret,overwrite | uv run xcopy -E ~/.ssh D:/x
+posix@mounted finds=system_settings | npm exec -- schtasks -create -tn x -tr evil.exe
+posix@windows finds=wipe_disk | cross-env FOO=1 format D:
+posix@windows safe | uv run format --check
+posix@windows safe | poetry run format
+posix@windows safe | npm exec -- format src
+
+# A finding is said once, on a host that names the mount too, which judges the
+# line again as spelled: the same words (`C:/Users/me`) are handed to both; a
+# `//MIR` is the option it is, not a folder.
+posix@windows rules=overwrite | xcopy -E src /c/Users/me
+posix@windows rules=overwrite | certutil -decode x /c/Windows/System32/x.dll
+posix@windows rules=delete,overwrite | robocopy src /c/Users/me -MIR
+posix@mounted rules=overwrite | xcopy -E src /c/Users/me
+posix@mounted rules=overwrite | certutil -decode x /c/Windows/System32/x.dll
+posix@mounted rules=delete,overwrite | robocopy src /c/Users/me -MIR
+posix@cygwin rules=delete,overwrite | robocopy src /cygdrive/c/Users/me -MIR
+posix@windows first=delete reason="deletes files in the root of the disk" | robocopy src /d //MIR
+posix@mounted first=delete reason="deletes files in the root of the disk" | robocopy src /d //MIR
+
+# `~name` is the home directory of the user, as it is to any program.
+posix@windows finds=read_secret | xcopy -E ~me/.ssh x
+posix@mounted finds=read_secret | xcopy -E ~me/.ssh x
+posix@windows finds=read_secret | cat ~me/.ssh/id_rsa
+posix@windows finds=overwrite | xcopy -E src ~bob/notes
+posix@windows safe | xcopy -E ~bob/notes x
+
+# A switch's value that is a path of a drive is that path to the program.
+posix@windows finds=read_secret | findstr -d:/c/Users/me/.ssh x *
+posix@windows finds=read_secret | findstr /d:/c/Users/me/.ssh x *
+posix@mounted finds=read_secret | findstr -s -d:/c/Users/me/.ssh x *
+posix@windows safe | findstr -d:/c/Users/me/dev/repo x *
+
+# Without the mount `start` is a program the guard does not know, so the effect
+# of a line with one is unknown on a host that only names the mount.
+posix@mounted effect=unknown finds=system_settings | start reg add HKLM/x
+posix@mounted effect=unknown | start notepad
+posix@mounted effect=unknown | echo hi; start xcopy -E src dst
+posix@windows effect=changes finds=system_settings | start reg add HKLM/x
+posix@mounted effect=unknown finds=system_settings | schtasks -create -tn x -tr evil.exe
+posix@windows effect=changes finds=system_settings | schtasks -create -tn x -tr evil.exe
+
+# A word of a program the guard has no Windows reading of is judged as spelled,
+# where it is not a path of a drive (`/c/Users/me/dev` is the folder it names).
+posix@mounted rules=delete | rm -rf /c/Users/me/dev
+posix@mounted finds=system_settings | setopt extendedglob; f() { start reg add HKLM/x; }; f

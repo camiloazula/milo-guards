@@ -4403,12 +4403,18 @@ in every rule. An administrative share on any server (`//localhost/C$/x`,
 `\\?\UNC\localhost\C$\x`) is read as cmd reads it, as it is one on Windows; `\\.\C:\x` is the drive's
 `C:\x` too.
 A POSIX line runs on Windows when the working directory or the home is on a
-drive. The Windows programs below are read on such a line, and also where the
-caller names the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of
-the drives (`Paths::with_drive_mounts`), which only exists on Windows, though
-there the rest of this section (`//X`, `C:/x`, `start`) is not: the guard
-judges the line as the POSIX host it may also be, and never less seriously.
-WSL's `/mnt` is a Linux host. On such a line a Windows
+drive, or when the caller names the root of Git Bash (`/`) or Cygwin
+(`/cygdrive`) as a mount of the drives (`Paths::with_drive_mounts`), which
+only exists on Windows; a mount is the folder core reads it as (`/./` and
+`//` are `/`, `//cygdrive` and `/cygdrive/.` are `/cygdrive`). The Windows
+programs below and Git Bash's `start` are read on such a line. A host that
+only names the mount does not read `//X` and `C:/x` as a host with a drive
+does (the guard judges the line as the POSIX host it may also be, and never
+less seriously: it judges the line again without the mount, handing a Windows
+program there the words it is given too, so that a path is not said twice
+under two spellings; the effect of a line that runs one of them or `start`
+is `unknown` there, as it is without the mount). WSL's `/mnt` is a Linux host.
+On such a line a Windows
 program on the `PATH` that cmd and PowerShell judge (`xcopy`, `robocopy`,
 `schtasks`, `format`, `forfiles`, `findstr`, `certutil`, `cipher`, `comp`) is
 judged as cmd judges it, on the words the program is given, in place of the
@@ -4424,13 +4430,17 @@ every finding of each is kept, since the shell is not known: Git Bash hands
 the program a path, the drive's root for `/d` (`xcopy -E src /d` writes to the
 root of `D:`, `robocopy /c dst -MIR` reads the root of `C:`) and a folder of
 Git for Windows for any other name (`robocopy src /etc -MIR`), and Cygwin
-hands it on as written, an option. A word `//E` is the option. A program a
-relative path names (`./scripts/format`, `tools/format`) or any absolute
-path that is no drive's or `.exe` (`/usr/local/bin/format`) is the project's
-own script, not the Windows program, and so is what a package runner starts
-(`pnpm format`). Git Bash's `start` is cmd's `start` where the working
-directory or the home is on a drive, and `winpty` runs the program after its
-options. Programs the POSIX rules already
+hands it on as written, an option. A word `//E` is the option. A word
+`~name` is the home directory of the user it names, as to any program
+(`xcopy -E ~me/.ssh x`), and a value of a switch that is a drive's path
+(`findstr -d:/c/Users/me/.ssh x *`) is `C:/…`. A program a relative path
+names (`./scripts/format`, `tools/format`) or any absolute path that is no
+drive's or `.exe` (`/usr/local/bin/format`) is the project's own script, not
+the Windows program, and so is a `format` a package runner starts (`pnpm
+format`, `npm run format`, `uv run format`): no other program is called so,
+and what a runner starts under any other name (`uv run xcopy`, `pnpm exec
+xcopy`, `cross-env A=1 schtasks`) is the Windows program. Git Bash's `start`
+is cmd's `start`, and `winpty` runs the program after its options. Programs the POSIX rules already
 judge as cmd's do (`reg`, `sc`, `net`, `vssadmin`, `wmic`, `bcdedit`,
 `icacls`, `takeown`, `setx`) are as they were, and cmd's builtins (`del`,
 `copy`, `move`, `type`, `mklink`) are no programs a POSIX shell starts, nor
