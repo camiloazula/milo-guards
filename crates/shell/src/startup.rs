@@ -13,7 +13,7 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use crate::unit::{self, Arg, Split};
+use crate::unit::{self, Arg, Dir, Split};
 use crate::{Rule, Shell};
 
 /// The variables read here.
@@ -63,7 +63,7 @@ pub(crate) struct Startup {
     /// resolve.
     pub(crate) expanded: bool,
     /// The folder the line had moved to when it was assigned.
-    pub(crate) assigned: Option<Arg>,
+    pub(crate) assigned: Dir,
 }
 
 /// Add `entry` to `list` unless it is there already: `false` when the list

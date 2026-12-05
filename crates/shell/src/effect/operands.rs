@@ -183,7 +183,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
         let network = values(text).any(|value| {
             (unit.shell == Shell::Posix && names_network_device(value))
                 || context.resolver.network(
-                    unit.dir.as_ref(),
+                    unit.dir.as_deref(),
                     &Arg::Known(value.to_string()),
                     unit.shell,
                 )
@@ -197,7 +197,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
     // A folder `-C` names is judged like a place; where it lands is the
     // repository's, which the folders chained together make.
     for dir in &opened.dirs {
-        if placed(context, unit.shell, unit.dir.as_ref(), dir, unit.hidden).0 == Kind::Unknown {
+        if placed(context, unit.shell, unit.dir.as_deref(), dir, unit.hidden).0 == Kind::Unknown {
             effect = Kind::Unknown;
         }
     }
@@ -207,7 +207,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
             // judged there.
             Arg::Input if fed_by_listing(unit, context, false) => Kind::Reads,
             Arg::Input => Kind::Unknown,
-            known => place_effect(context, unit.shell, unit.dir.as_ref(), known, how),
+            known => place_effect(context, unit.shell, unit.dir.as_deref(), known, how),
         };
         if own == Kind::Unknown {
             effect = Kind::Unknown;

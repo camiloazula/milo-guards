@@ -14,6 +14,13 @@
 //! then: each row is the peak of its own shape. Where that write is refused,
 //! each row is an upper bound (the peak of every shape so far).
 //!
+//! A folder past what the guard follows, kept after a `cd`, was copied into
+//! every command after it: a `cd` to 32 KB and 8,000 commands took 270 MB at
+//! the length limit, 100 times what the line costs without the folder, and
+//! each such line a caller may be handed takes memory with the square of its
+//! length. The folder is shared by the commands now and the line takes about
+//! 10 MB; `src/unit.rs`'s own tests count the copies in every build.
+//!
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
 //! stages, ending in an error, in a body the grammar reads as code, or after
@@ -31,6 +38,7 @@
 mod common;
 
 use common::lines::{operator_run, operator_run_is_code, OPERATOR_HOLDERS, OPERATOR_RUNS};
+use milo_guards_core::Paths;
 use milo_guards_shell::{classify, Shell};
 
 /// The most memory, in kilobytes, the readings may bring the process to.
@@ -45,6 +53,36 @@ fn peak_kb(status: &str) -> Option<usize> {
         .and_then(|number| number.trim().parse().ok())
 }
 
+/// The peak, in kilobytes, of the memory the process holds while a thread of
+/// 1 MiB (as a caller's may be) reads `line`, or `before` where the system
+/// does not say.
+#[allow(
+    clippy::disallowed_types,
+    reason = "the readings run on a thread of 1 MiB, as a caller's may"
+)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a test helper: a thread that cannot start or panics fails the test"
+)]
+fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
+    // Reset the peak to what the process holds now (Linux, `5`).
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    let paths = paths.clone();
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || {
+            let _ = classify(&line, Shell::Posix, &paths);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .as_deref()
+        .and_then(peak_kb)
+        .unwrap_or(before)
+}
+
 #[test]
 fn peak_kb_reads_the_line_the_kernel_writes() {
     let status = "Name:\tmemory\nVmPeak:\t  900000 kB\nVmHWM:\t   12345 kB\nVmRSS:\t   10000 kB\n";
@@ -56,10 +94,6 @@ fn peak_kb_reads_the_line_the_kernel_writes() {
 #[cfg_attr(
     any(coverage, debug_assertions),
     ignore = "memory: `just timing` runs it in an optimized build"
-)]
-#[allow(
-    clippy::disallowed_types,
-    reason = "the readings run on a thread of 1 MiB, as a caller's may"
 )]
 #[allow(
     clippy::disallowed_macros,
@@ -83,22 +117,7 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
             }
             let line = operator_run(holder, unit, 64 * 1024);
             let at = format!("{:?} in {:?}, {} bytes", unit, holder.0, line.len());
-            // Reset the peak to what the process holds now (Linux, `5`).
-            let _ = std::fs::write("/proc/self/clear_refs", "5");
-            let paths = paths.clone();
-            std::thread::Builder::new()
-                .stack_size(1 << 20)
-                .spawn(move || {
-                    let _ = classify(&line, Shell::Posix, &paths);
-                })
-                .unwrap()
-                .join()
-                .unwrap();
-            let peak = std::fs::read_to_string("/proc/self/status")
-                .ok()
-                .as_deref()
-                .and_then(peak_kb)
-                .unwrap_or(before);
+            let peak = peak_reading(line, &paths, before);
             println!(
                 "memory: {:5.1}% {peak} kB of {MOST_KB} kB: {at}",
                 f64::from(u32::try_from(peak).unwrap_or(u32::MAX)) * 100.0
@@ -106,5 +125,68 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
             );
             assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
         }
+    }
+}
+
+/// The most memory, in kilobytes, a line with a long folder after a `cd` may
+/// bring the process to: 10 MB measured, 270 MB when every command held a copy.
+const MOST_KB_FOLDER: usize = 64 * 1000;
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "memory: `just timing` runs it in an optimized build"
+)]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "a memory test prints each row's peak, for the timing job's log"
+)]
+fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
+    let Some(before) = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .as_deref()
+        .and_then(peak_kb)
+    else {
+        println!("memory: skipped, this system has no /proc/self/status");
+        return;
+    };
+    let paths = common::posix();
+    let folder = "a".repeat(32 * 1024);
+    let rows = [
+        ("cd <32 KB>; ls; …", format!("cd /{folder}; "), "ls; "),
+        (
+            "cd <32 KB> || true; ls; …",
+            format!("cd /{folder} || true; "),
+            "ls; ",
+        ),
+        (
+            "M=<32 KB>; cd \"$M\"; ls; …",
+            format!("M=/{folder}; cd \"$M\"; "),
+            "ls; ",
+        ),
+        (
+            "cd \"$HOME<32 KB>\"; ls; …",
+            format!("cd \"$HOME/{folder}\"; "),
+            "ls; ",
+        ),
+        (
+            "cd <32 KB>; touch x; cat y; …",
+            format!("cd /{folder}; "),
+            "touch x; cat y; ",
+        ),
+    ];
+    for (what, enter, unit) in rows {
+        let line = format!(
+            "{enter}{}",
+            unit.repeat((64 * 1024 - enter.len()) / unit.len())
+        );
+        let at = format!("{what}, {} bytes", line.len());
+        let peak = peak_reading(line, &paths, before);
+        println!(
+            "memory: {:5.1}% {peak} kB of {MOST_KB_FOLDER} kB: {at}",
+            f64::from(u32::try_from(peak).unwrap_or(u32::MAX)) * 100.0
+                / f64::from(u32::try_from(MOST_KB_FOLDER).unwrap_or(u32::MAX))
+        );
+        assert!(peak <= MOST_KB_FOLDER, "{at}: peak {peak} kB");
     }
 }
