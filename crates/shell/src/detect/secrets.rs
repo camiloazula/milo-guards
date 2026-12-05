@@ -481,11 +481,26 @@ fn recursive(unit: &Unit, key: &str) -> bool {
             .iter()
             .any(|(name, _)| "recurse".starts_with(name.as_str())),
         (Shell::PowerShell | Shell::Cmd, "tar") => true,
-        (Shell::PowerShell | Shell::Cmd, "findstr" | "xcopy" | "robocopy") => ["s", "e", "mir"]
+        // `findstr` takes `-` for `/`, and runs its switches together.
+        (Shell::PowerShell | Shell::Cmd, "findstr") => findstr_recursive(args),
+        (Shell::PowerShell | Shell::Cmd, "xcopy" | "robocopy") => ["s", "e", "mir"]
             .iter()
             .any(|switch| crate::unit::has_switch(args, switch)),
         _ => false,
     }
+}
+
+/// Whether a `findstr` argument is the switch `s`, which searches every
+/// folder below, alone or run on to others (`/sI`, `-s`, `/s/b`), with `/` or
+/// `-`.
+fn findstr_recursive(args: &[Arg]) -> bool {
+    args.iter().filter_map(Arg::known).any(|text| {
+        text.strip_prefix(['/', '-']).is_some_and(|body| {
+            body.split(':')
+                .next()
+                .is_some_and(|names| names.to_ascii_lowercase().contains('s'))
+        })
+    })
 }
 
 /// Whether a listing goes through every folder below the places it is given:
@@ -978,14 +993,10 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
                 Some((_, sources)) if !sources.is_empty() => sources,
                 _ => operands.as_slice(),
             };
-            sources.iter().cloned().map(Cow::Owned).collect()
+            sources.to_vec()
         }
         // The folder it copies from comes first.
-        "robocopy" => plain(args)
-            .into_iter()
-            .take(1)
-            .map(|arg| Cow::Owned(arg.clone()))
-            .collect(),
+        "robocopy" => plain(args).into_iter().take(1).map(Cow::Borrowed).collect(),
         // What `find` searches for comes first.
         "find" => args
             .iter()
@@ -1040,15 +1051,19 @@ fn file_url(text: &str, shell: Shell) -> Option<String> {
 }
 
 /// cmd's `copy` ends an operand at `,`, `;` and `=`, and joins files with `+`.
-fn split_operands(args: &[&Arg]) -> Vec<Arg> {
+fn split_operands<'a>(args: &[&'a Arg]) -> Vec<Cow<'a, Arg>> {
     args.iter()
         .flat_map(|arg| match arg {
+            // A word cmd does not split is the argument itself.
+            Arg::Known(text) if !text.is_empty() && !text.contains([',', ';', '=', '+']) => {
+                vec![Cow::Borrowed(*arg)]
+            }
             Arg::Known(text) => text
                 .split([',', ';', '=', '+'])
                 .filter(|part| !part.is_empty())
-                .map(|part| Arg::Known(part.to_string()))
+                .map(|part| Cow::Owned(Arg::Known(part.to_string())))
                 .collect::<Vec<_>>(),
-            other => vec![(*other).clone()],
+            other => vec![Cow::Borrowed(*other)],
         })
         .collect()
 }

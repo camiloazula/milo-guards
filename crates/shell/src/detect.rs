@@ -1233,6 +1233,37 @@ impl Checker<'_> {
     /// a file the line wrote too, which a copy of it in another folder the
     /// line may be in leaves to the unit itself (see [`Unit::others`]).
     fn unit(&mut self, at: usize, unit: &Unit, runs: bool) {
+        // A Windows program on the `PATH` that a POSIX line runs on Windows
+        // (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge
+        // it, on the words the program is given (see [`crate::gitbash`]),
+        // in place of the POSIX rules; what one reading finds that another
+        // found too is said once.
+        if self.split.on_windows() || self.resolver.mounted() {
+            let views = crate::gitbash::views(unit, &self.split.slashed, self.resolver);
+            if !views.is_empty() {
+                let before = self.found.len();
+                for view in &views {
+                    let mine = self.found.len();
+                    self.unit_as_read(at, view, runs);
+                    self.once(before, mine);
+                }
+                return;
+            }
+        }
+        // A host that names the mount judges the line as spelled too, by the
+        // POSIX rules, which read a word `//E` of such a program as the
+        // option it is to the program (and not as a folder of a share).
+        if self.split.mounted() {
+            if let Some(read) = crate::gitbash::switches(unit) {
+                self.unit_as_read(at, &read, runs);
+                return;
+            }
+        }
+        self.unit_as_read(at, unit, runs);
+    }
+
+    /// [`Self::unit`] of `unit` as it is read, not as a view of it.
+    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: bool) {
         let outer = self.current;
         if self.idents.is_some() {
             self.current = Some(Current {

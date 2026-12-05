@@ -380,3 +380,8 @@ posix safe | cd src && make
 cmd safe | cd sub & del *.obj
 posix safe | mkdir -p out && cd out && rm -rf tmp
 posix safe | cd sub; rm -rf build
+
+# A function body written before the option that changes how its words are read
+# is read again with it on, and the line is not left where the first reading ended.
+posix safe | setopt autocd; f() { rm -rf build; }; f; cd /etc
+posix rules=delete,delete | f() { rm -rf ~/^x; }; setopt extendedglob; f; unsetopt extendedglob
