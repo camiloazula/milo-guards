@@ -411,7 +411,8 @@ thousand (4,900 lists took the shell guard 0.33 s). The reading is never
 stopped for it: every act after such a call is found as it was, a later
 `rm -rf ~` too, and a later command of a shell line, which shares the budget.
 A call may spend more than the base, by the bytes `MAX_LISTED_BYTES` lets its
-lists hold and some 64 for each of its words that it replaces. The dotted names
+lists hold and the shortened text (up to 243 bytes) of each of its words that
+it replaces, as many as the names' expansions (`MAX_EXPANDED`) allow. The dotted names
 worked out from the code are kept for the next time they are asked, up to
 32 MiB in all (`NAMES_KEPT`): a name as long as the code, read thousands of
 times, is not held thousands of times (546 MB at 64 KiB). A chain of

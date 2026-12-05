@@ -71,9 +71,10 @@ const OVER_HANDED: usize = 259 * LOGGED_WEIGHT;
 const OVER_TANGLED: usize = 16;
 const OVER_SELECTED: usize = 4096;
 /// The lists of one call, which the budget sees after it builds them: at
-/// most the bytes of one call's lists (`MAX_LISTED_BYTES`) and some 64 for
-/// each word it replaced by one only known when the code runs (`MAX_LISTED`
-/// words at most).
+/// most the bytes of one call's lists (`MAX_LISTED_BYTES`) and the shortened
+/// text of each word it replaced by one only known when the code runs (up to
+/// 243 bytes each, as many as the names' expansions allow; the worst shape
+/// measured spends some 11 KiB past the base).
 const OVER_LISTED: usize = 256 * 1024 + 64 * 32 * 1024;
 
 /// Whether the reading was stopped by the drops and merges of versions over

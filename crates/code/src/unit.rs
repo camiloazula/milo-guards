@@ -242,8 +242,8 @@ pub(crate) const LISTED_WORD: usize = 8;
 /// to as much again), so a call alone is built whole. A call may spend more
 /// than this: its lists are bounded by what is left (and by `MAX_LISTED_BYTES`),
 /// and a word it replaces by one only known when the code runs spends the
-/// 64 bytes of its source, so at most `MAX_LISTED_BYTES` and 64 for each of
-/// its `MAX_LISTED` words.
+/// bytes of its shortened text (60 characters and an ellipsis, up to 243
+/// bytes), whose count the names' expansions (`MAX_EXPANDED`) bound.
 pub(crate) const LISTED_BASE: usize = 256 * 1024;
 
 /// The bytes the dotted names a reader has worked out may take together
@@ -284,7 +284,8 @@ pub(crate) struct Spent {
     pub(crate) walked: usize,
     /// The bytes of argument lists built for the calls that start a program
     /// (see [`LISTED_BYTES`]): what was spent, which may be more than the
-    /// budget allows by the lists of one call.
+    /// budget allows by the lists of one call, and of one call for each
+    /// reading a shell line shares the budget with.
     pub(crate) listed: usize,
     /// The most bytes of names (with their entries) a reader held at once
     /// (see `NAMES_KEPT`).

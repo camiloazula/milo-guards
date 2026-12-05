@@ -23,9 +23,11 @@ a caller is here, what it changes inside a guard is in the commits.
   ms, a fifth of the tenth of a second it is held to. What changes is the
   lists of the calls past the budget: such a call, a list for each string its
   names might hold, is one list with those names as words only known when the
-  code runs, so a program one of whose strings was a path the guard judged (a
-  delete, say) is `unknown` there ("runs a program with an argument only
-  known when the code runs"), as a call past 256 lists already was. A call
+  code runs, so a program one of whose strings was a secret the guard judged
+  (`cat` of a key, `curl -T` of one) is `unknown` there ("runs a program with
+  an argument only known when the code runs"), as a call past 256 lists
+  already was; a delete is still a delete, of a path only known when it
+  runs. A call
   alone is built whole, and real code, calls of a few short
   words, is never near the count. No everyday answer moves
   ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
