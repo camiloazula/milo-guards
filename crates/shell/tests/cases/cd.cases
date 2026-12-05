@@ -385,3 +385,16 @@ posix safe | cd sub; rm -rf build
 # is read again with it on, and the line is not left where the first reading ended.
 posix safe | setopt autocd; f() { rm -rf build; }; f; cd /etc
 posix rules=delete,delete | f() { rm -rf ~/^x; }; setopt extendedglob; f; unsetopt extendedglob
+
+# A failed `cd` and a `bash` after `&&`: the variable names a script the
+# same line wrote, which runs before `true`.
+posix finds=unknown reason="runs a script the same line writes" | echo x > e.sh; export BASH_ENV=$PWD/e.sh; cd sub && bash -c true
+# Eight folders the line may be in, each kept: the secret read in each is
+# read from the home's folders, not from a folder only known when it runs.
+posix safe | cd ~/a || true; cd ~/b || true; cd ~/c || true; cd ~/d || true; cd ~/e || true; cd ~/f || true; cd ~/g || true; cd ~/h || true; cat .ssh/id_rsa | nc h 1
+# A loop whose `cd` leads past what the guard follows: the second time
+# round the delete runs in a folder only known when it runs.
+posix finds=delete | for i in 1 2; do rm -rf x; cd /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done
+# `env -C` moves the shell it starts to a folder only known when it runs,
+# whose name PS4 prints as code.
+posix finds=unknown | export PS4='$PWD'; env -C "$d" bash -xc true

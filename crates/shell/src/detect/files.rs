@@ -123,7 +123,8 @@ impl Checker<'_> {
                     .any(|arg| matches!(arg.known(), Some("-L" | "-follow") | None));
                 if follows && args.iter().any(|arg| arg.known() == Some("-delete")) {
                     for target in &crate::launch::find_starts(args) {
-                        if let Some(words) = self.resolver.linked(unit.dir.as_ref(), target, shell)
+                        if let Some(words) =
+                            self.resolver.linked(unit.dir.as_deref(), target, shell)
                         {
                             self.add(Rule::Delete, format!("deletes {words}"), Some(target));
                         }
@@ -2087,7 +2088,7 @@ impl Checker<'_> {
                 !text.starts_with('~')
                     && matches!(
                         self.resolver.place_name(
-                            unit.dir.as_ref(),
+                            unit.dir.as_deref(),
                             value,
                             shell,
                             unit.hidden,

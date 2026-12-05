@@ -18,13 +18,13 @@ use common::lines::{
     dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
     finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, latex_rows, listing_chain,
     long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_program_calls,
-    long_ruby_code, many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
-    names_set_many_times, nested_do_strings, nested_outputs, numbered,
-    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
-    operator_run_is_code, redirects_and_substitutions, too_much_said, two_way_calls_then,
-    variable_chain, wide_traps, wrapper_shapes, Shape, CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB,
-    FIND_EXPRESSIONS, LATEX_ROWS, OPERATOR_HOLDERS, OPERATOR_RUNS, OUTPUT_SHAPES, PACKAGE_RUNNERS,
-    VARIABLE_COPIES, VBS_MARKERS,
+    long_ruby_code, many_chdirs, many_definitions_that_may_not_run,
+    many_functions_that_move_the_line, names, names_set_many_times, nested_do_strings,
+    nested_outputs, numbered, one_function_defined_and_called_many_times, open_bracket_shapes,
+    open_brackets, operator_run, operator_run_is_code, redirects_and_substitutions, too_much_said,
+    two_way_calls_then, variable_chain, wide_traps, wrapper_shapes, Shape, CHDIR_SHAPES,
+    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, LATEX_ROWS, OPERATOR_HOLDERS,
+    OPERATOR_RUNS, OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
 };
 use common::{
     assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
@@ -2283,6 +2283,63 @@ fn a_long_value_used_many_times_is_read_in_linear_time() {
             )
         },
     );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
+    let _serial = serial();
+    // A folder past what the guard follows keeps its whole text, and every
+    // command after the `cd` held a copy of it: a folder of half the line
+    // with commands in the other half copied half the line for each, so the
+    // memory grew with the square of the line, 286 MB at the limit (held in
+    // `memory.rs`, and by the count of copies in `unit.rs`'s own tests).
+    // The time of the copies was small beside the parse, so these rows hold
+    // the time of such a line to what it is.
+    type Enter = fn(&str) -> String;
+    let (shell, paths) = (Shell::Posix, posix());
+    let rows: [(&str, Enter, &str); 7] = [
+        ("cd <half the line>; ls; …", |d| format!("cd {d}; "), "ls; "),
+        (
+            "cd <half the line> || true; ls; …",
+            |d| format!("cd {d} || true; "),
+            "ls; ",
+        ),
+        (
+            "cd <half the line>; touch x; cat y; …",
+            |d| format!("cd {d}; "),
+            "touch x; cat y; ",
+        ),
+        (
+            "cd <half the line>; ./run.sh; …",
+            |d| format!("cd {d}; "),
+            "./run.sh; ",
+        ),
+        (
+            "f() { ls; }; cd <half the line>; f; …",
+            |d| format!("f() {{ ls; }}; cd {d}; "),
+            "f; ",
+        ),
+        (
+            "M=<half the line>; cd \"$M\"; ls; …",
+            |d| format!("M={d}; cd \"$M\"; "),
+            "ls; ",
+        ),
+        (
+            "cd \"$HOME<half the line>\"; ls; …",
+            |d| format!("cd \"$HOME{d}\"; "),
+            "ls; ",
+        ),
+    ];
+    for (what, enter, unit) in rows {
+        assert_linear(what, shell, &paths, |size| {
+            let folder = format!("/{}", "a".repeat(size / 2 - 64));
+            format!("{}{}", enter(&folder), filled(unit, size / 2, 64))
+        });
+    }
 }
 
 #[test]
@@ -4997,5 +5054,33 @@ fn words_a_value_is_spliced_into_are_read_in_linear_time() {
     ];
     for (what, line) in shapes {
         assert_linear(what, Shell::Posix, &paths, line);
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn code_of_many_chdirs_is_read_in_linear_time() {
+    let _serial = serial();
+    // The places the code may be in were built before they were counted, each
+    // run of `chdir`s from the first holding a copy of its targets. That
+    // count is held in every build by `src/inline/apply.rs`'s own test, and
+    // the memory by `memory.rs`; this row holds only the time to what
+    // `steady_by` holds any row to: at each size the code four times as long
+    // takes at most ten times as long. The quadratic read took 5 to 8 times
+    // (it is a part of the time of the line), so this row does not tell it
+    // from a linear one, only a read much worse than it; the reader reads no
+    // code past 16 KiB, so the time grows with the code to it and stops.
+    let paths = posix();
+    for (what, head, unit, tail) in CHDIR_SHAPES {
+        let held = steady_by(
+            what,
+            &STEADY_SIZES,
+            |line| took(line, Shell::Posix, &paths),
+            |size| many_chdirs(head, unit, tail, size),
+        );
+        assert!(held.is_ok(), "{}", held.err().unwrap_or_default());
     }
 }

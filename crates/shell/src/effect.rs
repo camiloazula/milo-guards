@@ -174,7 +174,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &Resolver, collect: bool)
     // changes a file, the rest add nothing.
     seen.changes |= split.writes.iter().any(|write| {
         let place = resolver.place(
-            write.dir.as_ref(),
+            write.dir.as_deref(),
             &write.target,
             write.shell,
             write.hidden,
@@ -208,11 +208,11 @@ fn read(split: &Split, findings: &[Finding], resolver: &Resolver, collect: bool)
     for read in &split.reads {
         context
             .dir
-            .replace(read.dir.as_ref().and_then(Arg::known).map(str::to_string));
+            .replace(read.dir.as_deref().and_then(Arg::known).map(str::to_string));
         seen.add(place_effect(
             &context,
             read.shell,
-            read.dir.as_ref(),
+            read.dir.as_deref(),
             &read.target,
             Manner::default(),
         ));
@@ -236,7 +236,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &Resolver, collect: bool)
             context.stage.set(unit.stage);
             context
                 .dir
-                .replace(unit.dir.as_ref().and_then(Arg::known).map(str::to_string));
+                .replace(unit.dir.as_deref().and_then(Arg::known).map(str::to_string));
             // The shell applies the `..` of a `cd` target itself (`cd
             // link/..` is the folder `link` is in), unless that `cd` keeps
             // the physical path (which `cd` is not told, so a line with a
@@ -441,8 +441,14 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
     let own = if let Some(target) = moves_to(unit) {
         // Going into a folder is a read of it: `cd ~` leaves the workspace
         // for whatever follows, a line of its own or the caller's next one.
-        let at = path::within(unit.dir.as_ref(), &target, unit.shell);
-        let place = operands::entered(context, unit.shell, unit.dir.as_ref(), &target, unit.hidden);
+        let at = path::within(unit.dir.as_deref(), &target, unit.shell);
+        let place = operands::entered(
+            context,
+            unit.shell,
+            unit.dir.as_deref(),
+            &target,
+            unit.hidden,
+        );
         context.land(unit.shell, None, &at, place, Manner::default());
         if matches!(place, Place::Unknown) {
             Kind::Unknown

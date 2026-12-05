@@ -1525,7 +1525,7 @@ impl Checker<'_> {
             return folder.clone();
         }
         self.resolver
-            .file_key(unit.dir.as_ref(), folder, unit.shell)
+            .file_key(unit.dir.as_deref(), folder, unit.shell)
             .and_then(|key| {
                 let path = key.split_once('|').map_or("", |(_, path)| path);
                 let name = path.rsplit('/').next().unwrap_or(path);
@@ -1583,7 +1583,7 @@ impl Checker<'_> {
         }
         let Some(key) = self
             .resolver
-            .file_key(unit.dir.as_ref(), program, unit.shell)
+            .file_key(unit.dir.as_deref(), program, unit.shell)
         else {
             return;
         };

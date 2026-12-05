@@ -18,8 +18,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::unit::{
-    may_split, operands, option_values, plain, unknown_start, Arg, Between, Flagged, Importing,
-    Reads, Scope, Split, Unit,
+    may_split, operands, option_values, plain, unknown_start, Arg, Between, Dir, Flagged,
+    Importing, Reads, Scope, Split, Unit,
 };
 use crate::{Finding, Rule, Shell};
 use milo_guards_core::Flavour;
@@ -422,7 +422,7 @@ fn judge(
         }
         let key = (
             write.shell,
-            write.dir.as_ref(),
+            write.dir.as_deref(),
             write.hidden,
             &write.target,
             write.also,
@@ -560,7 +560,7 @@ impl Checker<'_> {
             // A copy of items the guard cannot name may be any file.
             self.anywhere |= unnamed;
             for target in targets {
-                self.written(unit.dir.as_ref(), &target, unit.shell);
+                self.written(unit.dir.as_deref(), &target, unit.shell);
                 // Written where a `cd` that may not have run may have left the
                 // line, as for a redirect (see [`Split::unsure_writes`]).
                 if !unit.elsewhere.is_empty() {
@@ -583,7 +583,7 @@ impl Checker<'_> {
                 let dir = if moves {
                     Some(&moved)
                 } else {
-                    unit.dir.as_ref()
+                    unit.dir.as_deref()
                 };
                 self.written(dir, &target, unit.shell);
                 if moves || !unit.elsewhere.is_empty() {
@@ -594,7 +594,7 @@ impl Checker<'_> {
         // A write placed from another folder the line may be in is read for a
         // later run from that folder already (see [`Unit::others`]).
         for write in split.writes.iter().filter(|write| !write.also) {
-            self.written(write.dir.as_ref(), &write.target, write.shell);
+            self.written(write.dir.as_deref(), &write.target, write.shell);
         }
         for write in &split.unsure_writes {
             self.written_anywhere(&write.target, write.shell);
@@ -943,7 +943,7 @@ impl Checker<'_> {
         let dir = if code.repeated && self.split.ever_moves() {
             Some(&moved)
         } else {
-            code.dir.as_ref()
+            code.dir.as_deref()
         };
         matches!(
             self.resolver.place(
@@ -1975,7 +1975,10 @@ impl Checker<'_> {
             && crate::effect::flagged(&unit.args, 'R', &["recursive"]);
         for target in targets {
             if follows {
-                if let Some(words) = self.resolver.linked(unit.dir.as_ref(), target, unit.shell) {
+                if let Some(words) = self
+                    .resolver
+                    .linked(unit.dir.as_deref(), target, unit.shell)
+                {
                     self.add(Rule::Permissions, format!("{verb} {words}"), Some(target));
                     continue;
                 }
@@ -2358,7 +2361,7 @@ impl Checker<'_> {
         if !files.is_empty() {
             for file in &files {
                 let before = self.found.len();
-                self.runs_written(unit, file, unit.dir.as_ref());
+                self.runs_written(unit, file, unit.dir.as_deref());
                 if self.found.len() == before {
                     self.extension_then_run(unit, file);
                 }
@@ -2381,7 +2384,7 @@ impl Checker<'_> {
         // After a `-C`, what is relative is from the folder it moved to.
         let moved = crate::launch::ruby_moved(key, unit);
         for module in preloaded(key, &unit.args, unit.shell, semicolon) {
-            self.runs_written(unit, &module, unit.dir.as_ref());
+            self.runs_written(unit, &module, unit.dir.as_deref());
             // `ruby -r /tmp/x` and `-I /tmp -r x` load the file there, which
             // is not the workspace's own code: `-r/tmp/x` too.
             if loads_ruby_libraries(key) {
@@ -2402,7 +2405,7 @@ impl Checker<'_> {
                 None => &script,
             };
             let before = self.found.len();
-            self.runs_written(unit, script, unit.dir.as_ref());
+            self.runs_written(unit, script, unit.dir.as_deref());
             // `source` and `.` run the file in the shell itself, so a file
             // outside the workspace is judged as `bash FILE` judges it.
             if self.found.len() == before {
@@ -2480,7 +2483,7 @@ impl Checker<'_> {
         }
         let before = self.found.len();
         if by_path {
-            self.runs_written(unit, &unit.program, unit.dir.as_ref());
+            self.runs_written(unit, &unit.program, unit.dir.as_deref());
             if self.found.len() != before {
                 return;
             }
@@ -2521,9 +2524,9 @@ impl Checker<'_> {
     /// or from any other folder the line may be in then (see
     /// [`Unit::elsewhere`] and [`Unit::stayed`]).
     fn names_written(&self, unit: &Unit, name: &str) -> bool {
-        std::iter::once(unit.dir.as_ref())
-            .chain(unit.elsewhere.iter().map(Option::as_ref))
-            .chain(unit.stayed.iter().map(Option::as_ref))
+        std::iter::once(unit.dir.as_deref())
+            .chain(unit.elsewhere.iter().map(Option::as_deref))
+            .chain(unit.stayed.iter().map(Option::as_deref))
             .any(|dir| {
                 self.pattern_written(dir, name, unit.shell)
                     || self
@@ -2599,11 +2602,11 @@ impl Checker<'_> {
                 continue;
             }
             let before = self.found.len();
-            self.runs_written(unit, &entry.file, unit.dir.as_ref());
+            self.runs_written(unit, &entry.file, unit.dir.as_deref());
             // A name an expansion made (`$PWD/e.sh`) is the file where the
             // line assigned it, whatever folder the shell runs from.
-            if entry.expanded && entry.assigned.as_ref() != unit.dir.as_ref() {
-                self.runs_written(unit, &entry.file, entry.assigned.as_ref());
+            if entry.expanded && entry.assigned.as_deref() != unit.dir.as_deref() {
+                self.runs_written(unit, &entry.file, entry.assigned.as_deref());
             }
             if self.found.len() == before && !unshown {
                 unshown = true;
@@ -2622,13 +2625,13 @@ impl Checker<'_> {
     /// [`Unit::stayed`]): a `cd` that may not have run, or failed, after the
     /// line wrote the file, may have left it where the file is.
     fn runs_written(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
-        let (others, stayed): (&[Option<Arg>], &[Option<Arg>]) = if dir == unit.dir.as_ref() {
+        let (others, stayed): (&[Dir], &[Dir]) = if dir == unit.dir.as_deref() {
             (&unit.elsewhere, &unit.stayed)
         } else {
             (&[], &[])
         };
         for from in
-            std::iter::once(dir).chain(others.iter().chain(stayed.iter()).map(Option::as_ref))
+            std::iter::once(dir).chain(others.iter().chain(stayed.iter()).map(Option::as_deref))
         {
             let before = self.found.len();
             self.runs_written_from(unit, script, from);

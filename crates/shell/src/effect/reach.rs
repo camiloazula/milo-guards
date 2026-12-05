@@ -248,7 +248,11 @@ impl Context<'_> {
 
     /// Record a read of the text `text`, written from where `unit` runs.
     fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> Kind {
-        let from = path::within(unit.dir.as_ref(), &Arg::Known(text.to_string()), unit.shell);
+        let from = path::within(
+            unit.dir.as_deref(),
+            &Arg::Known(text.to_string()),
+            unit.shell,
+        );
         let joined = from.known() != Some(text);
         self.land_arg(unit.shell, &from, joined, how)
     }
@@ -398,7 +402,11 @@ pub(super) fn reads(
     if key == "git" {
         // `git -C a -C b` reads the repository at `a/b`: each folder is
         // relative to the one before it, and an absolute one starts over.
-        let mut here = path::within(unit.dir.as_ref(), &Arg::Known(".".to_string()), unit.shell);
+        let mut here = path::within(
+            unit.dir.as_deref(),
+            &Arg::Known(".".to_string()),
+            unit.shell,
+        );
         // Still the folder a `cd` moved to, until an absolute one starts over.
         let mut joined = unit.dir.is_some();
         for next in &opened.dirs {
@@ -410,7 +418,7 @@ pub(super) fn reads(
         git_paths(unit, opened, how, context);
     } else if implicit(unit, key, opened) {
         let dot = Arg::Known(".".to_string());
-        let here = path::within(unit.dir.as_ref(), &dot, unit.shell);
+        let here = path::within(unit.dir.as_deref(), &dot, unit.shell);
         kind = context.land_arg(unit.shell, &here, unit.dir.is_some(), how);
     }
     // `df` with no operand reports every disk that is mounted.

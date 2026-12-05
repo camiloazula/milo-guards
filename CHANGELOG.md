@@ -35,6 +35,49 @@ a caller is here, what it changes inside a guard is in the commits.
   NAME=v cmd` gives `cmd` the assignment. No everyday answer moves. Left as
   they were: a Rakefile or a Gemfile the folders above the workspace hold, and
   `java -javaagent:` on the command line.
+
+## 0.3.38 (2026-12-05)
+
+A patch release, of five issues. What the shell guard answers changes, and
+what a caller compiles against does not: on Windows, a POSIX line (Git Bash,
+MSYS2, Cygwin) that starts a Windows program is judged as cmd judges it; Ruby
+holding a character a host's C library may class as a space or a letter is
+`unknown` on every host; and three shapes whose memory grew with the square of
+the line (code with many calls, a long folder after a `cd`, inline code with
+many `chdir`s) are linear. Of the 2,934 everyday answers, 2,908 are `safe`, as
+in 0.3.37, and none moved.
+
+- `milo-guards-shell`: inline code of thousands of `chdir`s is read in memory
+  and time linear in the code, not the square of it
+  ([#346](https://github.com/camiloazula/milo-guards/issues/346)). The places
+  inline code may be in when it runs an act (the start, each `chdir`'s target
+  and each run of targets from the first) were built before they were counted
+  against the twelve there may be, and each run held a copy of the targets
+  before it: `python3 -c "from os import chdir as c;c('a');…"`, and the same in
+  Node and as a here-document, at the reader's 16 KiB limit, took 200 MB and
+  65 ms, and takes 13 MB and 23 ms (Ruby's `Dir.chdir'a';…`, a longer unit, 64
+  MB and 26 ms, and 10 MB and 14 ms). The places are counted before any is
+  built now, so the answer is the one it was: past twelve places (more than six
+  `chdir`s) the code is judged from none known, as before; no answer moves.
+- `milo-guards-shell`: a long folder kept after a `cd` is held once for the
+  line, not copied into every command after it
+  ([#369](https://github.com/camiloazula/milo-guards/issues/369)). A folder
+  past the 1,024 bytes the guard follows is only known when it runs, and keeps
+  its whole text, which `explain` shows; every command, write, read and
+  other folder the line may be in after the `cd` held a copy of it, so the
+  memory of a line grew with the square of its length: a folder of 32 KB and
+  `ls; ` 8,100 times after it, a line of 65 KB (`cd /<32 KB>; ls; …`, literal
+  since 0.3.5; through a variable since 0.3.6: `d=/<32 KB>; cd "$d"; ls; …`;
+  and a `cd` to a string with a variable, a substitution, after `|| true`, or
+  before a loop or a function), took 286 MB and 72 ms, and takes 17 MB and
+  48 ms. The folder is shared by `Rc` now (`Dir` in `src/unit.rs`), so the
+  memory and the time `classify`, `locate`, `effect` and `effect_paths` take
+  for such a line are linear in its length, as for the line without the
+  folder; no answer moves, and `explain` shows the same text, which it still
+  writes into each command's explanation
+  ([#478](https://github.com/camiloazula/milo-guards/issues/478)).
+  A line of several long folders still holds each once, at most the length of
+  the line in all.
 - `milo-guards-shell`: on Windows, a POSIX line (Git Bash, MSYS2, Cygwin) that
   starts a Windows program on the `PATH` is judged as cmd and PowerShell judge
   it ([#351](https://github.com/camiloazula/milo-guards/issues/351)). A line

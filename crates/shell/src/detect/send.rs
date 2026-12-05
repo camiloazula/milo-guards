@@ -561,11 +561,16 @@ impl Checker<'_> {
             return;
         };
         let file = |text: &str| {
-            self.resolver
-                .file_key(unit.dir.as_ref(), &Arg::Known(text.to_string()), unit.shell)
+            self.resolver.file_key(
+                unit.dir.as_deref(),
+                &Arg::Known(text.to_string()),
+                unit.shell,
+            )
         };
         let Some(to_key) = file(to) else { return };
-        let from_key = self.resolver.file_key(unit.dir.as_ref(), &from, unit.shell);
+        let from_key = self
+            .resolver
+            .file_key(unit.dir.as_deref(), &from, unit.shell);
         found.push(Copy {
             at,
             from,
@@ -974,7 +979,7 @@ impl Checker<'_> {
         let mut found = Vec::new();
         let mut note = |unit: &Unit, file: &str, hit: &Hit| {
             let key = self.resolver.file_key(
-                unit.dir.as_ref(),
+                unit.dir.as_deref(),
                 &Arg::Known(file.to_string()),
                 unit.shell,
             );
@@ -1380,12 +1385,12 @@ impl Checker<'_> {
         let letter = !glob && glob::has_wildcard(last);
         let named = self
             .resolver
-            .named_secret(unit.dir.as_ref(), arg, unit.shell)
+            .named_secret(unit.dir.as_deref(), arg, unit.shell)
             .or_else(|| {
                 (!letter)
                     .then(|| {
                         self.resolver.named_from_unknown_folder(
-                            unit.dir.as_ref(),
+                            unit.dir.as_deref(),
                             arg,
                             unit.shell,
                             unit.hidden,
@@ -1399,7 +1404,7 @@ impl Checker<'_> {
         // Through more links than any system follows, a link the caller
         // could not read, or past the work a line may spend: what is sent is
         // only known when it runs.
-        let lost = named.is_none() && self.resolver.lost(unit.dir.as_ref(), arg, unit.shell);
+        let lost = named.is_none() && self.resolver.lost(unit.dir.as_deref(), arg, unit.shell);
         let words = if let Some(words) = named {
             Some(words)
         } else if lost {
@@ -1425,13 +1430,17 @@ impl Checker<'_> {
                 // in the home directory, which that folder may be.
                 _ => ((glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text))
                     .then(|| {
-                        self.resolver
-                            .picks_secret(unit.dir.as_ref(), arg, unit.shell, unit.hidden)
+                        self.resolver.picks_secret(
+                            unit.dir.as_deref(),
+                            arg,
+                            unit.shell,
+                            unit.hidden,
+                        )
                     })
                     .flatten()
                     .or_else(|| {
                         crate::path::in_unknown_folders(
-                            unit.dir.as_ref(),
+                            unit.dir.as_deref(),
                             arg,
                             unit.shell,
                             unit.shell != Shell::Posix || self.split.on_windows(),
@@ -1452,7 +1461,7 @@ impl Checker<'_> {
                         (unit.shell != Shell::Posix || self.split.on_windows())
                             .then(|| {
                                 self.resolver.secret(
-                                    unit.dir.as_ref(),
+                                    unit.dir.as_deref(),
                                     arg,
                                     unit.shell,
                                     unit.hidden,
@@ -1471,14 +1480,16 @@ impl Checker<'_> {
                         .is_some_and(|key| crate::effect::follows_links(unit, &key))
                 });
             follows
-                .then(|| self.resolver.linked(unit.dir.as_ref(), arg, unit.shell))
+                .then(|| self.resolver.linked(unit.dir.as_deref(), arg, unit.shell))
                 .flatten()
         });
         let words = words.or_else(|| {
             if written.is_empty() {
                 return None;
             }
-            let key = self.resolver.file_key(unit.dir.as_ref(), arg, unit.shell)?;
+            let key = self
+                .resolver
+                .file_key(unit.dir.as_deref(), arg, unit.shell)?;
             written.get(&key).map(|hit| hit.words)
         })?;
         Some(Hit {

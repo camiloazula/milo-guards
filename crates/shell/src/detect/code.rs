@@ -322,7 +322,7 @@ impl Checker<'_> {
         let here = Arg::Known(".".to_string());
         let hooks = match self
             .resolver
-            .workspace_of(unit.dir.as_ref(), &here, unit.shell)
+            .workspace_of(unit.dir.as_deref(), &here, unit.shell)
         {
             Some(top) => {
                 let separator = if unit.shell == Shell::Posix && top.text().starts_with('/') {
@@ -555,12 +555,12 @@ impl Checker<'_> {
             }
         }
         // A relative folder is from where `git -C` moves it to.
-        let moved = repository.map(|folder| within(unit.dir.as_ref(), folder, unit.shell));
+        let moved = repository.map(|folder| within(unit.dir.as_deref(), folder, unit.shell));
         let outside = found.iter().find(|(value, _)| match value {
             Arg::Known(text) if text.is_empty() => false,
             Arg::Known(_) => self
                 .resolver
-                .workspace_of(moved.as_ref().or(unit.dir.as_ref()), value, unit.shell)
+                .workspace_of(moved.as_ref().or(unit.dir.as_deref()), value, unit.shell)
                 .is_none(),
             _ => true,
         });

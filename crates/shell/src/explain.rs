@@ -218,14 +218,14 @@ fn redirects(
             target: write.target.text().to_string(),
             resolved: resolved(
                 &write.target,
-                write.dir.as_ref(),
+                write.dir.as_deref(),
                 write.shell,
                 write.hidden,
                 resolver,
                 true,
             )
             .map(str::to_string),
-            dir: write.dir.as_ref().map(|dir| dir.text().to_string()),
+            dir: write.dir.as_deref().map(|dir| dir.text().to_string()),
             findings: findings.clone(),
         })
         .collect()
@@ -265,7 +265,7 @@ fn of_unit<'a>(
     // In a POSIX shell the first `--` ends the options: what follows it is an
     // operand, whatever it starts with (`rm -- -rf` deletes a file `-rf`).
     let mut ended = false;
-    let dir = unit.dir.as_ref();
+    let dir = unit.dir.as_deref();
     UnitExplanation {
         shell: unit.shell,
         depth: unit.depth,
@@ -297,7 +297,7 @@ fn of_unit<'a>(
                             .or_insert_with(|| {
                                 resolved(
                                     arg,
-                                    unit.dir.as_ref(),
+                                    unit.dir.as_deref(),
                                     unit.shell,
                                     unit.hidden,
                                     resolver,
@@ -309,7 +309,7 @@ fn of_unit<'a>(
             })
             .collect(),
         wrappers: unit.wrappers.clone(),
-        dir: unit.dir.as_ref().map(|dir| dir.text().to_string()),
+        dir: unit.dir.as_deref().map(|dir| dir.text().to_string()),
         hidden: unit.hidden,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
