@@ -455,3 +455,8 @@ posix safe | SPEC_OPTS='-f /tmp/x' rspec
 posix safe | echo bin/rspec -r /opt/x
 posix safe | RAKEOPT=-w echo rake
 posix safe | LOCATION=/opt/x echo bin/rails app:template
+
+# rspec's `-c` is a flag, not rubocop's configuration: the word after it is a
+# spec file, which may be in a temporary folder.
+posix safe | rspec -c /tmp/x_spec.rb
+posix finds=unknown | rubocop -c /tmp/x.yml

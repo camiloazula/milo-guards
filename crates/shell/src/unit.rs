@@ -8966,6 +8966,15 @@ mod tests {
             assert_eq!(found.len(), 1, "{at}");
             assert!(found[0].1.known().is_none(), "{at}");
         }
+        // As many values as a unit looks through are all it is given.
+        let mut split = units(1);
+        let most: Vec<_> = (0..MOST_RUBY_VALUES)
+            .map(|at| value("IRBRC", &format!("/opt/{at}")))
+            .collect();
+        split.give_granted(&[(0..1, most)]);
+        let found = split.units[0].argument_variables.ruby_values();
+        assert_eq!(found.len(), MOST_RUBY_VALUES);
+        assert!(found.iter().all(|(_, value)| value.known().is_some()));
         // More values at once than a unit looks through end in that one too.
         let mut split = units(2);
         let many: Vec<_> = (0..MOST_RUBY_VALUES + 3)
