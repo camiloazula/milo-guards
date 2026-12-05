@@ -403,9 +403,15 @@ call of thousands of words with seven names of two strings among them is not
 128 lists that each hold every word (1.1 GB at 64 KiB). The lists of all the
 calls of a piece of code are held together too: the bytes of every list a
 reading builds, a word counting at least 8, are spent from the budget
-(`LISTED_BYTES`, `LISTED_WORD`, `LISTED_BASE`), and past it the reading stops
-and the code is not read, so many calls that each build lists of 15 KB are not
-judged by the thousand (4,900 lists took the shell guard 0.33 s). The dotted names
+(`LISTED_BYTES`, `LISTED_WORD`, `LISTED_BASE`), and what is left bounds the
+lists a call forks into. Once it is spent a call is one list, each word of
+several strings and each word longer than 256 bytes one only known when the
+code runs, so many calls that each build lists of 15 KB are not judged by the
+thousand (4,900 lists took the shell guard 0.33 s). The reading is never
+stopped for it: every act after such a call is found as it was, a later
+`rm -rf ~` too, and a later command of a shell line, which shares the budget.
+A call may spend more than the base, by the bytes `MAX_LISTED_BYTES` lets its
+lists hold and some 64 for each of its words that it replaces. The dotted names
 worked out from the code are kept for the next time they are asked, up to
 32 MiB in all (`NAMES_KEPT`): a name as long as the code, read thousands of
 times, is not held thousands of times (546 MB at 64 KiB). A chain of
@@ -531,9 +537,11 @@ shapes before it did not make large:
   took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9). The bytes
   of the lists of all the calls of a piece of code are held together
   (`LISTED_BYTES`: 16 for each byte of the code and 256 KiB, each word
-  counting at least 8), and past them the reading stops and the code is not
-  read: 20 ms through the shell guard
-  ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
+  counting at least 8): the calls past them are one list each, and the
+  reading goes on, never stopped for the count: 20 ms through the shell guard
+  ([#403](https://github.com/camiloazula/milo-guards/issues/403)). Eight
+  names of two short strings, 256 lists a call, spend it in some 16 calls of
+  40 bytes, so the acts after them must be read, and are.
 - **A name set to a long value, read through member chains on each line**,
   the shape above, which sets the limit: 13 ms and 35 MB at 16 KiB.
 
@@ -869,7 +877,7 @@ For a budget made for `len` bytes:
 | drops and merges of the versions a parse keeps (`condense`), over the code the lexers move through: each counts one, each byte takes back a quarter of a thousandth, and what is left over is carried from parse to parse within the budget | 384 left over at any point, so 256 for each KB of any stretch of the code and 384 (`TANGLE_RATE`, `TANGLE_BASE`) | code the grammar reads two ways at once more densely than any real code |
 | choices between the trees of two ways, as a step that goes back through versions merged before builds a tree for each (`select_…`) | 512 in one parse (`MAX_SELECTED`), 1,024 in all (`SELECTED_IN_ALL`) | steps whose work grows with the ways merged, which no count of steps sees |
 | reports a parse makes without the log (below) | 32 in one parse (`MAX_QUIET`), 64 in all (`QUIET_IN_ALL`) | code read in pieces, each to its end where no count sees it |
-| bytes of the argument lists built for the calls that start a program, each word counting at least 8 | `16 · len` and 256 KiB (`LISTED_BYTES`, `LISTED_BASE`, `LISTED_WORD`) | many calls that each build the most one call may (`MAX_LISTED_BYTES`), which the shell guard judges list by list |
+| bytes of the argument lists built for the calls that start a program, each word counting at least 8 | `16 · len` and 256 KiB (`LISTED_BYTES`, `LISTED_BASE`, `LISTED_WORD`); never stops the reading: what is left bounds the lists a call forks into, and once it is spent a call is one list | many calls that each build the most one call may (`MAX_LISTED_BYTES`), which the shell guard judges list by list |
 | units of the reader's own work: each node a walk visits, each name worked out | `16 · len` and 64 Ki (`WALK_BYTES`, `WALK_BASE`) | the backstop for a name worked out again and again: names are kept once worked out (`NAMES_KEPT`) and a chain found too deep is worked out once, so the chains found take some ten for each byte; it stops what the names kept do not hold (a name longer than the bytes kept) |
 
 The log costs a parse some four times its time, so a parse is first run

@@ -136,8 +136,14 @@ fn counted(lists: &[Vec<milo_guards_code::Arg>]) -> usize {
         .sum()
 }
 
+/// The acts the reading found, as a case spells them.
+fn found(language: Language, code: &str) -> (String, testing::Work) {
+    let (reading, work) = testing::read(language, code);
+    (shown(&reading.acts), work)
+}
+
 #[test]
-fn many_calls_with_names_of_two_long_strings_are_stopped_by_the_bytes_of_their_lists() {
+fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_one_list() {
     testing::lift_length_limit();
     for language in [Python, JavaScript] {
         for size in [
@@ -149,19 +155,16 @@ fn many_calls_with_names_of_two_long_strings_are_stopped_by_the_bytes_of_their_l
         ] {
             let code = long_calls(language, size);
             let at = format!("{language:?}, {size} bytes");
+            let calls = code.matches("rm").count();
             let (reading, work) = testing::read(language, &code);
             let allowed = size * LISTED_BYTES + LISTED_BASE;
-            // Stopped: the lists of the calls went past what the code may
-            // build, by one call at the most (16 lists of 15 KB).
-            assert!(work.stopped, "{at}: {work:?}");
-            assert!(work.listed > allowed, "{at}: {work:?}");
-            assert!(work.listed <= allowed + LISTED_BASE, "{at}: {work:?}");
-            // The reading says the code was not read, and it keeps the
-            // programs it found before: the lists it built, and no more.
-            assert!(
-                reading.acts.iter().any(|act| matches!(act, Act::Unread(_))),
-                "{at}: no `Unread`"
-            );
+            // Never stopped for the count.
+            assert!(!work.stopped, "{at}: {work:?}");
+            // The lists the calls forked into are held by what the code may
+            // build, the calls after them are one list each, so the spent
+            // is within it, and by a call at the most (16 lists of 15 KB)
+            // where it is not.
+            assert!(work.listed <= allowed + 16 * 5 * 4096, "{at}: {work:?}");
             let lists: Vec<_> = reading
                 .acts
                 .iter()
@@ -170,10 +173,172 @@ fn many_calls_with_names_of_two_long_strings_are_stopped_by_the_bytes_of_their_l
                     _ => None,
                 })
                 .collect();
-            assert!(lists.len() >= 16, "{at}: {} lists", lists.len());
             assert_eq!(counted(&lists), work.listed, "{at}");
-            assert!(counted(&lists) <= allowed + LISTED_BASE, "{at}");
+            // Every call is read: the first ones as the 16 lists they are,
+            // the rest as one list each, with the names as words only known
+            // when the code runs.
+            assert!(
+                lists.len() > calls,
+                "{at}: {} lists, {calls} calls",
+                lists.len()
+            );
+            assert!(
+                lists.len() < calls + 16 * (allowed / (16 * 15_000) + 1),
+                "{at}"
+            );
+            let last = &lists[lists.len() - 1];
+            assert_eq!(last.len(), 5, "{at}");
+            assert!(last[1..].iter().all(|word| word.known().is_none()), "{at}");
         }
+    }
+}
+
+#[test]
+fn the_acts_after_calls_that_spend_the_budget_are_still_read() {
+    testing::lift_length_limit();
+    // Eight names of two short strings are 256 lists for each call, which
+    // spends the budget in some 16 calls of 40 bytes. What the code does
+    // after them is read all the same, in the code and in the code after it
+    // on a line: the budget does not stop the reading.
+    let tails = [
+        (
+            JavaScript,
+            "execFileSync('rm', ['-rf', require('os').homedir()]);",
+            "run rm -rf ~",
+        ),
+        (
+            JavaScript,
+            "require('fs').rmSync(require('os').homedir(), {recursive: true});",
+            "remove ~",
+        ),
+        (
+            Python,
+            "subprocess.run(['rm', '-rf', os.path.expanduser('~')])",
+            "run rm -rf ~",
+        ),
+        (Python, "shutil.rmtree(os.path.expanduser('~'))", "remove ~"),
+    ];
+    for (language, tail, act) in tails {
+        let mut spent = None;
+        for calls in [0, 10, 20, 40, 60] {
+            let code = common::shapes::two_way_calls(language, calls, tail);
+            let at = format!("{language:?}, {calls} calls, {tail}");
+            let (acts, work) = found(language, &code);
+            assert!(!work.stopped, "{at}: {work:?}");
+            assert!(acts.ends_with(act), "{at}: ...{}", &acts[acts.len() - 80..]);
+            if work.listed > code.len() * LISTED_BYTES + LISTED_BASE {
+                spent.get_or_insert(calls);
+            }
+        }
+        // The shape does spend the budget, from some calls on.
+        assert!(
+            spent.is_some_and(|calls| calls <= 60),
+            "{language:?}: {spent:?}"
+        );
+    }
+}
+
+#[test]
+fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
+    // Eight names of two strings of 110 bytes and 119 literal words in one
+    // call: the lists it forks into are held by what is left of the budget
+    // and by the bytes one call may hold, and the call after it, with the
+    // budget spent, is one list.
+    for language in [Python, JavaScript] {
+        let words = vec!["'/w'"; 119].join(", ");
+        let (big, small, close) = ("x".repeat(110), "y".repeat(110), "");
+        let (head, call) = match language {
+            JavaScript => (
+                "const { execFileSync } = require('child_process');\n".to_string()
+                    + &(0..8)
+                        .map(|i| format!("let a{i} = '/{big}{i}';\nif (c) a{i} = '/{small}{i}';\n"))
+                        .collect::<Vec<_>>()
+                        .concat(),
+                format!(
+                    "execFileSync('echo', [a0, a1, a2, a3, a4, a5, a6, a7, {words}]);\n{close}"
+                ),
+            ),
+            _ => (
+                "import subprocess\n".to_string()
+                    + &(0..8)
+                        .map(|i| format!("a{i} = '/{big}{i}'\nif c:\n    a{i} = '/{small}{i}'\n"))
+                        .collect::<Vec<_>>()
+                        .concat(),
+                format!("subprocess.run(['echo', a0, a1, a2, a3, a4, a5, a6, a7, {words}])\n"),
+            ),
+        };
+        let one = format!("{head}{call}");
+        let at = format!("{language:?}, one call");
+        let (reading, work) = testing::read(language, &one);
+        assert!(!work.stopped, "{at}: {work:?}");
+        let count = |reading: &milo_guards_code::Reading| {
+            reading
+                .acts
+                .iter()
+                .filter(|act| matches!(act, Act::Program(_)))
+                .count()
+        };
+        let lists = count(&reading);
+        assert!(lists > 1, "{at}: {lists}");
+        assert!(
+            work.listed <= MAX_LISTED_BYTES + 64 * MAX_LISTED,
+            "{at}: {work:?}"
+        );
+        // A second call, past the budget, is a list of its own and no more
+        // (the first call alone may leave nothing of the budget, or some).
+        let many = format!("{head}{}", call.repeat(6));
+        let at = format!("{language:?}, six calls");
+        let (reading, work) = testing::read(language, &many);
+        assert!(!work.stopped, "{at}: {work:?}");
+        assert!(
+            reading.acts.len() < 6 * lists,
+            "{at}: {}",
+            reading.acts.len()
+        );
+        assert!(reading.acts.len() >= 6, "{at}");
+    }
+}
+
+#[test]
+fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_replaced_words() {
+    testing::lift_length_limit();
+    // A name of 3.8 KB handed as thousands of words of one call: the lists
+    // hold what `MAX_LISTED_BYTES` allows and the rest are words only known
+    // when the code runs, each some 64 bytes of its source. That is more
+    // than the base of the budget, which the bound of a call says it may be.
+    for language in [Python, JavaScript] {
+        let name = "x".repeat(3_800);
+        let (head, word, tail) = match language {
+            JavaScript => (
+                format!(
+                    "var b = '/{name}';\nvar r = require('child_process').spawnSync;\nr('rm', ["
+                ),
+                "b, ",
+                "]);\n",
+            ),
+            _ => (
+                format!("import subprocess\nb = '/{name}'\nsubprocess.run(['rm', "),
+                "b, ",
+                "])\n",
+            ),
+        };
+        let code = common::shapes::fit(&head, word, tail, MAX_LEN);
+        let words = code.matches("b, ").count();
+        let at = format!("{language:?}, {words} words");
+        let (reading, work) = testing::read(language, &code);
+        assert!(!work.stopped, "{at}: {work:?}");
+        assert!(words > 3_000, "{at}");
+        assert!(work.listed > LISTED_BASE, "{at}: {work:?}");
+        assert!(
+            work.listed <= MAX_LISTED_BYTES + 64 * words,
+            "{at}: {work:?}"
+        );
+        let programs = reading
+            .acts
+            .iter()
+            .filter(|act| matches!(act, Act::Program(_)))
+            .count();
+        assert_eq!(programs, 1, "{at}");
     }
 }
 

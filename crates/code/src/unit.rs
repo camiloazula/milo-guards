@@ -61,16 +61,16 @@ pub const MAX_TREE_DEPTH: usize = 400;
 /// names it has worked out, `NAMES_KEPT`, the argument lists of a call,
 /// `MAX_LISTED`, and the lists of all the calls, `LISTED_BYTES`), so that at
 /// this length every one measured costs at most a quarter of a second (the
-/// slowest 0.14 s) and a quarter of a gibibyte (the most 66 MB), and fits a thread of 1 MiB, whatever the scan before
-/// a parse makes of it. It is not longer because a name set to a long value
-/// and then read through a few hundred member chains costs more than the bar
-/// from about 24 KiB on (camiloazula/milo-guards#402). No shape found stays
-/// outside the bar: the shell guard's own reading of a here-document of
-/// operator characters (#401) is stopped before its parse, and many calls
-/// that start a program with arguments from names that each hold two long
-/// strings (#403) by the bytes of their lists (`LISTED_BYTES`). The shell
-/// guard's limit on a line is longer (64 KiB): the inline code of a longer
-/// line is not read.
+/// slowest 0.14 s) and a quarter of a gibibyte (the most 66 MB), and fits a
+/// thread of 1 MiB, whatever the scan before a parse makes of it. It is not
+/// longer because a name set to a long value and then read through a few
+/// hundred member chains costs more than the bar from about 24 KiB on
+/// (camiloazula/milo-guards#402). No shape found stays outside the bar: the
+/// shell guard's own reading of a here-document of operator characters (#401)
+/// is stopped before its parse, and many calls that start a program with
+/// arguments from names that each hold two long strings (#403) are held by
+/// the bytes of their lists (`LISTED_BYTES`). The shell guard's limit on a
+/// line is longer (64 KiB): the inline code of a longer line is not read.
 pub const MAX_LEN: usize = 16 * 1024;
 
 /// The longest code the budget's counts were measured to, 64 KiB, the
@@ -217,14 +217,18 @@ pub(crate) const WALK_BASE: usize = 64 * 1024;
 /// the calls that start a program, for each byte it is made for, beside
 /// [`LISTED_BASE`]: the lists of each call, as they end, with every word of
 /// the call in each, each word counting its bytes or [`LISTED_WORD`], the
-/// more. Past it the reading stops where it is and the code is not read. A
-/// call is bounded alone (`MAX_LISTED`, `MAX_LISTED_BYTES`), but many calls
-/// that each hold names of two long strings among their words each build
-/// the most, and the shell guard judges every list: 4,900 lists of 15 KB
-/// were 76 MB and 0.33 s at the length limit, and the same with names of two
-/// short strings among sixty words 0.3 s. Real code writes few words, short:
-/// a call of a few hundred bytes, a hundred times in a file of 16 KiB, takes
-/// a few tens of KB.
+/// more. A call is bounded alone (`MAX_LISTED`, `MAX_LISTED_BYTES`), but many
+/// calls that each hold names of two long strings among their words each
+/// build the most, and the shell guard judges every list: 4,900 lists of
+/// 15 KB were 76 MB and 0.33 s at the length limit, and the same with names
+/// of two short strings among sixty words 0.3 s. What is left of it bounds the
+/// lists a call forks into; once it is spent a call is one list, and each
+/// word of several choices, and each word longer than `LONG_WORD`, is a word
+/// only known when the code runs. The reading is never stopped for it: every
+/// act after such a call is read as it was, a later `rm -rf ~` too, so no act
+/// is lost, only the lists of the later calls are fewer. Real code writes few
+/// words, short: a call of a few hundred bytes, a hundred times in a file of
+/// 16 KiB, takes a few tens of KB.
 pub(crate) const LISTED_BYTES: usize = 16;
 
 /// The bytes a word of a list counts at least (see [`LISTED_BYTES`]): what
@@ -232,11 +236,14 @@ pub(crate) const LISTED_BYTES: usize = 16;
 /// bytes.
 pub(crate) const LISTED_WORD: usize = 8;
 
-/// See [`LISTED_BYTES`]: what any code may build whatever its length, as much
-/// as the lists of one call of the most words and bytes it may have
-/// (`MAX_LISTED` words and `MAX_LISTED_BYTES` bytes) usually come to, so a
-/// call alone is built whole. A call that comes to more is the one that
-/// goes past it, and the reading stops after it.
+/// See [`LISTED_BYTES`]: what any code may build whatever its length, as
+/// much as one call may hold in its lists (`MAX_LISTED_BYTES`, with
+/// [`LISTED_WORD`] for the words shorter than it, which `MAX_LISTED` holds
+/// to as much again), so a call alone is built whole. A call may spend more
+/// than this: its lists are bounded by what is left (and by `MAX_LISTED_BYTES`),
+/// and a word it replaces by one only known when the code runs spends the
+/// 64 bytes of its source, so at most `MAX_LISTED_BYTES` and 64 for each of
+/// its `MAX_LISTED` words.
 pub(crate) const LISTED_BASE: usize = 256 * 1024;
 
 /// The bytes the dotted names a reader has worked out may take together
@@ -276,7 +283,8 @@ pub(crate) struct Spent {
     /// The units of the reader's own work.
     pub(crate) walked: usize,
     /// The bytes of argument lists built for the calls that start a program
-    /// (see [`LISTED_BYTES`]).
+    /// (see [`LISTED_BYTES`]): what was spent, which may be more than the
+    /// budget allows by the lists of one call.
     pub(crate) listed: usize,
     /// The most bytes of names (with their entries) a reader held at once
     /// (see `NAMES_KEPT`).
@@ -410,24 +418,25 @@ impl Budget {
     pub(crate) fn walk(&self, units: usize) -> bool {
         let mut spent = self.spent.get();
         spent.walked = spent.walked.saturating_add(units);
-        // A reading that built more argument lists than it may goes no
-        // further either (see `Budget::list`).
-        let within = spent.walked <= self.walk && spent.listed <= self.listed;
+        let within = spent.walked <= self.walk;
         spent.stopped |= !within;
         self.spent.set(spent);
         within
     }
 
     /// Spend `bytes` of argument lists built for a call that starts a
-    /// program: `false`, and the budget spent, when that is more than it may
-    /// build.
-    pub(crate) fn list(&self, bytes: usize) -> bool {
+    /// program. Never stops the reading: what is left (see
+    /// [`Self::listed_left`]) bounds the lists the calls after it fork into.
+    pub(crate) fn list(&self, bytes: usize) {
         let mut spent = self.spent.get();
         spent.listed = spent.listed.saturating_add(bytes);
-        let within = spent.listed <= self.listed;
-        spent.stopped |= !within;
         self.spent.set(spent);
-        within
+    }
+
+    /// The bytes of argument lists the calls after this one may still build
+    /// (see [`LISTED_BYTES`]).
+    pub(crate) fn listed_left(&self) -> usize {
+        self.listed.saturating_sub(self.spent.get().listed)
     }
 }
 

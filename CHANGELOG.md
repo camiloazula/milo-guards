@@ -14,15 +14,20 @@ a caller is here, what it changes inside a guard is in the commits.
   16 KiB, and took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9,
   `node -e` or a here-document); names of two short strings among sixty words
   took 0.3 s the same way. The bytes of every list a reading builds, each word
-  counting at least 8, are now spent from the reader's budget (16 for each
-  byte of the code and 256 KiB), and past it the reading stops and the code is
-  not read, as past its other counts: a line like that takes 20 ms, a twelfth
-  of the quarter of a second the reader's length limit is held to. The answer
-  is what it was, risky, with the same rules (a delete, and `unknown`,
-  "runs code the guard does not read"); the findings that named each of the
-  names are fewer, as the calls past the count are not read. A call alone
-  is built whole, and real code, calls of a few short words, is never near the
-  count. No everyday answer moves
+  counting at least 8, are spent from the reader's budget (16 for each byte of
+  the code and 256 KiB), and what is left bounds the lists a call forks into:
+  once it is spent a call is one list, with each name of several strings (and
+  each word over 256 bytes) a word only known when the code runs. The reading
+  is never stopped for it, so what the code does after the calls, and in a
+  later command of the line, is found as before: a line like that takes 20
+  ms, a fifth of the tenth of a second it is held to. What changes is the
+  lists of the calls past the budget: such a call, a list for each string its
+  names might hold, is one list with those names as words only known when the
+  code runs, so a program one of whose strings was a path the guard judged (a
+  delete, say) is `unknown` there ("runs a program with an argument only
+  known when the code runs"), as a call past 256 lists already was. A call
+  alone is built whole, and real code, calls of a few short
+  words, is never near the count. No everyday answer moves
   ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
 
 ## 0.3.37 (2026-12-05)

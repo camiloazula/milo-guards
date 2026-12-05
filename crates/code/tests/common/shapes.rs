@@ -92,6 +92,38 @@ pub fn long_calls(language: Language, size: usize) -> String {
     }
 }
 
+/// Eight names that are each set to one of two short strings, then `calls`
+/// calls that start a program with all eight among their words (256 lists
+/// each), then `tail`: an act the reading must still find after the calls
+/// have spent the budget of the lists.
+pub fn two_way_calls(language: Language, calls: usize, tail: &str) -> String {
+    let names = (0..8)
+        .map(|i| format!("a{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if language == JavaScript {
+        let sets = (0..8)
+            .map(|i| format!("let a{i} = '/p{i}';\nif (process.argv.length > 5) a{i} = '/q{i}';\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        let call = format!("execFileSync('echo', [{names}]);\n");
+        format!(
+            "const {{ execFileSync }} = require('child_process');\n{sets}{}{tail}\n",
+            call.repeat(calls)
+        )
+    } else {
+        let sets = (0..8)
+            .map(|i| format!("a{i} = '/p{i}'\nif c:\n    a{i} = '/q{i}'\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        let call = format!("subprocess.run(['echo', {names}])\n");
+        format!(
+            "import os, shutil, subprocess\n{sets}{}{tail}\n",
+            call.repeat(calls)
+        )
+    }
+}
+
 /// The costly shapes of the review at `size` bytes: `(what, language,
 /// code)`.
 pub fn costly(size: usize) -> Vec<(String, Language, String)> {

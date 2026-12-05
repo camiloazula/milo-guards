@@ -12,7 +12,7 @@
 mod common;
 
 use common::inline::nest;
-use common::lines::{long_code, long_program_calls, long_ruby_code};
+use common::lines::{long_code, long_program_calls, long_ruby_code, two_way_calls_then};
 use common::{posix, rules};
 use milo_guards_shell::{classify, Rule, Shell};
 
@@ -161,15 +161,14 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
 }
 
 #[test]
-fn many_calls_with_names_of_two_long_strings_are_risky_and_not_read_whole() {
+fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them_is_found() {
     // Four names of two strings of 3.8 KB among the words of each of many
-    // calls that start a program: the reader holds the bytes of the lists of
-    // all its calls, and past what the code may build it stops, keeps the
-    // programs it found (a delete of a path outside the workspace) and says it
-    // did not read the code (the reader's `tests/argument_lists.rs` holds the
-    // count). The answer is what it was, risky for the delete and for code
-    // not read, with the rules it had, whether the code is given with `-c`,
-    // `-e` or in a here-document; only the time is not.
+    // calls that start a program, then a delete of the home directory: the
+    // reader holds the bytes of the lists of all its calls, so the calls past
+    // what the code may build are one list each, and the reading goes on to
+    // the delete, which is found as the path it is (the reader's
+    // `tests/argument_lists.rs` holds the count). Given with `-c`, `-e` or in
+    // a here-document.
     let paths = posix();
     for line in long_program_calls() {
         let at = format!("{:?}", &line[..line.len().min(30)]);
@@ -178,12 +177,10 @@ fn many_calls_with_names_of_two_long_strings_are_risky_and_not_read_whole() {
         assert!(!assessment.is_safe(), "{at}");
         let findings = assessment.findings();
         assert!(
-            findings.iter().any(|finding| finding.rule == Rule::Unknown
-                && finding.reason == "runs code the guard does not read"),
-            "{at}: {assessment:?}"
-        );
-        assert!(
-            findings.iter().any(|finding| finding.rule == Rule::Delete),
+            findings
+                .iter()
+                .any(|finding| finding.rule == Rule::Delete
+                    && finding.target.as_deref() == Some("~")),
             "{at}: {assessment:?}"
         );
         assert_eq!(
@@ -191,6 +188,24 @@ fn many_calls_with_names_of_two_long_strings_are_risky_and_not_read_whole() {
             milo_guards_shell::Effect::Changes,
             "{at}"
         );
+    }
+}
+
+#[test]
+fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
+    // Calls with eight names of two strings among their words spend the
+    // reader's budget of lists in some 16 calls, and the line's, one for
+    // every command of it. What the code does after them, a delete of the
+    // home directory, the send of a key or a read of one, is found as it is
+    // without them, in the same command and in a later command of the line:
+    // the budget never stops the reading (before it did, and only `unknown`
+    // was left).
+    let paths = posix();
+    for (line, rule) in two_way_calls_then() {
+        let at = format!("{:?}", &line[..line.len().min(60)]);
+        assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
+        let found = rules(&line, Shell::Posix, &paths);
+        assert!(found.contains(&rule), "{at}: {found:?}");
     }
 }
 
