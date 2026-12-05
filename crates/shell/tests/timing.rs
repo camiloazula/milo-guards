@@ -5046,11 +5046,14 @@ fn words_a_value_is_spliced_into_are_read_in_linear_time() {
 fn code_of_many_chdirs_is_read_in_linear_time() {
     let _serial = serial();
     // The places the code may be in were built before they were counted, each
-    // run of `chdir`s from the first holding a copy of its targets: 200 MB
-    // and the square of the `chdir`s in time at the reader's length limit
-    // (16 KiB, held in `memory.rs`). The reader reads no code past that
-    // limit, so the time grows with the code to it and stops: each size is
-    // held to four times as long as the one a quarter of it (`steady_by`).
+    // run of `chdir`s from the first holding a copy of its targets. That
+    // count is held in every build by `src/inline/apply.rs`'s own test, and
+    // the memory by `memory.rs`; this row holds only the time to what
+    // `steady_by` holds any row to: at each size the code four times as long
+    // takes at most ten times as long. The quadratic read took 5 to 8 times
+    // (it is a part of the time of the line), so this row does not tell it
+    // from a linear one, only a read much worse than it; the reader reads no
+    // code past 16 KiB, so the time grows with the code to it and stops.
     let paths = posix();
     for (what, head, unit, tail) in CHDIR_SHAPES {
         let held = steady_by(

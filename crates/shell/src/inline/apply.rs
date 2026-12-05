@@ -227,11 +227,17 @@ fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
             _ => {}
         }
     }
+    placed(&targets, hidden)
+}
+
+/// The places of [`places`], for the `chdir` targets of the code and whether
+/// nested code may change directory.
+fn placed(targets: &[Arg], hidden: bool) -> Vec<Vec<Arg>> {
     if targets.is_empty() && !hidden {
         return vec![Vec::new()];
     }
     let (mut absolute, mut below, mut unknown) = (false, false, hidden);
-    for target in &targets {
+    for target in targets {
         match target.known() {
             Some(dir) if dir.starts_with(['/', '~']) => absolute = true,
             Some(dir) if !dir.split('/').any(|part| part == "..") => below = true,
@@ -250,11 +256,28 @@ fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     let mut places = vec![Vec::new()];
     for (at, target) in targets.iter().enumerate() {
         places.push(vec![target.clone()]);
+        built(1);
         if at > 0 {
             places.push(targets[..=at].to_vec());
+            built(at + 1);
         }
     }
     places
+}
+
+thread_local! {
+    /// The targets the places [`placed`] built hold, in all, for its test.
+    #[cfg(test)]
+    static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Note that a place of `targets` targets was built, for the test of
+/// [`placed`] (nothing outside it).
+fn built(targets: usize) {
+    #[cfg(test)]
+    BUILT.with(|built| built.set(built.get() + targets));
+    #[cfg(not(test))]
+    let _ = targets;
 }
 
 /// Add what one act does to the split, as the shell command that does the
@@ -513,6 +536,36 @@ fn run(split: &mut Split, program: &str, args: Vec<Arg>, depth: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The targets the places of `count` `chdir`s to `target` hold, built.
+    fn built_for(count: usize, target: &str) -> (usize, usize) {
+        BUILT.with(|built| built.set(0));
+        let targets = vec![Arg::Known(target.to_string()); count];
+        let places = placed(&targets, false);
+        (places.len(), BUILT.with(std::cell::Cell::get))
+    }
+
+    /// The places of many `chdir`s are counted before they are built: each
+    /// run of targets holds those before it, so building them all took the
+    /// square of the `chdir`s in memory (#346). Six are twelve places, the
+    /// most there may be, and hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in all;
+    /// a seventh is more, so none is built, whatever the count.
+    #[test]
+    fn many_chdirs_build_no_place_past_the_limit() {
+        assert_eq!(built_for(1, "/a"), (2, 1));
+        assert_eq!(built_for(3, "a"), (6, 1 + 3 + 4));
+        assert_eq!(built_for(6, "/a"), (MAX_PLACES, 26));
+        for count in [7, 8, 100, 5_000] {
+            assert_eq!(built_for(count, "/a"), (2, 0), "{count} chdirs");
+        }
+        // Targets only known when they run, or that mix absolute folders and
+        // folders below, are the same two places, none built.
+        assert_eq!(built_for(5, ".."), (2, 0));
+        BUILT.with(|built| built.set(0));
+        let mixed = [Arg::Known("/a".to_string()), Arg::Known("b".to_string())];
+        assert_eq!(placed(&mixed, false).len(), 2);
+        assert_eq!(BUILT.with(std::cell::Cell::get), 0);
+    }
 
     /// The reader holds code to the limits the shell holds a line to, its
     /// length to the same one, and shows the start of code the way the

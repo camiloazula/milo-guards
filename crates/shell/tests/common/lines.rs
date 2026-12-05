@@ -215,7 +215,7 @@ pub fn long_code() -> (Vec<String>, String) {
 /// each act from every place the `chdir`s lead to, and built them all before
 /// it counted them (the start, each target and each run of targets from the
 /// first), which took memory with the square of the `chdir`s: 200 MB at
-/// 16 KiB.
+/// 16 KiB for Python and Node, and 64 MB for Ruby, whose unit is longer.
 pub const CHDIR_SHAPES: [(&str, &str, &str, &str); 4] = [
     (
         "python3 -c, one name for chdir",

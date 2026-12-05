@@ -13,8 +13,9 @@ a caller is here, what it changes inside a guard is in the commits.
   and each run of targets from the first) were built before they were counted
   against the twelve there may be, and each run held a copy of the targets
   before it: `python3 -c "from os import chdir as c;c('a');…"`, and the same in
-  Node, Ruby and as a here-document, at the reader's 16 KiB limit, took 200 MB
-  and 65 ms, and takes 13 MB and 23 ms. The places are counted before any is
+  Node and as a here-document, at the reader's 16 KiB limit, took 200 MB and
+  65 ms, and takes 13 MB and 23 ms (Ruby's `Dir.chdir'a';…`, a longer unit, 64
+  MB and 26 ms, and 10 MB and 14 ms). The places are counted before any is
   built now, so the answer is the one it was: past twelve places (more than six
   `chdir`s) the code is judged from none known, as before; no answer moves.
 - `milo-guards-shell`: a long folder kept after a `cd` is held once for the

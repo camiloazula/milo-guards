@@ -21,12 +21,14 @@
 //! length. The folder is shared by the commands now and the line takes about
 //! 17 MB; `src/unit.rs`'s own tests count the copies in every build.
 //!
-//! Inline code of thousands of `chdir`s took 200 MB at the reader's length
-//! limit (16 KiB): the places the code may be in were built, each run of
-//! `chdir`s from the first holding a copy of its targets, before they were
-//! counted against the twelve there may be, so the memory grew with the
-//! square of the `chdir`s. They are counted first now and the line takes
-//! about 13 MB.
+//! Inline code of thousands of `chdir`s took 200 MB (Python and Node; Ruby
+//! 64 MB, which is at the bound below, so that row does not tell the old read
+//! from the new) at the reader's length limit (16 KiB): the places the code
+//! may be in were built, each run of `chdir`s from the first holding a copy
+//! of its targets, before they were counted against the twelve there may be,
+//! so the memory grew with the square of the `chdir`s. They are counted first
+//! now and the line takes about 13 MB; `src/inline/apply.rs`'s own test
+//! counts what is built in every build.
 //!
 //! A here-document whose body was `\||` repeated, or any of the other shapes
 //! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
@@ -208,7 +210,8 @@ fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
 
 /// The most memory, in kilobytes, a line of code that is only `chdir`s may
 /// bring the process to: 13 MB measured, 200 MB when the places were built
-/// before they were counted.
+/// before they were counted (Ruby's row, 64 MB then, is no tighter than the
+/// bound).
 const MOST_KB_CHDIRS: usize = 64 * 1000;
 
 #[test]
