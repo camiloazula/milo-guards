@@ -6,6 +6,37 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`, `milo-guards-shell`, `milo-guards-script`: Ruby that
+  holds a character past ASCII where its grammar's scanner may ask the host's C
+  library about it is not read, on every host, as JavaScript is
+  ([#398](https://github.com/camiloazula/milo-guards/issues/398)). `ruby -e 'x
+  = %w[a\u{3000}b]'` (a space in the words of a `%w`, `%W`, `%i` or `%I`),
+  `ruby -e 'f(*\u{3000}a)'` (after a `\`, a `&` or a `*`), `ruby -e 'x =
+  /a/é'` (after a regular expression's flags), `ruby -e 'puts "#$é"'` (after
+  `#$`, `#$-`, `#@` and `#@@`), `ruby -e 'f é:1'` and `ruby -e 'f(é:é)'` (a key
+  or a name a `:` or a `!` ends, which one library reads as a symbol and
+  another as a pair), `x = $aé!` and a space or a control the library reads as
+  one (U+001C to U+001F) were read one way on a host whose C library classes
+  the character as a space or a letter (musl, Windows) and another on one that
+  does not (glibc, macOS); they are `unknown`, "runs code the guard does not
+  read", where the script guard says `unreadable`, "holds a character that
+  some systems read as a space or a letter", and `refusal` says why. A `:`
+  after a value (`{"a":c}`, `a ? (b) :c`) is read as the operator it is. Where
+  the reader cannot tell what the grammar reads, to the end of the line (to the
+  end of the code if the line may start a literal) every character past ASCII
+  counts, as it does where it cannot tell a division from a regular expression
+  (`x ?"a" : "é"`): a `:` after a name and a space with a `?` open (`a ? b
+  :c`), a name given a literal after a conditional's colon (`a ? b : c /x/`), a
+  `%` literal's kind right after a name (`a%w[x]`), a lone carriage return in
+  or right after a heredoc's start, and an `__END__` after a line that goes on
+  (`x = 1 +`, `foo.`) is no end of the code. A backtick method (`x.\`y`) is no
+  string. A character in a string, a comment, a document, a heredoc's
+  body (a `#@name` in it too: `x = <<A\nHi #@name, café\nA` is read as it was),
+  a `%` literal's text (`puts "café"`, `%q(é)`, `/é/i`), and in a name no `:` or
+  `!` ends (`café = 1`, `Café::Bar`), is read as its ASCII twin is, and no
+  everyday answer moves. JavaScript with an ASCII control U+001C to U+001F in
+  its code is `unknown` the same way.
+
 ## 0.3.37 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

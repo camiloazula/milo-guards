@@ -348,7 +348,12 @@ themselves. The cases are in `tests/cases/resolved_links.cases`.
   a character that some systems read as a space or a letter", on every host.
   A letter, an identifier, an emoji or a word of another script anywhere else
   (`this.état`, `Math.π`, `[...éléments]`) is read as its ASCII twin is.
-  Python's grammar asks the library nothing.
+  Ruby's does too, in the words of a `%w` and after a `\`, a `&`, a `*`, a
+  `-`, a regular expression, `#$` and `#@`, and in a name a `:` or a `!`
+  ends (`café: 1`): code that holds a character past ASCII there is
+  `unreadable` the same way, and one in a string, a comment or any other name
+  (`"café"`, `puts café`) is read as its ASCII twin is. Python's grammar asks
+  the library nothing.
 - **Empty.** Code that is empty or only a comment holds no statement, so it
   is not read whole: `unknown`.
 
