@@ -1240,9 +1240,6 @@ impl Checker<'_> {
     /// `unit` with each word read by the name it ends in (see
     /// [`Self::named_send`]).
     fn named_names<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
-        if unit.shell == Shell::Cmd {
-            return Cow::Borrowed(unit);
-        }
         let curl = unit.key().as_deref() == Some("curl");
         let aws = unit.key().as_deref() == Some("aws");
         let names: Vec<Option<Arg>> = unit
@@ -1272,7 +1269,9 @@ impl Checker<'_> {
                 if let Some(home) = self.homed(arg, unit.shell, unit.hidden, via) {
                     return Some(home);
                 }
-                let name = super::named_in_unknown_folder(arg)?;
+                // A word of cmd has no name to read, only a key below it.
+                let name =
+                    super::named_in_unknown_folder(arg).filter(|_| unit.shell != Shell::Cmd)?;
                 let text = name.known()?;
                 // An option with the file attached (`--post-file=$d/.env`)
                 // names it after its `=`.

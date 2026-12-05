@@ -168,7 +168,7 @@ impl Checker<'_> {
     /// [`Via`]), stays. Nothing when the word names no file, as a value of a
     /// curl option that reads none does not.
     pub(super) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
-        let (prefix, value) = before_file(arg, via)?;
+        let (prefix, value) = before_file(arg, via, shell)?;
         // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
         // option of curl's is read as the program reads it, not as a file of
         // its own: the file it names is the option's, not an operand.
@@ -1261,12 +1261,79 @@ fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
         .then_some((option, value))
 }
 
+/// What a word of a program is written as up to its first expansion (an
+/// expansion of PowerShell or cmd as it stands as [`crate::posix::OPAQUE`]):
+/// the text before the part that holds the variable.
+fn written_head(text: &str, shell: Shell) -> &str {
+    let held;
+    let seen = if shell == Shell::Posix {
+        text
+    } else {
+        held = crate::path::with_holes(text, shell);
+        held.as_str()
+    };
+    // What is before the first expansion is the same text in both.
+    seen.find(crate::posix::OPAQUE)
+        .and_then(|variable| text.get(..variable))
+        .unwrap_or_default()
+}
+
+/// A word only known when it runs that a program reads a file field from (see
+/// [`mark_end`]), as the text of its mark and the text after it, the quotes
+/// taken off (see [`Via::Plain`]). Only a word of PowerShell or cmd is one:
+/// the text of a POSIX word has its variables as they are written, not as
+/// [`crate::posix::OPAQUE`], and names none before the first.
+fn unknown_mark(arg: &Arg, via: Via, shell: Shell) -> Option<(&str, &str)> {
+    let Arg::Unknown(source) = arg else {
+        return None;
+    };
+    if !matches!(via, Via::Plain) {
+        return None;
+    }
+    let text = source.trim_matches(['"', '\'']);
+    let end = mark_end(written_head(text, shell), true)?;
+    Some((text.get(..end)?, text.get(end..)?))
+}
+
+/// Where the mark of a file field ends in the text written before a
+/// variable: the end of `f=@` (the file's content as a value), `f:=@` (JSON
+/// from a file) or `f@` (a file upload) after a field name, with `-Ff=@` and
+/// `--field=f=@` for the field an option of `gh` takes. The text up to the
+/// first separator holds nothing but the name and the mark, so `me@box:/…`,
+/// a host of `scp`, is none, and a name with an `=` or a `:` in it is none.
+/// An upload (`f@`) is a mark only when a path follows it, a separator, a
+/// drive (`C:\`, in a shell of Windows: in a POSIX one `h:/` is a host) or the
+/// variable itself.
+fn mark_end(head: &str, windows: bool) -> Option<usize> {
+    let lead = head.split(['/', '\\']).next().unwrap_or(head);
+    let at = lead.find('@')?;
+    let name = lead.get(..at)?;
+    let (name, valued) = name
+        .strip_suffix(":=")
+        .or_else(|| name.strip_suffix('='))
+        .map_or((name, false), |field| (field, true));
+    // `--field=f`: the field is what follows the option's own `=`.
+    let field = if name.starts_with("--") {
+        name.split_once('=').map_or("", |(_, field)| field)
+    } else {
+        name
+    };
+    let rest = head.get(at + 1..)?;
+    let drive = rest
+        .strip_prefix(|c: char| c.is_ascii_alphabetic())
+        .and_then(|after| after.strip_prefix(':'))
+        .is_some_and(|after| after.is_empty() || after.starts_with(['/', '\\']));
+    let path = rest.is_empty() || rest.starts_with(['/', '\\']) || (windows && drive);
+    let plain = !field.is_empty() && !field.contains(['=', ':']);
+    (plain && (valued || path)).then_some(at + 1)
+}
+
 /// What stands before the file `arg` names, and the rest of the word: an
 /// option's name and `=` (`--post-file=…`), and, in a value of a curl option
 /// that reads a file from it, what marks the file (`@`, `name=@`, `name=<`,
 /// `name@`), put back as the mark with any name. Nothing when the value of
 /// such an option has no mark, so names no file.
-fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
+fn before_file(arg: &Arg, via: Via, shell: Shell) -> Option<(String, Arg)> {
     let mut prefix = String::new();
     let mut word = arg.clone();
     let mut kind = match via {
@@ -1291,6 +1358,12 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                 },
                 _ => Arg::Unknown(value.to_string()),
             };
+        } else if let Some((mark, file)) = unknown_mark(arg, via, shell) {
+            // A file field a word of PowerShell or cmd only known when it
+            // runs holds, quoted or with a drive before the variable
+            // (`"f=@$d\…"`, `f=@C:\Users\%U%\…`): its name and mark stay.
+            prefix = mark.to_string();
+            word = Arg::Unknown(file.to_string());
         } else if !text.starts_with('-')
             && matches!(via, Via::Plain | Via::Read)
             && matches!(arg, Arg::Template { .. })
@@ -1315,6 +1388,14 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                 (None, false) if marked && head.contains('@') => head.len(),
                 (None, _) => 0,
             };
+            // The mark of a file field stays with its name even when a path
+            // is written after it and before the variable (`f=@/home/$U/…`),
+            // and in PowerShell and cmd, whose words keep their variables as
+            // written, so that `head` is empty, it is read the same.
+            let keep = marked
+                .then(|| mark_end(written_head(text, shell), shell != Shell::Posix))
+                .flatten()
+                .unwrap_or(keep);
             if let (Some(before), Some(value)) = (text.get(..keep), text.get(keep..)) {
                 if !before.is_empty() {
                     prefix = before.to_string();
@@ -1325,6 +1406,20 @@ fn before_file(arg: &Arg, via: Via) -> Option<(String, Arg)> {
                     };
                 }
             }
+        } else if let Some(end) = matches!((via, arg), (Via::Plain, Arg::Template { .. }))
+            .then(|| mark_end(written_head(text, shell), false))
+            .flatten()
+        {
+            // A file field the option of a program takes, attached to it
+            // (`gh api -Ff=@$d/…`, `--field=f=@$d/…`; any other word is an
+            // operand, read above): the option and the mark stay before the
+            // file.
+            prefix = text.get(..end).unwrap_or_default().to_string();
+            word = Arg::Template {
+                text: text.get(end..).unwrap_or_default().to_string(),
+                source: text.get(end..).unwrap_or_default().into(),
+                runs: false,
+            };
         } else if let Some((option, value)) =
             letters_before_variable(text).filter(|_| matches!(via, Via::Plain | Via::Read))
         {
