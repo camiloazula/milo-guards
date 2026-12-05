@@ -827,7 +827,19 @@ pub(super) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
                         (text, false)
                     }
                 };
-                expanded_variable_file(text, template)
+                // A file that holds a variable the guard cannot name is the
+                // template it is, its target the word as written.
+                match (expanded_variable_file(text, template)?, &value) {
+                    (Arg::Unknown(file), Arg::Template { source, .. }) => {
+                        let written = crate::effect::operands::as_written(&file, text, source);
+                        Some(Arg::Template {
+                            text: file,
+                            source: written.into(),
+                            runs: false,
+                        })
+                    }
+                    (file, _) => Some(file),
+                }
             }
             _ => {
                 let text = value.known()?;

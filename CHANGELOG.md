@@ -20,7 +20,12 @@ a caller is here, what it changes inside a guard is in the commits.
   with `send_secret` when an `--expand-…` option sends the variable, as `k@~/.ssh/id_rsa`
   is; they were `safe`. A value that takes no file (`X="-s"`), a file that is no
   key (`k@$X/notes.txt`) and a value that is text (`--variable k=…`) stay
-  `safe`. No everyday answer moves.
+  `safe`. A finding about a file only partly known (`curl -T /home/me/notes$Y
+  URL`, `--variable k@$X/a$Y`) names the word as written, `$Y` and `$X`, not the
+  placeholder it was read as, and a word a value of the line was put into counts
+  the words of the value against the budget of readings, so a line of many of
+  them is `unknown` past it as one that sets too many values is. No everyday
+  answer moves.
 - `milo-guards-shell`: the file fields of `http`, `https`, `xh` and `gh api`
   are read below a variable in every form
   ([#372](https://github.com/camiloazula/milo-guards/issues/372)). `http POST

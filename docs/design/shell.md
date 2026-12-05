@@ -6359,7 +6359,12 @@ whose option reads no file, stays safe). curl's `--variable` (`--expand-variable
 takes `name@FILE` as `--data-urlencode` does, in the next word or after `=`, so
 `curl --variable k@$X/.ssh/id_rsa URL` is `read_secret`, and `send_secret` as well
 when an `--expand-…` option puts the variable where it is sent, as `k@~/.ssh/id_rsa`
-is; `k@$X/notes.txt` and a value that is text (`k=$X/.ssh/id_rsa`) are safe. A name
+is; `k@$X/notes.txt` and a value that is text (`k=$X/.ssh/id_rsa`) are safe. The file of a finding about one only partly known (`curl -T
+/home/me/notes$Y`, `--variable k@$X/a$Y`) is named as the word is written, never as
+the placeholder (`$__v`) the text it is read from holds (`operands::as_written`; a word a
+value of the line was put into is named whole, `-s$X$Y`), and the words of a value put
+into a word count against the budget of readings (`operands::most_words`) as the words
+of a value put into a word alone do, so a line of many is `unknown` past it. A name
 only partly known is a name in the
 folder written before it, and the word is read as that folder is. The folder
 a `cd` to such a word leads to is a folder only known when it runs, and a name
