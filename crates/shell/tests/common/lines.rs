@@ -209,6 +209,43 @@ pub fn long_code() -> (Vec<String>, String) {
     (rows, chain)
 }
 
+/// Code that is only `chdir`s, the head, the unit and the tail of each: a
+/// name short for the call, so each is a few bytes and the code at the
+/// reader's length limit (16 KiB) holds some 2,500 of them. The code judged
+/// each act from every place the `chdir`s lead to, and built them all before
+/// it counted them (the start, each target and each run of targets from the
+/// first), which took memory with the square of the `chdir`s: 200 MB at
+/// 16 KiB for Python and Node, and 64 MB for Ruby, whose unit is longer.
+pub const CHDIR_SHAPES: [(&str, &str, &str, &str); 4] = [
+    (
+        "python3 -c, one name for chdir",
+        "python3 -c \"from os import chdir as c;",
+        "c('a');",
+        "\"",
+    ),
+    (
+        "python3 given a here-document",
+        "python3 - <<'PY'\nfrom os import chdir as c\n",
+        "c('a')\n",
+        "PY",
+    ),
+    (
+        "node -e, one name for chdir",
+        "node -e \"const c=process.chdir;",
+        "c('a');",
+        "\"",
+    ),
+    ("ruby -e, Dir.chdir", "ruby -e \"", "Dir.chdir'a';", "\""),
+];
+
+/// The line of a shape of [`CHDIR_SHAPES`] of about `size` bytes.
+pub fn many_chdirs(head: &str, unit: &str, tail: &str, size: usize) -> String {
+    format!(
+        "{head}{}{tail}",
+        filled(unit, size, head.len() + tail.len())
+    )
+}
+
 /// Long inline Ruby, up to the reader's length limit (16 KiB), given to
 /// `ruby` as a here-document, the shapes of [`long_code`] and the shapes
 /// the grammar reads two ways. The Ruby reader walks every tree it parses

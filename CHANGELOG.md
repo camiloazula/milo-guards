@@ -40,6 +40,29 @@ a caller is here, what it changes inside a guard is in the commits.
   ([#351](https://github.com/camiloazula/milo-guards/issues/351)); its cases
   are added.
 
+## 0.3.38 (2026-12-05)
+
+A patch release, of five issues. What the shell guard answers changes, and
+what a caller compiles against does not: on Windows, a POSIX line (Git Bash,
+MSYS2, Cygwin) that starts a Windows program is judged as cmd judges it; Ruby
+holding a character a host's C library may class as a space or a letter is
+`unknown` on every host; and three shapes whose memory grew with the square of
+the line (code with many calls, a long folder after a `cd`, inline code with
+many `chdir`s) are linear. Of the 2,934 everyday answers, 2,908 are `safe`, as
+in 0.3.37, and none moved.
+
+- `milo-guards-shell`: inline code of thousands of `chdir`s is read in memory
+  and time linear in the code, not the square of it
+  ([#346](https://github.com/camiloazula/milo-guards/issues/346)). The places
+  inline code may be in when it runs an act (the start, each `chdir`'s target
+  and each run of targets from the first) were built before they were counted
+  against the twelve there may be, and each run held a copy of the targets
+  before it: `python3 -c "from os import chdir as c;c('a');…"`, and the same in
+  Node and as a here-document, at the reader's 16 KiB limit, took 200 MB and
+  65 ms, and takes 13 MB and 23 ms (Ruby's `Dir.chdir'a';…`, a longer unit, 64
+  MB and 26 ms, and 10 MB and 14 ms). The places are counted before any is
+  built now, so the answer is the one it was: past twelve places (more than six
+  `chdir`s) the code is judged from none known, as before; no answer moves.
 - `milo-guards-shell`: a long folder kept after a `cd` is held once for the
   line, not copied into every command after it
   ([#369](https://github.com/camiloazula/milo-guards/issues/369)). A folder
