@@ -1872,21 +1872,23 @@ pub(crate) fn rails_or_rake<'a>(
             }
         }
         key if is_ruby(key) => {
-            let read = options(key, own_args(key, args));
-            let at = read.script.filter(|_| !read.searches)?;
-            let name = args.get(at)?.known()?;
-            let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
             // Where it is looked up is not told, and Windows and macOS read a
             // file's name in any case.
-            let name = name.to_ascii_lowercase();
+            let (name, rest) = ruby_script(key, args)?;
             match name.as_str() {
-                "rails" => Some(Ok((true, args.get(at + 1..)?))),
-                "rake" => Some(Ok((false, args.get(at + 1..)?))),
+                "rails" => Some(Ok((true, rest))),
+                "rake" => Some(Ok((false, rest))),
                 _ => None,
             }
         }
         _ => None,
     }
+}
+
+/// Whether the program `key` runs the template task of rails or rake
+/// (`app:template`, `rails:template`), whose template is `LOCATION`.
+pub(crate) fn runs_template(key: &str, args: &[Arg]) -> bool {
+    matches!(rails_or_rake(key, args), Some(Ok((_, rest))) if names_template(rest))
 }
 
 /// Whether the program `key` runs `rake` with `args`: `rake`, `spring rake`,
@@ -1914,6 +1916,165 @@ pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
         }),
         _ => false,
     }
+}
+
+/// What the test and lint tools of Ruby load, from their options.
+#[derive(Default)]
+pub(crate) struct ToolLoads {
+    /// The libraries `-r` (`--require`) names, a library by name or a path.
+    pub(crate) libraries: Vec<Arg>,
+    /// The folders `-I` adds to the load path, and the file of options
+    /// `-O` (`--options`) reads: lists of paths.
+    pub(crate) paths: Vec<Arg>,
+    /// The spec files and folders rspec is told to run.
+    pub(crate) files: Vec<Arg>,
+}
+
+/// The options of rspec that take the next word as their value.
+const RSPEC_VALUES: [&str; 22] = [
+    "-e",
+    "--example",
+    "-E",
+    "--example-matches",
+    "-f",
+    "--format",
+    "-o",
+    "--out",
+    "-t",
+    "--tag",
+    "-P",
+    "--pattern",
+    "--exclude-pattern",
+    "--seed",
+    "--order",
+    "--default-path",
+    "--failure-exit-code",
+    "--error-exit-code",
+    "--profile-examples",
+    "-w",
+    "--warnings",
+    "--deprecation-out",
+];
+
+/// The long options of rspec and of rubocop that load code, each read as
+/// `OptionParser` reads it, so any start of the name that is no other's
+/// (`--req`): the libraries (and rubocop's plugins and the configuration file,
+/// which may name libraries to load) and the lists of paths.
+const RSPEC_LIBRARIES: [&str; 1] = ["require"];
+const RSPEC_LISTS: [&str; 2] = ["include", "options"];
+const RUBOCOP_LIBRARIES: [&str; 3] = ["require", "plugin", "config"];
+
+/// The short options of rspec and of rubocop (other than `-r`, `-I`, `-O` and
+/// rubocop's `-c`) that take a value: in a bundle of flags (`-wf doc`) the
+/// rest of the bundle, or the next word, is theirs.
+const RSPEC_SHORT_VALUES: [char; 6] = ['e', 'E', 'f', 'o', 't', 'P'];
+const RUBOCOP_SHORT_VALUES: [char; 4] = ['f', 'o', 's', 'C'];
+
+/// The script the Ruby `key` runs and the words after it, when it is a
+/// binstub of a tool by name (`ruby bin/rspec`), its name in lower case.
+fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a [Arg])> {
+    let read = options(key, own_args(key, args));
+    let at = read.script.filter(|_| !read.searches)?;
+    let name = args.get(at)?.known()?;
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    Some((name.to_ascii_lowercase(), args.get(at + 1..)?))
+}
+
+/// What `rspec` and `rubocop` load: `-r` and `--require` (as `OptionParser`
+/// reads them, the value joined, after `=` or the next word, in a bundle of
+/// flags, and as any start of the long name), rubocop's `--plugin` and
+/// `-c`/`--config` (a file that names libraries to load), rspec's `-I` and
+/// `-O` (`--options`), and the spec files rspec runs, the words that are no
+/// option and no option's value. `None` for any other program; `ruby
+/// bin/rspec` is rspec.
+pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
+    let (tool, args) = match key {
+        "rspec" | "rubocop" => (key.to_string(), args),
+        key if is_ruby(key) => {
+            let (name, rest) = ruby_script(key, args)?;
+            (name, rest)
+        }
+        _ => return None,
+    };
+    let rspec = tool == "rspec";
+    if !rspec && tool != "rubocop" {
+        return None;
+    }
+    let (libraries, lists): (&[&str], &[&str]) = if rspec {
+        (&RSPEC_LIBRARIES, &RSPEC_LISTS)
+    } else {
+        (&RUBOCOP_LIBRARIES, &[])
+    };
+    let mut found = ToolLoads::default();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else {
+            // A word only known when it runs may be a file rspec runs.
+            if rspec {
+                found.files.push(arg.clone());
+            }
+            continue;
+        };
+        if text == "--" {
+            if rspec {
+                found.files.extend(iter.by_ref().cloned());
+            }
+            break;
+        }
+        let known = |value: &str| Arg::Known(value.to_string());
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, joined) = long
+                .split_once('=')
+                .map_or((long, None), |(name, joined)| (name, Some(joined)));
+            let starts = |names: &[&str]| {
+                !name.is_empty() && names.iter().any(|loader| loader.starts_with(name))
+            };
+            let target = if starts(libraries) {
+                Some(&mut found.libraries)
+            } else if starts(lists) {
+                Some(&mut found.paths)
+            } else {
+                None
+            };
+            if let Some(target) = target {
+                target.extend(joined.map(known).or_else(|| iter.next().cloned()));
+            } else if joined.is_none() && rspec && RSPEC_VALUES.contains(&text) {
+                iter.next();
+            }
+        } else if let Some(letters) = text.strip_prefix('-').filter(|l| !l.is_empty()) {
+            // A bundle of flags: each letter is read until one takes a value.
+            for (at, letter) in letters.char_indices() {
+                let rest = &letters[at + letter.len_utf8()..];
+                let target = match letter {
+                    'r' => Some(&mut found.libraries),
+                    'c' if !rspec => Some(&mut found.libraries),
+                    'I' | 'O' if rspec => Some(&mut found.paths),
+                    _ => None,
+                };
+                let takes = target.is_some()
+                    || if rspec {
+                        RSPEC_SHORT_VALUES.contains(&letter)
+                    } else {
+                        RUBOCOP_SHORT_VALUES.contains(&letter)
+                    };
+                if !takes {
+                    continue;
+                }
+                let value = if rest.is_empty() {
+                    iter.next().cloned()
+                } else {
+                    Some(known(rest))
+                };
+                if let Some(target) = target {
+                    target.extend(value);
+                }
+                break;
+            }
+        } else if rspec {
+            found.files.push(arg.clone());
+        }
+    }
+    Some(found)
 }
 
 /// The files `perl -pi -e CODE FILE…` edits in place, when every piece of
@@ -2614,6 +2775,11 @@ pub(crate) struct RakeOptions {
     /// The values of `-R` and `--rakelibdir`, lists of folders.
     pub(crate) lists: Vec<Arg>,
     pub(crate) unplaced: bool,
+    /// Whether `-g` (`--system`) makes rake load the rakefiles of the
+    /// system's folder (`~/.rake`), not the last of `-G` (`--no-system`).
+    pub(crate) system: bool,
+    /// The `NAME=VALUE` words, which rake sets in its environment, in order.
+    pub(crate) variables: Vec<(String, Arg)>,
 }
 
 /// Read the options of rake in `args`. They are read as `OptionParser` reads
@@ -2634,6 +2800,20 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
             return found;
         };
         if text == "--" {
+            // No more options, but rake still sets each `NAME=VALUE` that
+            // follows in its environment.
+            for arg in iter.by_ref() {
+                match arg.known() {
+                    None => found.unplaced = true,
+                    Some(text) => {
+                        if let Some((name, value)) = text.split_once('=') {
+                            found
+                                .variables
+                                .push((name.to_string(), Arg::Known(value.to_string())));
+                        }
+                    }
+                }
+            }
             break;
         }
         // The value an option that may have one takes: the next word, when it
@@ -2656,6 +2836,11 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
             if name == "require" {
                 found.unplaced = true;
                 return found;
+            }
+            match name {
+                "system" => found.system = true,
+                "no-system" | "nosystem" => found.system = false,
+                _ => {}
             }
             let given = value.map(|value| Arg::Known(value.to_string()));
             let value = if RAKE_CODE.contains(&name) || RAKE_VALUE.contains(&name) {
@@ -2706,14 +2891,22 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
                         }
                         break;
                     }
-                    'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 'g' | 'G' | 't' | 'v' | 'V'
-                    | 'X' | 'h' | 'H' => {}
+                    'g' => found.system = true,
+                    'G' => found.system = false,
+                    'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 't' | 'v' | 'V' | 'X' | 'h'
+                    | 'H' => {}
                     _ => {
                         found.unplaced = true;
                         return found;
                     }
                 }
             }
+        } else if let Some((name, value)) = text.split_once('=') {
+            // `NAME=VALUE` is set in rake's environment (`\w+` as the name: a
+            // word of any other name sets nothing that a reader looks for).
+            found
+                .variables
+                .push((name.to_string(), Arg::Known(value.to_string())));
         }
     }
     found
@@ -2856,8 +3049,9 @@ fn rails_own(args: &[Arg]) -> bool {
 
 /// The commands of rails of its own that stand in a namespace (`rails
 /// credentials:edit`), where a namespace of rake's (`db:migrate`) is rake's.
-const RAILS_NAMESPACED: [&str; 7] = [
+const RAILS_NAMESPACED: [&str; 8] = [
     "credentials:edit",
+    "secrets:edit",
     "credentials:show",
     "credentials:diff",
     "credentials:fetch",
@@ -2885,6 +3079,32 @@ pub(super) fn rails(args: &[Arg]) -> Launch {
         _ if rails_own(args) => Launch::Itself,
         _ => rake(args),
     }
+}
+
+/// The file `rails new` (and `rails plugin new`) reads its options from, by
+/// `--rc FILE` or `--rc=FILE`: options that may name a template to run.
+pub(crate) fn rails_rc(key: &str, args: &[Arg]) -> Option<Arg> {
+    let Some(Ok((true, rest))) = rails_or_rake(key, args) else {
+        return None;
+    };
+    let first = rest.first().and_then(Arg::known);
+    if first != Some("new") && !(first == Some("plugin") && rest.get(1)?.known() == Some("new")) {
+        return None;
+    }
+    let mut iter = rest.iter();
+    while let Some(arg) = iter.next() {
+        match arg.known() {
+            Some("--") => break,
+            Some("--rc") => return iter.next().cloned(),
+            Some(text) => {
+                if let Some(joined) = text.strip_prefix("--rc=") {
+                    return Some(Arg::Known(joined.to_string()));
+                }
+            }
+            None => {}
+        }
+    }
+    None
 }
 
 /// The template `rails new` is given with `-m`, `-mURL`, `--template URL` or

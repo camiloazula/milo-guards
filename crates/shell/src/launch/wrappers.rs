@@ -1610,11 +1610,35 @@ pub(super) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> 
             folder_option(own, &["-C", "--dir"], false, |text, _| pnpm_word(text))
         }
         "yarn" => listed(&["--cwd"], YARN_VALUES),
+        // `rvm in DIR do CMD` runs CMD in DIR, and reads the `.rvmrc` of DIR
+        // itself: the line is judged as `rvm` alone too.
+        "rvm" => {
+            let folder = rvm_in(own);
+            if folder.is_some() {
+                return Launch::Either(
+                    Box::new(in_folder(folder, launch)),
+                    Box::new(Launch::Itself),
+                );
+            }
+            None
+        }
         "bun" => listed(&["--cwd"], &BUN_VALUES),
         "uv" | "uvx" => listed(&["--directory"], UV_VALUES),
         _ => None,
     };
     in_folder(folder, launch)
+}
+
+/// The folder `rvm in DIR do CMD` runs CMD in.
+pub(crate) fn rvm_in(args: &[Arg]) -> Option<Arg> {
+    let end = args
+        .iter()
+        .position(|arg| matches!(arg.known(), Some("do" | "exec")))
+        .unwrap_or(args.len());
+    let at = args[..end]
+        .iter()
+        .position(|arg| arg.known() == Some("in"))?;
+    args.get(at + 1).filter(|_| at + 1 < end).cloned()
 }
 
 /// Where the program of a package runner starts: the words that lead to it
@@ -1761,6 +1785,52 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
     if matches!(key, "bundle" | "bundler") && bundle_console(args) {
         return Launch::Reads(Reads::Interpreter);
     }
+    // `rvm-exec [VERSION] CMD`: the Ruby to use is optional, so the first
+    // word may be the version and the command the one after it, or be the
+    // command itself; each is judged.
+    if key == "rvm-exec" {
+        let Some(first) = after_options(args, &[]) else {
+            return Launch::Itself;
+        };
+        let bare = Launch::Replace(Box::new(running_package(unit, key, first)));
+        return if first + 1 < args.len() {
+            Launch::Either(
+                Box::new(Launch::Replace(Box::new(running_package(
+                    unit,
+                    key,
+                    first + 1,
+                )))),
+                Box::new(bare),
+            )
+        } else {
+            bare
+        };
+    }
+    // `chruby-exec VERSION -- CMD` hands the words after the `--` to a shell,
+    // joined by spaces: `-- echo 'x; rm -rf ~'` runs both commands.
+    if key == "chruby-exec" {
+        let Some(at) = args.iter().position(|arg| arg.known() == Some("--")) else {
+            return Launch::Itself;
+        };
+        let rest = &args[at + 1..];
+        return if rest.is_empty() {
+            Launch::Itself
+        } else {
+            // The program the words name, and the shell line they make.
+            Launch::Either(
+                Box::new(Launch::Replace(Box::new(running_package(
+                    unit,
+                    key,
+                    at + 1,
+                )))),
+                Box::new(Launch::Script(
+                    Shell::Posix,
+                    join(rest),
+                    Source::joined(rest),
+                )),
+            )
+        };
+    }
     let found = located(key, args);
     let Some((from, program)) = found else {
         return Launch::Itself;
@@ -1777,7 +1847,7 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
                 text.contains(char::is_whitespace)
                     || text.contains([
                         ';', '&', '|', '<', '>', '(', ')', '$', '`', '\\', '"', '\'', '*', '?',
-                        '[', ']', '{', '}', '~', '!', '#',
+                        '[', ']', '{', '}', '~', '!', '#', '%', '^',
                     ])
             }) {
                 return runner_in(
@@ -2048,18 +2118,20 @@ fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
             .iter()
             .position(|arg| match arg.known() {
                 Some("do" | "exec") => true,
-                // Not the word of an rvm command (`rvm install ruby`).
-                Some("ruby") => !args
+                // Not the word of an rvm command (`rvm install ruby`):
+                // `rvm 3.3 ruby x.rb`, `rvm 3.3 rake test`, `rvm 3.3 gem
+                // install x` run the program with the Ruby of the version.
+                Some("ruby" | "rake" | "gem" | "irb" | "rails" | "bundle" | "bundler") => !args
                     .first()
                     .and_then(Arg::known)
                     .is_some_and(|first| RVM_COMMANDS.contains(&first)),
                 _ => false,
             })
             .map(|at| {
-                let start = if args[at].known() == Some("ruby") {
-                    at
-                } else {
+                let start = if matches!(args[at].known(), Some("do" | "exec")) {
                     at + 1
+                } else {
+                    at
                 };
                 (start, Some(start).filter(|at| *at < args.len()))
             }),
@@ -2345,7 +2417,10 @@ pub(super) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
             let folder = moved.clone().unwrap_or_else(|| Arg::Known(".".to_string()));
             found.push((folder, false));
         }
-        for (value, other_case) in variable_values(unit, "RUBYGEMS_GEMDEPS") {
+        for (value, other_case) in variable_values(unit, "RUBYGEMS_GEMDEPS")
+            .into_iter()
+            .chain(rake_values(key, unit, "RUBYGEMS_GEMDEPS"))
+        {
             let folder = match value.known() {
                 Some("-") => moved.clone().unwrap_or_else(|| Arg::Known(".".to_string())),
                 _ => joined(moved.as_ref(), gemfile_folder(&value), unit.shell),
@@ -2405,6 +2480,7 @@ fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         let moved = ruby_moved(key, unit);
         let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
             .into_iter()
+            .chain(rake_values(key, unit, "BUNDLE_GEMFILE"))
             .map(|(gemfile, other)| {
                 (
                     joined(moved.as_ref(), gemfile_folder(&gemfile), unit.shell),
@@ -2503,15 +2579,20 @@ fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
 }
 
 /// `rvm-shell VERSION -c TEXT` runs TEXT in a shell, with the Ruby the version
-/// picks first on `PATH`.
+/// picks first on `PATH`; the `-c` may stand in a bundle of flags (`-lc`), as a
+/// shell reads it. Without one, it reads its commands from its input, as the
+/// shell does.
 pub(super) fn rvm_shell(args: &[Arg]) -> Launch {
-    match args
-        .iter()
-        .position(|arg| arg.known() == Some("-c"))
-        .and_then(|at| args.get(at + 1))
-    {
+    let command = args.iter().position(|arg| {
+        arg.known().is_some_and(|text| {
+            text.strip_prefix('-')
+                .is_some_and(|bundle| !bundle.starts_with('-') && bundle.contains('c'))
+        })
+    });
+    match command.and_then(|at| args.get(at + 1)) {
         Some(text) => Launch::Script(Shell::Posix, text.clone(), Source::arg(text)),
-        None => Launch::Itself,
+        None if command.is_some() => Launch::Itself,
+        None => Launch::Reads(Reads::Shell),
     }
 }
 
@@ -2788,6 +2869,88 @@ fn command_of(word: &str, names: &[&'static str]) -> Option<&'static str> {
     starts.next().is_none().then_some(*first)
 }
 
+/// Whether the subcommand of `bundle` in `args` is `open`, or the start of its
+/// name that is no other command's: it opens a gem in the user's editor.
+pub(super) fn bundle_opens(key: &str, args: &[Arg]) -> bool {
+    let values = packages::run_values(key).unwrap_or_default();
+    bundle_word(args, values)
+        .1
+        .and_then(Arg::known)
+        .and_then(bundle_command)
+        == Some("open")
+}
+
+/// The `.gem` files `gem install` is given, by their paths: the package is
+/// unpacked and its extensions built (`extconf.rb`) from where it is, code the
+/// guard does not read.
+pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
+    let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
+    let Some(at) = word.and_then(|word| rest.iter().position(|arg| std::ptr::eq(arg, word))) else {
+        return Vec::new();
+    };
+    if word.and_then(Arg::known).and_then(gem_command) != Some("install") {
+        return Vec::new();
+    }
+    let mut files = Vec::new();
+    let mut iter = rest[at..].iter().skip(1);
+    while let Some(arg) = iter.next() {
+        match arg.known() {
+            // After `--` every word is a gem, even one that starts with a dash.
+            Some("--") => {
+                files.extend(iter.by_ref().cloned());
+            }
+            Some(text) if GEM_FILE_VALUES.contains(&text) => {
+                iter.next();
+            }
+            // An option is no file: only a word that ends in `.gem` is kept.
+            _ => files.push(arg.clone()),
+        }
+    }
+    files.retain(|file| {
+        file.known()
+            .is_some_and(|text| text.to_ascii_lowercase().ends_with(".gem"))
+    });
+    files
+}
+
+/// The definition file `rbenv install DEFINITION` (and `ruby-build`) is given
+/// by its path: a shell script that builds the Ruby, run from where it is.
+pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
+    let operands = match key {
+        "rbenv" => {
+            let (rest, word) = bundle_word(args, &[]);
+            let word = word?;
+            let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
+            if word.known()? != "install" {
+                return None;
+            }
+            &rest[at..][1..]
+        }
+        "ruby-build" => args,
+        _ => return None,
+    };
+    // The options that take a word are `-p`/`--patch` (a patch read from the
+    // input), `--version`'s kin and `-s`/`--skip-existing`: none takes one.
+    // The first word that is no option is the definition (`ruby-build`'s
+    // second is the folder it installs to), a name when it has no slash; one
+    // only known when it runs may be a path.
+    operands
+        .iter()
+        .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
+        .filter(|arg| arg.known().is_none_or(|text| text.contains(['/', '\\'])))
+        .cloned()
+}
+
+/// Whether the command of `gem` in `args` is `open`, or the start of its name
+/// that is no other command's.
+pub(super) fn gem_opens(args: &[Arg]) -> bool {
+    bundle_word(args, GEM_EXEC_VALUES)
+        .1
+        .and_then(Arg::known)
+        .and_then(gem_command)
+        == Some("open")
+}
+
 /// Whether the subcommand of `bundle` in `args` is `console`, or the start of
 /// its name that is no other command's.
 fn bundle_console(args: &[Arg]) -> bool {
@@ -2908,6 +3071,22 @@ fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
     found
 }
 
+/// The values `rake NAME=VALUE` (`rails` hands what is not its own to rake)
+/// gives the variable `name`, each with whether `NAME` is written in another
+/// case than `name`, as [`variable_values`] gives them: rake sets them in its
+/// own environment, which the Ruby it runs reads.
+fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
+    let Some(args) = super::rake_arguments(key, &unit.args) else {
+        return Vec::new();
+    };
+    super::rake_options(args)
+        .variables
+        .into_iter()
+        .filter(|(written, _)| written.eq_ignore_ascii_case(name))
+        .map(|(written, value)| (value, written != name))
+        .collect()
+}
+
 /// The arguments of `bundle` past the version `RubyGems` lets a gem's program
 /// be started at (`bundle _2.4.0_ exec`), and its subcommand, the first word
 /// past its options.
@@ -2933,15 +3112,28 @@ pub(super) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
         let (rest, word) = bundle_word(&unit.args, &[]);
         let word = word?;
         let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
-        let adds = match word.known()? {
-            "plugin-add" => true,
-            "plugin" => rest[at + 1..]
-                .iter()
-                .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
-                .is_some_and(|arg| arg.known().is_none_or(|text| text == "add")),
-            _ => false,
+        // `asdf plugin add` downloads a plugin, `plugin update` (`plugin-update`,
+        // `update`) pulls a newer one and runs its hooks: code either way.
+        let (adds, updates) = match word.known()? {
+            "plugin-add" => (true, false),
+            "plugin-update" => (false, true),
+            "plugin" => {
+                let verb = rest[at + 1..]
+                    .iter()
+                    .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
+                    .map(Arg::known);
+                (
+                    verb.is_some_and(|verb| verb.is_none_or(|text| text == "add")),
+                    verb.is_some_and(|verb| verb == Some("update")),
+                )
+            }
+            _ => (false, false),
         };
-        return adds.then_some("installs a plugin, code that is downloaded and run");
+        return if adds {
+            Some("installs a plugin, code that is downloaded and run")
+        } else {
+            updates.then_some("updates a plugin, code that is downloaded and run")
+        };
     }
     if super::is_gem(key) {
         let (_, word) = bundle_word(&unit.args, GEM_EXEC_VALUES);
@@ -3014,5 +3206,39 @@ fn gemfile_folder(gemfile: &Arg) -> Arg {
             })
         }
         None => gemfile.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rvm_in;
+    use crate::unit::Arg;
+
+    fn folder(words: &[&str]) -> Option<String> {
+        let args: Vec<Arg> = words
+            .iter()
+            .map(|word| Arg::Known((*word).to_string()))
+            .collect();
+        rvm_in(&args).and_then(|dir| dir.known().map(str::to_string))
+    }
+
+    #[test]
+    fn the_folder_of_rvm_in_is_the_word_after_in_and_before_the_command() {
+        assert_eq!(
+            folder(&["in", "/opt/x", "do", "ls"]).as_deref(),
+            Some("/opt/x")
+        );
+        assert_eq!(
+            folder(&["in", "/opt/x", "exec", "ls"]).as_deref(),
+            Some("/opt/x")
+        );
+        assert_eq!(folder(&["in", "/opt/x"]).as_deref(), Some("/opt/x"));
+        // No folder: the word after `in` is the command's start, or none.
+        assert_eq!(folder(&["in", "do", "ls"]), None);
+        assert_eq!(folder(&["in", "exec", "ls"]), None);
+        assert_eq!(folder(&["in"]), None);
+        // An `in` that is after the command is its argument.
+        assert_eq!(folder(&["do", "in", "/opt/x"]), None);
+        assert_eq!(folder(&["3.3", "ls"]), None);
     }
 }

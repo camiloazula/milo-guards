@@ -6,6 +6,36 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: the options and variables of Ruby's tooling that load
+  code are read as the ones before them were
+  ([#354](https://github.com/camiloazula/milo-guards/issues/354)). Each of
+  these was `safe` and is `unknown`, "loads Ruby code from outside the
+  workspace", or says what runs: `rake test TESTOPTS='-r/tmp/evil'` (rake sets
+  each `NAME=VALUE` in its environment: `TESTOPT`, `TEST_OPTS`, `TEST`,
+  `SPEC`, `RUBYOPT`, `RUBYLIB`, `BUNDLE_GEMFILE` and the rest of the
+  loaders), `rake -g` (`--system`), `IRBRC=/tmp/x irb x.rb`, `PRYRC`,
+  `BUNDLE_USER_PLUGIN`, `RAKE_SYSTEM`, `JAVACMD`, `SPEC_OPTS='-r/opt/x'
+  rspec`, `JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, `_JAVA_OPTIONS` and
+  `JDK_JAVA_OPTIONS` that name an agent or a class path outside the
+  workspace, `rspec -r`, `-I`, `--options` and a spec file outside it,
+  `rubocop -r /opt/x`, `rails new --rc FILE`, `rvm in DIR do`, `rvm 3.3 rake
+  -e CODE`, `asdf plugin update`, `rbenv install /opt/def`, `gem install
+  ~/x.gem`, and `bundle exec '%X%'` in PowerShell. `rvm-shell -lc 'CMD'`,
+  `rvm-exec CMD` with no version, `chruby-exec 3.3 -- echo 'x; CMD'` and the
+  `EDITOR`, `VISUAL` or `BUNDLER_EDITOR` of `bundle open`, `gem open` and
+  `rails credentials:edit` are judged as the commands they run. rake hands
+  `TESTOPTS` and `TEST` to `sh` and its test loader requires each word of
+  them that is no option, so `TESTOPTS='$(touch /tmp/pwned)'`,
+  `TESTOPTS=/tmp/evil.rb` and `TEST` of a shell's syntax are `unknown`, as are
+  `SPEC_OPTS='-r "/opt/x"'`, `--req /opt/x`, `rspec -br/opt/x`, `rubocop
+  --plugin /opt/x` and `-c /opt/x.yml`, and `TEST=/opt/x.rb rake test`. A loader set
+  later in a loop, by a `trap`, or before a `trap` or a function that runs a
+  command that reads it, and `LOCATION` before a function or a `trap` that
+  runs `rails app:template`, reach the commands they reach, and `nocorrect
+  NAME=v cmd` gives `cmd` the assignment. No everyday answer moves. Left as
+  they were: a Rakefile or a Gemfile the folders above the workspace hold, and
+  `java -javaagent:` on the command line.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and
