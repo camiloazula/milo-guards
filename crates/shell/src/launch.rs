@@ -2738,7 +2738,7 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         "stdbuf" if posix => runs(args, after_options(args, &["-i", "-o", "-e"])),
         "caffeinate" if posix => runs(args, after_options(args, &["-t", "-w"])),
         "chroot" if posix => runs(args, after_options(args, &[]).map(|root| root + 1)),
-        "exec" if unit.shell == Shell::Posix => runs(args, after_options(args, &["-a"])),
+        "exec" if unit.shell == Shell::Posix => runs(args, after_getopt(args, "a", &[])),
         "command" if unit.shell == Shell::Posix => {
             if has_flag(args, Some('v'), None) || has_flag(args, Some('V'), None) {
                 Launch::Itself
@@ -3670,7 +3670,7 @@ pub(super) fn after_options_by(
 /// does: short letters in a bundle, where a letter of `short` takes the rest
 /// of the bundle or, at its end, the next word (`-fo log`); a long option of
 /// `long` takes the next word unless its value follows `=`.
-pub(super) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<usize> {
+pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<usize> {
     after_options_by(args, |text, _| getopt_word(text, short, long))
 }
 

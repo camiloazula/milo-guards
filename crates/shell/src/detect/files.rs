@@ -2069,27 +2069,14 @@ impl Checker<'_> {
         unit: &Unit,
         shell: Shell,
     ) -> Option<Arg> {
-        self.settings_from_variable_in(key, unit, shell, unit.dir.as_deref(), false)
-    }
-
-    /// [`Self::settings_from_variable`], for a program that reads a value
-    /// that is a relative path from the folder `dir` and not the one it is
-    /// started in (`git -C`'s); `relocated` says it reads one from a folder
-    /// the line does not show (`git --work-tree`, `GIT_DIR`), so a relative
-    /// path is no place of the workspace's.
-    pub(super) fn settings_from_variable_in(
-        &self,
-        key: &str,
-        unit: &Unit,
-        shell: Shell,
-        dir: Option<&Arg>,
-        relocated: bool,
-    ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
-        // A path that is written from a folder git is moved to (`git -C`),
-        // which a path of the line's own is not.
+        let dir = unit.dir.as_deref();
+        // git moves to a repository, or the top folder of its work tree
+        // (`-C`, `--git-dir`, a repository an operand names, `GIT_DIR`), and
+        // reads a relative path from there, which is no place the line
+        // shows: a relative path is never the workspace's.
         let unplaced = |value: &Arg| {
-            relocated
+            key == "git"
                 && matches!(value, Arg::Known(text)
                     if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
                         && !matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()))
@@ -2142,14 +2129,26 @@ impl Checker<'_> {
         // is only known when it runs.
         // The working folder, as `$(pwd)` spells it.
         // A function or an alias of the name may print any folder.
+        // Or as `$PWD` does, which the shell expands to the folder the
+        // command runs in before the program moves anywhere.
         let cwd = |value: &Arg| {
-            matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
-                && !self.split.defines_function("pwd")
-                && !self.split.is_alias("pwd")
-                && self
-                    .resolver
-                    .workspace_of(unit.dir.as_deref(), &Arg::Known(".".to_string()), shell)
-                    .is_some()
+            let folder = match value {
+                Arg::Template {
+                    text,
+                    source,
+                    runs: false,
+                } if crate::unit::written_from_pwd(text, source) => text.clone(),
+                _ if matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
+                    && !self.split.defines_function("pwd")
+                    && !self.split.is_alias("pwd") =>
+                {
+                    ".".to_string()
+                }
+                _ => return false,
+            };
+            self.resolver
+                .workspace_of(unit.dir.as_deref(), &Arg::Known(folder), shell)
+                .is_some()
         };
         // An empty value is no file of config, but an empty `HOME` is the
         // root (`/.gitconfig`); on Windows setting a variable to nothing

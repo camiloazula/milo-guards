@@ -27,7 +27,7 @@ impl Checker<'_> {
             // The programs git runs and is run as, by the name of a file
             // (`git-upload-pack`, `git-receive-pack`), read the same config.
             key if key.starts_with("git-") => {
-                self.git_config_files(unit, unit.dir.as_deref(), false);
+                self.git_config_files(unit);
             }
 
             // Code the guard does not read.
@@ -582,17 +582,12 @@ impl Checker<'_> {
     /// The file of config the line points git at, or the folder it looks
     /// for one in, is config the guard does not read, which can run a
     /// command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
-    /// `core.hooksPath`). A relative path is read from `dir`; `relocated`
-    /// says git is given a repository or work tree the line does not place
-    /// (`--git-dir`, `--work-tree`, more than one `-C`), which `GIT_DIR` and
-    /// `GIT_WORK_TREE` do as well.
-    fn git_config_files(&mut self, unit: &Unit, dir: Option<&Arg>, relocated: bool) {
-        let relocated = relocated
-            || unit.argument_variables.newest_first().any(|(name, value)| {
-                matches!(name.as_str(), "GIT_DIR" | "GIT_WORK_TREE") && !matches!(value, Arg::Null)
-            });
-        if let Some(file) = self.settings_from_variable_in("git", unit, unit.shell, dir, relocated)
-        {
+    /// `core.hooksPath`). A relative path is never the workspace's: git
+    /// moves to the repository `-C`, `--git-dir`, `GIT_DIR` or an operand
+    /// names (`git-upload-pack /tmp/x`, `git fetch /tmp/x`), or to the top
+    /// folder of the work tree, and reads it from there.
+    fn git_config_files(&mut self, unit: &Unit) {
+        if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
             self.add(
                 Rule::Unknown,
                 "takes git config from a file the guard does not read",
@@ -649,20 +644,7 @@ impl Checker<'_> {
                 repository,
             );
         }
-        // A relative path of the config is read from the folder `-C` moves
-        // git to, which is not told for more than one `-C`; and from none
-        // the line names when git is given another repository or work tree.
-        let moved = repository.map(|folder| within(unit.dir.as_deref(), folder, shell));
-        let relocated = args[..at]
-            .iter()
-            .filter(|arg| arg.known() == Some("-C"))
-            .count()
-            > 1
-            || args[..at].iter().any(|arg| {
-                let text = arg.text();
-                text.starts_with("--git-dir") || text.starts_with("--work-tree")
-            });
-        self.git_config_files(unit, moved.as_ref().or(unit.dir.as_deref()), relocated);
+        self.git_config_files(unit);
         // A setting whose value is only known when it runs may be any of
         // those, unless what is written of it names a key whose value git
         // never runs.

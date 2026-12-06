@@ -848,7 +848,9 @@ pub(crate) struct Redirect {
 /// (`bash /dev/fd/3`).
 #[derive(Debug, Clone)]
 pub(crate) struct Opening {
-    /// The units it applies to, by index in [`Split::units`].
+    /// The units it applies to, by index in [`Split::units`]: those the
+    /// shell opens it for (a redirect after a list or a pipeline is the last
+    /// command's alone, see [`Written::placed`]).
     pub(crate) units: Range<usize>,
     /// The number of the descriptor.
     pub(crate) number: u64,
@@ -876,6 +878,11 @@ pub(crate) struct Written {
     pub(crate) descriptor: Option<u64>,
     pub(crate) width: usize,
     pub(crate) from: Vec<Dir>,
+    /// The units the shell opens it on when that is fewer than the units
+    /// the redirect is held on: the last command of a list or a pipeline
+    /// that ends in it (`a | b 3< f` opens `f` for `b` only, though the
+    /// redirect is held on both). `None` when they are the same.
+    pub(crate) placed: Option<Range<usize>>,
 }
 
 /// Units a command is handed the result of: what runs in its `$(…)` and
@@ -1350,12 +1357,8 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
 /// look in (`HOME`), and the files of config git reads (`GIT_CONFIG_GLOBAL`,
 /// `GIT_CONFIG_SYSTEM` and the older `GIT_CONFIG`), which it looks for in
-/// those two folders as well; and the two that move git to another
-/// repository, where a relative path of those is read from (`GIT_DIR`,
-/// `GIT_WORK_TREE`), which no rule judges by itself.
-pub(crate) const SETTINGS_VARIABLES: [&str; 15] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
+/// those two folders as well.
+pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
     "GIT_CONFIG",
@@ -1370,6 +1373,45 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 15] = [
     "USERPROFILE",
     "APPDATA",
 ];
+
+/// A value of one of [`SETTINGS_VARIABLES`] that the shell writes from the
+/// folder the line is in (`HOME=$PWD`, `GIT_CONFIG_GLOBAL=${PWD}/gitconfig`,
+/// `~+`), `value` as the walk read it (`.`, `./gitconfig`) and `written` as
+/// the assignment `NAME=value` was written. A program reads that folder as an
+/// absolute path, the one the line's command runs in, wherever the program
+/// moves to; a relative `.` is not that, so the value is kept as a template
+/// whose text is the path and whose source is the `$PWD` it was written from
+/// ([`written_from_pwd`] tells one).
+pub(crate) fn from_pwd(name: &str, value: Arg, written: &str) -> Arg {
+    let Arg::Known(text) = &value else {
+        return value;
+    };
+    let source = written.split_once('=').map_or(written, |(_, value)| value);
+    let unquoted = source.trim_matches('"');
+    let own = ["$PWD", "${PWD}", "~+"]
+        .iter()
+        .any(|folder| unquoted.starts_with(folder));
+    if SETTINGS_VARIABLES.contains(&name) && own && written_from_pwd(text, source) {
+        return Arg::Template {
+            text: text.clone(),
+            source: source.into(),
+            runs: false,
+        };
+    }
+    value
+}
+
+/// Whether a template of the text `text` and the source `source` is a value
+/// [`from_pwd`] kept: a path from the folder the line is in, with no
+/// expansion left in it.
+pub(crate) fn written_from_pwd(text: &str, source: &str) -> bool {
+    let unquoted = source.trim_matches('"');
+    (text == "." || text.starts_with("./"))
+        && !text.contains(['$', '`'])
+        && ["$PWD", "${PWD}", "~+"]
+            .iter()
+            .any(|folder| unquoted.starts_with(folder))
+}
 
 /// The variables Ruby and its tools load code through: `RUBYOPT` and
 /// `RAKEOPT` hold options (`-r` loads a file first), `RUBYLIB`, `GEM_HOME`,
@@ -3861,7 +3903,7 @@ impl Split {
         self.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
-                units: units.clone(),
+                units: written.placed.unwrap_or_else(|| units.clone()),
                 number,
                 width: written.width,
                 redirect: Some(self.redirects.len()),
@@ -3897,7 +3939,7 @@ impl Split {
     pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
-                units,
+                units: written.placed.unwrap_or(units),
                 number,
                 width: written.width,
                 redirect: None,
@@ -3912,10 +3954,11 @@ impl Split {
     /// opened (see [`Self::reopened`]).
     fn note_opening(&mut self, opening: Opening) {
         let bare_exec = opening.units.len() == 1
-            && self
-                .units
-                .get(opening.units.start)
-                .is_some_and(|unit| unit.args.is_empty() && unit.program.known() == Some("exec"));
+            && self.units.get(opening.units.start).is_some_and(|unit| {
+                // Nothing left after its options (`exec -a name 3< x`).
+                unit.program.known() == Some("exec")
+                    && crate::launch::after_getopt(&unit.args, "a", &[]).is_none()
+            });
         if bare_exec {
             self.reopened.insert(opening.number);
         }

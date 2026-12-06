@@ -818,6 +818,16 @@ fn after_name(text: &str) -> Option<&str> {
     }
 }
 
+/// Whether `word` is the number the grammar took into the redirect before it
+/// that is the descriptor of the redirect after it, written right against it
+/// (`0` in `bash 3< x.sh 0<&3`): the shell reads it as that redirect's own.
+fn names_redirect(word: Node<'_>, source: &str) -> bool {
+    word.kind() == "number"
+        && source
+            .get(word.end_byte()..)
+            .is_some_and(|rest| rest.starts_with(['<', '>']))
+}
+
 /// The words the grammar took into `redirect` that the shell reads as
 /// arguments of the command (see [`Lost`]): after the first file of a file
 /// redirect, which the grammar reads each word after the operator as, and
@@ -829,7 +839,7 @@ fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
         "file_redirect" => redirect
             .children_by_field_name("destination", &mut cursor)
             .skip(1)
-            .filter(|word| !cut_off(*word, source))
+            .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source))
             .collect(),
         "heredoc_redirect" => {
             let opened = redirect
@@ -4560,9 +4570,12 @@ impl Walker<'_> {
     /// nests inside a here-document: each is its text when it is one, and
     /// `None` when the program reads something else.
     fn inputs(&self, redirect: Node<'_>, inputs: &mut Vec<Option<Arg>>) {
-        let on_input = redirect
-            .child_by_field_name("descriptor")
-            .is_none_or(|descriptor| unit::text(&descriptor, self.source) == "0");
+        let on_input = match redirect.child_by_field_name("descriptor") {
+            Some(descriptor) => unit::text(&descriptor, self.source) == "0",
+            None => self
+                .adjacent_descriptor(redirect)
+                .is_none_or(|number| number == 0),
+        };
         let mut cursor = redirect.walk();
         match redirect.kind() {
             "heredoc_redirect" => {
@@ -4698,6 +4711,9 @@ impl Walker<'_> {
                 let fish = self.split.dialect == Some("fish");
                 self.split.note_append(name, value, source, fish, sure);
             } else {
+                // Written from the folder the line is in, a value is that
+                // folder as an absolute path (see [`unit::from_pwd`]).
+                let value = unit::from_pwd(name, value, source);
                 self.split
                     .note_argument_variable_as(name.to_string(), value, sure);
             }
@@ -5084,6 +5100,9 @@ impl Walker<'_> {
                     let fish = self.split.dialect == Some("fish");
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
+                    // Written from the folder the line is in, a value is that
+                    // folder as an absolute path (see [`unit::from_pwd`]).
+                    let value = unit::from_pwd(name, value, written);
                     self.split
                         .note_argument_variable_as(name.to_string(), value, sure);
                 }
@@ -5735,17 +5754,27 @@ impl Walker<'_> {
         let on = last
             .or_else(|| body_node.filter(|_| simple))
             .unwrap_or(node);
+        // The shell opens them for the last command alone, though they are
+        // held on the whole list: a redirect on an earlier command of it is
+        // not one they are narrower than.
+        let opened_on = chained.then_some(placed);
         for (child, inside) in after {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                let written = self.written(child, on);
+                let written = Written {
+                    placed: opened_on.clone(),
+                    ..self.written(child, on)
+                };
                 self.split
                     .redirect_on(redirected.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
             if self.opens_no_file(child) {
-                let written = self.written(child, on);
+                let written = Written {
+                    placed: opened_on.clone(),
+                    ..self.written(child, on)
+                };
                 self.split.opens_text(redirected.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
@@ -5862,6 +5891,7 @@ impl Walker<'_> {
             descriptor: self.descriptor(redirect),
             width: node.end_byte().saturating_sub(node.start_byte()),
             from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),
+            placed: None,
         }
     }
 
@@ -5871,6 +5901,11 @@ impl Walker<'_> {
     /// none, or a name (`{fd}`).
     fn descriptor(&self, redirect: Node<'_>) -> Option<u64> {
         let Some(descriptor) = redirect.child_by_field_name("descriptor") else {
+            // The number the grammar left to the word before it (see
+            // [`names_redirect`]).
+            if let Some(number) = self.adjacent_descriptor(redirect) {
+                return Some(number);
+            }
             let mut cursor = redirect.walk();
             let operator = redirect
                 .children(&mut cursor)
@@ -5887,6 +5922,24 @@ impl Walker<'_> {
             unit::text(&descriptor, self.source)
                 .parse()
                 .unwrap_or(u64::MAX),
+        )
+    }
+
+    /// The number written right against `redirect`, with a blank or nothing
+    /// before it, when the grammar did not read it as the redirect's
+    /// descriptor (it took it for a word of the redirect before, or of the
+    /// command): `0` in `bash 3< x.sh 0<&3`, which the shell reads as its
+    /// descriptor.
+    fn adjacent_descriptor(&self, redirect: Node<'_>) -> Option<u64> {
+        let before = self.source.get(..redirect.start_byte())?;
+        let rest = before.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = &before[rest.len()..];
+        (!digits.is_empty() && rest.chars().next_back().is_none_or(char::is_whitespace)).then(
+            || {
+                // A number too long to be one is a descriptor nobody has
+                // opened.
+                digits.parse().unwrap_or(u64::MAX)
+            },
         )
     }
 

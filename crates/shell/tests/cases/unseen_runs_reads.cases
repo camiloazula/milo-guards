@@ -56,6 +56,22 @@ posix@app rules=unreadable first=unreadable reason="cannot be read in full" | { 
 posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3; } 3< ~/.nvm/install.sh; { bash /dev/fd/3; } 3< x.sh
 posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3; } 3< x.sh; { bash /dev/fd/3; } 3< ~/.nvm/install.sh
 
+# A redirect written after a list or a pipeline is the last command's: one on
+# an earlier command of it is not overridden, and it does not give them a
+# descriptor.
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/fd/3 3< ~/.nvm/install.sh | cat 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/fd/3 3< ~/.nvm/install.sh && true 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/fd/3 3< ~/.nvm/install.sh || true 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | 3< ~/.nvm/install.sh bash /dev/fd/3 | cat 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3 3< ~/.nvm/install.sh; } | cat 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | BASH_ENV=/dev/fd/3 bash -c true 3< ~/.nvm/install.sh | cat 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | { bash /dev/fd/3 | cat 3< x.sh; } 3< ~/.nvm/install.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 | cat 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 && true 3< x.sh
+posix@app safe | bash /dev/fd/3 3< x.sh | cat 3<&-
+posix@app safe | bash /dev/fd/3 3< x.sh | cat 3< ~/.nvm/install.sh
+posix@app safe | bash /dev/fd/3 3< x.sh && true 3<&-
+
 # The shell applies a command's redirects left to right, and a copy or a close
 # of the descriptor (`3<&0`, `3<&4`, `3<&-`) replaces what an earlier redirect
 # opened on it with what the line does not show; a redirect after it is the
@@ -95,6 +111,30 @@ posix@app rules=unknown first=unknown reason="runs a script only known when it r
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { exec 3<&-; bash /dev/fd/3; } 3< x.sh
 posix@app safe | { exec 4< x.sh; bash /dev/fd/3; } 3< x.sh
 posix@app safe | exec bash /dev/fd/3 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { exec -- 3< ~/.nvm/install.sh; bash /dev/fd/3; } 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { exec -a x 3< ~/.nvm/install.sh; bash /dev/fd/3; } 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { exec -c 3< ~/.nvm/install.sh; bash /dev/fd/3; } 3< x.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | { exec -l 3< ~/.nvm/install.sh; bash /dev/fd/3; } 3< x.sh
+posix@app safe | { exec -a x 4< x.sh; bash /dev/fd/3; } 3< x.sh
+posix@app safe | exec -a x bash /dev/fd/3 3< x.sh
+posix@app safe | exec -c bash /dev/fd/3 3< x.sh
+posix@app safe | exec -- bash /dev/fd/3 3< x.sh
+
+# A copy onto the input (`0<&3`) from a descriptor the line opened on a file is
+# the shell's input, which it runs as commands whatever the file is, and the
+# number written right against the copy is its descriptor, not a word of the
+# redirect before it or an argument of the command.
+posix@app rules=run_input | bash 3< ~/.nvm/install.sh 0<&3
+posix@app rules=run_input | bash 3< x.sh 0<&3
+posix@app rules=run_input | bash 3< x.sh 0<&3 1>&2
+posix@app rules=run_input | bash 2>&1 0<&3
+posix@app rules=run_input | bash 0<&3 3< x.sh
+posix@app rules=run_input | bash 3< x.sh <&3
+posix@app safe | bash /dev/fd/3 3< x.sh 0<&3
+posix@app safe | bash x.sh 3< x.sh 0<&3
+posix@app safe | cat 3< x.sh 2<&3
+posix@app safe | cat 3< x.sh 0<&3
+posix@app safe | cat 3< x.sh 4>y
 
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3< "$f"
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3< "$HOME/$name"
@@ -201,17 +241,11 @@ posix@app safe | GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git sta
 posix@app safe | GIT_CONFIG_GLOBAL= git status
 posix@app safe | GIT_CONFIG_GLOBAL="" git status
 posix@app safe | GIT_CONFIG_NOSYSTEM=1 git status
-posix@app safe | GIT_CONFIG_GLOBAL=.gitconfig git status
-posix@app safe | GIT_CONFIG_GLOBAL=./ci/gitconfig git status
 posix@app safe | GIT_CONFIG_GLOBAL=/work/app/ci/gitconfig git status
 posix@app safe | GIT_CONFIG_GLOBAL=$PWD/gitconfig git status
-posix@app safe | GIT_CONFIG_GLOBAL=sub/../gitconfig git status
 posix@app safe | HOME=$PWD git status
-posix@app safe | HOME=. git status
 posix@app safe | HOME=/work/app git status
 posix@app safe | HOME=/work/app/.home git status
-posix@app safe | XDG_CONFIG_HOME=.config git status
-posix@app safe | cd sub && HOME=. git status
 # The home directory is no move.
 posix@app safe | HOME=~ git status
 posix@app safe | HOME=$HOME git status
@@ -219,8 +253,26 @@ posix@app safe | HOME="$HOME" git status
 posix@app safe | HOME=${HOME} git status
 posix@app safe | HOME=/home/me git status
 posix@app safe | HOME=/home/me/ git status
-# Relative to the folder git is moved to, not to the line's: `-C` is applied
-# first, and `--git-dir`, `--work-tree` and their variables put it anywhere.
+# A relative path is read from the folder git moves to, not the line's: `-C`,
+# `--git-dir`, `--work-tree` and their variables, a repository an operand names
+# (`git-upload-pack /tmp/evil`, `git fetch /tmp/evil`), or the top folder of the
+# work tree, put it anywhere, so none is the workspace's own.
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=.gitconfig git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=./ci/gitconfig git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=sub/../gitconfig git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git-upload-pack /tmp/evil
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git-upload-pack /tmp/evil
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git-receive-pack ~/evil
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git upload-pack /tmp/evil
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git fetch /tmp/evil
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git clone file:///tmp/evil x
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C sub status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C sub status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git commit -C HEAD
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | XDG_CONFIG_HOME=.config git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd sub && HOME=. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git-upload-pack .
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C ~/evil status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C .. status
@@ -231,10 +283,23 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig GIT_DIR=/tmp/evil/.git git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil -c user.name=me status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C "$d" status
-posix@app safe | GIT_CONFIG_GLOBAL=gitconfig git -C sub status
-posix@app safe | HOME=. git -C sub status
 posix@app safe | GIT_CONFIG_GLOBAL=/work/app/gitconfig git -C sub status
-posix@app safe | GIT_CONFIG_GLOBAL=gitconfig git commit -C HEAD
+# Written from `$PWD` (or `$(pwd)`), a value is the folder the command runs in as
+# an absolute path, wherever git moves to.
+posix@app safe | HOME=$PWD git -C /tmp/x status
+posix@app safe | HOME=$PWD git --git-dir=.git status
+posix@app safe | HOME=$PWD GIT_DIR=.git git status
+posix@app safe | GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C /tmp/x status
+posix@app safe | GIT_CONFIG_GLOBAL="$PWD/gitconfig" git -C /tmp/x status
+posix@app safe | HOME=${PWD} git-upload-pack /tmp/x
+posix@app safe | export HOME=$PWD; git -C /tmp/x status
+posix@app safe | cd sub && HOME=$PWD git -C /tmp/x status
+posix@app safe | HOME=$(pwd) git -C /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && HOME=$PWD git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && HOME=$PWD git -C /work/app status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/.. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/../x git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/$x git status
 # An empty value holds no config only for the files of it; an empty `HOME` is
 # the root's, which git reads `/.gitconfig` from.
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME= git status
@@ -252,7 +317,6 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=/tmp/x git-upload-pack .
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=/tmp/x /usr/bin/git-receive-pack .
 posix@app safe | GIT_CONFIG_GLOBAL=/dev/null git-upload-pack .
-posix@app safe | GIT_CONFIG_GLOBAL=gitconfig git-upload-pack .
 # A descriptor is no empty file: it holds what the line opened on it, which is
 # only known when it runs (a file, a download), so it is as unread as a path.
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x

@@ -20,7 +20,13 @@ a caller is here, what it changes inside a guard is in the commits.
   to right, written before its name or after its words, and the last on the
   descriptor is the one the command gets; a copy or a close of the descriptor
   (`3<&4`, `3<&-`) is one, which leaves it on what the line does not show
-  (`bash /dev/fd/3 3< x.sh 3<&4` is `unknown`). A file
+  (`bash /dev/fd/3 3< x.sh 3<&4` is `unknown`), and so is an `exec` with no
+  command, whatever its options (`exec -a name 3< x`), for every command
+  after it. A redirect after a list or a pipeline is the last command's alone
+  (`bash /dev/fd/3 3< ~/x | cat 3< y` is `unknown`, `bash /dev/fd/3 3< x |
+  cat 3<&-` is `safe`). A copy onto the input from a descriptor the line
+  opened (`bash 3< x.sh 0<&3`, with the number written right against the
+  copy, also after another redirect) is `run_input`, as `bash 0<&3` is. A file
   in the workspace or the null device is as it was, a temporary folder is as
   `bash /tmp/x.sh` is, the input (`3< /dev/stdin`) is `run_input` and a
   process substitution that downloads (`3< <(curl …)`) is `run_downloaded`. A
@@ -37,19 +43,24 @@ a caller is here, what it changes inside a guard is in the commits.
   `GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `XDG_CONFIG_HOME`, and on a Windows
   machine `USERPROFILE`, set in front of git, with `env`, or by `export`,
   `$env:` and `set`, and a value only known when it runs
-  (`HOME=$(mktemp -d) git init`). A value in the workspace, an empty one, the
+  (`HOME=$(mktemp -d) git init`). An absolute value in the workspace, an empty one, the
   null device (`GIT_CONFIG_GLOBAL=/dev/null git status`) and a `HOME` set
   to the home directory (`HOME=~`) or the working folder in the workspace
-  (`HOME=$(pwd)`, unless the line defines a function or an alias named
-  `pwd`) are as they were, an empty `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  (`HOME=$PWD`, `GIT_CONFIG_GLOBAL=$PWD/gitconfig`, `HOME=$(pwd)`, the last
+  unless the line defines a function or an alias named `pwd`; the shell
+  expands them before git moves, so `HOME=$PWD git -C /tmp/x status` is
+  `safe`) are as they were, an empty `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
   `GIT_CONFIG` or `XDG_CONFIG_HOME` holds no config but an empty `HOME` is the
   root (`HOME= git status` is `unknown`), a descriptor is none of them
   (`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x` is `unknown`), and so is
-  any other program (`HOME=/tmp/x npm test`). A relative value is read from
-  the folder `git -C` moves git to (`GIT_CONFIG_GLOBAL=gitconfig git -C
-  ~/evil status` is `unknown`), and from none the line places with
-  `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` or with more than
-  one `-C`; git's own programs by their dashed name (`git-upload-pack`,
+  any other program (`HOME=/tmp/x npm test`). A relative value is never the
+  workspace's: git reads it from the folder it moves to, which the line does
+  not place (`-C`, `--git-dir`, `GIT_DIR`, a repository an operand names, the
+  top folder of the work tree), so `GIT_CONFIG_GLOBAL=gitconfig git
+  upload-pack /tmp/evil` and `GIT_CONFIG_GLOBAL=gitconfig git -C ~/evil
+  status` are `unknown`, and so are `HOME=. git status` and
+  `GIT_CONFIG_GLOBAL=.gitconfig git status`, `safe` before this change;
+  git's own programs by their dashed name (`git-upload-pack`,
   `git-receive-pack`) read the same config. Which repository `git -C` and
   `--git-dir` choose is not judged. `format C: /q` in a POSIX line on a
   Windows host was already `wipe_disk`

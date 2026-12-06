@@ -4317,24 +4317,31 @@ does not show, and a rule takes the worst it may be:
   when it runs makes the line `unknown`, "takes git config from a file the
   guard does not read" (`GIT_CONFIG_GLOBAL=/tmp/x git status`, `HOME=/tmp/x
   git status`, `HOME=$(mktemp -d) git init`), as `HOME=/tmp/x curl` is for
-  curl's options file (see [What reads](#what-reads)); a value in the
-  workspace is the project's own, as a script there is, and so are a value
+  curl's options file (see [What reads](#what-reads)); an absolute value in
+  the workspace is the project's own, as a script there is, and so are a value
   that is empty or the null device (`GIT_CONFIG_GLOBAL=/dev/null git
   status`, which reads no config), a `HOME` set to the home directory
   itself (`HOME=~`, `HOME=$HOME`) or the working folder when that is in the
-  workspace (`HOME=$PWD`, `HOME=$(pwd)`, as long as the line defines no
-  function or alias named `pwd`, which may print any folder). An empty value
+  workspace (`HOME=$PWD`, `GIT_CONFIG_GLOBAL=$PWD/gitconfig`, `HOME=$(pwd)`;
+  the shell expands them to the folder the command runs in before git moves
+  anywhere, so `HOME=$PWD git -C /tmp/x status` is the workspace's: the walk
+  keeps such a value as a template of the path and the `$PWD` it was written
+  from, `$(pwd)` as long as the line defines no function or alias named
+  `pwd`, which may print any folder). An empty value
   is no file of config for `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
   `GIT_CONFIG` and `XDG_CONFIG_HOME` (which falls back to `HOME`, judged by
   itself), but an empty `HOME` is the root, where git reads `/.gitconfig`
   (`HOME= git status` is `unknown`); PowerShell and cmd remove a variable
-  they set to nothing, so there it is as it was. A relative value is a place
-  of the workspace's only where git reads it from: git applies `-C` first, so
-  it is read from the folder `-C` moves to (`GIT_CONFIG_GLOBAL=gitconfig git
-  -C sub status` is the workspace's, `git -C ~/evil status` is not), and,
-  where the line does not place the folder (`--git-dir`, `--work-tree`,
-  `GIT_DIR`, `GIT_WORK_TREE`, more than one `-C`), it is `unknown`. The
-  programs git is run as by a dashed name (`git-upload-pack`,
+  they set to nothing, so there it is as it was. A relative value is never a
+  place of the workspace's: git moves before it reads config, to the
+  repository `-C`, `--git-dir`, `GIT_DIR` or `--work-tree` name, to one an
+  operand names (`git-upload-pack /tmp/evil`, `git fetch /tmp/evil`, `git
+  clone file:///tmp/evil x`), or to the top folder of the work tree, and
+  reads the relative path from there, which the line does not place:
+  `GIT_CONFIG_GLOBAL=gitconfig git -C sub status`, `HOME=. git status` and
+  `GIT_CONFIG_GLOBAL=gitconfig git upload-pack /tmp/evil` are `unknown`, as
+  `git -C ~/evil status` is. (An absolute value is the same from anywhere.)
+  The programs git is run as by a dashed name (`git-upload-pack`,
   `git-receive-pack`, `git-upload-archive`, any `git-*`) read the same
   config, and are judged the same way. A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
   status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
@@ -5710,19 +5717,30 @@ bash -c true 3< x`; of the redirects on that descriptor that cover the command
 it is the one the shell uses, the one on the narrowest command or group, and
 of those the last, found by a lookup, not a scan of every redirect: the
 redirects written before the command's name, among its words or after them
-are the same command's, applied left to right), and judged as running it: `unknown`, "runs a script outside
+are the same command's, applied left to right, and one written after a list or
+a pipeline is the last command's alone, so it neither overrides nor is
+overridden by a redirect on an earlier command of it: the opening is kept on
+that command, the redirect on the whole), and judged as running it: `unknown`, "runs a script outside
 the workspace", for a file outside (a temporary folder is not, as for `bash
 /tmp/x.sh`), "runs a script the same line writes" when the line writes it,
 `RunInput` when the file is the input (`3< /dev/stdin`), `RunDownloaded` for
 a process substitution that downloads (`3< <(curl …)`), and none for a file
 in the workspace or the null device. A descriptor the command opens no file
-on (`bash /dev/fd/3`, one `exec 3< x` opened before, also in place of what a
+on (`bash /dev/fd/3`, one an `exec` with no command opened before, whatever
+its options (`exec 3< x`, `exec -a name 3< x`; a command it runs
+(`exec bash /dev/fd/3 3< x`) is no such `exec`), also in place of what a
 group's redirect opened, one a here-string
 fills, one opened for output, one a later redirect copies or closes
 (`3<&4`, `3<&-`), a number past what a descriptor can be), one opened on
 another descriptor (`3< /dev/fd/4`) and a file only known when it runs are
 `unknown`, "runs a script only known when it runs"; what a
-descriptor holds is not on the line. `/proc/self/fd/3` is a path outside
+descriptor holds is not on the line. A copy onto the input (`0<&3`) from a
+descriptor the line opened on a file is the shell's input, which it runs as
+commands whatever the file is: `bash 3< x.sh 0<&3` is `RunInput`, as `bash
+0<&3` is. The number written right against a redirect is its descriptor,
+though the grammar reads it as a word of the redirect before it
+(`bash 3< x.sh 0<&3`) or of the command (`bash 0<&3`); it is read so, and not
+as an argument of the command (a script named `0`). `/proc/self/fd/3` is a path outside
 the workspace as it was. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word
 after its options is the command or an argument, and a command whose
