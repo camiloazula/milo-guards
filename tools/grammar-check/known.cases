@@ -39,8 +39,8 @@ bash grammar_rejects versions=3.2,5.3 reason="a here-document that runs to the e
 bash grammar_rejects versions=3.2,5.3 reason="a here-document whose body starts with a backslash and then holds what the grammar cannot read as code, such as a run of pipes: bash reads it as text, the grammar reads it as code and does not, and the guard answers unreadable" | cat <<'EOF'\n\\||\nEOF
 bash grammar_rejects versions=3.2,5.3 reason="a here-document whose body starts with a backslash and then holds what the grammar cannot read as code, such as a run of pipes: bash reads it as text, the grammar reads it as code and does not, and the guard answers unreadable" | cat <<EOF\n\\||\nEOF
 
-# grammar_rejects: a here-string against a number of digits only that an int does not hold (99999999999<<<x), which the grammar does not read: the guard answers unreadable, and reads the number as a word of the command.
-bash grammar_rejects versions=5.3 reason="a here-string against a number of digits only that an int does not hold (99999999999<<<x), which the grammar does not read: the guard answers unreadable, and reads the number as a word of the command" | timeout 99999999999<<<x bash -c 'rm -rf ~'
+# grammar_rejects: a here-string against a number of digits only that an int does not hold (99999999999<<<x), which the grammar does not read: the guard answers unreadable.
+bash grammar_rejects versions=5.3 reason="a here-string against a number of digits only that an int does not hold (99999999999<<<x), which the grammar does not read: the guard answers unreadable" | timeout 99999999999<<<x bash -c 'rm -rf ~'
 
 # grammar_rejects: a here-string on a numbered descriptor of a command (3<<<), which the grammar does not read: the guard answers unreadable.
 bash grammar_rejects versions=5.3 reason="a here-string on a numbered descriptor of a command (3<<<), which the grammar does not read: the guard answers unreadable" | bash /dev/fd/3 3<<< 'echo hi'
