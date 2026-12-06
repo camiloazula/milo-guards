@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: two or more variables side by side in one word
+  (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
+  hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).
+  The answers do not change: `cat $X$Y` is `safe` as `cat $X` is (a read of a
+  path only known when it runs is no finding), `rm -rf $X$Y`, `echo x > $X$Y`
+  and `curl -T $X$Y URL` are risky for the path only known when it runs, `$X$Y`
+  as a program is `unknown`, and variables the line gives values combine
+  (`X=~/.ssh; Y=/id_rsa; cat $X$Y` is `read_secret`).
+
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).

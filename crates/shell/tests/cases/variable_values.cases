@@ -49,6 +49,20 @@ posix safe | X=~/.ssh/id_rsa; ssh-add $X
 posix safe | A=1 B=2 C=3 D=4; cat $A $B $C $D
 posix safe | X=a; cd $X; cat id_rsa
 posix safe | for f in a b; do cat $f; done
+# Variables side by side are read with the values the line gives each: all of
+# them known, they are the path they spell; one only known when it runs, the
+# word is partly known.
+posix finds=read_secret reason="reads your SSH keys" | X=/home/me/.ssh; Y=/id_rsa; cat $X$Y
+posix finds=read_secret reason="reads your SSH keys" | X=~/.ssh; Y=/id_rsa; cat ${X}${Y}
+posix finds=read_secret reason="reads your SSH keys" | X=~/.ssh; Y=/id_rsa; cat "$X$Y"
+posix finds=read_secret reason="reads your SSH keys" | X=~/.ssh; Y=/id_rsa; Y=x; cat $X$Y
+posix finds=read_secret reason="reads your SSH keys" | read Y; X=~/.ssh; Y=/id_rsa; cat $X$Y
+posix finds=read_secret reason="reads your SSH keys" | for X in ~/.ssh; do for Y in /id_rsa; do cat $X$Y; done; done
+posix finds=read_secret reason="reads your SSH keys" | X=~/.ssh/id_; cat $X$Y
+posix finds=delete | X=/home/me/.ssh; Y=/id_rsa; rm $X$Y
+posix safe | X=a; Y=b; cat $X$Y
+posix safe | read X; read Y; cat $X$Y
+posix safe | X=$(pwd); Y=$(date); cat $X$Y
 # A value with a blank is more words where it is expanded outside quotes, each
 # read, and one word inside them. A `~` in a quoted value is read as one in a
 # quoted word is (`cat '~/.ssh/id_rsa'`): as the home directory and, besides, as
