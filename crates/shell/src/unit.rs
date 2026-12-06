@@ -1291,14 +1291,6 @@ impl Noted {
         values.reverse();
         values.into_iter()
     }
-
-    /// Each value with its name and whether the line surely gave it, in the
-    /// order the line gave them.
-    pub(crate) fn iter_sure(&self) -> std::vec::IntoIter<(&String, &Arg, bool)> {
-        let mut values: Vec<(&String, &Arg, bool)> = self.newest_sure_first().collect();
-        values.reverse();
-        values.into_iter()
-    }
 }
 
 /// Whether the variable `name` is one Ruby's tools read for every program,
@@ -1388,172 +1380,73 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
     "APPDATA",
 ];
 
-/// The ways a word names the folder the line is in: `$PWD`, `${PWD}`, `~+`,
-/// the substitutions that print it (`$(pwd)`, a backtick one) and, in cmd,
-/// `%CD%`.
-fn names_working_folder(source: &str) -> bool {
+/// A value of one of [`SETTINGS_VARIABLES`] that a command's own assignment
+/// in front of git writes from the folder the line is in (`HOME=$PWD git`,
+/// `GIT_CONFIG_GLOBAL=${PWD}/gitconfig git`, `~+`, `$(pwd)`), `value` as the
+/// walk read it (`.`, `./gitconfig`) and `written` as the assignment
+/// `NAME=value` was written. The shell that starts git expands it to the
+/// folder the command runs in, an absolute path, wherever git moves to; a
+/// relative `.` is not that, so the value is kept as a template whose text is
+/// the path and whose source is the `$PWD` it was written from
+/// ([`written_from_pwd`] tells one). Any other way a value comes to git
+/// (`export`, `env`, `sudo`, an inline shell, cmd's `%CD%`) is a relative
+/// value, only known when it runs, as any relative path is.
+pub(crate) fn from_pwd(
+    name: &str,
+    value: Arg,
+    written: &str,
+    pwd_is_defined: impl Fn() -> bool,
+) -> Arg {
+    let source = written.split_once('=').map_or(written, |(_, value)| value);
     let unquoted = source.trim_matches('"');
-    ["$PWD", "${PWD}", "~+", "$(pwd)", "`pwd`"]
-        .iter()
-        .any(|folder| unquoted.starts_with(folder))
-        || unquoted
-            .get(..4)
-            .is_some_and(|start| start.eq_ignore_ascii_case("%cd%"))
+    let text = match &value {
+        Arg::Known(text) => text.as_str(),
+        // The folder as `$(pwd)` prints it, unless a function or an alias of
+        // the name may print any folder.
+        other
+            if matches!(other.text().trim_matches('"'), "$(pwd)" | "`pwd`")
+                && !pwd_is_defined() =>
+        {
+            "."
+        }
+        _ => return value,
+    };
+    if SETTINGS_VARIABLES.contains(&name)
+        && ["$PWD", "${PWD}", "~+", "$(pwd)", "`pwd`"]
+            .iter()
+            .any(|folder| unquoted.starts_with(folder))
+        && !text.contains(['$', '`'])
+        && (text == "." || text.starts_with("./"))
+    {
+        return Arg::Template {
+            text: text.to_string(),
+            source: source.into(),
+            runs: false,
+        };
+    }
+    value
 }
 
 /// Whether a template of the text `text` and the source `source` is a value
-/// [`Split::pwd_values`] kept: a path with no expansion left in it, written
-/// from the folder the line is in.
+/// [`from_pwd`] kept: a path from the folder the command runs in, with no
+/// expansion left in it.
 pub(crate) fn written_from_pwd(text: &str, source: &str) -> bool {
-    !text.contains(['$', '`']) && names_working_folder(source)
+    let unquoted = source.trim_matches('"');
+    (text == "." || text.starts_with("./"))
+        && !text.contains(['$', '`'])
+        && ["$PWD", "${PWD}", "~+", "$(pwd)", "`pwd`"]
+            .iter()
+            .any(|folder| unquoted.starts_with(folder))
 }
 
 /// Whether `value` is one the readers of a variable's values count whole: it
 /// is only known when it runs, and so is any other of its name. A value
-/// written from the folder the line is in is a place the readers judge, so
-/// one that follows it is another value, not one more of the same.
+/// written from the command's folder is a place the readers judge, so one that
+/// follows it is another value, not one more of the same.
 fn unread(value: &Arg) -> bool {
     value.known().is_none()
         && !matches!(value, Arg::Template { text, source, runs: false }
             if written_from_pwd(text, source))
-}
-
-impl Split {
-    /// Note the word `text` of the command being added, written `written`, in
-    /// `words` (see [`Self::pwd_words`]) when it is `NAME=value` for one of
-    /// [`SETTINGS_VARIABLES`].
-    pub(crate) fn note_settings_word(
-        &self,
-        words: &mut HashMap<String, Option<String>>,
-        text: &str,
-        written: &str,
-    ) {
-        let Some((name, value)) = text.split_once('=') else {
-            return;
-        };
-        if !SETTINGS_VARIABLES.contains(&name) {
-            return;
-        }
-        let from = self
-            .pwd_values(name, Arg::Known(value.to_string()), written, true, false)
-            .iter()
-            .any(|value| matches!(value, Arg::Template { .. }))
-            .then(|| written.to_string());
-        match (words.get_mut(text), from) {
-            (Some(kept), None) => *kept = None,
-            (Some(_), Some(_)) => {}
-            (None, from) => {
-                words.insert(text.to_string(), from);
-            }
-        }
-    }
-
-    /// Keep `words`, those of the command being added (see
-    /// [`Self::note_settings_word`]), and give back those it replaces, to put
-    /// back once it is added.
-    pub(crate) fn hold_settings_words(
-        &mut self,
-        words: HashMap<String, Option<String>>,
-    ) -> HashMap<String, Option<String>> {
-        std::mem::replace(&mut self.pwd_words, words)
-    }
-
-    /// The value `value` of `name` that a wrapper hands the program it runs
-    /// (`env HOME=$PWD git`), as [`Self::pwd_values`] reads it when the word is
-    /// written from the folder the line is in, and every word of the command
-    /// that reads the same is.
-    pub(crate) fn wrapper_value(&self, name: &str, value: Arg) -> Arg {
-        let Arg::Known(text) = &value else {
-            return value;
-        };
-        match self.pwd_words.get(&format!("{name}={text}")) {
-            Some(Some(written)) => self
-                .pwd_values(name, value.clone(), written, true, false)
-                .pop()
-                .unwrap_or(value),
-            _ => value,
-        }
-    }
-
-    /// The values the line gives the variable `name`, one of
-    /// [`SETTINGS_VARIABLES`], when `value`, as the walk read it (`.`,
-    /// `./gitconfig`), is written from the folder the line is in (`HOME=$PWD`,
-    /// `GIT_CONFIG_GLOBAL=${PWD}/gitconfig`, `~+`, `$(pwd)`, cmd's `%CD%`),
-    /// `written` being the assignment `NAME=value` as it was written; `value`
-    /// as it is when it is not. A program reads that folder as an absolute
-    /// path, wherever it moves to; a relative `.` is not that, so the value is
-    /// kept as a template whose text is the path and whose source is what it
-    /// was written from ([`written_from_pwd`] tells one).
-    ///
-    /// A `scoped` one is a command's own (`HOME=$PWD git`, `env HOME=$PWD
-    /// git`): the folder is the one the command runs in, so the text stays
-    /// relative to it, and the value is not one the line surely gives. One the
-    /// line sets for the commands after it (`export HOME=$PWD`) is the folder
-    /// the line is in where it is set, which a `cd` after it does not change:
-    /// a value the line surely gives (`sure`), with the text that folder from
-    /// where the line started, one for each folder the line may be in. A value
-    /// the line may not give, or is given in a body that runs wherever it is
-    /// called from, is only known when it runs.
-    pub(crate) fn pwd_values(
-        &self,
-        name: &str,
-        value: Arg,
-        written: &str,
-        scoped: bool,
-        sure: bool,
-    ) -> Vec<Arg> {
-        if !SETTINGS_VARIABLES.contains(&name) {
-            return vec![value];
-        }
-        let source = written.split_once('=').map_or(written, |(_, value)| value);
-        let windows = source.trim_matches('"').starts_with('%');
-        let shell = if windows { Shell::Cmd } else { Shell::Posix };
-        let folder = match &value {
-            Arg::Known(text)
-                if names_working_folder(source)
-                    && (text == "."
-                        || text.starts_with("./")
-                        || (windows && text.starts_with(".\\")))
-                    && !text.contains(['$', '`']) =>
-            {
-                Arg::Known(text.clone())
-            }
-            // The folder as `$(pwd)` prints it, unless a function or an alias
-            // of the name may print any folder.
-            other
-                if !windows
-                    && matches!(other.text().trim_matches('"'), "$(pwd)" | "`pwd`")
-                    && !self.defines_function("pwd")
-                    && !self.is_alias("pwd") =>
-            {
-                Arg::Known(".".to_string())
-            }
-            _ => return vec![value],
-        };
-        let template = |text: String| Arg::Template {
-            text,
-            source: source.into(),
-            runs: false,
-        };
-        if scoped {
-            return vec![folder
-                .known()
-                .map_or(value, |text| template(text.to_string()))];
-        }
-        if !sure {
-            return vec![Arg::Unknown(source.to_string())];
-        }
-        std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
-            .map(
-                |dir| match crate::path::within(dir.as_deref(), &folder, shell) {
-                    Arg::Known(text) => template(text),
-                    _ => Arg::Unknown(source.to_string()),
-                },
-            )
-            .collect()
-    }
 }
 
 /// The variables Ruby and its tools load code through: `RUBYOPT` and
@@ -2145,11 +2038,6 @@ pub(crate) struct Split {
     /// lines. Each unit shares the list (see
     /// [`Split::note_argument_variable`]).
     pub(crate) argument_variables: Noted,
-    /// The words of the command being added that read as `NAME=value` for one
-    /// of [`SETTINGS_VARIABLES`], by the word, with how it was written when
-    /// that is from the folder the line is in (`env HOME=$PWD git`) and
-    /// `None` when any of that word is not (see [`Split::wrapper_value`]).
-    pwd_words: HashMap<String, Option<String>>,
     /// How many assignments and wrappers hand the program being added an
     /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
     /// interpreter loads what that environment tells it to, which the code
@@ -3073,20 +2961,12 @@ impl Split {
             return;
         }
         // The same value again adds nothing, unless it is the first time the
-        // line surely gives it. A value written from the folder the line is in
-        // is the folder of the command (a command's own) or of where the line
-        // set it (a value the line surely gives): the same text is another
-        // folder in the other.
+        // line surely gives it.
         if self
             .argument_variables
             .newest_sure_first()
             .next()
-            .is_some_and(|(noted, last, was)| {
-                *noted == name
-                    && *last == value
-                    && (was || !sure)
-                    && (was == sure || !matches!(value, Arg::Template { .. }))
-            })
+            .is_some_and(|(noted, last, was)| *noted == name && *last == value && (was || !sure))
         {
             return;
         }

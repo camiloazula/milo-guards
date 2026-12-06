@@ -818,11 +818,20 @@ fn after_name(text: &str) -> Option<&str> {
     }
 }
 
+/// Whether `text` is a number the shell takes for a descriptor when it is
+/// written right against a redirect: all ASCII digits, and one an `int` holds
+/// (a longer one, `0x1` or `16#10` is a word like any other).
+fn is_descriptor(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && text.parse::<i32>().is_ok()
+}
+
 /// Whether `word` is the number the grammar took into the redirect before it
 /// that is the descriptor of the redirect after it, written right against it
 /// (`0` in `bash 3< x.sh 0<&3`): the shell reads it as that redirect's own.
 fn names_redirect(word: Node<'_>, source: &str) -> bool {
-    word.kind() == "number"
+    is_descriptor(unit::text(&word, source))
         && source
             .get(word.end_byte()..)
             .is_some_and(|rest| rest.starts_with(['<', '>']))
@@ -3271,7 +3280,10 @@ impl Walker<'_> {
     /// right against the redirect after the command (`0` in `exec 0<.env`):
     /// its descriptor, which the grammar reads apart.
     fn descriptor_of_redirect(&self, command: Node<'_>, last: Node<'_>) -> bool {
-        if last.kind() != "number" || last.end_byte() != command.end_byte() {
+        if last.kind() != "number"
+            || last.end_byte() != command.end_byte()
+            || !is_descriptor(unit::text(&last, self.source))
+        {
             return false;
         }
         let Some(statement) = command
@@ -3312,8 +3324,11 @@ impl Walker<'_> {
             .map(|redirect| redirect.start_byte())
             .collect();
         starts.sort_unstable();
-        nodes
-            .retain(|arg| arg.kind() != "number" || starts.binary_search(&arg.end_byte()).is_err());
+        nodes.retain(|arg| {
+            arg.kind() != "number"
+                || !is_descriptor(unit::text(arg, self.source))
+                || starts.binary_search(&arg.end_byte()).is_err()
+        });
     }
 
     /// Whether `redirect` opens a file that a relative name picks by the
@@ -3875,10 +3890,6 @@ impl Walker<'_> {
         // The arguments that read as an assignment but are not written as
         // one (`'X'=v`), by where they stand in `args`.
         let mut lookalikes: Vec<usize> = Vec::new();
-        // The words that give a variable the program reads a value, and
-        // whether they are written from the folder the line is in
-        // (`env HOME=$PWD git`).
-        let mut settings_words = std::collections::HashMap::new();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
@@ -3984,10 +3995,6 @@ impl Walker<'_> {
                 }
                 let value = literal_user_tilde(self.arg(arg), arg, self.source);
                 let written = unit::text(&arg, self.source);
-                if let Arg::Known(text) = &value {
-                    self.split
-                        .note_settings_word(&mut settings_words, text, written);
-                }
                 if only_reads_as_assignment(&value, written) || quoted_time(&value, written) {
                     lookalikes.push(args.len());
                 }
@@ -4207,9 +4214,15 @@ impl Walker<'_> {
         // Inline code is not read whole by a program given an environment.
         let environed = assignments.len();
         self.split.environment += environed;
+        // In front of git itself, a value written `$PWD` is expanded by the
+        // shell that starts it; a function of the name may be run instead.
+        let before_git = !assignments.is_empty()
+            && program.known().is_some_and(|name| {
+                (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
+            });
         for assignment in &assignments {
             self.value_spot(*assignment);
-            self.node_options(*assignment, true);
+            self.node_options(*assignment, true, before_git);
         }
         // What a script this command runs in this shell (`eval`) sets stays
         // set past the assignments in front of the command.
@@ -4281,7 +4294,6 @@ impl Walker<'_> {
                 other
             });
         let valued = self.split.valued_units(&unit);
-        let outer_words = self.split.hold_settings_words(settings_words);
         // Kept out of `add_readings` when there are none: its frame is not
         // added to the deepest walk of a nested line.
         if readings.is_empty() {
@@ -4293,7 +4305,6 @@ impl Walker<'_> {
         for copy in valued {
             self.add_valued(copy);
         }
-        self.split.hold_settings_words(outer_words);
         self.split.environment -= environed;
         self.split.restore_qualified(before);
         self.split.carry_since(&boundary);
@@ -4308,7 +4319,7 @@ impl Walker<'_> {
         if outlives {
             self.split.failing += 1;
             for assignment in &assignments {
-                self.node_options(*assignment, false);
+                self.node_options(*assignment, false, false);
             }
             self.split.failing -= 1;
         }
@@ -4746,12 +4757,8 @@ impl Walker<'_> {
                 let fish = self.split.dialect == Some("fish");
                 self.split.note_append(name, value, source, fish, sure);
             } else {
-                // Written from the folder the line is in, a value is that
-                // folder as an absolute path (see [`Split::pwd_values`]).
-                for value in self.split.pwd_values(name, value, source, false, sure) {
-                    self.split
-                        .note_argument_variable_as(name.to_string(), value, sure);
-                }
+                self.split
+                    .note_argument_variable_as(name.to_string(), value, sure);
             }
             return true;
         }
@@ -5076,7 +5083,7 @@ impl Walker<'_> {
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
-        self.node_options(node, false);
+        self.node_options(node, false, false);
         // `BASH_ENV=f` on a line of its own, or after `export`, is the
         // file every shell started from here on runs.
         if let Some(file) = self.startup(node) {
@@ -5100,8 +5107,10 @@ impl Walker<'_> {
     /// `ZIPOPT`, `ZIP`, `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` or
     /// `npm_config_call`, when it is one of those variables'. A `scoped`
     /// one is a command's own, in front of it: it takes the place of the
-    /// values before it for that command.
-    fn node_options(&mut self, assignment: Node<'_>, scoped: bool) {
+    /// values before it for that command; one in front of git itself
+    /// (`before_git`) that is written from the folder the command runs in is
+    /// that folder (see [`unit::from_pwd`]).
+    fn node_options(&mut self, assignment: Node<'_>, scoped: bool, before_git: bool) {
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -5136,12 +5145,18 @@ impl Walker<'_> {
                     let fish = self.split.dialect == Some("fish");
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
-                    // Written from the folder the line is in, a value is that
-                    // folder as an absolute path (see [`Split::pwd_values`]).
-                    for value in self.split.pwd_values(name, value, written, scoped, sure) {
-                        self.split
-                            .note_argument_variable_as(name.to_string(), value, sure);
-                    }
+                    // A command's own value in front of git, written from the
+                    // folder the command runs in, is that folder as an
+                    // absolute path (see [`unit::from_pwd`]).
+                    let value = if before_git {
+                        unit::from_pwd(name, value, written, || {
+                            self.split.defines_function("pwd") || self.split.is_alias("pwd")
+                        })
+                    } else {
+                        value
+                    };
+                    self.split
+                        .note_argument_variable_as(name.to_string(), value, sure);
                 }
             } else if name == "PYTHONPATH" {
                 self.split.python_path.push(value);
@@ -5971,13 +5986,10 @@ impl Walker<'_> {
         let before = self.source.get(..redirect.start_byte())?;
         let rest = before.trim_end_matches(|c: char| c.is_ascii_digit());
         let digits = &before[rest.len()..];
-        (!digits.is_empty() && rest.chars().next_back().is_none_or(char::is_whitespace)).then(
-            || {
-                // A number too long to be one is a descriptor nobody has
-                // opened.
-                digits.parse().unwrap_or(u64::MAX)
-            },
-        )
+        // A number an `int` does not hold is a word, not a descriptor.
+        (is_descriptor(digits) && rest.chars().next_back().is_none_or(char::is_whitespace))
+            .then(|| digits.parse().ok())
+            .flatten()
     }
 
     /// Whether `node` is a redirect that opens a descriptor on no file the

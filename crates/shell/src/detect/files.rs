@@ -2127,13 +2127,10 @@ impl Checker<'_> {
         // script there is; a file that is empty or the null device holds
         // no config. A descriptor holds what the line opened on it, which
         // is only known when it runs.
-        // The working folder, as `$PWD`, `$(pwd)` or cmd's `%CD%` spell it,
-        // which the shell expands to the folder the command runs in before
-        // the program moves anywhere (see [`Split::pwd_values`]): a command's
-        // own value is that folder relative to where the command runs; one
-        // the line set for the commands after it (`sure`) is the folder from
-        // where the line started, as it was where it was set.
-        let cwd = |value: &Arg, sure: bool| {
+        // The working folder, as a command's own `$PWD` or `$(pwd)` spell it
+        // (see [`unit::from_pwd`]): the shell expands it to the folder the
+        // command runs in before git moves anywhere.
+        let cwd = |value: &Arg| {
             let Arg::Template {
                 text,
                 source,
@@ -2145,17 +2142,13 @@ impl Checker<'_> {
             crate::unit::written_from_pwd(text, source)
                 && self
                     .resolver
-                    .workspace_of(
-                        if sure { None } else { unit.dir.as_deref() },
-                        &Arg::Known(text.clone()),
-                        shell,
-                    )
+                    .workspace_of(unit.dir.as_deref(), &Arg::Known(text.clone()), shell)
                     .is_some()
         };
         // An empty value is no file of config, but an empty `HOME` is the
         // root (`/.gitconfig`); on Windows setting a variable to nothing
         // removes it.
-        let ours = |name: &str, value: &Arg, sure: bool| {
+        let ours = |name: &str, value: &Arg| {
             key == "git"
                 && match value {
                     Arg::Known(text) if text.is_empty() => {
@@ -2173,7 +2166,7 @@ impl Checker<'_> {
                             || (!unplaced(value)
                                 && self.resolver.workspace_of(dir, value, shell).is_some())
                     }
-                    other => cwd(other, sure),
+                    other => cwd(other),
                 }
         };
         settings_variable(key, unit, windows, &at_home, &ours)
@@ -2333,7 +2326,7 @@ fn settings_variable(
     unit: &Unit,
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
-    ours: &dyn Fn(&str, &Arg, bool) -> bool,
+    ours: &dyn Fn(&str, &Arg) -> bool,
 ) -> Option<Arg> {
     let wanted: &[&str] = if key == "git" {
         &[
@@ -2367,16 +2360,16 @@ fn settings_variable(
         ]
     };
     unit.argument_variables
-        .iter_sure()
-        .find(|(name, value, sure)| {
+        .iter()
+        .find(|(name, value)| {
             let name = name.as_str();
             wanted.contains(&name)
                 && !matches!(value, Arg::Null)
                 && (windows || !matches!(name, "USERPROFILE" | "APPDATA"))
                 && (!matches!(name, "HOME" | "USERPROFILE") || !at_home(value))
-                && !ours(name, value, *sure)
+                && !ours(name, value)
         })
-        .map(|(_, value, _)| value.clone())
+        .map(|(_, value)| value.clone())
 }
 
 /// A wgetrc command `wget -e` runs that the guard does not read: one but a

@@ -1854,15 +1854,7 @@ impl Walker<'_> {
             return;
         }
         match terraform {
-            Some(name) => {
-                // Written from the folder the line is in (`%CD%`), a value is
-                // that folder as an absolute path (see [`Split::pwd_values`]).
-                let sure = self.split.sure();
-                for value in self.split.pwd_values(&name, value, written, false, sure) {
-                    self.split
-                        .note_argument_variable_as(name.clone(), value, sure);
-                }
-            }
+            Some(name) => self.split.note_argument_variable(name, value),
             // `set NODE_OPTIONS=--require ./x.js`: every node a later
             // command starts loads it first.
             None if node_options => self.split.node_options.push(value),
