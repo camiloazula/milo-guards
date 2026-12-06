@@ -3,7 +3,7 @@
 
 use super::files::item_paths;
 use super::settings::firewall;
-use super::Checker;
+use super::{certutil_trusts, Checker};
 use crate::powershell::{Params, SET_ACL};
 use crate::unit::{has_flag, has_switch, operands, plain, Arg, Unit};
 use crate::{Rule, Shell};
@@ -294,8 +294,28 @@ impl Checker<'_> {
             "set-mppreference" | "add-mppreference" => {
                 self.add(Rule::SystemSettings, "changes antivirus settings", None);
             }
-            "schtasks" if shell != Shell::Posix && has_switch(args, "create") => {
-                self.add(Rule::SystemSettings, "creates a scheduled task", None);
+            "schtasks" if shell != Shell::Posix => {
+                // The verbs of `schtasks` that change, run or remove a task
+                // (`/query` only lists them).
+                for (verb, reason) in [
+                    ("create", "creates a scheduled task"),
+                    ("change", "changes a scheduled task"),
+                    ("run", "runs a scheduled task"),
+                    ("delete", "deletes a scheduled task"),
+                ] {
+                    if has_switch(args, verb) {
+                        self.add(Rule::SystemSettings, reason, None);
+                        break;
+                    }
+                }
+            }
+            // `-addstore root x.cer` makes the system trust the certificate.
+            "certutil" if certutil_trusts(args) => {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes the certificates the system trusts",
+                    None,
+                );
             }
             // A task runs its action later, as `schtasks /create` does.
             "register-scheduledtask" if shell == Shell::PowerShell => {

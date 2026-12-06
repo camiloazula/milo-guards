@@ -2842,7 +2842,7 @@ never reads the raw text. `echo "rm -rf /"` is safe, because the program is
 | `git_remote` | Rewrites or deletes branches on a remote. |
 | `git_history` | Rewrites the repository's history, or what git keeps to recover it. |
 | `permissions` | Changes permissions or ownership beyond the workspace or of a protected file, or opens files to everyone. |
-| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, whose action runs later (`schtasks /create`, `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob`, `Set-ScheduledJob`, whatever the action), and services on Windows (`sc create`, `config` and `delete`, `sc.exe` in PowerShell, where `sc` is `Set-Content`, and `New-Service`, "creates a system service"); on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](#machine-settings-on-macos-and-linux)). |
+| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, whose action runs later (`schtasks /create`, `/change`, `/run` and `/delete`, with `-` for `/` too, `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob`, `Set-ScheduledJob`, whatever the action), and services on Windows (`sc create`, `config` and `delete`, `sc.exe` in PowerShell, where `sc` is `Set-Content`, and `New-Service`, "creates a system service"); on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](#machine-settings-on-macos-and-linux)). |
 | `read_secret` | Reads a key or a credential: a file a program opens, or a `<` redirect, that lands on a place core marks as holding one (a secret the caller names among them); also a disk, and what the kernel serves. See [Reading a key](#reading-a-key). |
 | `elevated` | Runs as root or administrator. |
 | `run_downloaded` | Runs a script it downloads, through a pipe, `Invoke-Expression`, or code built from it (`[scriptblock]::Create((iwr …))`). |
@@ -4936,7 +4936,8 @@ guard does not know is not judged as a writer; these are the ones it knows.
   names are options the guard does not read. **HTTPie** and **xh** write
   their `-o` (`--output`), **`bitsadmin /transfer`** the local name after
   each URL, and **`Start-BitsTransfer`** its `-Destination`.
-- **`certutil`**: `-urlcache` downloads its URL to each operand after it, and
+- **`certutil`**: `-addstore` and `-delstore` change the certificates the
+  system trusts (`system_settings`). `-urlcache` downloads its URL to each operand after it, and
   with `-split` and no file to the URL's name in the folder the line is in
   (`cd /d C:\Windows & certutil -urlcache -split -f URL/a.dll`);
   `-urlcache *` works on the cache and writes no file. `-decode`,
