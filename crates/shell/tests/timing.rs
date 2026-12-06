@@ -16,15 +16,16 @@ use std::time::{Duration, Instant};
 use common::lines::{
     after, clients_after_a_big_group, cmd_commands_read_again, cmd_nested_before_two_ways,
     dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
-    finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, latex_rows, listing_chain,
-    long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_program_calls,
-    long_ruby_code, many_chdirs, many_definitions_that_may_not_run,
-    many_functions_that_move_the_line, names, names_set_many_times, nested_do_strings,
-    nested_outputs, numbered, one_function_defined_and_called_many_times, open_bracket_shapes,
-    open_brackets, operator_run, operator_run_is_code, redirects_and_substitutions, too_much_said,
-    two_way_calls_then, variable_chain, wide_traps, wrapper_shapes, Shape, CHDIR_SHAPES,
-    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, LATEX_ROWS, OPERATOR_HOLDERS,
-    OPERATOR_RUNS, OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
+    exec_options_then_redirects, finds_in_finds_of_heavy_arguments,
+    input_redirects_over_many_units, latex_rows, listing_chain, long_alias, long_code,
+    long_hidden_listings, long_item_cmdlet_lines, long_program_calls, long_ruby_code, many_chdirs,
+    many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
+    names_set_many_times, nested_do_strings, nested_outputs, numbered,
+    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
+    operator_run_is_code, redirects_and_substitutions, too_much_said, two_way_calls_then,
+    variable_chain, wide_traps, wrapper_shapes, Shape, CHDIR_SHAPES, CMD_CHAINS, CMD_JOINED_LINES,
+    EXTENDED_GLOB, FIND_EXPRESSIONS, LATEX_ROWS, OPERATOR_HOLDERS, OPERATOR_RUNS, OUTPUT_SHAPES,
+    PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
 };
 use common::{
     assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
@@ -3520,6 +3521,23 @@ fn input_redirects_over_many_units_are_read_in_linear_time() {
             "took {took:?}"
         );
     }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn an_exec_with_many_options_and_redirects_is_read_in_linear_time() {
+    let _serial = serial();
+    // Whether `exec` has a command to run is told once, when it is added, not
+    // by reading its options again for each redirect that opens a descriptor.
+    assert_linear(
+        "exec -c -c … 2>&1 2>&1 …",
+        Shell::Posix,
+        &posix(),
+        exec_options_then_redirects,
+    );
 }
 
 /// How many of the shapes of [`wrapper_shapes`] are read whole, before the

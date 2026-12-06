@@ -767,6 +767,17 @@ pub fn input_redirects_over_many_units() -> [String; 5] {
     ]
 }
 
+/// `exec` given many options, then as many redirects of the shell's own
+/// (`exec -c -c … 2>&1 2>&1 …`), half of `size` each: whether the `exec`
+/// has a command is told once for the line, not for each redirect.
+pub fn exec_options_then_redirects(size: usize) -> String {
+    format!(
+        "exec{}{}",
+        filled(" -c", size / 2, 4),
+        filled(" 2>&1", size / 2, 0)
+    )
+}
+
 /// `find -exec find …` lines whose arguments weigh a lot: the work of
 /// `find -exec` is the bytes it builds, not the arguments it hands on, so a
 /// few arguments of many `{}` each, or one big one, made the same blow-up

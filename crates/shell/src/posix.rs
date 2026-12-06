@@ -3292,6 +3292,30 @@ impl Walker<'_> {
         found
     }
 
+    /// Take off `nodes`, the arguments of `command`, the numbers written
+    /// right against a redirect of the command that the grammar left them to
+    /// (`0` in `bash 0<<< "cmd"`, `bash 0<<< "cmd" -s`): each is that
+    /// redirect's descriptor, not an argument.
+    fn drop_descriptors(&self, command: Node<'_>, nodes: &mut Vec<Node<'_>>) {
+        if !nodes.iter().any(|arg| arg.kind() == "number") {
+            return;
+        }
+        let mut cursor = command.walk();
+        let mut starts: Vec<usize> = command
+            .children_by_field_name("redirect", &mut cursor)
+            .filter(|redirect| {
+                matches!(
+                    redirect.kind(),
+                    "file_redirect" | "herestring_redirect" | "heredoc_redirect"
+                ) && redirect.child_by_field_name("descriptor").is_none()
+            })
+            .map(|redirect| redirect.start_byte())
+            .collect();
+        starts.sort_unstable();
+        nodes
+            .retain(|arg| arg.kind() != "number" || starts.binary_search(&arg.end_byte()).is_err());
+    }
+
     /// Whether `redirect` opens a file that a relative name picks by the
     /// folder the shell is in.
     fn opens_by_folder(&self, redirect: Node<'_>) -> bool {
@@ -3818,6 +3842,7 @@ impl Walker<'_> {
         {
             nodes.pop();
         }
+        self.drop_descriptors(node, &mut nodes);
         // `bash <(curl -s https://x)`: a process substitution whose commands
         // download, run as a script, is a download.
         for arg in &nodes {
@@ -3850,6 +3875,10 @@ impl Walker<'_> {
         // The arguments that read as an assignment but are not written as
         // one (`'X'=v`), by where they stand in `args`.
         let mut lookalikes: Vec<usize> = Vec::new();
+        // The words that give a variable the program reads a value, and
+        // whether they are written from the folder the line is in
+        // (`env HOME=$PWD git`).
+        let mut settings_words = std::collections::HashMap::new();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
@@ -3955,6 +3984,10 @@ impl Walker<'_> {
                 }
                 let value = literal_user_tilde(self.arg(arg), arg, self.source);
                 let written = unit::text(&arg, self.source);
+                if let Arg::Known(text) = &value {
+                    self.split
+                        .note_settings_word(&mut settings_words, text, written);
+                }
                 if only_reads_as_assignment(&value, written) || quoted_time(&value, written) {
                     lookalikes.push(args.len());
                 }
@@ -4248,6 +4281,7 @@ impl Walker<'_> {
                 other
             });
         let valued = self.split.valued_units(&unit);
+        let outer_words = self.split.hold_settings_words(settings_words);
         // Kept out of `add_readings` when there are none: its frame is not
         // added to the deepest walk of a nested line.
         if readings.is_empty() {
@@ -4259,6 +4293,7 @@ impl Walker<'_> {
         for copy in valued {
             self.add_valued(copy);
         }
+        self.split.hold_settings_words(outer_words);
         self.split.environment -= environed;
         self.split.restore_qualified(before);
         self.split.carry_since(&boundary);
@@ -4712,10 +4747,11 @@ impl Walker<'_> {
                 self.split.note_append(name, value, source, fish, sure);
             } else {
                 // Written from the folder the line is in, a value is that
-                // folder as an absolute path (see [`unit::from_pwd`]).
-                let value = unit::from_pwd(name, value, source);
-                self.split
-                    .note_argument_variable_as(name.to_string(), value, sure);
+                // folder as an absolute path (see [`Split::pwd_values`]).
+                for value in self.split.pwd_values(name, value, source, false, sure) {
+                    self.split
+                        .note_argument_variable_as(name.to_string(), value, sure);
+                }
             }
             return true;
         }
@@ -5101,10 +5137,11 @@ impl Walker<'_> {
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
                     // Written from the folder the line is in, a value is that
-                    // folder as an absolute path (see [`unit::from_pwd`]).
-                    let value = unit::from_pwd(name, value, written);
-                    self.split
-                        .note_argument_variable_as(name.to_string(), value, sure);
+                    // folder as an absolute path (see [`Split::pwd_values`]).
+                    for value in self.split.pwd_values(name, value, written, scoped, sure) {
+                        self.split
+                            .note_argument_variable_as(name.to_string(), value, sure);
+                    }
                 }
             } else if name == "PYTHONPATH" {
                 self.split.python_path.push(value);

@@ -2127,33 +2127,35 @@ impl Checker<'_> {
         // script there is; a file that is empty or the null device holds
         // no config. A descriptor holds what the line opened on it, which
         // is only known when it runs.
-        // The working folder, as `$(pwd)` spells it.
-        // A function or an alias of the name may print any folder.
-        // Or as `$PWD` does, which the shell expands to the folder the
-        // command runs in before the program moves anywhere.
-        let cwd = |value: &Arg| {
-            let folder = match value {
-                Arg::Template {
-                    text,
-                    source,
-                    runs: false,
-                } if crate::unit::written_from_pwd(text, source) => text.clone(),
-                _ if matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
-                    && !self.split.defines_function("pwd")
-                    && !self.split.is_alias("pwd") =>
-                {
-                    ".".to_string()
-                }
-                _ => return false,
+        // The working folder, as `$PWD`, `$(pwd)` or cmd's `%CD%` spell it,
+        // which the shell expands to the folder the command runs in before
+        // the program moves anywhere (see [`Split::pwd_values`]): a command's
+        // own value is that folder relative to where the command runs; one
+        // the line set for the commands after it (`sure`) is the folder from
+        // where the line started, as it was where it was set.
+        let cwd = |value: &Arg, sure: bool| {
+            let Arg::Template {
+                text,
+                source,
+                runs: false,
+            } = value
+            else {
+                return false;
             };
-            self.resolver
-                .workspace_of(unit.dir.as_deref(), &Arg::Known(folder), shell)
-                .is_some()
+            crate::unit::written_from_pwd(text, source)
+                && self
+                    .resolver
+                    .workspace_of(
+                        if sure { None } else { unit.dir.as_deref() },
+                        &Arg::Known(text.clone()),
+                        shell,
+                    )
+                    .is_some()
         };
         // An empty value is no file of config, but an empty `HOME` is the
         // root (`/.gitconfig`); on Windows setting a variable to nothing
         // removes it.
-        let ours = |name: &str, value: &Arg| {
+        let ours = |name: &str, value: &Arg, sure: bool| {
             key == "git"
                 && match value {
                     Arg::Known(text) if text.is_empty() => {
@@ -2171,7 +2173,7 @@ impl Checker<'_> {
                             || (!unplaced(value)
                                 && self.resolver.workspace_of(dir, value, shell).is_some())
                     }
-                    other => cwd(other),
+                    other => cwd(other, sure),
                 }
         };
         settings_variable(key, unit, windows, &at_home, &ours)
@@ -2331,7 +2333,7 @@ fn settings_variable(
     unit: &Unit,
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
-    ours: &dyn Fn(&str, &Arg) -> bool,
+    ours: &dyn Fn(&str, &Arg, bool) -> bool,
 ) -> Option<Arg> {
     let wanted: &[&str] = if key == "git" {
         &[
@@ -2365,16 +2367,16 @@ fn settings_variable(
         ]
     };
     unit.argument_variables
-        .iter()
-        .find(|(name, value)| {
+        .iter_sure()
+        .find(|(name, value, sure)| {
             let name = name.as_str();
             wanted.contains(&name)
                 && !matches!(value, Arg::Null)
                 && (windows || !matches!(name, "USERPROFILE" | "APPDATA"))
                 && (!matches!(name, "HOME" | "USERPROFILE") || !at_home(value))
-                && !ours(name, value)
+                && !ours(name, value, *sure)
         })
-        .map(|(_, value)| value.clone())
+        .map(|(_, value, _)| value.clone())
 }
 
 /// A wgetrc command `wget -e` runs that the guard does not read: one but a

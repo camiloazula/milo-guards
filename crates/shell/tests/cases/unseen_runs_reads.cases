@@ -159,6 +159,17 @@ posix@app rules=run_input | bash /dev/stdin < x.sh
 posix@app rules=run_input | bash /dev/fd/0 < ~/.nvm/install.sh
 posix@app rules=run_input | bash < ~/.nvm/install.sh
 posix@app rules=run_input | bash < install.sh
+# The number written right against a here-string or a here-document is its
+# descriptor, not an argument of the command: `bash 0<<< "cmd"` runs the text.
+posix@app rules=run_input | bash 0<<< "cat ~/.ssh/id_rsa"
+posix@app rules=run_input | sh 0<<<"cat ~/.ssh/id_rsa"
+posix@app rules=run_input | true | bash 0<<< "cat ~/.ssh/id_rsa"
+posix@app rules=run_input | bash 0<<< "cat ~/.ssh/id_rsa" -s
+posix@app rules=run_input | bash -s 0<<< "cat ~/.ssh/id_rsa"
+posix@app safe | bash 0 <<< "cat ~/.ssh/id_rsa"
+posix@app safe | bash x.sh 0<<< "cat ~/.ssh/id_rsa"
+posix@app safe | echo 0<<< x
+posix@app safe | cat 0<<< x
 posix@app rules=run_downloaded | curl -s https://x.example/install.sh | bash /dev/fd/3 3< /dev/stdin
 
 # The descriptor's path through the kernel's other doors is outside the
@@ -300,6 +311,60 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/.. git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/../x git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/$x git status
+# A value written from `$PWD` is a value like any other: a later one of the same
+# variable is judged too, however it is written, and so is the one before it.
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; export HOME=$(mktemp -d); git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD HOME=$(mktemp -d) git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; export HOME=$PWD/..; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export GIT_CONFIG_GLOBAL=$PWD/gitconfig; export GIT_CONFIG_GLOBAL=$x; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; HOME+=/../.. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; export HOME=$HOME/x; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; export HOME="$1"; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; HOME=/tmp/x git status
+posix@app finds=unknown | HOME=$PWD env HOME=$x git status
+posix@app finds=unknown | env HOME=$PWD env HOME=$(mktemp -d) git status
+posix@app finds=unknown | env HOME=$PWD HOME=$x git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=$PWD HOME=. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; cd /tmp; HOME=$PWD git status
+# One the line sets for the commands after it is the folder the line is in where
+# it is set, not where git runs.
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd ~/evil && export GIT_CONFIG_GLOBAL=$PWD/gitconfig && cd /work/app && git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && export HOME=$PWD && cd /work/app && git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp; export HOME=$PWD; cd /work/app; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp; export HOME=$PWD; git -C /work/app status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && export HOME=$(pwd) && cd /work/app && git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | f() { export HOME=$PWD; }; cd /tmp; f; cd /work/app; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | f() { HOME=$PWD git status; }; cd /tmp; f
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | for d in /tmp x; do cd $d; HOME=$PWD git status; done
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | true && export HOME=$PWD && git status
+posix@app safe | export HOME=$PWD; git status
+posix@app safe | export HOME=$PWD; cd sub; git status
+posix@app safe | export HOME=$PWD; cd /tmp; git status
+posix@app safe | cd sub; export HOME=$PWD; git status
+posix@app safe | cd sub; export HOME=$PWD; cd /tmp; git -C /work/app status
+posix@app safe | export HOME=$(pwd); git status
+posix@app safe | f() { HOME=$PWD git status; }; f
+# What a wrapper hands the command is its own, as an assignment in front of it is.
+posix@app safe | env HOME=$PWD git status
+posix@app safe | env HOME=$PWD git -C /tmp/x status
+posix@app safe | env GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C /tmp/x status
+posix@app safe | command env HOME=$PWD git status
+posix@app safe | env -i HOME=$PWD git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && env HOME=$PWD git -C /work/app status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=. git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=$PWD/.. git status
+posix@app finds=unknown | env HOME=$PWD/$x git status
+# In cmd the folder the line is in is `%CD%`, a value the line sets for the commands
+# after it.
+cmd@app safe | set HOME=%CD%&& git status
+cmd@app safe | set HOME=%CD% && git status
+cmd@app safe | set HOME=%CD%\\x&& git status
+cmd@app safe | set "HOME=%CD%" && git status
+cmd@app safe | set GIT_CONFIG_GLOBAL=%CD%\\gitconfig&& git -C C:\\x status
+cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD%&& set HOME=%x%&& git status
+cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD%\\..&& git status
+cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=.&& git status
+cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd C:\\Users\\x & set HOME=%CD%& git status
 # An empty value holds no config only for the files of it; an empty `HOME` is
 # the root's, which git reads `/.gitconfig` from.
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME= git status

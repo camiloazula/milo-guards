@@ -857,6 +857,7 @@ fn runs_after(split: &mut Split, mut unit: Unit, key: String, start: usize, dept
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
+        let value = split.wrapper_value(&name, value);
         split.note_argument_variable_as(name, value, false);
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
@@ -912,6 +913,7 @@ fn runs_from_input(
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
+        let value = split.wrapper_value(&name, value);
         split.note_argument_variable_as(name, value, false);
     }
     let hands = replace.map_or(Hands::After, Hands::Where);
@@ -2564,6 +2566,7 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
         args,
         lookalikes,
         plain_time,
+        bare_exec: false,
         wrappers,
         stage,
         reads: Reads::Nothing,

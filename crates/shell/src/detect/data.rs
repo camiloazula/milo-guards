@@ -2173,10 +2173,7 @@ impl Checker<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(at, unit)| {
-                    unit.shell == Shell::Posix
-                        && unit.args.is_empty()
-                        && unit.key().as_deref() == Some("exec")
-                        && (fed.contains(at) || split.fed_to(*at).next().is_some())
+                    unit.bare_exec && (fed.contains(at) || split.fed_to(*at).next().is_some())
                 })
                 .map(|(at, _)| at)
                 .collect()

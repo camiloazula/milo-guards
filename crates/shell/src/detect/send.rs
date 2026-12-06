@@ -1968,11 +1968,10 @@ fn sets_from_output(arg: &Arg) -> bool {
 }
 
 /// Whether `unit` is `exec` with no program, which makes its redirects the
-/// shell's own for the rest of the line: `exec < .env`.
+/// shell's own for the rest of the line: `exec < .env`, and with only
+/// options, `exec -a name < .env`, `exec -- < .env`.
 fn replaces_input(unit: &Unit) -> bool {
-    unit.shell == Shell::Posix
-        && unit.args.is_empty()
-        && unit.key().is_some_and(|key| key == "exec")
+    unit.bare_exec
 }
 
 /// The variables a builtin sets from what it reads: `read`'s names (or
