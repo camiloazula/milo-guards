@@ -2019,6 +2019,9 @@ pub(crate) struct Split {
     /// Whether the line has said it has more readings with the values of
     /// variables than it makes.
     valued_said: bool,
+    /// Whether the line has said it splits a value at an `IFS` only known
+    /// when it runs.
+    ifs_said: bool,
     /// Whether the other folder the line may be in, since the last `cd` it
     /// made, is only the one the command as written leads to: a reading with
     /// a value of a `cd` that has no other reason to leave the line where it
@@ -2452,6 +2455,8 @@ const MOST_VALUED_BYTES: usize = 1 << 18;
 pub(crate) struct Binding {
     pub(crate) variable: String,
     pub(crate) words: Vec<String>,
+    /// What an unquoted expansion of the variable is split at.
+    pub(crate) ifs: Rc<crate::values::Splits>,
     /// The units added while the loop was read, by index in the split.
     pub(crate) units: Range<usize>,
     /// The redirects from a file added while it was read.
@@ -4857,6 +4862,7 @@ impl Split {
         self.bindings.push(Binding {
             variable: variable.to_string(),
             words,
+            ifs: self.values.splits(),
             units: start.0..self.units.len(),
             reads: start.1..self.reads.len(),
         });
@@ -6452,6 +6458,13 @@ impl Split {
         if held.lost {
             self.too_many_values(Some(unit.program.text()));
         }
+        if held.split_unknown && !std::mem::replace(&mut self.ifs_said, true) {
+            self.problem(
+                Rule::Unknown,
+                "splits a value at characters only known when it runs",
+                Some(unit.program.text()),
+            );
+        }
         let mut copies = Vec::new();
         for group in &held.groups {
             // What reading the command again costs is in the words it comes
@@ -6460,6 +6473,13 @@ impl Split {
             let readings = group.iter().fold(1_usize, |count, binding| {
                 count.saturating_mul(binding.words.len())
             });
+            // Each is read split at the default `IFS` and at the ones the
+            // line sets.
+            let readings = readings.saturating_mul(
+                group
+                    .first()
+                    .map_or(1, |binding| binding.ifs.texts.len() + 1),
+            );
             // The bytes are counted before the words: a long value that a command
             // uses many times is copied, and read for its words, in full for
             // each use.

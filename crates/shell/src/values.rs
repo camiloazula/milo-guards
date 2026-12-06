@@ -29,6 +29,10 @@ const MOST_NAMES: usize = 256;
 /// (`x=y; y='a[$(cmd)]'; echo $((x))`): past it the read is `unknown`.
 const MOST_FOLLOWED: usize = 64;
 
+/// The most distinct values kept for `IFS`: past it the line sets it to a
+/// value only known when it runs.
+const MOST_IFS: usize = 4;
+
 /// The reason of a read the guard cannot follow.
 const UNKNOWN: &str = "may run code a variable holds that is only known when it runs";
 
@@ -48,6 +52,43 @@ pub(crate) enum Value {
     /// where the rest is another assignment (`y=…` for `x=y=0` in `for
     /// (( ))`).
     Unknown(String),
+}
+
+/// What the shell splits an unquoted expansion at: `IFS`, which is a space, a
+/// tab and a newline until the line sets it. It is read as the values are,
+/// without regard to where in the line it is set: an expansion is read split at
+/// the default and at every value the shell itself is given, never at one
+/// that only a command is given (`IFS=: cmd`, `IFS=, read x`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Splits {
+    /// The texts the line sets `IFS` to, other than the default, each once.
+    /// The characters of one split a value; an empty one splits nothing.
+    pub(crate) texts: Vec<String>,
+    /// Whether the line sets `IFS` to a value only known when it runs, or to
+    /// more than are kept: an unquoted expansion may then split anywhere.
+    pub(crate) unknown: bool,
+}
+
+impl Splits {
+    /// Whether the shell splits at `c` when `IFS` is `ifs`, `None` for the
+    /// default: the characters of the text, an empty one none.
+    pub(crate) fn splits_at(ifs: Option<&str>, c: char) -> bool {
+        ifs.map_or_else(|| matches!(c, ' ' | '\t' | '\n'), |set| set.contains(c))
+    }
+
+    /// The values of `IFS` an expansion is read split at: the default, then
+    /// each text.
+    pub(crate) fn sets(&self) -> impl Iterator<Item = Option<&str>> {
+        std::iter::once(None).chain(self.texts.iter().map(|text| Some(text.as_str())))
+    }
+
+    /// The most words `value` splits into, at any of [`Self::sets`].
+    pub(crate) fn most_fields(&self, value: &str) -> usize {
+        self.sets()
+            .map(|ifs| value.split(|c| Self::splits_at(ifs, c)).count())
+            .max()
+            .unwrap_or(1)
+    }
 }
 
 /// The most variables one read of a value follows through the values that
@@ -127,6 +168,8 @@ pub(crate) struct Values {
     pub(crate) shifted: bool,
     /// What a read by arithmetic of a variable runs, worked out once.
     followed: HashMap<String, Rc<Followed>>,
+    /// What the line sets `IFS` to in the shell itself.
+    ifs: Splits,
 }
 
 impl Values {
@@ -172,6 +215,30 @@ impl Values {
             }
         }
         entry.texts.push(text);
+    }
+
+    /// Note that the shell is given `value` for `IFS`, which an unquoted
+    /// expansion is then split at.
+    pub(crate) fn set_ifs(&mut self, value: &Value) {
+        let Value::Text(text) = value else {
+            self.ifs.unknown = true;
+            return;
+        };
+        let default = text.chars().all(|c| Splits::splits_at(None, c))
+            && [' ', '\t', '\n'].iter().all(|c| text.contains(*c));
+        if default || self.ifs.texts.contains(text) {
+            return;
+        }
+        if self.ifs.texts.len() >= MOST_IFS {
+            self.ifs.unknown = true;
+        } else {
+            self.ifs.texts.push(text.clone());
+        }
+    }
+
+    /// What an unquoted expansion is split at, as the line sets `IFS`.
+    pub(crate) fn splits(&self) -> Rc<Splits> {
+        Rc::new(self.ifs.clone())
     }
 
     /// Note that the line sets `name` to `arg`, a word that expands other
@@ -500,6 +567,11 @@ pub(crate) struct Held {
     /// variable has more than are kept, or the words expand more variables,
     /// or the values make more readings, than are read together.
     pub(crate) lost: bool,
+    /// Whether a word expands a variable with a value outside quotes that
+    /// splits differently at the `IFS` the line sets, which is only known
+    /// when it runs: a value of letters and digits alone is the same
+    /// wherever it splits.
+    pub(crate) split_unknown: bool,
 }
 
 /// The values the line gives the variables the words `args` expand, as
@@ -518,6 +590,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     if values.is_empty() {
         return held;
     }
+    let splits = values.splits();
     // The variables the words expand that the line gives values, once each,
     // and by word the ones it expands.
     let mut bindings: Vec<unit::Binding> = Vec::new();
@@ -562,12 +635,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
                     let texts: Vec<String> = texts
                         .iter()
                         .filter(|text| {
-                            !split.contains(&name)
-                                || text
-                                    .split(crate::effect::operands::splits_words)
-                                    .filter(|part| !part.is_empty())
-                                    .count()
-                                    <= MOST_SPLIT
+                            !split.contains(&name) || splits.most_fields(text) <= MOST_SPLIT
                         })
                         .cloned()
                         .collect();
@@ -576,6 +644,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
                         bindings.push(unit::Binding {
                             variable: name.clone(),
                             words: texts,
+                            ifs: Rc::clone(&splits),
                             units: 0..0,
                             reads: 0..0,
                         });
@@ -596,6 +665,14 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     if bindings.is_empty() {
         return held;
     }
+    held.split_unknown = splits.unknown
+        && bindings.iter().any(|binding| {
+            split.contains(&binding.variable)
+                && binding
+                    .words
+                    .iter()
+                    .any(|word| !word.chars().all(|c| c.is_ascii_alphanumeric()))
+        });
     let readings = |of: &[usize]| {
         of.iter()
             .try_fold(1_usize, |count, index| {

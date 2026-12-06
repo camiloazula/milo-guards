@@ -17,6 +17,7 @@ use super::{git, git_subcommand, Kind};
 use crate::path::{Access, Place, Resolver};
 use crate::powershell::Params;
 use crate::unit::{Arg, Binding, Stage, Unit};
+use crate::values::Splits;
 use crate::Shell;
 
 /// What judging a unit needs besides the unit.
@@ -1630,9 +1631,22 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
             count.checked_mul(binding.words.len())
         })
         .filter(|count| *count <= LIMIT)?;
+    // The values of `IFS` each combination is read split at: the default, then
+    // each the line sets, one after the other.
+    let mut sets: Vec<Option<&str>> = vec![None];
+    for text in enclosing.iter().flat_map(|binding| &binding.ifs.texts) {
+        if !sets.contains(&Some(text.as_str())) {
+            sets.push(Some(text.as_str()));
+        }
+    }
+    let mut set = 0;
+    // The words of each copy, to leave out one that a value of `IFS` splits
+    // as an earlier did.
+    let mut made: Vec<Vec<Arg>> = Vec::new();
     let mut copies = Vec::with_capacity(combinations);
     let mut chosen = vec![0_usize; enclosing.len()];
     loop {
+        let ifs = sets.get(set).copied().flatten();
         let pairs: Vec<(&str, &str)> = enclosing
             .iter()
             .zip(&chosen)
@@ -1646,7 +1660,7 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
             .args
             .iter()
             .flat_map(|arg| {
-                substitute(arg, &pairs, posix).map_or_else(
+                substitute(arg, &pairs, posix, ifs).map_or_else(
                     || vec![arg.clone()],
                     |words| {
                         changed = true;
@@ -1661,24 +1675,34 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         // A value with blanks, expanded unquoted, is more words: the words
         // of the unit are no longer in step with its arguments.
         let split = args.len() != unit.args.len();
-        copies.push(Unit {
-            args,
-            lookalikes: if split {
-                Vec::new()
-            } else {
-                unit.lookalikes.clone()
-            },
-            words: if split {
-                crate::located::Worded::default()
-            } else {
-                unit.words.clone()
-            },
-            ..unit.clone()
-        });
-        // The next combination, as an odometer.
+        let again = sets.len() > 1 && made.contains(&args);
+        if sets.len() > 1 && !again {
+            made.push(args.clone());
+        }
+        if !again {
+            copies.push(Unit {
+                args,
+                lookalikes: if split {
+                    Vec::new()
+                } else {
+                    unit.lookalikes.clone()
+                },
+                words: if split {
+                    crate::located::Worded::default()
+                } else {
+                    unit.words.clone()
+                },
+                ..unit.clone()
+            });
+        }
+        // The next combination, as an odometer, then the next value of `IFS`.
         let mut place = 0;
         loop {
             let Some(digit) = chosen.get_mut(place) else {
+                set += 1;
+                if set < sets.len() {
+                    break;
+                }
                 return Some(copies);
             };
             *digit += 1;
@@ -1692,14 +1716,6 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
             place += 1;
         }
     }
-}
-
-/// Whether the shell splits a value at `c` when it expands outside quotes: at
-/// a space, a tab and a newline, the characters of its default `IFS`. Any
-/// other blank (a carriage return, a form feed, a no-break space) stays in a
-/// word.
-pub(crate) fn splits_words(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n')
 }
 
 /// The most words `arg` comes to when the variables in `group` are replaced
@@ -1725,7 +1741,7 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
             let longest = binding
                 .words
                 .iter()
-                .map(|value| value.split(splits_words).count())
+                .map(|value| binding.ifs.most_fields(value))
                 .max()
                 .unwrap_or(1);
             words = words.saturating_add(longest.saturating_sub(1));
@@ -1767,8 +1783,15 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
 /// it runs, so that the word is a template (`-T$Y/…` once `$X` is `-T`). A
 /// word with blanks in it, expanded outside quotes in a POSIX shell, is split
 /// at them into the words the shell makes of it (`posix`), so the word is more
-/// than one, or none.
-fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>> {
+/// than one, or none. A word is split at the characters of `ifs`, a space, a
+/// tab and a newline for `None`.
+fn substitute(
+    arg: &Arg,
+    pairs: &[(&str, &str)],
+    posix: bool,
+    ifs: Option<&str>,
+) -> Option<Vec<Arg>> {
+    let splits = |c: char| Splits::splits_at(ifs, c);
     let word = |name: &str| {
         pairs
             .iter()
@@ -1784,8 +1807,8 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
             let name = only.name.as_deref()?;
             let alone = only.written.as_deref() == Some(source.as_str());
             let word = word(name).filter(|_| alone)?;
-            Some(if posix && word.contains(splits_words) {
-                word.split(splits_words)
+            Some(if posix && word.contains(splits) {
+                word.split(splits)
                     .filter(|part| !part.is_empty())
                     .map(|part| Arg::Known(part.to_string()))
                     .collect()
@@ -1812,9 +1835,9 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
                     continue;
                 };
                 put = true;
-                if posix && !expansion.quoted && value.contains(splits_words) {
+                if posix && !expansion.quoted && value.contains(splits) {
                     split = true;
-                    for (at, part) in value.split(splits_words).enumerate() {
+                    for (at, part) in value.split(splits).enumerate() {
                         if at > 0 {
                             made.push(String::new());
                         }
