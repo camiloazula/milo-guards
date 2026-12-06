@@ -499,6 +499,14 @@ fn variable_name(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<
     (!name.is_empty()).then_some(name)
 }
 
+/// The text of `source`, one ANSI-C string written whole (`$'a\nb'`), as the
+/// shell reads it; `None` for anything else, or a string that does not close.
+pub(crate) fn ansi_text(source: &str) -> Option<String> {
+    let mut iter = source.strip_prefix("$'")?.chars().peekable();
+    let decoded = ansi_c(&mut iter)?;
+    iter.next().is_none().then(|| decoded.into_iter().collect())
+}
+
 /// The characters of an ANSI-C string (`$'…'`) whose opening quote has been
 /// read, up to the closing one: `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\e` and
 /// the rest as bash reads them. `None` when it does not close.

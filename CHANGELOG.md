@@ -6,6 +6,19 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX unquoted expansion is split at the characters
+  the line sets `IFS` to, not only at a blank
+  ([#490](https://github.com/camiloazula/milo-guards/issues/490)).
+  `X="a:/home/me/.ssh/id_rsa"; IFS=:; cat $X` was `safe` and is `read_secret`:
+  a value is read split at the default and at each text the shell is given for
+  `IFS` (`IFS=:`, `export IFS=,`, `IFS=$'\n'`, `local IFS=:`), wherever in the
+  line it is set, as the values of variables are read. An empty `IFS` splits
+  nothing, and an assignment before a command (`IFS=: cmd`, `IFS=, read x`)
+  is for that command and changes no word of the line. An `IFS` only known
+  when it runs (`IFS=$Y`, `IFS=$(cmd)`, `read IFS`) splits anywhere, so an
+  unquoted expansion of a value that is more than letters and digits is
+  `unknown`; `"$X"` is never split. `$'…'` gives its text to a variable, so
+  that `IFS=$'\n'` is read.
 - `milo-guards-shell`: two or more variables side by side in one word
   (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
   hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).

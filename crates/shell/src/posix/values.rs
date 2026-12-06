@@ -114,11 +114,25 @@ impl Walker<'_> {
     /// of `name`, and for the walk to read again where `node` runs, when
     /// `name` has the integer attribute or is a reference.
     fn record(&mut self, node: Node<'_>, name: &str, value: Value) {
+        // `IFS=: cmd` sets it for `cmd` only, and the shell still splits the
+        // words of the line at what it was.
+        if name == "IFS" && !Self::is_prefix(node) {
+            self.split.values.set_ifs(&value);
+        }
         self.split.values.add(name, value.clone());
         self.sets
             .entry(node.id())
             .or_default()
             .push((name.to_string(), value));
+    }
+
+    /// Whether `node` is an assignment before a command (`IFS=: cmd`), which
+    /// the command alone sees, and not one the shell makes.
+    fn is_prefix(node: Node<'_>) -> bool {
+        node.kind() == "variable_assignment"
+            && node
+                .parent()
+                .is_some_and(|parent| parent.kind() == "command")
     }
 
     /// The name an assignment sets, without a subscript: `a[i]=x` sets `a`.
@@ -226,6 +240,11 @@ impl Walker<'_> {
         let written = unit::text(&node, self.source);
         if self.is_number(node) {
             return Value::Text("0".to_string());
+        }
+        // `$'…'` is the text its escapes make, a newline or a tab among them.
+        if node.kind() == "ansi_c_string" {
+            return crate::brace::ansi_text(written)
+                .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
         }
         // Any other node is a value only known when it runs, whatever it
         // holds, so it is not walked: an assignment in `for (( ))` gives
