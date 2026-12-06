@@ -6,6 +6,41 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX unquoted expansion is split at the characters
+  the line sets `IFS` to, not only at a blank
+  ([#490](https://github.com/camiloazula/milo-guards/issues/490)).
+  `X="a:/home/me/.ssh/id_rsa"; IFS=:; cat $X` was `safe` and is `read_secret`:
+  a value is read split at the default and at each text the shell is given for
+  `IFS` (`IFS=:`, `export IFS=,`, `IFS=$'\n'`, `local IFS=:`), wherever in the
+  line it is set, as the values of variables are read. An empty `IFS` splits
+  nothing, and an assignment before a command (`IFS=: cmd`, `IFS=, read x`)
+  is for that command and changes no word of the line. An `IFS` only known
+  when it runs (`IFS=$Y`, `IFS=$(cmd)`, `read IFS`) splits anywhere, so an
+  unquoted expansion of a value that is more than letters and digits is
+  `unknown`; `"$X"` is never split. `$'…'` gives its text to a variable, so
+  that `IFS=$'\n'` is read.
+- `milo-guards-shell`: a value `$'…'` gives a variable is read as the text its
+  escapes make, and split where it is expanded outside quotes at a space, a
+  tab and a newline only, as the shell does with its default `IFS`
+  ([#491](https://github.com/camiloazula/milo-guards/issues/491)).
+  `X=$'a\n/home/me/.ssh/id_rsa'; cat $X` was `safe`, as the value was only
+  known when it runs; it is `read_secret`, as the same value in single quotes
+  is, and `cat "$X"` stays one word. A carriage return, a form feed and a
+  no-break space no longer split a value, as they do not in the shell.
+- `milo-guards-shell`: a POSIX variable the line sets from other variables is
+  read for what they hold
+  ([#489](https://github.com/camiloazula/milo-guards/issues/489)).
+  `X=~/.ssh/id_rsa; Y=$X; cat $Y` read the key and was `safe`, as were
+  `Y="$HOME/.ssh"; Z=$Y/id_rsa; cat $Z` and
+  `Y=${X:-~/.ssh/id_rsa}; cat $Y`. A value written from variables (`$x`,
+  `"$x/id_rsa"`, `${x}.pub`, `${x:-w}`, `$x$y`) now comes to each value the
+  line gives the variables it names, followed through other such values, with
+  `export`, `local`, `declare` and `readonly` (quoted or not), `+=` and a
+  `for` word. A variable the line gives no value (`Y=$X` with `X` unknown)
+  stays only known when it runs, as a lone `$X` is: a read of it is `safe`, a
+  delete of it is risky. A cycle (`X=$Y; Y=$X`) comes to nothing, and a chain
+  longer than 16 steps, or a value that grows past 4 KiB or 16 values, is
+  `unknown`.
 - `milo-guards-shell`: the options and variables of Ruby's tooling that load
   code are read as the ones before them were
   ([#354](https://github.com/camiloazula/milo-guards/issues/354)). Each of
@@ -178,7 +213,6 @@ a caller is here, what it changes inside a guard is in the commits.
   (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
   substitution is still only known when it runs. One answer moves with it:
   `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
-
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).

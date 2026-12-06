@@ -114,11 +114,25 @@ impl Walker<'_> {
     /// of `name`, and for the walk to read again where `node` runs, when
     /// `name` has the integer attribute or is a reference.
     fn record(&mut self, node: Node<'_>, name: &str, value: Value) {
+        // `IFS=: cmd` sets it for `cmd` only, and the shell still splits the
+        // words of the line at what it was.
+        if name == "IFS" && !Self::is_prefix(node) {
+            self.split.values.set_ifs(&value);
+        }
         self.split.values.add(name, value.clone());
         self.sets
             .entry(node.id())
             .or_default()
             .push((name.to_string(), value));
+    }
+
+    /// Whether `node` is an assignment before a command (`IFS=: cmd`), which
+    /// the command alone sees, and not one the shell makes.
+    fn is_prefix(node: Node<'_>) -> bool {
+        node.kind() == "variable_assignment"
+            && node
+                .parent()
+                .is_some_and(|parent| parent.kind() == "command")
     }
 
     /// The name an assignment sets, without a subscript: `a[i]=x` sets `a`.
@@ -174,7 +188,11 @@ impl Walker<'_> {
             Some(value) if !self.ends_word(value) => {
                 vec![Value::Unknown(unit::text(&value, self.source).to_string())]
             }
-            Some(value) => vec![self.value(value)],
+            Some(value) => {
+                let found = self.value(value);
+                self.note_made(&name, value, &found, appends);
+                vec![found]
+            }
         };
         for value in found {
             let value = if appends {
@@ -184,6 +202,25 @@ impl Walker<'_> {
             };
             self.record(node, &name, value);
         }
+    }
+
+    /// Note that `node`, a word that gives `name` the value `value`, is made
+    /// of other variables when `value` is only known when it runs because it
+    /// expands them (`y=$x`, `z="$y/id_rsa"`): a command that expands `name`
+    /// is read with the values the line gives those variables.
+    /// With `append`, for `name+=…`, what each text it held, or none, comes
+    /// to with this added.
+    fn note_made(&mut self, name: &str, node: Node<'_>, value: &Value, append: bool) {
+        if !matches!(value, Value::Unknown(_))
+            || !matches!(
+                node.kind(),
+                "simple_expansion" | "expansion" | "string" | "concatenation" | "word"
+            )
+        {
+            return;
+        }
+        let arg = self.arg(node);
+        self.split.values.add_made(name, &arg, append);
     }
 
     /// Whether the word `node` ends where the shell ends it: at the end of
@@ -226,6 +263,11 @@ impl Walker<'_> {
         let written = unit::text(&node, self.source);
         if self.is_number(node) {
             return Value::Text("0".to_string());
+        }
+        // `$'…'` is the text its escapes make, a newline or a tab among them.
+        if node.kind() == "ansi_c_string" {
+            return crate::brace::ansi_text(written)
+                .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
         }
         // Any other node is a value only known when it runs, whatever it
         // holds, so it is not walked: an assignment in `for (( ))` gives
@@ -380,6 +422,7 @@ impl Walker<'_> {
                     value => value,
                 }
             };
+            self.note_made(&name, word, &value, false);
             self.record(node, &name, value);
         }
     }
@@ -440,7 +483,10 @@ impl Walker<'_> {
         let name = name.split('[').next().unwrap_or_default().to_string();
         let value = match value {
             Arg::Known(text) => Value::Text(text),
-            other => Value::Unknown(other.text().to_string()),
+            other => {
+                self.split.values.add_made(&name, &other, false);
+                Value::Unknown(other.text().to_string())
+            }
         };
         self.attribute(&name, attributes);
         self.record(node, &name, value);
@@ -612,6 +658,7 @@ impl Walker<'_> {
                 Value::Text(written.to_string())
             };
             let key = unit::text(&node, self.source).to_string();
+            self.note_made(&key, word, &value, false);
             self.record(node, &key, value);
             return;
         }
