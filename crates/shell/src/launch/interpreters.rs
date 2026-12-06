@@ -1872,21 +1872,23 @@ pub(crate) fn rails_or_rake<'a>(
             }
         }
         key if is_ruby(key) => {
-            let read = options(key, own_args(key, args));
-            let at = read.script.filter(|_| !read.searches)?;
-            let name = args.get(at)?.known()?;
-            let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
             // Where it is looked up is not told, and Windows and macOS read a
             // file's name in any case.
-            let name = name.to_ascii_lowercase();
+            let (name, rest) = ruby_script(key, args)?;
             match name.as_str() {
-                "rails" => Some(Ok((true, args.get(at + 1..)?))),
-                "rake" => Some(Ok((false, args.get(at + 1..)?))),
+                "rails" => Some(Ok((true, rest))),
+                "rake" => Some(Ok((false, rest))),
                 _ => None,
             }
         }
         _ => None,
     }
+}
+
+/// Whether the program `key` runs the template task of rails or rake
+/// (`app:template`, `rails:template`), whose template is `LOCATION`.
+pub(crate) fn runs_template(key: &str, args: &[Arg]) -> bool {
+    matches!(rails_or_rake(key, args), Some(Ok((_, rest))) if names_template(rest))
 }
 
 /// Whether the program `key` runs `rake` with `args`: `rake`, `spring rake`,
@@ -1914,6 +1916,417 @@ pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
         }),
         _ => false,
     }
+}
+
+/// What the test and lint tools of Ruby load, from their options.
+#[derive(Default)]
+pub(crate) struct ToolLoads {
+    /// The libraries `-r` (`--require`) names, a library by name or a path.
+    pub(crate) libraries: Vec<Arg>,
+    /// The folders `-I` adds to the load path, and the file of options
+    /// `-O` (`--options`) reads: lists of paths.
+    pub(crate) paths: Vec<Arg>,
+    /// The spec files and folders rspec is told to run.
+    pub(crate) files: Vec<Arg>,
+    /// What each tool reads from where it is, a temporary folder no
+    /// exception: rspec's default path and its patterns, rubocop's
+    /// configuration file and the files and folders it inspects, whose
+    /// own configuration (which may load code) it reads from the folder each
+    /// is in and those above it.
+    pub(crate) places: Vec<Arg>,
+}
+
+/// The options of rspec that take the next word as their value, from its
+/// option parser (`rspec-core`'s `option_parser.rb`): `-I`, `-r`, `-O` and the
+/// patterns and the default path are read apart. `-w` and `--warnings`, `-p`
+/// and `--profile` (which takes a count only when the next word does not start
+/// with a dash, so the word may be a spec file), `--bisect` and `--fail-fast`
+/// (a value only after `=`) take none.
+const RSPEC_VALUES: [&str; 16] = [
+    "-e",
+    "--example",
+    "-E",
+    "--example-matches",
+    "-f",
+    "--format",
+    "-o",
+    "--out",
+    "-t",
+    "--tag",
+    "--seed",
+    "--order",
+    "--failure-exit-code",
+    "--error-exit-code",
+    "--deprecation-out",
+    "--drb-port",
+];
+
+/// The options of rspec that name where it looks for its examples: the
+/// default path and the patterns of the files it loads (a list at its commas,
+/// and a part joined to the default path unless it is absolute).
+const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
+
+/// The most paths a value of rspec's patterns is expanded to; a value with
+/// more is read as one only known when it runs.
+const MOST_PLACES: usize = 64;
+
+/// The most steps (a path whose first group is expanded, or that has none)
+/// the expansion of one value takes, a multiple of [`MOST_PLACES`] that holds
+/// every pattern of a few groups of a few alternatives with room to spare:
+/// past it the value is only known when it runs. Each step scans a path no
+/// longer than the value, so the work a value costs is bounded by it and by
+/// the value's length, however its groups nest or how many alternatives are
+/// empty.
+const MOST_STEPS: usize = 8 * MOST_PLACES;
+
+/// The most bytes, brace groups and levels of braces inside one another a
+/// value of rspec's patterns has to be expanded: a longer one, or one with
+/// more, is only known when it runs, so what a line makes the guard copy and
+/// rescan is bounded by these, not by the length of the line.
+const MOST_PATTERN: usize = 4096;
+const MOST_GROUPS: usize = 64;
+const MOST_NESTED: usize = 8;
+
+/// A value of rspec's `--default-path`, `--pattern` or `--exclude-pattern`
+/// as the places it names. rspec hands the patterns to `Dir.glob` as one
+/// group of alternatives (`{a,b}`, a comma and the spaces around it being the
+/// separator), so the value is expanded the way a glob expands it: each
+/// brace group into its alternatives, nested ones too, and each path it makes
+/// is a place (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`). A value
+/// that has an escape (a glob drops a backslash, so `spec/.\./x` is
+/// `spec/../x`), whose braces do not pair, that is longer than
+/// [`MOST_PATTERN`], has more than [`MOST_GROUPS`] groups or [`MOST_NESTED`]
+/// levels of them, or that expands to more than [`MOST_PLACES`] is only known
+/// when it runs.
+fn place_parts(value: Arg) -> Vec<Arg> {
+    let Some(text) = value.known() else {
+        return vec![value];
+    };
+    match expand_braces(text) {
+        Some(paths) => paths.into_iter().map(Arg::Known).collect(),
+        None => vec![Arg::Unknown(
+            "a pattern of files whose braces are not read".to_string(),
+        )],
+    }
+}
+
+/// What a glob makes of the patterns `text` (a list at its commas, as rspec
+/// reads it): each of the paths its braces expand to, `None` when they cannot
+/// be read (see [`place_parts`]). The text is bounded before any of it is
+/// copied, the paths (the empty ones too, which are dropped but still a leaf
+/// of the expansion) are counted before each group's alternatives are made,
+/// and the steps are counted as they are taken, so at most [`MOST_STEPS`]
+/// paths are scanned, none longer than the text, whatever the groups hold.
+fn expand_braces(text: &str) -> Option<Vec<String>> {
+    if text.len() > MOST_PATTERN || text.contains('\\') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut groups = 0usize;
+    for c in text.chars() {
+        match c {
+            '{' => {
+                depth += 1;
+                groups += 1;
+                if depth > MOST_NESTED || groups > MOST_GROUPS {
+                    return None;
+                }
+            }
+            '}' => depth = depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return None;
+    }
+    // rspec strips the spaces around each comma and wraps the list in braces.
+    let list = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let mut pending = vec![format!("{{{list}}}")];
+    let mut found = Vec::new();
+    let mut empty = 0usize;
+    let mut steps = 0usize;
+    while let Some(path) = pending.pop() {
+        steps += 1;
+        if steps > MOST_STEPS {
+            return None;
+        }
+        let Some(open) = path.find('{') else {
+            if path.contains('}') {
+                return None;
+            }
+            if path.is_empty() {
+                empty += 1;
+            } else {
+                found.push(path);
+            }
+            continue;
+        };
+        // The group that opens at `open`, and where it closes.
+        let mut depth = 0usize;
+        let mut close = None;
+        let mut cuts = Vec::new();
+        for (at, c) in path.char_indices().skip_while(|(at, _)| *at < open) {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(at);
+                        break;
+                    }
+                }
+                ',' if depth == 1 => cuts.push(at),
+                _ => {}
+            }
+        }
+        let close = close?;
+        cuts.push(close);
+        // The alternatives are counted before any is made, the empty paths
+        // dropped from the result among them.
+        if pending.len() + found.len() + empty + cuts.len() > MOST_PLACES {
+            return None;
+        }
+        let (before, after) = (&path[..open], &path[close + 1..]);
+        let mut start = open + 1;
+        for cut in cuts {
+            pending.push(format!("{before}{}{after}", &path[start..cut]));
+            start = cut + 1;
+        }
+    }
+    Some(found)
+}
+
+/// How many paths the patterns in the options `text` of rspec (or of
+/// rubocop, or rake's test task) may expand to, at most, and none for a word
+/// with no group and no comma. Each word of the options is read as
+/// [`expand_braces`] reads a value, as one group of alternatives (`{word}`):
+/// the groups of an alternative multiply, the alternatives of a group add (a
+/// comma outside the groups of a word separates patterns, as one inside a group
+/// separates alternatives), and so do the words (a space is no separator inside
+/// a group, but the options are split into words before a value is read, so none
+/// holds one). An empty alternative is counted, as [`expand_braces`] counts it.
+/// It is worked out in one scan of the text, without expanding anything, so
+/// what a line holds can be counted against what is judged for every command,
+/// and it saturates; it is never less than the paths [`expand_braces`] makes
+/// of a word.
+pub(crate) fn pattern_places(text: &str) -> usize {
+    // Each open group, the text itself the first: the places of its
+    // alternatives before the one it is in, of that one so far, and whether
+    // that one has a group (for the text, a group or a comma).
+    let mut frames = vec![(0usize, 1usize, false)];
+    // The group that closes is one more factor of the alternative it is in.
+    let fold = |frames: &mut Vec<(usize, usize, bool)>| {
+        let (sum, product, _) = frames.pop().unwrap_or_default();
+        if let Some((_, outer, grouped)) = frames.last_mut() {
+            *outer = outer.saturating_mul(sum.saturating_add(product));
+            *grouped = true;
+        }
+    };
+    for c in text.chars() {
+        match c {
+            '{' => frames.push((0, 1, false)),
+            '}' if frames.len() > 1 => fold(&mut frames),
+            ',' | ' ' | '\t' | '\n' | '\r' => {
+                let inside = frames.len() > 1;
+                if let Some((sum, product, grouped)) = frames.last_mut() {
+                    if c == ',' {
+                        // An alternative ends, of a group or of the word, and
+                        // a word with a comma is a list however it ends.
+                        *sum = sum.saturating_add(*product);
+                        (*product, *grouped) = (1, !inside);
+                    } else if !inside {
+                        // A word ends; a space inside a group is no separator.
+                        if *grouped {
+                            *sum = sum.saturating_add(*product);
+                        }
+                        (*product, *grouped) = (1, false);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // Groups left open are counted as they stand.
+    while frames.len() > 1 {
+        fold(&mut frames);
+    }
+    frames.first().map_or(0, |(sum, product, grouped)| {
+        sum.saturating_add(if *grouped { *product } else { 0 })
+    })
+}
+
+/// The options of rubocop that take the next word as their value (the ones
+/// that take a list of cops, or a revision, take it only when it does not
+/// start with a dash, so that word is let be a file the guard judges). The
+/// ones `-c`, `-r`, `--plugin`, `--stdin` and `--list-enabled-cops-for`
+/// name are read apart.
+const RUBOCOP_VALUES: [&str; 11] = [
+    "-f",
+    "--format",
+    "-o",
+    "--out",
+    "-C",
+    "--cache",
+    "--cache-root",
+    "--fail-level",
+    "--max-offenses-per-cop",
+    "--exclude-limit",
+    "--explain",
+];
+
+/// The options of rubocop that take a file or folder, as its operands are:
+/// `--stdin` names the file it reads as, and `--list-enabled-cops-for` the one
+/// it lists the cops of; the configuration each is judged by is the one of the
+/// folder it is in and those above it.
+const RUBOCOP_FILES: [&str; 2] = ["stdin", "list-enabled-cops-for"];
+
+/// The long options of rspec and of rubocop that load code, each read as
+/// `OptionParser` reads it, so any start of the name that is no other's
+/// (`--req`): the libraries (and rubocop's plugins) and the lists of paths;
+/// rubocop's configuration file, which may name libraries to load, is read
+/// by where it is.
+const RSPEC_LIBRARIES: [&str; 1] = ["require"];
+const RSPEC_LISTS: [&str; 2] = ["include", "options"];
+const RUBOCOP_LIBRARIES: [&str; 2] = ["require", "plugin"];
+const RUBOCOP_CONFIG: [&str; 1] = ["config"];
+
+/// The short options of rspec and of rubocop (other than `-r`, `-I`, `-O` and
+/// rubocop's `-c`) that take a value: in a bundle of flags (`-wf doc`) the
+/// rest of the bundle, or the next word, is theirs.
+const RSPEC_SHORT_VALUES: [char; 6] = ['e', 'E', 'f', 'o', 't', 'P'];
+const RUBOCOP_SHORT_VALUES: [char; 4] = ['f', 'o', 's', 'C'];
+
+/// The script the Ruby `key` runs and the words after it, when it is a
+/// binstub of a tool by name (`ruby bin/rspec`), its name in lower case.
+fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a [Arg])> {
+    let read = options(key, own_args(key, args));
+    let at = read.script.filter(|_| !read.searches)?;
+    let name = args.get(at)?.known()?;
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    Some((name.to_ascii_lowercase(), args.get(at + 1..)?))
+}
+
+/// What `rspec` and `rubocop` load: `-r` and `--require` (as `OptionParser`
+/// reads them, the value joined, after `=` or the next word, in a bundle of
+/// flags, and as any start of the long name), rubocop's `--plugin` and
+/// `-c`/`--config` (a file that names libraries to load, judged by where it
+/// is), rspec's `-I` and `-O` (`--options`), its default path and patterns,
+/// and the spec files rspec runs and the files and folders rubocop inspects
+/// (it reads the configuration of the folders each is in), the words that are
+/// no option and no option's value. `None` for any other program; `ruby
+/// bin/rspec` is rspec.
+pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
+    let (tool, args) = match key {
+        "rspec" | "rubocop" => (key.to_string(), args),
+        key if is_ruby(key) => {
+            let (name, rest) = ruby_script(key, args)?;
+            (name, rest)
+        }
+        _ => return None,
+    };
+    let rspec = tool == "rspec";
+    if !rspec && tool != "rubocop" {
+        return None;
+    }
+    let (libraries, lists): (&[&str], &[&str]) = if rspec {
+        (&RSPEC_LIBRARIES, &RSPEC_LISTS)
+    } else {
+        (&RUBOCOP_LIBRARIES, &[])
+    };
+    let (places, files): (&[&str], &[&str]) = if rspec {
+        (&RSPEC_PLACES, &[])
+    } else {
+        (&RUBOCOP_CONFIG, &RUBOCOP_FILES)
+    };
+    let mut found = ToolLoads::default();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else {
+            // A word only known when it runs may be a file the tool is given.
+            found.files.push(arg.clone());
+            continue;
+        };
+        if text == "--" {
+            found.files.extend(iter.by_ref().cloned());
+            break;
+        }
+        let known = |value: &str| Arg::Known(value.to_string());
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, joined) = long
+                .split_once('=')
+                .map_or((long, None), |(name, joined)| (name, Some(joined)));
+            let starts = |names: &[&str]| {
+                !name.is_empty() && names.iter().any(|loader| loader.starts_with(name))
+            };
+            let target = if starts(libraries) {
+                Some(&mut found.libraries)
+            } else if starts(lists) {
+                Some(&mut found.paths)
+            } else {
+                None
+            };
+            if let Some(target) = target {
+                target.extend(joined.map(known).or_else(|| iter.next().cloned()));
+            } else if starts(places) || starts(files) {
+                let value = joined.map(known).or_else(|| iter.next().cloned());
+                if starts(files) {
+                    found.files.extend(value);
+                } else if rspec {
+                    found
+                        .places
+                        .extend(value.map(place_parts).unwrap_or_default());
+                } else {
+                    found.places.extend(value);
+                }
+            } else if joined.is_none() {
+                let takes = if rspec {
+                    RSPEC_VALUES.contains(&text)
+                } else {
+                    RUBOCOP_VALUES.contains(&text)
+                };
+                if takes {
+                    iter.next();
+                }
+            }
+        } else if let Some(letters) = text.strip_prefix('-').filter(|l| !l.is_empty()) {
+            // A bundle of flags: each letter is read until one takes a value.
+            for (at, letter) in letters.char_indices() {
+                let rest = &letters[at + letter.len_utf8()..];
+                let target = match letter {
+                    'r' => Some(&mut found.libraries),
+                    'c' if !rspec => Some(&mut found.places),
+                    's' if !rspec => Some(&mut found.files),
+                    'I' | 'O' if rspec => Some(&mut found.paths),
+                    'P' if rspec => Some(&mut found.places),
+                    _ => None,
+                };
+                let takes = target.is_some()
+                    || if rspec {
+                        RSPEC_SHORT_VALUES.contains(&letter)
+                    } else {
+                        RUBOCOP_SHORT_VALUES.contains(&letter)
+                    };
+                if !takes {
+                    continue;
+                }
+                let value = if rest.is_empty() {
+                    iter.next().cloned()
+                } else {
+                    Some(known(rest))
+                };
+                if let Some(target) = target {
+                    match value {
+                        Some(value) if letter == 'P' => target.extend(place_parts(value)),
+                        value => target.extend(value),
+                    }
+                }
+                break;
+            }
+        } else {
+            found.files.push(arg.clone());
+        }
+    }
+    Some(found)
 }
 
 /// The files `perl -pi -e CODE FILE…` edits in place, when every piece of
@@ -2614,6 +3027,11 @@ pub(crate) struct RakeOptions {
     /// The values of `-R` and `--rakelibdir`, lists of folders.
     pub(crate) lists: Vec<Arg>,
     pub(crate) unplaced: bool,
+    /// Whether `-g` (`--system`) makes rake load the rakefiles of the
+    /// system's folder (`~/.rake`), not the last of `-G` (`--no-system`).
+    pub(crate) system: bool,
+    /// The `NAME=VALUE` words, which rake sets in its environment, in order.
+    pub(crate) variables: Vec<(String, Arg)>,
 }
 
 /// Read the options of rake in `args`. They are read as `OptionParser` reads
@@ -2634,6 +3052,20 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
             return found;
         };
         if text == "--" {
+            // No more options, but rake still sets each `NAME=VALUE` that
+            // follows in its environment.
+            for arg in iter.by_ref() {
+                match arg.known() {
+                    None => found.unplaced = true,
+                    Some(text) => {
+                        if let Some((name, value)) = text.split_once('=') {
+                            found
+                                .variables
+                                .push((name.to_string(), Arg::Known(value.to_string())));
+                        }
+                    }
+                }
+            }
             break;
         }
         // The value an option that may have one takes: the next word, when it
@@ -2656,6 +3088,11 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
             if name == "require" {
                 found.unplaced = true;
                 return found;
+            }
+            match name {
+                "system" => found.system = true,
+                "no-system" | "nosystem" => found.system = false,
+                _ => {}
             }
             let given = value.map(|value| Arg::Known(value.to_string()));
             let value = if RAKE_CODE.contains(&name) || RAKE_VALUE.contains(&name) {
@@ -2706,14 +3143,22 @@ pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
                         }
                         break;
                     }
-                    'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 'g' | 'G' | 't' | 'v' | 'V'
-                    | 'X' | 'h' | 'H' => {}
+                    'g' => found.system = true,
+                    'G' => found.system = false,
+                    'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 't' | 'v' | 'V' | 'X' | 'h'
+                    | 'H' => {}
                     _ => {
                         found.unplaced = true;
                         return found;
                     }
                 }
             }
+        } else if let Some((name, value)) = text.split_once('=') {
+            // `NAME=VALUE` is set in rake's environment (`\w+` as the name: a
+            // word of any other name sets nothing that a reader looks for).
+            found
+                .variables
+                .push((name.to_string(), Arg::Known(value.to_string())));
         }
     }
     found
@@ -2856,8 +3301,9 @@ fn rails_own(args: &[Arg]) -> bool {
 
 /// The commands of rails of its own that stand in a namespace (`rails
 /// credentials:edit`), where a namespace of rake's (`db:migrate`) is rake's.
-const RAILS_NAMESPACED: [&str; 7] = [
+const RAILS_NAMESPACED: [&str; 8] = [
     "credentials:edit",
+    "secrets:edit",
     "credentials:show",
     "credentials:diff",
     "credentials:fetch",
@@ -2887,6 +3333,32 @@ pub(super) fn rails(args: &[Arg]) -> Launch {
     }
 }
 
+/// The file `rails new` (and `rails plugin new`) reads its options from, by
+/// `--rc FILE` or `--rc=FILE`: options that may name a template to run.
+pub(crate) fn rails_rc(key: &str, args: &[Arg]) -> Option<Arg> {
+    let Some(Ok((true, rest))) = rails_or_rake(key, args) else {
+        return None;
+    };
+    let first = rest.first().and_then(Arg::known);
+    if first != Some("new") && !(first == Some("plugin") && rest.get(1)?.known() == Some("new")) {
+        return None;
+    }
+    let mut iter = rest.iter();
+    while let Some(arg) = iter.next() {
+        match arg.known() {
+            Some("--") => break,
+            Some("--rc") => return iter.next().cloned(),
+            Some(text) => {
+                if let Some(joined) = text.strip_prefix("--rc=") {
+                    return Some(Arg::Known(joined.to_string()));
+                }
+            }
+            None => {}
+        }
+    }
+    None
+}
+
 /// The template `rails new` is given with `-m`, `-mURL`, `--template URL` or
 /// `--template=URL`.
 fn rails_template(args: &[Arg]) -> Option<Launch> {
@@ -2907,4 +3379,55 @@ fn rails_template(args: &[Arg]) -> Option<Launch> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{expand_braces, pattern_places};
+
+    #[test]
+    fn the_places_counted_are_never_fewer_than_the_paths_a_value_expands_to() {
+        // Every word of up to nine of these characters, the commas, braces and
+        // letters a pattern is made of (an empty alternative among them). A
+        // word with no group and no comma is no place, but the word itself,
+        // which the words of the options count, and is one path.
+        let mut checked = 0usize;
+        let mut words = vec![String::new()];
+        for _ in 0..9 {
+            let mut longer = Vec::new();
+            for word in &words {
+                for c in ['a', ',', '{', '}'] {
+                    let word = format!("{word}{c}");
+                    if let Some(paths) = expand_braces(&word) {
+                        assert!(
+                            pattern_places(&word).max(1) >= paths.len(),
+                            "{word}: {} places for {} paths",
+                            pattern_places(&word),
+                            paths.len()
+                        );
+                        checked += 1;
+                    }
+                    longer.push(word);
+                }
+            }
+            words = longer;
+        }
+        assert!(checked > 20_000, "{checked}");
+        // And a few of the shapes it is meant for, with what they make.
+        for (word, places) in [
+            ("a,b,c", 3),
+            ("a{b,c},d", 3),
+            ("a{b,c},d{e,f},g", 5),
+            ("{a,b}{c,d,e},f", 7),
+            ("{a,{b,c}}x,", 4),
+            (",,", 3),
+            ("a,b{c}", 2),
+            ("{a,b}{c,d}", 4),
+            ("spec/a,spec/b", 2),
+        ] {
+            assert_eq!(pattern_places(word), places, "{word}");
+            let paths = expand_braces(word).map_or(0, |paths| paths.len());
+            assert!(places >= paths, "{word}");
+        }
+    }
 }

@@ -5859,7 +5859,98 @@ outside), `RUBYOPT` by the libraries and load
 paths of its `-r`, `-I` and `--require` (a library by name is an installed one;
 `-W0`, `--yjit` and the like change nothing loaded), and a value only known when
 it runs, or an option of `RUBYOPT` the guard cannot place, is `unknown`;
-`RAKEOPT` is rake's options, `unknown` for rake. `BUNDLE_GEMFILE` is the
+`RAKEOPT` is rake's options, `unknown` for rake. Also read as loaders, for
+every program: `IRBRC`, `PRYRC`, `BUNDLE_USER_PLUGIN`, `RAKE_SYSTEM` and
+`JAVACMD` and `RUBY_BUILD_DEFINITIONS` (a file or a folder, judged by where
+it is), `SPEC_OPTS` (the libraries of `-r` and `--require`, as any start of
+the long name and in a bundle of flags, the folders of `-I` and the files of
+`-O` and `--options`, and the spec files it names) and `RUBOCOP_OPTS`, which
+rubocop reads as more arguments (read as rubocop's own options are, its
+libraries, plugins, `-c` and operands), rake's `TESTOPTS`,
+`TESTOPT`, `TEST_OPTS` and `TEST_OPT` (the same, and each word that is no
+option, which its test loader requires; rake hands them to `sh`, so a value
+with a shell's syntax or a quote, which `Shellwords` would split, is
+`unknown`), and the JVM's `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
+`JDK_JAVA_OPTIONS` and `JAVA_OPTS` (the agents, class path, module path, boot
+class path and options file they name, no other option, and `unknown` for a
+quote, for a `$`, a backtick or a list or redirect a launcher script may hand
+to a shell, for `-XX:OnError=` and `-XX:OnOutOfMemoryError=`, which run a
+command, and for what the guard does not read as a path: an `@FILE` of options,
+`-agentlib:`, `-Xrun`, a boot class path of another form, `--patch-module` and
+`--upgrade-module-path`). rake sets each
+`NAME=VALUE` word of its line in its own environment, so those are read as the
+line's own are (`rake test TESTOPTS='-r/tmp/evil'`, `rake test
+RUBYLIB=/opt/x`, and the ones after a `--` too), `TEST` and `SPEC` name the
+files its tasks run (read from its environment too, for `rake` only, and a
+value with a shell's syntax is `unknown`), and `-g` (`--system`, not a later
+`-G`) loads the rakefiles of `~/.rake`. `rspec` and `rubocop` (and the `ruby`
+that runs their binstub) load the libraries of `-r` and `--require`, rubocop's
+`--plugin` and `-c` (`--config`, a file that names libraries to load), and
+`rspec` the folders of `-I`, the files of `-O` and `--options`, its default path
+and patterns (`--default-path`, `-P`, `--pattern`, `--exclude-pattern`, a list
+at its commas, a temporary folder no exception) and the spec files it is given,
+judged by where they are (`rspec ../x_spec.rb`, and a folder that holds the
+workspace is outside it: `rspec ..`, `rubocop ..`). A pattern is read as
+`Dir.glob` reads it, wrapped in a group of alternatives by rspec: each brace
+group is expanded, nested ones too, and each path it makes is judged
+(`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`, outside); braces that do not
+pair, a backslash (a glob drops it: `spec/.\./x` is `spec/../x`), a value of
+more than 4 KB, more than 64 groups or 8 levels of them, and more than 64 paths
+are a value only known when it runs, `unknown`; each bound is checked before any
+group is expanded (the alternatives are counted before they are made, the paths
+that are empty too, which are dropped but still a leaf), and the steps of the
+expansion are capped (512), so the work of one value is bounded by them, not by
+the length of the line nor by what the groups hold. The options a line sets
+(`SPEC_OPTS`, `RUBOCOP_OPTS`, rake's `TESTOPTS`) are in the environment of every
+command after them, so what a value loads is worked out once, not for each
+command (the last 32 values are kept), and the paths of its patterns count
+among the parts it holds with its words and lists (a brace group's alternatives add and its groups multiply, and so does a list at its commas outside the groups: `-P a,b,c` is 3, `-P a{b,c},d{e,f},g` is 5): past 16 parts in one value
+or 32 in all the values held, the line's loaders are `unknown` for every
+program (`SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}'`, 64 paths, is), so
+each command judges at most 32 paths, not as many as the line has commands times
+the paths of a value (a value of 64 paths of 400 bytes, then commands to the
+length limit, took 1.8 s with the pattern expanded at each command, 5 s with
+groups of one alternative besides, and 0.2 s with no pattern; four values of a
+list of 64 paths at its commas took 1.4 s when such a list counted none). `rubocop` reads the
+configuration of the folder of each file it inspects, so its operands (and
+`--stdin` and `--list-enabled-cops-for`) are judged by where they are as spec
+files are, and its `-c` as a file that names libraries. The options that take
+the next word are the ones the parsers list (rspec's `option_parser.rb`,
+rubocop's `options.rb`), `-w` and `--warnings` of rspec not among them. A word
+of rake's `TESTOPTS` or of `SPEC_OPTS` that names a file, and rubocop's `-c`,
+is a path judged by where it is, whatever its spelling (`test/../../x.rb`
+leaves the workspace), not as a library, which a name with no `/` is not
+judged for (a library name whose `..` leaves the folder it is looked up in is a
+path, judged as it is spelled: `-r x/../../../../tmp/evil` leaves the
+workspace); `rails new --rc FILE` reads options from FILE; `gem install
+PATH.gem` builds the extensions of the gem it unpacks; `rbenv install PATH` and
+`ruby-build PATH FOLDER` run a definition (the first word that is no option)
+that is a script; `rvm in DIR do CMD` reads the `.rvmrc` of DIR, and runs CMD
+there; and `asdf plugin update` pulls and runs a plugin as `plugin add` does.
+The editor of `bundle open` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`), `gem open`
+(`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`) and `rails credentials:edit` and
+`encrypted:edit` is a command line, judged as any command. `rvm-shell`'s `-c`
+may stand in a bundle of flags (`-lc`) and without one it reads its commands
+from its input; `rvm-exec`
+takes a version or none, so each reading is judged; `chruby-exec VERSION --
+CMD` hands the words after the `--` to a shell as one line, after `chruby
+VERSION &&` (a word before the `--` of more than a version's characters is a
+script the line does not show, `unknown`); `rvm VERSION rake`,
+`gem` and `irb` run as `rvm VERSION ruby` does; and `nocorrect NAME=v cmd`
+gives `cmd` the assignment, as `time` does. The loaders a line sets in a loop,
+after a `trap` or a function whose body runs a command, or in a `DEBUG`,
+`ERR` or `RETURN` trap are also those of the commands the loop, the trap or the
+call runs before it, and `LOCATION` too in a command that runs `app:template`
+or calls a function when the line runs it. A variable the commands a loop or a
+trap runs read is given them for each distinct value, up to a count, past which
+(or for a value of more parts than are read) they are given a value only known
+when it runs, named after the class of names that overflowed (a lower case
+`rubyopt` is read only where Windows reads names in any case, so `for i in 1 2;
+do ruby a.rb; export rubyopt='-W0 …'; done` is `safe` on a POSIX machine), so
+the work is that of the commands. Not read: the editor of `bundle open` set
+later in a loop, a trap or a function (only a line that sets it before reads
+it), and a Rakefile or a Gemfile the folders above the workspace hold.
+`BUNDLE_GEMFILE` is the
 project's folder, judged as `--gemfile` is, for those tools too, and so is
 `RUBYGEMS_GEMDEPS` (`-` is the folder Ruby runs in). A Ruby that requires
 `bundler` (`-rbundler/setup`, any case, the name's `.` and `..` resolved as
