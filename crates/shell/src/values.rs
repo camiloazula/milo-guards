@@ -166,6 +166,36 @@ impl Values {
             .map(|entry| (entry.texts.as_slice(), entry.dropped))
     }
 
+    /// What a word that expands `name` may come to: the texts the line set
+    /// it to, as [`Self::kept`] says. For a `${x<op>word}` (see
+    /// [`defaulted`]) it is the words the line gives the expansion, which
+    /// the operator gives as a value, and the variable's own values, which
+    /// it gives when the variable has one.
+    fn kept_by_use(&self, name: &str) -> Option<(Vec<String>, bool)> {
+        let Some(form) = defaulted(name) else {
+            return self
+                .kept(name)
+                .map(|(texts, dropped)| (texts.to_vec(), dropped));
+        };
+        let keys = [
+            form.word.then_some(name),
+            form.variable.then_some(form.name),
+        ];
+        let mut texts: Vec<String> = Vec::new();
+        let mut dropped = false;
+        let mut found = false;
+        for (kept, was_dropped) in keys.into_iter().flatten().filter_map(|key| self.kept(key)) {
+            found = true;
+            dropped |= was_dropped;
+            for text in kept {
+                if !texts.contains(text) {
+                    texts.push(text.clone());
+                }
+            }
+        }
+        found.then_some((texts, dropped))
+    }
+
     /// Note that the line gives `name` the integer attribute.
     pub(crate) fn integer(&mut self, name: &str) {
         self.integers.insert(name.to_string());
@@ -334,7 +364,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
             let index = if let Some(index) = at.get(&name) {
                 *index
             } else {
-                let index = values.kept(&name).and_then(|(texts, dropped)| {
+                let index = values.kept_by_use(&name).and_then(|(texts, dropped)| {
                     held.lost |= dropped;
                     // A value that splits into more words than are read is
                     // not read, and the word is `lost`; one expanded only
@@ -401,6 +431,44 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
         })
         .collect();
     held
+}
+
+/// A `${name<op>word}`, as [`defaulted`] reads it.
+pub(crate) struct Defaulted<'a> {
+    /// The variable it names.
+    pub(crate) name: &'a str,
+    /// Whether the word is a value it may come to: `${x:-w}`, `${x-w}`,
+    /// `${x:=w}`, `${x=w}`, `${x:+w}` and `${x+w}`. Not `${x:?w}`, which
+    /// stops the shell with `w` as its message.
+    pub(crate) word: bool,
+    /// Whether the variable's own value is a value it may come to: all but
+    /// `${x:+w}` and `${x+w}`, which give the word or nothing.
+    pub(crate) variable: bool,
+}
+
+/// What `text`, one `${…}` written whole, is if it names a variable and
+/// gives a word where the variable has no value (or has one): `${x:-w}`,
+/// `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}`, `${x+w}`, `${x:?w}` and
+/// `${x?w}`. `None` for any other.
+pub(crate) fn defaulted(text: &str) -> Option<Defaulted<'_>> {
+    let inner = text.strip_prefix("${")?.strip_suffix('}')?;
+    let end = inner
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(inner.len());
+    let (name, rest) = inner.split_at(end);
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+        return None;
+    }
+    let operator = rest.strip_prefix(':').unwrap_or(rest);
+    let operator = operator.chars().next()?;
+    if !matches!(operator, '-' | '=' | '+' | '?') {
+        return None;
+    }
+    Some(Defaulted {
+        name,
+        word: operator != '?',
+        variable: operator != '+',
+    })
 }
 
 /// Whether `text`, a value, holds code a read of it may run: `$(`, a

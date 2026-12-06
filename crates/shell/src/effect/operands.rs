@@ -1470,6 +1470,17 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
                                 name: Some(name),
                                 quoted: double,
                             });
+                        } else if let Some(end) = defaulted_end(&chars, at - 1, double) {
+                            // `${x:-word}` is named as it is written, to
+                            // read as the values the line gives its word.
+                            let written: String =
+                                chars.get(at - 1..end).unwrap_or_default().iter().collect();
+                            at = end;
+                            found.push(Expansion {
+                                name: Some(written.clone()),
+                                written: Some(written),
+                                quoted: double,
+                            });
                         } else {
                             found.push(other);
                         }
@@ -1495,6 +1506,81 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
         }
     }
     found
+}
+
+/// Where the `${name<op>word}` whose `$` is at `start` in `chars` ends (after
+/// its `}`), for the six operators that give the word as a value (`:-`, `-`,
+/// `:=`, `=`, `:+`, `+`) and the two that give the variable's own
+/// (`:?`, `?`). `None` for any other `${…}`, and for a word the guard does
+/// not take apart by its text: a command substitution or a backtick in it, or
+/// a quote inside double quotes, where what a quote means depends on how the
+/// shell reads the word.
+fn defaulted_end(chars: &[char], start: usize, double: bool) -> Option<usize> {
+    let mut at = start + 2;
+    if !chars
+        .get(at)
+        .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+    {
+        return None;
+    }
+    while chars
+        .get(at)
+        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+    {
+        at += 1;
+    }
+    if chars.get(at) == Some(&':') {
+        at += 1;
+    }
+    if !chars
+        .get(at)
+        .is_some_and(|c| matches!(c, '-' | '=' | '+' | '?'))
+    {
+        return None;
+    }
+    at += 1;
+    let mut depth = 1_usize;
+    while let Some(&c) = chars.get(at) {
+        at += 1;
+        match c {
+            '\\' => at += 1,
+            '`' => return None,
+            '\'' | '"' if double => return None,
+            '\'' => {
+                while chars.get(at) != Some(&'\'') {
+                    chars.get(at)?;
+                    at += 1;
+                }
+                at += 1;
+            }
+            '"' => {
+                loop {
+                    match chars.get(at)? {
+                        '"' => break,
+                        '\\' => at += 1,
+                        '`' => return None,
+                        '$' if chars.get(at + 1) == Some(&'(') => return None,
+                        _ => {}
+                    }
+                    at += 1;
+                }
+                at += 1;
+            }
+            '$' if chars.get(at) == Some(&'(') => return None,
+            '$' if chars.get(at) == Some(&'{') => {
+                depth += 1;
+                at += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// `part`, a piece of `text` (the text a word is read from, each expansion in
@@ -1688,7 +1774,7 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
                 return None;
             };
             let name = only.name.as_deref()?;
-            let alone = *source == format!("${name}") || *source == format!("${{{name}}}");
+            let alone = only.written.as_deref() == Some(source.as_str());
             let word = word(name).filter(|_| alone)?;
             Some(if posix && word.contains(char::is_whitespace) {
                 word.split_whitespace()

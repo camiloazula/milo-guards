@@ -7564,11 +7564,14 @@ fn parse_reporting(
     // ASCII is a space or a letter, and the libraries disagree: the grammar
     // is handed none of them (see [`crate::classes`]), written as ASCII or
     // as a letter of the same length, and a text that holds one where a
-    // scanner asks is `unknown`. The walk reads the text as written.
+    // scanner asks is `unknown`, as one that holds an ASCII control some
+    // library classes as a space (U+001C to U+001F). The walk reads the text
+    // as written.
     let hosted;
-    let text = if text.is_ascii() {
+    let posix = *language == tree_sitter_bash::LANGUAGE.into();
+    let text = if text.is_ascii() && !(posix && crate::classes::holds_control_blank(text)) {
         text
-    } else if *language == tree_sitter_bash::LANGUAGE.into() {
+    } else if posix {
         hosted = match crate::classes::posix_varies(text) {
             crate::classes::Varies::No => crate::classes::posix_stand_in(text),
             crate::classes::Varies::Unknown => {
