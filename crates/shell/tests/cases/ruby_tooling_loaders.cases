@@ -571,6 +571,15 @@ posix finds=unknown | export TESTOPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}/*_spec.
 posix finds=unknown | export RUBOCOP_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}/*.rb'; x; x
 posix finds=unknown | export SPEC_OPTS='-P a{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{c}{c}{c}{c}{c}{c}{c}{c}{c}{c}'; x; x
 posix finds=unknown | SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}/*_spec.rb' rspec
+# A list of paths at its commas, outside any group, counts one path for each.
+posix safe | SPEC_OPTS='-P spec/a,spec/b' rspec
+posix safe | export SPEC_OPTS='-P spec/a,spec/b'; x; x; rspec
+posix safe | export SPEC_OPTS='-P {spec,test}/**/*_spec.rb'; x; x; rspec
+posix safe | export SPEC_OPTS='--format documentation'; x; x; rspec
+posix safe | export SPEC_OPTS='-P a,a,a,a,a,a,a,a,a,a,a,a,a,a'; x; rspec
+posix finds=unknown | export SPEC_OPTS='-P a,a,a,a,a,a,a,a,a,a,a,a,a,a,a'; x; rspec
+posix finds=unknown | export SPEC_OPTS='-P a{b,c},d{e,f},g,h,i,j,k,l,m,n,o,p,q'; x; rspec
+posix finds=unknown | SPEC_OPTS='-P a,a,a,a,a,a,a,a,a,a,a,a,a,a,a' rspec
 
 # `gem open` looks at `GEM_EDITOR` before `VISUAL` and `EDITOR`; `bundle open`
 # does not.

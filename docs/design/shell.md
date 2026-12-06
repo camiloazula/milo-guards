@@ -5903,13 +5903,14 @@ the length of the line nor by what the groups hold. The options a line sets
 (`SPEC_OPTS`, `RUBOCOP_OPTS`, rake's `TESTOPTS`) are in the environment of every
 command after them, so what a value loads is worked out once, not for each
 command (the last 32 values are kept), and the paths of its patterns count
-among the parts it holds with its words and lists: past 16 parts in one value
+among the parts it holds with its words and lists (a brace group's alternatives add and its groups multiply, and so does a list at its commas outside the groups: `-P a,b,c` is 3, `-P a{b,c},d{e,f},g` is 5): past 16 parts in one value
 or 32 in all the values held, the line's loaders are `unknown` for every
 program (`SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}'`, 64 paths, is), so
 each command judges at most 32 paths, not as many as the line has commands times
 the paths of a value (a value of 64 paths of 400 bytes, then commands to the
 length limit, took 1.8 s with the pattern expanded at each command, 5 s with
-groups of one alternative besides, and 0.2 s with no pattern). `rubocop` reads the
+groups of one alternative besides, and 0.2 s with no pattern; four values of a
+list of 64 paths at its commas took 1.4 s when such a list counted none). `rubocop` reads the
 configuration of the folder of each file it inspects, so its operands (and
 `--stdin` and `--list-enabled-cops-for`) are judged by where they are as spec
 files are, and its `-c` as a file that names libraries. The options that take

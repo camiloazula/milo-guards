@@ -2096,19 +2096,23 @@ fn expand_braces(text: &str) -> Option<Vec<String>> {
     Some(found)
 }
 
-/// How many paths the brace groups in the options `text` of rspec (or of
-/// rubocop, or rake's test task) may expand to, at most, and none for a value
-/// with no group: the groups of a word multiply, their alternatives and the
-/// words that have a group add (a comma or a space separates patterns), and an
-/// empty alternative is counted, as [`expand_braces`] counts it. It is worked
-/// out in one scan of the text, without expanding anything, so what a line
-/// holds can be counted against what is judged for every command; it takes a
-/// space for a separator even where a pattern holds one, so it is not less
-/// than the paths of any value, and it saturates.
+/// How many paths the patterns in the options `text` of rspec (or of
+/// rubocop, or rake's test task) may expand to, at most, and none for a word
+/// with no group and no comma. Each word of the options is read as
+/// [`expand_braces`] reads a value, as one group of alternatives (`{word}`):
+/// the groups of an alternative multiply, the alternatives of a group add (a
+/// comma outside the groups of a word separates patterns, as one inside a group
+/// separates alternatives), and so do the words (a space is no separator inside
+/// a group, but the options are split into words before a value is read, so none
+/// holds one). An empty alternative is counted, as [`expand_braces`] counts it.
+/// It is worked out in one scan of the text, without expanding anything, so
+/// what a line holds can be counted against what is judged for every command,
+/// and it saturates; it is never less than the paths [`expand_braces`] makes
+/// of a word.
 pub(crate) fn pattern_places(text: &str) -> usize {
     // Each open group, the text itself the first: the places of its
     // alternatives before the one it is in, of that one so far, and whether
-    // that one has a group.
+    // that one has a group (for the text, a group or a comma).
     let mut frames = vec![(0usize, 1usize, false)];
     // The group that closes is one more factor of the alternative it is in.
     let fold = |frames: &mut Vec<(usize, usize, bool)>| {
@@ -2125,9 +2129,14 @@ pub(crate) fn pattern_places(text: &str) -> usize {
             ',' | ' ' | '\t' | '\n' | '\r' => {
                 let inside = frames.len() > 1;
                 if let Some((sum, product, grouped)) = frames.last_mut() {
-                    // A space inside a group is no separator.
-                    if c == ',' || !inside {
-                        if *grouped || inside {
+                    if c == ',' {
+                        // An alternative ends, of a group or of the word, and
+                        // a word with a comma is a list however it ends.
+                        *sum = sum.saturating_add(*product);
+                        (*product, *grouped) = (1, !inside);
+                    } else if !inside {
+                        // A word ends; a space inside a group is no separator.
+                        if *grouped {
                             *sum = sum.saturating_add(*product);
                         }
                         (*product, *grouped) = (1, false);
@@ -3370,4 +3379,55 @@ fn rails_template(args: &[Arg]) -> Option<Launch> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{expand_braces, pattern_places};
+
+    #[test]
+    fn the_places_counted_are_never_fewer_than_the_paths_a_value_expands_to() {
+        // Every word of up to nine of these characters, the commas, braces and
+        // letters a pattern is made of (an empty alternative among them). A
+        // word with no group and no comma is no place, but the word itself,
+        // which the words of the options count, and is one path.
+        let mut checked = 0usize;
+        let mut words = vec![String::new()];
+        for _ in 0..9 {
+            let mut longer = Vec::new();
+            for word in &words {
+                for c in ['a', ',', '{', '}'] {
+                    let word = format!("{word}{c}");
+                    if let Some(paths) = expand_braces(&word) {
+                        assert!(
+                            pattern_places(&word).max(1) >= paths.len(),
+                            "{word}: {} places for {} paths",
+                            pattern_places(&word),
+                            paths.len()
+                        );
+                        checked += 1;
+                    }
+                    longer.push(word);
+                }
+            }
+            words = longer;
+        }
+        assert!(checked > 20_000, "{checked}");
+        // And a few of the shapes it is meant for, with what they make.
+        for (word, places) in [
+            ("a,b,c", 3),
+            ("a{b,c},d", 3),
+            ("a{b,c},d{e,f},g", 5),
+            ("{a,b}{c,d,e},f", 7),
+            ("{a,{b,c}}x,", 4),
+            (",,", 3),
+            ("a,b{c}", 2),
+            ("{a,b}{c,d}", 4),
+            ("spec/a,spec/b", 2),
+        ] {
+            assert_eq!(pattern_places(word), places, "{word}");
+            let paths = expand_braces(word).map_or(0, |paths| paths.len());
+            assert!(places >= paths, "{word}");
+        }
+    }
 }

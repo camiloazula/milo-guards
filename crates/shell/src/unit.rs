@@ -8917,18 +8917,21 @@ mod tests {
         assert_eq!(ruby_parts("JAVA_OPTS", "-Xmx2g -Da=b;c"), 3);
         // The paths a pattern of rspec's expands to count as well, each is
         // judged for every command: a group's alternatives add, groups multiply,
-        // an empty alternative is one, and patterns (at a comma or a space) add.
+        // an empty alternative is one, and patterns (at a comma, in a group or
+        // out of one, or a space) add.
         assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/*.rb"), 2);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/{a,b}"), 2 + 2);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,{b,c}}x"), 2 + 3);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P {,}"), 2 + 2);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d,e}"), 2 + 6);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c},d{e,f},g"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c},d{e,f},g"), 2 + 5);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a,b,c"), 2 + 3);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/a,spec/b"), 2 + 2);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c} -P d{e,f,g}"), 4 + 5);
         assert_eq!(ruby_parts("TESTOPTS", "-P {a,b} {c,d}"), 3 + 4);
         assert_eq!(ruby_parts("RUBOCOP_OPTS", "-P {a,b}{c,d}"), 2 + 4);
         assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d"), 2 + 4);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a},{b"), 2 + 1);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a},{b"), 2 + 2);
         assert_eq!(
             ruby_parts("SPEC_OPTS", &format!("-P x{}", "{a,b}".repeat(6))),
             2 + 64
