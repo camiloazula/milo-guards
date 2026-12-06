@@ -2323,7 +2323,9 @@ pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// `GIT_CONFIG`) and the same two folders. A home or profile folder set to
 /// the home directory itself (`at_home`) moves nothing, and a value `ours`
 /// says is the workspace's own, or holds nothing, is none the guard does
-/// not read.
+/// not read. Only the values of those variables are walked, and no more than
+/// [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES) of them: past
+/// that, the answer is a value only known when it runs.
 fn settings_variable(
     key: &str,
     unit: &Unit,
@@ -2362,8 +2364,17 @@ fn settings_variable(
             "USERPROFILE",
         ]
     };
-    unit.argument_variables
-        .iter()
+    let (values, over) = unit
+        .argument_variables
+        .settings_values(crate::unit::MOST_SETTINGS_VALUES);
+    // More values than are judged one by one: where the config is read from
+    // is only known when it runs.
+    if over {
+        let last = values.last().map_or("", |(_, value)| value.text());
+        return Some(Arg::Unknown(last.to_string()));
+    }
+    values
+        .into_iter()
         .find(|(name, value)| {
             let name = name.as_str();
             wanted.contains(&name)

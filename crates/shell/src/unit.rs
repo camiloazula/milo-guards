@@ -1146,6 +1146,11 @@ struct NotedValue {
     /// line of assignments with a command after each asked once for each of
     /// them, and read all that came before.
     library_before: Option<Rc<NotedValue>>,
+    /// The nearest value before this one that is, so asking for the config a
+    /// program reads follows those only, and is no read of every value: a line
+    /// of assignments with a `git` after each asked once for each of them, and
+    /// read all that came before.
+    settings_before: Option<Rc<NotedValue>>,
     /// Whether the line set more of those than are noted one by one, up to
     /// this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
@@ -1157,6 +1162,13 @@ const OVERFLOW_MAIN: u8 = 1;
 
 /// The same for the names in another case, which a Windows machine reads.
 const OVERFLOW_OTHER: u8 = 2;
+
+impl NotedValue {
+    /// Whether the value is one of [`SETTINGS_VARIABLES`].
+    fn is_settings(&self) -> bool {
+        SETTINGS_VARIABLES.contains(&self.name.as_str())
+    }
+}
 
 impl Drop for NotedValue {
     /// Drop the values before this one in a loop, never by recursion: the
@@ -1199,6 +1211,11 @@ impl Noted {
             Some(last) => last.library_before.clone(),
             None => None,
         };
+        let settings_before = match &before {
+            Some(last) if last.is_settings() => Some(Rc::clone(last)),
+            Some(last) => last.settings_before.clone(),
+            None => None,
+        };
         let overflow = before.as_ref().map_or(0, |value| value.overflow);
         self.0 = Some(Rc::new(NotedValue {
             ruby: matters_to_ruby(&name),
@@ -1210,6 +1227,7 @@ impl Noted {
             before,
             ruby_before,
             library_before,
+            settings_before,
             overflow,
         }));
     }
@@ -1283,6 +1301,28 @@ impl Noted {
                 .collect();
         values.reverse();
         values
+    }
+
+    /// The values of [`SETTINGS_VARIABLES`], in the order the line gave them,
+    /// and whether there were more than `most`: the `most` last given, so the
+    /// cost of asking is that, not the length of the list.
+    pub(crate) fn settings_values(&self, most: usize) -> (Vec<(&String, &Arg)>, bool) {
+        let first = self.0.as_deref().and_then(|last| {
+            if last.is_settings() {
+                Some(last)
+            } else {
+                last.settings_before.as_deref()
+            }
+        });
+        let mut values: Vec<(&String, &Arg)> =
+            std::iter::successors(first, |value| value.settings_before.as_deref())
+                .take(most.saturating_add(1))
+                .map(|value| (&value.name, &value.value))
+                .collect();
+        let over = values.len() > most;
+        values.truncate(most);
+        values.reverse();
+        (values, over)
     }
 
     /// Each value with its name, in the order the line gave them.
@@ -1379,6 +1419,12 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
     "USERPROFILE",
     "APPDATA",
 ];
+
+/// The most values of [`SETTINGS_VARIABLES`] a program is judged against, the
+/// last the line gave: each `git` (and each download tool) is judged against
+/// them, so the cost of one is that, not the length of the line. Past it the
+/// config the program reads is only known when it runs.
+pub(crate) const MOST_SETTINGS_VALUES: usize = 16;
 
 /// A value of one of [`SETTINGS_VARIABLES`] that a command's own assignment
 /// in front of git writes from the folder the line is in (`HOME=$PWD git`,

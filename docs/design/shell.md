@@ -4361,7 +4361,12 @@ does not show, and a rule takes the worst it may be:
   `git -C ~/evil status` is. (An absolute value is the same from anywhere.)
   The programs git is run as by a dashed name (`git-upload-pack`,
   `git-receive-pack`, `git-upload-archive`, any `git-*`) read the same
-  config, and are judged the same way. A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
+  config, and are judged the same way. Each program is judged against the
+  values of those variables only, found by a chain of them kept with the
+  values (as the loaders Ruby reads and the libraries a program loads are), so
+  a line that sets one at every `git` costs the same at each, and no more
+  than sixteen of them, the last given, are judged: past that where the
+  config is read from is only known when it runs, `unknown`. A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
   status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
   opened on it, so it is `unknown`. `HOME=/tmp/x npm test` is as it was: only
   the programs that read the variable for their own files are judged, git,

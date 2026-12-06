@@ -845,34 +845,36 @@ fn names_redirect(word: Node<'_>, source: &str) -> bool {
 /// for any other redirect.
 fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
+    // A number the grammar took for the descriptor that is none
+    // (`99999999999>x`, more than an `int` holds) is a word of the command,
+    // as the shell reads it: `timeout 99999999999>x bash -c 'rm -rf ~'` gives
+    // `timeout` its duration.
+    let number = redirect
+        .child_by_field_name("descriptor")
+        .filter(|number| !is_descriptor(unit::text(number, source)));
     match redirect.kind() {
-        "file_redirect" => {
-            // A number the grammar took for the descriptor that is none
-            // (`99999999999>x`, more than an `int` holds) is a word of the
-            // command, as the shell reads it: `timeout 99999999999>x bash -c
-            // 'rm -rf ~'` gives `timeout` its duration.
-            let number = redirect
-                .child_by_field_name("descriptor")
-                .filter(|number| !is_descriptor(unit::text(number, source)));
-            number
-                .into_iter()
-                .chain(
-                    redirect
-                        .children_by_field_name("destination", &mut cursor)
-                        .skip(1)
-                        .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source)),
-                )
-                .collect()
-        }
+        "file_redirect" => number
+            .into_iter()
+            .chain(
+                redirect
+                    .children_by_field_name("destination", &mut cursor)
+                    .skip(1)
+                    .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source)),
+            )
+            .collect(),
         "heredoc_redirect" => {
             let opened = redirect
                 .named_children(&mut cursor)
                 .find(|child| child.kind() == "heredoc_start")
                 .map(|start| start.end_position().row);
             let mut cursor = redirect.walk();
-            redirect
-                .children_by_field_name("argument", &mut cursor)
-                .filter(|word| opened.is_some_and(|row| word.start_position().row <= row))
+            number
+                .into_iter()
+                .chain(
+                    redirect
+                        .children_by_field_name("argument", &mut cursor)
+                        .filter(|word| opened.is_some_and(|row| word.start_position().row <= row)),
+                )
                 .collect()
         }
         _ => Vec::new(),
@@ -6251,7 +6253,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            "word" | "number" => {
+            "word" | "number" | "file_descriptor" => {
                 // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
                 if let Some(rest) = source
                     .strip_prefix("~+")

@@ -87,7 +87,9 @@ a caller is here, what it changes inside a guard is in the commits.
   not one that hides the next: `HOME=$PWD HOME=$x git status` and
   `export HOME=$PWD; export HOME=$(mktemp -d); git status` are `unknown`.
   git's own programs by their dashed name (`git-upload-pack`,
-  `git-receive-pack`) read the same config. Which repository `git -C` and
+  `git-receive-pack`) read the same config. A program is judged against the
+  last sixteen values of those variables the line gave; past that where it
+  reads config from is only known when it runs. Which repository `git -C` and
   `--git-dir` choose is not judged. `format C: /q` in a POSIX line on a
   Windows host was already `wipe_disk`
   ([#351](https://github.com/camiloazula/milo-guards/issues/351)); its cases
