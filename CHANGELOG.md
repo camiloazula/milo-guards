@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a value `$'…'` gives a variable is read as the text its
+  escapes make, and split where it is expanded outside quotes at a space, a
+  tab and a newline only, as the shell does with its default `IFS`
+  ([#491](https://github.com/camiloazula/milo-guards/issues/491)).
+  `X=$'a\n/home/me/.ssh/id_rsa'; cat $X` was `safe`, as the value was only
+  known when it runs; it is `read_secret`, as the same value in single quotes
+  is, and `cat "$X"` stays one word. A carriage return, a form feed and a
+  no-break space no longer split a value, as they do not in the shell.
 - `milo-guards-shell`: two or more variables side by side in one word
   (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
   hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).

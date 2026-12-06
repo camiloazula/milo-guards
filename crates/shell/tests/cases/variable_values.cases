@@ -77,6 +77,29 @@ posix finds=read_secret | cat '~/.ssh/id_rsa'
 posix safe | X='a b'; cat "$X"
 posix safe | X='a b'; cat $X
 posix safe | X=' '; cat $X
+# A value `$'…'` spells is the text its escapes make, and splits where it is
+# expanded outside quotes at a space, a tab and a newline, the characters of
+# the default `IFS`, and nowhere else: a carriage return or a no-break space
+# stays in the word. Inside quotes it is one word.
+posix finds=read_secret reason="reads your SSH keys" | X=$'/home/me/.ssh/id_rsa'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a\\n/home/me/.ssh/id_rsa'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a\\t/home/me/.ssh/id_rsa'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a /home/me/.ssh/id_rsa'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a\\n\\n  /home/me/.ssh/id_rsa\\n'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a\\n/home/me/.ssh/id_rsa'; cat x$X
+posix finds=read_secret reason="reads your SSH keys" | X=$'a\\n/home/me/.ssh/id_rsa'; cat -- $X
+posix finds=read_secret reason="reads your SSH keys" | X='a\n/home/me/.ssh/id_rsa'; cat $X
+posix finds=read_secret reason="reads your SSH keys" | X='a\t/home/me/.ssh/id_rsa'; cat $X
+posix safe | X=$'a\\n/home/me/.ssh/id_rsa'; cat "$X"
+posix safe | X=$'a\\t/home/me/.ssh/id_rsa'; cat "$X"
+posix safe | X='a\n/home/me/.ssh/id_rsa'; cat "$X"
+posix safe | X=$'a\\r/home/me/.ssh/id_rsa'; cat $X
+posix safe | X=$'a\\f/home/me/.ssh/id_rsa'; cat $X
+posix safe | X=$'a\\v/home/me/.ssh/id_rsa'; cat $X
+posix safe | X=$'a\\u00a0/home/me/.ssh/id_rsa'; cat $X
+posix safe | X=$'a\\nb'; cat $X
+posix safe | X=$'\\n'; cat $X
+posix safe | X=$'a\\x00/home/me/.ssh/id_rsa'; cat $X
 # What a command deletes, as the value it is given.
 posix finds=delete | X=/; rm -rf $X
 posix finds=delete | X=~; rm -rf $X/.ssh
