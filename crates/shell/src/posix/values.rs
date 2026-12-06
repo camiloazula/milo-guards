@@ -250,6 +250,11 @@ impl Walker<'_> {
         if self.is_number(node) {
             return Value::Text("0".to_string());
         }
+        // `$'…'` is the text its escapes spell, a newline or a tab among them.
+        if node.kind() == "ansi_c_string" {
+            return crate::brace::ansi_text(written)
+                .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
+        }
         // Any other node is a value only known when it runs, whatever it
         // holds, so it is not walked: an assignment in `for (( ))` gives
         // the next one as its value (`x=x=…=0`), and walked from each, a

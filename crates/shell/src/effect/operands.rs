@@ -1694,6 +1694,14 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     }
 }
 
+/// Whether the shell splits a value at `c` when it expands outside quotes: at
+/// a space, a tab and a newline, the characters of its default `IFS`. Any
+/// other blank (a carriage return, a form feed, a no-break space) stays in a
+/// word.
+pub(crate) fn splits_words(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n')
+}
+
 /// The most words `arg` comes to when the variables in `group` are replaced
 /// by their values, one of them in each place: the word itself when it is
 /// read as written, and for each expansion outside quotes the words its
@@ -1717,7 +1725,7 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
             let longest = binding
                 .words
                 .iter()
-                .map(|value| value.split(char::is_whitespace).count())
+                .map(|value| value.split(splits_words).count())
                 .max()
                 .unwrap_or(1);
             words = words.saturating_add(longest.saturating_sub(1));
@@ -1776,8 +1784,9 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
             let name = only.name.as_deref()?;
             let alone = only.written.as_deref() == Some(source.as_str());
             let word = word(name).filter(|_| alone)?;
-            Some(if posix && word.contains(char::is_whitespace) {
-                word.split_whitespace()
+            Some(if posix && word.contains(splits_words) {
+                word.split(splits_words)
+                    .filter(|part| !part.is_empty())
                     .map(|part| Arg::Known(part.to_string()))
                     .collect()
             } else {
@@ -1803,9 +1812,9 @@ fn substitute(arg: &Arg, pairs: &[(&str, &str)], posix: bool) -> Option<Vec<Arg>
                     continue;
                 };
                 put = true;
-                if posix && !expansion.quoted && value.contains(char::is_whitespace) {
+                if posix && !expansion.quoted && value.contains(splits_words) {
                     split = true;
-                    for (at, part) in value.split(char::is_whitespace).enumerate() {
+                    for (at, part) in value.split(splits_words).enumerate() {
                         if at > 0 {
                             made.push(String::new());
                         }
