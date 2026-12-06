@@ -84,6 +84,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         awaiting: false,
         files: std::collections::HashMap::new(),
         opened: std::collections::HashMap::new(),
+        gaps: std::collections::HashMap::new(),
         statement_redirects: None,
         counters: std::cell::OnceCell::new(),
     };
@@ -105,6 +106,10 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     // the `#` is inside a word, and what follows it runs.
     if comment_after_escaped_blank(tree.root_node(), text) {
         walker.split.read_as_two(None);
+    }
+    // A redirect is a redirect only where a `<` or a `>` is.
+    if text.contains(['<', '>']) {
+        walker.gaps = dropped_dashes(tree.root_node(), text);
     }
     walker.walk(tree.root_node(), None, 0);
     // `repeat 3` with no statement after it: zsh refuses the line.
@@ -837,24 +842,63 @@ fn names_redirect(word: Node<'_>, source: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(['<', '>']))
 }
 
-/// The lone `-` words the grammar drops before `redirect` when it starts with
+/// The lone `-` words the grammar drops before each redirect that starts with
 /// a digit (`python3 - 2>x foo` is the command `python3` and the redirect, the
-/// `-` in no node): where each is in the text, to be put back as a word of the
-/// command. `None` when other text that is in no node stands there, which the
-/// guard does not know. Empty for any redirect that does not start with a
-/// digit, or follows nothing but blanks, and a line continued.
-fn dropped_dashes(redirect: Node<'_>, source: &str) -> Option<Vec<Range<usize>>> {
-    if !source
-        .get(redirect.start_byte()..)
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-    {
-        return Some(Vec::new());
+/// `-` in no node), by the node id of the redirect: where each is in the text,
+/// to be put back as a word of the command. `None` when other text that is in
+/// no node stands there, which the guard does not know. A redirect that does
+/// not start with a digit, or follows nothing but blanks, and a line
+/// continued, has no entry.
+///
+/// The gap of a redirect is what lies between the end of the node before it
+/// (its previous sibling) and its start. One walk of the tree with a cursor
+/// finds all of them, keeping the end of the node last left at each level and
+/// scanning each gap once: asking each node for its previous sibling walks
+/// from its parent, which a long line pays for at each redirect.
+fn dropped_dashes(
+    root: Node<'_>,
+    source: &str,
+) -> std::collections::HashMap<usize, Option<Vec<Range<usize>>>> {
+    let mut gaps = std::collections::HashMap::new();
+    let mut cursor = root.walk();
+    // The end of the node before the one the cursor is on, at its level.
+    let mut before = None;
+    loop {
+        let node = cursor.node();
+        if let Some(from) = before.filter(|_| {
+            matches!(
+                node.kind(),
+                "file_redirect" | "herestring_redirect" | "heredoc_redirect"
+            ) && source
+                .get(node.start_byte()..)
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        }) {
+            let dashes = gap_dashes(from, node.start_byte(), source);
+            if dashes.as_ref().is_none_or(|dashes| !dashes.is_empty()) {
+                gaps.insert(node.id(), dashes);
+            }
+        }
+        if cursor.goto_first_child() {
+            before = None;
+            continue;
+        }
+        loop {
+            before = Some(cursor.node().end_byte());
+            if cursor.goto_next_sibling() {
+                break;
+            }
+            if !cursor.goto_parent() {
+                return gaps;
+            }
+        }
     }
-    let Some(before) = redirect.prev_sibling() else {
-        return Some(Vec::new());
-    };
-    let from = before.end_byte();
-    let gap = source.get(from..redirect.start_byte())?.as_bytes();
+}
+
+/// The lone `-` words in the text from `from`, the end of the node before a
+/// redirect, to `to`, where the redirect starts (see [`dropped_dashes`]);
+/// `None` when other text stands there.
+fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>> {
+    let gap = source.get(from..to)?.as_bytes();
     let mut dashes = Vec::new();
     let mut at = 0;
     while at < gap.len() {
@@ -876,19 +920,6 @@ fn dropped_dashes(redirect: Node<'_>, source: &str) -> Option<Vec<Range<usize>>>
         }
     }
     Some(dashes)
-}
-
-/// Whether `redirect`, written with a number the shell takes for a word
-/// (`99999999999>x`, more than an `int` holds), or after text that is in no
-/// node of the tree and is no lone `-` (see [`dropped_dashes`]), cannot be
-/// read: the grammar reads such a number as the descriptor, though the shell
-/// reads it as a word of the command. Neither is put back as a word, the line
-/// is unreadable.
-fn unreadable_number(redirect: Node<'_>, source: &str) -> bool {
-    redirect
-        .child_by_field_name("descriptor")
-        .is_some_and(|number| !is_descriptor(unit::text(&number, source)))
-        || dropped_dashes(redirect, source).is_none()
 }
 
 /// The words the grammar took into `redirect` that the shell reads as
@@ -1937,6 +1968,10 @@ struct Walker<'a> {
     /// The folders the shell opens the file of each redirect on a descriptor
     /// by number from (`3< f`), by the node id of the redirect.
     opened: std::collections::HashMap<usize, Vec<unit::Dir>>,
+    /// The lone `-` words the grammar dropped before each redirect, by node
+    /// id, and `None` for the one with other text in front of it (see
+    /// [`dropped_dashes`]): found once, before the walk.
+    gaps: std::collections::HashMap<usize, Option<Vec<Range<usize>>>>,
     /// The body of the redirected statement last entered, by node id, and the
     /// ranges of its redirects.
     statement_redirects: Option<(usize, Vec<Range<usize>>)>,
@@ -3036,12 +3071,35 @@ impl Walker<'_> {
         }
     }
 
-    /// A redirect that cannot be read (see [`unreadable_number`]), and words
+    /// The lone `-` words the grammar dropped before `redirect` (see
+    /// [`dropped_dashes`]), none for most; `None` when other text stands
+    /// before it.
+    fn dashes(&self, redirect: Node<'_>) -> Option<&[Range<usize>]> {
+        match self.gaps.get(&redirect.id()) {
+            Some(gap) => gap.as_deref(),
+            None => Some(&[]),
+        }
+    }
+
+    /// Whether `redirect`, written with a number the shell takes for a word
+    /// (`99999999999>x`, more than an `int` holds), or after text that is in
+    /// no node of the tree and is no lone `-` (see [`dropped_dashes`]), cannot
+    /// be read: the grammar reads such a number as the descriptor, though the
+    /// shell reads it as a word of the command. Neither is put back as a word,
+    /// the line is unreadable.
+    fn unreadable_number(&self, redirect: Node<'_>) -> bool {
+        redirect
+            .child_by_field_name("descriptor")
+            .is_some_and(|number| !is_descriptor(unit::text(&number, self.source)))
+            || self.dashes(redirect).is_none()
+    }
+
+    /// A redirect that cannot be read (see [`Walker::unreadable_number`]), and words
     /// after the file of `redirect` that are no command's arguments (see
     /// [`Lost`]): the shell refuses the line (`{ ls; } > out rm -rf ~`), or
     /// reads it in a way the grammar does not show, so they cannot be read.
     fn lost_unread(&mut self, redirect: Node<'_>) {
-        if unreadable_number(redirect, self.source) {
+        if self.unreadable_number(redirect) {
             self.split.problem(
                 Rule::Unreadable,
                 "has a redirect the grammar reads differently from the shell",
@@ -3050,9 +3108,7 @@ impl Walker<'_> {
             return;
         }
         if (!lost_in(redirect, self.source).is_empty()
-            || !dropped_dashes(redirect, self.source)
-                .unwrap_or_default()
-                .is_empty())
+            || !self.dashes(redirect).unwrap_or_default().is_empty())
             && !self
                 .lost
                 .as_ref()
@@ -4655,10 +4711,10 @@ impl Walker<'_> {
             for redirect in std::iter::once(redirect).chain(held) {
                 // A redirect the grammar reads differently from the shell
                 // leaves the words unread: it is left to `lost_unread`.
-                if unreadable_number(redirect, self.source) {
+                if self.unreadable_number(redirect) {
                     continue;
                 }
-                let dropped = dropped_dashes(redirect, self.source).unwrap_or_default();
+                let dropped = self.dashes(redirect).unwrap_or_default().to_vec();
                 let lost = lost_in(redirect, self.source);
                 if lost.is_empty() && dropped.is_empty() {
                     continue;
