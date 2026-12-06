@@ -210,3 +210,21 @@ posix rules=unknown | rm -rf\u{10009}~
 posix rules=unknown | rm -rf\u{1000d}~
 posix rules=unknown | ls \u{10020}
 posix safe | ls caf\u{10041}
+
+# The ASCII controls U+001C to U+001F are white space to a library whose table
+# classes them so (as U+1001C to U+1001F are to Microsoft's), so a scanner may
+# split `rm -rf\x1c~` in two on one host and not on another. The grammar is
+# handed none of them, and the line, which holds a control character a
+# terminal acts on anyway, gets the same answer everywhere: unreadable, and
+# unknown too where a scanner asks.
+posix rules=unreadable,unknown | rm -rf\u{1c}~
+posix rules=unreadable,unknown | rm -rf\u{1d}~
+posix rules=unreadable,unknown | rm -rf\u{1e}~
+posix rules=unreadable,unknown | rm -rf\u{1f}~
+posix rules=unreadable,unknown | ls \u{1c}
+posix rules=unreadable,unknown | echo $HOME\u{1f}x
+posix finds=unreadable,unknown | echo hi\u{1c}> ~/.bashrc
+posix rules=unreadable | echo 'a\u{1c}b'
+posix rules=unreadable | echo hi # a\u{1f}b
+posix rules=unreadable | rm -rf\u{1b}~
+posix rules=unknown | rm -rf\u{1001c}~
