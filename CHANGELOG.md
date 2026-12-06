@@ -16,6 +16,16 @@ a caller is here, what it changes inside a guard is in the commits.
   `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
   do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
   lines on Windows follow, as they read these programs as cmd does.
+- `milo-guards-shell`: the ASCII controls U+001C to U+001F are read as the
+  characters past U+FFFF whose low 16 bits are them were
+  ([#470](https://github.com/camiloazula/milo-guards/issues/470)). The shell
+  held that Microsoft's library may class U+1001C to U+1001F as white space
+  but not the same four characters in ASCII, which the JavaScript and Ruby
+  readers count since #398, so a scanner could split `rm -rf<U+001C>~` in two
+  on one host and not on another. The grammar is handed `_` for each now,
+  and a text that holds one where a scanner asks is `unknown`. A line typed
+  with one was `unreadable` already (a terminal acts on it), and is, with
+  `unknown` beside it where a scanner asks; none became `safe`.
 
 ## 0.3.38 (2026-12-05)
 
