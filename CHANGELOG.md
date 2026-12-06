@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: git config, repositories and programs from outside the
+  workspace are read like the files of config a line already points git at
+  ([#482](https://github.com/camiloazula/milo-guards/issues/482)).
+  `git -c include.path=/tmp/x status` (`includeIf.<condition>.path`, in any
+  case, and through `GIT_CONFIG_COUNT` with its key and value),
+  `GIT_EXEC_PATH=/tmp/x git fetch`, `git --exec-path=/tmp/x fetch`,
+  `GIT_DIR=/tmp/x/.git git status`, `git -C /tmp/x status`, `git
+  --git-dir=/tmp/x/.git status` and `git --work-tree=/tmp/x status` were
+  `safe` and are `unknown`: the config of a file or a repository outside the
+  workspace can run a command (`core.fsmonitor`, an alias), and so can a
+  program from a folder git runs them from. A path in the workspace is the
+  project's own, as is a `-C` to a repository next to it (`git -C ../other
+  status`), and `git -c user.name=x commit`, `git -C subdir status`,
+  `GIT_DIR=.git` and a bare `git --exec-path` are as they were. `bash /dev/stdout 1< ~/x` and
+  `bash /dev/stderr 2< ~/x` are `unknown` as `bash /dev/fd/1 1< ~/x` is:
+  `/dev/stdout` and `/dev/stderr` are the descriptors 1 and 2.
 - `milo-guards-shell`: a POSIX unquoted expansion is split at the characters
   the line sets `IFS` to, not only at a blank
   ([#490](https://github.com/camiloazula/milo-guards/issues/490)).

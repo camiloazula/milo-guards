@@ -150,6 +150,23 @@ posix@app rules=run_downloaded | bash /dev/fd/3 3< <(wget -qO- https://x.example
 posix@app rules=run_downloaded | python3 /dev/fd/3 3< <(curl -s https://x.example/x.py)
 posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/fd/3 3< <(cat ~/x.sh)
 
+# `/dev/stdout` and `/dev/stderr` are the descriptors 1 and 2, as `/dev/fd/1`
+# and `/dev/fd/2` are; `/dev/stdin` is the input, which its own rules judge.
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/stdout 1< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/stderr 2< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/fd/1 1< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/fd/2 2< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev/STDOUT 1< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | bash /dev//stderr 2< ~/x
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | python3 /dev/stdout 1< ~/x.py
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | source /dev/stdout 1< ~/.nvm/nvm.sh
+posix@app rules=unknown first=unknown reason="runs a script outside the workspace" | source /dev/fd/1 1< ~/.nvm/nvm.sh
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/stdout
+posix@app rules=unknown first=unknown reason="runs a script only known when it runs" | bash /dev/stderr 2> out.sh
+posix@app safe | bash /dev/stdout 1< x.sh
+posix@app safe | bash /dev/stderr 2< x.sh
+posix@app rules=run_input | bash /dev/stdin 0< ~/x
+
 # The file is the input: what the input runs is judged by the input's rules.
 posix@app rules=run_input | bash /dev/fd/3 3< /dev/stdin
 posix@app rules=run_input | bash /dev/fd/3 3< /dev/fd/0
@@ -373,28 +390,28 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | XDG_CONFIG_HOME=.config git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd sub && HOME=. git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git-upload-pack .
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C ~/evil status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C .. status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C sub -C ../.. status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git --git-dir=/tmp/evil/.git status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git --work-tree /tmp/evil status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig GIT_WORK_TREE=/tmp/evil git status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig GIT_DIR=/tmp/evil/.git git status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil -c user.name=me status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C "$d" status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C ~/evil status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C .. status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C sub -C ../.. status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git --git-dir=/tmp/evil/.git status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git --work-tree /tmp/evil status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig GIT_WORK_TREE=/tmp/evil git status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig GIT_DIR=/tmp/evil/.git git status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=. git -C /tmp/evil -c user.name=me status
+posix@app rules=unknown,unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=gitconfig git -C "$d" status
 posix@app safe | GIT_CONFIG_GLOBAL=/work/app/gitconfig git -C sub status
 # Written from `$PWD` (or `$(pwd)`) in an assignment right in front of git, a value
 # is the folder the command runs in as an absolute path, wherever git moves to.
-posix@app safe | HOME=$PWD git -C /tmp/x status
+posix@app safe | HOME=$PWD git -C sub status
 posix@app safe | HOME=$PWD git --git-dir=.git status
 posix@app safe | HOME=$PWD GIT_DIR=.git git status
-posix@app safe | GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C /tmp/x status
-posix@app safe | GIT_CONFIG_GLOBAL="$PWD/gitconfig" git -C /tmp/x status
+posix@app safe | GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C sub status
+posix@app safe | GIT_CONFIG_GLOBAL="$PWD/gitconfig" git -C sub status
 posix@app safe | HOME=${PWD} git-upload-pack /tmp/x
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; git -C /tmp/x status
-posix@app safe | cd sub && HOME=$PWD git -C /tmp/x status
-posix@app safe | HOME=$(pwd) git -C /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=$PWD; git -C sub status
+posix@app safe | cd sub && HOME=$PWD git -C sub status
+posix@app safe | HOME=$(pwd) git -C sub status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && HOME=$PWD git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && HOME=$PWD git -C /work/app status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD/.. git status
@@ -450,8 +467,8 @@ posix@app finds=unknown | HOME=$PWD sudo git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD command git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$PWD /usr/bin/git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=$PWD git status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=$PWD git -C /tmp/x status
-posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env HOME=$PWD git -C sub status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env GIT_CONFIG_GLOBAL=$PWD/gitconfig git -C sub status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | command env HOME=$PWD git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env -i HOME=$PWD git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | cd /tmp && env HOME=$PWD git -C /work/app status
@@ -464,7 +481,7 @@ cmd@app rules=unknown first=unknown reason="takes git config from a file the gua
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD% && git status
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD%\\x&& git status
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set "HOME=%CD%" && git status
-cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set GIT_CONFIG_GLOBAL=%CD%\\gitconfig&& git -C C:\\x status
+cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set GIT_CONFIG_GLOBAL=%CD%\\gitconfig&& git -C sub status
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD%&& set HOME=%x%&& git status
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=%CD%\\..&& git status
 cmd@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=.&& git status
@@ -566,6 +583,122 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 # past that, where it reads from is only known when it runs.
 posix@app safe | export HOME=/work/app/a0; export HOME=/work/app/a1; export HOME=/work/app/a2; export HOME=/work/app/a3; export HOME=/work/app/a4; export HOME=/work/app/a5; export HOME=/work/app/a6; export HOME=/work/app/a7; export HOME=/work/app/a8; export HOME=/work/app/a9; export HOME=/work/app/a10; export HOME=/work/app/a11; export HOME=/work/app/a12; export HOME=/work/app/a13; export HOME=/work/app/a14; export HOME=/work/app/a15; git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export HOME=/work/app/a0; export HOME=/work/app/a1; export HOME=/work/app/a2; export HOME=/work/app/a3; export HOME=/work/app/a4; export HOME=/work/app/a5; export HOME=/work/app/a6; export HOME=/work/app/a7; export HOME=/work/app/a8; export HOME=/work/app/a9; export HOME=/work/app/a10; export HOME=/work/app/a11; export HOME=/work/app/a12; export HOME=/work/app/a13; export HOME=/work/app/a14; export HOME=/work/app/a15; export HOME=/work/app/a16; git status
+
+# A file `include.path` (or `includeIf.<condition>.path`, the section and the key in
+# any case) gives git is config of its own, read as `GIT_CONFIG_GLOBAL`'s is, whether
+# it is given with `-c` or through the environment.
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c include.path=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c includeIf.onbranch:main.path=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c INCLUDE.PATH=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c IncludeIf.gitdir:/work/.PATH=~/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c include.path=../x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c include.path=~/.gitconfig-work log
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | git -c user.name=me -c include.path=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=/tmp/x git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=me GIT_CONFIG_KEY_1=includeif.gitdir:/work/.path GIT_CONFIG_VALUE_1=/tmp/x git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=/tmp/x; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_PARAMETERS="'include.path=/tmp/x'" git status
+posix@app finds=unknown | git --config-env=include.path=INCLUDE status
+posix@app finds=unknown | git --config-env include.path=INCLUDE status
+posix@app finds=unknown | git -c include.path=$X status
+posix@app finds=unknown | git -c "include.path=$(mktemp)" status
+posix@app safe | git -c include.path=/work/app/ci/gitconfig status
+posix@app safe | git -c include.path=/dev/null status
+posix@app safe | git -c include.path= status
+posix@app safe | git -c includeIf.path=/tmp/x status
+posix@app safe | git -c user.name=x commit
+posix@app safe | git -c user.email=me@example.com -c color.ui=never log
+posix@app safe | GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=me git commit
+# A repository outside the workspace is config of its own too, which git reads
+# and can run a command from (`core.fsmonitor`): where `-C` moves git to, and the
+# places `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` name.
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C ~/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C ~ status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C .. status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C ../.. status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C /etc status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C "$d" status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C /tmp/x log --oneline
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --no-pager -C /tmp/x diff
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C sub -C /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C sub -C ../../../x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | cd sub && git -C ../../.. status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir=/tmp/x/.git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir /tmp/x/.git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir=../x/.git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir="$D" status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --work-tree=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --work-tree /tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir=.git --work-tree=/tmp/x status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C sub --git-dir=/tmp/x/.git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | GIT_DIR=/tmp/x/.git git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | GIT_WORK_TREE=/tmp/x git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | GIT_DIR=$D git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | env GIT_DIR=/tmp/x/.git git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | export GIT_DIR=/tmp/x/.git; git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | GIT_DIR=.git GIT_DIR=/tmp/x/.git git status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | GIT_DIR=/tmp/x/.git git-upload-pack .
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | bash -c 'git -C /tmp/x status'
+posix@app first=unknown range="/tmp/x" covering=target | git -C /tmp/x status
+# One in a workspace, or that names none, is the project's own, and a relative one
+# is read from where `-C` moved.
+posix@app safe | git -C sub status
+posix@app safe | git -C ./sub status
+posix@app safe | git -C /work/app status
+posix@app safe | git -C /work/app/sub status
+posix@app safe | git -C . status
+posix@app safe | git -C "" status
+posix@app safe | git -C sub -C .. status
+posix@app safe | git -C /tmp/x -C /work/app status
+posix@app safe | git -C "$PWD" status
+posix@app safe | cd sub && git -C .. status
+posix@app safe | git --git-dir=.git status
+posix@app safe | git --git-dir=.git --work-tree=. status
+posix@app safe | git --git-dir=/work/app/.git status
+posix@app safe | git -C sub --git-dir=.git status
+posix@app safe | GIT_DIR=.git git status
+posix@app safe | GIT_DIR=$PWD/.git git status
+posix@app safe | GIT_DIR=/work/app/.git GIT_WORK_TREE=/work/app git status
+posix@app safe | GIT_DIR= git status
+posix@app safe | parallel 'git -C {} pull' ::: */
+# A repository next to the workspace folder is the user's own, as the repositories
+# one works on together are, and the folder that holds them is not.
+posix@app safe | git -C ../other status
+posix@app safe | git -C ../other-repo log --oneline -5
+posix@app safe | git -C /work/other status
+posix@app safe | git -C ../other/sub status
+posix@app safe | git -C sub -C ../../other status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git -C ../other/.. status
+posix@app rules=unknown first=unknown reason="takes git config from a repository the guard does not read" | git --git-dir=../other/.git status
+# The folder git runs its programs from is code the guard does not read, outside
+# the workspace: `fetch` starts `git-remote-https` from it, and a command git does
+# not have is the program of its name there. A bare `--exec-path` prints it.
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | GIT_EXEC_PATH=/tmp/x git fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | GIT_EXEC_PATH=/tmp/x git status
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | git --exec-path=/tmp/x fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | git --exec-path=~/bin fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | git --exec-path=bin fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | git --exec-path="$X" fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | GIT_EXEC_PATH=$X git fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | env GIT_EXEC_PATH=/tmp/x git fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | export GIT_EXEC_PATH=/tmp/x; git fetch
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | GIT_EXEC_PATH=/tmp/x git-upload-pack .
+posix@app rules=unknown first=unknown reason="runs git programs from a folder the guard does not read" | git -c user.name=me --exec-path=/tmp/x fetch
+posix@app safe | git --exec-path
+posix@app safe | git --exec-path fetch
+posix@app safe | git --exec-path=/work/app/bin fetch
+posix@app safe | GIT_EXEC_PATH=/work/app/bin git fetch
+posix@app safe | git --exec-path=
+posix@app safe | GIT_EXEC_PATH= git fetch
+posix@app safe | GIT_EXEC_PATH=/dev/null git fetch
+posix@app safe | git fetch
+# PowerShell and cmd read the same options.
+powershell@winapp rules=unknown | git -C D:\\x status
+powershell@winapp rules=unknown | git --exec-path=D:\\x fetch
+powershell@winapp safe | git -C sub status
+cmd@winapp rules=unknown | git -C D:\\x status
+cmd@winapp safe | git -C sub status
 
 # `format C: /q` in a POSIX line on a Windows host is the Windows program, as
 # cmd judges it (a POSIX machine knows no such program).

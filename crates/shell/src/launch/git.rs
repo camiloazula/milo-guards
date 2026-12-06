@@ -3,7 +3,7 @@
 
 use super::{Launch, Word};
 use crate::located::Source;
-use crate::unit::Arg;
+use crate::unit::{self, Arg};
 use crate::Shell;
 
 /// What git's own options say, before its subcommand.
@@ -12,6 +12,14 @@ pub(crate) struct Global<'a> {
     pub(crate) at: usize,
     /// The folder `-C` moves git to.
     pub(crate) repository: Option<&'a Arg>,
+    /// Every folder `-C` moves git to, in order: each is read from the one
+    /// before it.
+    pub(crate) folders: Vec<&'a Arg>,
+    /// The places `--git-dir` and `--work-tree` name, as written.
+    pub(crate) places: Vec<Arg>,
+    /// The folder `--exec-path=` names, git's programs' own: a bare
+    /// `--exec-path` only prints it.
+    pub(crate) exec_paths: Vec<Arg>,
     /// The `-c key=value` settings it is given.
     pub(crate) configs: Vec<&'a str>,
     /// The settings whose value is only known when it runs: a `-c` value
@@ -37,11 +45,22 @@ pub(crate) struct Unread<'a> {
 pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     let mut at = 0;
     let mut repository = None;
+    let mut folders = Vec::new();
+    let mut places = Vec::new();
+    let mut exec_paths = Vec::new();
     let mut configs = Vec::new();
     let mut unread = Vec::new();
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
             if joined_option(arg.text()) {
+                // The value is only known when it runs.
+                if let Some(value) = unit::unknown_joined(arg, |name| name == "--exec-path") {
+                    exec_paths.push(value);
+                } else if let Some(value) =
+                    unit::unknown_joined(arg, |name| matches!(name, "--git-dir" | "--work-tree"))
+                {
+                    places.push(value);
+                }
                 if arg.text().starts_with(CONFIG_ENV) {
                     unread.push(Unread {
                         arg,
@@ -56,6 +75,7 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
         match text {
             "-C" => {
                 repository = args.get(at + 1);
+                folders.extend(repository);
                 at += 2;
             }
             "-c" => {
@@ -81,16 +101,33 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
                 });
                 at += 1;
             }
-            "--git-dir" | "--work-tree" | "--namespace" | "--super-prefix" | "--attr-source" => {
+            "--git-dir" | "--work-tree" => {
+                places.extend(args.get(at + 1).cloned());
                 at += 2;
             }
-            text if text.starts_with('-') => at += 1,
+            "--namespace" | "--super-prefix" | "--attr-source" => {
+                at += 2;
+            }
+            text if text.starts_with('-') => {
+                if let Some(value) = text.strip_prefix("--exec-path=") {
+                    exec_paths.push(Arg::Known(value.to_string()));
+                } else if let Some(value) = text
+                    .strip_prefix("--git-dir=")
+                    .or_else(|| text.strip_prefix("--work-tree="))
+                {
+                    places.push(Arg::Known(value.to_string()));
+                }
+                at += 1;
+            }
             _ => break,
         }
     }
     Global {
         at,
         repository,
+        folders,
+        places,
+        exec_paths,
         configs,
         unread,
     }

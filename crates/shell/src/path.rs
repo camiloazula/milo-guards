@@ -2179,8 +2179,9 @@ pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
 }
 
 /// The number of the descriptor `text` names (`/dev/fd/3`, spelled any way
-/// [`device`] reads as one), in a POSIX shell. A number too long to be one
-/// is one no redirect opens (`u64::MAX`).
+/// [`device`] reads as one), in a POSIX shell: `/dev/stdin`, `/dev/stdout`
+/// and `/dev/stderr` are the descriptors 0, 1 and 2. A number too long to be
+/// one is one no redirect opens (`u64::MAX`).
 pub(crate) fn descriptor(text: &str, shell: Shell) -> Option<u64> {
     if shell != Shell::Posix || !null_device(text, shell) {
         return None;
@@ -2189,6 +2190,12 @@ pub(crate) fn descriptor(text: &str, shell: Shell) -> Option<u64> {
     // The one device of three parts is `/dev/fd/<digits>`.
     match milo_guards_core::spelling::parts(&lower, flavour(shell)).as_slice() {
         [_, _, number] => Some(number.parse().unwrap_or(u64::MAX)),
+        [_, name] => match name.as_str() {
+            "stdin" => Some(0),
+            "stdout" => Some(1),
+            "stderr" => Some(2),
+            _ => None,
+        },
         _ => None,
     }
 }

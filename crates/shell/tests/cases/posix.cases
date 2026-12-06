@@ -1572,8 +1572,8 @@ posix safe | git status
 posix safe | git -C repo status
 # git's own options come before it, a value only known when it runs joined
 # to one among them.
-posix safe | git --git-dir="$D" status
-posix safe | git --work-tree="$W" status
+posix finds=unknown | git --git-dir="$D" status
+posix finds=unknown | git --work-tree="$W" status
 posix finds=git_discard | git --git-dir="$D" clean -fdx
 posix finds=unknown | git --$o status
 posix finds=overwrite reason="may edit a shell startup file with an option only known when it runs" | sed $FLAGS 's/a/b/' ~/.bashrc
