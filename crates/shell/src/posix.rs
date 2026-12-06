@@ -83,6 +83,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         contexts: Vec::new(),
         awaiting: false,
         files: std::collections::HashMap::new(),
+        opened: std::collections::HashMap::new(),
         statement_redirects: None,
         counters: std::cell::OnceCell::new(),
     };
@@ -1860,6 +1861,9 @@ struct Walker<'a> {
     /// The word kept for the file of each redirect read, by the node id of
     /// its destination, when the line is read for its ranges.
     files: std::collections::HashMap<usize, usize>,
+    /// The folders the shell opens the file of each redirect on a descriptor
+    /// by number from (`3< f`), by the node id of the redirect.
+    opened: std::collections::HashMap<usize, Vec<unit::Dir>>,
     /// The body of the redirected statement last entered, by node id, and the
     /// ranges of its redirects.
     statement_redirects: Option<(usize, Vec<Range<usize>>)>,
@@ -5378,7 +5382,7 @@ impl Walker<'_> {
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
-            if matches!(child.kind(), "herestring_redirect" | "heredoc_redirect") {
+            if self.opens_no_file(child) {
                 let written = self.written(child, node);
                 self.split.opens_text(own.clone(), written);
             }
@@ -5543,16 +5547,13 @@ impl Walker<'_> {
     /// A statement with redirects: they belong to its body, whose input and
     /// output they are, and what runs in a here-document is handed to it.
     fn redirected(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let body = node.child_by_field_name("body").map(|body| body.id());
-        let simple = node
-            .child_by_field_name("body")
-            .is_some_and(|body| body.kind() == "command");
+        let body_node = node.child_by_field_name("body");
+        let body = body_node.map(|body| body.id());
+        let simple = body_node.is_some_and(|body| body.kind() == "command");
         // A redirect after a list, a pipeline or a negation is on its last
         // command: `a && cd sub < f` opens `f` from where the `cd` starts.
-        let chained = node
-            .child_by_field_name("body")
-            .and_then(last_simple)
-            .is_some();
+        let last = body_node.and_then(last_simple);
+        let chained = last.is_some();
         let mut cursor = node.walk();
         let all: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         // In `cat <<EOF | nc host 1` the grammar holds the rest of the
@@ -5727,17 +5728,24 @@ impl Walker<'_> {
         let redirected = tail
             .as_ref()
             .map_or_else(|| own.clone(), |tail| tail.first..own.end);
+        // What the redirects are on: the command, when it is a plain one or
+        // the last of a list, pipeline or negation, so that they and the
+        // redirects written in the command (`3< a cmd 3< b`) are on one
+        // command, which the shell applies left to right.
+        let on = last
+            .or_else(|| body_node.filter(|_| simple))
+            .unwrap_or(node);
         for (child, inside) in after {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                let written = self.written(child, node);
+                let written = self.written(child, on);
                 self.split
                     .redirect_on(redirected.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
-            if matches!(child.kind(), "herestring_redirect" | "heredoc_redirect") {
-                let written = self.written(child, node);
+            if self.opens_no_file(child) {
+                let written = self.written(child, on);
                 self.split.opens_text(redirected.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
@@ -5853,19 +5861,45 @@ impl Walker<'_> {
         Written {
             descriptor: self.descriptor(redirect),
             width: node.end_byte().saturating_sub(node.start_byte()),
+            from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),
         }
     }
 
     /// The number of the descriptor a redirect is written on (`3` in `3<
-    /// file`); `None` when it names none, or a name (`{fd}`).
+    /// file`), or the one its operator copies or closes when it writes none
+    /// (`<&4` is the input's, `>&4` the output's); `None` when it names
+    /// none, or a name (`{fd}`).
     fn descriptor(&self, redirect: Node<'_>) -> Option<u64> {
-        let descriptor = redirect.child_by_field_name("descriptor")?;
+        let Some(descriptor) = redirect.child_by_field_name("descriptor") else {
+            let mut cursor = redirect.walk();
+            let operator = redirect
+                .children(&mut cursor)
+                .find(|child| !child.is_named())
+                .map(|child| unit::text(&child, self.source));
+            return match operator {
+                Some("<&" | "<&-") => Some(0),
+                Some(">&" | ">&-") => Some(1),
+                _ => None,
+            };
+        };
         // A number too long to be one is a descriptor nobody has opened.
         Some(
             unit::text(&descriptor, self.source)
                 .parse()
                 .unwrap_or(u64::MAX),
         )
+    }
+
+    /// Whether `node` is a redirect that opens a descriptor on no file the
+    /// line names: a here-string or a here-document, and a copy or a close
+    /// of another descriptor (`3<&4`, `3<&-`), which the shell applies to the
+    /// descriptor as it does a file, in the order the redirects are written.
+    fn opens_no_file(&self, node: Node<'_>) -> bool {
+        match node.kind() {
+            "herestring_redirect" | "heredoc_redirect" => true,
+            "file_redirect" => self.file_redirect(node).is_none(),
+            _ => false,
+        }
     }
 
     /// The file a redirect names, and whether it feeds input (`<`) rather
@@ -5995,6 +6029,15 @@ impl Walker<'_> {
         let file = self.spot(destination.start_byte()..end, &target, true);
         if let Some(file) = file {
             self.files.insert(destination.id(), file);
+        }
+        // A file opened on a descriptor by number is read from where the
+        // shell opens it, which a group's redirect does before its commands
+        // move the line.
+        if operator.is_some_and(|operator| matches!(operator, "<" | "<>"))
+            && self.descriptor(node).is_some()
+        {
+            let dirs = self.split.opening_dirs();
+            self.opened.insert(node.id(), dirs);
         }
         let before = self.split.qualify(self.qualified(destination));
         // `effect` judges where a read comes from: bash opens

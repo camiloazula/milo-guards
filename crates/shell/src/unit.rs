@@ -857,18 +857,25 @@ pub(crate) struct Opening {
     /// one first, so the narrower one is what the command gets.
     pub(crate) width: usize,
     /// Its index in [`Split::redirects`] when it names a file; `None` when
-    /// it feeds text.
+    /// it feeds text, copies or closes a descriptor: what it opens is then
+    /// not a file the line shows.
     pub(crate) redirect: Option<usize>,
+    /// The folders the shell opens its file from (see [`OpensFrom`]): where
+    /// a group's starts, not where its commands go; empty when it names no
+    /// file.
+    pub(crate) from: Vec<Dir>,
 }
 
-/// How a redirect is written on a descriptor: its number, and the width in
-/// bytes of what it is written on (see [`Opening`]). The number is `None`
-/// when the redirect writes none, the descriptor then being the operator's
-/// own, or when the number is no number (`{fd}`).
-#[derive(Debug, Clone, Copy, Default)]
+/// How a redirect is written on a descriptor: its number, the width in
+/// bytes of what it is written on (see [`Opening`]) and the folders the
+/// shell opens its file from. The number is `None` when the redirect writes
+/// none and the operator names none either (`<&` is the input's, `>&` the
+/// output's), or when the number is no number (`{fd}`).
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Written {
     pub(crate) descriptor: Option<u64>,
     pub(crate) width: usize,
+    pub(crate) from: Vec<Dir>,
 }
 
 /// Units a command is handed the result of: what runs in its `$(…)` and
@@ -1343,8 +1350,12 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
 /// look in (`HOME`), and the files of config git reads (`GIT_CONFIG_GLOBAL`,
 /// `GIT_CONFIG_SYSTEM` and the older `GIT_CONFIG`), which it looks for in
-/// those two folders as well.
-pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
+/// those two folders as well; and the two that move git to another
+/// repository, where a relative path of those is read from (`GIT_DIR`,
+/// `GIT_WORK_TREE`), which no rule judges by itself.
+pub(crate) const SETTINGS_VARIABLES: [&str; 15] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
     "GIT_CONFIG",
@@ -1725,6 +1736,11 @@ pub(crate) struct Split {
     /// The redirects written on a descriptor by number, in the order the
     /// walk read them.
     pub(crate) openings: Vec<Opening>,
+    /// The descriptors an `exec` with no command opened or closed (`exec 3<
+    /// x`): they stay so for the commands after it, in place of what any
+    /// other redirect opened on them, so what a command is given on one is
+    /// only known when it runs.
+    pub(crate) reopened: HashSet<u64>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.
     texts: Vec<Arg>,
@@ -3844,11 +3860,12 @@ impl Split {
     ) {
         self.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
-            self.openings.push(Opening {
+            self.note_opening(Opening {
                 units: units.clone(),
                 number,
                 width: written.width,
                 redirect: Some(self.redirects.len()),
+                from: written.from,
             });
         }
         self.redirects.push(Redirect {
@@ -3874,16 +3891,44 @@ impl Split {
     }
 
     /// Note that a here-string or a here-document is fed to `units` on the
-    /// descriptor `written` says, if it names one.
+    /// descriptor `written` says, if it names one; so is a copy or a close
+    /// (`3<&4`, `3<&-`), which leaves the descriptor on what the line does
+    /// not show.
     pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
         if let Some(number) = written.descriptor {
-            self.openings.push(Opening {
+            self.note_opening(Opening {
                 units,
                 number,
                 width: written.width,
                 redirect: None,
+                from: Vec::new(),
             });
         }
+    }
+
+    /// Add `opening`, and note the descriptor when it is the redirect of an
+    /// `exec` with no command (`exec 3< x`): that opens it in the shell
+    /// itself, for every command after it, whatever a group's redirect
+    /// opened (see [`Self::reopened`]).
+    fn note_opening(&mut self, opening: Opening) {
+        let bare_exec = opening.units.len() == 1
+            && self
+                .units
+                .get(opening.units.start)
+                .is_some_and(|unit| unit.args.is_empty() && unit.program.known() == Some("exec"));
+        if bare_exec {
+            self.reopened.insert(opening.number);
+        }
+        self.openings.push(opening);
+    }
+
+    /// The folders a redirect read now opens its file from, as
+    /// [`Opening::from`] holds them.
+    pub(crate) fn opening_dirs(&self) -> Vec<Dir> {
+        self.redirect_dirs()
+            .into_iter()
+            .map(|(dir, _)| dir)
+            .collect()
     }
 
     /// Note that the text `text`, a here-string or a here-document, is fed to

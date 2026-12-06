@@ -14,12 +14,18 @@ a caller is here, what it changes inside a guard is in the commits.
   it is spelled, for a shell, `source`, `.` and every interpreter that runs a
   file, and for a `BASH_ENV`) is the file a redirect of the same command opens
   on it, and is judged as running that file, the redirect read from where the
-  command starts (`{ bash /dev/fd/3; } 3< x`, `3< x bash /dev/fd/3`). A file
+  command starts, and a group's from where the group starts, before a `cd`
+  inside it (`{ bash /dev/fd/3; } 3< x`, `{ cd sub; bash /dev/fd/3; } 3<
+  ../x`, `3< x bash /dev/fd/3`). The shell applies a command's redirects left
+  to right, written before its name or after its words, and the last on the
+  descriptor is the one the command gets; a copy or a close of the descriptor
+  (`3<&4`, `3<&-`) is one, which leaves it on what the line does not show
+  (`bash /dev/fd/3 3< x.sh 3<&4` is `unknown`). A file
   in the workspace or the null device is as it was, a temporary folder is as
   `bash /tmp/x.sh` is, the input (`3< /dev/stdin`) is `run_input` and a
   process substitution that downloads (`3< <(curl …)`) is `run_downloaded`. A
   descriptor the command opens no file on (`bash /dev/fd/3`, one `exec 3< x`
-  opened before), one opened on another descriptor and a file only known when
+  opened before, also when a group's redirect opens another file on it), one opened on another descriptor and a file only known when
   it runs are `unknown`, "runs a script only known when it runs", where the
   descriptor was `safe`; `bash /dev/stdin < x` and `bash < x` stay
   `run_input`, and `bash /proc/self/fd/3` a script outside the workspace.
@@ -34,10 +40,18 @@ a caller is here, what it changes inside a guard is in the commits.
   (`HOME=$(mktemp -d) git init`). A value in the workspace, an empty one, the
   null device (`GIT_CONFIG_GLOBAL=/dev/null git status`) and a `HOME` set
   to the home directory (`HOME=~`) or the working folder in the workspace
-  (`HOME=$(pwd)`) are as they were, a descriptor is none of them
-  (`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x` is `unknown`), and so is any other program
-  (`HOME=/tmp/x npm test`). `GIT_DIR`, `git -C` and `--git-dir`, which choose
-  another repository, are not judged. `format C: /q` in a POSIX line on a
+  (`HOME=$(pwd)`, unless the line defines a function or an alias named
+  `pwd`) are as they were, an empty `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  `GIT_CONFIG` or `XDG_CONFIG_HOME` holds no config but an empty `HOME` is the
+  root (`HOME= git status` is `unknown`), a descriptor is none of them
+  (`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x` is `unknown`), and so is
+  any other program (`HOME=/tmp/x npm test`). A relative value is read from
+  the folder `git -C` moves git to (`GIT_CONFIG_GLOBAL=gitconfig git -C
+  ~/evil status` is `unknown`), and from none the line places with
+  `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` or with more than
+  one `-C`; git's own programs by their dashed name (`git-upload-pack`,
+  `git-receive-pack`) read the same config. Which repository `git -C` and
+  `--git-dir` choose is not judged. `format C: /q` in a POSIX line on a
   Windows host was already `wipe_disk`
   ([#351](https://github.com/camiloazula/milo-guards/issues/351)); its cases
   are added.

@@ -2069,7 +2069,31 @@ impl Checker<'_> {
         unit: &Unit,
         shell: Shell,
     ) -> Option<Arg> {
+        self.settings_from_variable_in(key, unit, shell, unit.dir.as_deref(), false)
+    }
+
+    /// [`Self::settings_from_variable`], for a program that reads a value
+    /// that is a relative path from the folder `dir` and not the one it is
+    /// started in (`git -C`'s); `relocated` says it reads one from a folder
+    /// the line does not show (`git --work-tree`, `GIT_DIR`), so a relative
+    /// path is no place of the workspace's.
+    pub(super) fn settings_from_variable_in(
+        &self,
+        key: &str,
+        unit: &Unit,
+        shell: Shell,
+        dir: Option<&Arg>,
+        relocated: bool,
+    ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
+        // A path that is written from a folder git is moved to (`git -C`),
+        // which a path of the line's own is not.
+        let unplaced = |value: &Arg| {
+            relocated
+                && matches!(value, Arg::Known(text)
+                    if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
+                        && !matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()))
+        };
         // The home directory itself, written out, or as the
         // line's own `~` or `$HOME`, bare or in double quotes
         // (a value only known when it runs is read as it was
@@ -2086,14 +2110,10 @@ impl Checker<'_> {
         let at_home = |value: &Arg| match value {
             Arg::Known(text) => {
                 !text.starts_with('~')
+                    && !unplaced(value)
                     && matches!(
-                        self.resolver.place_name(
-                            unit.dir.as_deref(),
-                            value,
-                            shell,
-                            unit.hidden,
-                            Access::Item
-                        ),
+                        self.resolver
+                            .place_name(dir, value, shell, unit.hidden, Access::Item),
                         Place::Home { exact: true }
                     )
             }
@@ -2121,23 +2141,36 @@ impl Checker<'_> {
         // no config. A descriptor holds what the line opened on it, which
         // is only known when it runs.
         // The working folder, as `$(pwd)` spells it.
+        // A function or an alias of the name may print any folder.
         let cwd = |value: &Arg| {
             matches!(value.text().trim_matches('"'), "$(pwd)" | "`pwd`")
+                && !self.split.defines_function("pwd")
+                && !self.split.is_alias("pwd")
                 && self
                     .resolver
                     .workspace_of(unit.dir.as_deref(), &Arg::Known(".".to_string()), shell)
                     .is_some()
         };
-        let ours = |value: &Arg| {
+        // An empty value is no file of config, but an empty `HOME` is the
+        // root (`/.gitconfig`); on Windows setting a variable to nothing
+        // removes it.
+        let ours = |name: &str, value: &Arg| {
             key == "git"
                 && match value {
+                    Arg::Known(text) if text.is_empty() => {
+                        shell != Shell::Posix
+                            || matches!(
+                                name,
+                                "GIT_CONFIG_GLOBAL"
+                                    | "GIT_CONFIG_SYSTEM"
+                                    | "GIT_CONFIG"
+                                    | "XDG_CONFIG_HOME"
+                            )
+                    }
                     Arg::Known(text) => {
-                        text.is_empty()
-                            || path::empty_device(text, shell)
-                            || self
-                                .resolver
-                                .workspace_of(unit.dir.as_deref(), value, shell)
-                                .is_some()
+                        path::empty_device(text, shell)
+                            || (!unplaced(value)
+                                && self.resolver.workspace_of(dir, value, shell).is_some())
                     }
                     other => cwd(other),
                 }
@@ -2299,7 +2332,7 @@ fn settings_variable(
     unit: &Unit,
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
-    ours: &dyn Fn(&Arg) -> bool,
+    ours: &dyn Fn(&str, &Arg) -> bool,
 ) -> Option<Arg> {
     let wanted: &[&str] = if key == "git" {
         &[
@@ -2340,7 +2373,7 @@ fn settings_variable(
                 && !matches!(value, Arg::Null)
                 && (windows || !matches!(name, "USERPROFILE" | "APPDATA"))
                 && (!matches!(name, "HOME" | "USERPROFILE") || !at_home(value))
-                && !ours(value)
+                && !ours(name, value)
         })
         .map(|(_, value)| value.clone())
 }

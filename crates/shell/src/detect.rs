@@ -2310,12 +2310,15 @@ impl Checker<'_> {
                 .filter(|opening| opening.units.contains(&at))
                 .min_by_key(|opening| opening.width)
         });
-        // A file it opens for input; text, or a file opened for output, is
-        // not a script that is on the line.
+        // A file it opens for input; text, a copy or a close of another
+        // descriptor, or a file opened for output, is not a script that is
+        // on the line. Nor is any, when an `exec` with no command opened or
+        // closed the descriptor in the shell itself: that is what the
+        // commands after it get, whatever a group opened.
         let redirect = opened
             .and_then(|opening| opening.redirect)
             .map(|at| &split.redirects[at])
-            .filter(|redirect| redirect.input);
+            .filter(|redirect| redirect.input && !split.reopened.contains(&number));
         let Some(redirect) = redirect else {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
@@ -2334,10 +2337,27 @@ impl Checker<'_> {
         } else if path::descriptor(text, unit.shell).is_some() {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
         } else {
+            // The file is opened from where the shell opens the redirect: a
+            // group's, before its commands move the line.
+            let from: Vec<Option<&Arg>> = match opened {
+                Some(opening) if !opening.from.is_empty() => {
+                    opening.from.iter().map(Option::as_deref).collect()
+                }
+                _ => vec![unit.dir.as_deref()],
+            };
             let before = self.found.len();
-            self.runs_written(unit, file, unit.dir.as_deref());
-            if self.found.len() == before {
-                self.runs_outside(unit, file, true, SCRIPT_OUTSIDE, false);
+            for dir in from {
+                self.runs_written(unit, file, dir);
+                if self.found.len() == before {
+                    let scope = Scope {
+                        dir,
+                        hidden: unit.hidden,
+                    };
+                    self.runs_outside_from(unit, scope, file, true, SCRIPT_OUTSIDE, false);
+                }
+                if self.found.len() != before {
+                    break;
+                }
             }
         }
     }
@@ -2357,11 +2377,26 @@ impl Checker<'_> {
         why: &'static str,
         folder: bool,
     ) {
+        self.runs_outside_from(unit, unit.scope(), script, temp_ok, why, folder);
+    }
+
+    /// [`Self::runs_outside`], for a path read from the folder `scope` says
+    /// and not the one `unit` runs in (a file a redirect opens, which the
+    /// shell does before the command it is on moves the line).
+    fn runs_outside_from(
+        &mut self,
+        unit: &Unit,
+        scope: Scope<'_>,
+        script: &Arg,
+        temp_ok: bool,
+        why: &'static str,
+        folder: bool,
+    ) {
         // An init script is judged as the program it is.
         if script.known().is_some_and(settings::is_init_script) {
             return;
         }
-        let place = self.place(unit.shell, unit.scope(), script, Access::Item);
+        let place = self.place(unit.shell, scope, script, Access::Item);
         // A folder given as an argument is one of the workspace, not one that
         // holds it (`..`).
         let ours = matches!(

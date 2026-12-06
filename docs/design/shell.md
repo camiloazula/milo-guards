@@ -4322,13 +4322,27 @@ does not show, and a rule takes the worst it may be:
   that is empty or the null device (`GIT_CONFIG_GLOBAL=/dev/null git
   status`, which reads no config), a `HOME` set to the home directory
   itself (`HOME=~`, `HOME=$HOME`) or the working folder when that is in the
-  workspace (`HOME=$PWD`, `HOME=$(pwd)`). A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
+  workspace (`HOME=$PWD`, `HOME=$(pwd)`, as long as the line defines no
+  function or alias named `pwd`, which may print any folder). An empty value
+  is no file of config for `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  `GIT_CONFIG` and `XDG_CONFIG_HOME` (which falls back to `HOME`, judged by
+  itself), but an empty `HOME` is the root, where git reads `/.gitconfig`
+  (`HOME= git status` is `unknown`); PowerShell and cmd remove a variable
+  they set to nothing, so there it is as it was. A relative value is a place
+  of the workspace's only where git reads it from: git applies `-C` first, so
+  it is read from the folder `-C` moves to (`GIT_CONFIG_GLOBAL=gitconfig git
+  -C sub status` is the workspace's, `git -C ~/evil status` is not), and,
+  where the line does not place the folder (`--git-dir`, `--work-tree`,
+  `GIT_DIR`, `GIT_WORK_TREE`, more than one `-C`), it is `unknown`. The
+  programs git is run as by a dashed name (`git-upload-pack`,
+  `git-receive-pack`, `git-upload-archive`, any `git-*`) read the same
+  config, and are judged the same way. A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
   status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
   opened on it, so it is `unknown`. `HOME=/tmp/x npm test` is as it was: only
   the programs that read the variable for their own files are judged, git,
-  curl, wget, aria2c and cargo. `GIT_DIR`, `git -C` and `--git-dir` choose
-  another repository, whose own config is that repository's, and are not
-  judged here.
+  curl, wget, aria2c and cargo. Which repository `git -C`, `--git-dir` or
+  `GIT_DIR` choose, whose own config is that repository's, is not judged
+  here.
 
   `git config KEY VALUE` (and `git config set`) keeps an argument only known
   when it runs in its place: a key so may be any (`git config "$k"
@@ -5688,20 +5702,26 @@ after a `--`, or after `-p` and the folders it is looked up in, whichever shell
 script given as another descriptor (`/dev/fd/3`, however `/dev`, `fd` and the
 number are spelled, in any shell or interpreter that runs a file, and in
 `source` and `.`) is the file a redirect of the same command opens on it,
-read from the folder the command starts in (`bash /dev/fd/3 3< ~/.nvm/install.sh`,
-`{ bash /dev/fd/3; } 3< x`, `3< x bash /dev/fd/3`, `BASH_ENV=/dev/fd/3 bash
--c true 3< x`; of the redirects on that descriptor that cover the command it
-is the one the shell uses, the one on the narrowest command or group, and of those the
-last, found by a lookup, not a scan of every redirect), and judged as running it: `unknown`, "runs a script outside
+read from the folder the command starts in, and a group's from the one the
+group starts in, which the shell opens it from before any `cd` inside the
+group (`bash /dev/fd/3 3< ~/.nvm/install.sh`, `{ bash /dev/fd/3; } 3< x`, `{
+cd sub; bash /dev/fd/3; } 3< ../x`, `3< x bash /dev/fd/3`, `BASH_ENV=/dev/fd/3
+bash -c true 3< x`; of the redirects on that descriptor that cover the command
+it is the one the shell uses, the one on the narrowest command or group, and
+of those the last, found by a lookup, not a scan of every redirect: the
+redirects written before the command's name, among its words or after them
+are the same command's, applied left to right), and judged as running it: `unknown`, "runs a script outside
 the workspace", for a file outside (a temporary folder is not, as for `bash
 /tmp/x.sh`), "runs a script the same line writes" when the line writes it,
 `RunInput` when the file is the input (`3< /dev/stdin`), `RunDownloaded` for
 a process substitution that downloads (`3< <(curl …)`), and none for a file
 in the workspace or the null device. A descriptor the command opens no file
-on (`bash /dev/fd/3`, one `exec 3< x` opened before, one a here-string
-fills, one opened for output, a number past what a descriptor can be), one
-opened on another descriptor (`3< /dev/fd/4`) and a file only known when it
-runs are `unknown`, "runs a script only known when it runs"; what a
+on (`bash /dev/fd/3`, one `exec 3< x` opened before, also in place of what a
+group's redirect opened, one a here-string
+fills, one opened for output, one a later redirect copies or closes
+(`3<&4`, `3<&-`), a number past what a descriptor can be), one opened on
+another descriptor (`3< /dev/fd/4`) and a file only known when it runs are
+`unknown`, "runs a script only known when it runs"; what a
 descriptor holds is not on the line. `/proc/self/fd/3` is a path outside
 the workspace as it was. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word

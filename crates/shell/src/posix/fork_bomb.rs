@@ -261,6 +261,7 @@ impl Walker<'_> {
             contexts: Vec::new(),
             awaiting: false,
             files: HashMap::new(),
+            opened: HashMap::new(),
             statement_redirects: None,
             counters: std::cell::OnceCell::new(),
         };
