@@ -837,6 +837,55 @@ fn names_redirect(word: Node<'_>, source: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(['<', '>']))
 }
 
+/// What stands in the source between the end of what comes before `redirect`
+/// (the command, or the redirect before it) and its start, when the redirect
+/// is written with a number that is no descriptor (`99999999999>x`), which
+/// the shell reads as a word of the command (see [`lost_in`]). The grammar
+/// silently drops a lone `-` before such a redirect (`python3 - 99999999999>x`
+/// is the command `python3` and the redirect, the `-` in no node), so a
+/// number handed back as a word would stand where the `-` was. Blanks only:
+/// `Gap::Clean`; lone `-` words, which are put back as words of the command:
+/// `Gap::Dashes`; anything else is a word the grammar lost that the guard does
+/// not know: `Gap::Other`.
+enum Gap {
+    Clean,
+    Dashes(Vec<Range<usize>>),
+    Other,
+}
+
+fn gap_before(redirect: Node<'_>, source: &str) -> Gap {
+    let Some(number) = redirect
+        .child_by_field_name("descriptor")
+        .filter(|number| !is_descriptor(unit::text(number, source)))
+    else {
+        return Gap::Clean;
+    };
+    let Some(before) = redirect.prev_sibling() else {
+        return Gap::Clean;
+    };
+    let from = before.end_byte();
+    let to = redirect.start_byte().min(number.start_byte());
+    let Some(gap) = source.get(from..to) else {
+        return Gap::Other;
+    };
+    let mut dashes = Vec::new();
+    let mut at = from;
+    for word in gap.split_inclusive(|c: char| c.is_ascii_whitespace()) {
+        let text = word.trim_end_matches(|c: char| c.is_ascii_whitespace());
+        if text == "-" {
+            dashes.push(at..at + 1);
+        } else if !text.is_empty() {
+            return Gap::Other;
+        }
+        at += word.len();
+    }
+    if dashes.is_empty() {
+        Gap::Clean
+    } else {
+        Gap::Dashes(dashes)
+    }
+}
+
 /// The words the grammar took into `redirect` that the shell reads as
 /// arguments of the command (see [`Lost`]): after the first file of a file
 /// redirect, which the grammar reads each word after the operator as, and
@@ -2999,7 +3048,8 @@ impl Walker<'_> {
     /// ~`), or reads it in a way the grammar does not show, so they cannot
     /// be read.
     fn lost_unread(&mut self, redirect: Node<'_>) {
-        if !lost_in(redirect, self.source).is_empty()
+        if (!lost_in(redirect, self.source).is_empty()
+            || matches!(gap_before(redirect, self.source), Gap::Other))
             && !self
                 .lost
                 .as_ref()
@@ -4586,6 +4636,7 @@ impl Walker<'_> {
     fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
         let mut redirects = Vec::new();
         let mut nodes = Vec::new();
+        let mut dashes = Vec::new();
         let mut cursor = statement.walk();
         for redirect in statement.children_by_field_name("redirect", &mut cursor) {
             // The redirects the grammar holds inside a here-document's
@@ -4600,10 +4651,19 @@ impl Walker<'_> {
             };
             for redirect in std::iter::once(redirect).chain(held) {
                 let lost = lost_in(redirect, self.source);
-                if !lost.is_empty() {
-                    redirects.push(redirect.id());
-                    nodes.extend(lost);
+                if lost.is_empty() {
+                    continue;
                 }
+                // A word the grammar dropped before the redirect (see
+                // [`Gap`]) that is no `-` leaves the words unread: the
+                // redirect is left to `lost_unread`.
+                match gap_before(redirect, self.source) {
+                    Gap::Other => continue,
+                    Gap::Dashes(found) => dashes.extend(found),
+                    Gap::Clean => {}
+                }
+                redirects.push(redirect.id());
+                nodes.extend(lost);
             }
         }
         if redirects.is_empty() {
@@ -4611,8 +4671,18 @@ impl Walker<'_> {
         }
         nodes.sort_by_key(Node::start_byte);
         let qualified = nodes.iter().any(|word| self.qualified(*word));
-        let words = nodes.iter().map(|word| self.arg(*word)).collect();
-        let ranges = nodes.iter().map(Node::byte_range).collect();
+        // The `-` words the grammar dropped are put back, each in its place.
+        let mut found: Vec<(Range<usize>, Arg)> = nodes
+            .iter()
+            .map(|word| (word.byte_range(), self.arg(*word)))
+            .chain(
+                dashes
+                    .into_iter()
+                    .map(|range| (range, Arg::Known("-".to_string()))),
+            )
+            .collect();
+        found.sort_by_key(|(range, _)| range.start);
+        let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
         let body = statement.child_by_field_name("body")?;
         let command = if body.kind() == "command" {
             body
@@ -4633,7 +4703,12 @@ impl Walker<'_> {
     /// `None` when the program reads something else.
     fn inputs(&self, redirect: Node<'_>, inputs: &mut Vec<Option<Arg>>) {
         let on_input = match redirect.child_by_field_name("descriptor") {
-            Some(descriptor) => unit::text(&descriptor, self.source) == "0",
+            // A number that is no descriptor is a word of the command, and
+            // its redirect is on the input.
+            Some(descriptor) => {
+                let text = unit::text(&descriptor, self.source);
+                text == "0" || !is_descriptor(text)
+            }
             None => self
                 .adjacent_descriptor(redirect)
                 .is_none_or(|number| number == 0),

