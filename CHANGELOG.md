@@ -6,6 +6,20 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX variable the line sets from other variables is
+  read for what they hold
+  ([#489](https://github.com/camiloazula/milo-guards/issues/489)).
+  `X=~/.ssh/id_rsa; Y=$X; cat $Y` read the key and was `safe`, as were
+  `Y="$HOME/.ssh"; Z=$Y/id_rsa; cat $Z` and
+  `Y=${X:-~/.ssh/id_rsa}; cat $Y`. A value written from variables (`$x`,
+  `"$x/id_rsa"`, `${x}.pub`, `${x:-w}`, `$x$y`) now comes to each value the
+  line gives the variables it names, followed through other such values, with
+  `export`, `local`, `declare` and `readonly` (quoted or not), `+=` and a
+  `for` word. A variable the line gives no value (`Y=$X` with `X` unknown)
+  stays only known when it runs, as a lone `$X` is: a read of it is `safe`, a
+  delete of it is risky. A cycle (`X=$Y; Y=$X`) comes to nothing, and a chain
+  longer than 16 steps, or a value that grows past 4 KiB or 16 values, is
+  `unknown`.
 - `milo-guards-shell`: the options and variables of Ruby's tooling that load
   code are read as the ones before them were
   ([#354](https://github.com/camiloazula/milo-guards/issues/354)). Each of
@@ -62,7 +76,6 @@ a caller is here, what it changes inside a guard is in the commits.
   not take, now read as operands). No other everyday answer moves. Left as they
   were: a Rakefile or a Gemfile the folders above the workspace hold, and `java
   -javaagent:` on the command line.
-
 - `milo-guards-shell`: two or more variables side by side in one word
   (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
   hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).
@@ -82,7 +95,6 @@ a caller is here, what it changes inside a guard is in the commits.
   (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
   substitution is still only known when it runs. One answer moves with it:
   `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
-
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).

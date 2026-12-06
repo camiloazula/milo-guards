@@ -52,6 +52,36 @@ fn a_command_that_reads_more_words_again_than_the_guard_reads_is_unknown() {
 }
 
 #[test]
+fn a_chain_of_variables_set_from_each_other_is_followed_a_few_steps() {
+    let chain = |length: usize| {
+        let sets = (1..=length)
+            .map(|at| format!("v{at}=$v{}; ", at - 1))
+            .collect::<Vec<_>>()
+            .concat();
+        format!("v0=~/.ssh/id_rsa; {sets}cat $v{length}")
+    };
+    assert_eq!(rules(&chain(8), Shell::Posix, &posix()), [Rule::ReadSecret]);
+    // A chain past the steps the guard follows is not read to its end.
+    assert_eq!(rules(&chain(40), Shell::Posix, &posix()), [Rule::Unknown]);
+}
+
+#[test]
+fn variables_that_double_each_other_end_in_unknown_without_blowing_up() {
+    let sets = (1..=300)
+        .map(|at| format!("v{at}=$v{0}$v{0}; ", at - 1))
+        .collect::<Vec<_>>()
+        .concat();
+    let line = format!("v0=~/.ssh/id_rsa; {sets}cat $v300");
+    assert_eq!(rules(&line, Shell::Posix, &posix()), [Rule::Unknown]);
+    let cycle = (0..300)
+        .map(|at| format!("v{at}=$v{}$v{at}; ", (at + 1) % 300))
+        .collect::<Vec<_>>()
+        .concat();
+    let line = format!("{cycle}cat $v0 $v150");
+    assert!(rules(&line, Shell::Posix, &posix()).len() <= 1);
+}
+
+#[test]
 fn a_write_after_a_cd_to_a_value_does_not_say_a_cd_failed() {
     for line in [
         "D=/tmp; cd $D && echo x > .bashrc",
