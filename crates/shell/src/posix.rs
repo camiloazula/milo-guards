@@ -837,36 +837,58 @@ fn names_redirect(word: Node<'_>, source: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(['<', '>']))
 }
 
-/// Whether `redirect`, written with a number the shell takes for a word
-/// (`99999999999>x`, more than an `int` holds), or after text that is in no
-/// node of the tree, cannot be read: the grammar reads such a number as the
-/// descriptor, though the shell reads it as a word of the command, and drops
-/// a lone `-` before a redirect that starts with a digit (`python3 - 2>x foo`
-/// is the command `python3` and the redirect, the `-` in no node). Neither is
-/// put back as a word, the line is unreadable.
-fn unreadable_number(redirect: Node<'_>, source: &str) -> bool {
-    if redirect
-        .child_by_field_name("descriptor")
-        .is_some_and(|number| !is_descriptor(unit::text(&number, source)))
-    {
-        return true;
-    }
+/// The lone `-` words the grammar drops before `redirect` when it starts with
+/// a digit (`python3 - 2>x foo` is the command `python3` and the redirect, the
+/// `-` in no node): where each is in the text, to be put back as a word of the
+/// command. `None` when other text that is in no node stands there, which the
+/// guard does not know. Empty for any redirect that does not start with a
+/// digit, or follows nothing but blanks, and a line continued.
+fn dropped_dashes(redirect: Node<'_>, source: &str) -> Option<Vec<Range<usize>>> {
     if !source
         .get(redirect.start_byte()..)
         .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
     {
-        return false;
+        return Some(Vec::new());
     }
     let Some(before) = redirect.prev_sibling() else {
-        return false;
+        return Some(Vec::new());
     };
-    // Blanks, and a line continued, stand between the nodes.
-    source
-        .get(before.end_byte()..redirect.start_byte())
-        .is_none_or(|gap| {
-            !gap.split("\\\n")
-                .all(|part| part.chars().all(|c| c.is_ascii_whitespace()))
-        })
+    let from = before.end_byte();
+    let gap = source.get(from..redirect.start_byte())?.as_bytes();
+    let mut dashes = Vec::new();
+    let mut at = 0;
+    while at < gap.len() {
+        let rest = gap.get(at..).unwrap_or_default();
+        if rest.starts_with(b"\\\n") {
+            at += 2;
+        } else if rest.first().is_some_and(u8::is_ascii_whitespace) {
+            at += 1;
+        } else {
+            let len = rest
+                .iter()
+                .position(u8::is_ascii_whitespace)
+                .unwrap_or(rest.len());
+            if rest.get(..len) != Some(b"-") {
+                return None;
+            }
+            dashes.push(from + at..from + at + 1);
+            at += len;
+        }
+    }
+    Some(dashes)
+}
+
+/// Whether `redirect`, written with a number the shell takes for a word
+/// (`99999999999>x`, more than an `int` holds), or after text that is in no
+/// node of the tree and is no lone `-` (see [`dropped_dashes`]), cannot be
+/// read: the grammar reads such a number as the descriptor, though the shell
+/// reads it as a word of the command. Neither is put back as a word, the line
+/// is unreadable.
+fn unreadable_number(redirect: Node<'_>, source: &str) -> bool {
+    redirect
+        .child_by_field_name("descriptor")
+        .is_some_and(|number| !is_descriptor(unit::text(&number, source)))
+        || dropped_dashes(redirect, source).is_none()
 }
 
 /// The words the grammar took into `redirect` that the shell reads as
@@ -3027,7 +3049,10 @@ impl Walker<'_> {
             );
             return;
         }
-        if !lost_in(redirect, self.source).is_empty()
+        if (!lost_in(redirect, self.source).is_empty()
+            || !dropped_dashes(redirect, self.source)
+                .unwrap_or_default()
+                .is_empty())
             && !self
                 .lost
                 .as_ref()
@@ -4614,6 +4639,7 @@ impl Walker<'_> {
     fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
         let mut redirects = Vec::new();
         let mut nodes = Vec::new();
+        let mut dashes = Vec::new();
         let mut cursor = statement.walk();
         for redirect in statement.children_by_field_name("redirect", &mut cursor) {
             // The redirects the grammar holds inside a here-document's
@@ -4627,17 +4653,21 @@ impl Walker<'_> {
                 Vec::new()
             };
             for redirect in std::iter::once(redirect).chain(held) {
-                let lost = lost_in(redirect, self.source);
-                if lost.is_empty() {
-                    continue;
-                }
                 // A redirect the grammar reads differently from the shell
                 // leaves the words unread: it is left to `lost_unread`.
                 if unreadable_number(redirect, self.source) {
                     continue;
                 }
+                let dropped = dropped_dashes(redirect, self.source).unwrap_or_default();
+                let lost = lost_in(redirect, self.source);
+                if lost.is_empty() && dropped.is_empty() {
+                    continue;
+                }
                 redirects.push(redirect.id());
                 nodes.extend(lost);
+                // The `-` words the grammar dropped are put back, each in
+                // its place.
+                dashes.extend(dropped);
             }
         }
         if redirects.is_empty() {
@@ -4645,10 +4675,17 @@ impl Walker<'_> {
         }
         nodes.sort_by_key(Node::start_byte);
         let qualified = nodes.iter().any(|word| self.qualified(*word));
-        let (ranges, words): (Vec<_>, Vec<_>) = nodes
+        let mut found: Vec<(Range<usize>, Arg)> = nodes
             .iter()
             .map(|word| (word.byte_range(), self.arg(*word)))
-            .unzip();
+            .chain(
+                dashes
+                    .into_iter()
+                    .map(|range| (range, Arg::Known("-".to_string()))),
+            )
+            .collect();
+        found.sort_by_key(|(range, _)| range.start);
+        let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
         let body = statement.child_by_field_name("body")?;
         let command = if body.kind() == "command" {
             body
