@@ -6845,7 +6845,8 @@ A line is never safe because the guard gave up on it. These come back risky:
   ASCII (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
   U+205F, U+3000), U+180E, U+200B to U+200D, U+2060, U+FEFF and a character
   past U+FFFF whose low 16 bits are one of them or an ASCII white space
-  (U+10009 to U+1000D, U+10020), where a scanner may ask: outside quotes,
+  (U+10009 to U+1000D, U+1001C to U+1001F, U+10020), and the ASCII controls
+  U+001C to U+001F themselves, where a scanner may ask: outside quotes,
   comments and escapes; inside `$( … )`, a backtick, `$(( … ))` and `${ … }`
   wherever they stand, in double quotes and an unquoted here-document's body
   too; in the text of double quotes and of such a body right after an
