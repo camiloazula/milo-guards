@@ -6,6 +6,17 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
+  `robocopy` forms that trust, run or move are risky
+  ([#475](https://github.com/camiloazula/milo-guards/issues/475)).
+  `certutil -addstore root x.cer` (and `-delstore`) is
+  `system_settings`, as are `schtasks` `/change`, `/run` and `/delete` beside
+  `/create` (`/query` stays `safe`), and `robocopy src dst /MOV` or `/MOVE`
+  is `delete` for the folder it moves out of, as `move` is. `robocopy` and
+  `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
+  do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
+  lines on Windows follow, as they read these programs as cmd does.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

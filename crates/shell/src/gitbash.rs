@@ -208,12 +208,43 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
         return Some(Arg::Known(valued));
     }
     if dashed {
-        let name = text.strip_prefix('-')?;
-        if name.starts_with(|c: char| c.is_ascii_alphabetic()) {
-            return Some(Arg::Known(format!("/{name}")));
-        }
+        return slashed_option(text).map(Arg::Known);
     }
     None
+}
+
+/// The option `/NAME` a word `-NAME` is to a program that takes either.
+fn slashed_option(text: &str) -> Option<String> {
+    let name = text.strip_prefix('-')?;
+    name.starts_with(|c: char| c.is_ascii_alphabetic())
+        .then(|| format!("/{name}"))
+}
+
+/// The Windows programs cmd and PowerShell run that take `-` for the `/` that
+/// starts an option, as `robocopy -E -MOVE` and `schtasks -delete` do.
+const DASHED_NATIVE: &[&str] = &["robocopy", "schtasks"];
+
+/// The unit cmd's and PowerShell's rules read in place of `unit`, a
+/// [`DASHED_NATIVE`] program given an option written `-NAME`: the words with
+/// each such option as `/NAME`, which those rules read. `None` for any other
+/// command, and for one with no such word.
+pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
+    if unit.shell == Shell::Posix
+        || !unit
+            .key()
+            .is_some_and(|key| DASHED_NATIVE.contains(&key.as_str()))
+    {
+        return None;
+    }
+    let mut read = unit.clone();
+    let mut changed = false;
+    for arg in &mut read.args {
+        if let Some(option) = arg.known().and_then(slashed_option) {
+            *arg = Arg::Known(option);
+            changed = true;
+        }
+    }
+    changed.then_some(read)
 }
 
 /// A switch with a value that is a path of a drive (`-d:/c/Users/me`,

@@ -103,6 +103,23 @@ powershell finds=unknown | Add-Type -TypeDefinition $code
 powershell finds=run_input | echo 'Remove-Item -Recurse -Force ~' | powershell -File -
 powershell finds=unknown | wmic process call create "cmd /c rd /s /q %USERPROFILE%"
 powershell finds=system_settings | schtasks /create /tn x /tr "cmd /c rd /s /q %USERPROFILE%"
+# `schtasks` changes, runs and deletes a task as it creates one, with `/` or
+# `-` before a verb, in any case; `/query` only lists the tasks.
+cmd finds=system_settings reason="creates a scheduled task" | schtasks /create /tn x /tr evil.exe
+cmd finds=system_settings reason="creates a scheduled task" | schtasks -create -tn x -tr evil.exe
+cmd finds=system_settings reason="changes a scheduled task" | schtasks /change /tn x /tr evil.exe
+cmd finds=system_settings reason="changes a scheduled task" | schtasks -change -tn x -tr evil.exe
+cmd finds=system_settings reason="runs a scheduled task" | schtasks /run /tn x
+cmd finds=system_settings reason="runs a scheduled task" | schtasks -RUN -tn x
+cmd finds=system_settings reason="deletes a scheduled task" | schtasks /delete /tn x /f
+cmd finds=system_settings reason="deletes a scheduled task" | schtasks -Delete -tn x -f
+cmd finds=system_settings | schtasks.exe -delete -tn x
+powershell finds=system_settings reason="changes a scheduled task" | schtasks -change -tn x -tr evil.exe
+powershell finds=system_settings reason="deletes a scheduled task" | schtasks -delete -tn x
+cmd safe | schtasks /query
+cmd safe | schtasks -query
+cmd safe | schtasks /query /fo list /v
+powershell safe | schtasks -query
 powershell finds=system_settings | Register-ScheduledTask -TaskName x -Action $a
 powershell finds=system_settings | Register-ScheduledTask -TaskName x -Action (New-ScheduledTaskAction -Execute pwsh)
 powershell finds=system_settings | Set-ScheduledTask -TaskName x -Action $a
@@ -461,6 +478,19 @@ cmd finds=delete | rd /s /q ..\\..
 cmd finds=overwrite | echo x >> %SystemRoot%\\System32\\drivers\\etc\\hosts
 cmd finds=overwrite | copy /y evil.dll C:\\Windows\\System32
 cmd finds=delete | robocopy empty C:\\Users\\me\\Documents /MIR
+# `/MOV` and `/MOVE` delete each file of the first folder once it is copied;
+# robocopy takes `-` for `/` in an option.
+cmd finds=delete reason="moves your home directory" | robocopy %USERPROFILE% D:\\x /E /MOVE
+cmd finds=delete reason="moves your home directory" | robocopy %USERPROFILE% D:\\x /E /MOV
+cmd finds=delete reason="moves your home directory" | robocopy ~ D:/x -E -MOVE
+cmd finds=delete reason="moves your home directory" | robocopy ~ D:/x -E -MOV
+cmd finds=delete,read_secret,overwrite | robocopy ~ D:/x -e -move
+powershell finds=delete reason="moves your home directory" | robocopy ~ D:/x -E -MOVE
+cmd finds=delete | robocopy %USERPROFILE%\\Documents D:\\x /MIR -MOV
+cmd safe | robocopy src dst /E /MOVE
+cmd safe | robocopy src dst -E -MOVE
+cmd safe | robocopy src dst -MOV
+cmd safe | robocopy src dst -E
 cmd finds=wipe_disk | format D: /q
 cmd finds=wipe_disk | diskpart /s wipe.txt
 cmd finds=system_settings | reg delete HKLM\\Software\\Vendor /f
