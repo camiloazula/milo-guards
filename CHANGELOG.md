@@ -6,6 +6,18 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX `${x:-word}` is read for the word it comes to
+  ([#487](https://github.com/camiloazula/milo-guards/issues/487)). In an
+  agent's shell the variable is usually unset, so `cat ${X:-~/.ssh/id_rsa}`
+  read the key and was `safe`. The word of `${x:-w}`, `${x-w}`, `${x:=w}`,
+  `${x=w}`, `${x:+w}` and `${x+w}` is a value the line may use, with `~`,
+  quotes, `$HOME` and a nested `${y:-w}` read in it, and so are the values the
+  line gives `x` when the form gives them (all but `:+` and `+`); `${x:?msg}`
+  gives no word, as it stops the shell with `msg`. A word that is no secret
+  (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
+  substitution is still only known when it runs. One answer moves with it:
+  `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
+
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).
