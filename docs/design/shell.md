@@ -5893,8 +5893,11 @@ workspace is outside it: `rspec ..`, `rubocop ..`). A pattern is read as
 `Dir.glob` reads it, wrapped in a group of alternatives by rspec: each brace
 group is expanded, nested ones too, and each path it makes is judged
 (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`, outside); braces that do not
-pair, an escape next to them and more than 64 paths are a value only known
-when it runs, `unknown`. `rubocop` reads the
+pair, a backslash (a glob drops it: `spec/.\./x` is `spec/../x`), a value of
+more than 4 KB, more than 64 groups or 8 levels of them, and more than 64 paths
+are a value only known when it runs, `unknown`; each bound is checked before any
+group is expanded (the alternatives are counted before they are made), so the
+work is bounded by them, not by the length of the line. `rubocop` reads the
 configuration of the folder of each file it inspects, so its operands (and
 `--stdin` and `--list-enabled-cops-for`) are judged by where they are as spec
 files are, and its `-c` as a file that names libraries. The options that take
@@ -5903,16 +5906,18 @@ rubocop's `options.rb`), `-w` and `--warnings` of rspec not among them. A word
 of rake's `TESTOPTS` or of `SPEC_OPTS` that names a file, and rubocop's `-c`,
 is a path judged by where it is, whatever its spelling (`test/../../x.rb`
 leaves the workspace), not as a library, which a name with no `/` is not
-judged for (a library name whose `..` leaves the folder it is looked up in is a path, judged as it is spelled:
-`-r x/../../../../tmp/evil` leaves the workspace); `rails new --rc FILE` reads
-options from FILE; `gem install PATH.gem` builds the extensions of the gem it
-unpacks; `rbenv install PATH` and `ruby-build PATH FOLDER` run a definition (the
-first word that is no option) that is a script; `rvm in DIR do CMD` reads the
-`.rvmrc` of DIR, and runs CMD there; and `asdf plugin update` pulls and runs a
-plugin as `plugin add` does. The editor of `bundle open` (`BUNDLER_EDITOR`,
-`VISUAL`, `EDITOR`), `gem open` (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`) and `rails credentials:edit` and
-`encrypted:edit` is a command line, judged as any command. `rvm-shell`'s `-c` may stand in a bundle of flags
-(`-lc`) and without one it reads its commands from its input; `rvm-exec`
+judged for (a library name whose `..` leaves the folder it is looked up in is a
+path, judged as it is spelled: `-r x/../../../../tmp/evil` leaves the
+workspace); `rails new --rc FILE` reads options from FILE; `gem install
+PATH.gem` builds the extensions of the gem it unpacks; `rbenv install PATH` and
+`ruby-build PATH FOLDER` run a definition (the first word that is no option)
+that is a script; `rvm in DIR do CMD` reads the `.rvmrc` of DIR, and runs CMD
+there; and `asdf plugin update` pulls and runs a plugin as `plugin add` does.
+The editor of `bundle open` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`), `gem open`
+(`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`) and `rails credentials:edit` and
+`encrypted:edit` is a command line, judged as any command. `rvm-shell`'s `-c`
+may stand in a bundle of flags (`-lc`) and without one it reads its commands
+from its input; `rvm-exec`
 takes a version or none, so each reading is judged; `chruby-exec VERSION --
 CMD` hands the words after the `--` to a shell as one line, after `chruby
 VERSION &&` (a word before the `--` of more than a version's characters is a
@@ -5928,9 +5933,9 @@ trap runs read is given them for each distinct value, up to a count, past which
 when it runs, named after the class of names that overflowed (a lower case
 `rubyopt` is read only where Windows reads names in any case, so `for i in 1 2;
 do ruby a.rb; export rubyopt='-W0 …'; done` is `safe` on a POSIX machine), so
-the work is that of the commands. Not read: the editor of `bundle open` set later in a loop, a trap or a
-function (only a line that sets it before reads it), and a Rakefile or a
-Gemfile the folders above the workspace hold.
+the work is that of the commands. Not read: the editor of `bundle open` set
+later in a loop, a trap or a function (only a line that sets it before reads
+it), and a Rakefile or a Gemfile the folders above the workspace hold.
 `BUNDLE_GEMFILE` is the
 project's folder, judged as `--gemfile` is, for those tools too, and so is
 `RUBYGEMS_GEMDEPS` (`-` is the folder Ruby runs in). A Ruby that requires

@@ -14,8 +14,8 @@ mod noise;
 
 use common::lines::{
     deep_traps, dotglob_loops, input_redirects_over_many_units, long_alias, nested_outputs,
-    open_bracket_shapes, open_brackets, variable_chain, wide_traps, wrapper_shapes, EXTENDED_GLOB,
-    OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES,
+    open_bracket_shapes, open_brackets, rspec_pattern_shapes, variable_chain, wide_traps,
+    wrapper_shapes, EXTENDED_GLOB, OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES,
 };
 use common::{check, disagreements, posix, windows};
 use milo_guards_shell::{
@@ -701,6 +701,19 @@ fn a_trap_in_a_substitution_in_a_trap_is_not_safe() {
     assert!(wide.len() <= 64 * 1024, "{}", wide.len());
     for line in [deep_traps(), wide] {
         assert!(!classify(&line, Shell::Posix, &posix()).is_safe());
+    }
+}
+
+#[test]
+fn rspec_patterns_of_many_braces_or_alternatives_are_unknown_and_never_panic() {
+    // Each is bounded before its braces are expanded, at any length past the
+    // most a pattern is read to (4 KiB) up to the limit: the pattern is only
+    // known when it runs.
+    for size in [8 * 1024, 16 * 1024, 64 * 1024] {
+        for (what, line) in rspec_pattern_shapes(size) {
+            assert!(line.len() <= 64 * 1024, "{what}: {}", line.len());
+            check(Shell::Posix, &posix(), &[], &[(&line, Rule::Unknown)]);
+        }
     }
 }
 

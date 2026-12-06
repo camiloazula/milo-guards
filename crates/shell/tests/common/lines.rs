@@ -1168,3 +1168,36 @@ pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
         ),
     ]
 }
+
+/// The patterns of `rspec -P` of about `size` bytes that were read in more
+/// time and memory than the line is long, when each brace group was copied
+/// into every one of its alternatives and the nested ones were rescanned: its
+/// name and the line, a group of as many empty alternatives as a line holds
+/// before a long tail, the same after a name and before a tail of folders,
+/// braces opened and closed one inside another, and groups of one alternative
+/// one after another. Each is only known when it runs.
+pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 4] {
+    let half = |head: &str, tail: &str| (size - head.len() - tail.len() - 8) / 2;
+    let (head, tail) = ("rspec -P '{", "'");
+    let each = half(head, tail);
+    let commas = ",".repeat(each);
+    let after_name = ("rspec -P 'x{", "/a".repeat(each / 2));
+    [
+        (
+            "a group of empty alternatives before a long tail",
+            format!("{head}{commas}}}{}{tail}", "a".repeat(each)),
+        ),
+        (
+            "a group of empty alternatives before folders",
+            format!("{}{commas}}}{}{tail}", after_name.0, after_name.1),
+        ),
+        (
+            "braces nested to the length of the line",
+            format!("rspec -P '{}x{}'", "{".repeat(each), "}".repeat(each)),
+        ),
+        (
+            "groups of one alternative one after another",
+            format!("rspec -P '{}'", filled("{a}", size, 12)),
+        ),
+    ]
+}

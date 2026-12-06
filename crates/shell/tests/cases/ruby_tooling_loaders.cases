@@ -525,6 +525,15 @@ posix finds=unknown | rspec -P 'spec/{x,y}/{..,z}/../../evil/*.rb'
 posix finds=unknown | rspec -P 'spec/{a,b/*.rb'
 posix finds=unknown | rspec -P 'spec/{a,b}}/*.rb'
 posix finds=unknown | rspec -P 'spec/{a,b}/{c,d}/{e,f}/{g,h}/{i,j}/{k,l}/{m,n}/*.rb'
+# A glob drops a backslash (`spec/.\./x` is `spec/../x`), so a pattern with one
+# is only known when it runs, as is one with more braces, deeper ones or more
+# alternatives than are read.
+posix finds=unknown | rspec -P 'spec/.\\./../evil/*.rb'
+posix finds=unknown | rspec -P 'spec/\\.\\./\\.\\./evil/*.rb'
+posix finds=unknown | rspec --pattern 'spec/\\.\\./evil/*.rb'
+posix finds=unknown | rspec -P 'spec/{a,b}/\\.\\./evil/*.rb'
+posix finds=unknown | rspec -P 'a{{{{{{{{{b}}}}}}}}}/*.rb'
+posix finds=unknown | rspec -P '{a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a}/*.rb'
 posix finds=unknown | SPEC_OPTS="-P 'spec/{..,y}/../evil/*.rb'" rspec
 posix finds=unknown | SPEC_OPTS='-P spec/{..,y}/../evil/*.rb' rspec
 posix finds=unknown | SPEC_OPTS='--default-path /tmp/evil' rspec
@@ -543,6 +552,9 @@ posix safe | rspec -P 'spec/{models,{a,b}}/**/*_spec.rb'
 posix safe | rspec -P 'spec/{a,y}/../x/*.rb'
 posix safe | rspec -P 'spec/{a, b}/*_spec.rb, test/*_test.rb'
 posix safe | rspec --exclude-pattern x -P 'lib/{a,b}/*.rb'
+posix safe | rspec -P 'spec/models/user_spec.rb'
+posix safe | rspec -P 'spec/{a}/{b}/*_spec.rb'
+posix safe | rspec -P 'a{b,{c,{d,{e,{f,{g,{h,{i}}}}}}}}/*.rb'
 posix safe | SPEC_OPTS='--pattern spec/**/*_spec.rb' rspec
 
 # `gem open` looks at `GEM_EDITOR` before `VISUAL` and `EDITOR`; `bundle open`

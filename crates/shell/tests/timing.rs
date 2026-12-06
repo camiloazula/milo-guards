@@ -2993,6 +2993,26 @@ fn traps_that_set_the_variables_ruby_loads_code_through_are_read_in_linear_time(
     }
 }
 
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
+    let _serial = serial();
+    // A value of rspec's patterns is bounded before its braces are expanded:
+    // one of any of these shapes is only known when it runs, however long. It
+    // took up to 940 ms at the length limit, and 890 MB, when each group's
+    // alternatives were copied before they were counted.
+    let (shell, paths) = (Shell::Posix, posix());
+    for at in 0..4 {
+        let what = common::lines::rspec_pattern_shapes(64 * 1024)[at].0;
+        assert_linear(what, shell, &paths, |size| {
+            common::lines::rspec_pattern_shapes(size)[at].1.clone()
+        });
+    }
+}
+
 // ---- `classify`, `explain` and the tree it draws, over the lines `robust.rs` reads ----
 
 /// How long the slowest of `classify`, `explain` and the tree `explain`

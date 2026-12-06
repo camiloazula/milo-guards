@@ -1970,14 +1970,25 @@ const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
 /// more is read as one only known when it runs.
 const MOST_PLACES: usize = 64;
 
+/// The most bytes, brace groups and levels of braces inside one another a
+/// value of rspec's patterns has to be expanded: a longer one, or one with
+/// more, is only known when it runs, so what a line makes the guard copy and
+/// rescan is bounded by these, not by the length of the line.
+const MOST_PATTERN: usize = 4096;
+const MOST_GROUPS: usize = 64;
+const MOST_NESTED: usize = 8;
+
 /// A value of rspec's `--default-path`, `--pattern` or `--exclude-pattern`
 /// as the places it names. rspec hands the patterns to `Dir.glob` as one
 /// group of alternatives (`{a,b}`, a comma and the spaces around it being the
 /// separator), so the value is expanded the way a glob expands it: each
 /// brace group into its alternatives, nested ones too, and each path it makes
 /// is a place (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`). A value
-/// whose braces do not pair, that has an escape next to them or that expands
-/// to more than [`MOST_PLACES`] is only known when it runs.
+/// that has an escape (a glob drops a backslash, so `spec/.\./x` is
+/// `spec/../x`), whose braces do not pair, that is longer than
+/// [`MOST_PATTERN`], has more than [`MOST_GROUPS`] groups or [`MOST_NESTED`]
+/// levels of them, or that expands to more than [`MOST_PLACES`] is only known
+/// when it runs.
 fn place_parts(value: Arg) -> Vec<Arg> {
     let Some(text) = value.known() else {
         return vec![value];
@@ -1992,9 +2003,30 @@ fn place_parts(value: Arg) -> Vec<Arg> {
 
 /// What a glob makes of the patterns `text` (a list at its commas, as rspec
 /// reads it): each of the paths its braces expand to, `None` when they cannot
-/// be read (see [`place_parts`]).
+/// be read (see [`place_parts`]). The text is bounded before any of it is
+/// copied, and the paths are counted before each group's alternatives are
+/// made, so no path is copied more than [`MOST_PLACES`] times and none is
+/// longer than the text.
 fn expand_braces(text: &str) -> Option<Vec<String>> {
-    if text.contains('\\') && text.contains(['{', '}']) {
+    if text.len() > MOST_PATTERN || text.contains('\\') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut groups = 0usize;
+    for c in text.chars() {
+        match c {
+            '{' => {
+                depth += 1;
+                groups += 1;
+                if depth > MOST_NESTED || groups > MOST_GROUPS {
+                    return None;
+                }
+            }
+            '}' => depth = depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+    if depth != 0 {
         return None;
     }
     // rspec strips the spaces around each comma and wraps the list in braces.
@@ -2030,15 +2062,16 @@ fn expand_braces(text: &str) -> Option<Vec<String>> {
             }
         }
         let close = close?;
+        cuts.push(close);
+        // The alternatives are counted before any is made.
+        if pending.len() + found.len() + cuts.len() > MOST_PLACES {
+            return None;
+        }
         let (before, after) = (&path[..open], &path[close + 1..]);
         let mut start = open + 1;
-        cuts.push(close);
         for cut in cuts {
             pending.push(format!("{before}{}{after}", &path[start..cut]));
             start = cut + 1;
-        }
-        if pending.len() + found.len() > MOST_PLACES {
-            return None;
         }
     }
     Some(found)
