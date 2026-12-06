@@ -63,6 +63,14 @@ a caller is here, what it changes inside a guard is in the commits.
   were: a Rakefile or a Gemfile the folders above the workspace hold, and `java
   -javaagent:` on the command line.
 
+- `milo-guards-shell`: two or more variables side by side in one word
+  (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
+  hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).
+  The answers do not change: `cat $X$Y` is `safe` as `cat $X` is (a read of a
+  path only known when it runs is no finding), `rm -rf $X$Y`, `echo x > $X$Y`
+  and `curl -T $X$Y URL` are risky for the path only known when it runs, `$X$Y`
+  as a program is `unknown`, and variables the line gives values combine
+  (`X=~/.ssh; Y=/id_rsa; cat $X$Y` is `read_secret`).
 - `milo-guards-shell`: a POSIX `${x:-word}` is read for the word it comes to
   ([#487](https://github.com/camiloazula/milo-guards/issues/487)). In an
   agent's shell the variable is usually unset, so `cat ${X:-~/.ssh/id_rsa}`

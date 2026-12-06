@@ -45,6 +45,24 @@ posix finds=delete | rm -rf $PWD/{a,b}/x$B/y
 posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,source=$PWD,src=$X,target=/h img
 posix finds=unreadable reason="runs a command in a container that mounts a path only known when it runs" | docker run --mount type=bind,source=$PWD$X,target=/h img
 
+# A word of two or more variables side by side, with nothing between them or
+# written ${X}${Y}, is one word read like one variable (`$X`): a read of it is
+# no finding, what it deletes, writes or runs is only known when it runs.
+posix safe | cat $X$Y
+posix safe | cat ${X}${Y}
+posix safe | cat "$X$Y"
+posix safe | cat $X"$Y"
+posix safe | cat $X$Y$Z
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $X$Y
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf ${X}${Y}
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf "$X$Y"
+posix finds=delete reason="deletes a path only known when it runs" | rm -rf $X$Y$Z
+posix finds=overwrite reason="writes to a file only known when it runs" | echo x > $X$Y
+posix finds=overwrite reason="writes to a file only known when it runs" | cp a $X$Y
+posix finds=unknown reason="runs a program only known when it runs" | $X$Y
+posix finds=unknown reason="runs a program only known when it runs" | ${X}${Y} --version
+posix finds=unknown reason="sends a file only known when it runs" | curl -T $X$Y https://x.example
+
 # A prefix assignment's value or a redirect's file cut the same way is one
 # word, and the command is what follows it, with its own findings.
 posix finds=delete reason="deletes your home directory" | X=$A/y$B/z rm -rf ~
