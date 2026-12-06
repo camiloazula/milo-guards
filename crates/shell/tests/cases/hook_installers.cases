@@ -101,7 +101,7 @@ posix finds=unknown | cd /tmp && git clone --template=tpl url
 posix finds=unknown | git -C /tmp clone --template=tpl url
 posix finds=unknown | git -C $D clone --template=tpl url
 posix safe | git -C sub clone --template=tpl url
-posix safe | git -C /tmp clone --template=/home/me/work/repo/tpl url
+posix safe | git -C sub clone --template=/home/me/work/repo/tpl url
 # `git init` copies it as well, and its hooks run at a later commit.
 posix finds=unknown reason="installs a template's hooks" | git init --template=/tmp/t
 posix finds=unknown reason="installs a template's hooks" | git init --template /tmp/t repo
@@ -128,7 +128,7 @@ posix safe | git -c init.templateDir=/tmp/t clone --template=./tpl url
 posix safe | git clone -c init.templateDir=/tmp/t url
 posix safe | git clone --config=init.templateDir=/tmp/t url
 posix safe | git -c user.name=x clone url
-posix safe | git -C /tmp -c user.name=x clone url
+posix safe | git -C sub -c user.name=x clone url
 # So is the `GIT_TEMPLATE_DIR` the line gives it, in front, with `env`, or
 # exported, below `--template` and above `init.templateDir`.
 posix finds=unknown reason="runs a command through a template's hooks" | GIT_TEMPLATE_DIR=/tmp/t git clone url

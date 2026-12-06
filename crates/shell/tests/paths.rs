@@ -211,9 +211,9 @@ fn git_reads_the_repository_at_the_working_directory_or_where_c_goes() {
             ("git status && git diff", Some(&[ROOT])),
             ("git -C sub status", Some(&["/home/me/work/repo/sub"])),
             ("git -C a -C b status", Some(&["/home/me/work/repo/a/b"])),
-            ("git -C a -C /other status", Some(&["/other"])),
-            ("git -C .. status", Some(&["/home/me/work/repo/.."])),
-            ("git -C ~ status", Some(&["/home/me"])),
+            ("git -C a -C /other status", None),
+            ("git -C .. status", None),
+            ("git -C ~ status", None),
             (
                 "git diff -- src/lib.rs",
                 Some(&[ROOT, "/home/me/work/repo/src/lib.rs"]),

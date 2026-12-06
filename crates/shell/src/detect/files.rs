@@ -2064,6 +2064,17 @@ fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
+/// Whether the path `value` is one git reads from where it moved to, which is
+/// no place the line shows: git moves to a repository, or the top folder of
+/// its work tree (`-C`, `--git-dir`, a repository an operand names,
+/// `GIT_DIR`), and reads a relative path from there, so a relative path is
+/// never the workspace's.
+fn git_unplaced(value: &Arg) -> bool {
+    matches!(value, Arg::Known(text)
+        if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
+            && !matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()))
+}
+
 impl Checker<'_> {
     /// The value of a variable the line sets for `key` that names the options
     /// file it reads, or the folder it looks for one in (see
@@ -2076,16 +2087,6 @@ impl Checker<'_> {
     ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
         let dir = unit.dir.as_deref();
-        // git moves to a repository, or the top folder of its work tree
-        // (`-C`, `--git-dir`, a repository an operand names, `GIT_DIR`), and
-        // reads a relative path from there, which is no place the line
-        // shows: a relative path is never the workspace's.
-        let unplaced = |value: &Arg| {
-            key == "git"
-                && matches!(value, Arg::Known(text)
-                    if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
-                        && !matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()))
-        };
         // The home directory itself, written out, or as the
         // line's own `~` or `$HOME`, bare or in double quotes
         // (a value only known when it runs is read as it was
@@ -2101,8 +2102,7 @@ impl Checker<'_> {
         // that name.)
         let at_home = |value: &Arg| match value {
             Arg::Known(text) => {
-                !text.starts_with('~')
-                    && !unplaced(value)
+                !(text.starts_with('~') || key == "git" && git_unplaced(value))
                     && matches!(
                         self.resolver
                             .place_name(dir, value, shell, unit.hidden, Access::Item),
@@ -2128,56 +2128,72 @@ impl Checker<'_> {
                 )
             }
         };
-        // What git reads from the workspace is the project's own, as a
-        // script there is; a file that is empty or the null device holds
-        // no config. A descriptor holds what the line opened on it, which
-        // is only known when it runs.
-        // The working folder, as a command's own `$PWD` or `$(pwd)` spell it
-        // (see [`unit::from_pwd`]): the shell expands it to the folder the
-        // command runs in before git moves anywhere.
-        let cwd = |value: &Arg| {
-            let Arg::Template {
-                text,
-                source,
-                runs: false,
-            } = value
-            else {
-                return false;
-            };
-            crate::unit::written_from_pwd(text, source)
-                && crate::unit::pwd_prints_the_folder(source, || {
-                    self.split.defines_function("pwd") || self.split.is_alias("pwd")
-                })
-                && self
-                    .resolver
-                    .workspace_of(unit.dir.as_deref(), &Arg::Known(text.clone()), shell)
-                    .is_some()
-        };
+        let ours =
+            |name: &str, value: &Arg| key == "git" && self.git_value_ours(unit, shell, name, value);
+        settings_variable(key, unit, windows, &at_home, &ours)
+    }
+
+    /// Whether `value`, the value of `name` the line gives git (a file of
+    /// config, a folder it looks for one in, or the places it runs programs
+    /// from), is the workspace's own, or holds nothing: what git reads from
+    /// the workspace is the project's own, as a script there is, and a file
+    /// that is empty or the null device holds no config. A descriptor holds
+    /// what the line opened on it, which is only known when it runs.
+    pub(super) fn git_value_ours(
+        &self,
+        unit: &Unit,
+        shell: Shell,
+        name: &str,
+        value: &Arg,
+    ) -> bool {
         // An empty value is no file of config, but an empty `HOME` is the
         // root (`/.gitconfig`); on Windows setting a variable to nothing
         // removes it.
-        let ours = |name: &str, value: &Arg| {
-            key == "git"
-                && match value {
-                    Arg::Known(text) if text.is_empty() => {
-                        shell != Shell::Posix
-                            || matches!(
-                                name,
-                                "GIT_CONFIG_GLOBAL"
-                                    | "GIT_CONFIG_SYSTEM"
-                                    | "GIT_CONFIG"
-                                    | "XDG_CONFIG_HOME"
-                            )
-                    }
-                    Arg::Known(text) => {
-                        path::empty_device(text, shell)
-                            || (!unplaced(value)
-                                && self.resolver.workspace_of(dir, value, shell).is_some())
-                    }
-                    other => cwd(other),
-                }
+        match value {
+            Arg::Known(text) if text.is_empty() => {
+                shell != Shell::Posix
+                    || matches!(
+                        name,
+                        "GIT_CONFIG_GLOBAL"
+                            | "GIT_CONFIG_SYSTEM"
+                            | "GIT_CONFIG"
+                            | "XDG_CONFIG_HOME"
+                            | "GIT_EXEC_PATH"
+                    )
+            }
+            Arg::Known(text) => {
+                path::empty_device(text, shell)
+                    || (!git_unplaced(value)
+                        && self
+                            .resolver
+                            .workspace_of(unit.dir.as_deref(), value, shell)
+                            .is_some())
+            }
+            other => self.is_working_folder(unit, shell, other),
+        }
+    }
+
+    /// Whether `value` is the working folder, as a command's own `$PWD` or
+    /// `$(pwd)` spell it (see [`crate::unit::from_pwd`]): the shell expands it
+    /// to the folder the command runs in before git moves anywhere. It is
+    /// the workspace's own when that folder is.
+    pub(super) fn is_working_folder(&self, unit: &Unit, shell: Shell, value: &Arg) -> bool {
+        let Arg::Template {
+            text,
+            source,
+            runs: false,
+        } = value
+        else {
+            return false;
         };
-        settings_variable(key, unit, windows, &at_home, &ours)
+        crate::unit::written_from_pwd(text, source)
+            && crate::unit::pwd_prints_the_folder(source, || {
+                self.split.defines_function("pwd") || self.split.is_alias("pwd")
+            })
+            && self
+                .resolver
+                .workspace_of(unit.dir.as_deref(), &Arg::Known(text.clone()), shell)
+                .is_some()
     }
 }
 

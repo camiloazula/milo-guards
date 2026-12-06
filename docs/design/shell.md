@@ -4370,9 +4370,47 @@ does not show, and a rule takes the worst it may be:
   status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
   opened on it, so it is `unknown`. `HOME=/tmp/x npm test` is as it was: only
   the programs that read the variable for their own files are judged, git,
-  curl, wget, aria2c and cargo. Which repository `git -C`, `--git-dir` or
-  `GIT_DIR` choose, whose own config is that repository's, is not judged
-  here.
+  curl, wget, aria2c and cargo.
+
+  Config git reads from a file the line names, a repository it works in and
+  the folder it runs its programs from are code the guard does not read in
+  the same way, when they are outside the workspace or only known when they
+  run:
+  - A `-c` setting (also through `GIT_CONFIG_PARAMETERS` and
+    `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and
+    `GIT_CONFIG_VALUE_<n>`) of `include.path` or `includeIf.<condition>.path`,
+    the section and the key in any case, makes git read the config of that
+    file, as `GIT_CONFIG_GLOBAL` does, and is judged as that is, "takes git
+    config from a file the guard does not read" (`git -c include.path=/tmp/x
+    status`); a path in the workspace is the project's own, a relative path is
+    never the workspace's, and an empty one is none. A value only known when
+    it runs is "gives git config only known when it runs", as for any key that
+    is not harmless, and `--config-env` is that for every key.
+  - The repository git works in is `unknown`, "takes git config from a
+    repository the guard does not read", when it is outside the workspace or
+    only known when it runs: where the `-C` options move it to (each read from
+    the one before, an empty one moves nothing), and the places `--git-dir`,
+    `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` name, a relative one read from
+    where `-C` moved, as git reads it (`git -C /tmp/x status`, `GIT_DIR=/tmp/x/.git
+    git status`, `git --work-tree=/tmp/x status`); `GIT_DIR=.git`, `git -C
+    sub status` and the value `$PWD` stands for are the workspace's. The folder
+    `-C` moves to may also be next to the workspace folder the line runs in,
+    in the folder that holds it (`git -C ../other status` from `/work/app`):
+    the repositories one works on beside each other, which are the user's own,
+    and which the place of the folder must call neither a temporary folder, a
+    home directory nor a system folder; the folder that holds them
+    (`git -C .. status`) is not. Where the line is, with none of these
+    given, is not judged here.
+  - The folder git runs its programs from, `GIT_EXEC_PATH` or `git
+    --exec-path=DIR` (the value joined to the option: a bare `--exec-path`
+    only prints it), is `unknown`, "runs git programs from a folder the guard
+    does not read", outside the workspace or only known when it runs
+    (`GIT_EXEC_PATH=/tmp/x git fetch`): `fetch` starts `git-remote-https` and
+    `git-upload-pack` from there. A relative path is never the workspace's, as
+    for config, and an empty one is git's own folder.
+
+  The programs git is run as by a dashed name are judged against the
+  variables of these too.
 
   `git config KEY VALUE` (and `git config set`) keeps an argument only known
   when it runs in its place: a key so may be any (`git config "$k"
@@ -5731,7 +5769,8 @@ after a `--`, or after `-p` and the folders it is looked up in, whichever shell
 (`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
 (`/dev/stdin`, `/dev/fd/0`) is the input's, which its own rules judge. A
 script given as another descriptor (`/dev/fd/3`, however `/dev`, `fd` and the
-number are spelled, in any shell or interpreter that runs a file, and in
+number are spelled, and `/dev/stdout` and `/dev/stderr`, which are the
+descriptors 1 and 2, in any shell or interpreter that runs a file, and in
 `source` and `.`) is the file a redirect of the same command opens on it,
 read from the folder the command starts in, and a group's from the one the
 group starts in, which the shell opens it from before any `cd` inside the

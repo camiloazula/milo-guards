@@ -1406,11 +1406,16 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
 /// look in (`HOME`), and the files of config git reads (`GIT_CONFIG_GLOBAL`,
 /// `GIT_CONFIG_SYSTEM` and the older `GIT_CONFIG`), which it looks for in
-/// those two folders as well.
-pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
+/// those two folders as well; and the places git works at, whose config it
+/// reads and whose programs it runs (`GIT_DIR`, `GIT_WORK_TREE`,
+/// `GIT_EXEC_PATH`).
+pub(crate) const SETTINGS_VARIABLES: [&str; 16] = [
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
     "GIT_CONFIG",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_EXEC_PATH",
     "WGETRC",
     "SYSTEM_WGETRC",
     "WGET2RC",
