@@ -14,6 +14,62 @@ a caller is here, what it changes inside a guard is in the commits.
   known when it runs; it is `read_secret`, as the same value in single quotes
   is, and `cat "$X"` stays one word. A carriage return, a form feed and a
   no-break space no longer split a value, as they do not in the shell.
+- `milo-guards-shell`: the options and variables of Ruby's tooling that load
+  code are read as the ones before them were
+  ([#354](https://github.com/camiloazula/milo-guards/issues/354)). Each of
+  these was `safe` and is `unknown`, "loads Ruby code from outside the
+  workspace", or says what runs: `rake test TESTOPTS='-r/tmp/evil'` (rake sets
+  each `NAME=VALUE` in its environment: `TESTOPT`, `TEST_OPTS`, `TEST`,
+  `SPEC`, `RUBYOPT`, `RUBYLIB`, `BUNDLE_GEMFILE` and the rest of the
+  loaders), `rake -g` (`--system`), `IRBRC=/tmp/x irb x.rb`, `PRYRC`,
+  `BUNDLE_USER_PLUGIN`, `RAKE_SYSTEM`, `JAVACMD`, `SPEC_OPTS='-r/opt/x'
+  rspec`, `JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, `_JAVA_OPTIONS` and
+  `JDK_JAVA_OPTIONS` that name an agent or a class path outside the
+  workspace, `rspec -r`, `-I`, `--options` and a spec file outside it,
+  `rubocop -r /opt/x`, `rails new --rc FILE`, `rvm in DIR do`, `rvm 3.3 rake
+  -e CODE`, `asdf plugin update`, `rbenv install /opt/def`, `gem install
+  ~/x.gem`, and `bundle exec '%X%'` in PowerShell. `rvm-shell -lc 'CMD'`,
+  `rvm-exec CMD` with no version, `chruby-exec 3.3 -- echo 'x; CMD'` and the
+  `EDITOR`, `VISUAL`, `BUNDLER_EDITOR` or, for `gem open`, `GEM_EDITOR` of
+  `bundle open`, `gem open` and `rails credentials:edit` are judged as the
+  commands they run. rake hands
+  `TESTOPTS` and `TEST` to `sh` and its test loader requires each word of
+  them that is no option, so `TESTOPTS='$(touch /tmp/pwned)'`,
+  `TESTOPTS=/tmp/evil.rb` and `TEST` of a shell's syntax are `unknown`, as are
+  `SPEC_OPTS='-r "/opt/x"'`, `--req /opt/x`, `rspec -br/opt/x`, `rubocop
+  --plugin /opt/x` and `-c /opt/x.yml`, and `TEST=/opt/x.rb rake test`. A
+  loader set later in a loop, by a `trap`, or before a `trap` or a function that runs a
+  command that reads it, and `LOCATION` before a function or a `trap` that
+  runs `rails app:template`, reach the commands they reach, and `nocorrect
+  NAME=v cmd` gives `cmd` the assignment. Also `unknown`: `rspec
+  --default-path /tmp/evil`, `-P` and `--pattern` outside the workspace
+  (`-w` and `--warnings` of rspec take no value, so `rspec --warnings
+  /opt/x_spec.rb` is read), `rubocop /opt/other-project` and `rubocop ..` (the
+  configuration of the folder of each file it inspects loads code, and a folder
+  that holds the workspace is outside it, for `rspec ..` too), `RUBOCOP_OPTS='-r
+  /tmp/evil' rubocop` (rubocop reads it as more arguments), `rspec -P
+  'spec/{..,y}/../evil/*.rb'` and `rspec -P 'spec/.\./../evil/*.rb'` (a pattern
+  is expanded as a glob expands its braces, and judged by each path; one with a
+  backslash, which a glob drops, or of more than 4 KB, 64 groups, 8 levels of
+  them or 64 paths is only known when it runs), a library whose `..`s leave the
+  folder it is looked up in (`rspec -r x/../../../../tmp/evil`, in `SPEC_OPTS`,
+  `TESTOPTS` and `RUBYOPT` too), `rake test TESTOPTS=test/../../x.rb`,
+  `SPEC_OPTS` and `rubocop -c` of a file that leaves the workspace by a `..`,
+  `chruby-exec '3.3; CMD' -- ls`, `JDK_JAVA_OPTIONS=@/tmp/args` and
+  `JAVA_TOOL_OPTIONS` of `--patch-module`, `-agentlib:` and the like, and a loop
+  or a `DEBUG` trap that sets `RUBYOPT` to more values than are read (one that
+  overflowed in a lower case name stays `safe` on a POSIX machine). In
+  `SPEC_OPTS`, `RUBOCOP_OPTS` and `TESTOPTS` a pattern's paths, and a list's
+  paths at its commas, count among the 16 parts a value holds, so
+  `SPEC_OPTS='-P a,b,…'` of more than 14 paths is `unknown`. Two everyday
+  lines moved from `safe` to `unknown`: a JVM's options that the guard cannot
+  place as a path (`JAVA_OPTS='-agentlib:jdwp=…' jruby x.rb`; `@FILE`, `-Xrun`,
+  `--patch-module` and the rest of that list too), and rubocop given a folder or
+  a file outside the workspace in the places it reads one (`rubocop --include
+  /opt/x`, `--options /opt/x`, `-I /opt/x` and `-O /opt/x`, which rubocop does
+  not take, now read as operands). No other everyday answer moves. Left as they
+  were: a Rakefile or a Gemfile the folders above the workspace hold, and `java
+  -javaagent:` on the command line.
 - `milo-guards-shell`: two or more variables side by side in one word
   (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
   hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).
@@ -33,7 +89,6 @@ a caller is here, what it changes inside a guard is in the commits.
   (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
   substitution is still only known when it runs. One answer moves with it:
   `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
-
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).

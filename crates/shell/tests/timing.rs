@@ -2974,6 +2974,125 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     });
 }
 
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn traps_that_set_the_variables_ruby_loads_code_through_are_read_in_linear_time() {
+    let _serial = serial();
+    // The values a `DEBUG` trap gives are in the environment of each command
+    // after it: the commands are given the distinct values, capped, once
+    // each, however many traps there are and however deep they are nested.
+    let (shell, paths) = (Shell::Posix, posix());
+    for at in 0..3 {
+        let what = common::lines::loader_trap_runs(64 * 1024)[at].0;
+        assert_linear(what, shell, &paths, |size| {
+            common::lines::loader_trap_runs(size)[at].1.clone()
+        });
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
+    let _serial = serial();
+    // A value of rspec's patterns is bounded before its braces are expanded:
+    // one of any of these shapes is only known when it runs, however long. It
+    // took up to 940 ms at the length limit, and 890 MB, when each group's
+    // alternatives were copied before they were counted; a value of empty
+    // alternatives, repeated, took minutes when they were not counted at all.
+    let (shell, paths) = (Shell::Posix, posix());
+    for at in 0..common::lines::rspec_pattern_shapes(64 * 1024).len() {
+        let what = common::lines::rspec_pattern_shapes(64 * 1024)[at].0;
+        assert_linear(what, shell, &paths, |size| {
+            common::lines::rspec_pattern_shapes(size)[at].1.clone()
+        });
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_pattern_in_the_options_of_rspec_is_read_once_for_the_commands_after_it() {
+    let _serial = serial();
+    // The options a line sets are in the environment of every command after
+    // it, but a pattern in them is expanded once for the line, and a value
+    // that expands to more than a few paths is only known when it runs: one
+    // of 64 paths of 400 bytes (a safe one, and one with groups of a single
+    // alternative besides) took 1.8 s and 4.7 s at the length limit when each
+    // command expanded it again and judged each path, against 0.2 s for a
+    // value of no pattern. The line grows with its commands, which the time
+    // follows, so it is held to a fixed bound, with room for a machine
+    // several times slower, at 16 KB and up to the length limit. A list of
+    // paths at its commas, outside any group, counts as the same number of
+    // paths: four of 64 took 1.4 s when it counted none.
+    let (shell, paths) = (Shell::Posix, posix());
+    let long = "d".repeat(400);
+    let groups = |count: usize| "{a,b}".repeat(count);
+    let list =
+        |name: &'static str, paths: usize| (name, format!("-P {}", vec!["a"; paths].join(",")));
+    for (what, values, unit) in [
+        (
+            "SPEC_OPTS with a brace pattern of 64 paths, then many commands",
+            vec![("SPEC_OPTS", format!("-P spec/{long}{}", groups(6)))],
+            "x; ",
+        ),
+        (
+            "SPEC_OPTS with a brace pattern of 64 paths and groups of one, then many commands",
+            vec![(
+                "SPEC_OPTS",
+                format!("-P {long}{}{}", groups(6), "{c}".repeat(20)),
+            )],
+            "x; ",
+        ),
+        (
+            "SPEC_OPTS with a brace pattern of the most paths read, then many commands",
+            vec![("SPEC_OPTS", format!("-P spec/{long}{{a,b,c}}{}", groups(2)))],
+            "x; ",
+        ),
+        (
+            "RUBOCOP_OPTS with a brace pattern of 64 paths, then many commands",
+            vec![("RUBOCOP_OPTS", format!("-P spec/{long}{}", groups(6)))],
+            "x; ",
+        ),
+        (
+            "TESTOPTS with a brace pattern of 64 paths, then many commands",
+            vec![("TESTOPTS", format!("-P spec/{long}{}", groups(6)))],
+            "x; ",
+        ),
+        (
+            "four options with a list of 64 paths at its commas, then many commands",
+            vec![
+                list("SPEC_OPTS", 64),
+                list("TESTOPTS", 64),
+                list("TEST_OPTS", 64),
+                list("TESTOPT", 64),
+            ],
+            "x;",
+        ),
+    ] {
+        assert_within(
+            what,
+            Duration::from_secs(1),
+            &[16, 64],
+            |line| took(line, shell, &paths),
+            |size| {
+                let head: String = values
+                    .iter()
+                    .map(|(name, value)| ["export ", name, "='", value, "'; "].concat())
+                    .collect();
+                format!("{head}{}", filled(unit, size, head.len()))
+            },
+        );
+    }
+}
+
 // ---- `classify`, `explain` and the tree it draws, over the lines `robust.rs` reads ----
 
 /// How long the slowest of `classify`, `explain` and the tree `explain`
