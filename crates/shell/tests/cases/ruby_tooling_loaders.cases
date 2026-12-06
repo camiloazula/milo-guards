@@ -555,6 +555,8 @@ posix safe | rspec --exclude-pattern x -P 'lib/{a,b}/*.rb'
 posix safe | rspec -P 'spec/models/user_spec.rb'
 posix safe | rspec -P 'spec/{a}/{b}/*_spec.rb'
 posix safe | rspec -P 'a{b,{c,{d,{e,{f,{g,{h,{i}}}}}}}}/*.rb'
+posix finds=unknown | rspec -P '{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}'
+posix finds=unknown | rspec -P '{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}'
 posix safe | SPEC_OPTS='--pattern spec/**/*_spec.rb' rspec
 
 # `gem open` looks at `GEM_EDITOR` before `VISUAL` and `EDITOR`; `bundle open`

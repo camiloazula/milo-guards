@@ -1970,6 +1970,15 @@ const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
 /// more is read as one only known when it runs.
 const MOST_PLACES: usize = 64;
 
+/// The most steps (a path whose first group is expanded, or that has none)
+/// the expansion of one value takes, a multiple of [`MOST_PLACES`] that holds
+/// every pattern of a few groups of a few alternatives with room to spare:
+/// past it the value is only known when it runs. Each step scans a path no
+/// longer than the value, so the work a value costs is bounded by it and by
+/// the value's length, however its groups nest or how many alternatives are
+/// empty.
+const MOST_STEPS: usize = 8 * MOST_PLACES;
+
 /// The most bytes, brace groups and levels of braces inside one another a
 /// value of rspec's patterns has to be expanded: a longer one, or one with
 /// more, is only known when it runs, so what a line makes the guard copy and
@@ -2004,9 +2013,10 @@ fn place_parts(value: Arg) -> Vec<Arg> {
 /// What a glob makes of the patterns `text` (a list at its commas, as rspec
 /// reads it): each of the paths its braces expand to, `None` when they cannot
 /// be read (see [`place_parts`]). The text is bounded before any of it is
-/// copied, and the paths are counted before each group's alternatives are
-/// made, so no path is copied more than [`MOST_PLACES`] times and none is
-/// longer than the text.
+/// copied, the paths (the empty ones too, which are dropped but still a leaf
+/// of the expansion) are counted before each group's alternatives are made,
+/// and the steps are counted as they are taken, so at most [`MOST_STEPS`]
+/// paths are scanned, none longer than the text, whatever the groups hold.
 fn expand_braces(text: &str) -> Option<Vec<String>> {
     if text.len() > MOST_PATTERN || text.contains('\\') {
         return None;
@@ -2033,12 +2043,20 @@ fn expand_braces(text: &str) -> Option<Vec<String>> {
     let list = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
     let mut pending = vec![format!("{{{list}}}")];
     let mut found = Vec::new();
+    let mut empty = 0usize;
+    let mut steps = 0usize;
     while let Some(path) = pending.pop() {
+        steps += 1;
+        if steps > MOST_STEPS {
+            return None;
+        }
         let Some(open) = path.find('{') else {
             if path.contains('}') {
                 return None;
             }
-            if !path.is_empty() {
+            if path.is_empty() {
+                empty += 1;
+            } else {
                 found.push(path);
             }
             continue;
@@ -2063,8 +2081,9 @@ fn expand_braces(text: &str) -> Option<Vec<String>> {
         }
         let close = close?;
         cuts.push(close);
-        // The alternatives are counted before any is made.
-        if pending.len() + found.len() + cuts.len() > MOST_PLACES {
+        // The alternatives are counted before any is made, the empty paths
+        // dropped from the result among them.
+        if pending.len() + found.len() + empty + cuts.len() > MOST_PLACES {
             return None;
         }
         let (before, after) = (&path[..open], &path[close + 1..]);

@@ -1171,17 +1171,24 @@ pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
 
 /// The patterns of `rspec -P` of about `size` bytes that were read in more
 /// time and memory than the line is long, when each brace group was copied
-/// into every one of its alternatives and the nested ones were rescanned: its
-/// name and the line, a group of as many empty alternatives as a line holds
-/// before a long tail, the same after a name and before a tail of folders,
-/// braces opened and closed one inside another, and groups of one alternative
-/// one after another. Each is only known when it runs.
-pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 4] {
+/// into every one of its alternatives and the nested ones were rescanned, or
+/// when a path that expands to nothing was dropped without being counted:
+/// its name and the line. One value of `size` bytes is only known by its
+/// length, so the first four are one long value (a group of as many empty
+/// alternatives as a line holds before a long tail, the same after a name and
+/// before a tail of folders, braces opened and closed one inside another, and
+/// groups of one alternative one after another), and the last three repeat a
+/// value short enough to be expanded (empty alternatives in groups inside
+/// groups, empty alternatives in groups, and six groups of two alternatives
+/// and fifty-seven of one before a long tail) as many times as the line holds.
+/// Each is only known when it runs.
+pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 7] {
     let half = |head: &str, tail: &str| (size - head.len() - tail.len() - 8) / 2;
     let (head, tail) = ("rspec -P '{", "'");
     let each = half(head, tail);
     let commas = ",".repeat(each);
     let after_name = ("rspec -P 'x{", "/a".repeat(each / 2));
+    let rspec = |value: String| format!("rspec{}", filled(&format!(" -P '{value}'"), size, 5));
     [
         (
             "a group of empty alternatives before a long tail",
@@ -1198,6 +1205,23 @@ pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 4] {
         (
             "groups of one alternative one after another",
             format!("rspec -P '{}'", filled("{a}", size, 12)),
+        ),
+        (
+            "many values of empty alternatives in groups inside groups",
+            rspec("{{,},}".repeat(32)),
+        ),
+        (
+            "many values of groups of empty alternatives",
+            rspec("{,}".repeat(64)),
+        ),
+        (
+            "many values of groups of two and one alternatives before a long tail",
+            rspec(format!(
+                "{}{}{}",
+                "{a,b}".repeat(6),
+                "{c}".repeat(57),
+                "d".repeat(3_000)
+            )),
         ),
     ]
 }

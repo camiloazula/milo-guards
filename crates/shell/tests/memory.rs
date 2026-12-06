@@ -152,7 +152,8 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
         assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
     }
     // The patterns of rspec whose braces were copied into each of their
-    // alternatives: 890 MB at 64 KiB.
+    // alternatives: 890 MB at 64 KiB, and the values whose empty alternatives
+    // were not counted.
     for (what, line) in common::lines::rspec_pattern_shapes(64 * 1024) {
         let at = format!("{what}, {} bytes", line.len());
         let peak = peak_reading(line, &paths, before);

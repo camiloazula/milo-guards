@@ -5896,8 +5896,10 @@ group is expanded, nested ones too, and each path it makes is judged
 pair, a backslash (a glob drops it: `spec/.\./x` is `spec/../x`), a value of
 more than 4 KB, more than 64 groups or 8 levels of them, and more than 64 paths
 are a value only known when it runs, `unknown`; each bound is checked before any
-group is expanded (the alternatives are counted before they are made), so the
-work is bounded by them, not by the length of the line. `rubocop` reads the
+group is expanded (the alternatives are counted before they are made, the paths
+that are empty too, which are dropped but still a leaf), and the steps of the
+expansion are capped (512), so the work is bounded by them, not by the length
+of the line nor by what the groups hold. `rubocop` reads the
 configuration of the folder of each file it inspects, so its operands (and
 `--stdin` and `--list-enabled-cops-for`) are judged by where they are as spec
 files are, and its `-c` as a file that names libraries. The options that take
