@@ -2140,6 +2140,9 @@ impl Checker<'_> {
                 return false;
             };
             crate::unit::written_from_pwd(text, source)
+                && crate::unit::pwd_prints_the_folder(source, || {
+                    self.split.defines_function("pwd") || self.split.is_alias("pwd")
+                })
                 && self
                     .resolver
                     .workspace_of(unit.dir.as_deref(), &Arg::Known(text.clone()), shell)

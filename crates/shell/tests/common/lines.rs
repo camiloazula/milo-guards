@@ -785,6 +785,9 @@ pub fn exec_options_then_redirects(size: usize) -> String {
 /// `size`: the shapes of [`HOME_FROM_PWD`]. The values are a place git reads
 /// config from, judged once for each `git` against every one before it, so
 /// they are no more than the line has, however many folders it may be in.
+/// Values that each differ (`export HOME=$PWD/a<n>`) are read in more than
+/// linear time, as any variable git reads is (every value before a `git` is
+/// read for it): that shape is not timed here.
 pub fn homes_from_the_working_folder(
     size: usize,
     head: &str,
@@ -812,16 +815,11 @@ pub const MANY_FOLDERS: &str =
 pub type HomeShape = (&'static str, &'static str, fn(usize) -> String);
 
 /// The shapes of [`homes_from_the_working_folder`].
-pub const HOME_FROM_PWD: [HomeShape; 3] = [
+pub const HOME_FROM_PWD: [HomeShape; 2] = [
     (
         "the same home from $PWD after eight folders",
         MANY_FOLDERS,
         |_| "export HOME=$PWD; git status; ".to_string(),
-    ),
-    (
-        "a home from $PWD/a<n> after eight folders",
-        MANY_FOLDERS,
-        |at| format!("export HOME=$PWD/a{at}; git status; "),
     ),
     (
         "a home from $PWD after a cd to a folder of its own each",

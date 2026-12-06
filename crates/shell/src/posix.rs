@@ -841,15 +841,29 @@ fn names_redirect(word: Node<'_>, source: &str) -> bool {
 /// arguments of the command (see [`Lost`]): after the first file of a file
 /// redirect, which the grammar reads each word after the operator as, and
 /// after the delimiter of a here-document on the line it starts (`rm <<EOF
-/// -rf ~`). None for any other redirect.
+/// -rf ~`), and the number written against it that is no descriptor. None
+/// for any other redirect.
 fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
     match redirect.kind() {
-        "file_redirect" => redirect
-            .children_by_field_name("destination", &mut cursor)
-            .skip(1)
-            .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source))
-            .collect(),
+        "file_redirect" => {
+            // A number the grammar took for the descriptor that is none
+            // (`99999999999>x`, more than an `int` holds) is a word of the
+            // command, as the shell reads it: `timeout 99999999999>x bash -c
+            // 'rm -rf ~'` gives `timeout` its duration.
+            let number = redirect
+                .child_by_field_name("descriptor")
+                .filter(|number| !is_descriptor(unit::text(number, source)));
+            number
+                .into_iter()
+                .chain(
+                    redirect
+                        .children_by_field_name("destination", &mut cursor)
+                        .skip(1)
+                        .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source)),
+                )
+                .collect()
+        }
         "heredoc_redirect" => {
             let opened = redirect
                 .named_children(&mut cursor)
@@ -5149,9 +5163,7 @@ impl Walker<'_> {
                     // folder the command runs in, is that folder as an
                     // absolute path (see [`unit::from_pwd`]).
                     let value = if before_git {
-                        unit::from_pwd(name, value, written, || {
-                            self.split.defines_function("pwd") || self.split.is_alias("pwd")
-                        })
+                        unit::from_pwd(name, value, written)
                     } else {
                         value
                     };
