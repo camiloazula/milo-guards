@@ -40,9 +40,10 @@ pub(crate) use git::{global as git_global, is_long as git_long, is_submodule, Gl
 pub(crate) use interpreters::{
     after_run, cluster, code_options, dashed_options, fish_codes, is_gem, is_interpreter,
     is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
-    loads_rake_project, loads_ruby_libraries, long_option, options, own_args, perl_edits,
-    py_picks_three, rake_arguments, rake_options, ruby_tail, runs_rake, shell_family, single_dash,
-    valued_options, Dashed, FishCodes, Options, BUN_VALUES, DENO_VALUES,
+    loads_rake_project, loads_ruby_libraries, long_option, options, own_args, pattern_places,
+    perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake,
+    runs_template, shell_family, single_dash, tool_loads, valued_options, Dashed, FishCodes,
+    Options, BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
 pub(crate) use named::{
@@ -54,7 +55,8 @@ use wrappers::{
     start_process, tmux, xargs, Getopt,
 };
 pub(crate) use wrappers::{
-    gem_config_files, powershell_file, ruby_moved, uv_script, MOST_MOVES, RUNNERS,
+    gem_config_files, gem_local_files, powershell_file, rbenv_definition, ruby_moved, rvm_in,
+    uv_script, MOST_MOVES, RUNNERS,
 };
 
 /// How many wrappers may stand in front of a program before the line is
@@ -255,7 +257,6 @@ fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<&str>)
             | "or"
             | "not"
             | "noglob"
-            | "nocorrect"
             | "-"
     )
 }
@@ -2804,7 +2805,12 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         // options: the next word is the program (`noglob -- rm` runs a
         // program named `--`). A POSIX program of one of these names is rare
         // enough to read the same way.
-        "noglob" | "nocorrect" | "-" if unit.shell == Shell::Posix => runs(args, Some(0)),
+        // zsh reads `nocorrect` as part of the command, which takes its
+        // assignments after it too (`nocorrect NAME=v cmd`).
+        "nocorrect" if unit.shell == Shell::Posix => {
+            command_after(Operands::of(unit, fish), 0, false)
+        }
+        "noglob" | "-" if unit.shell == Shell::Posix => runs(args, Some(0)),
         // `coproc` starts a command in the background. A simple command
         // takes no name (`coproc NAME cmd` runs a program called `NAME`),
         // a group may: `coproc { cmd; }`, `coproc NAME { cmd; }`. The
@@ -3376,7 +3382,7 @@ fn coproc_groups(own: &[Arg]) -> usize {
 /// fish's `begin`, `and`, `or` and `not` start one too: each runs the
 /// command after the `NAME=value` words it is given, as `time` does.
 fn starts_command(key: &str, dialect: Option<&str>) -> bool {
-    matches!(key, "time" | "!" | "repeat")
+    matches!(key, "time" | "!" | "repeat" | "nocorrect")
         || opens_group(key)
         || (dialect == Some("fish") && matches!(key, "begin" | "and" | "or" | "not"))
 }
@@ -3469,7 +3475,7 @@ fn assignment_at(unit: &Unit, at: usize, fish: bool) -> bool {
 fn is_shell_word(wrapper: &str) -> bool {
     matches!(
         wrapper,
-        "time" | "!" | "coproc" | "repeat" | "do" | "begin" | "and" | "or" | "not"
+        "time" | "!" | "coproc" | "repeat" | "do" | "begin" | "and" | "or" | "not" | "nocorrect"
     ) || opens_group(wrapper)
 }
 

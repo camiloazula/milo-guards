@@ -653,6 +653,14 @@ fn split_name(path: &str, shell: Shell) -> (String, &str) {
     }
 }
 
+/// What an option list loads, or `None` for one the guard cannot read, shared
+/// by the commands that see it ([`Checker::option_loads`]).
+type Loads = Rc<Option<Vec<(Load, String)>>>;
+
+/// How many values of the options of Ruby's tools a line keeps what they
+/// load for ([`Checker::option_loads`]): more than a line notes at once.
+const MOST_OPTION_VALUES: usize = 32;
+
 struct Checker<'a> {
     split: &'a Split,
     resolver: &'a Resolver,
@@ -676,6 +684,18 @@ struct Checker<'a> {
     /// cmdlet takes only when it runs, or more patterns, or longer ones,
     /// than are read ([`MAX_PATTERNS`]). Any script the line runs may be it.
     anywhere: bool,
+    /// Whether a unit of the line runs a template task of rails or rake
+    /// (`rails app:template`): the `LOCATION` of the environment of any
+    /// command that may run it (a function's call, an action that runs
+    /// later) is the template.
+    templates: std::cell::Cell<Option<bool>>,
+    /// What the options a line sets for rspec, rubocop and rake's test task
+    /// load, read once for each value (by the variable's loader and its
+    /// text), not for each command that sees it: a pattern in them is
+    /// expanded, and each of its paths judged, so a line of many commands
+    /// after one value would read it again at every one. At most
+    /// [`MOST_OPTION_VALUES`] are kept.
+    option_loads: HashMap<(&'static str, String), Loads>,
     /// For each pipeline, the first stage that downloads.
     downloaders: HashMap<usize, usize>,
     /// The first unit at each pipeline stage, by its index in the split.
@@ -850,6 +870,8 @@ impl<'a> Checker<'a> {
             patterns: Vec::new(),
             unsure_names: HashSet::new(),
             anywhere: false,
+            templates: std::cell::Cell::new(None),
+            option_loads: HashMap::new(),
             downloaders: HashMap::new(),
             producers: HashMap::new(),
             stages: HashMap::new(),
@@ -2016,78 +2038,196 @@ impl Checker<'_> {
         // Windows reads the names of variables in any case, a POSIX machine
         // as written.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
-        let separator = if windows { ';' } else { ':' };
         // Each is read for every unit: at most as many as a line notes.
-        let rake = crate::launch::runs_rake(key, &unit.args);
         let (over, over_other) = unit.argument_variables.ruby_overflow();
         if over || (over_other && windows) {
             self.add(Rule::Unknown, LOADS_THROUGH, None);
         }
         for (name, value) in unit.argument_variables.ruby_values() {
-            let Some(loader) = crate::unit::ruby_loader(name, windows) else {
-                continue;
-            };
-            let Some(text) = value.known() else {
-                self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
-                continue;
-            };
-            match loader {
-                "RAKEOPT" => {
-                    if rake && !text.trim().is_empty() {
-                        self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
-                    }
+            self.ruby_loader_value(unit, key, name, value, windows);
+            // The template runs in the unit, or in the body of the function
+            // it calls.
+            if name.eq_ignore_ascii_case("LOCATION")
+                && (crate::launch::runs_template(key, &unit.args)
+                    || (self.has_templates() && self.split.defines_function(key)))
+            {
+                self.location_template(value);
+            }
+        }
+    }
+
+    /// Whether a unit of the line runs a template task, found once (asked only
+    /// of a call to a function).
+    fn has_templates(&self) -> bool {
+        self.templates.get().unwrap_or_else(|| {
+            let found = self.split.units.iter().any(|unit| {
+                unit.key()
+                    .is_some_and(|key| crate::launch::runs_template(&key, &unit.args))
+            });
+            self.templates.set(Some(found));
+            found
+        })
+    }
+
+    /// The template `LOCATION`, which `value` is, runs where the line has a
+    /// template task: a download when it is a URL, code the guard does not
+    /// read otherwise (as `rails app:template` is judged where it starts, for
+    /// a function that holds it or an action that runs later).
+    fn location_template(&mut self, value: &Arg) {
+        match value.known() {
+            Some(text) if text.trim().is_empty() => {}
+            Some(text) if is_fetched(text) => {
+                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
+            }
+            Some(_) => self.add(Rule::Unknown, "runs code the guard does not read", None),
+            None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+        }
+    }
+
+    /// One value `value` of the variable `name`, which a line gives a program
+    /// (by setting it, or for rake as an argument, `rake NAME=VALUE`), read as
+    /// [`Self::ruby_loaders`] reads every value; `windows` is whether the
+    /// machine reads the names of variables in any case.
+    fn ruby_loader_value(
+        &mut self,
+        unit: &Unit,
+        key: &str,
+        name: &str,
+        value: &Arg,
+        windows: bool,
+    ) {
+        let separator = if windows { ';' } else { ':' };
+        let rake = crate::launch::runs_rake(key, &unit.args);
+        let Some(loader) = crate::unit::ruby_loader(name, windows) else {
+            return;
+        };
+        // `TEST` and `SPEC` name what rake's test tasks run, and are read by
+        // no other program.
+        if matches!(loader, "TEST" | "SPEC") {
+            if !rake {
+                return;
+            }
+            match value.known() {
+                Some(text) if !has_shell_syntax(text) => {
+                    self.runs_outside(unit, value, false, LOADS_OUTSIDE, false);
                 }
-                // The file RubyGems evaluates is a project (see
-                // `launch::project_folders`).
-                "RUBYGEMS_GEMDEPS" => {}
-                // JRuby's and TruffleRuby's are read as `RUBYOPT` is: a
-                // switch of theirs the guard cannot place (`-J…`) is unknown.
-                "RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" => match rubyopt_loads(text) {
+                _ => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+            }
+            return;
+        }
+        let Some(text) = value.known() else {
+            self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
+            return;
+        };
+        match loader {
+            "RAKEOPT" => {
+                if rake && !text.trim().is_empty() {
+                    self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
+                }
+            }
+            // The file RubyGems evaluates is a project (see
+            // `launch::project_folders`).
+            "RUBYGEMS_GEMDEPS" => {}
+            // JRuby's and TruffleRuby's are read as `RUBYOPT` is: a
+            // switch of theirs the guard cannot place (`-J…`) is unknown.
+            "RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" => match rubyopt_loads(text) {
+                None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+                Some(loads) => self.runs_loads(unit, &loads, separator),
+            },
+            // The options of rspec and of rake's test task, and of a JVM,
+            // are many; only the ones that load code are read, and the
+            // others change nothing about what is loaded.
+            "SPEC_OPTS" | "RUBOCOP_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT" => {
+                // rake's test task hands its value to `sh` in the line that
+                // runs the tests, and its loader requires each word that is no
+                // option.
+                match &*self.option_loads(loader, text) {
+                    Some(loads) => self.runs_loads(unit, loads, separator),
                     None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
-                    Some(loads) => {
-                        for (is_list, load) in loads {
-                            // A library by name is one of the installed ones.
-                            if !is_list && !ruby_path(&load) {
-                                continue;
-                            }
-                            let parts = if is_list {
-                                load.split(separator).map(str::to_string).collect()
-                            } else {
-                                vec![load]
-                            };
-                            for part in parts.into_iter().filter(|part| !part.is_empty()) {
-                                let part = Arg::Known(part);
-                                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
-                            }
-                        }
-                    }
-                },
-                _ => {
-                    let manager = loader == crate::unit::VERSION_MANAGER;
-                    // The folders of `nvm` and `sdkman` hold the scripts a
-                    // line sources and the shell functions `nvm` and `sdk`
-                    // run; no other program reads them.
-                    if manager
-                        && crate::unit::manager_sources(name)
-                        && !crate::unit::manager_reads(name, key)
-                    {
+                }
+            }
+            "JAVA_TOOL_OPTIONS" | "_JAVA_OPTIONS" | "JDK_JAVA_OPTIONS" | "JAVA_OPTS" => {
+                match java_loads(text) {
+                    Some(loads) => self.runs_loads(unit, &loads, separator),
+                    None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+                }
+            }
+            _ => {
+                let manager = loader == crate::unit::VERSION_MANAGER;
+                // The folders of `nvm` and `sdkman` hold the scripts a
+                // line sources and the shell functions `nvm` and `sdk`
+                // run; no other program reads them.
+                if manager
+                    && crate::unit::manager_sources(name)
+                    && !crate::unit::manager_reads(name, key)
+                {
+                    return;
+                }
+                let why = if manager {
+                    MANAGER_OUTSIDE
+                } else {
+                    LOADS_OUTSIDE
+                };
+                for path in text.split(separator).filter(|path| !path.is_empty()) {
+                    // The folder a manager is in without the variable is
+                    // no other one.
+                    if manager && self.in_manager_home(unit, name, path) {
                         continue;
                     }
-                    let why = if manager {
-                        MANAGER_OUTSIDE
-                    } else {
-                        LOADS_OUTSIDE
-                    };
-                    for path in text.split(separator).filter(|path| !path.is_empty()) {
-                        // The folder a manager is in without the variable is
-                        // no other one.
-                        if manager && self.in_manager_home(unit, name, path) {
-                            continue;
-                        }
-                        let path = Arg::Known(path.to_string());
-                        self.runs_outside(unit, &path, false, why, true);
-                    }
+                    let path = Arg::Known(path.to_string());
+                    self.runs_outside(unit, &path, false, why, true);
                 }
+            }
+        }
+    }
+
+    /// What the options `text` of the loader `loader` (`SPEC_OPTS`,
+    /// `RUBOCOP_OPTS`, or one of rake's test task) load, as [`spec_loads`]
+    /// and the like give it, worked out once for the value: every command
+    /// after it sees it, and a pattern in it is expanded to as many as
+    /// [`MOST_OPTION_VALUES`] paths. The values kept are the last few: a line
+    /// sees at most as many as it notes at once, so one that is dropped is
+    /// worked out again only after as many other values were.
+    fn option_loads(
+        &mut self,
+        loader: &'static str,
+        text: &str,
+    ) -> Rc<Option<Vec<(Load, String)>>> {
+        if let Some(found) = self.option_loads.get(&(loader, text.to_string())) {
+            return Rc::clone(found);
+        }
+        let loads = Rc::new(match loader {
+            "SPEC_OPTS" => spec_loads(text),
+            "RUBOCOP_OPTS" => option_loads("rubocop", text),
+            _ => testopts_loads(text),
+        });
+        if self.option_loads.len() >= MOST_OPTION_VALUES {
+            self.option_loads.clear();
+        }
+        self.option_loads
+            .insert((loader, text.to_string()), Rc::clone(&loads));
+        loads
+    }
+
+    /// The libraries, folders and files an option list loads, each as its
+    /// [`Load`] and text: a library by name is one of the installed ones, a
+    /// path or a folder outside the workspace is code the guard does not read
+    /// (a temporary folder too), and a file or a folder is judged by where it
+    /// is, whatever its spelling.
+    fn runs_loads(&mut self, unit: &Unit, loads: &[(Load, String)], separator: char) {
+        for (kind, load) in loads {
+            // A library by name is one of the installed ones.
+            if *kind == Load::Library && !ruby_path(load) {
+                continue;
+            }
+            let parts: Vec<&str> = if *kind == Load::List {
+                load.split(separator).collect()
+            } else {
+                vec![load.as_str()]
+            };
+            for part in parts.into_iter().filter(|part| !part.is_empty()) {
+                let part = Arg::Known(part.to_string());
+                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, *kind != Load::File);
             }
         }
     }
@@ -2150,6 +2290,17 @@ impl Checker<'_> {
             for path in read.paths {
                 self.runs_outside(unit, &path, false, LOADS_OUTSIDE, true);
             }
+            // `-g` (`--system`) loads the rakefiles of `~/.rake`.
+            if read.system {
+                self.add(Rule::Unknown, LOADS_OUTSIDE, None);
+            }
+            // `NAME=VALUE` is set in rake's own environment: a variable
+            // Ruby loads code through is read as the line's own is, and
+            // `TEST` and `SPEC` name the files the test tasks run.
+            let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
+            for (name, value) in &read.variables {
+                self.ruby_loader_value(unit, key, name, value, windows);
+            }
             // `-R` takes a list of folders.
             let separator = if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
                 ':'
@@ -2168,6 +2319,64 @@ impl Checker<'_> {
                 for part in parts {
                     self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
                 }
+            }
+        }
+        // `rvm in DIR do CMD` reads the `.rvmrc` of DIR, which is a script.
+        if key == "rvm" {
+            if let Some(dir) = crate::launch::rvm_in(&unit.args) {
+                self.runs_outside(unit, &dir, false, LOADS_OUTSIDE, true);
+            }
+        }
+        // A gem given by its file is unpacked and its extensions built, and
+        // a Ruby's definition file is a script.
+        if crate::launch::is_gem(key) {
+            for file in crate::launch::gem_local_files(&unit.args) {
+                self.runs_outside(unit, &file, false, LOADS_OUTSIDE, false);
+            }
+        }
+        if let Some(definition) = crate::launch::rbenv_definition(key, &unit.args) {
+            self.runs_outside(unit, &definition, false, SCRIPT_OUTSIDE, false);
+        }
+        // The file `rails new --rc` reads its options from.
+        if let Some(file) = crate::launch::rails_rc(key, &unit.args) {
+            self.runs_outside(unit, &file, false, LOADS_OUTSIDE, false);
+        }
+        // The libraries, load paths and files of rspec's and rubocop's
+        // options, and the spec files rspec runs, are code the guard does not
+        // read where they are not the workspace's own.
+        if let Some(read) = crate::launch::tool_loads(key, &unit.args) {
+            let separator = if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
+                ':'
+            } else {
+                ';'
+            };
+            for library in read.libraries {
+                // A library by name is one of the installed ones.
+                if library.known().is_none_or(ruby_path) {
+                    self.runs_outside(unit, &library, false, LOADS_OUTSIDE, true);
+                }
+            }
+            for list in read.paths {
+                let parts = match list.known() {
+                    Some(text) => text
+                        .split(separator)
+                        .filter(|part| !part.is_empty())
+                        .map(|part| Arg::Known(part.to_string()))
+                        .collect(),
+                    None => vec![list],
+                };
+                for part in parts {
+                    self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
+                }
+            }
+            for place in read.places {
+                self.runs_outside(unit, &place, false, LOADS_OUTSIDE, true);
+            }
+            // A folder that holds the workspace (`..`) is one of its own
+            // projects' as far as the tool goes: it reads the configuration
+            // and the specs of the folders it walks.
+            for file in read.files {
+                self.runs_outside(unit, &file, true, SCRIPT_OUTSIDE, true);
             }
         }
         let (files, why): (Vec<Arg>, &str) = match key {
@@ -3926,20 +4135,35 @@ const UNSEEN_SCRIPT: &str = "runs a script only known when it runs";
 /// is there.
 const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
+/// What a value an option list holds names that is loaded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Load {
+    /// A library, by name or by path (`-r`): a name is one of the installed
+    /// ones.
+    Library,
+    /// A list of folders (`-I`), split at the separator of the machine.
+    List,
+    /// A file, whatever its spelling: judged by where it is.
+    File,
+    /// A folder or a pattern of files, whatever its spelling: judged by where
+    /// it is, a folder that holds the workspace not the workspace's.
+    Folder,
+}
+
 /// What `RUBYOPT`, a list of the switches Ruby takes, loads: each library
 /// its `-r` and `--require` name, and each list of folders its `-I` does, as
-/// `(is a list of folders, the text)`. Its switches that change nothing
+/// its [`Load`] and text. Its switches that change nothing
 /// about what is loaded are let be (`-w`, `-v`, `-d`, `-W` and its level,
 /// `--yjit`, `--enable`, `--disable`, and the like); `None` for any other
 /// switch, which the guard cannot place.
-pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(bool, String)>> {
+pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(Load, String)>> {
     let mut found = Vec::new();
     let mut words = text.split_whitespace();
     while let Some(word) = words.next() {
         if let Some(library) = word.strip_prefix("--require=") {
-            found.push((false, library.to_string()));
+            found.push((Load::Library, library.to_string()));
         } else if word == "--require" {
-            found.push((false, words.next()?.to_string()));
+            found.push((Load::Library, words.next()?.to_string()));
         } else if word == "--enable" || word == "--disable" {
             words.next();
         } else if word.starts_with("--") {
@@ -3975,7 +4199,12 @@ pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(bool, String)>> {
                     }
                     'r' | 'I' => {
                         let value = if rest.is_empty() { words.next()? } else { rest };
-                        found.push((letter == 'I', value.to_string()));
+                        let kind = if letter == 'I' {
+                            Load::List
+                        } else {
+                            Load::Library
+                        };
+                        found.push((kind, value.to_string()));
                         break;
                     }
                     _ => return None,
@@ -3986,15 +4215,159 @@ pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(bool, String)>> {
     Some(found)
 }
 
+/// Whether `text`, a value a program hands to a shell or splits as one,
+/// holds what a shell reads: a substitution, a list or a pipeline, a
+/// redirect, a quote, an escape or a line break. The guard does not read it
+/// as a shell would.
+fn has_shell_syntax(text: &str) -> bool {
+    text.contains([
+        '$', '`', ';', '&', '|', '<', '>', '(', ')', '\\', '"', '\'', '\n', '\r',
+    ])
+}
+
+/// What an option list of rspec (`SPEC_OPTS`) loads, as [`rubyopt_loads`]
+/// gives it: the libraries its `-r` and `--require` name (and the starts of
+/// the long names, and a bundle of flags that ends in one), the folders of
+/// `-I` and the file of options `-O` and `--options` read, and the spec
+/// files it is given. rspec has many options that load nothing, so any other
+/// word is let be, as the `-f` of a format is. `None` for a value a shell or
+/// `Shellwords` would split differently.
+pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
+    option_loads("rspec", text)
+}
+
+/// What an option list of the tool `key` (`rspec`, or `rubocop` for its
+/// `RUBOCOP_OPTS`, which it reads as more arguments) loads, as
+/// [`spec_loads`] says; `None` too for a word the options of the tool make
+/// only known when it runs (a pattern whose braces are not read).
+pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>> {
+    if has_shell_syntax(text) {
+        return None;
+    }
+    let words: Vec<Arg> = text
+        .split_whitespace()
+        .map(|word| Arg::Known(word.to_string()))
+        .collect();
+    let read = crate::launch::tool_loads(key, &words)?;
+    let mut found = Vec::new();
+    for (args, kind) in [
+        (read.libraries, Load::Library),
+        (read.paths, Load::List),
+        (read.places, Load::Folder),
+        (read.files, Load::Folder),
+    ] {
+        for arg in args {
+            found.push((kind, arg.known()?.to_string()));
+        }
+    }
+    Some(found)
+}
+
+/// What the `TESTOPTS` of rake's test task loads: what [`spec_loads`] gives,
+/// and each word that is no option, which the test loader requires as a file.
+pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(Load, String)>> {
+    let mut found = spec_loads(text)?;
+    found.extend(
+        text.split_whitespace()
+            .filter(|word| !word.starts_with('-'))
+            .map(|word| (Load::File, word.to_string())),
+    );
+    Some(found)
+}
+
+/// What an option list of the JVM (`JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, ...)
+/// loads, as [`rubyopt_loads`] gives it: the agents (`-javaagent:`,
+/// `-agentpath:`) and the folders and files of the class path, the module
+/// path, the boot class path and a file of options. Any other option loads
+/// nothing the guard reads, but the ones that load code from a place it
+/// cannot read (`None`): a file of options (`@FILE`), an agent or a native
+/// library by name (`-agentlib:`, `-Xrun`), the modules patched or upgraded
+/// by a path list (`--patch-module`, `--upgrade-module-path`), a boot class
+/// path of a form it does not read, and a word a launcher script may hand to
+/// a shell (`$`, a backtick, a list or a redirect).
+pub(crate) fn java_loads(text: &str) -> Option<Vec<(Load, String)>> {
+    // The JVM reads quotes itself, and runs the command of the options that
+    // name one when it fails; the launchers (JRuby's among them) read the
+    // value as shell words.
+    if text.contains([
+        '"', '\'', '$', '`', ';', '&', '|', '<', '>', '(', ')', '\n', '\r',
+    ]) || text.contains("-XX:OnOutOfMemoryError=")
+        || text.contains("-XX:OnError=")
+    {
+        return None;
+    }
+    const JOINED: [&str; 8] = [
+        "-javaagent:",
+        "-agentpath:",
+        "-Xbootclasspath/a:",
+        "-Xbootclasspath/p:",
+        "-Xbootclasspath:",
+        "-XX:VMOptionsFile=",
+        "-XX:Flags=",
+        "--class-path=",
+    ];
+    const NEXT: [&str; 5] = ["-cp", "-classpath", "--class-path", "-p", "--module-path"];
+    // The options whose value the guard does not read as a path.
+    const UNREAD: [&str; 6] = [
+        "@",
+        "-agentlib:",
+        "-Xrun",
+        "-Xbootclasspath",
+        "--patch-module",
+        "--upgrade-module-path",
+    ];
+    let mut found = Vec::new();
+    let mut words = text.split_whitespace();
+    while let Some(word) = words.next() {
+        if let Some(value) = JOINED.iter().find_map(|name| word.strip_prefix(name)) {
+            // `-javaagent:PATH=OPTIONS`: the options are not the path.
+            let value = if word.starts_with("-javaagent:") || word.starts_with("-agentpath:") {
+                value.split('=').next().unwrap_or(value)
+            } else {
+                value
+            };
+            found.push((Load::List, value.to_string()));
+        } else if UNREAD.iter().any(|name| word.starts_with(name)) {
+            return None;
+        } else if let Some(value) = word.strip_prefix("--module-path=") {
+            found.push((Load::List, value.to_string()));
+        } else if NEXT.contains(&word) {
+            found.extend(words.next().map(|value| (Load::List, value.to_string())));
+        }
+    }
+    Some(found)
+}
+
+/// Whether the template `location` is fetched from the network (a URL of
+/// `http:` or `https:`, its scheme in any case).
+fn is_fetched(location: &str) -> bool {
+    location
+        .split_once(':')
+        .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"))
+}
+
 /// Whether `name`, a library of Ruby, is a path (Ruby's `require` expands a
 /// `~` and reads an absolute one as it is): rooted, home-relative or
-/// `./`-relative, with a drive or as a share.
+/// `./`-relative, with a drive or as a share, or one a `..` leaves the
+/// folder it is looked up in.
 fn ruby_path(name: &str) -> bool {
-    name.starts_with(['/', '~', '\\'])
+    // A `..` that cancels a folder before it is no path (`net/../json`), one
+    // that leaves the folder a library is looked up in is
+    // (`x/../../../tmp/evil`).
+    let mut depth = 0usize;
+    let mut leaves = false;
+    for part in name.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." if depth == 0 => leaves = true,
+            ".." => depth -= 1,
+            _ => depth += 1,
+        }
+    }
+    leaves
+        || name.starts_with(['/', '~', '\\'])
         || name.starts_with("./")
-        || name.starts_with("../")
         || name.starts_with(".\\")
-        || name.starts_with("..\\")
         || path::drive_of(name).is_some()
 }
 
