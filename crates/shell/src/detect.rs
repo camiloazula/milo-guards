@@ -1251,6 +1251,12 @@ impl Checker<'_> {
                 return;
             }
         }
+        // `robocopy -E -MOVE` and `schtasks -delete` in cmd or PowerShell take
+        // `-` for the `/` that starts an option, as the program does.
+        if let Some(read) = crate::gitbash::dashes(unit) {
+            self.unit_as_read(at, &read, runs);
+            return;
+        }
         // A host that names the mount judges the line as spelled too, by the
         // POSIX rules, which read a word `//E` of such a program as the
         // option it is to the program (and not as a folder of a share).
@@ -3701,48 +3707,69 @@ fn remote_name(url: &str) -> Option<&str> {
         .filter(|name| !name.is_empty() && !name.contains(':'))
 }
 
+/// What a `certutil` line holds: its verb (the first of `-urlcache`,
+/// `-decode`, `-encode`, `-decodehex` and `-encodehex`), whether `-split` is
+/// given, every option's name in lower case, and its operands. A verb or an
+/// option is `-`, `/` or a Unicode dash (U+2010 to U+2015, U+2212, which
+/// certutil reads as `-`) and a name, in any case; every other word is an
+/// operand, so an option's value only adds a file judged where it lands.
+struct Certutil<'a> {
+    verb: Option<String>,
+    split: bool,
+    options: Vec<String>,
+    operands: Vec<&'a Arg>,
+}
+
+impl<'a> Certutil<'a> {
+    fn read(args: &'a [Arg]) -> Self {
+        let mut line = Self {
+            verb: None,
+            split: false,
+            options: Vec::new(),
+            operands: Vec::new(),
+        };
+        for arg in args {
+            let name = arg.known().and_then(|text| {
+                text.strip_prefix(|c: char| {
+                    matches!(c, '-' | '/' | '\u{2010}'..='\u{2015}' | '\u{2212}')
+                })
+                .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()))
+            });
+            let Some(name) = name else {
+                line.operands.push(arg);
+                continue;
+            };
+            let name = name.to_ascii_lowercase();
+            if name == "split" {
+                line.split = true;
+            } else if line.verb.is_none()
+                && matches!(
+                    name.as_str(),
+                    "urlcache" | "decode" | "encode" | "decodehex" | "encodehex"
+                )
+            {
+                line.verb = Some(name.clone());
+            }
+            line.options.push(name);
+        }
+        line
+    }
+}
+
 /// The files `certutil` writes: `-urlcache` downloads its URL to each
 /// operand after it, or with `-split` and none to the URL's name in the
 /// folder the line is in (`-urlcache * delete` works on the cache, no file);
 /// `-decode`, `-encode`, `-decodehex` and `-encodehex` write each operand
-/// after the first. A verb or an option is `-`, `/` or a Unicode dash
-/// (U+2010 to U+2015, U+2212, which certutil reads as `-`) and a name, in
-/// any case; every other word is an operand, so an option's value only adds
-/// a file judged where it lands.
+/// after the first.
 pub(crate) fn certutil_writes(args: &[Arg]) -> Vec<Arg> {
-    let mut verb = None;
-    let mut split = false;
-    let mut operands = Vec::new();
-    for arg in args {
-        let name = arg.known().and_then(|text| {
-            text.strip_prefix(|c: char| {
-                matches!(c, '-' | '/' | '\u{2010}'..='\u{2015}' | '\u{2212}')
-            })
-            .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()))
-        });
-        let Some(name) = name else {
-            operands.push(arg);
-            continue;
-        };
-        let name = name.to_ascii_lowercase();
-        if name == "split" {
-            split = true;
-        } else if verb.is_none()
-            && matches!(
-                name.as_str(),
-                "urlcache" | "decode" | "encode" | "decodehex" | "encodehex"
-            )
-        {
-            verb = Some(name);
-        }
-    }
-    let Some((first, rest)) = operands.split_first() else {
+    let line = Certutil::read(args);
+    let Some((first, rest)) = line.operands.split_first() else {
         return Vec::new();
     };
-    match verb.as_deref() {
+    match line.verb.as_deref() {
         Some("urlcache") if first.known() == Some("*") => Vec::new(),
         // A URL only known when it runs saves to a name only known then.
-        Some("urlcache") if rest.is_empty() && split => match first.known() {
+        Some("urlcache") if rest.is_empty() && line.split => match first.known() {
             Some(url) => {
                 remote_name(url).map_or_else(Vec::new, |name| vec![Arg::Known(name.to_string())])
             }
@@ -3751,6 +3778,15 @@ pub(crate) fn certutil_writes(args: &[Arg]) -> Vec<Arg> {
         Some(_) => rest.iter().map(|&arg| arg.clone()).collect(),
         None => Vec::new(),
     }
+}
+
+/// Whether `certutil` changes the certificates the system trusts:
+/// `-addstore` or `-delstore`.
+pub(crate) fn certutil_trusts(args: &[Arg]) -> bool {
+    Certutil::read(args)
+        .options
+        .iter()
+        .any(|name| matches!(name.as_str(), "addstore" | "delstore"))
 }
 
 /// The characters that separate the parts of a path in `shell`.

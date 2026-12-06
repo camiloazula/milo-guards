@@ -323,6 +323,11 @@ impl Checker<'_> {
                     self.flagged(flagged, |checker| {
                         checker.delete(unit, &[destination], "deletes files in");
                     });
+                    // `/MOV` and `/MOVE` delete each file of the first folder
+                    // once it is copied.
+                    if has_switch(args, "mov") || has_switch(args, "move") {
+                        self.move_away(unit, &operands[..1], "moves");
+                    }
                     // What it names after the two folders is what it copies;
                     // with none, every file of the first.
                     let named: Vec<String> = leaves(unit, &operands[2..])
