@@ -29,8 +29,8 @@ a caller is here, what it changes inside a guard is in the commits.
   them that is no option, so `TESTOPTS='$(touch /tmp/pwned)'`,
   `TESTOPTS=/tmp/evil.rb` and `TEST` of a shell's syntax are `unknown`, as are
   `SPEC_OPTS='-r "/opt/x"'`, `--req /opt/x`, `rspec -br/opt/x`, `rubocop
-  --plugin /opt/x` and `-c /opt/x.yml`, and `TEST=/opt/x.rb rake test`. A loader set
-  later in a loop, by a `trap`, or before a `trap` or a function that runs a
+  --plugin /opt/x` and `-c /opt/x.yml`, and `TEST=/opt/x.rb rake test`. A
+  loader set later in a loop, by a `trap`, or before a `trap` or a function that runs a
   command that reads it, and `LOCATION` before a function or a `trap` that
   runs `rails app:template`, reach the commands they reach, and `nocorrect
   NAME=v cmd` gives `cmd` the assignment. Also `unknown`: `rspec
@@ -50,7 +50,10 @@ a caller is here, what it changes inside a guard is in the commits.
   `chruby-exec '3.3; CMD' -- ls`, `JDK_JAVA_OPTIONS=@/tmp/args` and
   `JAVA_TOOL_OPTIONS` of `--patch-module`, `-agentlib:` and the like, and a loop
   or a `DEBUG` trap that sets `RUBYOPT` to more values than are read (one that
-  overflowed in a lower case name stays `safe` on a POSIX machine). Two everyday
+  overflowed in a lower case name stays `safe` on a POSIX machine). In
+  `SPEC_OPTS`, `RUBOCOP_OPTS` and `TESTOPTS` a pattern's paths, and a list's
+  paths at its commas, count among the 16 parts a value holds, so
+  `SPEC_OPTS='-P a,b,…'` of more than 14 paths is `unknown`. Two everyday
   lines moved from `safe` to `unknown`: a JVM's options that the guard cannot
   place as a path (`JAVA_OPTS='-agentlib:jdwp=…' jruby x.rb`; `@FILE`, `-Xrun`,
   `--patch-module` and the rest of that list too), and rubocop given a folder or
@@ -59,6 +62,39 @@ a caller is here, what it changes inside a guard is in the commits.
   not take, now read as operands). No other everyday answer moves. Left as they
   were: a Rakefile or a Gemfile the folders above the workspace hold, and `java
   -javaagent:` on the command line.
+
+- `milo-guards-shell`: a POSIX `${x:-word}` is read for the word it comes to
+  ([#487](https://github.com/camiloazula/milo-guards/issues/487)). In an
+  agent's shell the variable is usually unset, so `cat ${X:-~/.ssh/id_rsa}`
+  read the key and was `safe`. The word of `${x:-w}`, `${x-w}`, `${x:=w}`,
+  `${x=w}`, `${x:+w}` and `${x+w}` is a value the line may use, with `~`,
+  quotes, `$HOME` and a nested `${y:-w}` read in it, and so are the values the
+  line gives `x` when the form gives them (all but `:+` and `+`); `${x:?msg}`
+  gives no word, as it stops the shell with `msg`. A word that is no secret
+  (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
+  substitution is still only known when it runs. One answer moves with it:
+  `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
+
+- `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
+  `robocopy` forms that trust, run or move are risky
+  ([#475](https://github.com/camiloazula/milo-guards/issues/475)).
+  `certutil -addstore root x.cer` (and `-delstore`) is
+  `system_settings`, as are `schtasks` `/change`, `/run` and `/delete` beside
+  `/create` (`/query` stays `safe`), and `robocopy src dst /MOV` or `/MOVE`
+  is `delete` for the folder it moves out of, as `move` is. `robocopy` and
+  `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
+  do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
+  lines on Windows follow, as they read these programs as cmd does.
+- `milo-guards-shell`: the ASCII controls U+001C to U+001F are read as the
+  characters past U+FFFF whose low 16 bits are them were
+  ([#470](https://github.com/camiloazula/milo-guards/issues/470)). The shell
+  held that Microsoft's library may class U+1001C to U+1001F as white space
+  but not the same four characters in ASCII, which the JavaScript and Ruby
+  readers count since #398, so a scanner could split `rm -rf<U+001C>~` in two
+  on one host and not on another. The grammar is handed `_` for each now,
+  and a text that holds one where a scanner asks is `unknown`. A line typed
+  with one was `unreadable` already (a terminal acts on it), and is, with
+  `unknown` beside it where a scanner asks; none became `safe`.
 
 ## 0.3.38 (2026-12-05)
 

@@ -10,7 +10,9 @@
 //! read one way on one host and another way on the next.
 //!
 //! So the guard hands no grammar such a character, and its answer is the same
-//! on every host. ASCII is classed alike by every library.
+//! on every host. ASCII is classed alike by every library, but for the
+//! controls U+001C to U+001F, which a library may class as white space: a text
+//! that holds one where a scanner may ask is `unknown` as well.
 //!
 //! - A POSIX text is handed to the grammar with every character past ASCII
 //!   written as `_` (a name's character to every scanner and a space or
@@ -56,7 +58,8 @@ pub(crate) const VARIES: &str = "holds a character that some systems read as a s
 /// written as `_` once for each byte it has, but where a name ends (right
 /// after the letters, digits and `_` that follow a `$`, where a shell reads a
 /// character past ASCII as the end of the name, not a part of it) as a
-/// character that is no name's, of the length it has: `\u{a1}`, `\u{2020}` or `\u{1f600}`. No
+/// character that is no name's, of the length it has: `.` (an ASCII control
+/// U+001C to U+001F, see [`blank`]), `\u{a1}`, `\u{2020}` or `\u{1f600}`. No
 /// library reads any of them as a space, a letter or a digit (not by the 16
 /// low bits of the last either: U+F600 is private use).
 pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
@@ -73,7 +76,7 @@ pub(crate) fn posix_stand_in_spaced(text: &str) -> Cow<'_, str> {
 }
 
 fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
-    if text.is_ascii() {
+    if text.is_ascii() && !holds_control_blank(text) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
@@ -82,7 +85,7 @@ fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
     let mut dollar = false;
     let mut name = false;
     for c in text.chars() {
-        if c.is_ascii() {
+        if c.is_ascii() && !matches!(c, '\u{1c}'..='\u{1f}') {
             name = (dollar || name) && (c.is_ascii_alphanumeric() || c == '_');
             dollar = c == '$';
             out.push(c);
@@ -93,6 +96,7 @@ fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
         } else if std::mem::take(&mut name) {
             dollar = false;
             out.push(match c.len_utf8() {
+                1 => '.',
                 2 => '\u{a1}',
                 3 => '\u{2020}',
                 _ => '\u{1f600}',
@@ -223,7 +227,7 @@ pub(crate) enum Varies {
 /// is read in one pass, with a stack and no recursion, so its cost grows with
 /// its length however it nests.
 pub(crate) fn posix_varies(text: &str) -> Varies {
-    if text.is_ascii() {
+    if text.is_ascii() && !holds_control_blank(text) {
         return Varies::No;
     }
     let chars: Vec<char> = text.chars().collect();
@@ -539,13 +543,24 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
     }
 }
 
-/// A character past ASCII that some C library reads as a space or a blank:
-/// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+/// Whether `text` holds an ASCII control some C library reads as a space
+/// (U+001C to U+001F, see [`blank`]).
+pub(crate) fn holds_control_blank(text: &str) -> bool {
+    text.bytes().any(|byte| matches!(byte, 0x1c..=0x1f))
+}
+
+/// A character that some C library reads as a space or a blank: Unicode's
+/// white space past ASCII (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
 /// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, and a character past U+FFFF whose low 16 bits are one or an ASCII
-/// white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are; the
-/// library reads it so). Unicode's properties are the same on every host; the
-/// libraries' tables are not, so this is a fixed one that holds all of them.
+/// U+FEFF, the ASCII controls U+001C to U+001F, and a character past U+FFFF
+/// whose low 16 bits are one or an ASCII white space (U+10009 to U+1000D,
+/// U+1001C to U+1001F and U+10020 are; Microsoft's library reads it so).
+/// Unicode's properties are the same on every host; the libraries' tables are
+/// not, so this is a fixed one that holds all of them. The other ASCII
+/// characters are classed alike by every library, but not U+001C to U+001F:
+/// Microsoft's table, which classes U+1001C to U+1001F as white space, may
+/// class these so (Python's `isspace` does), and glibc's does not, so the
+/// same line could be read one way on one host and another way on the next.
 fn blank(c: char) -> bool {
     let low = |c: char| {
         if c.is_ascii() {
@@ -562,7 +577,7 @@ fn blank(c: char) -> bool {
     if code > 0xFFFF {
         char::from_u32(code & 0xFFFF).is_some_and(low)
     } else {
-        !c.is_ascii() && low(c)
+        matches!(c, '\u{1c}'..='\u{1f}') || (!c.is_ascii() && low(c))
     }
 }
 
@@ -686,6 +701,16 @@ mod tests {
         assert!(varies("rm -rf\u{10009}~"));
         assert!(varies("rm -rf\u{1000d}~"));
         assert!(varies("rm -rf\u{1001c}~"));
+        // The ASCII controls some library classes as white space.
+        assert!(varies("rm -rf\u{1c}~"));
+        assert!(varies("rm -rf\u{1f}~"));
+        assert!(!varies("rm -rf\u{1b}~"));
+        assert!(!varies("rm -rf\u{20}~"));
+        assert!(!varies("echo 'a\u{1c}b'"));
+        assert!(!varies("echo hi # \u{1f}"));
+        // The grammar is handed none of them, as it is none past ASCII.
+        assert_eq!(posix_stand_in("rm -rf\u{1c}~"), "rm -rf_~");
+        assert_eq!(posix_stand_in("echo $HOME\u{1f}x"), "echo $HOME.x");
         assert!(!varies("rm -rf\u{10041}~"));
         assert!(!varies("rm -rf\u{1000e}~"));
         assert!(varies("ls \u{feff}\u{200b}\u{180e}\u{2060}"));

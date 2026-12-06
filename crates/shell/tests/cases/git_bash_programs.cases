@@ -105,7 +105,9 @@ posix@windows finds=system_settings reason="creates a scheduled task" | schtasks
 posix@windows safe | schtasks //query
 posix@windows safe | schtasks -query
 posix@windows safe | schtasks /query /fo list
-posix@windows safe | schtasks -delete -tn x
+posix@windows finds=system_settings reason="deletes a scheduled task" | schtasks -delete -tn x
+posix@windows finds=system_settings reason="changes a scheduled task" | schtasks //change //tn x //tr evil.exe
+posix@windows finds=system_settings reason="runs a scheduled task" | schtasks -run -tn x
 posix@windows safe | schtasks -?
 
 # The rest of the programs cmd judges that the shell has no program of.

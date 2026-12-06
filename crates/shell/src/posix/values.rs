@@ -90,7 +90,10 @@ impl Walker<'_> {
             "for_statement" => self.note_loop(node),
             "declaration_command" => self.note_declaration(node),
             "command" => self.note_command(node),
-            "expansion" => self.note_default(node),
+            "expansion" => {
+                self.note_default(node);
+                self.note_alternative(node);
+            }
             "function_definition" => {
                 if let Some(name) = node.child_by_field_name("name") {
                     let name = unit::text(&name, self.source).to_string();
@@ -577,6 +580,40 @@ impl Walker<'_> {
             let value = self.value(*word);
             self.record(node, &(at + 1).to_string(), value.clone());
             self.record(node, values::POSITIONAL, value);
+        }
+    }
+
+    /// `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}` and `${x+w}` come
+    /// to `w` where the variable has no value (or has one), and in an agent's
+    /// shell it usually has none. The word is kept as a value of the
+    /// expansion as it is written, which a word that expands it is read with.
+    /// A word that is another such expansion is read as that one is, and one
+    /// that holds code is only known when it runs, so it is not kept.
+    fn note_alternative(&mut self, node: Node<'_>) {
+        let mut at = node;
+        loop {
+            let site = unit::text(&at, self.source);
+            if values::defaulted(site).is_none_or(|form| !form.word) {
+                return;
+            }
+            let Some(word) = at.named_child(1) else {
+                return;
+            };
+            if word.kind() == "expansion" {
+                at = word;
+                continue;
+            }
+            // The grammar reads a word with a blank as more nodes, so the
+            // text is the word when nothing in it is quoted or expanded.
+            let written = unit::text(&word, self.source);
+            let value = if written.contains(['\'', '"', '\\', '$', '`']) {
+                self.value(word)
+            } else {
+                Value::Text(written.to_string())
+            };
+            let key = unit::text(&node, self.source).to_string();
+            self.record(node, &key, value);
+            return;
         }
     }
 
