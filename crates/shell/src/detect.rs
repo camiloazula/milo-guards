@@ -719,6 +719,12 @@ struct Checker<'a> {
     data: data::Cache,
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
+    /// The redirects on each descriptor number, by index in
+    /// [`Split::openings`], the last of those on one range of units and one
+    /// width of what they are written on: worked
+    /// out once for the line, when a script is first read from a descriptor,
+    /// so each is a lookup, not a scan of every redirect.
+    descriptors: Option<HashMap<u64, Vec<usize>>>,
     /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
     /// first asks for it.
     pipelines: HashMap<usize, Option<Rc<processes::Pipeline>>>,
@@ -874,6 +880,7 @@ impl<'a> Checker<'a> {
             scans_keys: None,
             data: data::Cache::default(),
             lengths: HashMap::new(),
+            descriptors: None,
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
             respelled: split.declares_unread
@@ -1305,7 +1312,7 @@ impl Checker<'_> {
         let Some(key) = unit.key() else {
             // A program only known when it runs may be a shell, or start one.
             if runs {
-                self.startup_then_run(unit, None);
+                self.startup_then_run(at, unit, None);
             }
             return;
         };
@@ -1314,9 +1321,9 @@ impl Checker<'_> {
         self.secrets(at, unit, &key);
         if runs {
             self.ruby_loaders(unit, &key);
-            self.write_then_run(unit, &key);
+            self.write_then_run(at, unit, &key);
             self.program_then_run(unit);
-            self.startup_then_run(unit, Some(&key));
+            self.startup_then_run(at, unit, Some(&key));
         }
         self.files(unit, &key);
         self.send(at, unit, &key);
@@ -2247,7 +2254,7 @@ impl Checker<'_> {
     /// `Invoke-Command -FilePath` (`Start-Job` and `Start-ThreadJob` take it
     /// the same), and a name with no extension may be the
     /// `.ps1` it tries first.
-    fn write_then_run(&mut self, unit: &Unit, key: &str) {
+    fn write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
         // The folder ruby's `-C`, `-X` and `-x` move to, when only known when
         // it runs.
         if is_ruby(key) {
@@ -2456,12 +2463,116 @@ impl Checker<'_> {
                 }
                 None => &script,
             };
+            // `bash /dev/fd/3 3< x` runs the file the line opens on the
+            // descriptor.
+            if let Some(number) = script
+                .known()
+                .and_then(|text| path::descriptor(text, unit.shell))
+                .filter(|number| *number != 0)
+            {
+                let reads = if is_shell(key) || matches!(key, "source" | ".") {
+                    Reads::Shell
+                } else {
+                    Reads::Interpreter
+                };
+                self.runs_descriptor(at, unit, script, number, reads);
+                continue;
+            }
             let before = self.found.len();
             self.runs_written(unit, script, unit.dir.as_deref());
             // `source` and `.` run the file in the shell itself, so a file
             // outside the workspace is judged as `bash FILE` judges it.
             if self.found.len() == before {
                 self.runs_outside(unit, script, true, SCRIPT_OUTSIDE, false);
+            }
+        }
+    }
+
+    /// `unit`, the one at `at`, runs `script`, the descriptor `number`
+    /// (`bash /dev/fd/3`): the file the redirect the shell uses opens on it
+    /// (`3< install.sh`; of those that cover the unit, the one on the
+    /// narrowest command or group, and of those the last), judged as `bash
+    /// install.sh` is, and its input when that is what the redirect opens. A descriptor the command does
+    /// not open a file on, one a here-document or a here-string fills, and
+    /// one opened on another descriptor, were opened where the line does not
+    /// show, so what they hold is only known when it runs; so is a file that
+    /// is, and a download when it is a process substitution that downloads.
+    fn runs_descriptor(&mut self, at: usize, unit: &Unit, script: &Arg, number: u64, reads: Reads) {
+        let split = self.split;
+        let index = self.descriptors.get_or_insert_with(|| {
+            let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
+            for (at, opening) in split.openings.iter().enumerate() {
+                last.entry(opening.number)
+                    .or_default()
+                    .insert((opening.units.start, opening.units.end, opening.width), at);
+            }
+            last.into_iter()
+                .map(|(number, ranges)| {
+                    let mut all: Vec<usize> = ranges.into_values().collect();
+                    all.sort_unstable();
+                    (number, all)
+                })
+                .collect()
+        });
+        // The one the shell uses: of those that cover the unit, the one on
+        // the narrowest command or group (the shell opens a group's first,
+        // and the command's own over it), and of those on the same, the
+        // last.
+        let opened = index.get(&number).and_then(|all| {
+            all.iter()
+                .rev()
+                .map(|at| &split.openings[*at])
+                .filter(|opening| opening.units.contains(&at))
+                .min_by_key(|opening| opening.width)
+        });
+        // A file it opens for input; text, a copy or a close of another
+        // descriptor, or a file opened for output, is not a script that is
+        // on the line. Nor is any, when an `exec` with no command opened or
+        // closed the descriptor in the shell itself: that is what the
+        // commands after it get, whatever a group opened.
+        let redirect = opened
+            .and_then(|opening| opening.redirect)
+            .map(|at| &split.redirects[at])
+            .filter(|redirect| redirect.input && !split.reopened.contains(&number));
+        let Some(redirect) = redirect else {
+            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
+            return;
+        };
+        let file = &redirect.target;
+        let Some(text) = file.known() else {
+            if split.downloads.contains(file.text()) {
+                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
+            } else {
+                self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+            }
+            return;
+        };
+        if is_stdin(text) {
+            self.reads(unit, reads);
+        } else if path::descriptor(text, unit.shell).is_some() {
+            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+        } else {
+            // The file is opened from where the shell opens the redirect: a
+            // group's, before its commands move the line.
+            let from: Vec<Option<&Arg>> = match opened {
+                Some(opening) if !opening.from.is_empty() => {
+                    opening.from.iter().map(Option::as_deref).collect()
+                }
+                _ => vec![unit.dir.as_deref()],
+            };
+            let before = self.found.len();
+            for dir in from {
+                self.runs_written(unit, file, dir);
+                if self.found.len() == before {
+                    let scope = Scope {
+                        dir,
+                        hidden: unit.hidden,
+                    };
+                    self.runs_outside_from(unit, scope, file, true, SCRIPT_OUTSIDE, false);
+                }
+                if self.found.len() != before {
+                    break;
+                }
             }
         }
     }
@@ -2481,11 +2592,26 @@ impl Checker<'_> {
         why: &'static str,
         folder: bool,
     ) {
+        self.runs_outside_from(unit, unit.scope(), script, temp_ok, why, folder);
+    }
+
+    /// [`Self::runs_outside`], for a path read from the folder `scope` says
+    /// and not the one `unit` runs in (a file a redirect opens, which the
+    /// shell does before the command it is on moves the line).
+    fn runs_outside_from(
+        &mut self,
+        unit: &Unit,
+        scope: Scope<'_>,
+        script: &Arg,
+        temp_ok: bool,
+        why: &'static str,
+        folder: bool,
+    ) {
         // An init script is judged as the program it is.
         if script.known().is_some_and(settings::is_init_script) {
             return;
         }
-        let place = self.place(unit.shell, unit.scope(), script, Access::Item);
+        let place = self.place(unit.shell, scope, script, Access::Item);
         // A folder given as an argument is one of the workspace, not one that
         // holds it (`..`).
         let ours = matches!(
@@ -2609,7 +2735,7 @@ impl Checker<'_> {
     /// PowerShell and cmd a cmdlet or a built-in command (but `start` and
     /// `call`, which run a program); `key` is `None` for a program only
     /// known when it runs. A file that is the null device runs nothing.
-    fn startup_then_run(&mut self, unit: &Unit, key: Option<&str>) {
+    fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
         if (unit.startup.is_empty() && self.split.startup.is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
             || (!self.respelled && starts_no_shell(unit))
@@ -2644,6 +2770,16 @@ impl Checker<'_> {
             // `bash /dev/stdin` is.
             if entry.file.known().is_some_and(is_stdin) {
                 self.reads(unit, Reads::Shell);
+                continue;
+            }
+            // `BASH_ENV=/dev/fd/3 bash -c true 3< x` runs the file the line
+            // opens on the descriptor.
+            if let Some(number) = entry
+                .file
+                .known()
+                .and_then(|file| path::descriptor(file, unit.shell))
+            {
+                self.runs_descriptor(at, unit, &entry.file, number, Reads::Shell);
                 continue;
             }
             if entry
@@ -3989,6 +4125,10 @@ const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
 /// Why a script a shell or a cmdlet runs by its path, from outside the
 /// workspace, is code the guard does not read.
 const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
+
+/// Why a script a descriptor stands for, that the line does not show a file
+/// opened on, is code the guard does not read.
+const UNSEEN_SCRIPT: &str = "runs a script only known when it runs";
 
 /// Why a folder a version manager is pointed at outside the workspace is
 /// code the guard does not read: the shim it runs hands the program to what

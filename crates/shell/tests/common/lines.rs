@@ -767,6 +767,67 @@ pub fn input_redirects_over_many_units() -> [String; 5] {
     ]
 }
 
+/// `exec` given many options, then as many redirects of the shell's own
+/// that open a descriptor (`exec -c -c … 3<x 3<x …`), half of `size` each:
+/// whether the `exec` has a command is told once for the line, not for each
+/// redirect.
+pub fn exec_options_then_redirects(size: usize) -> String {
+    format!(
+        "exec{}{}",
+        filled(" -c", size / 2, 4),
+        filled(" 3<x", size / 2, 0)
+    )
+}
+
+/// A home set from the working folder (`export HOME=$PWD`) over and over,
+/// after a head of folders the line may be in (`cd /tmp/a0 || true; …`) or a
+/// `cd` in each unit, each followed by the `git` that reads it, of about
+/// `size`: the shapes of [`HOME_FROM_PWD`]. The values are a place git reads
+/// config from, judged once for each `git` against every one before it, so
+/// they are no more than the line has, however many folders it may be in.
+/// Values that each differ (`export HOME=$PWD/a<n>`) are read in more than
+/// linear time, as any variable git reads is (every value before a `git` is
+/// read for it): that shape is not timed here.
+pub fn homes_from_the_working_folder(
+    size: usize,
+    head: &str,
+    unit: impl Fn(usize) -> String,
+) -> String {
+    let mut line = head.to_string();
+    for at in 0.. {
+        let next = unit(at);
+        if line.len() + next.len() > size {
+            break;
+        }
+        line.push_str(&next);
+    }
+    line
+}
+
+/// Eight `cd … || true`, so the line may be in as many folders, then the unit
+/// as many times as fit.
+pub const MANY_FOLDERS: &str =
+    "cd /tmp/a0 || true; cd /tmp/a1 || true; cd /tmp/a2 || true; cd /tmp/a3 || true; \
+     cd /tmp/a4 || true; cd /tmp/a5 || true; cd /tmp/a6 || true; cd /tmp/a7 || true; ";
+
+/// A shape of [`homes_from_the_working_folder`]: its name, the head and the
+/// unit of the `at`th.
+pub type HomeShape = (&'static str, &'static str, fn(usize) -> String);
+
+/// The shapes of [`homes_from_the_working_folder`].
+pub const HOME_FROM_PWD: [HomeShape; 2] = [
+    (
+        "the same home from $PWD after eight folders",
+        MANY_FOLDERS,
+        |_| "export HOME=$PWD; git status; ".to_string(),
+    ),
+    (
+        "a home from $PWD after a cd to a folder of its own each",
+        "",
+        |at| format!("cd d{at}; export HOME=$PWD; git status; "),
+    ),
+];
+
 /// `find -exec find …` lines whose arguments weigh a lot: the work of
 /// `find -exec` is the bytes it builds, not the arguments it hands on, so a
 /// few arguments of many `{}` each, or one big one, made the same blow-up

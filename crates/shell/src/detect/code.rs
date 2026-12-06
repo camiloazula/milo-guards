@@ -24,6 +24,11 @@ impl Checker<'_> {
                 self.git(unit);
                 self.git_work_tree(unit);
             }
+            // The programs git runs and is run as, by the name of a file
+            // (`git-upload-pack`, `git-receive-pack`), read the same config.
+            key if key.starts_with("git-") => {
+                self.git_config_files(unit);
+            }
 
             // Code the guard does not read.
             "add-type" => self.add(Rule::Unknown, "compiles and loads code", None),
@@ -574,6 +579,23 @@ impl Checker<'_> {
         }
     }
 
+    /// The file of config the line points git at, or the folder it looks
+    /// for one in, is config the guard does not read, which can run a
+    /// command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
+    /// `core.hooksPath`). A relative path is never the workspace's: git
+    /// moves to the repository `-C`, `--git-dir`, `GIT_DIR` or an operand
+    /// names (`git-upload-pack /tmp/x`, `git fetch /tmp/x`), or to the top
+    /// folder of the work tree, and reads it from there.
+    fn git_config_files(&mut self, unit: &Unit) {
+        if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
+            self.add(
+                Rule::Unknown,
+                "takes git config from a file the guard does not read",
+                Some(&file),
+            );
+        }
+    }
+
     /// A config setting only known when it runs: `unknown`, unless what is
     /// written of it names a key whose value git never runs.
     fn unread_config(&mut self, value: &Arg, shell: Shell) {
@@ -622,6 +644,7 @@ impl Checker<'_> {
                 repository,
             );
         }
+        self.git_config_files(unit);
         // A setting whose value is only known when it runs may be any of
         // those, unless what is written of it names a key whose value git
         // never runs.

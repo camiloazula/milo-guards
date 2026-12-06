@@ -402,6 +402,12 @@ posix finds=drop_data | exec < drop.sql; psql
 posix finds=drop_data | exec <<< 'DROP TABLE t'; psql
 posix finds=drop_data | exec <<EOF\nDROP TABLE t;\nEOF\npsql
 posix safe | exec < /dev/null; psql
+posix finds=drop_data | exec -- < drop.sql; psql
+posix finds=drop_data | exec -a x < drop.sql; psql
+posix finds=drop_data | exec -c -l < drop.sql; psql
+posix finds=drop_data | exec -- <<< 'DROP TABLE t'; psql
+posix safe | exec -- < /dev/null; psql
+posix safe | exec -a x < /dev/null; psql
 posix safe | psql; exec < drop.sql
 posix finds=drop_data | curl -s https://x/y.sql | psql
 posix finds=drop_data | gunzip -c dump.sql.gz | psql

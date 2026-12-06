@@ -10,7 +10,7 @@ use crate::dotglob;
 use crate::extended::{self, Reading};
 use crate::launch;
 use crate::startup;
-use crate::unit::{self, Arg, Attributes, Defining, Flag, OpensFrom, Split, Stage, Unit};
+use crate::unit::{self, Arg, Attributes, Defining, Flag, OpensFrom, Split, Stage, Unit, Written};
 use crate::{Rule, Shell};
 
 mod fork_bomb;
@@ -83,6 +83,8 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         contexts: Vec::new(),
         awaiting: false,
         files: std::collections::HashMap::new(),
+        opened: std::collections::HashMap::new(),
+        gaps: std::collections::HashMap::new(),
         statement_redirects: None,
         counters: std::cell::OnceCell::new(),
     };
@@ -104,6 +106,10 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     // the `#` is inside a word, and what follows it runs.
     if comment_after_escaped_blank(tree.root_node(), text) {
         walker.split.read_as_two(None);
+    }
+    // A redirect is a redirect only where a `<` or a `>` is.
+    if text.contains(['<', '>']) {
+        walker.gaps = dropped_dashes(tree.root_node(), text);
     }
     walker.walk(tree.root_node(), None, 0);
     // `repeat 3` with no statement after it: zsh refuses the line.
@@ -817,6 +823,105 @@ fn after_name(text: &str) -> Option<&str> {
     }
 }
 
+/// Whether `text` is a number the shell takes for a descriptor when it is
+/// written right against a redirect: all ASCII digits, and one an `int` holds
+/// (a longer one, `0x1` or `16#10` is a word like any other).
+fn is_descriptor(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && text.parse::<i32>().is_ok()
+}
+
+/// Whether `word` is the number the grammar took into the redirect before it
+/// that is the descriptor of the redirect after it, written right against it
+/// (`0` in `bash 3< x.sh 0<&3`): the shell reads it as that redirect's own.
+fn names_redirect(word: Node<'_>, source: &str) -> bool {
+    is_descriptor(unit::text(&word, source))
+        && source
+            .get(word.end_byte()..)
+            .is_some_and(|rest| rest.starts_with(['<', '>']))
+}
+
+/// The lone `-` words the grammar drops before each redirect that starts with
+/// a digit (`python3 - 2>x foo` is the command `python3` and the redirect, the
+/// `-` in no node), by the node id of the redirect: where each is in the text,
+/// to be put back as a word of the command. `None` when other text that is in
+/// no node stands there, which the guard does not know. A redirect that does
+/// not start with a digit, or follows nothing but blanks, and a line
+/// continued, has no entry.
+///
+/// The gap of a redirect is what lies between the end of the node before it
+/// (its previous sibling) and its start. One walk of the tree with a cursor
+/// finds all of them, keeping the end of the node last left at each level and
+/// scanning each gap once: asking each node for its previous sibling walks
+/// from its parent, which a long line pays for at each redirect.
+fn dropped_dashes(
+    root: Node<'_>,
+    source: &str,
+) -> std::collections::HashMap<usize, Option<Vec<Range<usize>>>> {
+    let mut gaps = std::collections::HashMap::new();
+    let mut cursor = root.walk();
+    // The end of the node before the one the cursor is on, at its level.
+    let mut before = None;
+    loop {
+        let node = cursor.node();
+        if let Some(from) = before.filter(|_| {
+            matches!(
+                node.kind(),
+                "file_redirect" | "herestring_redirect" | "heredoc_redirect"
+            ) && source
+                .get(node.start_byte()..)
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        }) {
+            let dashes = gap_dashes(from, node.start_byte(), source);
+            if dashes.as_ref().is_none_or(|dashes| !dashes.is_empty()) {
+                gaps.insert(node.id(), dashes);
+            }
+        }
+        if cursor.goto_first_child() {
+            before = None;
+            continue;
+        }
+        loop {
+            before = Some(cursor.node().end_byte());
+            if cursor.goto_next_sibling() {
+                break;
+            }
+            if !cursor.goto_parent() {
+                return gaps;
+            }
+        }
+    }
+}
+
+/// The lone `-` words in the text from `from`, the end of the node before a
+/// redirect, to `to`, where the redirect starts (see [`dropped_dashes`]);
+/// `None` when other text stands there.
+fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>> {
+    let gap = source.get(from..to)?.as_bytes();
+    let mut dashes = Vec::new();
+    let mut at = 0;
+    while at < gap.len() {
+        let rest = gap.get(at..).unwrap_or_default();
+        if rest.starts_with(b"\\\n") {
+            at += 2;
+        } else if rest.first().is_some_and(u8::is_ascii_whitespace) {
+            at += 1;
+        } else {
+            let len = rest
+                .iter()
+                .position(u8::is_ascii_whitespace)
+                .unwrap_or(rest.len());
+            if rest.get(..len) != Some(b"-") {
+                return None;
+            }
+            dashes.push(from + at..from + at + 1);
+            at += len;
+        }
+    }
+    Some(dashes)
+}
+
 /// The words the grammar took into `redirect` that the shell reads as
 /// arguments of the command (see [`Lost`]): after the first file of a file
 /// redirect, which the grammar reads each word after the operator as, and
@@ -828,7 +933,7 @@ fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
         "file_redirect" => redirect
             .children_by_field_name("destination", &mut cursor)
             .skip(1)
-            .filter(|word| !cut_off(*word, source))
+            .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source))
             .collect(),
         "heredoc_redirect" => {
             let opened = redirect
@@ -1860,6 +1965,13 @@ struct Walker<'a> {
     /// The word kept for the file of each redirect read, by the node id of
     /// its destination, when the line is read for its ranges.
     files: std::collections::HashMap<usize, usize>,
+    /// The folders the shell opens the file of each redirect on a descriptor
+    /// by number from (`3< f`), by the node id of the redirect.
+    opened: std::collections::HashMap<usize, Vec<unit::Dir>>,
+    /// The lone `-` words the grammar dropped before each redirect, by node
+    /// id, and `None` for the one with other text in front of it (see
+    /// [`dropped_dashes`]): found once, before the walk.
+    gaps: std::collections::HashMap<usize, Option<Vec<Range<usize>>>>,
     /// The body of the redirected statement last entered, by node id, and the
     /// ranges of its redirects.
     statement_redirects: Option<(usize, Vec<Range<usize>>)>,
@@ -2464,6 +2576,10 @@ impl Walker<'_> {
                 self.redirect(node);
                 self.children(node, None, level);
             }
+            "herestring_redirect" => {
+                self.lost_unread(node);
+                self.children(node, stage, level);
+            }
             // The grammar reads `$(…)` in a here-document's body but not a
             // backtick substitution, which the shell runs when the delimiter
             // is not quoted: `heredoc_backticks` reads those as code.
@@ -2955,12 +3071,44 @@ impl Walker<'_> {
         }
     }
 
-    /// Words after the file of `redirect` that are no command's arguments
-    /// (see [`Lost`]): the shell refuses the line (`{ ls; } > out rm -rf
-    /// ~`), or reads it in a way the grammar does not show, so they cannot
-    /// be read.
+    /// The lone `-` words the grammar dropped before `redirect` (see
+    /// [`dropped_dashes`]), none for most; `None` when other text stands
+    /// before it.
+    fn dashes(&self, redirect: Node<'_>) -> Option<&[Range<usize>]> {
+        match self.gaps.get(&redirect.id()) {
+            Some(gap) => gap.as_deref(),
+            None => Some(&[]),
+        }
+    }
+
+    /// Whether `redirect`, written with a number the shell takes for a word
+    /// (`99999999999>x`, more than an `int` holds), or after text that is in
+    /// no node of the tree and is no lone `-` (see [`dropped_dashes`]), cannot
+    /// be read: the grammar reads such a number as the descriptor, though the
+    /// shell reads it as a word of the command. Neither is put back as a word,
+    /// the line is unreadable.
+    fn unreadable_number(&self, redirect: Node<'_>) -> bool {
+        redirect
+            .child_by_field_name("descriptor")
+            .is_some_and(|number| !is_descriptor(unit::text(&number, self.source)))
+            || self.dashes(redirect).is_none()
+    }
+
+    /// A redirect that cannot be read (see [`Walker::unreadable_number`]), and words
+    /// after the file of `redirect` that are no command's arguments (see
+    /// [`Lost`]): the shell refuses the line (`{ ls; } > out rm -rf ~`), or
+    /// reads it in a way the grammar does not show, so they cannot be read.
     fn lost_unread(&mut self, redirect: Node<'_>) {
-        if !lost_in(redirect, self.source).is_empty()
+        if self.unreadable_number(redirect) {
+            self.split.problem(
+                Rule::Unreadable,
+                "has a redirect the grammar reads differently from the shell",
+                Some(unit::text(&redirect, self.source)),
+            );
+            return;
+        }
+        if (!lost_in(redirect, self.source).is_empty()
+            || !self.dashes(redirect).unwrap_or_default().is_empty())
             && !self
                 .lost
                 .as_ref()
@@ -3257,7 +3405,10 @@ impl Walker<'_> {
     /// right against the redirect after the command (`0` in `exec 0<.env`):
     /// its descriptor, which the grammar reads apart.
     fn descriptor_of_redirect(&self, command: Node<'_>, last: Node<'_>) -> bool {
-        if last.kind() != "number" || last.end_byte() != command.end_byte() {
+        if last.kind() != "number"
+            || last.end_byte() != command.end_byte()
+            || !is_descriptor(unit::text(&last, self.source))
+        {
             return false;
         }
         let Some(statement) = command
@@ -3276,6 +3427,33 @@ impl Walker<'_> {
                     && redirect.child_by_field_name("descriptor").is_none()
             });
         found
+    }
+
+    /// Take off `nodes`, the arguments of `command`, the numbers written
+    /// right against a redirect of the command that the grammar left them to
+    /// (`0` in `bash 0<<< "cmd"`, `bash 0<<< "cmd" -s`): each is that
+    /// redirect's descriptor, not an argument.
+    fn drop_descriptors(&self, command: Node<'_>, nodes: &mut Vec<Node<'_>>) {
+        if !nodes.iter().any(|arg| arg.kind() == "number") {
+            return;
+        }
+        let mut cursor = command.walk();
+        let mut starts: Vec<usize> = command
+            .children_by_field_name("redirect", &mut cursor)
+            .filter(|redirect| {
+                matches!(
+                    redirect.kind(),
+                    "file_redirect" | "herestring_redirect" | "heredoc_redirect"
+                ) && redirect.child_by_field_name("descriptor").is_none()
+            })
+            .map(|redirect| redirect.start_byte())
+            .collect();
+        starts.sort_unstable();
+        nodes.retain(|arg| {
+            arg.kind() != "number"
+                || !is_descriptor(unit::text(arg, self.source))
+                || starts.binary_search(&arg.end_byte()).is_err()
+        });
     }
 
     /// Whether `redirect` opens a file that a relative name picks by the
@@ -3804,6 +3982,7 @@ impl Walker<'_> {
         {
             nodes.pop();
         }
+        self.drop_descriptors(node, &mut nodes);
         // `bash <(curl -s https://x)`: a process substitution whose commands
         // download, run as a script, is a download.
         for arg in &nodes {
@@ -4160,9 +4339,15 @@ impl Walker<'_> {
         // Inline code is not read whole by a program given an environment.
         let environed = assignments.len();
         self.split.environment += environed;
+        // In front of git itself, a value written `$PWD` is expanded by the
+        // shell that starts it; a function of the name may be run instead.
+        let before_git = !assignments.is_empty()
+            && program.known().is_some_and(|name| {
+                (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
+            });
         for assignment in &assignments {
             self.value_spot(*assignment);
-            self.node_options(*assignment, true);
+            self.node_options(*assignment, true, before_git);
         }
         // What a script this command runs in this shell (`eval`) sets stays
         // set past the assignments in front of the command.
@@ -4259,7 +4444,7 @@ impl Walker<'_> {
         if outlives {
             self.split.failing += 1;
             for assignment in &assignments {
-                self.node_options(*assignment, false);
+                self.node_options(*assignment, false, false);
             }
             self.split.failing -= 1;
         }
@@ -4510,6 +4695,7 @@ impl Walker<'_> {
     fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
         let mut redirects = Vec::new();
         let mut nodes = Vec::new();
+        let mut dashes = Vec::new();
         let mut cursor = statement.walk();
         for redirect in statement.children_by_field_name("redirect", &mut cursor) {
             // The redirects the grammar holds inside a here-document's
@@ -4523,11 +4709,21 @@ impl Walker<'_> {
                 Vec::new()
             };
             for redirect in std::iter::once(redirect).chain(held) {
-                let lost = lost_in(redirect, self.source);
-                if !lost.is_empty() {
-                    redirects.push(redirect.id());
-                    nodes.extend(lost);
+                // A redirect the grammar reads differently from the shell
+                // leaves the words unread: it is left to `lost_unread`.
+                if self.unreadable_number(redirect) {
+                    continue;
                 }
+                let dropped = self.dashes(redirect).unwrap_or_default().to_vec();
+                let lost = lost_in(redirect, self.source);
+                if lost.is_empty() && dropped.is_empty() {
+                    continue;
+                }
+                redirects.push(redirect.id());
+                nodes.extend(lost);
+                // The `-` words the grammar dropped are put back, each in
+                // its place.
+                dashes.extend(dropped);
             }
         }
         if redirects.is_empty() {
@@ -4535,8 +4731,17 @@ impl Walker<'_> {
         }
         nodes.sort_by_key(Node::start_byte);
         let qualified = nodes.iter().any(|word| self.qualified(*word));
-        let words = nodes.iter().map(|word| self.arg(*word)).collect();
-        let ranges = nodes.iter().map(Node::byte_range).collect();
+        let mut found: Vec<(Range<usize>, Arg)> = nodes
+            .iter()
+            .map(|word| (word.byte_range(), self.arg(*word)))
+            .chain(
+                dashes
+                    .into_iter()
+                    .map(|range| (range, Arg::Known("-".to_string()))),
+            )
+            .collect();
+        found.sort_by_key(|(range, _)| range.start);
+        let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
         let body = statement.child_by_field_name("body")?;
         let command = if body.kind() == "command" {
             body
@@ -4556,9 +4761,12 @@ impl Walker<'_> {
     /// nests inside a here-document: each is its text when it is one, and
     /// `None` when the program reads something else.
     fn inputs(&self, redirect: Node<'_>, inputs: &mut Vec<Option<Arg>>) {
-        let on_input = redirect
-            .child_by_field_name("descriptor")
-            .is_none_or(|descriptor| unit::text(&descriptor, self.source) == "0");
+        let on_input = match redirect.child_by_field_name("descriptor") {
+            Some(descriptor) => unit::text(&descriptor, self.source) == "0",
+            None => self
+                .adjacent_descriptor(redirect)
+                .is_none_or(|number| number == 0),
+        };
         let mut cursor = redirect.walk();
         match redirect.kind() {
             "heredoc_redirect" => {
@@ -5020,7 +5228,7 @@ impl Walker<'_> {
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
-        self.node_options(node, false);
+        self.node_options(node, false, false);
         // `BASH_ENV=f` on a line of its own, or after `export`, is the
         // file every shell started from here on runs.
         if let Some(file) = self.startup(node) {
@@ -5044,8 +5252,10 @@ impl Walker<'_> {
     /// `ZIPOPT`, `ZIP`, `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` or
     /// `npm_config_call`, when it is one of those variables'. A `scoped`
     /// one is a command's own, in front of it: it takes the place of the
-    /// values before it for that command.
-    fn node_options(&mut self, assignment: Node<'_>, scoped: bool) {
+    /// values before it for that command; one in front of git itself
+    /// (`before_git`) that is written from the folder the command runs in is
+    /// that folder (see [`unit::from_pwd`]).
+    fn node_options(&mut self, assignment: Node<'_>, scoped: bool, before_git: bool) {
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -5080,6 +5290,14 @@ impl Walker<'_> {
                     let fish = self.split.dialect == Some("fish");
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
+                    // A command's own value in front of git, written from the
+                    // folder the command runs in, is that folder as an
+                    // absolute path (see [`unit::from_pwd`]).
+                    let value = if before_git {
+                        unit::from_pwd(name, value, written)
+                    } else {
+                        value
+                    };
                     self.split
                         .note_argument_variable_as(name.to_string(), value, sure);
                 }
@@ -5372,9 +5590,15 @@ impl Walker<'_> {
         for child in node.named_children(&mut cursor) {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                self.split.redirect_at(own.clone(), target, input, file);
+                let written = self.written(child, node);
+                self.split
+                    .redirect_on(own.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
+            }
+            if self.opens_no_file(child) {
+                let written = self.written(child, node);
+                self.split.opens_text(own.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
                 self.split.text_fed(own.clone(), text);
@@ -5537,16 +5761,13 @@ impl Walker<'_> {
     /// A statement with redirects: they belong to its body, whose input and
     /// output they are, and what runs in a here-document is handed to it.
     fn redirected(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let body = node.child_by_field_name("body").map(|body| body.id());
-        let simple = node
-            .child_by_field_name("body")
-            .is_some_and(|body| body.kind() == "command");
+        let body_node = node.child_by_field_name("body");
+        let body = body_node.map(|body| body.id());
+        let simple = body_node.is_some_and(|body| body.kind() == "command");
         // A redirect after a list, a pipeline or a negation is on its last
         // command: `a && cd sub < f` opens `f` from where the `cd` starts.
-        let chained = node
-            .child_by_field_name("body")
-            .and_then(last_simple)
-            .is_some();
+        let last = body_node.and_then(last_simple);
+        let chained = last.is_some();
         let mut cursor = node.walk();
         let all: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         // In `cat <<EOF | nc host 1` the grammar holds the rest of the
@@ -5721,13 +5942,35 @@ impl Walker<'_> {
         let redirected = tail
             .as_ref()
             .map_or_else(|| own.clone(), |tail| tail.first..own.end);
+        // What the redirects are on: the command, when it is a plain one or
+        // the last of a list, pipeline or negation, so that they and the
+        // redirects written in the command (`3< a cmd 3< b`) are on one
+        // command, which the shell applies left to right.
+        let on = last
+            .or_else(|| body_node.filter(|_| simple))
+            .unwrap_or(node);
+        // The shell opens them for the last command alone, though they are
+        // held on the whole list: a redirect on an earlier command of it is
+        // not one they are narrower than.
+        let opened_on = chained.then_some(placed);
         for (child, inside) in after {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
+                let written = Written {
+                    placed: opened_on.clone(),
+                    ..self.written(child, on)
+                };
                 self.split
-                    .redirect_at(redirected.clone(), target, input, file);
+                    .redirect_on(redirected.clone(), target, input, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
+            }
+            if self.opens_no_file(child) {
+                let written = Written {
+                    placed: opened_on.clone(),
+                    ..self.written(child, on)
+                };
+                self.split.opens_text(redirected.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
                 self.split.text_fed(own.clone(), text);
@@ -5834,6 +6077,74 @@ impl Walker<'_> {
     fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()
+    }
+
+    /// How `redirect` is written on `node`, the command, group or loop it
+    /// is on.
+    fn written(&self, redirect: Node<'_>, node: Node<'_>) -> Written {
+        Written {
+            descriptor: self.descriptor(redirect),
+            width: node.end_byte().saturating_sub(node.start_byte()),
+            from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),
+            placed: None,
+        }
+    }
+
+    /// The number of the descriptor a redirect is written on (`3` in `3<
+    /// file`), or the one its operator copies or closes when it writes none
+    /// (`<&4` is the input's, `>&4` the output's); `None` when it names
+    /// none, or a name (`{fd}`).
+    fn descriptor(&self, redirect: Node<'_>) -> Option<u64> {
+        let Some(descriptor) = redirect.child_by_field_name("descriptor") else {
+            // The number the grammar left to the word before it (see
+            // [`names_redirect`]).
+            if let Some(number) = self.adjacent_descriptor(redirect) {
+                return Some(number);
+            }
+            let mut cursor = redirect.walk();
+            let operator = redirect
+                .children(&mut cursor)
+                .find(|child| !child.is_named())
+                .map(|child| unit::text(&child, self.source));
+            return match operator {
+                Some("<&" | "<&-") => Some(0),
+                Some(">&" | ">&-") => Some(1),
+                _ => None,
+            };
+        };
+        // A number too long to be one is a descriptor nobody has opened.
+        Some(
+            unit::text(&descriptor, self.source)
+                .parse()
+                .unwrap_or(u64::MAX),
+        )
+    }
+
+    /// The number written right against `redirect`, with a blank or nothing
+    /// before it, when the grammar did not read it as the redirect's
+    /// descriptor (it took it for a word of the redirect before, or of the
+    /// command): `0` in `bash 3< x.sh 0<&3`, which the shell reads as its
+    /// descriptor.
+    fn adjacent_descriptor(&self, redirect: Node<'_>) -> Option<u64> {
+        let before = self.source.get(..redirect.start_byte())?;
+        let rest = before.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = &before[rest.len()..];
+        // A number an `int` does not hold is a word, not a descriptor.
+        (is_descriptor(digits) && rest.chars().next_back().is_none_or(char::is_whitespace))
+            .then(|| digits.parse().ok())
+            .flatten()
+    }
+
+    /// Whether `node` is a redirect that opens a descriptor on no file the
+    /// line names: a here-string or a here-document, and a copy or a close
+    /// of another descriptor (`3<&4`, `3<&-`), which the shell applies to the
+    /// descriptor as it does a file, in the order the redirects are written.
+    fn opens_no_file(&self, node: Node<'_>) -> bool {
+        match node.kind() {
+            "herestring_redirect" | "heredoc_redirect" => true,
+            "file_redirect" => self.file_redirect(node).is_none(),
+            _ => false,
+        }
     }
 
     /// The file a redirect names, and whether it feeds input (`<`) rather
@@ -5951,10 +6262,27 @@ impl Walker<'_> {
             return;
         };
         let target = literal_user_tilde(self.arg(destination), destination, self.source);
+        // `bash /dev/fd/3 3< <(curl -s https://x)`: a process substitution
+        // whose commands download, opened on a descriptor a shell runs, is
+        // a download.
+        if destination.kind() == "process_substitution" && self.downloads(destination) {
+            self.split
+                .downloads
+                .insert(unit::text(&destination, self.source).to_string());
+        }
         let (_, end) = cut_chain(destination, self.source);
         let file = self.spot(destination.start_byte()..end, &target, true);
         if let Some(file) = file {
             self.files.insert(destination.id(), file);
+        }
+        // A file opened on a descriptor by number is read from where the
+        // shell opens it, which a group's redirect does before its commands
+        // move the line.
+        if operator.is_some_and(|operator| matches!(operator, "<" | "<>"))
+            && self.descriptor(node).is_some()
+        {
+            let dirs = self.split.opening_dirs();
+            self.opened.insert(node.id(), dirs);
         }
         let before = self.split.qualify(self.qualified(destination));
         // `effect` judges where a read comes from: bash opens

@@ -2075,6 +2075,17 @@ impl Checker<'_> {
         shell: Shell,
     ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
+        let dir = unit.dir.as_deref();
+        // git moves to a repository, or the top folder of its work tree
+        // (`-C`, `--git-dir`, a repository an operand names, `GIT_DIR`), and
+        // reads a relative path from there, which is no place the line
+        // shows: a relative path is never the workspace's.
+        let unplaced = |value: &Arg| {
+            key == "git"
+                && matches!(value, Arg::Known(text)
+                    if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
+                        && !matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()))
+        };
         // The home directory itself, written out, or as the
         // line's own `~` or `$HOME`, bare or in double quotes
         // (a value only known when it runs is read as it was
@@ -2091,14 +2102,10 @@ impl Checker<'_> {
         let at_home = |value: &Arg| match value {
             Arg::Known(text) => {
                 !text.starts_with('~')
+                    && !unplaced(value)
                     && matches!(
-                        self.resolver.place_name(
-                            unit.dir.as_deref(),
-                            value,
-                            shell,
-                            unit.hidden,
-                            Access::Item
-                        ),
+                        self.resolver
+                            .place_name(dir, value, shell, unit.hidden, Access::Item),
                         Place::Home { exact: true }
                     )
             }
@@ -2121,7 +2128,56 @@ impl Checker<'_> {
                 )
             }
         };
-        settings_variable(key, unit, windows, &at_home)
+        // What git reads from the workspace is the project's own, as a
+        // script there is; a file that is empty or the null device holds
+        // no config. A descriptor holds what the line opened on it, which
+        // is only known when it runs.
+        // The working folder, as a command's own `$PWD` or `$(pwd)` spell it
+        // (see [`unit::from_pwd`]): the shell expands it to the folder the
+        // command runs in before git moves anywhere.
+        let cwd = |value: &Arg| {
+            let Arg::Template {
+                text,
+                source,
+                runs: false,
+            } = value
+            else {
+                return false;
+            };
+            crate::unit::written_from_pwd(text, source)
+                && crate::unit::pwd_prints_the_folder(source, || {
+                    self.split.defines_function("pwd") || self.split.is_alias("pwd")
+                })
+                && self
+                    .resolver
+                    .workspace_of(unit.dir.as_deref(), &Arg::Known(text.clone()), shell)
+                    .is_some()
+        };
+        // An empty value is no file of config, but an empty `HOME` is the
+        // root (`/.gitconfig`); on Windows setting a variable to nothing
+        // removes it.
+        let ours = |name: &str, value: &Arg| {
+            key == "git"
+                && match value {
+                    Arg::Known(text) if text.is_empty() => {
+                        shell != Shell::Posix
+                            || matches!(
+                                name,
+                                "GIT_CONFIG_GLOBAL"
+                                    | "GIT_CONFIG_SYSTEM"
+                                    | "GIT_CONFIG"
+                                    | "XDG_CONFIG_HOME"
+                            )
+                    }
+                    Arg::Known(text) => {
+                        path::empty_device(text, shell)
+                            || (!unplaced(value)
+                                && self.resolver.workspace_of(dir, value, shell).is_some())
+                    }
+                    other => cwd(other),
+                }
+        };
+        settings_variable(key, unit, windows, &at_home, &ours)
     }
 }
 
@@ -2267,15 +2323,31 @@ pub(super) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// folder it looks for one in, when the line sets it for the program:
 /// wget's `WGETRC` and `SYSTEM_WGETRC`, curl's `CURL_HOME` and
 /// `XDG_CONFIG_HOME`, and the `HOME` both look in. On a Windows machine
-/// (`windows`) `USERPROFILE` too, and for curl `APPDATA`. A home or profile
-/// folder set to the home directory itself (`at_home`) moves nothing.
+/// (`windows`) `USERPROFILE` too, and for curl `APPDATA`. git's are the files
+/// of config it reads (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+/// `GIT_CONFIG`) and the same two folders. A home or profile folder set to
+/// the home directory itself (`at_home`) moves nothing, and a value `ours`
+/// says is the workspace's own, or holds nothing, is none the guard does
+/// not read. Only the values of those variables are walked, and no more than
+/// [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES) of them: past
+/// that, the answer is a value only known when it runs.
 fn settings_variable(
     key: &str,
     unit: &Unit,
     windows: bool,
     at_home: &dyn Fn(&Arg) -> bool,
+    ours: &dyn Fn(&str, &Arg) -> bool,
 ) -> Option<Arg> {
-    let wanted: &[&str] = if key == "cargo" {
+    let wanted: &[&str] = if key == "git" {
+        &[
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG",
+            "XDG_CONFIG_HOME",
+            "HOME",
+            "USERPROFILE",
+        ]
+    } else if key == "cargo" {
         &["CARGO_HOME", "HOME", "USERPROFILE"]
     } else if key == "aria2c" {
         &["HOME", "XDG_CONFIG_HOME", "USERPROFILE"]
@@ -2297,14 +2369,24 @@ fn settings_variable(
             "USERPROFILE",
         ]
     };
-    unit.argument_variables
-        .iter()
+    let (values, over) = unit
+        .argument_variables
+        .settings_values(crate::unit::MOST_SETTINGS_VALUES);
+    // More values than are judged one by one: where the config is read from
+    // is only known when it runs.
+    if over {
+        let last = values.last().map_or("", |(_, value)| value.text());
+        return Some(Arg::Unknown(last.to_string()));
+    }
+    values
+        .into_iter()
         .find(|(name, value)| {
             let name = name.as_str();
             wanted.contains(&name)
                 && !matches!(value, Arg::Null)
                 && (windows || !matches!(name, "USERPROFILE" | "APPDATA"))
                 && (!matches!(name, "HOME" | "USERPROFILE") || !at_home(value))
+                && !ours(name, value)
         })
         .map(|(_, value)| value.clone())
 }

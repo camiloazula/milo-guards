@@ -16,15 +16,16 @@ use std::time::{Duration, Instant};
 use common::lines::{
     after, clients_after_a_big_group, cmd_commands_read_again, cmd_nested_before_two_ways,
     dash_c_chain, deep_traps, distinct_folders, dotglob_loops, doubled_names,
-    finds_in_finds_of_heavy_arguments, input_redirects_over_many_units, latex_rows, listing_chain,
-    long_alias, long_code, long_hidden_listings, long_item_cmdlet_lines, long_program_calls,
-    long_ruby_code, many_chdirs, many_definitions_that_may_not_run,
-    many_functions_that_move_the_line, names, names_set_many_times, nested_do_strings,
-    nested_outputs, numbered, one_function_defined_and_called_many_times, open_bracket_shapes,
-    open_brackets, operator_run, operator_run_is_code, redirects_and_substitutions, too_much_said,
-    two_way_calls_then, variable_chain, wide_traps, wrapper_shapes, Shape, CHDIR_SHAPES,
-    CMD_CHAINS, CMD_JOINED_LINES, EXTENDED_GLOB, FIND_EXPRESSIONS, LATEX_ROWS, OPERATOR_HOLDERS,
-    OPERATOR_RUNS, OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
+    exec_options_then_redirects, finds_in_finds_of_heavy_arguments, homes_from_the_working_folder,
+    input_redirects_over_many_units, latex_rows, listing_chain, long_alias, long_code,
+    long_hidden_listings, long_item_cmdlet_lines, long_program_calls, long_ruby_code, many_chdirs,
+    many_definitions_that_may_not_run, many_functions_that_move_the_line, names,
+    names_set_many_times, nested_do_strings, nested_outputs, numbered,
+    one_function_defined_and_called_many_times, open_bracket_shapes, open_brackets, operator_run,
+    operator_run_is_code, redirects_and_substitutions, too_much_said, two_way_calls_then,
+    variable_chain, wide_traps, wrapper_shapes, Shape, CHDIR_SHAPES, CMD_CHAINS, CMD_JOINED_LINES,
+    EXTENDED_GLOB, FIND_EXPRESSIONS, HOME_FROM_PWD, LATEX_ROWS, OPERATOR_HOLDERS, OPERATOR_RUNS,
+    OUTPUT_SHAPES, PACKAGE_RUNNERS, VARIABLE_COPIES, VBS_MARKERS,
 };
 use common::{
     assert_linear_by, assert_within, at, filled, head, linear_by, posix, report, steady_by, under,
@@ -3364,6 +3365,51 @@ fn a_package_runner_read_two_ways_many_times_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+fn scripts_read_from_descriptors_many_times_are_read_in_linear_time() {
+    let _serial = serial();
+    // A script read from a descriptor is judged by the one redirect the
+    // shell opens it with, found by a lookup: not every redirect of the
+    // line for every script, and not every redirect that covers it. Half of
+    // the line is the commands, half the redirects of the group around them
+    // (the same on each, or each a file of its own), or a group of its own
+    // for each command.
+    let same = |at: usize| " 3<a".repeat(at);
+    let own = |at: usize| (0..at).fold(String::new(), |all, n| all + &format!(" 3<~/{n}"));
+    let redirects: [(&str, Maker<'_>, usize); 3] = [
+        ("{ bash /dev/fd/3;", &same, 4),
+        ("{ . /dev/fd/3;", &same, 4),
+        ("{ bash /dev/fd/3;", &own, 10),
+    ];
+    for (unit, redirect, width) in redirects {
+        assert_linear_by(
+            &format!("{unit}… }}{}…", redirect(2)),
+            |line| took_explained(line, Shell::Posix, &posix()),
+            |size| {
+                let units = filled(unit, size / 2, 1);
+                let count = size / 2 / width;
+                format!("{units}}}{}", redirect(count))
+            },
+        );
+    }
+    assert_linear_by(
+        "{ : ; } 3<~/0; … { bash /dev/fd/3; } 3<a; …",
+        |line| took_explained(line, Shell::Posix, &posix()),
+        |size| {
+            let groups = (0..size / 2 / 20)
+                .fold(String::new(), |all, n| all + &format!("{{ :; }} 3<~/{n}; "));
+            format!(
+                "{groups}{}",
+                filled("{ bash /dev/fd/3; } 3<a; ", size / 2, 0)
+            )
+        },
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
 fn words_zsh_reads_another_way_many_times_are_read_in_linear_time() {
     let _serial = serial();
     // A line past the forks is never slow.
@@ -3593,6 +3639,41 @@ fn input_redirects_over_many_units_are_read_in_linear_time() {
             under(&head(&line), took, Duration::from_secs(2)),
             "took {took:?}"
         );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn an_exec_with_many_options_and_redirects_is_read_in_linear_time() {
+    let _serial = serial();
+    // Whether `exec` has a command to run is told once, when it is added, not
+    // by reading its options again for each redirect that opens a descriptor
+    // (`3<x`, which is noted for each).
+    assert_linear(
+        "exec -c -c … 3<x 3<x …",
+        Shell::Posix,
+        &posix(),
+        exec_options_then_redirects,
+    );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_home_set_from_the_working_folder_is_read_in_linear_time() {
+    let _serial = serial();
+    // A home from `$PWD` is a relative value, kept as any is, and judged once
+    // for each `git` against the values before it: the folders the line may
+    // be in (eight `cd … || true`) do not multiply them.
+    for (what, head, unit) in HOME_FROM_PWD {
+        assert_linear(what, Shell::Posix, &posix(), |size| {
+            homes_from_the_working_folder(size, head, unit)
+        });
     }
 }
 
