@@ -91,11 +91,41 @@ impl Splits {
     }
 }
 
+/// The most variables one read of a value follows through the values that
+/// are made of other variables (`y=$x; z=$y/id_rsa; cat $z`): past it, or
+/// past [`MOST_FOLLOWED_STEPS`] reads, the variable has more values than are
+/// kept.
+const MOST_FOLLOWED_DEPTH: usize = 16;
+
+/// The most values of variables one use of a variable reads in all, to work
+/// out what its values made of other variables come to.
+const MOST_FOLLOWED_STEPS: usize = 256;
+
+/// The longest value made of other variables that is kept: a longer one is
+/// not, and the variable has more values than are kept.
+const MOST_MADE_BYTES: usize = 1 << 12;
+
+/// A value made of other variables as written (`$x`, `"$x/id_rsa"`,
+/// `${x:-w}`), kept to be read where a command expands the variable it is
+/// the value of, with the values the line gives the variables it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Made {
+    /// The text between the expansions: one more than there are names.
+    pieces: Vec<String>,
+    /// The variable each expansion names, as [`Self::kept_by_use`] reads a
+    /// name (`x`, or `${x:-w}` as written).
+    names: Vec<String>,
+}
+
 /// What the line sets one variable to, read once when it is set.
 #[derive(Debug, Default)]
 struct Entry {
     /// The texts it is set to, to tell a value seen before.
     texts: Vec<String>,
+    /// The values made of other variables, besides [`Self::unknown`] for
+    /// them, which they are as well: where a command expands the variable,
+    /// each is read with the values of the variables it names.
+    made: Vec<Made>,
     /// A value only known when it runs, as written.
     unknown: Option<String>,
     /// Whether a text it was set to is not kept, past [`MOST_VALUES`].
@@ -211,6 +241,71 @@ impl Values {
         Rc::new(self.ifs.clone())
     }
 
+    /// Note that the line sets `name` to `arg`, a word that expands other
+    /// variables (`y=$x`, `z="$y/id_rsa"`, `w=${x:-~/.ssh}`), besides the
+    /// [`Value::Unknown`] it is: a command that expands `name` is read with
+    /// what the line gives those variables in place of them. A word that
+    /// expands anything but a variable (`$(cmd)`, `$1`) is not kept, as what
+    /// it comes to is not known.
+    /// With `append`, for `name+=…`, it is what each text the line set `name`
+    /// to so far, or none, comes to with this added.
+    pub(crate) fn add_made(&mut self, name: &str, arg: &Arg, append: bool) {
+        let (text, source) = match arg {
+            Arg::Unknown(source) => (None, source.as_str()),
+            Arg::Template {
+                text,
+                source,
+                runs: false,
+            } => (Some(text.as_str()), source.as_ref()),
+            _ => return,
+        };
+        let found = crate::effect::operands::expansions(source);
+        let names: Option<Vec<String>> = found.iter().map(|each| each.name.clone()).collect();
+        let Some(names) = names.filter(|names| !names.is_empty()) else {
+            return;
+        };
+        let pieces: Vec<String> = match text {
+            // A word that is one expansion and nothing else.
+            None => match found.as_slice() {
+                [only] if only.written.as_deref() == Some(source) => {
+                    vec![String::new(), String::new()]
+                }
+                _ => return,
+            },
+            Some(text) => text
+                .split(crate::posix::OPAQUE)
+                .map(str::to_string)
+                .collect(),
+        };
+        if pieces.len() != names.len() + 1 {
+            return;
+        }
+        let entry = self.set.entry(name.to_string()).or_default();
+        let before: Vec<String> = if append {
+            entry.texts.clone()
+        } else {
+            Vec::new()
+        };
+        for prefix in before.iter().map(String::as_str).chain([""]) {
+            let mut pieces = pieces.clone();
+            if let Some(first) = pieces.first_mut() {
+                first.insert_str(0, prefix);
+            }
+            let made = Made {
+                pieces,
+                names: names.clone(),
+            };
+            if entry.made.contains(&made) {
+                continue;
+            }
+            if entry.made.len() >= MOST_VALUES {
+                entry.dropped = true;
+                return;
+            }
+            entry.made.push(made);
+        }
+    }
+
     /// The texts the line set `name` to so far, and whether one is only
     /// known when it runs: what `name+=…` appends to.
     pub(crate) fn texts(&self, name: &str) -> (Vec<String>, bool) {
@@ -224,25 +319,29 @@ impl Values {
         self.set.is_empty()
     }
 
-    /// The texts the line set `name` to, and whether it set it to more than
-    /// are kept (see [`MOST_VALUES`]). Nothing for a variable it does not
-    /// set.
-    fn kept(&self, name: &str) -> Option<(&[String], bool)> {
-        self.set
-            .get(name)
-            .map(|entry| (entry.texts.as_slice(), entry.dropped))
+    /// What a word that expands `name` may come to: the texts the line set
+    /// it to, as the entry holds them, and the values the line makes of other
+    /// variables, each with the values of the variables it names. For a
+    /// `${x<op>word}` (see [`defaulted`]) it is the words the line gives the
+    /// expansion, which the operator gives as a value, and the variable's own
+    /// values, which it gives when the variable has one. A value that comes
+    /// round to itself adds nothing past the first time, and one that takes
+    /// more steps, values or bytes than are read is `dropped`.
+    fn kept_by_use(&self, name: &str) -> Option<(Vec<String>, bool)> {
+        let mut steps = MOST_FOLLOWED_STEPS;
+        self.reach(name, &mut Vec::new(), &mut steps)
     }
 
-    /// What a word that expands `name` may come to: the texts the line set
-    /// it to, as [`Self::kept`] says. For a `${x<op>word}` (see
-    /// [`defaulted`]) it is the words the line gives the expansion, which
-    /// the operator gives as a value, and the variable's own values, which
-    /// it gives when the variable has one.
-    fn kept_by_use(&self, name: &str) -> Option<(Vec<String>, bool)> {
+    /// [`Self::kept_by_use`] for `name`, below the variables in `trail` and
+    /// with `steps` reads left.
+    fn reach<'a>(
+        &'a self,
+        name: &'a str,
+        trail: &mut Vec<&'a str>,
+        steps: &mut usize,
+    ) -> Option<(Vec<String>, bool)> {
         let Some(form) = defaulted(name) else {
-            return self
-                .kept(name)
-                .map(|(texts, dropped)| (texts.to_vec(), dropped));
+            return self.own(name, trail, steps);
         };
         let keys = [
             form.word.then_some(name),
@@ -251,16 +350,106 @@ impl Values {
         let mut texts: Vec<String> = Vec::new();
         let mut dropped = false;
         let mut found = false;
-        for (kept, was_dropped) in keys.into_iter().flatten().filter_map(|key| self.kept(key)) {
+        for key in keys.into_iter().flatten() {
+            let Some((kept, was_dropped)) = self.own(key, trail, steps) else {
+                continue;
+            };
             found = true;
             dropped |= was_dropped;
             for text in kept {
-                if !texts.contains(text) {
-                    texts.push(text.clone());
+                if !texts.contains(&text) {
+                    texts.push(text);
                 }
             }
         }
         found.then_some((texts, dropped))
+    }
+
+    /// The texts the line sets `key` to, and the values it makes of other
+    /// variables, read with those variables' values.
+    fn own<'a>(
+        &'a self,
+        key: &'a str,
+        trail: &mut Vec<&'a str>,
+        steps: &mut usize,
+    ) -> Option<(Vec<String>, bool)> {
+        let entry = self.set.get(key)?;
+        let mut texts = entry.texts.clone();
+        let mut dropped = entry.dropped;
+        if entry.made.is_empty() || trail.contains(&key) {
+            return Some((texts, dropped));
+        }
+        if trail.len() >= MOST_FOLLOWED_DEPTH || *steps == 0 {
+            return Some((texts, true));
+        }
+        trail.push(key);
+        for made in &entry.made {
+            *steps = steps.saturating_sub(1);
+            dropped |= self.fill(made, trail, steps, &mut texts);
+        }
+        trail.pop();
+        Some((texts, dropped))
+    }
+
+    /// Add to `texts` each text `made` comes to with the values of the
+    /// variables it names. Nothing when one of them has no value the line
+    /// gives. `true` when it comes to more than are kept.
+    fn fill<'a>(
+        &'a self,
+        made: &'a Made,
+        trail: &mut Vec<&'a str>,
+        steps: &mut usize,
+        texts: &mut Vec<String>,
+    ) -> bool {
+        let mut dropped = false;
+        let mut values: Vec<Vec<String>> = Vec::new();
+        for name in &made.names {
+            *steps = steps.saturating_sub(1);
+            if *steps == 0 {
+                return true;
+            }
+            let Some((each, was_dropped)) = self.reach(name, trail, steps) else {
+                return dropped;
+            };
+            dropped |= was_dropped;
+            if each.is_empty() {
+                return dropped;
+            }
+            values.push(each);
+        }
+        // Every combination of the values, as an odometer.
+        let mut chosen = vec![0_usize; values.len()];
+        loop {
+            *steps = steps.saturating_sub(1);
+            if *steps == 0 {
+                return true;
+            }
+            let mut text = made.pieces.first().cloned().unwrap_or_default();
+            for ((choice, each), piece) in
+                chosen.iter().zip(&values).zip(made.pieces.iter().skip(1))
+            {
+                text.push_str(each.get(*choice).map_or("", String::as_str));
+                text.push_str(piece);
+            }
+            if text.len() > MOST_MADE_BYTES || texts.len() >= MOST_VALUES {
+                return true;
+            }
+            if !texts.contains(&text) {
+                texts.push(text);
+            }
+            let mut place = 0;
+            loop {
+                let Some(digit) = chosen.get_mut(place) else {
+                    return dropped;
+                };
+                *digit += 1;
+                if values.get(place).is_some_and(|each| *digit < each.len()) {
+                    break;
+                }
+                *digit = 0;
+                place += 1;
+            }
+        }
     }
 
     /// Note that the line gives `name` the integer attribute.

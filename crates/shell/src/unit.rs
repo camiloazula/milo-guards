@@ -1202,6 +1202,14 @@ impl Noted {
             .map(|value| (&value.name, &value.value, value.sure))
     }
 
+    /// Each value as [`Self::newest_sure_first`] gives it, with the classes of
+    /// names the line set more of than are noted up to it ([`OVERFLOW_MAIN`],
+    /// [`OVERFLOW_OTHER`]): what a mark with no name stands for.
+    fn newest_marked_first(&self) -> impl Iterator<Item = (&String, &Arg, u8)> {
+        std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
+            .map(|value| (&value.name, &value.value, value.overflow))
+    }
+
     /// The value the line last gave one of the variables that make a program
     /// load a library first, and that loads one (see
     /// [`crate::launch::loads_library`]): found by following those values
@@ -1288,12 +1296,7 @@ pub(crate) fn names_one_path(name: &str) -> bool {
         || matches!(name, "BASH_ENV" | "ENV" | GIT_TEMPLATE_DIR)
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
-        || ruby_loader(name, true).is_some_and(|loader| {
-            !matches!(
-                loader,
-                "RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" | "RAKEOPT"
-            )
-        })
+        || ruby_loader(name, true).is_some_and(|loader| !is_option_loader(loader))
 }
 
 /// Whether the variable `name` holds a command line (or the program of one)
@@ -1446,6 +1449,18 @@ const MOST_OTHER_BYTES: usize = 256;
 /// append is also only known when it runs.
 const MOST_JOINED: usize = 8;
 
+/// A value of a variable Ruby loads code through, with its name.
+type RubyValue = (String, Arg);
+
+/// How many of the values a line gave in a loop or a trap are looked through
+/// for those Ruby loads code through; past it, one is only known when it runs.
+const MOST_LOOKED_AT: usize = 256;
+
+/// How many distinct values the grants of a line (those of its loops, traps
+/// and actions that run later) are looked through for; past it, a grant is
+/// given a value only known when it runs.
+const MOST_GRANTED: usize = 32;
+
 /// How many values of any variable an append may look through, for each value
 /// the line noted before it, to find the ones its variable holds: a line of
 /// appends does not look back through every value of the line at each, so the
@@ -1463,12 +1478,32 @@ const SCANNED_PER_VALUE: usize = 64;
 fn ruby_parts(name: &str, text: &str) -> usize {
     let lists = text.matches(';').count().max(text.matches(':').count());
     match ruby_loader(name, true) {
-        Some("RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" | "RAKEOPT") => {
-            text.split_whitespace().count() + lists
+        Some(loader) if is_option_loader(loader) => {
+            // The places a pattern of rspec's expands to (`-P 'a{b,c}'`) are
+            // each judged for every command, as the words are.
+            let places = if reads_patterns(loader) {
+                crate::launch::pattern_places(text)
+            } else {
+                0
+            };
+            text.split_whitespace()
+                .count()
+                .saturating_add(lists)
+                .saturating_add(places)
         }
         Some(_) => lists + 1,
         None => 0,
     }
+}
+
+/// Whether the options of the loader `loader` hold patterns of files (rspec's
+/// and rubocop's, and rake's test task's, which hands them to rspec's
+/// reader), whose brace groups are expanded to paths.
+fn reads_patterns(loader: &str) -> bool {
+    matches!(
+        loader,
+        "SPEC_OPTS" | "RUBOCOP_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT"
+    )
 }
 
 /// Whether `source` writes the folder the line is in: `$PWD`, `${PWD}`, `~+`,
@@ -1485,12 +1520,59 @@ fn is_ruby_name(name: &str) -> bool {
     ruby_loader(name, false).is_some() || name == "BUNDLE_GEMFILE" || name == "LOCATION"
 }
 
-/// The names of [`ruby_loader`].
-const RUBY_LOADERS: [&str; 15] = [
+/// Whether the loader `loader` of [`ruby_loader`] holds a list of options
+/// (a word of them may load code) and not one path or a list of folders.
+pub(crate) fn is_option_loader(loader: &str) -> bool {
+    OPTION_LOADERS.contains(&loader)
+}
+
+/// The loaders of [`RUBY_LOADERS`] that hold options: Ruby's, `JRuby`'s and
+/// `TruffleRuby`'s, rake's, the ones rspec and rake's test task hand a test
+/// run (`SPEC_OPTS`, `TESTOPTS`), the ones rubocop reads as more arguments
+/// (`RUBOCOP_OPTS`), and the JVM's (`JAVA_TOOL_OPTIONS` of every
+/// JVM, `JDK_JAVA_OPTIONS` of `java`, `JAVA_OPTS` of the scripts that start
+/// one, `JRuby`'s among them).
+const OPTION_LOADERS: [&str; 14] = [
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
     "RAKEOPT",
+    "SPEC_OPTS",
+    "RUBOCOP_OPTS",
+    "TESTOPTS",
+    "TESTOPT",
+    "TEST_OPTS",
+    "TEST_OPT",
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "JAVA_OPTS",
+];
+
+/// The names of [`ruby_loader`].
+const RUBY_LOADERS: [&str; 33] = [
+    "RUBYOPT",
+    "JRUBY_OPTS",
+    "TRUFFLERUBYOPT",
+    "RAKEOPT",
+    "SPEC_OPTS",
+    "RUBOCOP_OPTS",
+    "TESTOPTS",
+    "TESTOPT",
+    "TEST_OPTS",
+    "TEST_OPT",
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "JAVA_OPTS",
+    "JAVACMD",
+    "IRBRC",
+    "PRYRC",
+    "BUNDLE_USER_PLUGIN",
+    "RAKE_SYSTEM",
+    "RUBY_BUILD_DEFINITIONS",
+    "TEST",
+    "SPEC",
     "RUBYLIB",
     "GEM_HOME",
     "GEM_PATH",
@@ -2150,6 +2232,9 @@ pub(crate) struct Split {
     relative_moves: usize,
     /// The actions that run later in this shell (a `trap`'s script).
     later: Vec<Later>,
+    /// The values of the variables Ruby loads code through that each loop
+    /// body gave, with the units of the body (see [`Split::settle_later`]).
+    loop_values: Vec<(Range<usize>, Vec<RubyValue>)>,
     /// For each loop and function body the walk is reading, where it began
     /// (see [`Split::end_body`]).
     bodies_began: Vec<BodyStart>,
@@ -2435,6 +2520,8 @@ pub(crate) struct Began {
     importing: usize,
     moved: usize,
     location_steps: usize,
+    /// How many values of [`Split::argument_variables`] there were.
+    variables: usize,
 }
 
 impl Began {
@@ -2463,6 +2550,8 @@ struct BodyStart {
     adrift: bool,
     /// [`Split::relative_moves`] then.
     relative_moves: usize,
+    /// How many values of [`Split::argument_variables`] there were.
+    variables: usize,
 }
 
 /// The `repeat` bodies, `do` lists and waits a script read in the middle
@@ -2625,6 +2714,12 @@ struct Later {
     /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
     /// runs from where a subshell moved to, so any `cd` counts.
     inherited: bool,
+    /// The values the variables Ruby loads code through were given in the
+    /// action, and how many values the line had when it ended: the action
+    /// runs after the ones the line gives later, and a `DEBUG` trap's runs
+    /// before each command.
+    own: Vec<RubyValue>,
+    after: usize,
 }
 
 impl Later {
@@ -4998,6 +5093,7 @@ impl Split {
             importing: self.importing.len(),
             moved: self.moved,
             location_steps: self.location_steps,
+            variables: self.argument_variables.len(),
         }
     }
 
@@ -5021,6 +5117,7 @@ impl Split {
             places,
             adrift: self.adrift,
             relative_moves: self.relative_moves,
+            variables: self.argument_variables.len(),
         });
     }
 
@@ -5240,7 +5337,16 @@ impl Split {
                 moved: start.moved,
                 name: name.to_string(),
             });
-        } else if self.moves != start.moves {
+            return;
+        }
+        // A later pass runs the commands before a variable is set with the
+        // value the pass before gave it.
+        let values = self.ruby_values_since(start.variables);
+        if !values.is_empty() {
+            self.loop_values
+                .push((start.units..self.units.len(), values));
+        }
+        if self.moves != start.moves {
             let (new, from, lost) = self.ends_elsewhere(&start);
             if new {
                 // A pass that starts in a folder the first may end in ends
@@ -5601,6 +5707,8 @@ impl Split {
             moves: self.moves,
             moved: self.moved,
             inherited,
+            own: self.ruby_values_since(began.variables),
+            after: self.argument_variables.len(),
         });
     }
 
@@ -5608,9 +5716,152 @@ impl Split {
     /// where the line ends up, so when a `cd` came after it, its relative
     /// paths are known only when it runs.
     fn settle_later(&mut self) {
+        // The values of the variables Ruby loads code through that the line
+        // gives after an action are in its environment when it runs, those a
+        // `DEBUG`, `ERR` or `RETURN` trap gives are in the environment of
+        // each command after it, and those of a loop body are in each
+        // command of it: each as a range of units with its values.
+        let mut grants: Vec<(Range<usize>, Vec<RubyValue>)> = Vec::new();
         for later in std::mem::take(&mut self.later) {
+            let after = self.ruby_values_since(later.after);
+            if !after.is_empty() {
+                grants.push((later.units.clone(), after));
+            }
+            if later.inherited && !later.own.is_empty() {
+                grants.push((later.units.end..self.units.len(), later.own.clone()));
+            }
             if later.moved_since(self.moves, self.moved) {
                 self.move_later(&later);
+            }
+        }
+        grants.extend(std::mem::take(&mut self.loop_values));
+        self.give_granted(&grants);
+    }
+
+    /// Give each unit the values of the grants (a range of units, and the
+    /// values each of them holds) that reach it, as ones the line may give
+    /// it. A unit is given no more than [`MOST_RUBY_VALUES`] of them, and a
+    /// value only known when it runs past that: the work is that of the
+    /// units and the grants, whatever the number of grants a unit is in.
+    fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
+        // The distinct values of every grant, as far as they are kept; a
+        // grant of more is given the value only known when it runs.
+        let unknown: RubyValue = (
+            "RUBYOPT".to_string(),
+            Arg::Unknown("variables set past what is read".to_string()),
+        );
+        let mut distinct: Vec<RubyValue> = vec![unknown];
+        let mut held: Vec<Vec<usize>> = Vec::with_capacity(grants.len());
+        for (_, values) in grants {
+            let mut indexes = Vec::new();
+            for value in values {
+                let at = match distinct.iter().position(|seen| seen == value) {
+                    Some(at) => at,
+                    None if distinct.len() < MOST_GRANTED => {
+                        distinct.push(value.clone());
+                        distinct.len() - 1
+                    }
+                    None => 0,
+                };
+                if !indexes.contains(&at) {
+                    indexes.push(at);
+                }
+            }
+            held.push(indexes);
+        }
+        let end = self.units.len();
+        let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
+        for (at, (range, _)) in grants.iter().enumerate() {
+            let (from, to) = (range.start.min(end), range.end.min(end));
+            if from < to {
+                events.push((from, true, at));
+                events.push((to, false, at));
+            }
+        }
+        events.sort_unstable_by_key(|&(position, adds, _)| (position, adds));
+        // How many of the grants in force hold each distinct value.
+        let mut counts = vec![0usize; distinct.len()];
+        let mut at = 0;
+        while at < events.len() {
+            let position = events[at].0;
+            while let Some(&(_, adds, grant)) = events.get(at).filter(|event| event.0 == position) {
+                for &index in &held[grant] {
+                    if adds {
+                        counts[index] += 1;
+                    } else {
+                        counts[index] -= 1;
+                    }
+                }
+                at += 1;
+            }
+            let next = events.get(at).map_or(end, |event| event.0);
+            let mut current: Vec<RubyValue> = counts
+                .iter()
+                .zip(&distinct)
+                .filter(|(count, _)| **count > 0)
+                .map(|(_, value)| value.clone())
+                .collect();
+            if current.len() > MOST_RUBY_VALUES {
+                current.truncate(MOST_RUBY_VALUES);
+                current.push(distinct[0].clone());
+            }
+            self.give_values(position..next, &current);
+        }
+    }
+
+    /// The values of the variables Ruby loads code through that the line
+    /// gave after its first `from` values, in order, with a value only
+    /// known when it runs in place of those past what is looked through.
+    fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
+        let count = self.argument_variables.len().saturating_sub(from);
+        let mut found: Vec<RubyValue> = self
+            .argument_variables
+            .newest_marked_first()
+            .take(count.min(MOST_LOOKED_AT))
+            // An entry with no name is the mark of a value the line set past
+            // what is noted ([`Noted::mark_ruby_overflow`]): the value is not
+            // held, so it is a value only known when it runs, named as the
+            // class of names that overflowed (the lower case is one a
+            // POSIX machine does not read).
+            .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
+            .map(|(name, value, overflow)| {
+                if name.is_empty() {
+                    let name = if overflow & OVERFLOW_MAIN == 0 {
+                        "rubyopt"
+                    } else {
+                        "RUBYOPT"
+                    };
+                    (
+                        name.to_string(),
+                        Arg::Unknown("variables set past what is read".to_string()),
+                    )
+                } else {
+                    (name.clone(), value.clone())
+                }
+            })
+            .collect();
+        found.reverse();
+        if count > MOST_LOOKED_AT || found.len() > MOST_RUBY_VALUES {
+            found.truncate(MOST_RUBY_VALUES);
+            found.push((
+                "RUBYOPT".to_string(),
+                Arg::Unknown("variables set past what is read".to_string()),
+            ));
+        }
+        found
+    }
+
+    /// Give each unit in `units` the values `values` among those it holds,
+    /// as ones the line may give it (`sure` is false): the units of a body
+    /// that runs again, or later, than the line gives them.
+    fn give_values(&mut self, units: Range<usize>, values: &[RubyValue]) {
+        if values.is_empty() {
+            return;
+        }
+        for unit in self.units.get_mut(units).unwrap_or_default() {
+            for (name, value) in values {
+                unit.argument_variables
+                    .push(name.clone(), value.clone(), false);
             }
         }
     }
@@ -5656,6 +5907,8 @@ impl Split {
             moves: self.moves,
             moved: self.moved,
             inherited: false,
+            own: Vec::new(),
+            after: self.argument_variables.len(),
         });
     }
 
@@ -8549,8 +8802,9 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse, read_variable_command, split, split_on, Arg, Dir, Recovery, Split, MAX_DIR_LEN,
-        MAX_LEN, MAX_QUIET,
+        is_option_loader, names_one_path, parse, read_variable_command, ruby_loader, ruby_parts,
+        split, split_on, Arg, Dir, Recovery, Split, MAX_DIR_LEN, MAX_LEN, MAX_QUIET, MOST_GRANTED,
+        MOST_LOOKED_AT, MOST_RUBY_VALUES,
     };
     use crate::Shell;
     use std::rc::Rc;
@@ -8631,6 +8885,214 @@ mod tests {
         assert_eq!(joined("'--out`put='$X"), None);
         // A quote of the other kind inside quotes is a character.
         assert_eq!(joined("\"--out'put=$X\""), None);
+    }
+
+    #[test]
+    fn a_loader_holds_options_or_one_path() {
+        for name in [
+            "RUBYOPT",
+            "JRUBY_OPTS",
+            "RAKEOPT",
+            "SPEC_OPTS",
+            "RUBOCOP_OPTS",
+            "TESTOPTS",
+            "JAVA_TOOL_OPTIONS",
+            "JAVA_OPTS",
+        ] {
+            let loader = ruby_loader(name, false).expect(name);
+            assert!(is_option_loader(loader), "{name}");
+            assert!(!names_one_path(name), "{name}");
+        }
+        for name in [
+            "IRBRC",
+            "PRYRC",
+            "JAVACMD",
+            "BUNDLE_USER_PLUGIN",
+            "RAKE_SYSTEM",
+            "RUBYLIB",
+            "GEM_HOME",
+            "BUNDLE_GEMFILE",
+            "RBENV_HOOK_PATH",
+        ] {
+            let loader = ruby_loader(name, false);
+            assert!(
+                loader.is_none_or(|loader| !is_option_loader(loader)),
+                "{name}"
+            );
+            assert!(names_one_path(name), "{name}");
+        }
+        // The names of variables are read in any case where Windows reads them.
+        assert!(names_one_path("irbrc"));
+        assert!(names_one_path("bundle_gemfile"));
+        assert!(names_one_path("location"));
+        assert!(names_one_path("BASH_ENV"));
+        assert!(names_one_path("ENV"));
+        assert!(!names_one_path("irbrc_not"));
+        assert!(!names_one_path("PATH_NOT_READ"));
+    }
+
+    #[test]
+    fn the_parts_of_a_loader_are_counted_by_what_it_holds() {
+        // Options count each word and each part of the lists in them.
+        assert_eq!(ruby_parts("RUBYOPT", "-r a -r b"), 4);
+        assert_eq!(ruby_parts("RUBYOPT", "-Ia:b"), 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-r a"), 2);
+        assert_eq!(ruby_parts("JAVA_OPTS", "-Xmx2g -Da=b;c"), 3);
+        // The paths a pattern of rspec's expands to count as well, each is
+        // judged for every command: a group's alternatives add, groups multiply,
+        // an empty alternative is one, and patterns (at a comma, in a group or
+        // out of one, or a space) add.
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/*.rb"), 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/{a,b}"), 2 + 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,{b,c}}x"), 2 + 3);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {,}"), 2 + 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d,e}"), 2 + 6);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c},d{e,f},g"), 2 + 5);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a,b,c"), 2 + 3);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/a,spec/b"), 2 + 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c} -P d{e,f,g}"), 4 + 5);
+        assert_eq!(ruby_parts("TESTOPTS", "-P {a,b} {c,d}"), 3 + 4);
+        assert_eq!(ruby_parts("RUBOCOP_OPTS", "-P {a,b}{c,d}"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a},{b"), 2 + 2);
+        assert_eq!(
+            ruby_parts("SPEC_OPTS", &format!("-P x{}", "{a,b}".repeat(6))),
+            2 + 64
+        );
+        // Not a pattern of rspec's: the braces of Ruby's options count nothing.
+        assert_eq!(ruby_parts("RUBYOPT", "-I{a,b}"), 1);
+        assert_eq!(ruby_parts("JAVA_OPTS", "-D{a,b}"), 1);
+        // A path or a list of folders counts each folder.
+        assert_eq!(ruby_parts("IRBRC", "x y"), 1);
+        assert_eq!(ruby_parts("RUBYLIB", "a:b:c"), 3);
+        assert_eq!(ruby_parts("PRYRC", "a;b"), 2);
+        // What a program does not read counts nothing.
+        assert_eq!(ruby_parts("PAGER", "a b c"), 0);
+    }
+
+    #[test]
+    fn the_values_of_a_loop_are_looked_through_up_to_the_most() {
+        let noted = |names: &[(&str, usize)]| {
+            let mut split = Split::default();
+            for (name, count) in names {
+                for at in 0..*count {
+                    let value = Arg::Known(format!("/opt/{at}"));
+                    split.note_argument_variable((*name).to_string(), value);
+                }
+            }
+            split
+        };
+        let unknown = |found: &[(String, Arg)]| {
+            found
+                .last()
+                .is_some_and(|(_, value)| value.known().is_none())
+        };
+        // Only the variables Ruby loads code through are given, from the one
+        // the body began after.
+        let mut split = Split::default();
+        for name in ["RUBYOPT", "PAGER", "IRBRC", "PRYRC"] {
+            split.note_argument_variable(name.to_string(), Arg::Known("x".to_string()));
+        }
+        assert_eq!(split.ruby_values_since(0).len(), 3);
+        assert_eq!(split.ruby_values_since(2).len(), 2);
+        assert_eq!(split.ruby_values_since(4).len(), 0);
+        // As many as are read are all known; past them, one says the rest is
+        // only known when it runs.
+        let found = noted(&[("IRBRC", MOST_RUBY_VALUES)]).ruby_values_since(0);
+        assert_eq!(found.len(), MOST_RUBY_VALUES);
+        assert!(!unknown(&found));
+        let found = noted(&[("IRBRC", MOST_RUBY_VALUES), ("irbrc", 2)]).ruby_values_since(0);
+        assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
+        assert!(unknown(&found));
+        // The same where a body gave more values than are looked at.
+        let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT - 1)]).ruby_values_since(0);
+        assert_eq!(found.len(), 1);
+        assert!(!unknown(&found));
+        let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT)]).ruby_values_since(0);
+        assert_eq!(found.len(), 1);
+        assert!(unknown(&found));
+    }
+
+    #[test]
+    fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
+        let units = |count: usize| {
+            let line = vec!["ls"; count].join("; ");
+            split_on(&line, Shell::Posix, (None, None, false), false, false)
+        };
+        let held = |split: &Split, at: usize| -> Vec<String> {
+            split.units[at]
+                .argument_variables
+                .ruby_values()
+                .into_iter()
+                .map(|(name, value)| format!("{name}={}", value.text()))
+                .collect()
+        };
+        let value = |name: &str, text: &str| (name.to_string(), Arg::Known(text.to_string()));
+        // A grant reaches the units of its range, not the ones after it, and
+        // where two overlap a value both hold is held once.
+        let mut split = units(6);
+        split.give_granted(&[
+            (1..3, vec![value("IRBRC", "/opt/a")]),
+            (
+                2..4,
+                vec![value("IRBRC", "/opt/a"), value("PRYRC", "/opt/b")],
+            ),
+        ]);
+        let all = ["IRBRC=/opt/a".to_string(), "PRYRC=/opt/b".to_string()];
+        assert!(held(&split, 0).is_empty());
+        assert_eq!(held(&split, 1), all[..1]);
+        assert_eq!(held(&split, 2), all);
+        assert_eq!(held(&split, 3), all);
+        assert!(held(&split, 4).is_empty());
+        assert!(held(&split, 5).is_empty());
+        // A grant that ends where the line does reaches the last unit; one
+        // that starts and ends in the same place reaches none.
+        let mut split = units(3);
+        split.give_granted(&[
+            (2..9, vec![value("IRBRC", "/opt/a")]),
+            (1..1, vec![value("PRYRC", "/opt/b")]),
+        ]);
+        assert!(held(&split, 0).is_empty());
+        assert!(held(&split, 1).is_empty());
+        assert_eq!(held(&split, 2), all[..1]);
+        // Only so many distinct values are kept; past them a unit is given
+        // the one only known when it runs.
+        let mut split = units(MOST_GRANTED + 8);
+        let grants: Vec<_> = (0..MOST_GRANTED + 8)
+            .map(|at| (at..at + 1, vec![value("IRBRC", &format!("/opt/{at}"))]))
+            .collect();
+        split.give_granted(&grants);
+        assert_eq!(held(&split, 0), ["IRBRC=/opt/0".to_string()]);
+        assert_eq!(
+            held(&split, MOST_GRANTED - 2),
+            [format!("IRBRC=/opt/{}", MOST_GRANTED - 2)]
+        );
+        for at in MOST_GRANTED - 1..MOST_GRANTED + 8 {
+            let found = split.units[at].argument_variables.ruby_values();
+            assert_eq!(found.len(), 1, "{at}");
+            assert!(found[0].1.known().is_none(), "{at}");
+        }
+        // As many values as a unit looks through are all it is given.
+        let mut split = units(1);
+        let most: Vec<_> = (0..MOST_RUBY_VALUES)
+            .map(|at| value("IRBRC", &format!("/opt/{at}")))
+            .collect();
+        split.give_granted(&[(0..1, most)]);
+        let found = split.units[0].argument_variables.ruby_values();
+        assert_eq!(found.len(), MOST_RUBY_VALUES);
+        assert!(found.iter().all(|(_, value)| value.known().is_some()));
+        // More values at once than a unit looks through end in that one too.
+        let mut split = units(2);
+        let many: Vec<_> = (0..MOST_RUBY_VALUES + 3)
+            .map(|at| value("IRBRC", &format!("/opt/{at}")))
+            .collect();
+        split.give_granted(&[(0..1, many)]);
+        let found = split.units[0].argument_variables.ruby_values();
+        assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
+        assert!(found
+            .last()
+            .is_some_and(|(_, value)| value.known().is_none()));
+        assert!(held(&split, 1).is_empty());
     }
 
     #[test]

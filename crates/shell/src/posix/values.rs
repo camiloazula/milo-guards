@@ -188,7 +188,11 @@ impl Walker<'_> {
             Some(value) if !self.ends_word(value) => {
                 vec![Value::Unknown(unit::text(&value, self.source).to_string())]
             }
-            Some(value) => vec![self.value(value)],
+            Some(value) => {
+                let found = self.value(value);
+                self.note_made(&name, value, &found, appends);
+                vec![found]
+            }
         };
         for value in found {
             let value = if appends {
@@ -198,6 +202,25 @@ impl Walker<'_> {
             };
             self.record(node, &name, value);
         }
+    }
+
+    /// Note that `node`, a word that gives `name` the value `value`, is made
+    /// of other variables when `value` is only known when it runs because it
+    /// expands them (`y=$x`, `z="$y/id_rsa"`): a command that expands `name`
+    /// is read with the values the line gives those variables.
+    /// With `append`, for `name+=…`, what each text it held, or none, comes
+    /// to with this added.
+    fn note_made(&mut self, name: &str, node: Node<'_>, value: &Value, append: bool) {
+        if !matches!(value, Value::Unknown(_))
+            || !matches!(
+                node.kind(),
+                "simple_expansion" | "expansion" | "string" | "concatenation" | "word"
+            )
+        {
+            return;
+        }
+        let arg = self.arg(node);
+        self.split.values.add_made(name, &arg, append);
     }
 
     /// Whether the word `node` ends where the shell ends it: at the end of
@@ -399,6 +422,7 @@ impl Walker<'_> {
                     value => value,
                 }
             };
+            self.note_made(&name, word, &value, false);
             self.record(node, &name, value);
         }
     }
@@ -459,7 +483,10 @@ impl Walker<'_> {
         let name = name.split('[').next().unwrap_or_default().to_string();
         let value = match value {
             Arg::Known(text) => Value::Text(text),
-            other => Value::Unknown(other.text().to_string()),
+            other => {
+                self.split.values.add_made(&name, &other, false);
+                Value::Unknown(other.text().to_string())
+            }
         };
         self.attribute(&name, attributes);
         self.record(node, &name, value);
@@ -631,6 +658,7 @@ impl Walker<'_> {
                 Value::Text(written.to_string())
             };
             let key = unit::text(&node, self.source).to_string();
+            self.note_made(&key, word, &value, false);
             self.record(node, &key, value);
             return;
         }
