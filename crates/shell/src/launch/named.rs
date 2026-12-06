@@ -217,12 +217,18 @@ const VARIABLES: &[Programs] = &[
     // open` open, and the credentials `rails credentials:edit` opens (see
     // [`opens_in_editor`]).
     (
-        &[RUBY_EDITOR],
+        &[RUBY_EDITOR, GEM_EDITOR],
         &[
             ("BUNDLER_EDITOR", Value::Line),
             ("VISUAL", Value::Line),
             ("EDITOR", Value::Line),
         ],
+        Through::Posix,
+    ),
+    // `gem open` looks at `GEM_EDITOR` before them (`bundle open` does not).
+    (
+        &[GEM_EDITOR],
+        &[("GEM_EDITOR", Value::Line)],
         Through::Posix,
     ),
     (
@@ -410,13 +416,16 @@ const LEAST_READ: usize = 64;
 const TOO_MANY: &str = "runs the command a variable sets too many times to read";
 
 /// The program name [`VARIABLES`] keys the editor of Ruby's tools by: what
-/// `bundle open`, `gem open` and `rails credentials:edit` run (see
+/// `bundle open` and `rails credentials:edit` run (see
 /// [`opens_in_editor`]).
 const RUBY_EDITOR: &str = "ruby-editor";
 
+/// The same for `gem open`, which also reads `GEM_EDITOR` and takes `-e`.
+const GEM_EDITOR: &str = "gem-editor";
+
 /// Whether the program `key` with `args` opens a file in the user's editor:
 /// `bundle open GEM` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`), `gem open GEM`
-/// (`-e`, `EDITOR`), and rails' `credentials:edit` and `encrypted:edit`.
+/// (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`), and rails' `credentials:edit` and `encrypted:edit`.
 fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
     if matches!(key, "bundle" | "bundler") {
         return super::wrappers::bundle_opens(key, args);
@@ -439,12 +448,15 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
 /// The commands the program `key` of `unit` runs that the line names, each
 /// with whether a variable named it, and the shell it hands them to.
 fn commands(key: &str, unit: &Unit) -> Named {
-    let original = key;
     // `sudo -e` runs the editor `sudoedit` runs.
     let key = if key == "sudo" && super::sudo_edits(&unit.args).is_some() {
         "sudoedit"
     } else if opens_in_editor(key, &unit.args) {
-        RUBY_EDITOR
+        if super::is_gem(key) {
+            GEM_EDITOR
+        } else {
+            RUBY_EDITOR
+        }
     } else {
         key
     };
@@ -516,9 +528,7 @@ fn commands(key: &str, unit: &Unit) -> Named {
         "rg" => rg_options(&unit.args),
         "cargo" => cargo_options(&unit.args),
         // `gem open -e COMMAND` (`--editor`) opens the gem in COMMAND.
-        RUBY_EDITOR if super::is_gem(original) => {
-            values_of(&unit.args, Some('e'), |text| text == "--editor", "", &[])
-        }
+        GEM_EDITOR => values_of(&unit.args, Some('e'), |text| text == "--editor", "", &[]),
         _ => Vec::new(),
     };
     found.extend(options.into_iter().map(|line| (line, false)));

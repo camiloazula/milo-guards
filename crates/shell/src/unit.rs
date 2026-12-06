@@ -5779,8 +5779,20 @@ impl Split {
             .argument_variables
             .newest_sure_first()
             .take(count.min(MOST_LOOKED_AT))
-            .filter(|(name, _, _)| matters_to_ruby(name))
-            .map(|(name, value, _)| (name.clone(), value.clone()))
+            // An entry with no name is the mark of a value the line set past
+            // what is noted ([`Noted::mark_ruby_overflow`]): the value is not
+            // held, so it is a value only known when it runs.
+            .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
+            .map(|(name, value, _)| {
+                if name.is_empty() {
+                    (
+                        "RUBYOPT".to_string(),
+                        Arg::Unknown("variables set past what is read".to_string()),
+                    )
+                } else {
+                    (name.clone(), value.clone())
+                }
+            })
             .collect();
         found.reverse();
         if count > MOST_LOOKED_AT || found.len() > MOST_RUBY_VALUES {

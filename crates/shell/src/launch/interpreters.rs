@@ -1928,10 +1928,21 @@ pub(crate) struct ToolLoads {
     pub(crate) paths: Vec<Arg>,
     /// The spec files and folders rspec is told to run.
     pub(crate) files: Vec<Arg>,
+    /// What each tool reads from where it is, a temporary folder no
+    /// exception: rspec's default path and its patterns, rubocop's
+    /// configuration file and the files and folders it inspects, whose
+    /// own configuration (which may load code) it reads from the folder each
+    /// is in and those above it.
+    pub(crate) places: Vec<Arg>,
 }
 
-/// The options of rspec that take the next word as their value.
-const RSPEC_VALUES: [&str; 22] = [
+/// The options of rspec that take the next word as their value, from its
+/// option parser (`rspec-core`'s `option_parser.rb`): `-I`, `-r`, `-O` and the
+/// patterns and the default path are read apart. `-w` and `--warnings`, `-p`
+/// and `--profile` (which takes a count only when the next word does not start
+/// with a dash, so the word may be a spec file), `--bisect` and `--fail-fast`
+/// (a value only after `=`) take none.
+const RSPEC_VALUES: [&str; 16] = [
     "-e",
     "--example",
     "-E",
@@ -1942,27 +1953,76 @@ const RSPEC_VALUES: [&str; 22] = [
     "--out",
     "-t",
     "--tag",
-    "-P",
-    "--pattern",
-    "--exclude-pattern",
     "--seed",
     "--order",
-    "--default-path",
     "--failure-exit-code",
     "--error-exit-code",
-    "--profile-examples",
-    "-w",
-    "--warnings",
     "--deprecation-out",
+    "--drb-port",
 ];
+
+/// The options of rspec that name where it looks for its examples: the
+/// default path and the patterns of the files it loads (a list at its commas,
+/// and a part joined to the default path unless it is absolute).
+const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
+
+/// A value of rspec's `--default-path`, `--pattern` or `--exclude-pattern`
+/// as the places it names: the whole, and each part of a list at its commas,
+/// with the braces of a group dropped (`{models,spec}/*.rb` names
+/// `models/*.rb` and `spec/*.rb`, and a group that opens an absolute path is
+/// read as the path).
+fn place_parts(value: Arg) -> Vec<Arg> {
+    let Some(text) = value.known() else {
+        return vec![value];
+    };
+    let plain = text.replace(['{', '}'], "");
+    let mut found = vec![Arg::Known(plain.clone())];
+    if plain.contains(',') {
+        found.extend(
+            plain
+                .split(',')
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .map(|part| Arg::Known(part.to_string())),
+        );
+    }
+    found
+}
+
+/// The options of rubocop that take the next word as their value (the ones
+/// that take a list of cops, or a revision, take it only when it does not
+/// start with a dash, so that word is let be a file the guard judges). The
+/// ones `-c`, `-r`, `--plugin`, `--stdin` and `--list-enabled-cops-for`
+/// name are read apart.
+const RUBOCOP_VALUES: [&str; 11] = [
+    "-f",
+    "--format",
+    "-o",
+    "--out",
+    "-C",
+    "--cache",
+    "--cache-root",
+    "--fail-level",
+    "--max-offenses-per-cop",
+    "--exclude-limit",
+    "--explain",
+];
+
+/// The options of rubocop that take a file or folder, as its operands are:
+/// `--stdin` names the file it reads as, and `--list-enabled-cops-for` the one
+/// it lists the cops of; the configuration each is judged by is the one of the
+/// folder it is in and those above it.
+const RUBOCOP_FILES: [&str; 2] = ["stdin", "list-enabled-cops-for"];
 
 /// The long options of rspec and of rubocop that load code, each read as
 /// `OptionParser` reads it, so any start of the name that is no other's
-/// (`--req`): the libraries (and rubocop's plugins and the configuration file,
-/// which may name libraries to load) and the lists of paths.
+/// (`--req`): the libraries (and rubocop's plugins) and the lists of paths;
+/// rubocop's configuration file, which may name libraries to load, is read
+/// by where it is.
 const RSPEC_LIBRARIES: [&str; 1] = ["require"];
 const RSPEC_LISTS: [&str; 2] = ["include", "options"];
-const RUBOCOP_LIBRARIES: [&str; 3] = ["require", "plugin", "config"];
+const RUBOCOP_LIBRARIES: [&str; 2] = ["require", "plugin"];
+const RUBOCOP_CONFIG: [&str; 1] = ["config"];
 
 /// The short options of rspec and of rubocop (other than `-r`, `-I`, `-O` and
 /// rubocop's `-c`) that take a value: in a bundle of flags (`-wf doc`) the
@@ -1983,9 +2043,11 @@ fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a [Arg])> {
 /// What `rspec` and `rubocop` load: `-r` and `--require` (as `OptionParser`
 /// reads them, the value joined, after `=` or the next word, in a bundle of
 /// flags, and as any start of the long name), rubocop's `--plugin` and
-/// `-c`/`--config` (a file that names libraries to load), rspec's `-I` and
-/// `-O` (`--options`), and the spec files rspec runs, the words that are no
-/// option and no option's value. `None` for any other program; `ruby
+/// `-c`/`--config` (a file that names libraries to load, judged by where it
+/// is), rspec's `-I` and `-O` (`--options`), its default path and patterns,
+/// and the spec files rspec runs and the files and folders rubocop inspects
+/// (it reads the configuration of the folders each is in), the words that are
+/// no option and no option's value. `None` for any other program; `ruby
 /// bin/rspec` is rspec.
 pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
     let (tool, args) = match key {
@@ -2005,20 +2067,21 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
     } else {
         (&RUBOCOP_LIBRARIES, &[])
     };
+    let (places, files): (&[&str], &[&str]) = if rspec {
+        (&RSPEC_PLACES, &[])
+    } else {
+        (&RUBOCOP_CONFIG, &RUBOCOP_FILES)
+    };
     let mut found = ToolLoads::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // A word only known when it runs may be a file rspec runs.
-            if rspec {
-                found.files.push(arg.clone());
-            }
+            // A word only known when it runs may be a file the tool is given.
+            found.files.push(arg.clone());
             continue;
         };
         if text == "--" {
-            if rspec {
-                found.files.extend(iter.by_ref().cloned());
-            }
+            found.files.extend(iter.by_ref().cloned());
             break;
         }
         let known = |value: &str| Arg::Known(value.to_string());
@@ -2038,8 +2101,26 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
             };
             if let Some(target) = target {
                 target.extend(joined.map(known).or_else(|| iter.next().cloned()));
-            } else if joined.is_none() && rspec && RSPEC_VALUES.contains(&text) {
-                iter.next();
+            } else if starts(places) || starts(files) {
+                let value = joined.map(known).or_else(|| iter.next().cloned());
+                if starts(files) {
+                    found.files.extend(value);
+                } else if rspec {
+                    found
+                        .places
+                        .extend(value.map(place_parts).unwrap_or_default());
+                } else {
+                    found.places.extend(value);
+                }
+            } else if joined.is_none() {
+                let takes = if rspec {
+                    RSPEC_VALUES.contains(&text)
+                } else {
+                    RUBOCOP_VALUES.contains(&text)
+                };
+                if takes {
+                    iter.next();
+                }
             }
         } else if let Some(letters) = text.strip_prefix('-').filter(|l| !l.is_empty()) {
             // A bundle of flags: each letter is read until one takes a value.
@@ -2047,8 +2128,10 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
                 let rest = &letters[at + letter.len_utf8()..];
                 let target = match letter {
                     'r' => Some(&mut found.libraries),
-                    'c' if !rspec => Some(&mut found.libraries),
+                    'c' if !rspec => Some(&mut found.places),
+                    's' if !rspec => Some(&mut found.files),
                     'I' | 'O' if rspec => Some(&mut found.paths),
+                    'P' if rspec => Some(&mut found.places),
                     _ => None,
                 };
                 let takes = target.is_some()
@@ -2066,11 +2149,14 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
                     Some(known(rest))
                 };
                 if let Some(target) = target {
-                    target.extend(value);
+                    match value {
+                        Some(value) if letter == 'P' => target.extend(place_parts(value)),
+                        value => target.extend(value),
+                    }
                 }
                 break;
             }
-        } else if rspec {
+        } else {
             found.files.push(arg.clone());
         }
     }

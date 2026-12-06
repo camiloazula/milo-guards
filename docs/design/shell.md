@@ -5870,8 +5870,11 @@ with a shell's syntax or a quote, which `Shellwords` would split, is
 `unknown`), and the JVM's `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
 `JDK_JAVA_OPTIONS` and `JAVA_OPTS` (the agents, class path, module path, boot
 class path and options file they name, no other option, and `unknown` for a
-quote or for `-XX:OnError=` and `-XX:OnOutOfMemoryError=`, which run a
-command). rake sets each
+quote, for a `$`, a backtick or a list or redirect a launcher script may hand
+to a shell, for `-XX:OnError=` and `-XX:OnOutOfMemoryError=`, which run a
+command, and for what the guard does not read as a path: an `@FILE` of options,
+`-agentlib:`, `-Xrun`, a boot class path of another form, `--patch-module` and
+`--upgrade-module-path`). rake sets each
 `NAME=VALUE` word of its line in its own environment, so those are read as the
 line's own are (`rake test TESTOPTS='-r/tmp/evil'`, `rake test
 RUBYLIB=/opt/x`, and the ones after a `--` too), `TEST` and `SPEC` name the
@@ -5880,18 +5883,31 @@ value with a shell's syntax is `unknown`), and `-g` (`--system`, not a later
 `-G`) loads the rakefiles of `~/.rake`. `rspec` and `rubocop` (and the `ruby`
 that runs their binstub) load the libraries of `-r` and `--require`, rubocop's
 `--plugin` and `-c` (`--config`, a file that names libraries to load), and
-`rspec` the folders of `-I`, the files of `-O` and `--options` and the spec
-files it is given, judged by where they are (`rspec ../x_spec.rb`); `rails new --rc FILE` reads
+`rspec` the folders of `-I`, the files of `-O` and `--options`, its default path
+and patterns (`--default-path`, `-P`, `--pattern`, `--exclude-pattern`, a list
+at its commas, a temporary folder no exception) and the spec files it is given,
+judged by where they are (`rspec ../x_spec.rb`); `rubocop` reads the
+configuration of the folder of each file it inspects, so its operands (and
+`--stdin` and `--list-enabled-cops-for`) are judged by where they are as spec
+files are, and its `-c` as a file that names libraries. The options that take
+the next word are the ones the parsers list (rspec's `option_parser.rb`,
+rubocop's `options.rb`), `-w` and `--warnings` of rspec not among them. A word
+of rake's `TESTOPTS` or of `SPEC_OPTS` that names a file, and rubocop's `-c`,
+is a path judged by where it is, whatever its spelling (`test/../../x.rb`
+leaves the workspace), not as a library, which a name with no `/` is not
+judged for; `rails new --rc FILE` reads
 options from FILE; `gem install PATH.gem` builds the extensions of the gem it
 unpacks; `rbenv install PATH` and `ruby-build PATH FOLDER` run a definition (the
 first word that is no option) that is a script; `rvm in DIR do CMD` reads the
 `.rvmrc` of DIR, and runs CMD there; and `asdf plugin update` pulls and runs a
 plugin as `plugin add` does. The editor of `bundle open` (`BUNDLER_EDITOR`,
-`VISUAL`, `EDITOR`), `gem open` (`-e`, `EDITOR`) and `rails credentials:edit` and
+`VISUAL`, `EDITOR`), `gem open` (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`) and `rails credentials:edit` and
 `encrypted:edit` is a command line, judged as any command. `rvm-shell`'s `-c` may stand in a bundle of flags
 (`-lc`) and without one it reads its commands from its input; `rvm-exec`
 takes a version or none, so each reading is judged; `chruby-exec VERSION --
-CMD` hands the words after the `--` to a shell as one line; `rvm VERSION rake`,
+CMD` hands the words after the `--` to a shell as one line, after `chruby
+VERSION &&` (a word before the `--` of more than a version's characters is a
+script the line does not show, `unknown`); `rvm VERSION rake`,
 `gem` and `irb` run as `rvm VERSION ruby` does; and `nocorrect NAME=v cmd`
 gives `cmd` the assignment, as `time` does. The loaders a line sets in a loop,
 after a `trap` or a function whose body runs a command, or in a `DEBUG`,
@@ -5899,7 +5915,8 @@ after a `trap` or a function whose body runs a command, or in a `DEBUG`,
 call runs before it, and `LOCATION` too in a command that runs `app:template`
 or calls a function when the line runs it. A variable the commands a loop or a
 trap runs read is given them for each distinct value, up to a count, past which
-they are given a value only known when it runs, so the work is that of the
+(or for a value of more parts than are read) they are given a value only known
+when it runs, so the work is that of the
 commands. Not read: the editor of `bundle open` set later in a loop, a trap or a
 function (only a line that sets it before reads it), and a Rakefile or a
 Gemfile the folders above the workspace hold.

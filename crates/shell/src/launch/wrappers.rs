@@ -1807,9 +1807,24 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
         };
     }
     // `chruby-exec VERSION -- CMD` hands the words after the `--` to a shell,
-    // joined by spaces: `-- echo 'x; rm -rf ~'` runs both commands.
+    // joined by spaces, after `chruby VERSION &&`: `-- echo 'x; rm -rf ~'`
+    // runs both commands.
     if key == "chruby-exec" {
-        let Some(at) = args.iter().position(|arg| arg.known() == Some("--")) else {
+        let at = args.iter().position(|arg| arg.known() == Some("--"));
+        // The words before the `--` are in the same line (`chruby VERSION
+        // && CMD`), which a shell splits and expands: only a version's own
+        // characters are read, and any other word is a script the line does
+        // not show.
+        if let Some(word) = args[..at.unwrap_or(args.len())].iter().find(|word| {
+            word.known().is_none_or(|text| {
+                !text
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-_+:".contains(c))
+            })
+        }) {
+            return Launch::Unread(word.clone());
+        }
+        let Some(at) = at else {
             return Launch::Itself;
         };
         let rest = &args[at + 1..];
@@ -3001,9 +3016,9 @@ fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     for (value, other_case) in variable_values(unit, "RUBYOPT") {
         let Some(text) = value.known() else { continue };
         if crate::detect::rubyopt_loads(text).is_some_and(|loads| {
-            loads
-                .iter()
-                .any(|(is_list, library)| !is_list && names_bundler(library))
+            loads.iter().any(|(kind, library)| {
+                *kind == crate::detect::Load::Library && names_bundler(library)
+            })
         }) {
             if !other_case {
                 return Some(false);

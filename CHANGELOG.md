@@ -22,8 +22,9 @@ a caller is here, what it changes inside a guard is in the commits.
   -e CODE`, `asdf plugin update`, `rbenv install /opt/def`, `gem install
   ~/x.gem`, and `bundle exec '%X%'` in PowerShell. `rvm-shell -lc 'CMD'`,
   `rvm-exec CMD` with no version, `chruby-exec 3.3 -- echo 'x; CMD'` and the
-  `EDITOR`, `VISUAL` or `BUNDLER_EDITOR` of `bundle open`, `gem open` and
-  `rails credentials:edit` are judged as the commands they run. rake hands
+  `EDITOR`, `VISUAL`, `BUNDLER_EDITOR` or, for `gem open`, `GEM_EDITOR` of
+  `bundle open`, `gem open` and `rails credentials:edit` are judged as the
+  commands they run. rake hands
   `TESTOPTS` and `TEST` to `sh` and its test loader requires each word of
   them that is no option, so `TESTOPTS='$(touch /tmp/pwned)'`,
   `TESTOPTS=/tmp/evil.rb` and `TEST` of a shell's syntax are `unknown`, as are
@@ -32,7 +33,16 @@ a caller is here, what it changes inside a guard is in the commits.
   later in a loop, by a `trap`, or before a `trap` or a function that runs a
   command that reads it, and `LOCATION` before a function or a `trap` that
   runs `rails app:template`, reach the commands they reach, and `nocorrect
-  NAME=v cmd` gives `cmd` the assignment. No everyday answer moves. Left as
+  NAME=v cmd` gives `cmd` the assignment. Also `unknown`: `rspec
+  --default-path /tmp/evil`, `-P` and `--pattern` outside the workspace
+  (`-w` and `--warnings` of rspec take no value, so `rspec --warnings
+  /opt/x_spec.rb` is read), `rubocop /opt/other-project` (the configuration of
+  the folder of each file it inspects loads code), `rake test
+  TESTOPTS=test/../../x.rb`, `SPEC_OPTS` and `rubocop -c` of a file that
+  leaves the workspace by a `..`, `chruby-exec '3.3; CMD' -- ls`,
+  `JDK_JAVA_OPTIONS=@/tmp/args` and `JAVA_TOOL_OPTIONS` of `--patch-module`,
+  `-agentlib:` and the like, and a loop or a `DEBUG` trap that sets `RUBYOPT`
+  to more values than are read. No everyday answer moves. Left as
   they were: a Rakefile or a Gemfile the folders above the workspace hold, and
   `java -javaagent:` on the command line.
 

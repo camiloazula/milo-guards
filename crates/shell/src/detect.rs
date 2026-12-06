@@ -2157,24 +2157,25 @@ impl Checker<'_> {
         }
     }
 
-    /// The libraries and folders an option list loads, each as `(is a list of
-    /// folders, the text)`: a library by name is one of the installed ones, a
+    /// The libraries, folders and files an option list loads, each as its
+    /// [`Load`] and text: a library by name is one of the installed ones, a
     /// path or a folder outside the workspace is code the guard does not read
-    /// (a temporary folder too).
-    fn runs_loads(&mut self, unit: &Unit, loads: Vec<(bool, String)>, separator: char) {
-        for (is_list, load) in loads {
+    /// (a temporary folder too), and a file or a folder is judged by where it
+    /// is, whatever its spelling.
+    fn runs_loads(&mut self, unit: &Unit, loads: Vec<(Load, String)>, separator: char) {
+        for (kind, load) in loads {
             // A library by name is one of the installed ones.
-            if !is_list && !ruby_path(&load) {
+            if kind == Load::Library && !ruby_path(&load) {
                 continue;
             }
-            let parts = if is_list {
+            let parts = if kind == Load::List {
                 load.split(separator).map(str::to_string).collect()
             } else {
                 vec![load]
             };
             for part in parts.into_iter().filter(|part| !part.is_empty()) {
                 let part = Arg::Known(part);
-                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
+                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, kind != Load::File);
             }
         }
     }
@@ -2315,6 +2316,9 @@ impl Checker<'_> {
                 for part in parts {
                     self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
                 }
+            }
+            for place in read.places {
+                self.runs_outside(unit, &place, false, LOADS_OUTSIDE, true);
             }
             for file in read.files {
                 self.runs_outside(unit, &file, true, SCRIPT_OUTSIDE, false);
@@ -3913,20 +3917,35 @@ const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
 /// is there.
 const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
+/// What a value an option list holds names that is loaded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Load {
+    /// A library, by name or by path (`-r`): a name is one of the installed
+    /// ones.
+    Library,
+    /// A list of folders (`-I`), split at the separator of the machine.
+    List,
+    /// A file, whatever its spelling: judged by where it is.
+    File,
+    /// A folder or a pattern of files, whatever its spelling: judged by where
+    /// it is, a folder that holds the workspace not the workspace's.
+    Folder,
+}
+
 /// What `RUBYOPT`, a list of the switches Ruby takes, loads: each library
 /// its `-r` and `--require` name, and each list of folders its `-I` does, as
-/// `(is a list of folders, the text)`. Its switches that change nothing
+/// its [`Load`] and text. Its switches that change nothing
 /// about what is loaded are let be (`-w`, `-v`, `-d`, `-W` and its level,
 /// `--yjit`, `--enable`, `--disable`, and the like); `None` for any other
 /// switch, which the guard cannot place.
-pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(bool, String)>> {
+pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(Load, String)>> {
     let mut found = Vec::new();
     let mut words = text.split_whitespace();
     while let Some(word) = words.next() {
         if let Some(library) = word.strip_prefix("--require=") {
-            found.push((false, library.to_string()));
+            found.push((Load::Library, library.to_string()));
         } else if word == "--require" {
-            found.push((false, words.next()?.to_string()));
+            found.push((Load::Library, words.next()?.to_string()));
         } else if word == "--enable" || word == "--disable" {
             words.next();
         } else if word.starts_with("--") {
@@ -3962,7 +3981,12 @@ pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(bool, String)>> {
                     }
                     'r' | 'I' => {
                         let value = if rest.is_empty() { words.next()? } else { rest };
-                        found.push((letter == 'I', value.to_string()));
+                        let kind = if letter == 'I' {
+                            Load::List
+                        } else {
+                            Load::Library
+                        };
+                        found.push((kind, value.to_string()));
                         break;
                     }
                     _ => return None,
@@ -3990,7 +4014,7 @@ fn has_shell_syntax(text: &str) -> bool {
 /// files it is given. rspec has many options that load nothing, so any other
 /// word is let be, as the `-f` of a format is. `None` for a value a shell or
 /// `Shellwords` would split differently.
-pub(crate) fn spec_loads(text: &str) -> Option<Vec<(bool, String)>> {
+pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
     if has_shell_syntax(text) {
         return None;
     }
@@ -3999,26 +4023,27 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(bool, String)>> {
         .map(|word| Arg::Known(word.to_string()))
         .collect();
     let read = crate::launch::tool_loads("rspec", &words)?;
-    let texts = |args: Vec<Arg>, is_list: bool| -> Vec<(bool, String)> {
+    let texts = |args: Vec<Arg>, kind: Load| -> Vec<(Load, String)> {
         args.iter()
             .filter_map(Arg::known)
-            .map(|text| (is_list, text.to_string()))
+            .map(|text| (kind, text.to_string()))
             .collect()
     };
-    let mut found = texts(read.libraries, false);
-    found.extend(texts(read.paths, true));
-    found.extend(texts(read.files, false));
+    let mut found = texts(read.libraries, Load::Library);
+    found.extend(texts(read.paths, Load::List));
+    found.extend(texts(read.places, Load::Folder));
+    found.extend(texts(read.files, Load::File));
     Some(found)
 }
 
 /// What the `TESTOPTS` of rake's test task loads: what [`spec_loads`] gives,
 /// and each word that is no option, which the test loader requires as a file.
-pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(bool, String)>> {
+pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(Load, String)>> {
     let mut found = spec_loads(text)?;
     found.extend(
         text.split_whitespace()
             .filter(|word| !word.starts_with('-'))
-            .map(|word| (false, word.to_string())),
+            .map(|word| (Load::File, word.to_string())),
     );
     Some(found)
 }
@@ -4027,12 +4052,19 @@ pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(bool, String)>> {
 /// loads, as [`rubyopt_loads`] gives it: the agents (`-javaagent:`,
 /// `-agentpath:`) and the folders and files of the class path, the module
 /// path, the boot class path and a file of options. Any other option loads
-/// nothing the guard reads.
-pub(crate) fn java_loads(text: &str) -> Option<Vec<(bool, String)>> {
+/// nothing the guard reads, but the ones that load code from a place it
+/// cannot read (`None`): a file of options (`@FILE`), an agent or a native
+/// library by name (`-agentlib:`, `-Xrun`), the modules patched or upgraded
+/// by a path list (`--patch-module`, `--upgrade-module-path`), a boot class
+/// path of a form it does not read, and a word a launcher script may hand to
+/// a shell (`$`, a backtick, a list or a redirect).
+pub(crate) fn java_loads(text: &str) -> Option<Vec<(Load, String)>> {
     // The JVM reads quotes itself, and runs the command of the options that
-    // name one when it fails.
-    if text.contains(['"', '\''])
-        || text.contains("-XX:OnOutOfMemoryError=")
+    // name one when it fails; the launchers (JRuby's among them) read the
+    // value as shell words.
+    if text.contains([
+        '"', '\'', '$', '`', ';', '&', '|', '<', '>', '(', ')', '\n', '\r',
+    ]) || text.contains("-XX:OnOutOfMemoryError=")
         || text.contains("-XX:OnError=")
     {
         return None;
@@ -4048,6 +4080,15 @@ pub(crate) fn java_loads(text: &str) -> Option<Vec<(bool, String)>> {
         "--class-path=",
     ];
     const NEXT: [&str; 5] = ["-cp", "-classpath", "--class-path", "-p", "--module-path"];
+    // The options whose value the guard does not read as a path.
+    const UNREAD: [&str; 6] = [
+        "@",
+        "-agentlib:",
+        "-Xrun",
+        "-Xbootclasspath",
+        "--patch-module",
+        "--upgrade-module-path",
+    ];
     let mut found = Vec::new();
     let mut words = text.split_whitespace();
     while let Some(word) = words.next() {
@@ -4058,11 +4099,13 @@ pub(crate) fn java_loads(text: &str) -> Option<Vec<(bool, String)>> {
             } else {
                 value
             };
-            found.push((true, value.to_string()));
+            found.push((Load::List, value.to_string()));
+        } else if UNREAD.iter().any(|name| word.starts_with(name)) {
+            return None;
         } else if let Some(value) = word.strip_prefix("--module-path=") {
-            found.push((true, value.to_string()));
+            found.push((Load::List, value.to_string()));
         } else if NEXT.contains(&word) {
-            found.extend(words.next().map(|value| (true, value.to_string())));
+            found.extend(words.next().map(|value| (Load::List, value.to_string())));
         }
     }
     Some(found)
