@@ -1478,10 +1478,32 @@ const SCANNED_PER_VALUE: usize = 64;
 fn ruby_parts(name: &str, text: &str) -> usize {
     let lists = text.matches(';').count().max(text.matches(':').count());
     match ruby_loader(name, true) {
-        Some(loader) if is_option_loader(loader) => text.split_whitespace().count() + lists,
+        Some(loader) if is_option_loader(loader) => {
+            // The places a pattern of rspec's expands to (`-P 'a{b,c}'`) are
+            // each judged for every command, as the words are.
+            let places = if reads_patterns(loader) {
+                crate::launch::pattern_places(text)
+            } else {
+                0
+            };
+            text.split_whitespace()
+                .count()
+                .saturating_add(lists)
+                .saturating_add(places)
+        }
         Some(_) => lists + 1,
         None => 0,
     }
+}
+
+/// Whether the options of the loader `loader` hold patterns of files (rspec's
+/// and rubocop's, and rake's test task's, which hands them to rspec's
+/// reader), whose brace groups are expanded to paths.
+fn reads_patterns(loader: &str) -> bool {
+    matches!(
+        loader,
+        "SPEC_OPTS" | "RUBOCOP_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT"
+    )
 }
 
 /// Whether `source` writes the folder the line is in: `$PWD`, `${PWD}`, `~+`,
@@ -8893,6 +8915,27 @@ mod tests {
         assert_eq!(ruby_parts("RUBYOPT", "-Ia:b"), 2);
         assert_eq!(ruby_parts("SPEC_OPTS", "-r a"), 2);
         assert_eq!(ruby_parts("JAVA_OPTS", "-Xmx2g -Da=b;c"), 3);
+        // The paths a pattern of rspec's expands to count as well, each is
+        // judged for every command: a group's alternatives add, groups multiply,
+        // an empty alternative is one, and patterns (at a comma or a space) add.
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/*.rb"), 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/{a,b}"), 2 + 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,{b,c}}x"), 2 + 3);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {,}"), 2 + 2);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d,e}"), 2 + 6);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c},d{e,f},g"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c} -P d{e,f,g}"), 4 + 5);
+        assert_eq!(ruby_parts("TESTOPTS", "-P {a,b} {c,d}"), 3 + 4);
+        assert_eq!(ruby_parts("RUBOCOP_OPTS", "-P {a,b}{c,d}"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d"), 2 + 4);
+        assert_eq!(ruby_parts("SPEC_OPTS", "-P a},{b"), 2 + 1);
+        assert_eq!(
+            ruby_parts("SPEC_OPTS", &format!("-P x{}", "{a,b}".repeat(6))),
+            2 + 64
+        );
+        // Not a pattern of rspec's: the braces of Ruby's options count nothing.
+        assert_eq!(ruby_parts("RUBYOPT", "-I{a,b}"), 1);
+        assert_eq!(ruby_parts("JAVA_OPTS", "-D{a,b}"), 1);
         // A path or a list of folders counts each folder.
         assert_eq!(ruby_parts("IRBRC", "x y"), 1);
         assert_eq!(ruby_parts("RUBYLIB", "a:b:c"), 3);

@@ -3014,6 +3014,65 @@ fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
     }
 }
 
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_pattern_in_the_options_of_rspec_is_read_once_for_the_commands_after_it() {
+    let _serial = serial();
+    // The options a line sets are in the environment of every command after
+    // it, but a pattern in them is expanded once for the line, and a value
+    // that expands to more than a few paths is only known when it runs: one
+    // of 64 paths of 400 bytes (a safe one, and one with groups of a single
+    // alternative besides) took 1.8 s and 4.7 s at the length limit when each
+    // command expanded it again and judged each path, against 0.2 s for a
+    // value of no pattern. The line grows with its commands, which the time
+    // follows, so it is held to a fixed bound, with room for a machine
+    // several times slower, at 16 KB and up to the length limit.
+    let (shell, paths) = (Shell::Posix, posix());
+    let long = "d".repeat(400);
+    let groups = |count: usize| "{a,b}".repeat(count);
+    for (what, name, value) in [
+        (
+            "SPEC_OPTS with a brace pattern of 64 paths, then many commands",
+            "SPEC_OPTS",
+            format!("-P spec/{long}{}", groups(6)),
+        ),
+        (
+            "SPEC_OPTS with a brace pattern of 64 paths and groups of one, then many commands",
+            "SPEC_OPTS",
+            format!("-P {long}{}{}", groups(6), "{c}".repeat(20)),
+        ),
+        (
+            "SPEC_OPTS with a brace pattern of the most paths read, then many commands",
+            "SPEC_OPTS",
+            format!("-P spec/{long}{{a,b,c}}{}", groups(2)),
+        ),
+        (
+            "RUBOCOP_OPTS with a brace pattern of 64 paths, then many commands",
+            "RUBOCOP_OPTS",
+            format!("-P spec/{long}{}", groups(6)),
+        ),
+        (
+            "TESTOPTS with a brace pattern of 64 paths, then many commands",
+            "TESTOPTS",
+            format!("-P spec/{long}{}", groups(6)),
+        ),
+    ] {
+        assert_within(
+            what,
+            Duration::from_secs(1),
+            &[16, 64],
+            |line| took(line, shell, &paths),
+            |size| {
+                let head = format!("export {name}='{value}'; ");
+                format!("{head}{}", filled("x; ", size, head.len()))
+            },
+        );
+    }
+}
+
 // ---- `classify`, `explain` and the tree it draws, over the lines `robust.rs` reads ----
 
 /// How long the slowest of `classify`, `explain` and the tree `explain`

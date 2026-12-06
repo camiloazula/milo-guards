@@ -1179,8 +1179,9 @@ pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
 /// before a tail of folders, braces opened and closed one inside another, and
 /// groups of one alternative one after another), and the last three repeat a
 /// value short enough to be expanded (empty alternatives in groups inside
-/// groups, empty alternatives in groups, and six groups of two alternatives
-/// and fifty-seven of one before a long tail) as many times as the line holds.
+/// groups, empty alternatives in groups, and a run of 3000 bytes before six
+/// groups of two alternatives and fifty-seven of one, which each step of the
+/// expansion walks) as many times as the line holds.
 /// Each is only known when it runs.
 pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 7] {
     let half = |head: &str, tail: &str| (size - head.len() - tail.len() - 8) / 2;
@@ -1215,12 +1216,12 @@ pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 7] {
             rspec("{,}".repeat(64)),
         ),
         (
-            "many values of groups of two and one alternatives before a long tail",
+            "many values of groups of two and one alternatives after a long run",
             rspec(format!(
                 "{}{}{}",
+                "d".repeat(3_000),
                 "{a,b}".repeat(6),
                 "{c}".repeat(57),
-                "d".repeat(3_000)
             )),
         ),
     ]

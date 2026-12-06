@@ -653,6 +653,14 @@ fn split_name(path: &str, shell: Shell) -> (String, &str) {
     }
 }
 
+/// What an option list loads, or `None` for one the guard cannot read, shared
+/// by the commands that see it ([`Checker::option_loads`]).
+type Loads = Rc<Option<Vec<(Load, String)>>>;
+
+/// How many values of the options of Ruby's tools a line keeps what they
+/// load for ([`Checker::option_loads`]): more than a line notes at once.
+const MOST_OPTION_VALUES: usize = 32;
+
 struct Checker<'a> {
     split: &'a Split,
     resolver: &'a Resolver,
@@ -681,6 +689,13 @@ struct Checker<'a> {
     /// command that may run it (a function's call, an action that runs
     /// later) is the template.
     templates: std::cell::Cell<Option<bool>>,
+    /// What the options a line sets for rspec, rubocop and rake's test task
+    /// load, read once for each value (by the variable's loader and its
+    /// text), not for each command that sees it: a pattern in them is
+    /// expanded, and each of its paths judged, so a line of many commands
+    /// after one value would read it again at every one. At most
+    /// [`MOST_OPTION_VALUES`] are kept.
+    option_loads: HashMap<(&'static str, String), Loads>,
     /// For each pipeline, the first stage that downloads.
     downloaders: HashMap<usize, usize>,
     /// The first unit at each pipeline stage, by its index in the split.
@@ -850,6 +865,7 @@ impl<'a> Checker<'a> {
             unsure_names: HashSet::new(),
             anywhere: false,
             templates: std::cell::Cell::new(None),
+            option_loads: HashMap::new(),
             downloaders: HashMap::new(),
             producers: HashMap::new(),
             stages: HashMap::new(),
@@ -2103,7 +2119,7 @@ impl Checker<'_> {
             // switch of theirs the guard cannot place (`-J…`) is unknown.
             "RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" => match rubyopt_loads(text) {
                 None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
-                Some(loads) => self.runs_loads(unit, loads, separator),
+                Some(loads) => self.runs_loads(unit, &loads, separator),
             },
             // The options of rspec and of rake's test task, and of a JVM,
             // are many; only the ones that load code are read, and the
@@ -2112,21 +2128,14 @@ impl Checker<'_> {
                 // rake's test task hands its value to `sh` in the line that
                 // runs the tests, and its loader requires each word that is no
                 // option.
-                let loads = if loader == "SPEC_OPTS" {
-                    spec_loads(text)
-                } else if loader == "RUBOCOP_OPTS" {
-                    option_loads("rubocop", text)
-                } else {
-                    testopts_loads(text)
-                };
-                match loads {
+                match &*self.option_loads(loader, text) {
                     Some(loads) => self.runs_loads(unit, loads, separator),
                     None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
                 }
             }
             "JAVA_TOOL_OPTIONS" | "_JAVA_OPTIONS" | "JDK_JAVA_OPTIONS" | "JAVA_OPTS" => {
                 match java_loads(text) {
-                    Some(loads) => self.runs_loads(unit, loads, separator),
+                    Some(loads) => self.runs_loads(unit, &loads, separator),
                     None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
                 }
             }
@@ -2159,25 +2168,53 @@ impl Checker<'_> {
         }
     }
 
+    /// What the options `text` of the loader `loader` (`SPEC_OPTS`,
+    /// `RUBOCOP_OPTS`, or one of rake's test task) load, as [`spec_loads`]
+    /// and the like give it, worked out once for the value: every command
+    /// after it sees it, and a pattern in it is expanded to as many as
+    /// [`MOST_OPTION_VALUES`] paths. The values kept are the last few: a line
+    /// sees at most as many as it notes at once, so one that is dropped is
+    /// worked out again only after as many other values were.
+    fn option_loads(
+        &mut self,
+        loader: &'static str,
+        text: &str,
+    ) -> Rc<Option<Vec<(Load, String)>>> {
+        if let Some(found) = self.option_loads.get(&(loader, text.to_string())) {
+            return Rc::clone(found);
+        }
+        let loads = Rc::new(match loader {
+            "SPEC_OPTS" => spec_loads(text),
+            "RUBOCOP_OPTS" => option_loads("rubocop", text),
+            _ => testopts_loads(text),
+        });
+        if self.option_loads.len() >= MOST_OPTION_VALUES {
+            self.option_loads.clear();
+        }
+        self.option_loads
+            .insert((loader, text.to_string()), Rc::clone(&loads));
+        loads
+    }
+
     /// The libraries, folders and files an option list loads, each as its
     /// [`Load`] and text: a library by name is one of the installed ones, a
     /// path or a folder outside the workspace is code the guard does not read
     /// (a temporary folder too), and a file or a folder is judged by where it
     /// is, whatever its spelling.
-    fn runs_loads(&mut self, unit: &Unit, loads: Vec<(Load, String)>, separator: char) {
+    fn runs_loads(&mut self, unit: &Unit, loads: &[(Load, String)], separator: char) {
         for (kind, load) in loads {
             // A library by name is one of the installed ones.
-            if kind == Load::Library && !ruby_path(&load) {
+            if *kind == Load::Library && !ruby_path(load) {
                 continue;
             }
-            let parts = if kind == Load::List {
-                load.split(separator).map(str::to_string).collect()
+            let parts: Vec<&str> = if *kind == Load::List {
+                load.split(separator).collect()
             } else {
-                vec![load]
+                vec![load.as_str()]
             };
             for part in parts.into_iter().filter(|part| !part.is_empty()) {
-                let part = Arg::Known(part);
-                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, kind != Load::File);
+                let part = Arg::Known(part.to_string());
+                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, *kind != Load::File);
             }
         }
     }

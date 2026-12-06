@@ -2096,6 +2096,56 @@ fn expand_braces(text: &str) -> Option<Vec<String>> {
     Some(found)
 }
 
+/// How many paths the brace groups in the options `text` of rspec (or of
+/// rubocop, or rake's test task) may expand to, at most, and none for a value
+/// with no group: the groups of a word multiply, their alternatives and the
+/// words that have a group add (a comma or a space separates patterns), and an
+/// empty alternative is counted, as [`expand_braces`] counts it. It is worked
+/// out in one scan of the text, without expanding anything, so what a line
+/// holds can be counted against what is judged for every command; it takes a
+/// space for a separator even where a pattern holds one, so it is not less
+/// than the paths of any value, and it saturates.
+pub(crate) fn pattern_places(text: &str) -> usize {
+    // Each open group, the text itself the first: the places of its
+    // alternatives before the one it is in, of that one so far, and whether
+    // that one has a group.
+    let mut frames = vec![(0usize, 1usize, false)];
+    // The group that closes is one more factor of the alternative it is in.
+    let fold = |frames: &mut Vec<(usize, usize, bool)>| {
+        let (sum, product, _) = frames.pop().unwrap_or_default();
+        if let Some((_, outer, grouped)) = frames.last_mut() {
+            *outer = outer.saturating_mul(sum.saturating_add(product));
+            *grouped = true;
+        }
+    };
+    for c in text.chars() {
+        match c {
+            '{' => frames.push((0, 1, false)),
+            '}' if frames.len() > 1 => fold(&mut frames),
+            ',' | ' ' | '\t' | '\n' | '\r' => {
+                let inside = frames.len() > 1;
+                if let Some((sum, product, grouped)) = frames.last_mut() {
+                    // A space inside a group is no separator.
+                    if c == ',' || !inside {
+                        if *grouped || inside {
+                            *sum = sum.saturating_add(*product);
+                        }
+                        (*product, *grouped) = (1, false);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // Groups left open are counted as they stand.
+    while frames.len() > 1 {
+        fold(&mut frames);
+    }
+    frames.first().map_or(0, |(sum, product, grouped)| {
+        sum.saturating_add(if *grouped { *product } else { 0 })
+    })
+}
+
 /// The options of rubocop that take the next word as their value (the ones
 /// that take a list of cops, or a revision, take it only when it does not
 /// start with a dash, so that word is let be a file the guard judges). The

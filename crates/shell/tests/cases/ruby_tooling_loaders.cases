@@ -558,6 +558,19 @@ posix safe | rspec -P 'a{b,{c,{d,{e,{f,{g,{h,{i}}}}}}}}/*.rb'
 posix finds=unknown | rspec -P '{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}{,}'
 posix finds=unknown | rspec -P '{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}{{,},}'
 posix safe | SPEC_OPTS='--pattern spec/**/*_spec.rb' rspec
+# The paths a pattern of the options expands to are judged for every command
+# after them, so a value of more than a few (16 with its words) is only known
+# when it runs, the commands before and after it alike; a few are read.
+posix safe | SPEC_OPTS='-P spec/{a,b}/*_spec.rb' rspec
+posix safe | export SPEC_OPTS='-P spec/{a,b,c}{d,e}/*_spec.rb'; x; x; rspec
+posix safe | export RUBOCOP_OPTS='-c .rubocop.yml'; x; rubocop
+posix finds=unknown | export SPEC_OPTS='-P spec/{..,b}/../x/*_spec.rb'; x; rspec
+posix finds=unknown | export SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}/*_spec.rb'; x; rspec
+posix finds=unknown | export SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}/*_spec.rb'; x; x
+posix finds=unknown | export TESTOPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}/*_spec.rb'; x; x
+posix finds=unknown | export RUBOCOP_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}/*.rb'; x; x
+posix finds=unknown | export SPEC_OPTS='-P a{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{c}{c}{c}{c}{c}{c}{c}{c}{c}{c}'; x; x
+posix finds=unknown | SPEC_OPTS='-P spec/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}/*_spec.rb' rspec
 
 # `gem open` looks at `GEM_EDITOR` before `VISUAL` and `EDITOR`; `bundle open`
 # does not.
