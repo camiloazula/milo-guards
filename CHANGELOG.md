@@ -6,6 +6,21 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a POSIX variable the line sets from other variables is
+  read for what they hold
+  ([#489](https://github.com/camiloazula/milo-guards/issues/489)).
+  `X=~/.ssh/id_rsa; Y=$X; cat $Y` read the key and was `safe`, as were
+  `Y="$HOME/.ssh"; Z=$Y/id_rsa; cat $Z` and
+  `Y=${X:-~/.ssh/id_rsa}; cat $Y`. A value written from variables (`$x`,
+  `"$x/id_rsa"`, `${x}.pub`, `${x:-w}`, `$x$y`) now comes to each value the
+  line gives the variables it names, followed through other such values, with
+  `export`, `local`, `declare` and `readonly` (quoted or not), `+=` and a
+  `for` word. A variable the line gives no value (`Y=$X` with `X` unknown)
+  stays only known when it runs, as a lone `$X` is: a read of it is `safe`, a
+  delete of it is risky. A cycle (`X=$Y; Y=$X`) comes to nothing, and a chain
+  longer than 16 steps, or a value that grows past 4 KiB or 16 values, is
+  `unknown`.
+
 - `milo-guards-shell`: a POSIX `${x:-word}` is read for the word it comes to
   ([#487](https://github.com/camiloazula/milo-guards/issues/487)). In an
   agent's shell the variable is usually unset, so `cat ${X:-~/.ssh/id_rsa}`
