@@ -20,7 +20,14 @@ a caller is here, what it changes inside a guard is in the commits.
   delete of it is risky. A cycle (`X=$Y; Y=$X`) comes to nothing, and a chain
   longer than 16 steps, or a value that grows past 4 KiB or 16 values, is
   `unknown`.
-
+- `milo-guards-shell`: two or more variables side by side in one word
+  (`$X$Y`, `${X}${Y}`, `"$X$Y"`) are read as one variable is, and cases now
+  hold it ([#488](https://github.com/camiloazula/milo-guards/issues/488)).
+  The answers do not change: `cat $X$Y` is `safe` as `cat $X` is (a read of a
+  path only known when it runs is no finding), `rm -rf $X$Y`, `echo x > $X$Y`
+  and `curl -T $X$Y URL` are risky for the path only known when it runs, `$X$Y`
+  as a program is `unknown`, and variables the line gives values combine
+  (`X=~/.ssh; Y=/id_rsa; cat $X$Y` is `read_secret`).
 - `milo-guards-shell`: a POSIX `${x:-word}` is read for the word it comes to
   ([#487](https://github.com/camiloazula/milo-guards/issues/487)). In an
   agent's shell the variable is usually unset, so `cat ${X:-~/.ssh/id_rsa}`
@@ -32,7 +39,6 @@ a caller is here, what it changes inside a guard is in the commits.
   (`cat ${X:-README.md}`) stays `safe`. A word that holds a command
   substitution is still only known when it runs. One answer moves with it:
   `X=~/.ssh/id_rsa; cat ${X:-y}` is `read_secret`, as `cat $X` is.
-
 - `milo-guards-shell`: in cmd and PowerShell, `certutil`, `schtasks` and
   `robocopy` forms that trust, run or move are risky
   ([#475](https://github.com/camiloazula/milo-guards/issues/475)).
