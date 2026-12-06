@@ -14,3 +14,15 @@
 
 - Read `GUIDELINES.md`: the rules, each with a link to its detail in `docs/design/`. Its rules win on any conflict.
 - Read `CONTRIBUTING.md` before you run the gates or open a pull request: how to build, test and submit, and the only place the gates are described.
+
+## Development rules: model roles
+
+Each role in work on this repository runs on its own model, every one at high effort:
+
+| Role | Model | Model ID |
+|---|---|---|
+| Main agent (supervisor) | Opus 5.5 | `claude-opus-5-5` |
+| Planner and research | Fable 5.2 | `claude-fable-5-2` |
+| Developer | Sonnet 5.5 | `claude-sonnet-5-5` |
+| Reviewer | Opus 5.5 | `claude-opus-5-5` |
+| Mechanical and simple tasks | Haiku 5.5 | `claude-haiku-5-5` |
