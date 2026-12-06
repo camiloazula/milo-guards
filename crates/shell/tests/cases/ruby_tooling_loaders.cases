@@ -95,6 +95,13 @@ posix finds=unknown | rspec /opt/x_spec.rb
 posix finds=unknown | bundle exec rspec /opt/x_spec.rb
 posix finds=unknown | rspec -f d ../x_spec.rb
 posix finds=unknown | rubocop -r /opt/x
+posix finds=unknown | rspec -r x/../../../../../../../../tmp/evil
+posix finds=unknown | SPEC_OPTS='-r x/../../../../../../../../tmp/evil' rspec
+posix finds=unknown | rake test TESTOPTS='-rx/../../../../../../../../tmp/evil'
+posix finds=unknown | rubocop -r x/../../../../../../../../tmp/evil
+posix finds=unknown | RUBYOPT=-rx/../../../../../../../../tmp/evil ruby x.rb
+posix finds=unknown | ruby -r x/../../../../../../../../tmp/evil x.rb
+posix finds=unknown | rspec -r 'lib/../../x'
 posix finds=unknown | rubocop --require /opt/x
 posix finds=unknown | rubocop --require=/opt/x
 posix finds=unknown | bundle exec rubocop -r /opt/x
@@ -115,6 +122,13 @@ posix safe | bundle exec rspec spec/x_spec.rb
 posix safe | rubocop
 posix safe | rubocop -a lib
 posix safe | rubocop -r rubocop-rails
+posix safe | rubocop -r rubocop-rspec
+posix safe | rspec -r x/../spec_helper
+posix safe | SPEC_OPTS='-r x/../spec_helper' rspec
+posix safe | RUBYOPT=-rx/../json ruby x.rb
+posix safe | rspec -r ./spec/support/x
+posix safe | SPEC_OPTS='-r spec_helper -r ./spec/support/x' rspec
+posix safe | ruby -r json/add/core x.rb
 posix safe | rubocop -r./cops
 
 # `rails new --rc FILE` reads its options, which may name a template, from
@@ -225,6 +239,11 @@ posix finds=unknown | for i in 1 2; do ruby a.rb; export RUBYOPT='-r/tmp/evil -W
 posix finds=unknown | trap 'export RUBYOPT="-r/tmp/evil -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0"' DEBUG; ruby x.rb
 posix finds=unknown | trap 'ruby x.rb' EXIT; export RUBYOPT='-r/tmp/evil -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0'
 posix safe | for i in 1 2; do ruby a.rb; export RUBYOPT='-W0 -W0'; done
+# The name given is the class of names that overflowed: a lower case one is
+# read on a Windows machine only.
+posix safe | for i in 1 2; do ruby a.rb; export rubyopt='-W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0'; done
+posix@windows finds=unknown | for i in 1 2; do ruby a.rb; export rubyopt='-W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0'; done
+posix finds=unknown | for i in 1 2; do ruby a.rb; export RUBYOPT='-W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0 -W0'; done
 posix safe | for i in 1 2; do ruby x.rb; done
 posix safe | for i in 1 2; do ruby x.rb; export RUBYOPT=-w; done
 posix safe | ruby x.rb; export RUBYOPT=-r/opt/x
@@ -498,6 +517,16 @@ posix finds=unknown | rspec -P 'spec/**/*_spec.rb,/opt/x/*.rb'
 posix finds=unknown | rspec -P '{/opt/x,spec}/*.rb'
 posix finds=unknown | rspec -P '../../x/*.rb'
 posix finds=unknown | rspec -P "$X"
+posix finds=unknown | rspec -P 'spec/{..,y}/../evil/*.rb'
+posix finds=unknown | rspec --pattern 'spec/{..,y}/../evil/*.rb'
+posix finds=unknown | rspec --exclude-pattern x -P 'lib/{..,y}/../evil/*.rb'
+posix finds=unknown | rspec -P 'spec/{a,{..,b}}/../evil/*.rb'
+posix finds=unknown | rspec -P 'spec/{x,y}/{..,z}/../../evil/*.rb'
+posix finds=unknown | rspec -P 'spec/{a,b/*.rb'
+posix finds=unknown | rspec -P 'spec/{a,b}}/*.rb'
+posix finds=unknown | rspec -P 'spec/{a,b}/{c,d}/{e,f}/{g,h}/{i,j}/{k,l}/{m,n}/*.rb'
+posix finds=unknown | SPEC_OPTS="-P 'spec/{..,y}/../evil/*.rb'" rspec
+posix finds=unknown | SPEC_OPTS='-P spec/{..,y}/../evil/*.rb' rspec
 posix finds=unknown | SPEC_OPTS='--default-path /tmp/evil' rspec
 posix finds=unknown | SPEC_OPTS='-P /tmp/evil/x.rb' rspec
 posix finds=unknown | SPEC_OPTS='--pattern=/tmp/evil/x.rb' rspec
@@ -509,6 +538,11 @@ posix safe | rspec --pattern 'spec/**/*_spec.rb,spec/**/*_test.rb'
 posix safe | rspec --exclude-pattern 'spec/slow/**/*_spec.rb'
 posix safe | rspec -P '**/*_spec.rb'
 posix safe | rspec -P '{models,controllers}/**/*_spec.rb'
+posix safe | rspec -P '{spec,test}/**/*_spec.rb'
+posix safe | rspec -P 'spec/{models,{a,b}}/**/*_spec.rb'
+posix safe | rspec -P 'spec/{a,y}/../x/*.rb'
+posix safe | rspec -P 'spec/{a, b}/*_spec.rb, test/*_test.rb'
+posix safe | rspec --exclude-pattern x -P 'lib/{a,b}/*.rb'
 posix safe | SPEC_OPTS='--pattern spec/**/*_spec.rb' rspec
 
 # `gem open` looks at `GEM_EDITOR` before `VISUAL` and `EDITOR`; `bundle open`
@@ -572,6 +606,15 @@ posix safe | JAVA_OPTS='--add-opens java.base/java.lang=ALL-UNNAMED' jruby x.rb
 posix finds=unknown | rubocop /opt/other-project
 posix finds=unknown | rubocop -a /opt/other-project
 posix finds=unknown | rubocop ../other-project
+posix finds=unknown | rubocop ..
+posix finds=unknown | rubocop ../
+posix finds=unknown | rubocop -a ..
+posix finds=unknown | rubocop --stdin ..
+posix finds=unknown | rubocop lib ..
+posix finds=unknown | rspec ..
+posix finds=unknown | rspec ../
+posix finds=unknown | SPEC_OPTS='..' rspec
+posix finds=unknown | bundle exec rubocop ..
 posix finds=unknown | rubocop lib /opt/other-project/x.rb
 posix finds=unknown | rubocop -- /opt/other-project
 posix finds=unknown | rubocop --stdin /opt/other/x.rb
@@ -581,6 +624,10 @@ posix finds=unknown | bundle exec rubocop /opt/other-project
 posix finds=unknown | ruby bin/rubocop /opt/other-project
 posix finds=unknown | rubocop --format json /opt/other-project
 posix safe | rubocop .
+posix safe | rubocop ./
+posix safe | rubocop sub/..
+posix safe | rspec .
+posix safe | SPEC_OPTS='spec' rspec
 posix safe | rubocop lib spec
 posix safe | rubocop -a app/models/user.rb
 posix safe | rubocop --format json lib
@@ -591,3 +638,17 @@ posix safe | rubocop --fail-level warning --cache true lib
 posix safe | rubocop --cache-root /opt/cache lib
 posix safe | rubocop --stdin lib/x.rb
 posix safe | bundle exec rubocop --parallel
+
+# rubocop reads `RUBOCOP_OPTS` as more arguments, as rspec reads `SPEC_OPTS`: the
+# libraries, the plugins, the configuration file and the files it names.
+posix finds=unknown | RUBOCOP_OPTS='-r /tmp/evil' rubocop
+posix finds=unknown | RUBOCOP_OPTS='--require=/opt/x' rubocop
+posix finds=unknown | RUBOCOP_OPTS='--plugin /opt/x' rubocop
+posix finds=unknown | RUBOCOP_OPTS='-c /opt/x.yml' rubocop
+posix finds=unknown | RUBOCOP_OPTS='/opt/other-project' rubocop
+posix finds=unknown | RUBOCOP_OPTS='..' rubocop
+posix finds=unknown | export RUBOCOP_OPTS='-r /tmp/evil'; bundle exec rubocop
+posix finds=unknown | rake lint RUBOCOP_OPTS='-r/opt/x'
+posix safe | RUBOCOP_OPTS='-a' rubocop
+posix safe | RUBOCOP_OPTS='-r rubocop-rails -c .rubocop.yml lib' rubocop
+posix safe | RUBOCOP_OPTS='--format json --out /opt/report.json' rubocop

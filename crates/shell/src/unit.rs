@@ -1202,6 +1202,14 @@ impl Noted {
             .map(|value| (&value.name, &value.value, value.sure))
     }
 
+    /// Each value as [`Self::newest_sure_first`] gives it, with the classes of
+    /// names the line set more of than are noted up to it ([`OVERFLOW_MAIN`],
+    /// [`OVERFLOW_OTHER`]): what a mark with no name stands for.
+    fn newest_marked_first(&self) -> impl Iterator<Item = (&String, &Arg, u8)> {
+        std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
+            .map(|value| (&value.name, &value.value, value.overflow))
+    }
+
     /// The value the line last gave one of the variables that make a program
     /// load a library first, and that loads one (see
     /// [`crate::launch::loads_library`]): found by following those values
@@ -1498,15 +1506,17 @@ pub(crate) fn is_option_loader(loader: &str) -> bool {
 
 /// The loaders of [`RUBY_LOADERS`] that hold options: Ruby's, `JRuby`'s and
 /// `TruffleRuby`'s, rake's, the ones rspec and rake's test task hand a test
-/// run (`SPEC_OPTS`, `TESTOPTS`), and the JVM's (`JAVA_TOOL_OPTIONS` of every
+/// run (`SPEC_OPTS`, `TESTOPTS`), the ones rubocop reads as more arguments
+/// (`RUBOCOP_OPTS`), and the JVM's (`JAVA_TOOL_OPTIONS` of every
 /// JVM, `JDK_JAVA_OPTIONS` of `java`, `JAVA_OPTS` of the scripts that start
 /// one, `JRuby`'s among them).
-const OPTION_LOADERS: [&str; 13] = [
+const OPTION_LOADERS: [&str; 14] = [
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
     "RAKEOPT",
     "SPEC_OPTS",
+    "RUBOCOP_OPTS",
     "TESTOPTS",
     "TESTOPT",
     "TEST_OPTS",
@@ -1518,12 +1528,13 @@ const OPTION_LOADERS: [&str; 13] = [
 ];
 
 /// The names of [`ruby_loader`].
-const RUBY_LOADERS: [&str; 32] = [
+const RUBY_LOADERS: [&str; 33] = [
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
     "RAKEOPT",
     "SPEC_OPTS",
+    "RUBOCOP_OPTS",
     "TESTOPTS",
     "TESTOPT",
     "TEST_OPTS",
@@ -5777,16 +5788,23 @@ impl Split {
         let count = self.argument_variables.len().saturating_sub(from);
         let mut found: Vec<RubyValue> = self
             .argument_variables
-            .newest_sure_first()
+            .newest_marked_first()
             .take(count.min(MOST_LOOKED_AT))
             // An entry with no name is the mark of a value the line set past
             // what is noted ([`Noted::mark_ruby_overflow`]): the value is not
-            // held, so it is a value only known when it runs.
+            // held, so it is a value only known when it runs, named as the
+            // class of names that overflowed (the lower case is one a
+            // POSIX machine does not read).
             .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
-            .map(|(name, value, _)| {
+            .map(|(name, value, overflow)| {
                 if name.is_empty() {
+                    let name = if overflow & OVERFLOW_MAIN == 0 {
+                        "rubyopt"
+                    } else {
+                        "RUBYOPT"
+                    };
                     (
-                        "RUBYOPT".to_string(),
+                        name.to_string(),
                         Arg::Unknown("variables set past what is read".to_string()),
                     )
                 } else {
@@ -8831,6 +8849,7 @@ mod tests {
             "JRUBY_OPTS",
             "RAKEOPT",
             "SPEC_OPTS",
+            "RUBOCOP_OPTS",
             "TESTOPTS",
             "JAVA_TOOL_OPTIONS",
             "JAVA_OPTS",

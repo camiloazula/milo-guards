@@ -2108,12 +2108,14 @@ impl Checker<'_> {
             // The options of rspec and of rake's test task, and of a JVM,
             // are many; only the ones that load code are read, and the
             // others change nothing about what is loaded.
-            "SPEC_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT" => {
+            "SPEC_OPTS" | "RUBOCOP_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT" => {
                 // rake's test task hands its value to `sh` in the line that
                 // runs the tests, and its loader requires each word that is no
                 // option.
                 let loads = if loader == "SPEC_OPTS" {
                     spec_loads(text)
+                } else if loader == "RUBOCOP_OPTS" {
+                    option_loads("rubocop", text)
                 } else {
                     testopts_loads(text)
                 };
@@ -2320,8 +2322,11 @@ impl Checker<'_> {
             for place in read.places {
                 self.runs_outside(unit, &place, false, LOADS_OUTSIDE, true);
             }
+            // A folder that holds the workspace (`..`) is one of its own
+            // projects' as far as the tool goes: it reads the configuration
+            // and the specs of the folders it walks.
             for file in read.files {
-                self.runs_outside(unit, &file, true, SCRIPT_OUTSIDE, false);
+                self.runs_outside(unit, &file, true, SCRIPT_OUTSIDE, true);
             }
         }
         let (files, why): (Vec<Arg>, &str) = match key {
@@ -4015,6 +4020,14 @@ fn has_shell_syntax(text: &str) -> bool {
 /// word is let be, as the `-f` of a format is. `None` for a value a shell or
 /// `Shellwords` would split differently.
 pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
+    option_loads("rspec", text)
+}
+
+/// What an option list of the tool `key` (`rspec`, or `rubocop` for its
+/// `RUBOCOP_OPTS`, which it reads as more arguments) loads, as
+/// [`spec_loads`] says; `None` too for a word the options of the tool make
+/// only known when it runs (a pattern whose braces are not read).
+pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>> {
     if has_shell_syntax(text) {
         return None;
     }
@@ -4022,17 +4035,18 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
         .split_whitespace()
         .map(|word| Arg::Known(word.to_string()))
         .collect();
-    let read = crate::launch::tool_loads("rspec", &words)?;
-    let texts = |args: Vec<Arg>, kind: Load| -> Vec<(Load, String)> {
-        args.iter()
-            .filter_map(Arg::known)
-            .map(|text| (kind, text.to_string()))
-            .collect()
-    };
-    let mut found = texts(read.libraries, Load::Library);
-    found.extend(texts(read.paths, Load::List));
-    found.extend(texts(read.places, Load::Folder));
-    found.extend(texts(read.files, Load::File));
+    let read = crate::launch::tool_loads(key, &words)?;
+    let mut found = Vec::new();
+    for (args, kind) in [
+        (read.libraries, Load::Library),
+        (read.paths, Load::List),
+        (read.places, Load::Folder),
+        (read.files, Load::Folder),
+    ] {
+        for arg in args {
+            found.push((kind, arg.known()?.to_string()));
+        }
+    }
     Some(found)
 }
 
@@ -4121,13 +4135,26 @@ fn is_fetched(location: &str) -> bool {
 
 /// Whether `name`, a library of Ruby, is a path (Ruby's `require` expands a
 /// `~` and reads an absolute one as it is): rooted, home-relative or
-/// `./`-relative, with a drive or as a share.
+/// `./`-relative, with a drive or as a share, or one a `..` leaves the
+/// folder it is looked up in.
 fn ruby_path(name: &str) -> bool {
-    name.starts_with(['/', '~', '\\'])
+    // A `..` that cancels a folder before it is no path (`net/../json`), one
+    // that leaves the folder a library is looked up in is
+    // (`x/../../../tmp/evil`).
+    let mut depth = 0usize;
+    let mut leaves = false;
+    for part in name.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." if depth == 0 => leaves = true,
+            ".." => depth -= 1,
+            _ => depth += 1,
+        }
+    }
+    leaves
+        || name.starts_with(['/', '~', '\\'])
         || name.starts_with("./")
-        || name.starts_with("../")
         || name.starts_with(".\\")
-        || name.starts_with("..\\")
         || path::drive_of(name).is_some()
 }
 

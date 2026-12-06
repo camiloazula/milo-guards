@@ -1966,27 +1966,82 @@ const RSPEC_VALUES: [&str; 16] = [
 /// and a part joined to the default path unless it is absolute).
 const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
 
+/// The most paths a value of rspec's patterns is expanded to; a value with
+/// more is read as one only known when it runs.
+const MOST_PLACES: usize = 64;
+
 /// A value of rspec's `--default-path`, `--pattern` or `--exclude-pattern`
-/// as the places it names: the whole, and each part of a list at its commas,
-/// with the braces of a group dropped (`{models,spec}/*.rb` names
-/// `models/*.rb` and `spec/*.rb`, and a group that opens an absolute path is
-/// read as the path).
+/// as the places it names. rspec hands the patterns to `Dir.glob` as one
+/// group of alternatives (`{a,b}`, a comma and the spaces around it being the
+/// separator), so the value is expanded the way a glob expands it: each
+/// brace group into its alternatives, nested ones too, and each path it makes
+/// is a place (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`). A value
+/// whose braces do not pair, that has an escape next to them or that expands
+/// to more than [`MOST_PLACES`] is only known when it runs.
 fn place_parts(value: Arg) -> Vec<Arg> {
     let Some(text) = value.known() else {
         return vec![value];
     };
-    let plain = text.replace(['{', '}'], "");
-    let mut found = vec![Arg::Known(plain.clone())];
-    if plain.contains(',') {
-        found.extend(
-            plain
-                .split(',')
-                .map(str::trim)
-                .filter(|part| !part.is_empty())
-                .map(|part| Arg::Known(part.to_string())),
-        );
+    match expand_braces(text) {
+        Some(paths) => paths.into_iter().map(Arg::Known).collect(),
+        None => vec![Arg::Unknown(
+            "a pattern of files whose braces are not read".to_string(),
+        )],
     }
-    found
+}
+
+/// What a glob makes of the patterns `text` (a list at its commas, as rspec
+/// reads it): each of the paths its braces expand to, `None` when they cannot
+/// be read (see [`place_parts`]).
+fn expand_braces(text: &str) -> Option<Vec<String>> {
+    if text.contains('\\') && text.contains(['{', '}']) {
+        return None;
+    }
+    // rspec strips the spaces around each comma and wraps the list in braces.
+    let list = text.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    let mut pending = vec![format!("{{{list}}}")];
+    let mut found = Vec::new();
+    while let Some(path) = pending.pop() {
+        let Some(open) = path.find('{') else {
+            if path.contains('}') {
+                return None;
+            }
+            if !path.is_empty() {
+                found.push(path);
+            }
+            continue;
+        };
+        // The group that opens at `open`, and where it closes.
+        let mut depth = 0usize;
+        let mut close = None;
+        let mut cuts = Vec::new();
+        for (at, c) in path.char_indices().skip_while(|(at, _)| *at < open) {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(at);
+                        break;
+                    }
+                }
+                ',' if depth == 1 => cuts.push(at),
+                _ => {}
+            }
+        }
+        let close = close?;
+        let (before, after) = (&path[..open], &path[close + 1..]);
+        let mut start = open + 1;
+        cuts.push(close);
+        for cut in cuts {
+            pending.push(format!("{before}{}{after}", &path[start..cut]));
+            start = cut + 1;
+        }
+        if pending.len() + found.len() > MOST_PLACES {
+            return None;
+        }
+    }
+    Some(found)
 }
 
 /// The options of rubocop that take the next word as their value (the ones

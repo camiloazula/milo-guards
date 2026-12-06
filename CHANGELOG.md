@@ -36,13 +36,27 @@ a caller is here, what it changes inside a guard is in the commits.
   NAME=v cmd` gives `cmd` the assignment. Also `unknown`: `rspec
   --default-path /tmp/evil`, `-P` and `--pattern` outside the workspace
   (`-w` and `--warnings` of rspec take no value, so `rspec --warnings
-  /opt/x_spec.rb` is read), `rubocop /opt/other-project` (the configuration of
-  the folder of each file it inspects loads code), `rake test
+  /opt/x_spec.rb` is read), `rubocop /opt/other-project` and `rubocop ..` (the
+  configuration of the folder of each file it inspects loads code, and a
+  folder that holds the workspace is outside it, for `rspec ..` too),
+  `RUBOCOP_OPTS='-r /tmp/evil' rubocop` (rubocop reads it as more arguments),
+  `rspec -P 'spec/{..,y}/../evil/*.rb'` (a pattern is expanded as a glob
+  expands its braces, and judged by each path), a library whose `..`s
+  leave the folder it is looked up in (`rspec -r x/../../../../tmp/evil`, in `SPEC_OPTS`, `TESTOPTS` and
+  `RUBYOPT` too), `rake test
   TESTOPTS=test/../../x.rb`, `SPEC_OPTS` and `rubocop -c` of a file that
   leaves the workspace by a `..`, `chruby-exec '3.3; CMD' -- ls`,
   `JDK_JAVA_OPTIONS=@/tmp/args` and `JAVA_TOOL_OPTIONS` of `--patch-module`,
   `-agentlib:` and the like, and a loop or a `DEBUG` trap that sets `RUBYOPT`
-  to more values than are read. No everyday answer moves. Left as
+  to more values than are read (one that overflowed in a lower case name
+  stays `safe` on a POSIX machine). Two everyday lines moved from `safe` to
+  `unknown`: a JVM's options that the guard cannot place as a path
+  (`JAVA_OPTS='-agentlib:jdwp=…' jruby x.rb`; `@FILE`, `-Xrun`,
+  `--patch-module` and the rest of that list too), and rubocop given a
+  folder or a file outside the workspace in the places it reads one
+  (`rubocop --include /opt/x`, `--options /opt/x`, `-I /opt/x` and `-O
+  /opt/x`, which rubocop does not take, now read as operands). No other
+  everyday answer moves. Left as
   they were: a Rakefile or a Gemfile the folders above the workspace hold, and
   `java -javaagent:` on the command line.
 
