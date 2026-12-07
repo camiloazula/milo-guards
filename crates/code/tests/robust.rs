@@ -277,7 +277,7 @@ fn code_nested_very_deeply_ends() {
 
 #[test]
 fn code_longer_than_the_limit_is_unread_and_never_understood() {
-    // The longest code the reader reads is `MAX_LEN` (16 KiB): a byte more,
+    // The longest code the reader reads is `MAX_LEN` (64 KiB): a byte more,
     // whatever it is, is an `unread` act alone and not understood, never a
     // reading of the part that is harmless.
     for language in [Python, JavaScript, Ruby] {

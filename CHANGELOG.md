@@ -6,6 +6,35 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`, `milo-guards-script`, `milo-guards-shell`: the code
+  reader reads code of up to 64 KiB (`MAX_LEN`), where it read up to 16 KiB
+  ([#402](https://github.com/camiloazula/milo-guards/issues/402)). A name set
+  to a long value and then read through many member chains of just under the
+  reader's depth (`x = aaa…`, then `x.b.b.b…` on every line) took 938 ms
+  in Python and 1.5 s in JavaScript at 64 KiB, because each link of each
+  chain was worked out again down to its root, copying the long value, once the bound on the names the reader keeps
+  was full, and the budget counted that work as one unit for each name, not for
+  its bytes. The bytes of each member, call or assignment name the reader
+  works out now count as work (one unit for each 256 bytes, a count and never
+  a clock): that shape is stopped by the budget (the code is not read, as
+  before, so the answer is as risky as it was) and takes 65 ms at 64 KiB. The
+  bytes the lexers may be handed beside the code's length are 16 MiB, where
+  they were 24 MiB, for a lexer that goes over the same text again, which a
+  slow runner does some nine times slower (a run of comment lines in a block
+  of Python is read up to some 2,100 short lines, not 2,570, past which the
+  code is not read). The slowest call measured at 64 KiB takes some 150 ms
+  and the most memory is 48 MB, on a
+  thread of 1 MiB (`docs/design/code.md`, "The length limit"). Code between
+  16 KiB and 64 KiB is read where it was `unreadable` (the script guard) or
+  `unknown` (inline code of a shell line, whose own limit on a line is 64 KiB
+  and is unchanged), act by act, and code of 64 KiB or less that the budget
+  stops on is not read, as it was at any length. Ruby with an embedded
+  document that never ends (`=begin` with no `=end`) and holds another
+  `=begin` at a line's start is not read at all, where it was parsed (the
+  grammar's scanner goes over such a run again from each `=begin`, and it
+  cost 0.1 s at 16 KiB and 0.17 s at 64 KiB here, ten times that on a slow
+  runner); Ruby has a syntax error there, so no act is lost, and the answer
+  is as risky as it was or more.
 - `milo-guards-shell`: git config, repositories and programs from outside the
   workspace are read like the files of config a line already points git at
   ([#482](https://github.com/camiloazula/milo-guards/issues/482)).

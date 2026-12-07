@@ -335,6 +335,17 @@ fn ruby_doc_end(text: &[u8], at: usize) -> Option<usize> {
     }
     // Both ends are the same, or neither is: a document to the end of the
     // code. What stands in it is read once, the next `=begin` in it is text.
+    // A document that never ends and holds another `=begin` at a line's
+    // start is not read: the scanner of the grammar goes over it again from
+    // each of them, and Ruby has a syntax error there, so nothing runs.
+    if ruby.is_none()
+        && grammar.is_none()
+        && text[body..]
+            .split(|&b| b == b'\n')
+            .any(|line| line.starts_with(b"=begin") && line.get(6).is_none_or(|&b| ruby_space(b)))
+    {
+        return None;
+    }
     (grammar == ruby).then_some(ruby.map_or(text.len(), |end| end + 4))
 }
 
@@ -1585,6 +1596,19 @@ mod tests {
         assert_eq!(depth("x\n__END__\n(((("), 0);
         assert_eq!(depth("def `(c); end"), 2);
         assert_eq!(depth("class << self\nend"), 1);
+    }
+
+    #[test]
+    fn a_document_that_never_ends_and_holds_another_is_not_read() {
+        let raw = |code: &str| ruby_raw(code.as_bytes());
+        // The grammar's scanner goes over such a run again from each
+        // `=begin`; one document that never ends is read, as before.
+        assert_eq!(raw("=begin\n=begin\nx\n"), Some(Raw::Doc));
+        assert_eq!(raw("x\n=begin \ny\n=begin\t\n"), Some(Raw::Doc));
+        assert_eq!(raw(&"=begin\n".repeat(9000)), Some(Raw::Doc));
+        assert_eq!(raw("=begin\nx = 1\n"), None);
+        assert_eq!(raw("=begin\n =begin\n"), None);
+        assert_eq!(raw("=begin\n=begin\n=end\n"), None);
     }
 
     #[test]

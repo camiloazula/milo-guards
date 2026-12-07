@@ -233,7 +233,7 @@ pub fn target_shell(paths: &Paths) -> TargetShell {
     }
 }
 
-/// The longest code judged, in bytes: the code reader's limit, 16 KiB (see
+/// The longest code judged, in bytes: the code reader's limit, 64 KiB (see
 /// [`milo_guards_code::MAX_LEN`]). Longer code is [`Rule::Unreadable`],
 /// `is too long to read`.
 pub const MAX_LEN: usize = milo_guards_code::MAX_LEN;
