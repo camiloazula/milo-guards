@@ -4047,17 +4047,18 @@ fn long_inline_code_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-fn many_calls_with_names_of_two_long_strings_are_read_in_a_tenth_of_a_second() {
+fn many_calls_with_names_of_two_long_strings_are_read_in_a_quarter_of_a_second() {
     let _serial = serial();
     // Four names that each hold one of two strings of 3.8 KB, among the words
     // of each of many calls that start a program, at the reader's length
-    // limit, and a delete after them: 4,900 lists of 15 KB, which the shell
-    // judged in 0.33 s (0.76 s for the call of 3 KiB, 86 MB). The reader
-    // holds the bytes of the lists of all its calls (`LISTED_BYTES` in
+    // limit, and a delete after them: 4,900 lists of 15 KB at 16 KiB, which
+    // the shell judged in 0.33 s (0.76 s for the call of 3 KiB, 86 MB). The
+    // reader holds the bytes of the lists of all its calls (`LISTED_BYTES` in
     // `milo-guards-code`, held there in every build): the calls past what the
-    // code may build are one list each, and the line takes some 20 ms. The
-    // bar is the tenth of a second, a third of what the shape took.
-    const BAR: Duration = Duration::from_millis(100);
+    // code may build are one list each, and the line takes some 20 ms at
+    // 16 KiB and some 120 ms at the limit, 64 KiB. The bar is the quarter of
+    // a second the length limit is held to.
+    const BAR: Duration = Duration::from_millis(250);
     let rows = long_program_calls()
         .into_iter()
         .chain(two_way_calls_then().into_iter().map(|(line, _)| line));
@@ -5253,7 +5254,7 @@ fn code_of_many_chdirs_is_read_in_linear_time() {
     // takes at most ten times as long. The quadratic read took 5 to 8 times
     // (it is a part of the time of the line), so this row does not tell it
     // from a linear one, only a read much worse than it; the reader reads no
-    // code past 16 KiB, so the time grows with the code to it and stops.
+    // code past 64 KiB, so the time grows with the code to it and stops.
     let paths = posix();
     for (what, head, unit, tail) in CHDIR_SHAPES {
         let held = steady_by(

@@ -114,7 +114,7 @@ Six more functions are for what a caller meets next to the code:
   newline are dropped and the scheme has no case. A relative `./x.js` and an
   installed package (`fs`, `node:fs`) are not foreign.
 
-The limits a caller holds code to are constants: `MAX_LEN` (16 KiB, the
+The limits a caller holds code to are constants: `MAX_LEN` (64 KiB, the
 longest code the reader reads, a limit set by measurement: see
 [The length limit](#the-length-limit)), `MAX_DEPTH` (8, how deep code may run
 code, `exec("…")` inside `exec("…")`) and `MAX_TREE_DEPTH` (400, how deep a
@@ -423,52 +423,72 @@ the guards answer as code too deeply nested to read, never safe.
 
 ### The length limit
 
-The reader reads code of at most `MAX_LEN` bytes, 16 KiB, and no longer. It
+The reader reads code of at most `MAX_LEN` bytes, 64 KiB, and no longer. It
 was 64 KiB in the first releases, 3 KiB from 0.2.0 (a deliberate limit, while
-the cost of a reading was not bounded some other way), and is 16 KiB since the
-scan, the budget and the bounds on what a reading keeps (below) hold every
-costly shape found up to it. Longer
+the cost of a reading was not bounded some other way), 16 KiB from 0.3.9, when
+the scan, the budget and the bounds on what a reading keeps (below) held every
+costly shape found up to it, and is 64 KiB again since the bytes of each name
+the reader works out count as work ([#402](https://github.com/camiloazula/milo-guards/issues/402),
+below). Longer
 code is not read, before it is scanned or parsed: `read` gives an `Unread`
 act, `understand` says `NotUnderstood`, `parses` says no, and `gives_input`
 and `gives_shell_a_list` say it may; the script guard calls it `unreadable`,
-`is too long to read`, and the shell guard calls the inline code of a line
-(`python3 -c`, `node -e`, an interpreter's input, a here-document) that long
-`unknown`, `runs code the guard does not read`, as it calls any code the
-reader does not read. The shell guard's own limit on a line is longer, 64 KiB:
-a line past it is `unreadable` for its length before its code is looked at,
-and a line between holds inline code of more than 16 KiB, which is `unknown`.
-One limit holds for the three languages: every shape measured fits the bar at
-16 KiB in each, so none has a limit of its own, and `MAX_LEN` is the public
-upper bound a caller holds code to.
+`is too long to read`, and the shell guard calls a line that long
+`unreadable` for its length before its code is looked at: its own limit on a
+line is the same, 64 KiB, so no line holds inline code the reader refuses for
+its length (a line holds the code and the words around it, so the code of a
+line is a little shorter than the line). One limit holds for the three
+languages: every shape measured fits the bar at 64 KiB in each, so none has a
+limit of its own, and `MAX_LEN` is the public upper bound a caller holds code
+to.
 
-**Why 16 KiB and not 64 KiB.** The budget and the bounds hold every shape
-found at 64 KiB in counts (memory and work), but one shape found by the last
-review costs more than the bar in time from about 24 KiB on, whatever the
-counts allow: a name set to a long value (about 0.45 of the code), then member
-chains of 200 to 390 links on that name, on each line (`x = aaa…`, then
-`x.b.b.b…` on every line; JavaScript the same with `var` and `;`). It costs
-more with the length than the budget's counts hold it to, and no count bounds
-it yet. Measured for `read`, the slowest of its calls, in a release build on a
-thread of 1 MiB:
+**Why it was 16 KiB, and what raised it.** One shape found by the review of
+0.3.9 cost more than the bar in time from about 24 KiB on, whatever the
+counts allowed: a name set to a long value (about 0.45 of the code), then
+member chains of 200 to 390 links on that name, on each line (`x = aaa…`, then
+`x.b.b.b…` on every line; JavaScript the same with `var` and `;`). The names a
+reading keeps are held to 32 MiB (`NAMES_KEPT`); once that is full, each link
+of each chain was worked out again down to its root, copying the long value
+at each link, and the budget counted that work as one unit for each name, not
+for its bytes. The names worked out now count their bytes: a name that is not
+an identifier (a member, a call, a chain of assignments) that the walk works
+out spends one unit of the walk for each 256 bytes it is long
+(`WALK_NAME_BYTES`), beside the unit for working it out. Real code spends
+none of it (its names are tens of bytes), a name read from the names kept
+costs what it did (its bytes are bound by `NAMES_KEPT`), and the same answer
+holds on every machine, since it is a count. The shape is now stopped at
+64 KiB by the budget (the code is not read, and says so) and takes 61 ms
+there. Measured for `read`, the slowest of its calls, in a release build on a
+thread of 1 MiB, before (the review's measurement and this one) and after:
 
-| Length | `read`, a name of 0.45 of the code through chains of 300 links |
-| --- | --- |
-| 16 KiB | 13 ms (35 MB) |
-| 24 KiB | 173 ms |
-| 32 KiB | 252 ms |
-| 64 KiB | 938 ms |
+| Length | `read`, a name of 0.45 of the code through chains of 300 links, before | after |
+| --- | --- | --- |
+| 16 KiB | 13 ms (35 MB) | 13 ms |
+| 24 KiB | 173 ms | |
+| 32 KiB | 252 ms | |
+| 64 KiB | 938 ms (1.5 s JavaScript, with the load of the timing test) | 61 ms (Python), 65 ms (JavaScript) |
 
 (The review measured 206 ms at 24 KiB, 423 ms at 32 KiB and 1 s at 64 KiB over
-all of the calls, the shell guard's among them.) 16 KiB holds it with margin,
-and is held by `tests/timing.rs` with the other costly shapes. Its fix, which
-would let the limit rise again, is
-[#402](https://github.com/camiloazula/milo-guards/issues/402).
+all of the calls, the shell guard's among them.) `tests/timing.rs` holds it
+with the other costly shapes at the limit, and `tests/parse_budget.rs` holds
+its count in every build.
+
+At 64 KiB one other row came to the edge of the bar before the length was
+raised: a document opened on every line of Ruby (`=begin` on each) took 250 to
+265 ms at 48 KiB and past it, where the budget stops it: the bytes the lexers
+may be handed beside the code's own (`HANDED_BASE`) were 24 MiB, "all in
+about 0.2 s", and the rest of a reading came on top. They are 16 MiB now (the
+row takes 190 to 210 ms, and 112 ms at 16 KiB): real code is handed a few
+times its length, a few hundred KB at 64 KiB. What it changes is the run of
+comment lines in a block, which the Python scanner reads again at each line
+and which is handed some `4·n²` bytes: a run is read up to some 2,100 short
+lines (20 KB of comments) where it was read up to 2,570.
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
-`tests/argument_lists.rs`) lift the limit (`testing::lift_length_limit`) and
-read code at every size from 1 KiB to 64 KiB, so the budget stays held to
-every shape it stops at every length it was measured at, which says nothing of
-the time at those lengths.
+`tests/argument_lists.rs`) lift the limit (`testing::lift_length_limit`, to
+the length the budget was measured to, which is the limit now) and read code
+at every size from 1 KiB to 64 KiB, so the budget stays held to every shape
+it stops at every length it was measured at.
 
 The scan and the budget below hold every shape of costly code found, as the
 grammars' lexers read the text. What they would not hold costs what the
@@ -490,7 +510,9 @@ an allocator written for the measuring program (a program of its own, which
 the workspace's `unsafe_code = forbid` keeps out of the tests) that counts
 Rust's allocations and, through tree-sitter's `set_allocator`, its own.
 
-The shapes measured, at 3, 8, 12 and 16 KiB: every shape of
+The shapes measured, at 3, 8, 12 and 16 KiB (the measuring program, which
+the tables below are of, was run at those lengths; the repository's own tests
+then hold the shapes at 64 KiB, as set out after the tables): every shape of
 `tests/parse_budget.rs`, `tests/timing.rs` and `tests/stack.rs` and every row
 of the scan's table below (1,336 to 1,374 for each length, in Python,
 JavaScript and Ruby, among them Python the grammar reads two ways at once,
@@ -544,7 +566,9 @@ shapes before it did not make large:
   names of two short strings, 256 lists a call, spend it in some 16 calls of
   40 bytes, so the acts after them must be read, and are.
 - **A name set to a long value, read through member chains on each line**,
-  the shape above, which sets the limit: 13 ms and 35 MB at 16 KiB.
+  the shape above, which held the limit at 16 KiB: 13 ms and 35 MB at 16 KiB,
+  and at 64 KiB 61 to 65 ms for `read` and 35 ms for `understand` (the
+  bytes of the names counted, so the budget stops it).
 
 The table is the slowest single call and the most memory of every row
 measured at the length:
@@ -566,6 +590,24 @@ and the shell guard on its code, the least of three runs):
 | a name read many times (Python) | 3 ms, 2 MB | 7 ms, 10 MB | 10 ms, 21 MB | 14 ms, 36 MB |
 | names of two strings among many words (JavaScript) | 17 ms, 10 MB | 23 ms, 14 MB | 24 ms, 10 MB | 31 ms, 15 MB |
 | a name set to a long value read through member chains | 2 ms, 2 MB | 8 ms, 9 MB | 9 ms, 20 MB | 12 ms, 35 MB |
+
+At 64 KiB, the repository's own tests (`just timing`: `tests/timing.rs`,
+`tests/memory.rs` and `tests/stack.rs` of the reader, the script guard and the
+shell guard, in a release build, on a thread of 1 MiB) hold every costly shape
+of `tests/common/shapes.rs` and the shapes of the scan's table at the limit,
+and the slowest single call of the reader at the limit is 210 ms (`understand`
+of Ruby with a document opened on every line, 65,527 bytes; 190 ms for
+`read`), then 122 ms (`read`, Python, a name of half the code read many
+times), 101 ms (`read`, JavaScript, names of several strings among many
+words) and 100 ms (a chain of calls with arguments), within the bar of a
+quarter of a second; the shell guard on the shape of many calls with names of
+two long strings takes 120 to 130 ms at the limit (`tests/timing.rs` of the
+shell guard holds it to the bar). The most memory is 48 MB (the reader, a name
+of half the code read many times, 65,535 bytes) and 40 MB (the shell guard,
+inline code of thousands of `chdir`s, 65,531 bytes), against 256 MB, and no
+reading overflows a thread of 1 MiB. These are the runs of one machine, the
+least of three, and vary by some ten per cent with its load; the ratio to
+plain code that `tests/timing.rs` holds the shapes to does not.
 
 The slowest calls are plain valid code read at the grammar's own speed and
 the shapes the budget stops at its counts, which take at most what the
@@ -612,20 +654,21 @@ before the parse ([#401](https://github.com/camiloazula/milo-guards/issues/401))
 and `tests/memory.rs` of the shell guard holds the shapes at 64 KiB to 256
 MB.
 
-So every shape measured fits the bar at 16 KiB, and the claim is that, not
+So every shape measured fits the bar at 64 KiB, and the claim is that, not
 that every shape fits.
 
 The real files, windowed so, cost at most 18 ms (Python), 12 ms (JavaScript)
-and 13 ms (Ruby) a call at 16 KiB, and no more than 4 MB.
+and 13 ms (Ruby) a call at 16 KiB, and no more than 4 MB; they were not
+measured again at 64 KiB.
 
 The price of the limit is code that is not read. Of the files on this
 machine, 60 % of 650 Python, 39 % of 1,144 JavaScript and 41 % of 10,321
 Ruby are longer than 3 KiB, 19 %, 7 % and 8 % are longer than 16 KiB, and 1.7 %,
 0.9 % and 1.5 % are longer than 64 KiB (counted as the first measurement did,
 by the bytes of each file that is UTF-8): the script guard called each of
-the first `unreadable` where the limit was 3 KiB, and does so for the 19 %,
-7 % and 8 % now. Inline code that long on a shell line is as rare as such
-lines are.
+the first `unreadable` where the limit was 3 KiB, did so for the 19 %, 7 % and
+8 % where it was 16 KiB, and does so for the 1.7 %, 0.9 % and 1.5 % now.
+Inline code that long on a shell line is as rare as such lines are.
 
 ### Errors
 
@@ -711,7 +754,7 @@ scan only ever refuses code, which is then not parsed:
 
 | What the scan counts | Bound | What it stops |
 | --- | --- | --- |
-| the code's length | 16 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
+| the code's length | 64 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
 | the openers left open at once: brackets; in Python each string in a format string's field, and each field; in JavaScript each template and `${…}` field, and each JSX element and `{…}` in one | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, as deep as what is left open, as it merges the ways it reads the code |
 | the brackets (`(`, `[`, `{`) left open at once, counted so that no misreading lowers the count: every opener counts, in strings and comments too; a closer closes the last opener where the reading of the text saw code and no comment may be open by the bytes alone (after a `#`, `//`, `<!--` or `-->` on its line, or between `/*` and `*/`), and anywhere else only an opener of its kind with nothing between them that could start or end a string, a comment, a regular expression, a template's text or JSX | 2,000 (`MAX_RAW_DEPTH`): past it, not read | the same, where the reading of the text was misled: closers inside a comment once cancelled the openers before them, so blocks nested some thousands deep to the grammar overflowed a thread of 1 MiB; tree-sitter's parse overflowed one at some 11,000 blocks nested by labels, the least of any shape the other bounds let through |
 | in JavaScript, on the bytes alone, the word `await` (wherever it stands, after a `.` or `...` too) followed, past anything that is not part of a name, and past an HTML-like comment read both as one, to where the grammar ends it (a line feed, U+2028 or U+2029; it runs past a carriage return), and as none, by a `/`, in strings and comments too | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name divided and as the keyword before a regular expression |
@@ -892,7 +935,7 @@ For a budget made for `len` bytes:
 | Count | Bound | What it stops |
 | --- | --- | --- |
 | reports of the parser's progress (one each 100 steps) | `len / 6` and 64 in all (`REPORT_BYTES`, `REPORT_BASE`) | the backstop for a parse that moves on at a cost the counts below do not see, and a line of many pieces that each meet an error |
-| bytes handed to the lexers, 256 at a time, each byte handed with the log on counted 12 times | `64 · len` and 24 MiB (`HANDED_BYTES`, `HANDED_BASE`, `LOGGED_WEIGHT`) | a lexer that goes over the same text again and again |
+| bytes handed to the lexers, 256 at a time, each byte handed with the log on counted 12 times | `64 · len` and 16 MiB (`HANDED_BYTES`, `HANDED_BASE`, `LOGGED_WEIGHT`) | a lexer that goes over the same text again and again |
 | drops and merges of the versions a parse keeps (`condense`), over the code the lexers move through: each counts one, each byte takes back a quarter of a thousandth, and what is left over is carried from parse to parse within the budget | 384 left over at any point, so 256 for each KB of any stretch of the code and 384 (`TANGLE_RATE`, `TANGLE_BASE`) | code the grammar reads two ways at once more densely than any real code |
 | choices between the trees of two ways, as a step that goes back through versions merged before builds a tree for each (`select_…`) | 512 in one parse (`MAX_SELECTED`), 1,024 in all (`SELECTED_IN_ALL`) | steps whose work grows with the ways merged, which no count of steps sees |
 | reports a parse makes without the log (below) | 32 in one parse (`MAX_QUIET`), 64 in all (`QUIET_IN_ALL`) | code read in pieces, each to its end where no count sees it |

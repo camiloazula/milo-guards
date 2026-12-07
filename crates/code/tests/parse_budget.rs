@@ -10,7 +10,7 @@
 //! same on every machine, and this runs in every build.
 //!
 //! Each shape is read at each size, from a kilobyte to 64 KiB (past the
-//! reader's `MAX_LEN`, 16 KiB, which these tests lift: see `MAX_LEN` below),
+//! reader's `MAX_LEN`, 64 KiB, which these tests lift to the same: see `MAX_LEN` below),
 //! and held to the count that stops it, written out here rather than read
 //! from the budget, so that a bound made ten times larger, or taken away,
 //! fails here: the count is past its bound (it stopped the reading), and
@@ -30,8 +30,8 @@ use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
 use milo_guards_code::{Budget, Understanding, MAX_TREE_DEPTH};
 
 /// The longest code read here: the reader reads no code longer than its
-/// `MAX_LEN` (16 KiB), and these tests lift that limit to the length the
-/// budget was measured to, so the budget stays held to every shape it
+/// `MAX_LEN` (64 KiB), and these tests lift that limit to the length the
+/// budget was measured to (the same now), so the budget stays held to every shape it
 /// stops at every length it was measured at, as it is within the limit and
 /// would be past it should the limit rise.
 const MAX_LEN: usize = testing::MEASURED_LEN;
@@ -54,7 +54,7 @@ const MAX_AWAITED_SLASHES: usize = 4;
 const MAX_SELECTED: usize = 512;
 const SELECTED_IN_ALL: usize = 1024;
 const HANDED_BYTES: usize = 64;
-const HANDED_BASE: usize = 24 * 1024 * 1024;
+const HANDED_BASE: usize = 16 * 1024 * 1024;
 const LOGGED_WEIGHT: usize = 12;
 const WALK_BYTES: usize = 16;
 const WALK_BASE: usize = 64 * 1024;
@@ -1054,19 +1054,19 @@ fn a_run_of_comment_lines_in_a_block_is_read_up_to_the_bytes_handed() {
     // tree-sitter-python's scanner reads the rest of a run of comment lines
     // in a block again at each line of it: a run of `n` lines is handed some
     // `4·n²` bytes. At the start of the code, read without the log, a run of
-    // 2,569 short lines is read; after code longer than the reports without
+    // 2,109 short lines is read; after code longer than the reports without
     // the log, read with it, each byte handed counts twelve times, and a run
-    // is read up to some 730 short lines, 330 of 40 characters and 235 of
+    // is read up to some 600 short lines, 270 of 40 characters and 190 of
     // 78; past them it is stopped by the bytes handed. Each row gives the
     // longest run read, which the next line stops, as measured.
     let rows: [(usize, usize, usize); 7] = [
-        (0, 8, 2_569),
-        (0, 40, 1_184),
-        (4, 8, 728),
-        (4, 40, 327),
-        (4, 78, 235),
-        (20, 8, 737),
-        (50, 8, 755),
+        (0, 8, 2_109),
+        (0, 40, 979),
+        (4, 8, 596),
+        (4, 40, 268),
+        (4, 78, 192),
+        (20, 8, 607),
+        (50, 8, 628),
     ];
     for (before, width, read) in rows {
         let at = format!("{read} lines of {width} after {before} KB");
@@ -1209,6 +1209,34 @@ fn every_reading_within_one_budget_draws_from_it() {
     within(nested.len(), work, "nested four deep");
     assert!(work.stopped, "{work:?}");
     assert!(shown(&reading.acts).contains("unread"));
+}
+
+#[test]
+fn a_long_name_read_through_member_chains_is_held_by_the_bytes_of_its_names() {
+    testing::lift_length_limit();
+    // A name set to 0.45 of the code, then member chains of 300 links on it
+    // on each line: each link worked out is the name copied again, past the
+    // names the reading keeps. The bytes of each name worked out are units
+    // of the walk, so the work is held to the budget at every size: read in
+    // full where the copies are few (16 KiB), stopped where they are many
+    // (64 KiB), and never worked out again without count.
+    for size in [4, 16, 32, 64] {
+        for (what, language, code) in common::shapes::costly(size * 1024) {
+            if !what.starts_with("a long name read through member chains") {
+                continue;
+            }
+            let at = format!("{what}, {language:?}, {size} KiB");
+            let (reading, work) = testing::read(language, &code);
+            within(code.len(), work, &at);
+            if size <= 16 {
+                assert!(!work.stopped, "{at}: {work:?}");
+            }
+            if size == 64 {
+                assert!(work.stopped, "{at}: {work:?}");
+                assert!(shown(&reading.acts).contains("unread"), "{at}");
+            }
+        }
+    }
 }
 
 /// A budget made for `len` bytes whose units of the walk earlier readings

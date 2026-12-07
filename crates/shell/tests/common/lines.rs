@@ -178,7 +178,7 @@ pub fn numbered(size: usize, make: impl Fn(usize) -> String) -> String {
     text
 }
 
-/// Long inline code, up to the reader's length limit (16 KiB), and the chain
+/// Long inline code, up to the reader's length limit (64 KiB), and the chain
 /// of members in it, if any. Reading inline code asked the tree for each
 /// name's parent, which walks it from the root, and built a dotted name
 /// again from each member of it: a long chain of members took a minute.
@@ -211,7 +211,7 @@ pub fn long_code() -> (Vec<String>, String) {
 
 /// Code that is only `chdir`s, the head, the unit and the tail of each: a
 /// name short for the call, so each is a few bytes and the code at the
-/// reader's length limit (16 KiB) holds some 2,500 of them. The code judged
+/// reader's length limit (64 KiB) holds some 10,000 of them. The code judged
 /// each act from every place the `chdir`s lead to, and built them all before
 /// it counted them (the start, each target and each run of targets from the
 /// first), which took memory with the square of the `chdir`s: 200 MB at
@@ -246,7 +246,7 @@ pub fn many_chdirs(head: &str, unit: &str, tail: &str, size: usize) -> String {
     )
 }
 
-/// Long inline Ruby, up to the reader's length limit (16 KiB), given to
+/// Long inline Ruby, up to the reader's length limit (64 KiB), given to
 /// `ruby` as a here-document, the shapes of [`long_code`] and the shapes
 /// the grammar reads two ways. The Ruby reader walks every tree it parses
 /// whole, so none is too deep to read: each is read, or not read, and the
@@ -271,13 +271,13 @@ pub fn long_ruby_code() -> Vec<String> {
 
 /// Many calls that start a program, each with four names among its words
 /// that are each set to one of two strings of 3.8 KB (built by doubling), as
-/// long as the reader reads (16 KiB): 16 lists of 15 KB for each call, which
+/// long as the reader reads (64 KiB): 16 lists of 15 KB for each call, which
 /// the shell judged in a third of a second until the reader held the bytes
 /// of the lists of all its calls (camiloazula/milo-guards#403), and then a
 /// delete of the home directory, which the reading must still find. Given to
 /// Python and Node as a here-document and with `-c` and `-e`.
 pub fn long_program_calls() -> Vec<String> {
-    const SIZE: usize = 16 * 1024 - 160;
+    const SIZE: usize = 64 * 1024 - 160;
     let seed = format!("/{}", "x".repeat(60));
     let doubled = |line: &dyn Fn(usize) -> String| -> String { (1..=6).map(line).collect() };
     let sets = |line: &dyn Fn(usize) -> String| -> String { (0..4).map(line).collect() };

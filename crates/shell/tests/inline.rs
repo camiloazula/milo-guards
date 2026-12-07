@@ -119,7 +119,7 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
     // it; each is stopped where the recovery starts.
     let paths = posix();
     let round = "c(.c(''.(X%'''\"';c(=";
-    // Each within the reader's length limit, 16 KiB.
+    // Each within the reader's length limit, 64 KiB.
     let javascript = format!("{}{round}", "x;\n".repeat(1_000));
     let python = format!("!=]0x ]{}", "\n#".repeat(1_400));
     let wrapped = format!("in {}", "%c=>; ".repeat(500));
@@ -227,13 +227,13 @@ fn long_inline_ruby_is_never_safe_unless_it_is_read() {
 
 #[test]
 fn code_up_to_the_readers_limit_is_read_and_longer_code_is_not() {
-    // The reader reads code of at most 16 KiB (`MAX_LEN`), and a line may be
-    // longer (64 KiB): inline code of at most the reader's limit on a line is
-    // read, and safe where it is written whole and does nothing; longer code
-    // is `unknown` (`runs code the guard does not read`), and a line past
-    // the line's own limit is not read at all (`is too long to read`), in
-    // each language, however the code is given, and never safe.
-    const MAX_LEN: usize = 16 * 1024;
+    // The reader reads code of at most 64 KiB (`MAX_LEN`), the line's own
+    // limit: inline code of at most the reader's limit on a line is read, and
+    // safe where it is written whole and does nothing; longer code is not
+    // read, and a line past the line's own limit is not read at all (`is too
+    // long to read`), in each language, however the code is given, and never
+    // safe.
+    const MAX_LEN: usize = 64 * 1024;
     let paths = posix();
     let code = |interpreter: &str, filler: usize| match interpreter {
         "python3" => format!("x = '{}'\nprint(x)", "a".repeat(filler)),
@@ -246,9 +246,10 @@ fn code_up_to_the_readers_limit_is_read_and_longer_code_is_not() {
             (2_000, true),
             (3_100, true),
             (16_000, true),
-            (16_400, false),
-            (40_000, false),
-            (60_000, false),
+            (16_400, true),
+            (40_000, true),
+            (65_000, true),
+            (65_600, false),
             (70_000, false),
         ] {
             let code = code(interpreter, filler);

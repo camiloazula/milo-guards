@@ -53,31 +53,28 @@ pub const MAX_DEPTH: usize = 8;
 /// mebibyte of stack. Real code nests 36 deep at most.
 pub const MAX_TREE_DEPTH: usize = 400;
 
-/// The longest code the reader reads, 16 KiB: longer code is not read, before
+/// The longest code the reader reads, 64 KiB: longer code is not read, before
 /// it is scanned or parsed. It is a limit set by measurement, as 3 KiB was in
 /// 0.2.0, and held to the same bar: the grammars read some code in time and
 /// memory that grow faster than the code, and the scan and the budget below
 /// hold every such shape found, as do the bounds on what a reading keeps (the
 /// names it has worked out, `NAMES_KEPT`, the argument lists of a call,
-/// `MAX_LISTED`, and the lists of all the calls, `LISTED_BYTES`), so that at
-/// this length every one measured costs at most a quarter of a second (the
-/// slowest 0.14 s) and a quarter of a gibibyte (the most 66 MB), and fits a
-/// thread of 1 MiB, whatever the scan before a parse makes of it. It is not
-/// longer because a name set to a long value and then read through a few
-/// hundred member chains costs more than the bar from about 24 KiB on
-/// (camiloazula/milo-guards#402). No shape found stays outside the bar: the
-/// shell guard's own reading of a here-document of operator characters (#401)
-/// is stopped before its parse, and many calls that start a program with
-/// arguments from names that each hold two long strings (#403) are held by
-/// the bytes of their lists (`LISTED_BYTES`). The shell guard's limit on a
-/// line is longer (64 KiB): the inline code of a longer line is not read.
-pub const MAX_LEN: usize = 16 * 1024;
+/// `MAX_LISTED`, and the lists of all the calls, `LISTED_BYTES`) and the bytes
+/// of each name it works out (`WALK_NAME_BYTES`), so that at this length every
+/// shape measured costs at most a quarter of a second and a quarter of a
+/// gibibyte, and fits a thread of 1 MiB, whatever the scan before a parse
+/// makes of it. The limit was 16 KiB while a name set to a long value and read
+/// through a few hundred member chains took 1 s at 64 KiB
+/// (camiloazula/milo-guards#402). The shell guard's own limit on a line is
+/// the same (64 KiB), so a line holds inline code of any length the reader
+/// reads, less the words around it.
+pub const MAX_LEN: usize = 64 * 1024;
 
 /// The longest code the budget's counts were measured to, 64 KiB, the
-/// reader's limit before 0.3.9 lowered it: the reader's own tests of the
-/// budget read code to it (`testing::lift_length_limit`), so the budget
-/// stays held at every length it was measured at, which is not a claim that
-/// the time at that length is within the bar (it is not, see [`MAX_LEN`]).
+/// reader's limit before 0.3.9 lowered it and again now: the reader's own
+/// tests of the budget read code to it (`testing::lift_length_limit`), so
+/// the budget stays held at every length it was measured at, which is the
+/// reader's limit while that stays here.
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;
 
 /// Whether the reader's own tests lifted [`MAX_LEN`] to [`MEASURED_LEN`].
@@ -126,8 +123,8 @@ pub(crate) const HANDED_BYTES: usize = 64;
 
 /// The bytes the lexers may be handed for any [`Budget`], beside
 /// [`HANDED_BYTES`] for each byte: little enough that a lexer that goes over
-/// the same text again is handed it all in about 0.2 s.
-pub(crate) const HANDED_BASE: usize = 24 * 1024 * 1024;
+/// the same text again is handed it all in about 0.13 s (0.2 s with the walk and the rest of a reading).
+pub(crate) const HANDED_BASE: usize = 16 * 1024 * 1024;
 
 /// How many bytes each byte handed to a lexer while the log is kept counts
 /// for (see [`HANDED_BYTES`]): the log writes an entry for each character a
@@ -208,7 +205,17 @@ const KEPT: usize = 4;
 /// again from each of thousands of calls in a chain (`x()()()…`, which cost
 /// 1.6 s at the length limit and, with arguments, 0.7 s with the names not
 /// kept) takes some ten units for each byte; real code takes at most six.
+/// The bytes of the names worked out count too (see [`WALK_NAME_BYTES`]).
 pub(crate) const WALK_BYTES: usize = 16;
+
+/// The bytes of a name worked out that count as one unit of the reader's own
+/// work (see [`WALK_BYTES`]): a name is as long as the value the code sets a
+/// name to, which may be most of the code, and each link of a member chain on
+/// it is that name copied once more, so the units a name costs are in its
+/// bytes and not only in the one for working it out; a name given again from
+/// those kept is a copy the kept bytes already bound. A count, never a clock.
+/// At 64 KiB it lets about 40 MB of names be worked out, some 0.1 s.
+pub(crate) const WALK_NAME_BYTES: usize = 256;
 
 /// See [`WALK_BYTES`].
 pub(crate) const WALK_BASE: usize = 64 * 1024;
@@ -423,6 +430,13 @@ impl Budget {
         spent.stopped |= !within;
         self.spent.set(spent);
         within
+    }
+
+    /// Spend the units a name of `bytes` costs, worked out (see
+    /// [`WALK_NAME_BYTES`]): `false`, and the budget spent, when that is more
+    /// than it may do.
+    pub(crate) fn walk_name(&self, bytes: usize) -> bool {
+        bytes < WALK_NAME_BYTES || self.walk(bytes / WALK_NAME_BYTES)
     }
 
     /// Spend `bytes` of argument lists built for a call that starts a

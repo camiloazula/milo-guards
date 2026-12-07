@@ -2143,6 +2143,14 @@ impl<'s> Reader<'s> {
             }
         }
         let name = self.name(node, level);
+        // A name of thousands of bytes is copied by each link of a chain on
+        // it, and worked out again from each link past the names kept: the
+        // bytes of the names the links work out are work too.
+        if node.kind() != "identifier"
+            && !self.budget.walk_name(name.as_ref().map_or(0, String::len))
+        {
+            return None;
+        }
         if self.keeps_names() {
             self.keep(node.id(), name.as_ref());
         }

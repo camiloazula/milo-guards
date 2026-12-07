@@ -4,7 +4,8 @@
 //! from each link, a long name read thousands of times, and a call that
 //! starts a program with names of several strings among thousands of words,
 //! and a name set to a long value read through member chains on each line
-//! (the shape that sets the limit at 16 KiB, camiloazula/milo-guards#402),
+//! (the shape that held the limit at 16 KiB until the bytes of the names
+//! were counted, camiloazula/milo-guards#402),
 //! and many calls that start a program with names of two long strings, which
 //! the budget of argument lists holds (#403).
 

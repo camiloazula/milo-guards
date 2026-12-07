@@ -13,12 +13,11 @@ use common::posix;
 use milo_guards_shell::{classify, effect, Shell};
 
 /// The code reader's own bounds (`milo_guards_code::MAX_TREE_DEPTH` and
-/// `MAX_LEN`, 16 KiB: the line's own limit is longer, 64 KiB, and code longer
-/// than the reader's is not read at all), written out so that this builds
+/// `MAX_LEN`, 64 KiB, the line's own limit too), written out so that this builds
 /// without the reader too; the code here is held 64 bytes within the limit,
 /// for the words of the line around it.
 const MAX_TREE_DEPTH: usize = 400;
-const MAX_LEN: usize = 16 * 1024 - 64;
+const MAX_LEN: usize = 64 * 1024 - 64;
 
 /// The longest line the shell guard reads (64 KiB): the
 /// brace lists below are held to it, and not to the shorter code of the reader.
