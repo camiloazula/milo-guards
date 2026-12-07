@@ -271,13 +271,14 @@ pub fn long_ruby_code() -> Vec<String> {
 
 /// Many calls that start a program, each with four names among its words
 /// that are each set to one of two strings of 3.8 KB (built by doubling), as
-/// long as the reader reads (64 KiB): 16 lists of 15 KB for each call, which
-/// the shell judged in a third of a second until the reader held the bytes
-/// of the lists of all its calls (camiloazula/milo-guards#403), and then a
-/// delete of the home directory, which the reading must still find. Given to
-/// Python and Node as a here-document and with `-c` and `-e`.
-pub fn long_program_calls() -> Vec<String> {
-    const SIZE: usize = 64 * 1024 - 160;
+/// long as `size` (at most the reader's length limit, 64 KiB): 16 lists of
+/// 15 KB for each call, which the shell judged in a third of a second until
+/// the reader held the bytes of the lists of all its calls
+/// (camiloazula/milo-guards#403), and then a delete of the home directory,
+/// which the reading must still find. Given to Python and Node as a
+/// here-document and with `-c` and `-e`.
+pub fn long_program_calls(size: usize) -> Vec<String> {
+    let size = size - 160;
     let seed = format!("/{}", "x".repeat(60));
     let doubled = |line: &dyn Fn(usize) -> String| -> String { (1..=6).map(line).collect() };
     let sets = |line: &dyn Fn(usize) -> String| -> String { (0..4).map(line).collect() };
@@ -286,14 +287,14 @@ pub fn long_program_calls() -> Vec<String> {
         doubled(&|at| format!("b{at} = b{p} + b{p}\n", p = at - 1)),
         sets(&|name| format!("a{name} = b6\na{name} = b6 + \"y\"\n")),
     );
-    let python = filled_with(&python, "r([\"rm\", a0, a1, a2, a3])\n", SIZE)
+    let python = filled_with(&python, "r([\"rm\", a0, a1, a2, a3])\n", size)
         + "shutil.rmtree(os.path.expanduser(\"~\"))\n";
     let node = format!(
         "var b0 = \"{seed}\";\n{}{}var r = require(\"child_process\").spawnSync;\n",
         doubled(&|at| format!("var b{at} = b{p} + b{p};\n", p = at - 1)),
         sets(&|name| format!("var a{name} = b6;\na{name} = b6 + \"y\";\n")),
     );
-    let node = filled_with(&node, "r(\"rm\", [a0, a1, a2, a3]);\n", SIZE)
+    let node = filled_with(&node, "r(\"rm\", [a0, a1, a2, a3]);\n", size)
         + "require(\"fs\").rmSync(require(\"os\").homedir(), { recursive: true });\n";
     vec![
         format!("python3 - <<'PY'\n{python}\nPY"),

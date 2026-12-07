@@ -43,8 +43,8 @@ exclude_re = [
     # not once for each. Read again each time, the answer is the same, and
     # only the time is not: quadratic in the line, which the length the
     # reader reads at most (16 KiB when this was measured, 64 KiB now) keeps
-    # small, no test can tell from the cached one. Each of the three changes that read it again is
-    # excused alone: the guard `at < line_end` made false, and its `<` made
+    # small, no test can tell from the cached one. Each of the three changes
+    # that read it again is excused alone: the guard `at < line_end` made false, and its `<` made
     # `==` (never held: `at` is a `#` and `line_end` a line break) or `<=`
     # (the same as `<`).
     '^crates/code/src/scan/ruby\.rs:\d+:\d+: replace match guard at < line_end with false in heredoc_word_line$',

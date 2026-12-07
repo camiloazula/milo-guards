@@ -24,9 +24,9 @@
 //! Inline code of thousands of `chdir`s took 200 MB (Python and Node; Ruby
 //! 64 MB, which is at the bound below, so that row does not tell the old read
 //! from the new) at 16 KiB, the reader's length limit then (it is 64 KiB now):
-//! the places the code may be in were built, each run of `chdir`s from the first holding a copy
-//! of its targets, before they were counted against the twelve there may be,
-//! so the memory grew with the square of the `chdir`s. They are counted first
+//! the places the code may be in were built, each run of `chdir`s from the
+//! first holding a copy of its targets, before they were counted against the
+//! twelve there may be, so the memory grew with the square of the `chdir`s. They are counted first
 //! now and the line takes about 13 MB; `src/inline/apply.rs`'s own test
 //! counts what is built in every build.
 //!

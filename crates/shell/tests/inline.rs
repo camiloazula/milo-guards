@@ -170,7 +170,7 @@ fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them
     // `tests/argument_lists.rs` holds the count). Given with `-c`, `-e` or in
     // a here-document.
     let paths = posix();
-    for line in long_program_calls() {
+    for line in long_program_calls(64 * 1024) {
         let at = format!("{:?}", &line[..line.len().min(30)]);
         assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
         let assessment = classify(&line, Shell::Posix, &paths);
@@ -330,7 +330,7 @@ fn every_reading_of_a_line_s_code_draws_from_one_budget() {
                 ("quiet", work.quiet, 64 + 1),
                 ("tangled", work.tangled, 384 + 16),
                 ("selected", work.selected, 1024 + 4096),
-                ("handed", work.handed, len * 64 + (24 << 20) + 259 * 12),
+                ("handed", work.handed, len * 64 + (16 << 20) + 259 * 12),
                 ("walked", work.walked, len * 16 + (64 << 10) + len),
             ];
             for (what, count, most) in bounds {

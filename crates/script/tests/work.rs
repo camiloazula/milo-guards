@@ -351,7 +351,7 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
         ("quiet", work.quiet, 64 + 1),
         ("tangled", work.tangled, 384 + 16),
         ("selected", work.selected, 1024 + 4096),
-        ("handed", work.handed, len * 64 + (24 << 20) + 259 * 12),
+        ("handed", work.handed, len * 64 + (16 << 20) + 259 * 12),
         ("walked", work.walked, len * 16 + (64 << 10) + len),
         ("names", work.names, 32 << 20),
     ];
@@ -364,8 +364,8 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
 fn code_the_reader_stops_on_is_unreadable_after_bounded_work() {
     use milo_guards_core::testing::windows;
     for (what, language, head, unit, tail, from) in STOPPED {
-        // Each size to the length limit, 16 KiB.
-        for kb in [1, 2, 3, 8, 16] {
+        // Each size to the length limit, 64 KiB.
+        for kb in [1, 2, 3, 8, 16, 32, 64] {
             let code = fit(head, unit, tail, (kb * 1024).min(MAX_LEN));
             let at = format!("{what} ({language:?}), {kb} KB");
             for paths in [posix(), windows()] {

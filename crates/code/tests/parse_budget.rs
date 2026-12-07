@@ -10,8 +10,8 @@
 //! same on every machine, and this runs in every build.
 //!
 //! Each shape is read at each size, from a kilobyte to 64 KiB (past the
-//! reader's `MAX_LEN`, 64 KiB, which these tests lift to the same: see `MAX_LEN` below),
-//! and held to the count that stops it, written out here rather than read
+//! reader's `MAX_LEN`, 64 KiB, which these tests lift to the same: see
+//! `MAX_LEN` below), and held to the count that stops it, written out here rather than read
 //! from the budget, so that a bound made ten times larger, or taken away,
 //! fails here: the count is past its bound (it stopped the reading), and
 //! the work stayed within a ceiling far below what reading the code to its

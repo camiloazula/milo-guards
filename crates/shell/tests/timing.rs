@@ -4047,19 +4047,21 @@ fn long_inline_code_is_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-fn many_calls_with_names_of_two_long_strings_are_read_in_a_quarter_of_a_second() {
+fn many_calls_with_names_of_two_long_strings_are_read_in_a_tenth_of_a_second() {
     let _serial = serial();
     // Four names that each hold one of two strings of 3.8 KB, among the words
-    // of each of many calls that start a program, at the reader's length
-    // limit, and a delete after them: 4,900 lists of 15 KB at 16 KiB, which
-    // the shell judged in 0.33 s (0.76 s for the call of 3 KiB, 86 MB). The
-    // reader holds the bytes of the lists of all its calls (`LISTED_BYTES` in
-    // `milo-guards-code`, held there in every build): the calls past what the
-    // code may build are one list each, and the line takes some 20 ms at
-    // 16 KiB and some 120 ms at the limit, 64 KiB. The bar is the quarter of
-    // a second the length limit is held to.
-    const BAR: Duration = Duration::from_millis(250);
-    let rows = long_program_calls()
+    // of each of many calls that start a program, and a delete after them:
+    // 4,900 lists of 15 KB at 16 KiB, which the shell judged in 0.33 s (0.76 s
+    // for the call of 3 KiB, 86 MB). The reader holds the bytes of the lists
+    // of all its calls (`LISTED_BYTES` in `milo-guards-code`, held there in
+    // every build): the calls past what the code may build are one list each,
+    // and the line takes some 20 ms. The bar is the tenth of a second, a
+    // third of what the shape took, for the lines of 16 KiB and the rows that
+    // did not grow with the length limit; the lines of 64 KiB are held to how
+    // their time grows, in the test after this one, and the count by the
+    // reader's `tests/argument_lists.rs`.
+    const BAR: Duration = Duration::from_millis(100);
+    let rows = long_program_calls(16 * 1024)
         .into_iter()
         .chain(two_way_calls_then().into_iter().map(|(line, _)| line));
     for line in rows {
@@ -4069,6 +4071,29 @@ fn many_calls_with_names_of_two_long_strings_are_read_in_a_quarter_of_a_second()
             "{:?} took {took:?}",
             &line[..20]
         );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn many_calls_with_names_of_two_long_strings_take_at_most_ten_times_as_long_at_four_times_the_length(
+) {
+    let _serial = serial();
+    // The same calls at 16 KiB and at the length limit, 64 KiB (some 120 ms):
+    // the longer line takes at most ten times as long as the shorter, which a
+    // machine's speed cancels out of (`steady_by`).
+    let paths = posix();
+    for at in 0..4 {
+        let held = steady_by(
+            &format!("long program calls, form {at}"),
+            &[16],
+            |line| took(line, Shell::Posix, &paths),
+            |size| long_program_calls(size).swap_remove(at),
+        );
+        assert!(held.is_ok(), "{}", held.err().unwrap_or_default());
     }
 }
 

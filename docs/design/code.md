@@ -453,7 +453,9 @@ at each link, and the budget counted that work as one unit for each name, not
 for its bytes. The names worked out now count their bytes: a name that is not
 an identifier (a member, a call, a chain of assignments) that the walk works
 out spends one unit of the walk for each 256 bytes it is long
-(`WALK_NAME_BYTES`), beside the unit for working it out. Real code spends
+(`WALK_NAME_BYTES`), beside the unit for working it out; a plain identifier
+is not charged, since the copies of one are held by the measured "long name
+read many times" shape (131 ms and 48 MB at 64 KiB). Real code spends
 none of it (its names are tens of bytes), a name read from the names kept
 costs what it did (its bytes are bound by `NAMES_KEPT`), and the same answer
 holds on every machine, since it is a count. The shape is now stopped at

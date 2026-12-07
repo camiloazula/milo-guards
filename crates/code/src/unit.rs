@@ -64,10 +64,10 @@ pub const MAX_TREE_DEPTH: usize = 400;
 /// shape measured costs at most a quarter of a second and a quarter of a
 /// gibibyte, and fits a thread of 1 MiB, whatever the scan before a parse
 /// makes of it. The limit was 16 KiB while a name set to a long value and read
-/// through a few hundred member chains took 1 s at 64 KiB
-/// (camiloazula/milo-guards#402). The shell guard's own limit on a line is
-/// the same (64 KiB), so a line holds inline code of any length the reader
-/// reads, less the words around it.
+/// through a few hundred member chains took 938 ms (Python) and 1.5 s
+/// (JavaScript) at 64 KiB (camiloazula/milo-guards#402). The shell guard's
+/// own limit on a line is the same (64 KiB), so a line holds inline code of
+/// any length the reader reads, less the words around it.
 pub const MAX_LEN: usize = 64 * 1024;
 
 /// The longest code the budget's counts were measured to, 64 KiB, the
@@ -123,7 +123,8 @@ pub(crate) const HANDED_BYTES: usize = 64;
 
 /// The bytes the lexers may be handed for any [`Budget`], beside
 /// [`HANDED_BYTES`] for each byte: little enough that a lexer that goes over
-/// the same text again is handed it all in about 0.13 s (0.2 s with the walk and the rest of a reading).
+/// the same text again is handed it all in about 0.13 s (0.2 s with the walk
+/// and the rest of a reading).
 pub(crate) const HANDED_BASE: usize = 16 * 1024 * 1024;
 
 /// How many bytes each byte handed to a lexer while the log is kept counts
