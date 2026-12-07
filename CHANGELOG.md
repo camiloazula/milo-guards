@@ -28,7 +28,13 @@ a caller is here, what it changes inside a guard is in the commits.
   16 KiB and 64 KiB is read where it was `unreadable` (the script guard) or
   `unknown` (inline code of a shell line, whose own limit on a line is 64 KiB
   and is unchanged), act by act, and code of 64 KiB or less that the budget
-  stops on is not read, as it was at any length.
+  stops on is not read, as it was at any length. Ruby with an embedded
+  document that never ends (`=begin` with no `=end`) and holds another
+  `=begin` at a line's start is not read at all, where it was parsed (the
+  grammar's scanner goes over such a run again from each `=begin`, and it
+  cost 0.1 s at 16 KiB and 0.17 s at 64 KiB here, ten times that on a slow
+  runner); Ruby has a syntax error there, so no act is lost, and the answer
+  is as risky as it was or more.
 - `milo-guards-shell`: git config, repositories and programs from outside the
   workspace are read like the files of config a line already points git at
   ([#482](https://github.com/camiloazula/milo-guards/issues/482)).

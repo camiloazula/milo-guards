@@ -905,6 +905,12 @@ them, whatever the scan would say:
   two ends differ, or `=begin` is followed by anything but white space; and
   `understand` takes no document whose last line is not Ruby's `=end` or
   that holds another.
+  A document that never ends (no `=end` for Ruby or the grammar) and holds
+  another `=begin` at a line's start is refused too: the grammar's scanner
+  goes over the run again from each `=begin`, 0.1 s at 16 KiB and 0.17 s at
+  64 KiB here, but ten times that on a CI runner, and the budget's count of
+  the bytes handed stopped it only after most of that. It is a syntax error
+  in Ruby, and the refusal is a count of the text, never a clock.
 - a `%` literal with a paired delimiter whose openers, counted from it to
   where the delimiters close it (a backslash and the byte after it passed
   over, as the scanner reads no delimiter in an escape), are more than 200;
