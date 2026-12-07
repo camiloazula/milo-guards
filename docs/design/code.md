@@ -477,14 +477,18 @@ its count in every build.
 
 At 64 KiB one other row came to the edge of the bar before the length was
 raised: a document opened on every line of Ruby (`=begin` on each) took 250 to
-265 ms at 48 KiB and past it, where the budget stops it: the bytes the lexers
-may be handed beside the code's own (`HANDED_BASE`) were 24 MiB, "all in
-about 0.2 s", and the rest of a reading came on top. They are 16 MiB now (the
-row takes 190 to 210 ms, and 112 ms at 16 KiB): real code is handed a few
-times its length, a few hundred KB at 64 KiB. What it changes is the run of
-comment lines in a block, which the Python scanner reads again at each line
-and which is handed some `4·n²` bytes: a run is read up to some 2,100 short
-lines (20 KB of comments) where it was read up to 2,570.
+265 ms at 48 KiB and past it here, and 2.1 s on CI's runner, where the budget
+stops it: the grammar's scanner goes over the rest of the text again from
+each `=begin`. The raw scan now refuses a document that never ends and holds
+another `=begin` (Ruby has a syntax error there, so nothing runs), and the
+row takes well under a millisecond. The bytes the lexers may be handed beside
+the code's own (`HANDED_BASE`) were lowered from 24 MiB to 16 MiB on the way,
+and stay there: a lexer that goes over the same text again is the work CI's
+runner does some nine times slower than a laptop, and real code is handed a
+few times its length, a few hundred KB at 64 KiB. What it changes is the run
+of comment lines in a block, which the Python scanner reads again at each
+line and which is handed some `4·n²` bytes: a run is read up to some 2,100
+short lines (20 KB of comments) where it was read up to 2,570.
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
 `tests/argument_lists.rs`) lift the limit (`testing::lift_length_limit`, to
@@ -597,11 +601,10 @@ At 64 KiB, the repository's own tests (`just timing`: `tests/timing.rs`,
 `tests/memory.rs` and `tests/stack.rs` of the reader, the script guard and the
 shell guard, in a release build, on a thread of 1 MiB) hold every costly shape
 of `tests/common/shapes.rs` and the shapes of the scan's table at the limit,
-and the slowest single call of the reader at the limit is 210 ms (`understand`
-of Ruby with a document opened on every line, 65,527 bytes; 190 ms for
-`read`), then 122 ms (`read`, Python, a name of half the code read many
-times), 101 ms (`read`, JavaScript, names of several strings among many
-words) and 100 ms (a chain of calls with arguments), within the bar of a
+and the slowest single call of the reader at the limit is some 150 ms
+(`read`, Python, starred names in a list or brackets nested deep), then
+122 ms (`read`, Python, a name of half the code read many times), 101 ms
+(`read`, JavaScript, names of several strings among many words) and 100 ms (a chain of calls with arguments), within the bar of a
 quarter of a second; the shell guard on the shape of many calls with names of
 two long strings takes 120 to 130 ms at the limit (`tests/timing.rs` of the
 shell guard holds it to the bar). The most memory is 48 MB (the reader, a name
