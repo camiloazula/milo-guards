@@ -248,4 +248,12 @@ exclude_re = [
     # same, as the walk of the path reads a mount's folder and its letter as
     # the drive.
     '^crates/core/src/resolve/mount\.rs:\d+:9: replace Mounts::folders -> &\[Loc\] with Vec::leak\(Vec::new\(\)\)$',
+    # The core's `named_matches` tries a name spelled out (`same_name`) beside
+    # the pattern's own match only for a name with a wildcard character in
+    # it or a name or part that is not all ASCII. With `has_wild_character`
+    # made `true`, it also tries it for the rest: a part and a name that are
+    # both ASCII and hold no wildcard, which the pattern already matches
+    # without case and by a Windows short name, as `same_name` does, so no
+    # input differs.
+    '^crates/core/src/resolve\.rs:\d+:\d+: replace has_wild_character -> bool with true$',
 ]

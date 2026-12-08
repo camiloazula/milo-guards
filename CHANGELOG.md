@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`, `milo-guards-shell`: after a `cd` the guard cannot
+  follow, a relative name that is a named secret's own by a fold of a letter
+  that is not ASCII (the long s `ſ` for `s`, the Kelvin sign for `k`) is the
+  secret, as it already was without the `cd`: `cd "$ROOT" && cat
+  deploy/toKen.json`, its `K` the Kelvin sign, was `safe`, and reads
+  the deploy token now. Found by the mutation run of
+  [#330](https://github.com/camiloazula/milo-guards/issues/330).
 - `milo-guards-code`, `milo-guards-script`, `milo-guards-shell`: the code
   reader reads code of up to 64 KiB (`MAX_LEN`), where it read up to 16 KiB
   ([#402](https://github.com/camiloazula/milo-guards/issues/402)). A name set
