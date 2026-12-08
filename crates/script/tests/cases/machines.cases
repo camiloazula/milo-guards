@@ -19,6 +19,7 @@ javascript@windows finds=delete reason="deletes your home directory" | require('
 # another drive's own working directory) may be any file.
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh\\\\id_rsa::$DATA').read())
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh::$INDEX_ALLOCATION\\\\id_rsa').read())
+python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh:\\\\id_rsa').read())
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('\\\\??\\\\C:\\\\Users\\\\me\\\\.ssh\\\\id_rsa').read())
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh \\\\id_rsa').read())
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh.\\\\id_rsa').read())
@@ -28,6 +29,7 @@ javascript@windows finds=read_secret reason="reads your SSH keys" | require('fs'
 javascript@windows rules=unknown first=unknown reason="opens a file whose path is only known when the code runs" | console.log(require('fs').readFileSync('D:x'))
 paths winenv base=windows secret_file=C:\\Users\\me\\dev\\repo\\.env words="the project's environment file"
 python@winenv finds=read_secret reason="reads the project's environment file" | print(open('.env::$DATA').read())
+python@winenv finds=read_secret reason="reads the project's environment file" | print(open('.env:').read())
 python@winenv finds=read_secret reason="reads the project's environment file" | print(open('.env').read())
 python@windows finds=overwrite reason="writes to a shell startup file" | open('C:\\\\Users\\\\me\\\\.bashrc', 'w')
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('C:\\\\Users\\\\me\\\\.ssh\\\\id_rsa').read())
@@ -59,3 +61,9 @@ javascript@windows finds=wipe_disk | require('fs').writeFileSync('\\\\??\\\\Phys
 # home directory.
 python finds=read_secret reason="reads your home directory, and the keys in it" | import shutil\nshutil.copytree('~me', 'x')
 python@windows finds=read_secret reason="reads your SSH keys" | print(open('~\\\\.ssh\\\\id_rsa::$DATA').read())
+
+# A name is a stream only on Windows: elsewhere it is a file of its own, whose
+# name is not that of a key.
+paths posixoutside cwd=/home/me/other home=/home/me workspace=/home/me/work/repo secret_file=/home/me/other/token words="the token"
+python@posixoutside rules=unknown | print(open('token::$DATA').read())
+python@posixoutside finds=read_secret reason="reads the token" | print(open('token').read())

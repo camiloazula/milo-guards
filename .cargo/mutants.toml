@@ -56,4 +56,35 @@ exclude_re = [
     # `_` arm and gets the same `None`. No input differs; the arm is there to
     # say, beside the secret and the disk, that these two are meant to be safe.
     '^crates/file/src/lib\.rs:\d+:\d+: delete match arm Place::Sensitive\(_, Sensitivity::Startup \| Sensitivity::History\) in of_place$',
+    # The script guard's `judge_within` answers Ruby code with `unknown` when
+    # it is built without the `ruby` feature, since the reader reads none:
+    # `language == Language::Ruby && !cfg!(feature = "ruby")`. With the feature
+    # on, the one build the tests and this run make (`all_features`),
+    # `cfg!(feature = "ruby")` is true and the condition is false whatever the
+    # language, so with `==` made `!=` no input reaches the changed code (nor
+    # the `findings` of the answer there, deleted, which cargo-mutants 27 lists
+    # all the same, an `exclude_re` not reaching a deleted field). A caller
+    # that builds the guard without `ruby` does reach it, and gets `unknown`
+    # for Ruby; no test builds that.
+    '^crates/script/src/judge\.rs:\d+:\d+: replace == with != in judge_within$',
+    # The script guard's `moved_off` keeps each folder a move that may have
+    # failed left the code in, but the one it is in, each once:
+    # `*folder != self.here.dir && !folders.contains(folder)`. With `&&` made
+    # `||` it keeps every one of them. `cd` keeps `stayed` without the folder
+    # the code is in and without a folder twice, so the first test is true
+    # of every folder and the second of every folder it sees: both ways keep
+    # the same folders, and no input differs.
+    '^crates/script/src/judge\.rs:\d+:\d+: replace && with \|\| in Judge::moved_off$',
+    # The script guard's `changes_directory` says a nested code that is longer
+    # than `MAX_LEN` may change the directory. Code nested in code is a
+    # string the code spells out, which the code the reader is given cannot
+    # make longer than itself (no escape, concatenation or repeat of a
+    # string is read to a longer one), and that code is at most `MAX_LEN`
+    # long with the quotes and the call around the string: so no nested code
+    # is as long as `MAX_LEN`, and `>` made `>=` or `==` there takes the same
+    # branch as `>` on every input. The entry names the column (44) of that
+    # comparison, since the same change to the depth and to the bytes read,
+    # two comparisons on the same line, is not excused: each has a test at its
+    # bound (`tests/work.rs`).
+    '^crates/script/src/judge\.rs:\d+:44: replace > with (>=|==) in Judge::changes_directory$',
 ]
