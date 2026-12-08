@@ -2443,7 +2443,9 @@ impl Walker<'_> {
         {
             self.split.read_as_two(Some(node.kind()));
         }
+        let above = std::mem::replace(&mut self.split.at, level);
         self.node(node, stage, level);
+        self.split.at = above;
         self.leave(node, background);
     }
 
@@ -2452,7 +2454,7 @@ impl Walker<'_> {
     /// the walk recurses through, and whose frame is the deepest nesting's.
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, background: bool) -> bool {
-        if level > unit::MAX_TREE_DEPTH {
+        if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return false;
@@ -2965,11 +2967,28 @@ impl Walker<'_> {
     #[inline(never)]
     fn apart_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.substituted(node);
-        let outer = self.split.dir_snapshot();
-        let hidden = self.split.hidden_snapshot();
+        let saved = self.save_apart();
         self.split.apart += 1;
         self.children(node, stage, level);
         self.split.apart -= 1;
+        self.restore_apart(saved);
+    }
+
+    /// What [`Self::apart_node`] puts back after its children, held on the
+    /// heap so that the frame of the walk, which nests as deep as the tree,
+    /// does not hold it.
+    #[inline(never)]
+    fn save_apart(&mut self) -> Box<(unit::Place, unit::Hidden)> {
+        Box::new((self.split.dir_snapshot(), self.split.hidden_snapshot()))
+    }
+
+    #[inline(never)]
+    #[allow(
+        clippy::boxed_local,
+        reason = "the box keeps the saved state off the frame of the walk that recurses"
+    )]
+    fn restore_apart(&mut self, saved: Box<(unit::Place, unit::Hidden)>) {
+        let (outer, hidden) = *saved;
         self.split.restore_dir(outer);
         self.split.restore_hidden(hidden);
     }
@@ -3526,7 +3545,7 @@ impl Walker<'_> {
         first: usize,
         level: usize,
     ) -> usize {
-        if level > unit::MAX_TREE_DEPTH {
+        if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return first;
@@ -6017,6 +6036,7 @@ impl Walker<'_> {
     }
 
     /// `$(<file)` prints the file, as `cat file` does.
+    #[inline(never)]
     fn substituted(&mut self, node: Node<'_>) {
         if node.kind() != "command_substitution" {
             return;

@@ -219,11 +219,17 @@ struct Walker<'a> {
 
 impl Walker<'_> {
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if level > unit::MAX_TREE_DEPTH {
+        if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return;
         }
+        let above = std::mem::replace(&mut self.split.at, level);
+        self.walk_kind(node, stage, level);
+        self.split.at = above;
+    }
+
+    fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // The right side of an `&&` after a statement runs when it
         // succeeded, whatever a `cd` before it did (see
         // [`Split::statement`]).
@@ -470,6 +476,7 @@ impl Walker<'_> {
     /// same way. The text split again counts against the line's budget of
     /// nested text, so a command that holds another such command, and so
     /// on, cannot make the line be read again and again.
+    #[inline(never)]
     fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) -> bool {
         let call = node.kind() == "call_stmt";
         let Some((word, _)) = parts(node, self.source) else {
@@ -658,7 +665,7 @@ impl Walker<'_> {
     /// number after the last. The grammar nests `a | b | c` as
     /// `(a | b) | c`: the inner pipe is part of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
-        if level > unit::MAX_TREE_DEPTH {
+        if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return first;
@@ -903,6 +910,7 @@ impl Walker<'_> {
     /// statement it is, spelled in a way it does not know (`call^,rd`): what
     /// it runs cannot be read. A `call` of a label (`call:sub`) runs no
     /// program.
+    #[inline(never)]
     fn command(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let Some((word, after)) = parts(node, self.source) else {
             return;
@@ -1677,6 +1685,7 @@ impl Walker<'_> {
     /// the statement: a switch (`/a`, `/p`) or a value with a variable cmd
     /// expands (`%X%`, `!X!`) is only known when it runs, and so is a name
     /// written with one.
+    #[inline(never)]
     fn called_set(&mut self, raw: &str) {
         let decoded = unescape(raw);
         let mut rest = decoded.as_str();

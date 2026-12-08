@@ -698,11 +698,17 @@ impl Walker<'_> {
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if level > unit::MAX_TREE_DEPTH {
+        if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return;
         }
+        let above = std::mem::replace(&mut self.split.at, level);
+        self.walk_kind(node, stage, level);
+        self.split.at = above;
+    }
+
+    fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         match node.kind() {
             // `a && b`, `a || b`: the right side may not run, and the right
             // side of `||` runs only when the left failed, so a `cd` on the

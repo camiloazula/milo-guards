@@ -2,15 +2,25 @@
 //! thread of a small stack. tree-sitter's parser goes back through its
 //! stack by recursion as it merges the ways it reads code, and the reader
 //! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than half a mebibyte (the most measured, 0.45 MiB,
-//! a shell line's here-document of Python nested 399 deep), against the
+//! a reading needs less than 0.6 MiB (the most measured, 0.51 MiB,
+//! a shell line's here-document of Python nested 399 deep under 98
+//! subshells), against the
 //! 2 MiB a thread Rust or tokio starts is given. `just timing` runs this
 //! in an optimized build too, where the thread has 1 MiB.
+//!
+//! The same holds of the walk of the line itself, which a script the line
+//! starts (`sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex`,
+//! `cmd /c`) walks again on top of the frames of the line around it: the
+//! levels of both count against one budget, and the most measured over every
+//! nesting construct at the edge of what reads, scripts in scripts to eight
+//! levels and code under shells is 0.57 MiB in an optimized build and 1.54 MiB
+//! in a debug one (a line of eight shells of 397 subshells each took 6.5 and
+//! 9.2 MiB before).
 
 mod common;
 
-use common::posix;
-use milo_guards_shell::{classify, effect, Shell};
+use common::{posix, windows};
+use milo_guards_shell::{classify, effect, explain, locate, Paths, Shell};
 
 /// The code reader's own bounds (`milo_guards_code::MAX_TREE_DEPTH` and
 /// `MAX_LEN`, 64 KiB, the line's own limit too), written out so that this builds
@@ -25,7 +35,7 @@ const MAX_LINE: usize = 64 * 1024;
 
 /// The most stack a reading may take: a thread of 1 MiB in an optimized
 /// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.26 MiB), and 4 MiB in the instrumented
+/// larger (the most measured there 1.35 MiB), and 4 MiB in the instrumented
 /// one of `just coverage`.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
@@ -366,4 +376,610 @@ fn ruby_crashes() -> Vec<String> {
         }
     }
     shapes
+}
+
+/// The nesting constructs of each shell, as `(shell, name, open, middle,
+/// close)`: a line is `open` repeated, the `middle`, and `close` repeated as
+/// many times. Each of the grammars' ways to nest, and the openers that never
+/// close, are here.
+const NESTERS: &[(Shell, &str, &str, &str, &str)] = &[
+    (Shell::Posix, "subshell", "( ", "echo x", " )"),
+    (Shell::Posix, "cmdsub", "echo $(", "echo x", ")"),
+    (Shell::Posix, "cmdsub-dq", "echo \"$(", "echo x", ")\""),
+    (Shell::Posix, "cmdsub-assign", "a=$(", "echo x", ")"),
+    (Shell::Posix, "procsub", "cat <(", "echo x", ")"),
+    (Shell::Posix, "brace-group", "{ ", "echo x", "; }"),
+    (Shell::Posix, "if", "if true; then ", "echo x", "; fi"),
+    (Shell::Posix, "if-cond", "if ", "true", "; then :; fi"),
+    (
+        Shell::Posix,
+        "if-else",
+        "if true; then :; else ",
+        "echo x",
+        "; fi",
+    ),
+    (
+        Shell::Posix,
+        "elif",
+        "if a; then :; elif ",
+        "true",
+        "; then :; fi",
+    ),
+    (Shell::Posix, "while", "while true; do ", "echo x", "; done"),
+    (Shell::Posix, "while-cond", "while ", "true", "; do :; done"),
+    (Shell::Posix, "until", "until true; do ", "echo x", "; done"),
+    (Shell::Posix, "for", "for i in a; do ", "echo x", "; done"),
+    (Shell::Posix, "cfor", "for ((;;)); do ", "echo x", "; done"),
+    (
+        Shell::Posix,
+        "select",
+        "select i in a; do ",
+        "echo x",
+        "; done",
+    ),
+    (Shell::Posix, "case", "case x in x) ", "echo x", ";; esac"),
+    (
+        Shell::Posix,
+        "case-word",
+        "case $(",
+        "echo x",
+        ") in x) :;; esac",
+    ),
+    (Shell::Posix, "function", "f() { ", "echo x", "; }"),
+    (
+        Shell::Posix,
+        "function-kw",
+        "function f { ",
+        "echo x",
+        "; }",
+    ),
+    (Shell::Posix, "function-sub", "f() ( ", "echo x", " )"),
+    (Shell::Posix, "negate", "! ", "true", ""),
+    (Shell::Posix, "time", "time ", "true", ""),
+    (Shell::Posix, "coproc", "coproc ", "true", ""),
+    (Shell::Posix, "arith-paren", "echo $((", "1", "))"),
+    (Shell::Posix, "arith-inner", "(", "1", ")"),
+    (Shell::Posix, "arith-unary", "-", "1", ""),
+    (Shell::Posix, "arith-not", "!", "1", ""),
+    (Shell::Posix, "arith-ternary", "a?", "1", ":2"),
+    (Shell::Posix, "arith-ternary-l", "a?1:", "1", ""),
+    (Shell::Posix, "arith-assign", "x=", "0", ""),
+    (Shell::Posix, "arith-binary", "1+", "1", ""),
+    (Shell::Posix, "arith-binary-r", "1**", "1", ""),
+    (Shell::Posix, "arith-comma", "1,", "1", ""),
+    (Shell::Posix, "arith-sub", "$(( 1 + ", "1", " ))"),
+    (Shell::Posix, "arith-cmdsub", "$(( $(echo ", "1", ") ))"),
+    (Shell::Posix, "arith-index", "a[", "1", "]"),
+    (Shell::Posix, "test-paren", "( ", "a", " )"),
+    (Shell::Posix, "test-not", "! ", "a", ""),
+    (Shell::Posix, "test-and", "a && ", "a", ""),
+    (Shell::Posix, "test-or", "a || ", "a", ""),
+    (Shell::Posix, "expansion", "echo ${a:-", "x", "}"),
+    (Shell::Posix, "expansion-dq", "echo \"${a:-", "x", "}\""),
+    (
+        Shell::Posix,
+        "expansion-cmd",
+        "echo ${a:-$(echo ",
+        "x",
+        ")}",
+    ),
+    (Shell::Posix, "expansion-sub", "echo ${a/", "x", "/y}"),
+    (Shell::Posix, "expansion-idx", "echo ${a[", "1", "]}"),
+    (Shell::Posix, "array", "a=(", "x", ")"),
+    (Shell::Posix, "brace-exp", "echo {a,", "x", "}"),
+    (Shell::Posix, "brace-exp-cmd", "bash {-c,", "x", "}"),
+    (
+        Shell::Posix,
+        "dq-cmdsub-word",
+        "echo a\"$(",
+        "echo x",
+        ")\"b",
+    ),
+    (Shell::Posix, "redir-cmdsub", "echo > $(", "echo x", ")"),
+    (Shell::Posix, "herestring", "cat <<< $(", "echo x", ")"),
+    (Shell::Posix, "and-chain", "echo x && ", "echo x", ""),
+    (Shell::Posix, "or-chain", "echo x || ", "echo x", ""),
+    (Shell::Posix, "semi-chain", "echo x; ", "echo x", ""),
+    (Shell::Posix, "pipe-chain", "echo x | ", "cat", ""),
+    (Shell::Posix, "bg-chain", "echo x & ", "echo x", ""),
+    (Shell::Posix, "nl-chain", "echo x\n", "echo x", ""),
+    (Shell::Posix, "pipe-amp", "echo x |& ", "cat", ""),
+    (Shell::Posix, "concat", "a\"b\"", "c", ""),
+    (Shell::Posix, "concat-var", "$a", "c", ""),
+    (Shell::Posix, "assign-chain", "a=1 ", "echo", ""),
+    (Shell::Posix, "redir-chain", ">a ", "echo", ""),
+    (Shell::Posix, "wrappers", "sudo ", "rm -rf x", ""),
+    (Shell::Posix, "env-wrappers", "env A=1 ", "rm -rf x", ""),
+    (
+        Shell::Posix,
+        "find-exec",
+        "find . -exec ",
+        "rm -rf x \\;",
+        "",
+    ),
+    (Shell::Posix, "xargs", "xargs ", "rm x", ""),
+    (Shell::Posix, "eval-plain", "eval ", "echo x", ""),
+    (Shell::Posix, "exec", "exec ", "echo x", ""),
+    (Shell::Posix, "timeout", "timeout 1 ", "echo x", ""),
+    (Shell::Posix, "open-paren", "(", "", ""),
+    (Shell::Posix, "open-brace", "{ ", "", ""),
+    (Shell::Posix, "open-if", "if ", "", ""),
+    (Shell::Posix, "open-case", "case x in x) ", "", ""),
+    (Shell::Posix, "open-dq", "\"$(", "", ""),
+    (Shell::Posix, "open-bt", "`", "", ""),
+    (Shell::Posix, "open-sq-dollar", "${a:-", "", ""),
+    (Shell::Posix, "open-bracket", "[[ ", "", ""),
+    (Shell::Posix, "open-arith", "((", "", ""),
+    (Shell::Posix, "open-word-brace", "{", "", ""),
+    (Shell::Posix, "open-word-brace-comma", "{a,", "", ""),
+    (Shell::Posix, "open-heredoc", "cat <<A\n", "", ""),
+    (Shell::Posix, "backslash", "\\", "a", ""),
+    (Shell::Posix, "close-paren", ")", "", ""),
+    (Shell::Posix, "fi", "fi ", "", ""),
+    (Shell::Posix, "then", "then ", "", ""),
+    (Shell::Posix, "do", "do ", "", ""),
+    (Shell::Posix, "bang-word", "!", "true", ""),
+    (Shell::Posix, "extglob", "echo @(", "a", ")"),
+    (Shell::Posix, "extglob2", "echo a@(b|", "a", ")"),
+    (Shell::Posix, "ansi", "echo $'", "a", "'"),
+    (Shell::Posix, "var-brace", "${", "a", "}"),
+    (Shell::Posix, "indirect", "echo ${!", "a", "}"),
+    (Shell::Posix, "dollar-bracket", "echo $[", "1", "]"),
+    (Shell::PowerShell, "ps-paren", "(", "1", ")"),
+    (Shell::PowerShell, "ps-subexpr", "$(", "1", ")"),
+    (Shell::PowerShell, "ps-array", "@(", "1", ")"),
+    (Shell::PowerShell, "ps-block", "{", "1", "}"),
+    (Shell::PowerShell, "ps-call-block", "& {", "rm x", "}"),
+    (Shell::PowerShell, "ps-dot-block", ". {", "rm x", "}"),
+    (Shell::PowerShell, "ps-hash", "@{a=", "1", "}"),
+    (Shell::PowerShell, "ps-if", "if ($true) {", "rm x", "}"),
+    (Shell::PowerShell, "ps-if-cond", "if (", "$true", ") {}"),
+    (
+        Shell::PowerShell,
+        "ps-else",
+        "if ($a) {} else {",
+        "rm x",
+        "}",
+    ),
+    (
+        Shell::PowerShell,
+        "ps-elseif",
+        "if ($a) {} elseif (",
+        "$a",
+        ") {}",
+    ),
+    (
+        Shell::PowerShell,
+        "ps-while",
+        "while ($true) {",
+        "rm x",
+        "}",
+    ),
+    (
+        Shell::PowerShell,
+        "ps-foreach",
+        "foreach ($i in $a) {",
+        "rm x",
+        "}",
+    ),
+    (Shell::PowerShell, "ps-for", "for (;;) {", "rm x", "}"),
+    (Shell::PowerShell, "ps-do", "do {", "rm x", "} while ($a)"),
+    (
+        Shell::PowerShell,
+        "ps-switch",
+        "switch ($a) { 1 {",
+        "rm x",
+        "} }",
+    ),
+    (Shell::PowerShell, "ps-try", "try {", "rm x", "} catch {}"),
+    (
+        Shell::PowerShell,
+        "ps-finally",
+        "try {} finally {",
+        "rm x",
+        "}",
+    ),
+    (
+        Shell::PowerShell,
+        "ps-function",
+        "function f {",
+        "rm x",
+        "}",
+    ),
+    (
+        Shell::PowerShell,
+        "ps-foreach-obj",
+        "$a | ForEach-Object {",
+        "rm x",
+        "}",
+    ),
+    (Shell::PowerShell, "ps-foreach-pct", "1 | % {", "rm x", "}"),
+    (Shell::PowerShell, "ps-where", "$a | ? {", "$true", "}"),
+    (
+        Shell::PowerShell,
+        "ps-invoke-cmd",
+        "Invoke-Command {",
+        "rm x",
+        "}",
+    ),
+    (Shell::PowerShell, "ps-cast", "[int]", "1", ""),
+    (Shell::PowerShell, "ps-not", "-not ", "1", ""),
+    (Shell::PowerShell, "ps-bang", "!", "1", ""),
+    (Shell::PowerShell, "ps-neg", "-", "1", ""),
+    (Shell::PowerShell, "ps-comma", ",", "1", ""),
+    (Shell::PowerShell, "ps-incr", "++", "$a", ""),
+    (Shell::PowerShell, "ps-member", "$a", "", ".b"),
+    (Shell::PowerShell, "ps-index", "$a", "", "[0]"),
+    (Shell::PowerShell, "ps-call", "$a", "", ".b()"),
+    (Shell::PowerShell, "ps-call-arg", "$a.b(", "1", ")"),
+    (Shell::PowerShell, "ps-static", "[a]::b(", "1", ")"),
+    (Shell::PowerShell, "ps-index-in", "$a[", "0", "]"),
+    (Shell::PowerShell, "ps-string-sub", "\"$(", "1", ")\""),
+    (
+        Shell::PowerShell,
+        "ps-string-sub-cmd",
+        "echo \"$(",
+        "rm x",
+        ")\"",
+    ),
+    (Shell::PowerShell, "ps-plus", "1+", "1", ""),
+    (Shell::PowerShell, "ps-list", "1,", "1", ""),
+    (Shell::PowerShell, "ps-range", "1..", "1", ""),
+    (Shell::PowerShell, "ps-and", "$a -and ", "$a", ""),
+    (Shell::PowerShell, "ps-format", "'a' -f ", "1", ""),
+    (Shell::PowerShell, "ps-assign", "$a = ", "1", ""),
+    (Shell::PowerShell, "ps-pipe", "echo x | ", "cat", ""),
+    (Shell::PowerShell, "ps-semi", "echo x; ", "echo x", ""),
+    (Shell::PowerShell, "ps-andand", "echo x && ", "echo x", ""),
+    (Shell::PowerShell, "ps-oror", "echo x || ", "echo x", ""),
+    (Shell::PowerShell, "ps-nl", "echo x\n", "echo x", ""),
+    (Shell::PowerShell, "ps-cmd-paren", "echo (", "echo x", ")"),
+    (Shell::PowerShell, "ps-cmd-sub", "echo $(", "echo x", ")"),
+    (Shell::PowerShell, "ps-cmd-arr", "echo @(", "echo x", ")"),
+    (Shell::PowerShell, "ps-assign-sub", "$a = $(", "rm x", ")"),
+    (Shell::PowerShell, "ps-type", "[a[", "b", "]]"),
+    (Shell::PowerShell, "ps-attr", "[a(", "1", ")]"),
+    (Shell::PowerShell, "ps-param", "param(", "$a", ")"),
+    (Shell::PowerShell, "ps-iex", "iex ", "x", ""),
+    (Shell::PowerShell, "ps-amp", "& ", "x", ""),
+    (Shell::PowerShell, "ps-open-paren", "(", "", ""),
+    (Shell::PowerShell, "ps-open-brace", "{", "", ""),
+    (Shell::PowerShell, "ps-open-sub", "$(", "", ""),
+    (Shell::PowerShell, "ps-open-hash", "@{", "", ""),
+    (Shell::PowerShell, "ps-open-dq", "\"$(", "", ""),
+    (Shell::PowerShell, "ps-open-if", "if ", "", ""),
+    (Shell::PowerShell, "ps-open-bracket", "[", "", ""),
+    (Shell::PowerShell, "ps-tick", "`", "a", ""),
+    (Shell::PowerShell, "ps-redir", "echo x > ", "a", ""),
+    (Shell::PowerShell, "ps-var-brace", "${", "a", "}"),
+    (Shell::PowerShell, "ps-ternary", "$a ? ", "1", " : 2"),
+    (Shell::PowerShell, "ps-ternary-l", "$a ? 1 : ", "1", ""),
+    (Shell::PowerShell, "ps-coalesce", "$a ?? ", "1", ""),
+    (Shell::PowerShell, "ps-flag", "-a ", "1", ""),
+    (Shell::Cmd, "cmd-paren", "(", "echo x", ")"),
+    (Shell::Cmd, "cmd-if", "if 1==1 (", "echo x", ")"),
+    (Shell::Cmd, "cmd-if-bare", "if 1==1 ", "echo x", ""),
+    (Shell::Cmd, "cmd-if-not", "if not ", "1==1 echo x", ""),
+    (
+        Shell::Cmd,
+        "cmd-if-nots",
+        "if 1==1 if not 2==1 ",
+        "echo x",
+        "",
+    ),
+    (
+        Shell::Cmd,
+        "cmd-else",
+        "if 1==2 (echo y) else (",
+        "echo x",
+        ")",
+    ),
+    (
+        Shell::Cmd,
+        "cmd-else-bare",
+        "if 1==2 (echo y) else ",
+        "echo x",
+        "",
+    ),
+    (Shell::Cmd, "cmd-for", "for %i in (a) do (", "echo x", ")"),
+    (
+        Shell::Cmd,
+        "cmd-for-bare",
+        "for %i in (a) do ",
+        "echo x",
+        "",
+    ),
+    (
+        Shell::Cmd,
+        "cmd-for-f",
+        "for /f %i in ('",
+        "echo x",
+        "') do echo y",
+    ),
+    (Shell::Cmd, "cmd-amp", "echo x & ", "echo x", ""),
+    (Shell::Cmd, "cmd-andand", "echo x && ", "echo x", ""),
+    (Shell::Cmd, "cmd-oror", "echo x || ", "echo x", ""),
+    (Shell::Cmd, "cmd-pipe", "echo x | ", "more", ""),
+    (Shell::Cmd, "cmd-at", "@", "echo x", ""),
+    (Shell::Cmd, "cmd-call", "call ", "echo x", ""),
+    (Shell::Cmd, "cmd-cmdc", "cmd /c ", "echo x", ""),
+    (Shell::Cmd, "cmd-start", "start /b ", "echo x", ""),
+    (Shell::Cmd, "cmd-nl", "echo x\r\n", "echo x", ""),
+    (Shell::Cmd, "cmd-open-paren", "(", "", ""),
+    (Shell::Cmd, "cmd-caret", "^", "a", ""),
+    (Shell::Cmd, "cmd-redir", "echo x > ", "a", ""),
+    (Shell::Cmd, "cmd-quote", "\"", "a", ""),
+    (Shell::Cmd, "cmd-percent", "%", "a", ""),
+    (Shell::Cmd, "cmd-close", ")", "", ""),
+];
+
+/// `middle` inside `count` of `open` and `close`.
+fn nest(open: &str, middle: &str, close: &str, count: usize) -> String {
+    format!("{}{middle}{}", open.repeat(count), close.repeat(count))
+}
+
+/// A line of a nesting construct of `shell` in the form its grammar reads:
+/// arithmetic inside `$(( … ))` and a test inside `[[ … ]]`.
+fn nested_line(name: &str, open: &str, middle: &str, close: &str, count: usize) -> String {
+    let body = nest(open, middle, close, count);
+    if name.starts_with("arith-") && !matches!(name, "arith-paren" | "arith-sub" | "arith-cmdsub") {
+        format!("echo $(( {body} ))")
+    } else if name.starts_with("test-") {
+        format!("[[ {body} ]]")
+    } else {
+        body
+    }
+}
+
+fn paths_of(shell: Shell) -> Paths {
+    if shell == Shell::Posix {
+        posix()
+    } else {
+        windows()
+    }
+}
+
+/// Every reading of `line` the guard offers, as a caller makes them.
+fn read_every_way(line: &str, shell: Shell) {
+    let paths = paths_of(shell);
+    let _ = classify(line, shell, &paths);
+    let _ = effect(line, shell, &paths);
+    let _ = explain(line, shell, &paths);
+    let _ = locate(line, shell, &paths);
+}
+
+/// Whether the guard stops at `line` for nesting too deeply.
+fn too_deep(line: &str, shell: Shell) -> bool {
+    classify(line, shell, &paths_of(shell))
+        .findings()
+        .iter()
+        .any(|finding| finding.reason.contains("too deeply"))
+}
+
+/// Lines of each nesting construct at the most levels the guard reads and at
+/// one more, each within the length limit. The edge is found by halving, on
+/// a thread with room for a reading of any depth.
+fn nesters_at_their_edge(
+    nesters: &[(Shell, &str, &str, &str, &str)],
+) -> Vec<(String, Shell, String)> {
+    let mut lines = Vec::new();
+    for &(shell, name, open, middle, close) in nesters {
+        let unit = (open.len() + close.len()).max(1);
+        // A level of the tree is at least a bracket, so none reads past 400.
+        let most = ((MAX_LINE - 128 - middle.len()) / unit).min(MAX_TREE_DEPTH + 1);
+        let line = |count: usize| nested_line(name, open, middle, close, count);
+        let (mut low, mut high) = (1, most + 1);
+        while high - low > 1 {
+            let at = low + (high - low) / 2;
+            if too_deep(&line(at), shell) {
+                high = at;
+            } else {
+                low = at;
+            }
+        }
+        // A construct that reads at every count is flat, not nested.
+        if low + 1 >= most {
+            continue;
+        }
+        for count in [low, low + 1] {
+            lines.push((format!("{name} x {count}"), shell, line(count)));
+        }
+    }
+    lines
+}
+
+/// `line` as the one word of `starter`, in single quotes.
+fn quoted(line: &str) -> String {
+    format!("'{}'", line.replace('\'', "'\\''"))
+}
+
+/// `line` as the one word of `sh -c`, in double quotes.
+fn double_quoted(line: &str) -> String {
+    format!(
+        "\"{}\"",
+        line.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('$', "\\$")
+            .replace('`', "\\`")
+    )
+}
+
+/// Lines in which a script starts a script, `levels` times, each inside
+/// `count` of a nesting construct: the scripts are read while the walk of
+/// the lines around them is still on the stack.
+fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
+    let mut lines = Vec::new();
+    let mut add = |name: String, shell: Shell, line: String| {
+        assert!(line.len() <= MAX_LINE, "{name}: {}", line.len());
+        lines.push((name, shell, line));
+    };
+    let count = 397;
+    // A shell in a shell, as a word in single or double quotes, `eval`, a
+    // trap, and the command a variable sets.
+    for (name, open, close) in [
+        ("subshells", "( ", " )"),
+        ("ifs", "if true; then ", "; fi"),
+        ("cmdsubs", "echo $(", ")"),
+    ] {
+        for (starter, quote) in [
+            ("sh -c", double_quoted as fn(&str) -> String),
+            ("sh -c", quoted),
+            ("eval", quoted),
+            ("trap", quoted),
+            ("GIT_SSH_COMMAND=", quoted),
+        ] {
+            for levels in [1, 2, 8] {
+                let mut line = nest(open, "echo x", close, count);
+                let mut fits = true;
+                for _ in 0..levels {
+                    let script = quote(&line);
+                    let word = match starter {
+                        "trap" => format!("trap {script} EXIT"),
+                        "GIT_SSH_COMMAND=" => format!("GIT_SSH_COMMAND={script} git fetch"),
+                        _ => format!("{starter} {script}"),
+                    };
+                    line = nest(open, &word, close, count);
+                    // Quotes in quotes grow by their escapes at each level.
+                    fits = fits && line.len() <= MAX_LINE;
+                }
+                if fits {
+                    add(format!("{starter} {name} x {levels}"), Shell::Posix, line);
+                }
+            }
+        }
+    }
+    // PowerShell: a script of `iex` or `pwsh -c` inside a long chain of
+    // assignments, and `iex` in blocks of `if`.
+    for runner in ["iex", "pwsh -c"] {
+        for levels in [1, 4, 8] {
+            let mut line = "$a = ".repeat(150) + "1";
+            for _ in 0..levels {
+                line = format!(
+                    "{}{runner} '{}'",
+                    "$a = ".repeat(150),
+                    line.replace('\'', "''")
+                );
+            }
+            add(
+                format!("{runner} assignments x {levels}"),
+                Shell::PowerShell,
+                line,
+            );
+        }
+    }
+    for count in [10, 24, 26] {
+        let mut line = nest("if ($true) {", "rm x", "}", count);
+        for _ in 0..7 {
+            line = nest(
+                "if ($true) {",
+                &format!("iex '{}'", line.replace('\'', "''")),
+                "}",
+                count,
+            );
+        }
+        add(format!("iex ifs {count} x 7"), Shell::PowerShell, line);
+    }
+    // cmd: `call` as far as it reads, and `cmd /c` around each kind.
+    add(
+        "call x 199".to_string(),
+        Shell::Cmd,
+        "call ".repeat(199) + "echo x",
+    );
+    for (name, open) in [("call", "call "), ("if", "if 1==1 "), ("and", "echo x && ")] {
+        for levels in [1, 2, 4, 8] {
+            for count in [50, 100, 199] {
+                let mut line = format!("{}echo x", open.repeat(count));
+                for _ in 0..levels {
+                    line = format!("{}cmd /c \"{line}\"", open.repeat(count));
+                }
+                if line.len() <= MAX_LINE {
+                    add(
+                        format!("cmd /c {name} {count} x {levels}"),
+                        Shell::Cmd,
+                        line,
+                    );
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// Inline code of Python under subshells, just below and above the levels
+/// the guard reads code under, and under 390 of them, as a here-document and
+/// as `python3 -c`.
+fn code_under_subshells() -> Vec<(String, Shell, String)> {
+    let code = format!("x = {}\n", nest("(", "a", ")", 399));
+    let mut lines = Vec::new();
+    for count in [0, 90, 98, 99, 100, 101, 150, 390] {
+        let (open, close) = ("( ".repeat(count), " )".repeat(count));
+        lines.push((
+            format!("python3 heredoc under {count}"),
+            Shell::Posix,
+            format!("{open}python3 <<'EOF'\n{code}EOF\n{close}"),
+        ));
+        lines.push((
+            format!("python3 -c under {count}"),
+            Shell::Posix,
+            format!("{open}python3 -c {}{close}", quoted(&code)),
+        ));
+    }
+    lines
+}
+
+#[test]
+#[allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the readings run on a thread with a small stack"
+)]
+fn nesting_at_its_deepest_readable_count_fits_a_small_stack() {
+    // The constructs are read in parts, on the machine's cores: each part
+    // finds its edges on a thread with room for any reading, and reads them
+    // on a thread of [`STACK`] bytes.
+    let workers: Vec<_> = (0..8)
+        .map(|worker| {
+            let part: Vec<_> = NESTERS.iter().copied().skip(worker).step_by(8).collect();
+            std::thread::Builder::new()
+                .stack_size(256 << 20)
+                .spawn(move || {
+                    let lines = nesters_at_their_edge(&part);
+                    std::thread::Builder::new()
+                        .stack_size(STACK)
+                        .spawn(move || {
+                            for (_, shell, line) in &lines {
+                                read_every_way(line, *shell);
+                            }
+                        })
+                        .unwrap()
+                        .join()
+                        .unwrap();
+                })
+                .unwrap()
+        })
+        .collect();
+    for worker in workers {
+        worker.join().unwrap();
+    }
+}
+
+#[test]
+#[allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the readings run on a thread with a small stack"
+)]
+fn scripts_in_scripts_and_code_under_shells_fit_a_small_stack() {
+    let mut lines = scripts_in_scripts();
+    lines.extend(code_under_subshells());
+    std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(move || {
+            for (_, shell, line) in &lines {
+                read_every_way(line, *shell);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }

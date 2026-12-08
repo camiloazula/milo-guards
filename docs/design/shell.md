@@ -1323,7 +1323,8 @@ that finds the edge by measuring it and asserts both sides (see Tests):
 | Limit | Value | What it bounds |
 | --- | --- | --- |
 | Line length | 64 KiB | text parsed at all |
-| Parse tree depth | 400 levels | the walk, so the stack |
+| Parse tree depth | 400 levels, the line's and every script it starts together | the walk, so the stack: a script is read while the walk of the line around it is on the stack, so its levels are counted on top of the ones above it (see below) |
+| Levels above inline code | 100 | the reader of inline code walks a tree of its own, up to 400 levels, on top of the walk of the line: past 100 levels of the line and its scripts above it, the code is not read and the line is `unreadable`, `nests too deeply to read` |
 | Shells in shells | 8 | `bash -c "sh -c '…'"` |
 | Wrappers in front of a program | 15 | `sudo env nice … rm` |
 | `find` inside `find -exec` | 16 | the walk, so the stack |
@@ -1431,7 +1432,26 @@ repeated reads 397 times, and not 398). An arithmetic assignment nests to the
 right in the same way (`x = y = 1` is `x = (y = 1)`), and its operands are
 read apart from the walk, for a `GLOBIGNORE` among them, so the depth limit
 does not bound that read: it takes the chain apart in a loop, once for the
-whole chain. A walk that overflowed the stack would abort the process, which
+whole chain. A script a line starts (`sh -c '…'`, `eval '…'`, `trap '…' EXIT`,
+the command a variable sets, `pwsh -c` and `iex`, `cmd /c`) is parsed and
+walked while the walk of the line around it is still on the stack, and each
+began at level 0, so the bound was 9 times 400 levels: eight shells in shells,
+each 397 subshells deep, a line of 24 KB that read as `safe`, took 6.5 MiB of
+stack in an optimized build and 9.2 MiB in a debug one (12.2 MiB at the
+worst), and aborted a thread of 2 MiB. The line has one budget now: the walk
+of a script starts at the level of the node that started it
+(`Split::base` and `Split::at`), so the levels of the line and of every
+script above add up to 400, and past them the line is `unreadable`, `nests
+too deeply to read`, as a deep line always was. Inline code adds the reader's
+own 400 levels to those of the line (390 subshells and Python 399 deep took
+1,163 KiB in an optimized build and 2,122 KiB in a debug one, over the bars
+below), so it is read only under 100 levels of the line, as above. The most
+measured now, over every nesting construct of the three shells at the edge of
+what reads, scripts in scripts to eight levels and inline code under the
+levels it is read at, is 0.57 MiB in an optimized build and 1.54 MiB in a
+debug one, and `tests/stack.rs` holds every reading (`classify`, `effect`,
+`explain` and `locate`) to 1 MiB in an optimized build and 2 MiB in a debug
+one. A walk that overflowed the stack would abort the process, which
 no caller can catch: `tests/robust.rs` reads the longest `&&`, `||`, `;`, `|`
 and `&` chains, the longest arithmetic assignments, lists in subshells as
 deep as a line may hold them, and PowerShell's chains of members and of
