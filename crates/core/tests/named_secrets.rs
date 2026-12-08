@@ -120,6 +120,21 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     assert_eq!(named("keys/*", false), Some("the project's keys"));
     assert_eq!(named(".env", false), Some("the project's environment file"));
     assert_eq!(named(".e*", false), Some("the project's environment file"));
+    // A name is matched by the folds that make it the named one as a name
+    // spelled out is: the long s (`ſ`) for `s`, the Kelvin sign for `k`.
+    assert_eq!(
+        named("deploy/to\u{212a}en.json", false),
+        Some("the deploy token")
+    );
+    assert_eq!(
+        named("\u{212a}eys/signing.pem", false),
+        Some("the project's keys")
+    );
+    assert_eq!(
+        named("key\u{17f}/signing.pem", false),
+        Some("the project's keys")
+    );
+    assert_eq!(named(".en\u{17f}", false), None);
     // A pattern of nothing but wildcards may be any of them.
     assert_eq!(named("*", false), Some("the deploy token"));
     assert_eq!(named("*.pem", false), None);

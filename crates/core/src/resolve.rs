@@ -3969,10 +3969,13 @@ fn lead(spelled: &Loc, protected: &Loc) -> bool {
 /// character of the name. Matching it too fails closed.
 fn named_matches(part: &str, name: &str, flavour: Flavour, hidden: bool, windows: bool) -> bool {
     pattern_matches(part, name, flavour, hidden, windows)
-        // Only a name with a wildcard character in it can be a pattern part
-        // spelled out that the pattern does not match; any other is read as
-        // the pattern reads it already.
-        || (has_wild_character(name) && same_name(part, name, windows))
+        // A name with a wildcard character in it can be a pattern part
+        // spelled out that the pattern does not match, and a name that is not
+        // all ASCII can be the same name by a fold the pattern does not make
+        // (`ſ` for `s`, the Kelvin sign for `k`); any other is read as the
+        // pattern reads it already.
+        || ((has_wild_character(name) || !(part.is_ascii() && name.is_ascii()))
+            && same_name(part, name, windows))
 }
 
 /// Whether a name holds a character a pattern reads as a wildcard.
