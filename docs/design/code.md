@@ -1029,7 +1029,8 @@ one, not a proven one, and every reading within the scan's bounds fits a
 thread of 1 MiB in an optimized build, which `tests/stack.rs` of the reader,
 the script guard and the shell guard hold, on a thread of 1 MiB in the
 optimized build of `just timing` and of 2 MiB in a debug build, whose frames
-take up to 1.35 MiB. The shell guard reads a line's inline code only under 100
+take up to 1.73 MiB (0.64 MiB in an optimized one, of code under a shell
+line's levels). The shell guard reads a line's inline code only under 100
 levels of the line and of the scripts above it (more is `unreadable`), as the
 reader's own 400 levels come on top of the walk of the line, which is what
 those figures hold.

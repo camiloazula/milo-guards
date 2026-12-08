@@ -2,11 +2,12 @@
 //! thread of a small stack. tree-sitter's parser goes back through its
 //! stack by recursion as it merges the ways it reads code, and the reader
 //! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than 0.6 MiB (the most measured, 0.51 MiB,
-//! a shell line's here-document of Python nested 399 deep under 98
-//! subshells), against the
-//! 2 MiB a thread Rust or tokio starts is given. `just timing` runs this
-//! in an optimized build too, where the thread has 1 MiB.
+//! a reading needs less than half a mebibyte (the most measured, 0.45 MiB,
+//! a shell line's here-document of Python nested 399 deep), against the
+//! 2 MiB a thread Rust or tokio starts is given; under a shell line's own
+//! levels, in the shell guard's `tests/stack.rs`, the most is 0.64 MiB.
+//! `just timing` runs this in an optimized build too, where the thread has
+//! 1 MiB.
 
 mod common;
 
@@ -17,8 +18,8 @@ use milo_guards_script::{judge, MAX_LEN};
 
 /// The most stack a reading may take: a thread of 1 MiB in an optimized
 /// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.35 MiB), and 4 MiB in the instrumented
-/// one of `just coverage`.
+/// larger (the most measured there 1.73 MiB, under a shell line), and 4 MiB
+/// in the instrumented one of `just coverage`.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {

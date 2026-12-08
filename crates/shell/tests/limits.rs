@@ -259,7 +259,9 @@ fn the_levels_of_a_line_and_the_scripts_it_starts_add_up_to_the_limit() {
         reads_the_delete(&line)
     };
     let alone = edge(1_000, |n| twice(0, 0, n));
-    assert_eq!(alone, edge(1_000, |n| twice(0, 0, n)));
+    let once = edge(1_000, |n| inside(0, &quoted, n));
+    // The second shell takes the one level of its own, and no more.
+    assert_eq!(once - alone, 1, "the second shell");
     assert_eq!(alone - edge(1_000, |n| twice(50, 100, n)), 150);
 }
 
@@ -269,10 +271,9 @@ fn a_script_cmd_or_powershell_starts_is_read_with_the_levels_left_to_the_line() 
     // up with the levels inside.
     let cmd = |outer: usize, inner: usize| {
         format!(
-            "{}cmd /c \"{}rd /s /q C:\\{}\"",
+            "{}cmd /c \"{}rd /s /q C:\\\"",
             "call ".repeat(outer),
-            "call ".repeat(inner),
-            ""
+            "call ".repeat(inner)
         )
     };
     let reads = |line: &str, shell: Shell, rule: Rule| {
@@ -328,6 +329,12 @@ fn inline_code_under_more_than_a_quarter_of_the_levels_is_not_read() {
     ] {
         let found = edge(1_000, |n| !stopped_by(&line(n), Shell::Posix, "too deeply"));
         assert_eq!(found, expected, "{name}");
+        // Below the edge the code is read: the Delete of its `os.system` is
+        // found, and at the edge, and not past it.
+        let read = |n: usize| reads_the_delete(&line(n));
+        assert!(read(expected), "{name}: the code is not read at {expected}");
+        assert!(read(expected / 2), "{name}: the code is not read at half");
+        assert!(!read(expected + 1), "{name}: the code is read past it");
     }
 }
 

@@ -2,20 +2,22 @@
 //! thread of a small stack. tree-sitter's parser goes back through its
 //! stack by recursion as it merges the ways it reads code, and the reader
 //! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than 0.6 MiB (the most measured, 0.51 MiB,
-//! a shell line's here-document of Python nested 399 deep under 98
-//! subshells), against the
-//! 2 MiB a thread Rust or tokio starts is given. `just timing` runs this
-//! in an optimized build too, where the thread has 1 MiB.
+//! a reading needs less than 0.7 MiB (the most measured, 0.64 MiB: Python
+//! nested 399 deep, `-c` of a line inside seven shells in shells of 11
+//! `if`s each), against the 2 MiB a thread Rust or tokio starts is given.
+//! `just timing` runs this in an optimized build too, where the thread has
+//! 1 MiB.
 //!
 //! The same holds of the walk of the line itself, which a script the line
 //! starts (`sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex`,
 //! `cmd /c`) walks again on top of the frames of the line around it: the
 //! levels of both count against one budget, and the most measured over every
-//! nesting construct at the edge of what reads, scripts in scripts to eight
-//! levels and code under shells is 0.57 MiB in an optimized build and 1.54 MiB
-//! in a debug one (a line of eight shells of 397 subshells each took 6.5 and
-//! 9.2 MiB before).
+//! nesting construct at the edge of what reads (each held at its edge, and
+//! the ones that read at every count listed in `FLAT`), scripts in scripts to
+//! eight levels, each inside 397 levels and inside as many as the budget
+//! leaves each of up to eight, and code under shells is 0.64 MiB (657 KiB) in
+//! an optimized build and 1.73 MiB (1,770 KiB) in a debug one (a line of
+//! eight shells of 397 subshells each took 6.5 and 9.2 MiB before).
 
 mod common;
 
@@ -35,7 +37,7 @@ const MAX_LINE: usize = 64 * 1024;
 
 /// The most stack a reading may take: a thread of 1 MiB in an optimized
 /// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.35 MiB), and 4 MiB in the instrumented
+/// larger (the most measured there 1.73 MiB), and 4 MiB in the instrumented
 /// one of `just coverage`.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
@@ -713,6 +715,75 @@ const NESTERS: &[(Shell, &str, &str, &str, &str)] = &[
     (Shell::Cmd, "cmd-close", ")", "", ""),
 ];
 
+/// The constructs of [`NESTERS`] that read at every count tried, flat ones
+/// that have no edge to hold, sorted.
+const FLAT: &[&str] = &[
+    "ansi",
+    "arith-comma",
+    "arith-index",
+    "arith-unary",
+    "assign-chain",
+    "backslash",
+    "bang-word",
+    "bg-chain",
+    "brace-exp",
+    "brace-exp-cmd",
+    "close-paren",
+    "cmd-at",
+    "cmd-caret",
+    "cmd-close",
+    "cmd-for-bare",
+    "cmd-if-not",
+    "cmd-nl",
+    "cmd-percent",
+    "cmd-quote",
+    "cmd-redir",
+    "cmd-start",
+    "concat",
+    "concat-var",
+    "coproc",
+    "do",
+    "dollar-bracket",
+    "env-wrappers",
+    "exec",
+    "fi",
+    "find-exec",
+    "negate",
+    "nl-chain",
+    "open-brace",
+    "open-bracket",
+    "open-bt",
+    "open-case",
+    "open-heredoc",
+    "open-if",
+    "open-word-brace",
+    "open-word-brace-comma",
+    "pipe-amp",
+    "pipe-chain",
+    "ps-amp",
+    "ps-andand",
+    "ps-coalesce",
+    "ps-iex",
+    "ps-list",
+    "ps-nl",
+    "ps-open-if",
+    "ps-oror",
+    "ps-pipe",
+    "ps-range",
+    "ps-redir",
+    "ps-semi",
+    "ps-ternary",
+    "ps-ternary-l",
+    "ps-tick",
+    "redir-chain",
+    "semi-chain",
+    "then",
+    "time",
+    "timeout",
+    "wrappers",
+    "xargs",
+];
+
 /// `middle` inside `count` of `open` and `close`.
 fn nest(open: &str, middle: &str, close: &str, count: usize) -> String {
     format!("{}{middle}{}", open.repeat(count), close.repeat(count))
@@ -757,12 +828,14 @@ fn too_deep(line: &str, shell: Shell) -> bool {
 }
 
 /// Lines of each nesting construct at the most levels the guard reads and at
-/// one more, each within the length limit. The edge is found by halving, on
-/// a thread with room for a reading of any depth.
+/// one more, each within the length limit, and the names of the constructs
+/// that read at every count there is (flat ones, which have no edge). The edge
+/// is found by halving, on a thread with room for a reading of any depth.
 fn nesters_at_their_edge(
     nesters: &[(Shell, &str, &str, &str, &str)],
-) -> Vec<(String, Shell, String)> {
+) -> (Vec<(String, Shell, String)>, Vec<String>) {
     let mut lines = Vec::new();
+    let mut flat = Vec::new();
     for &(shell, name, open, middle, close) in nesters {
         let unit = (open.len() + close.len()).max(1);
         // A level of the tree is at least a bracket, so none reads past 400.
@@ -778,14 +851,15 @@ fn nesters_at_their_edge(
             }
         }
         // A construct that reads at every count is flat, not nested.
-        if low + 1 >= most {
+        if low >= most {
+            flat.push(name.to_string());
             continue;
         }
         for count in [low, low + 1] {
             lines.push((format!("{name} x {count}"), shell, line(count)));
         }
     }
-    lines
+    (lines, flat)
 }
 
 /// `line` as the one word of `starter`, in single quotes.
@@ -905,6 +979,64 @@ fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
     lines
 }
 
+/// `inner` inside `count` of `open` and `close`, inside a shell of `sh -c`
+/// inside the same, `scripts` times: the line and its scripts share the
+/// budget of levels.
+fn scripts_under(open: &str, close: &str, inner: &str, scripts: usize, count: usize) -> String {
+    let mut line = nest(open, inner, close, count);
+    for _ in 0..scripts {
+        line = nest(open, &format!("sh -c {}", quoted(&line)), close, count);
+    }
+    line
+}
+
+/// Lines at the worst case of the shared budget: `scripts` shells in shells,
+/// each inside as many levels as the whole still reads (about 400 over
+/// `scripts + 1`, the most the sum of the levels allows each), where
+/// `scripts_in_scripts` has each inside 397, and the inner scripts are
+/// refused at once. Subshells, `if`s and `$(…)`s around `echo x`, and around
+/// Python as `-c` and as a here-document, whose code is read only under
+/// 100 levels of the line.
+fn shared_budget() -> Vec<(String, Shell, String)> {
+    let code = format!("x = {}\n", nest("(", "a", ")", 399));
+    let python_c = format!("python3 -c {}", quoted(&code));
+    let here_document = format!("python3 <<'EOF'\n{code}EOF\n");
+    let mut lines = Vec::new();
+    for (name, open, close, inner) in [
+        ("subshells", "( ", " )", "echo x"),
+        ("ifs", "if true; then ", "; fi", "echo x"),
+        ("cmdsubs", "echo $(", ")", "echo x"),
+        ("python3 -c ifs", "if true; then ", "; fi", &*python_c),
+        ("python3 -c cmdsubs", "echo $(", ")", &*python_c),
+        // A `;` after the delimiter's line is an error: `fi` takes its own.
+        (
+            "python3 heredoc ifs",
+            "if true; then ",
+            "\nfi",
+            &*here_document,
+        ),
+        ("python3 heredoc cmdsubs", "echo $(", ")", &*here_document),
+    ] {
+        for scripts in 1..=8 {
+            // The most levels each script may have for the whole to read.
+            let (mut low, mut high) = (0, MAX_TREE_DEPTH + 1);
+            while high - low > 1 {
+                let at = low + (high - low) / 2;
+                let line = scripts_under(open, close, inner, scripts, at);
+                if line.len() > MAX_LINE || too_deep(&line, Shell::Posix) {
+                    high = at;
+                } else {
+                    low = at;
+                }
+            }
+            let line = scripts_under(open, close, inner, scripts, low);
+            assert!(line.len() <= MAX_LINE, "{name} x {scripts}: {}", line.len());
+            lines.push((format!("{name} x {scripts} x {low}"), Shell::Posix, line));
+        }
+    }
+    lines
+}
+
 /// Inline code of Python under subshells, just below and above the levels
 /// the guard reads code under, and under 390 of them, as a here-document and
 /// as `python3 -c`.
@@ -943,7 +1075,7 @@ fn nesting_at_its_deepest_readable_count_fits_a_small_stack() {
             std::thread::Builder::new()
                 .stack_size(256 << 20)
                 .spawn(move || {
-                    let lines = nesters_at_their_edge(&part);
+                    let (lines, flat) = nesters_at_their_edge(&part);
                     std::thread::Builder::new()
                         .stack_size(STACK)
                         .spawn(move || {
@@ -954,13 +1086,20 @@ fn nesting_at_its_deepest_readable_count_fits_a_small_stack() {
                         .unwrap()
                         .join()
                         .unwrap();
+                    flat
                 })
                 .unwrap()
         })
         .collect();
-    for worker in workers {
-        worker.join().unwrap();
-    }
+    let mut flat: Vec<String> = workers
+        .into_iter()
+        .flat_map(|worker| worker.join().unwrap())
+        .collect();
+    flat.sort();
+    // The constructs with no edge to hold: each reads at every count the line
+    // allows, or at 401, past the depth any reading has. A construct that
+    // joins them, or leaves them, is a change to look at.
+    assert_eq!(flat, FLAT, "constructs that never reach the limit");
 }
 
 #[test]
@@ -970,8 +1109,19 @@ fn nesting_at_its_deepest_readable_count_fits_a_small_stack() {
     reason = "the readings run on a thread with a small stack"
 )]
 fn scripts_in_scripts_and_code_under_shells_fit_a_small_stack() {
-    let mut lines = scripts_in_scripts();
-    lines.extend(code_under_subshells());
+    // The lines are found on a thread with room for a reading of any depth,
+    // and read on one of [`STACK`] bytes.
+    let lines = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(|| {
+            let mut lines = scripts_in_scripts();
+            lines.extend(shared_budget());
+            lines.extend(code_under_subshells());
+            lines
+        })
+        .unwrap()
+        .join()
+        .unwrap();
     std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || {

@@ -12,12 +12,13 @@ a caller is here, what it changes inside a guard is in the commits.
   script had 400 of its own, and inline code (Python, JavaScript, Ruby) is
   read only under 100 levels of the line and its scripts
   ([#348](https://github.com/camiloazula/milo-guards/issues/348)). A line that
-  nests scripts, or inline code, past 400 levels in all is `unreadable`
-  (`nests too deeply to read`) where it was `safe` or `unknown`: eight
+  nests scripts past 400 levels in all is `unreadable` (`nests too deeply to
+  read`), and its inline code, past 100 levels above it, is not read, where
+  both were `safe` or `unknown`: eight
   shells in shells of 397 subshells each, a line of 24 KB, took 6.5 MiB of
   stack in an optimized build and 9.2 MiB in a debug build, and aborted the
-  process of a thread with less. The most any reading takes is 0.57 MiB
-  optimized and 1.54 MiB in a debug build now, which `tests/stack.rs` holds.
+  process of a thread with less. The most any reading takes is 0.64 MiB
+  optimized and 1.73 MiB in a debug build now, which `tests/stack.rs` holds.
 - `milo-guards-core`, `milo-guards-shell`: after a `cd` the guard cannot
   follow, a relative name that is a named secret's own by a fold of a letter
   that is not ASCII (the long s `ſ` for `s`, the Kelvin sign for `k`) is the

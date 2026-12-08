@@ -1448,7 +1448,7 @@ own 400 levels to those of the line (390 subshells and Python 399 deep took
 below), so it is read only under 100 levels of the line, as above. The most
 measured now, over every nesting construct of the three shells at the edge of
 what reads, scripts in scripts to eight levels and inline code under the
-levels it is read at, is 0.57 MiB in an optimized build and 1.54 MiB in a
+levels it is read at, is 0.64 MiB in an optimized build and 1.73 MiB in a
 debug one, and `tests/stack.rs` holds every reading (`classify`, `effect`,
 `explain` and `locate`) to 1 MiB in an optimized build and 2 MiB in a debug
 one. A walk that overflowed the stack would abort the process, which
