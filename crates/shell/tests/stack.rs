@@ -715,6 +715,201 @@ const NESTERS: &[(Shell, &str, &str, &str, &str)] = &[
     (Shell::Cmd, "cmd-close", ")", "", ""),
 ];
 
+/// The most levels of each construct of [`NESTERS`] that reads, as `(name, edge)`,
+/// in the order of `NESTERS`: one more level is too deep. The flat constructs of
+/// [`FLAT`] have none. Found once by halving; pinned so that the test makes two
+/// readings of each, not nine.
+const EDGES: &[(&str, usize)] = &[
+    ("subshell", 397),
+    ("cmdsub", 198),
+    ("cmdsub-dq", 132),
+    ("cmdsub-assign", 198),
+    ("procsub", 198),
+    ("brace-group", 397),
+    ("if", 397),
+    ("if-cond", 397),
+    ("if-else", 198),
+    ("elif", 198),
+    ("while", 198),
+    ("while-cond", 396),
+    ("until", 198),
+    ("for", 198),
+    ("cfor", 198),
+    ("select", 198),
+    ("case", 198),
+    ("case-word", 198),
+    ("function", 198),
+    ("function-kw", 198),
+    ("function-sub", 198),
+    ("arith-paren", 199),
+    ("arith-inner", 397),
+    ("arith-not", 397),
+    ("arith-ternary", 397),
+    ("arith-ternary-l", 397),
+    ("arith-assign", 397),
+    ("arith-binary", 397),
+    ("arith-binary-r", 397),
+    ("arith-sub", 159),
+    ("arith-cmdsub", 132),
+    ("test-paren", 398),
+    ("test-not", 398),
+    ("test-and", 398),
+    ("test-or", 398),
+    ("expansion", 199),
+    ("expansion-dq", 133),
+    ("expansion-cmd", 132),
+    ("expansion-sub", 398),
+    ("expansion-idx", 395),
+    ("array", 400),
+    ("dq-cmdsub-word", 99),
+    ("redir-cmdsub", 132),
+    ("herestring", 132),
+    ("and-chain", 397),
+    ("or-chain", 397),
+    ("eval-plain", 8),
+    ("open-paren", 400),
+    ("open-dq", 400),
+    ("open-sq-dollar", 400),
+    ("open-arith", 200),
+    ("extglob", 198),
+    ("extglob2", 400),
+    ("var-brace", 400),
+    ("indirect", 400),
+    ("ps-paren", 32),
+    ("ps-subexpr", 29),
+    ("ps-array", 29),
+    ("ps-block", 25),
+    ("ps-call-block", 49),
+    ("ps-dot-block", 49),
+    ("ps-hash", 27),
+    ("ps-if", 129),
+    ("ps-if-cond", 56),
+    ("ps-else", 97),
+    ("ps-elseif", 400),
+    ("ps-while", 129),
+    ("ps-foreach", 129),
+    ("ps-for", 131),
+    ("ps-do", 129),
+    ("ps-switch", 65),
+    ("ps-try", 131),
+    ("ps-finally", 98),
+    ("ps-function", 98),
+    ("ps-foreach-obj", 39),
+    ("ps-foreach-pct", 39),
+    ("ps-where", 38),
+    ("ps-invoke-cmd", 39),
+    ("ps-cast", 128),
+    ("ps-not", 193),
+    ("ps-bang", 193),
+    ("ps-neg", 257),
+    ("ps-comma", 193),
+    ("ps-incr", 129),
+    ("ps-member", 386),
+    ("ps-index", 377),
+    ("ps-call", 386),
+    ("ps-call-arg", 32),
+    ("ps-static", 32),
+    ("ps-index-in", 38),
+    ("ps-string-sub", 25),
+    ("ps-string-sub-cmd", 39),
+    ("ps-plus", 386),
+    ("ps-and", 387),
+    ("ps-format", 386),
+    ("ps-assign", 193),
+    ("ps-cmd-paren", 56),
+    ("ps-cmd-sub", 49),
+    ("ps-cmd-arr", 49),
+    ("ps-assign-sub", 26),
+    ("ps-type", 96),
+    ("ps-attr", 26),
+    ("ps-param", 400),
+    ("ps-open-paren", 400),
+    ("ps-open-brace", 400),
+    ("ps-open-sub", 400),
+    ("ps-open-hash", 400),
+    ("ps-open-dq", 400),
+    ("ps-open-bracket", 400),
+    ("ps-var-brace", 400),
+    ("ps-flag", 193),
+    ("cmd-paren", 397),
+    ("cmd-if", 198),
+    ("cmd-if-bare", 397),
+    ("cmd-if-nots", 198),
+    ("cmd-else", 132),
+    ("cmd-else-bare", 198),
+    ("cmd-for", 400),
+    ("cmd-for-f", 400),
+    ("cmd-amp", 397),
+    ("cmd-andand", 397),
+    ("cmd-oror", 397),
+    ("cmd-pipe", 397),
+    ("cmd-call", 199),
+    ("cmd-cmdc", 8),
+    ("cmd-open-paren", 400),
+];
+
+/// The most levels each shell of a line of [`shared_budget`] may have for the
+/// whole to read, as `(name, scripts, levels)`, pinned as [`EDGES`] are: one
+/// more level is too deep (or past the length limit).
+const BUDGETS: &[(&str, usize, usize)] = &[
+    ("subshells", 1, 198),
+    ("subshells", 2, 131),
+    ("subshells", 3, 98),
+    ("subshells", 4, 78),
+    ("subshells", 5, 65),
+    ("subshells", 6, 55),
+    ("subshells", 7, 48),
+    ("subshells", 8, 43),
+    ("ifs", 1, 198),
+    ("ifs", 2, 131),
+    ("ifs", 3, 98),
+    ("ifs", 4, 78),
+    ("ifs", 5, 65),
+    ("ifs", 6, 55),
+    ("ifs", 7, 48),
+    ("ifs", 8, 43),
+    ("cmdsubs", 1, 99),
+    ("cmdsubs", 2, 65),
+    ("cmdsubs", 3, 49),
+    ("cmdsubs", 4, 39),
+    ("cmdsubs", 5, 32),
+    ("cmdsubs", 6, 27),
+    ("cmdsubs", 7, 24),
+    ("cmdsubs", 8, 21),
+    ("python3 -c ifs", 1, 49),
+    ("python3 -c ifs", 2, 32),
+    ("python3 -c ifs", 3, 24),
+    ("python3 -c ifs", 4, 19),
+    ("python3 -c ifs", 5, 15),
+    ("python3 -c ifs", 6, 13),
+    ("python3 -c ifs", 7, 11),
+    ("python3 -c ifs", 8, 0),
+    ("python3 -c cmdsubs", 1, 24),
+    ("python3 -c cmdsubs", 2, 16),
+    ("python3 -c cmdsubs", 3, 12),
+    ("python3 -c cmdsubs", 4, 9),
+    ("python3 -c cmdsubs", 5, 7),
+    ("python3 -c cmdsubs", 6, 6),
+    ("python3 -c cmdsubs", 7, 5),
+    ("python3 -c cmdsubs", 8, 0),
+    ("python3 heredoc ifs", 1, 48),
+    ("python3 heredoc ifs", 2, 32),
+    ("python3 heredoc ifs", 3, 23),
+    ("python3 heredoc ifs", 4, 18),
+    ("python3 heredoc ifs", 5, 15),
+    ("python3 heredoc ifs", 6, 13),
+    ("python3 heredoc ifs", 7, 11),
+    ("python3 heredoc ifs", 8, 0),
+    ("python3 heredoc cmdsubs", 1, 24),
+    ("python3 heredoc cmdsubs", 2, 16),
+    ("python3 heredoc cmdsubs", 3, 11),
+    ("python3 heredoc cmdsubs", 4, 9),
+    ("python3 heredoc cmdsubs", 5, 7),
+    ("python3 heredoc cmdsubs", 6, 6),
+    ("python3 heredoc cmdsubs", 7, 5),
+    ("python3 heredoc cmdsubs", 8, 0),
+];
+
 /// The constructs of [`NESTERS`] that read at every count tried, flat ones
 /// that have no edge to hold, sorted.
 const FLAT: &[&str] = &[
@@ -829,8 +1024,9 @@ fn too_deep(line: &str, shell: Shell) -> bool {
 
 /// Lines of each nesting construct at the most levels the guard reads and at
 /// one more, each within the length limit, and the names of the constructs
-/// that read at every count there is (flat ones, which have no edge). The edge
-/// is found by halving, on a thread with room for a reading of any depth.
+/// that read at every count there is (flat ones, which have no edge). Each
+/// edge is pinned in [`EDGES`] and checked here, on a thread with room for a
+/// reading of any depth: it reads at the edge and is too deep one past it.
 fn nesters_at_their_edge(
     nesters: &[(Shell, &str, &str, &str, &str)],
 ) -> (Vec<(String, Shell, String)>, Vec<String>) {
@@ -841,21 +1037,25 @@ fn nesters_at_their_edge(
         // A level of the tree is at least a bracket, so none reads past 400.
         let most = ((MAX_LINE - 128 - middle.len()) / unit).min(MAX_TREE_DEPTH + 1);
         let line = |count: usize| nested_line(name, open, middle, close, count);
-        let (mut low, mut high) = (1, most + 1);
-        while high - low > 1 {
-            let at = low + (high - low) / 2;
-            if too_deep(&line(at), shell) {
-                high = at;
-            } else {
-                low = at;
-            }
-        }
-        // A construct that reads at every count is flat, not nested.
-        if low >= most {
+        let Some(&(_, edge)) = EDGES.iter().find(|(pinned, _)| *pinned == name) else {
+            // A construct with no edge pinned must read at every count.
+            assert!(
+                !too_deep(&line(most), shell),
+                "{name} is too deep at {most} levels and has no edge in EDGES: add `(\"{name}\", n)`, n the most levels that read"
+            );
             flat.push(name.to_string());
             continue;
-        }
-        for count in [low, low + 1] {
+        };
+        assert!(
+            !too_deep(&line(edge), shell),
+            "{name} is too deep at its pinned edge of {edge} levels: it now reads fewer; lower its entry in EDGES to the most levels that read"
+        );
+        assert!(
+            too_deep(&line(edge + 1), shell),
+            "{name} reads at {} levels, one past its pinned edge of {edge}: raise its entry in EDGES to the most levels that read (or move it to FLAT if it reads at {most})",
+            edge + 1
+        );
+        for count in [edge, edge + 1] {
             lines.push((format!("{name} x {count}"), shell, line(count)));
         }
     }
@@ -1018,17 +1218,30 @@ fn shared_budget() -> Vec<(String, Shell, String)> {
         ("python3 heredoc cmdsubs", "echo $(", ")", &*here_document),
     ] {
         for scripts in 1..=8 {
-            // The most levels each script may have for the whole to read.
-            let (mut low, mut high) = (0, MAX_TREE_DEPTH + 1);
-            while high - low > 1 {
-                let at = low + (high - low) / 2;
+            // The most levels each script may have for the whole to read,
+            // pinned in `BUDGETS`.
+            let pinned = BUDGETS
+                .iter()
+                .find(|(pinned, count, _)| *pinned == name && *count == scripts);
+            assert!(
+                pinned.is_some(),
+                "{name} x {scripts} has no entry in BUDGETS: add `(\"{name}\", {scripts}, n)`, n the most levels that read"
+            );
+            let low = pinned.map_or(0, |&(_, _, low)| low);
+            let refused = |at: usize| {
                 let line = scripts_under(open, close, inner, scripts, at);
-                if line.len() > MAX_LINE || too_deep(&line, Shell::Posix) {
-                    high = at;
-                } else {
-                    low = at;
-                }
-            }
+                line.len() > MAX_LINE || too_deep(&line, Shell::Posix)
+            };
+            // Zero levels is the floor of the search: it is read, not checked.
+            assert!(
+                low == 0 || !refused(low),
+                "{name} x {scripts} does not read at its pinned {low} levels: lower its entry in BUDGETS to the most levels that read"
+            );
+            assert!(
+                refused(low + 1),
+                "{name} x {scripts} reads at {} levels, one past its pinned {low}: raise its entry in BUDGETS to the most levels that read",
+                low + 1
+            );
             let line = scripts_under(open, close, inner, scripts, low);
             assert!(line.len() <= MAX_LINE, "{name} x {scripts}: {}", line.len());
             lines.push((format!("{name} x {scripts} x {low}"), Shell::Posix, line));
@@ -1122,14 +1335,23 @@ fn scripts_in_scripts_and_code_under_shells_fit_a_small_stack() {
         .unwrap()
         .join()
         .unwrap();
-    std::thread::Builder::new()
-        .stack_size(STACK)
-        .spawn(move || {
-            for (_, shell, line) in &lines {
-                read_every_way(line, *shell);
-            }
+    // Each line is read on a thread of [`STACK`] bytes, in parts on the
+    // machine's cores.
+    let lines = std::sync::Arc::new(lines);
+    let readers: Vec<_> = (0..8)
+        .map(|worker| {
+            let lines = std::sync::Arc::clone(&lines);
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn(move || {
+                    for (_, shell, line) in lines.iter().skip(worker).step_by(8) {
+                        read_every_way(line, *shell);
+                    }
+                })
+                .unwrap()
         })
-        .unwrap()
-        .join()
-        .unwrap();
+        .collect();
+    for reader in readers {
+        reader.join().unwrap();
+    }
 }
