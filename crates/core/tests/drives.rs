@@ -10,3 +10,27 @@ mod common;
 fn a_mounted_drive_is_placed_where_the_drive_lands() {
     common::cases::check("drives");
 }
+
+/// What acts on a name reads a mount's folder a pattern picks as `place`
+/// does: a wildcard picks one whose name starts with a dot only with
+/// `dotglob`.
+#[test]
+fn a_pattern_picks_a_mounts_hidden_folder_for_a_name_only_with_dotglob() {
+    use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+
+    let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
+        .with_drive_mounts(["/mnt/.drives"]);
+    let resolver = Resolver::new(&paths);
+    let name = |hidden| {
+        resolver.place_name(
+            Spelling::Plain("/mnt/*/c/Users/me/.ssh/id_rsa"),
+            Flavour::Posix,
+            hidden,
+        )
+    };
+    assert_eq!(name(false), Place::Top("a top-level folder"));
+    assert_eq!(
+        name(true),
+        Place::Sensitive("your SSH keys", Sensitivity::Secret)
+    );
+}

@@ -4727,4 +4727,31 @@ mod tests {
         assert_eq!(without_marks("\u{1e69}x"), "sx");
         assert_eq!(without_marks("\u{d55c}"), "\u{1112}\u{1161}\u{11ab}");
     }
+
+    #[test]
+    fn a_range_of_marks_holds_its_first_and_its_last_character() {
+        for (from, to, class_of) in CLASSES {
+            assert_eq!(class(from), class_of, "{from:?}");
+            assert_eq!(class(to), class_of, "{to:?}");
+        }
+        assert_eq!(class('a'), 0);
+        assert_eq!(class('\u{1e94b}'), 0);
+    }
+
+    #[test]
+    fn a_hangul_syllable_is_its_lead_vowel_and_trail() {
+        for (syllable, jamo) in [
+            ("\u{ac00}", "\u{1100}\u{1161}"),
+            ("\u{b0b4}", "\u{1102}\u{1162}"),
+            ("\u{adc0}", "\u{1100}\u{1171}"),
+            ("\u{d55c}", "\u{1112}\u{1161}\u{11ab}"),
+            ("\u{d7a3}", "\u{1112}\u{1175}\u{11c2}"),
+        ] {
+            assert_eq!(
+                decomposed(syllable),
+                jamo.chars().collect::<Vec<_>>(),
+                "{syllable:?}"
+            );
+        }
+    }
 }

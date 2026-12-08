@@ -11,6 +11,7 @@ paths wsl base=posix drive_mount=/mnt
 paths wsl_home base=posix drive_mount=/mnt windows_home=C:\\Users\\me
 paths wsl_mounted_home base=posix drive_mount=/mnt windows_home=/mnt/c/Users/me
 paths wsl_root base=posix drive_mount=/
+paths dot_mount base=posix drive_mount=/mnt/.drives
 paths wsl_d base=posix drive_mount=/mnt windows_home=D:\\Users\\me
 paths wsl_work cwd=/mnt/c/Users/me/repo home=/home/me workspace=/mnt/c/Users/me/repo drive_mount=/mnt windows_home=C:\\Users\\me
 paths windows_home_only base=posix windows_home=C:\\Users\\me
@@ -51,6 +52,15 @@ posix@wsl place=outside | /mnt/c/../../home/x
 # without case.
 posix@wsl place="secret:your SSH keys" | /mnt/C/Users/me/.ssh/id_rsa
 posix@wsl place="secret:your SSH keys" | /mnt/c/users/ME/.SSH/id_rsa
+# The folder of the mount compares with case on a POSIX host, and without on a
+# Mac.
+posix@wsl place=outside | /MNT/c/Users/me/.ssh/id_rsa
+paths mac_wsl base=macos drive_mount=/mnt
+posix@mac_wsl place="secret:your SSH keys" | /MNT/c/Users/me/.ssh/id_rsa
+# A short name is a Windows one: on a POSIX host it is a name like another.
+paths long_mount base=posix drive_mount=/mnt/mysecretdrive
+posix@long_mount place="secret:your SSH keys" | /mnt/mysecretdrive/c/Users/me/.ssh/id_rsa
+posix@long_mount place=outside | /mnt/MYSECR~1/c/Users/me/.ssh/id_rsa
 posix@wsl place=outside | /mnt/cc/Users/me/.ssh/id_rsa
 posix@wsl place=outside | /mnt/c:/Users/me/.ssh/id_rsa
 # Without the Windows home, the drive is `C:`: another drive's users are no
@@ -72,6 +82,9 @@ posix@wsl place=outside | /mnt/data/x
 # A pattern through the mount is read as each drive core knows of.
 posix@wsl picks="your SSH keys" | /mnt/c/Users/*/.ssh/id_rsa
 posix@wsl picks="your SSH keys" | /mnt/*/Users/me/.ssh/id_rsa
+# What follows the drive in the pattern is matched there, past its first wildcard.
+posix@wsl picks="your SSH keys" | /mnt/*/Users/*/.ssh/id_rsa
+posix@wsl picks=none | /mnt/*/Users/*/.sshx/id_rsa
 posix@wsl place="secret:your SSH keys" | /mnt/*/Users/me/.ssh/id_rsa
 posix@wsl picks="your SSH keys" | /mnt/[cd]/Users/me/.ssh/id_rsa
 posix@wsl picks=none | /mnt/[de]/Users/me/.ssh/id_rsa
@@ -201,3 +214,11 @@ posix@wsl place="top:the root of the disk" | /mnt/*
 posix@wsl place="top:the root of the disk" | /mnt/?
 posix place="top:a top-level folder" | /mnt/*
 posix@wsl_nested place="top:the root of the disk" | /mnt/c/d
+
+# What acts on a name (`name`) reads a drive in a mount a pattern can pick
+# through, and a wildcard picks a leading dot of the mount's folder only where
+# the shell says so.
+posix@wsl name="secret:your SSH keys" | /mnt/*/Users/me/.ssh/id_rsa
+posix@dot_mount hidden picks="your SSH keys" | /mnt/*/c/Users/me/.ssh/id_rsa
+posix@dot_mount picks=none | /mnt/*/c/Users/me/.ssh/id_rsa
+posix@dot_mount name="top:a top-level folder" | /mnt/*/c/Users/me/.ssh/id_rsa

@@ -152,3 +152,65 @@ fn the_workspace_a_path_is_in_is_spelled_as_the_caller_spelled_it() {
     // The flavour is the machine's, whatever its home lands on.
     assert_eq!(resolver.flavour(), Flavour::Posix);
 }
+
+/// A workspace a link lands in, or above, is not clear: a name there may be
+/// one the link lends (`~/.config` a link to the `dotfiles/config` the
+/// workspace is in), though no link is in the workspace.
+#[test]
+fn a_workspace_a_link_lands_around_is_not_clear() {
+    let clear = |target: &str| {
+        let paths = Paths::new(
+            "/home/me/dotfiles/config",
+            "/home/me",
+            ["/home/me/dotfiles/config"],
+        )
+        .with_links([Link::new("/home/me/.config", target)]);
+        let resolver = Resolver::new(&paths);
+        resolver.cwd_is_clear() || resolver.cwd_is_clear_but_for_named()
+    };
+    // The link lands in the workspace, and above it, and beside it.
+    assert!(!clear("/home/me/dotfiles/config"));
+    assert!(!clear("/home/me/dotfiles/config/sub"));
+    assert!(!clear("/home/me/dotfiles"));
+    assert!(clear("/home/me/other"));
+    // A link in the workspace is as much in the way, wherever it lands.
+    let inside = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
+        .with_links([Link::new("/home/me/work/repo/data", "/data/x")]);
+    let resolver = Resolver::new(&inside);
+    assert!(!resolver.cwd_is_clear() && !resolver.cwd_is_clear_but_for_named());
+}
+
+/// A path goes through a link only when a link the caller named is on its
+/// way, and with none named it never does.
+#[test]
+fn a_path_goes_through_a_link_only_when_one_is_named_on_its_way() {
+    let paths =
+        common::cases::posix().with_links([Link::new("/home/me/work/repo/keys", "/home/me/.ssh")]);
+    let resolver = Resolver::new(&paths);
+    let through = |path| resolver.through_link(Spelling::Plain(path), Flavour::Posix);
+    assert!(through("keys/id_rsa"));
+    assert!(through("keys"));
+    assert!(!through("src/main.rs"));
+    assert!(!through("/home/me/.ssh/id_rsa"));
+    let plain = common::cases::posix();
+    let resolver = Resolver::new(&plain);
+    assert!(!resolver.through_link(Spelling::Plain("keys/id_rsa"), Flavour::Posix));
+}
+
+/// A link named with a wildcard or a brace makes a word that spells it the
+/// one path through it, not a pattern; any other link does not.
+#[test]
+fn a_link_named_with_a_wildcard_makes_wild_links() {
+    let wild = |name: &str| {
+        let paths = common::cases::posix().with_links([Link::new(
+            format!("/home/me/work/repo/{name}"),
+            "/home/me/.ssh",
+        )]);
+        Resolver::new(&paths).wild_links()
+    };
+    assert!(wild("[x]"));
+    assert!(wild("a{b,c}"));
+    assert!(wild("k*"));
+    assert!(!wild("keys"));
+    assert!(!Resolver::new(&common::cases::posix()).wild_links());
+}

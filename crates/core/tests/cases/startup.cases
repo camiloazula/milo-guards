@@ -355,6 +355,10 @@ windows startup="a file a tool runs on its own" | .zed\\TASKS~1.JSO
 # A pattern can pick a workspace file.
 posix startup="a file a tool runs on its own" | *.code-workspace
 posix startup="a file a tool runs on its own" | src/*.code-workspace
+# Its dot is picked by a wildcard only where the shell says so.
+posix startup=none | ?code-workspace
+posix hidden startup="a file a tool runs on its own" | ?code-workspace
+windows startup="a file a tool runs on its own" | ?code-workspace
 posix startup="a file a tool runs on its own" | *.code-*
 posix startup="a file a tool runs on its own" | *.c*
 posix startup="a file a tool runs on its own" | *.[c]ode-workspace
@@ -368,3 +372,11 @@ posix startup="a file a tool runs on its own" | .gitea/workflows/*
 posix startup="a file a tool runs on its own" | .gitea/*/ci.yml
 posix startup="a file a tool runs on its own" | .kiro/hooks/*
 posix startup="a file a tool runs on its own" | .kiro/*/mcp.json
+
+# A pattern that ends before the place does reaches it only for a write that
+# can replace what is below, from the folder it is under or from above.
+posix startup=none | .kiro/s*
+posix below="a file a tool runs on its own" | .kiro/s*
+posix hidden startup=none | ?kiro/s*
+posix hidden below="a file a tool runs on its own" | ?kiro/s*
+posix hidden startup="a file a tool runs on its own" | ?kiro/s*/m*

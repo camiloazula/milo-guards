@@ -1256,6 +1256,24 @@ mod tests {
     }
 
     #[test]
+    fn a_filter_finds_the_git_folder_by_its_short_name() {
+        for pattern in ["g*", "*~1", "GIT~?", "?????", "GIT~1", "git~1", "*"] {
+            assert!(can_match_git_short_name(pattern), "{pattern}");
+        }
+        // cmd's dot before the wildcards at the end of a pattern may match nothing.
+        for pattern in [
+            "GIT~1.*", "GIT~1.?", "GIT~1.>", "GIT~1.>>", "GIT~1.<", "G*.*",
+        ] {
+            assert!(can_match_git_short_name(pattern), "{pattern}");
+        }
+        for pattern in [
+            "x*", "GIT~2", ".git", "GIT", "*~2", "GIT~11", "", "GIT~1.x", "GIT~2.>",
+        ] {
+            assert!(!can_match_git_short_name(pattern), "{pattern}");
+        }
+    }
+
+    #[test]
     fn a_name_search_can_find_the_files_of_git() {
         let windows = Flavour::Windows;
         for pattern in [
@@ -1471,6 +1489,113 @@ mod tests {
         assert!(path_reach_work("[a]", "./.git") > path_reach_work("a", "./.git"));
     }
 
+    /// The bound a guard that asks `path_can_reach_git_entry` of many folders
+    /// holds the work to is written here: for each reading of the pattern,
+    /// each token (and one more) costs the table (128), the folder's text, two
+    /// times `.git` and a step, and six levels of the names and shapes of
+    /// `.git` (400 steps each).
+    #[test]
+    fn the_work_of_a_path_search_is_the_one_written_here() {
+        assert_eq!(path_reach_work("a", "./.git"), 2 * (128 + 6 + 10 + 6 * 400));
+        assert_eq!(path_reach_work("", ".git"), 128 + 4 + 10 + 6 * 400);
+        assert_eq!(
+            path_reach_work("ab", "/w/.git"),
+            3 * (128 + 7 + 10 + 6 * 400)
+        );
+        // A bracket is read as bash and as zsh read it.
+        assert_eq!(
+            path_reach_work("[a]", "./.git"),
+            2 * 4 * (128 + 6 + 10 + 6 * 400)
+        );
+    }
+
+    #[test]
+    fn a_path_pattern_reaches_the_names_of_objects_and_packs_in_git() {
+        // The names of the packs are their shape: `pack-`, forty hex digits
+        // and an extension, each position its own.
+        let hex = "0123456789abcdef0123456789abcdef01234567";
+        for pattern in [
+            "./.g*/pack/pack-*.idx".to_string(),
+            "./.g*/pack/pack-*.pack".to_string(),
+            format!("./.g*/pack/pack-{hex}.idx"),
+            format!("./.g*/pack/pack-{hex}.pack"),
+            "./.g*/pack/pack-????????????????????????????????????????.idx".to_string(),
+            "./.g*/pack/p*".to_string(),
+        ] {
+            assert!(
+                path_can_reach_git_entry(&pattern, "./.git", false),
+                "{pattern}"
+            );
+        }
+        for pattern in [
+            "./.g*/pack/xack-*.idx".to_string(),
+            "./.g*/pack/pack_*.idx".to_string(),
+            "./.g*/pack/pack-*.ido".to_string(),
+            format!("./.g*/pack/pack-{hex}0.idx"),
+            format!("./.g*/pack/pack-{hex}.idx0"),
+            "./.g*/pack/pack-g*.idx".to_string(),
+        ] {
+            assert!(
+                !path_can_reach_git_entry(&pattern, "./.git", false),
+                "{pattern}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_path_may_hold_any_character_before_git() {
+        // A character past the table of those it is asked of at once
+        // (`\u{80}` is the first) is asked of the pattern itself.
+        for git in ["\u{80}/.git", "\u{7f}/.git", "\u{e9}/.git", "/w\u{e9}/.git"] {
+            let pattern = format!("{git}/x");
+            assert!(path_can_reach_git_entry(&pattern, git, false), "{git:?}");
+            assert!(!path_can_reach_git_entry("a/.git/x", git, false), "{git:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_matched_in_any_case_part_for_part() {
+        let any =
+            |pattern, name, hidden| matches_in_any_case(pattern, name, Flavour::Posix, hidden);
+        // Each of the name's cases is tried: as written, its lower case, its
+        // upper case.
+        assert!(any("a", "A", false));
+        assert!(any("A", "a", false));
+        assert!(any("[!R]ules.md", "Rules.md", false));
+        assert!(!any("x", "A", false));
+        // A star takes as many characters as it needs, and the rest must follow.
+        assert!(any("*ab", "aab", false));
+        assert!(any("*ab", "AAB", false));
+        assert!(!any("*ab", "aac", false));
+        assert!(any("a*b*c", "axxbyyc", false));
+        assert!(!any("a*b*c", "axxbyy", false));
+        assert!(any("a*", "A", false));
+        assert!(any("*a*", "xAx", false));
+        assert!(any("?b", "Ab", false));
+        assert!(!any("x*", "ab", false));
+        assert!(any("**a", "ba", false));
+        // A leading dot is matched only by a pattern that starts with one, or
+        // with `hidden`.
+        assert!(!any("*.md", ".md", false));
+        assert!(any("*.md", ".md", true));
+        assert!(any(".*", ".x", false));
+        assert!(!any("*", ".x", false));
+    }
+
+    #[test]
+    fn globstar_matches_no_folder_at_all_on_posix_only() {
+        // `**/*git` reaches `.git` where `*git` does, where `**` is a
+        // globstar: bash and zsh, not Windows.
+        let parts = ["**", "*git"];
+        assert!(reaches_git(&parts[1..], Flavour::Posix, true));
+        assert!(reaches_git(&parts, Flavour::Posix, true));
+        assert!(reaches_git(&["***", "*git"], Flavour::Posix, true));
+        assert!(!reaches_git(&parts, Flavour::Windows, true));
+        // Not with a part before it that is no globstar, nor with nothing after.
+        assert!(!reaches_git(&["x*", "*git"], Flavour::Posix, true));
+        assert!(!reaches_git(&["**", "x"], Flavour::Posix, true));
+    }
+
     #[test]
     fn a_long_path_pattern_is_read_in_linear_time() {
         let pattern = "*a".repeat(5000);
@@ -1610,6 +1735,98 @@ mod tests {
         assert!(matches("a[", "a[", posix, false));
         assert!(!matches("[a", "a", posix, false));
         assert!(matches("[!", "[!", posix, false));
+    }
+
+    /// Each class holds what it names and not what another does: a letter
+    /// of the one case, a digit, a space, a control character, and, outside
+    /// ASCII, what Unicode says.
+    #[test]
+    fn each_posix_class_holds_what_it_names() {
+        let posix = Flavour::Posix;
+        let holds =
+            |class: &str, c: char| matches(&format!("[[:{class}:]]"), &c.to_string(), posix, true);
+        let table: [(&str, &str, &str); 12] = [
+            ("alpha", "aZ\u{e9}", "1_ \u{a1}"),
+            ("digit", "07", "a \u{661}"),
+            ("alnum", "a7\u{e9}", "_ \u{a1}"),
+            ("upper", "A\u{c9}", "a1_\u{e9}"),
+            ("lower", "a\u{e9}", "A1_\u{c9}"),
+            ("punct", "_.~\u{a1}\u{2014}", "a1 \t\u{e9}\u{a0}\u{85}"),
+            ("space", " \t\n\u{a0}", "a1_"),
+            ("blank", " \t", "a\n\u{a0}"),
+            ("cntrl", "\u{0}\u{7f}\n\u{85}", "a ~"),
+            ("print", "a ~\u{e9}", "\u{0}\u{7f}\n"),
+            ("graph", "a~\u{e9}_", " \t\u{0}\u{a0}"),
+            ("xdigit", "09afAF", "g_ \u{661}"),
+        ];
+        for (class, inside, outside) in table {
+            for c in inside.chars() {
+                assert!(holds(class, c), "{class} holds {c:?}");
+            }
+            for c in outside.chars() {
+                assert!(!holds(class, c), "{class} holds not {c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_dash_beside_a_class_or_a_range_is_a_dash() {
+        let posix = Flavour::Posix;
+        // A dash at the end of a bracket, after a class or after a range, is
+        // itself; a range ends on the character after the dash, and the
+        // dash after it starts nothing.
+        assert!(matches("[[:digit:]-]x", "-x", posix, false));
+        assert!(matches("[[:digit:]-]x", "5x", posix, false));
+        assert!(!matches("[[:digit:]-]x", "ax", posix, false));
+        assert!(matches("[a-c-x]", "b", posix, false));
+        assert!(matches("[a-c-x]", "-", posix, false));
+        assert!(matches("[a-c-x]", "x", posix, false));
+        assert!(!matches("[a-c-x]", "m", posix, false));
+        assert!(!matches("[a-c-x]", "d", posix, false));
+    }
+
+    #[test]
+    fn a_class_element_is_a_short_name_between_its_marks() {
+        let posix = Flavour::Posix;
+        // A name too long to be a class (`[:` and sixteen characters or more
+        // before the `:]`) is no element: the bracket closes at the first `]`.
+        assert!(!matches(
+            "[[:aaaaaaaaaaaaaaaaaaaaaaaa:]]x",
+            "bx",
+            posix,
+            false
+        ));
+        assert!(matches(
+            "[[:aaaaaaaaaaaaaaaaaaaaaaaa:]]x",
+            "a]x",
+            posix,
+            false
+        ));
+        // A short one is, and one that names no class matches anything.
+        assert!(matches("[[:zzz:]]x", "bx", posix, false));
+    }
+
+    #[test]
+    fn the_shape_of_a_pattern_skips_the_parts_that_name_nothing() {
+        let posix = Flavour::Posix;
+        // `.` and empty parts name no entry: they are no hidden name and no
+        // last part.
+        assert_eq!(shape("*/./*.log", posix), Shape::Entries);
+        assert_eq!(shape("*.log/", posix), Shape::Entries);
+        assert_eq!(shape("*.log//", posix), Shape::Entries);
+        assert_eq!(shape("./*", posix), Shape::All);
+        assert_eq!(shape("*/.*", posix), Shape::Hidden);
+        assert_eq!(shape("*/../*.log", posix), Shape::Entries);
+    }
+
+    #[test]
+    fn a_cmd_quote_is_a_dot_or_nothing() {
+        let windows = Flavour::Windows;
+        // `"` matches the dot in `pack-0.pack` or none: nothing else.
+        assert!(can_match_git_entry("pack-0\"pack", windows));
+        assert!(can_match_git_entry("pack-0\"\"pack", windows));
+        assert!(!can_match_git_entry("pack-0x\"pack", windows));
+        assert!(!can_match_git_entry("pack-0\"\"\"x", windows));
     }
 
     #[test]

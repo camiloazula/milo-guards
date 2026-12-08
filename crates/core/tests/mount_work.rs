@@ -10,7 +10,7 @@
 //! removed, or made ten times larger, fails.
 
 use milo_guards_core::testing::{mount_work, posix, MOST_WORK};
-use milo_guards_core::{Flavour, Paths, Place, Sensitivity};
+use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
 
 /// The most work one resolver spends on mounts, as written here.
 const WORK: usize = 1_048_576;
@@ -91,4 +91,15 @@ fn past_the_budget_a_pattern_stops_and_is_never_placed_inside() {
     // Without the mounts, the pattern is the workspace's.
     let (_, place) = mount_work(&posix(), &pattern, Flavour::Posix);
     assert_eq!(place, Place::Inside);
+}
+
+#[test]
+fn a_path_is_lost_only_through_a_link_not_past_the_mounts_budget() {
+    // `lost` says a link the caller named may take a path where only the
+    // system knows; with no link named, the work spent on mounts is not it.
+    let paths =
+        posix().with_drive_mounts((0..2_000).map(|at| format!("/home/me/work/repo/m/{at}")));
+    let pattern = format!("m/{}x", "**/".repeat(600));
+    let resolver = Resolver::new(&paths);
+    assert!(!resolver.lost(Spelling::Plain(&pattern), Flavour::Posix));
 }

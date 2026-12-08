@@ -51,3 +51,21 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
         Some("the agent's rules")
     );
 }
+
+/// A program that changes files in a folder only known when it runs can
+/// reach any protected path: the first's words, and none when none is named.
+#[test]
+fn any_protected_gives_the_words_of_the_first_protected_path() {
+    use milo_guards_core::{Protected, Resolver};
+
+    let none = common::cases::posix();
+    assert_eq!(Resolver::new(&none).any_protected(), None);
+    let two = none.with_protected([
+        Protected::file("/home/me/work/repo/.agent/rules.md", "the agent's rules"),
+        Protected::folder("/home/me/work/repo/cfg", "the agent's settings"),
+    ]);
+    assert_eq!(
+        Resolver::new(&two).any_protected(),
+        Some("the agent's rules")
+    );
+}
