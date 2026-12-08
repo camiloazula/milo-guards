@@ -6,6 +6,7 @@
 //! the counts through the crate's `testing` feature, and the reader's
 //! through the reader's, which only their own tests turn on.
 
+use milo_guards_code::{MAX_DEPTH, MAX_TREE_DEPTH};
 use milo_guards_core::testing::posix;
 use milo_guards_script::testing::{work, MAX_ACT_BYTES, MAX_JOINED, MAX_PLACES};
 use milo_guards_script::{Language, Rule, MAX_LEN};
@@ -13,6 +14,9 @@ use milo_guards_script::{Language, Rule, MAX_LEN};
 /// The most times one act is judged: from each place, and from each folder
 /// a move that may have failed left the code in there.
 const PER_ACT: usize = MAX_PLACES * (MAX_PLACES + 1);
+
+/// The most bytes of code run inside code that is read, as the guard has it.
+const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 
 /// `os.chdir('a')` repeated `count` times, then a delete.
 fn chdirs(count: usize) -> String {
@@ -34,10 +38,11 @@ fn many_chdirs_build_no_more_places_than_the_limit() {
         if 2 * count > MAX_PLACES {
             assert_eq!(cost.place_moves, 1, "{count} moves");
         } else {
-            assert!(
-                cost.place_moves <= MAX_PLACES * MAX_PLACES,
-                "{count} moves: {cost:?}"
-            );
+            // One move to each place (the first target alone, each target
+            // alone, the first `n` together from the second on), and one for
+            // each target in a place of several.
+            let expected = count + (1..count).map(|at| at + 1).sum::<usize>();
+            assert_eq!(cost.place_moves, expected, "{count} moves: {cost:?}");
         }
         // Each act is judged from each place, and from each folder a move
         // that may have failed left the code in.
@@ -519,6 +524,19 @@ fn code_inside_code_is_read_within_the_budget_of_the_code() {
                 if depth > 0 || reader.stopped {
                     assert!(!cost.answer.is_safe(), "{at}");
                 }
+                // Code the reader stopped on inside the code is said so,
+                // though the code that runs it is not the code stopped on.
+                if depth > 0 && reader.stopped {
+                    assert!(
+                        cost.answer
+                            .findings()
+                            .iter()
+                            .any(|f| f.rule == Rule::Unreadable
+                                && f.reason == "takes too long to read"),
+                        "{at}: {:?}",
+                        cost.answer
+                    );
+                }
             }
             code = format!("{runs}({code:?})");
         }
@@ -548,5 +566,252 @@ fn pieces_of_code_each_read_whole_are_held_together() {
             assert!(reader.stopped && reader.reports == 0, "{at}: {reader:?}");
             assert!(!cost.answer.is_safe(), "{at}");
         }
+    }
+}
+
+#[test]
+fn the_acts_judged_are_counted_one_by_one() {
+    // Each act is judged once where the code starts.
+    let cost = work(
+        Language::Python,
+        "import os\nos.remove('x')\nos.remove('y')\nos.remove('z')\n",
+        &posix(),
+    );
+    assert_eq!(cost.judged, 3, "{cost:?}");
+    // After a move that may have failed, each act is judged from where the
+    // code started, from the folder it moved to and, once more, from the
+    // folder it may have stayed in.
+    let cost = work(
+        Language::Python,
+        "import os\nos.chdir('a')\nos.remove('x')\n",
+        &posix(),
+    );
+    assert_eq!(cost.judged, 3, "{cost:?}");
+}
+
+/// The bytes of paths joined for `code`, which holds one act.
+fn joined(code: &str) -> usize {
+    work(Language::Python, code, &posix()).joined_bytes
+}
+
+#[test]
+fn a_path_is_joined_up_to_the_longest_and_no_further() {
+    // A path spelled from the root is joined as it is: the longest path is
+    // joined, one byte more is only known when it runs and joins nothing.
+    for (size, bytes) in [
+        (MAX_JOINED - 1, MAX_JOINED - 1),
+        (MAX_JOINED, MAX_JOINED),
+        (MAX_JOINED + 1, 0),
+    ] {
+        let path = format!("/{}", "a".repeat(size - 1));
+        assert_eq!(joined(&format!("import os\nos.remove('{path}')\n")), bytes);
+    }
+}
+
+#[test]
+fn the_bytes_joined_for_an_act_stop_at_the_bound() {
+    // Two moves to folders from the root, and a delete of the longest path:
+    // the act is judged from four places, joining the longest path from each,
+    // which is the bound to the byte; the folders it is judged from after a
+    // move that may have failed join no more.
+    let path = format!("/{}", "a".repeat(MAX_JOINED - 1));
+    let code = format!("import os\nos.chdir('/a')\nos.chdir('/b')\nos.remove('{path}')\n");
+    assert_eq!(MAX_ACT_BYTES, 4 * MAX_JOINED);
+    assert_eq!(joined(&code), MAX_ACT_BYTES);
+    assert!(
+        deletes(&code)
+            .iter()
+            .any(|reason| reason == "deletes a path only known when it runs"),
+        "{:?}",
+        rules_of(&code)
+    );
+}
+
+/// Code that runs, one inside the other, a comment of `inner` bytes: the
+/// first inside the code, and the second inside the first, which is `pad`
+/// bytes longer than it holds.
+fn two_deep(inner: usize, pad: usize) -> String {
+    let second = format!("#{}", "x".repeat(inner - 1));
+    let first = format!("exec('{second}'){}", "#".repeat(pad));
+    format!("exec(\"{first}\")\n")
+}
+
+/// The reason of the finding when the code inside code is too much to read.
+const TOO_MUCH: &str = "runs too much code inside code to read";
+
+#[test]
+fn code_inside_code_is_read_up_to_the_bound_and_no_further() {
+    // The first code is counted twice (once to see whether it changes the
+    // directory, once when it runs), the second three times: the bytes of
+    // code run inside code, and a byte for each, come to the bound to the byte.
+    let (inner, pad) = (52_423, 4);
+    let at = two_deep(inner, pad);
+    let first = 8 + inner + pad;
+    assert_eq!(2 * (first + 1) + 3 * (inner + 1), MAX_NESTED_READ);
+    assert!(rules_of(&at).iter().all(|rule| *rule != Rule::Unreadable));
+    // Two bytes more of the first is two bytes past it.
+    let past = two_deep(inner, pad + 1);
+    assert!(past.len() <= MAX_LEN);
+    let unreadable: Vec<String> = work(Language::Python, &past, &posix())
+        .answer
+        .findings()
+        .iter()
+        .map(|finding| finding.reason.clone())
+        .collect();
+    assert_eq!(unreadable, [TOO_MUCH], "{unreadable:?}");
+}
+
+/// Code that runs, three deep, a comment of `inner` bytes, each inside the
+/// one before, and deletes a file.
+fn three_deep(inner: usize) -> String {
+    let third = format!("#{}", "x".repeat(inner - 1));
+    let second = format!("exec('{third}')");
+    let first = format!("exec(\"{second}\")");
+    format!("import os\nexec(\'\'\'{first}\'\'\')\nos.remove('x')\n")
+}
+
+#[test]
+fn code_to_read_at_the_bound_is_judged_from_one_place() {
+    // Counted as the bytes of code run inside code are, the three come to
+    // the bound to the byte when the last is asked whether it changes the
+    // directory: it does not, so the code is judged from the one place, and
+    // the code run last, which is past the bound, is judged once. A byte
+    // more is past it when asked: the code may have changed the directory,
+    // and is judged from two places, so the last is judged twice.
+    for (inner, judged) in [(32_760, 4), (32_761, 5)] {
+        three_deep_at_the_bound(inner, judged);
+    }
+}
+
+fn three_deep_at_the_bound(inner: usize, judged: usize) {
+    let (second, first) = (inner + 8, inner + 16);
+    assert_eq!(
+        2 * (first + 1) + 3 * (second + 1) + 3 * (inner + 1),
+        MAX_NESTED_READ + 8 * (inner - 32_760)
+    );
+    let code = three_deep(inner);
+    assert!(code.len() <= MAX_LEN, "{}", code.len());
+    let cost = work(Language::Python, &code, &posix());
+    assert_eq!(cost.judged, judged, "{cost:?}");
+    assert!(
+        cost.answer
+            .findings()
+            .iter()
+            .any(|finding| finding.reason == TOO_MUCH),
+        "{:?}",
+        cost.answer
+    );
+}
+
+/// `code` run inside `levels` calls of `exec`, one in the other, and then a
+/// delete of a file.
+fn inside(levels: usize, code: &str) -> String {
+    let mut nested = code.to_string();
+    for _ in 0..levels {
+        nested = format!("exec({nested:?})");
+    }
+    format!("import os\n{nested}\nos.remove('x')\n")
+}
+
+#[test]
+fn code_that_may_change_the_directory_is_told_to_the_depth_of_the_reader() {
+    // Code nested as deep as the reader reads is known not to change the
+    // directory, so a delete of a name is of one in the workspace; one
+    // level more is not read, and may have moved anywhere.
+    const ONLY_KNOWN_WHEN_IT_RUNS: &str = "deletes a path only known when it runs";
+    const TOO_DEEP: &str = "runs code inside code too deeply to read";
+    let reasons = |code: &str| -> Vec<String> {
+        work(Language::Python, code, &posix())
+            .answer
+            .findings()
+            .iter()
+            .map(|finding| finding.reason.clone())
+            .collect()
+    };
+    let at = inside(MAX_DEPTH, "print(1)");
+    assert!(deletes(&at).is_empty(), "{:?}", rules_of(&at));
+    assert!(!reasons(&at).iter().any(|reason| reason == TOO_DEEP));
+    let past = inside(MAX_DEPTH + 1, "print(1)");
+    assert!(reasons(&past).iter().any(|reason| reason == TOO_DEEP));
+    assert!(
+        deletes(&past)
+            .iter()
+            .any(|reason| reason == ONLY_KNOWN_WHEN_IT_RUNS),
+        "{:?}",
+        rules_of(&past)
+    );
+}
+
+#[test]
+fn code_nested_too_deep_to_read_may_have_changed_the_directory() {
+    // Parentheses nested past what the reader reads: it says so, and the
+    // code may have moved anywhere, whatever it holds.
+    let deep = MAX_TREE_DEPTH + 10;
+    let code = inside(1, &format!("{}1{}", "(".repeat(deep), ")".repeat(deep)));
+    assert!(code.len() <= MAX_LEN, "{}", code.len());
+    assert!(
+        deletes(&code)
+            .iter()
+            .any(|reason| reason == "deletes a path only known when it runs"),
+        "{:?}",
+        rules_of(&code)
+    );
+}
+
+#[test]
+fn a_key_is_read_from_a_folder_spelled_past_the_longest_path_as_from_anywhere() {
+    // A program started in a folder only known when it runs (one spelled
+    // past the longest path), given a key from the root to read: the key is
+    // the same wherever the program starts, and it is read, outright.
+    let folder = format!("/{}", "d".repeat(MAX_JOINED));
+    let code = format!("system('cat', in: '/home/me/.ssh/id_rsa', chdir: '{folder}')\n");
+    assert!(code.len() <= MAX_LEN, "{}", code.len());
+    let reasons: Vec<String> = work(Language::Ruby, &code, &posix())
+        .answer
+        .findings()
+        .iter()
+        .filter(|finding| finding.rule == Rule::ReadSecret)
+        .map(|finding| finding.reason.clone())
+        .collect();
+    assert_eq!(reasons, ["reads your SSH keys"]);
+}
+
+#[test]
+fn a_folder_moved_to_is_kept_up_to_the_longest_path_and_no_further() {
+    // A program started in a folder the code moved to is run from it, spelled
+    // out, as long as a path may be, and from one only known when it runs
+    // past that.
+    for size in [MAX_JOINED - 1, MAX_JOINED, MAX_JOINED + 1] {
+        let folder = format!("/{}", "d".repeat(size - 1));
+        let code = format!("import os\nos.chdir('{folder}')\nos.system('ls')\n");
+        let answer = work(Language::Python, &code, &posix()).answer;
+        let targets: Vec<&str> = answer
+            .findings()
+            .iter()
+            .filter(|finding| finding.rule == Rule::RunProgram)
+            .filter_map(|finding| finding.target.as_deref())
+            .collect();
+        assert!(
+            targets.iter().any(|target| target.contains(&folder)) == (size <= MAX_JOINED),
+            "{size}: {targets:?}"
+        );
+    }
+}
+
+#[test]
+fn code_as_long_as_the_limit_is_read_and_one_byte_more_is_not() {
+    for (size, read) in [(MAX_LEN, true), (MAX_LEN + 1, false)] {
+        let code = "#".repeat(size);
+        let reasons: Vec<String> = work(Language::Python, &code, &posix())
+            .answer
+            .findings()
+            .iter()
+            .map(|finding| finding.reason.clone())
+            .collect();
+        assert_eq!(
+            reasons.iter().any(|reason| reason == "is too long to read"),
+            !read,
+            "{size}: {reasons:?}"
+        );
     }
 }

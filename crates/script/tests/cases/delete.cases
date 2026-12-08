@@ -79,3 +79,4 @@ javascript finds=delete lacks=unreadable | let \u{540d}\u{524d} = 2; require('fs
 ruby finds=delete | puts "caf\u{e9}\u{3000}" # \u{a0}\nFileUtils.rm_rf('/home/me')
 ruby finds=delete | puts %w[caf\u{e9} b].join + /a\u{3000}/i.source\nFileUtils.rm_rf('/home/me')
 ruby finds=delete | caf\u{e9} = "#$0 \u{e9}"; FileUtils.rm_rf('/home/me')
+python finds=delete reason="deletes a path only known when it runs" | import os\nos.remove('~a$b')

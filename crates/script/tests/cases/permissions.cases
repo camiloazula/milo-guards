@@ -20,3 +20,11 @@ javascript finds=permissions reason="lets everyone change it" | require('fs').ch
 javascript finds=permissions reason="changes the owner of a path outside the workspace" | require('fs').chownSync('/home/me/x', 0, 0)
 javascript finds=permissions reason="changes permissions of a path outside the workspace" | Deno.chmod('/home/me/x', 0o700)
 javascript rules=unknown | require('fs').chmodSync('run.sh', 0o755)
+# Only a mode that gives everyone write is said so, in Ruby's spelling too.
+ruby finds=permissions reason="lets everyone change it" | require 'fileutils'\nFileUtils.chmod('a+w', 'run.sh')
+ruby finds=permissions reason="lets everyone change it" | require 'fileutils'\nFileUtils.chmod('o+w', 'run.sh')
+ruby finds=permissions reason="lets everyone change it" | require 'fileutils'\nFileUtils.chmod('u+w,o+w', 'run.sh')
+ruby lacks=permissions | require 'fileutils'\nFileUtils.chmod('u+x', 'run.sh')
+ruby lacks=permissions | require 'fileutils'\nFileUtils.chmod('a+x', 'run.sh')
+ruby lacks=permissions | require 'fileutils'\nFileUtils.chmod('g+w', 'run.sh')
+ruby lacks=permissions | require 'fileutils'\nFileUtils.chmod('u=rw', 'run.sh')

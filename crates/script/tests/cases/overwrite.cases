@@ -52,3 +52,8 @@ javascript finds=overwrite reason="writes to a shell startup file" | require('fs
 javascript finds=overwrite reason="links to your SSH keys" | require('fs').symlinkSync('/home/me/.ssh/id_rsa', 'k')
 javascript rules=unknown | require('fs').writeFileSync('out.txt', 'x')
 ruby finds=overwrite | File.write('/home/me/.bashrc', 'x')
+# A move into a name that may be a file or a folder lands on a startup file
+# only if it is a folder: not known, so not found.
+python rules=unknown | import shutil\nshutil.move('/tmp/.envrc', 'sub')
+# A link to a path in the workspace is no finding.
+python rules=unknown | import os\nos.symlink('x', 'link')
