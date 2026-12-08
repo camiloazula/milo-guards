@@ -66,6 +66,18 @@ pub fn link_work(paths: &Paths, path: &str, flavour: Flavour) -> LinkWork {
     }
 }
 
+/// The work each of `spellings` spends, asked in turn of one resolver which
+/// secret a pattern picks (`Resolver::picks_secret`), and the words each
+/// picks.
+#[must_use]
+pub fn picks_work_of_each(
+    paths: &Paths,
+    spellings: &[&str],
+    flavour: Flavour,
+) -> (Vec<usize>, Vec<Option<&'static str>>) {
+    Resolver::picks_work_of_each(paths, spellings, flavour)
+}
+
 /// The work each of `spellings` spends, placed in turn by one resolver (one
 /// judged call), and the place of each: the budget is shared, so past it a
 /// path is only known when it runs.

@@ -141,6 +141,34 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     );
     assert_eq!(named("..", false), None);
     assert_eq!(named("", false), None);
+    // A wildcard picks a leading dot only where the shell says so.
+    assert_eq!(named("*env", false), None);
+    assert_eq!(named("*env", true), Some("the project's environment file"));
+    // A `~` is the home directory, not a folder of that name.
+    let tilde = common::cases::posix()
+        .with_secrets([Secret::file("/home/me/work/repo/~/.env", "the tilde file")]);
+    let resolver = Resolver::new(&tilde);
+    assert_eq!(
+        resolver.named_secret_in_unknown_folder("~/.env", Flavour::Posix, false),
+        None
+    );
+    // A drive is only one on Windows: on a POSIX host `c:x` is a file name.
+    let colon = common::cases::posix()
+        .with_secrets([Secret::file("/home/me/work/repo/c:x", "the colon file")]);
+    let resolver = Resolver::new(&colon);
+    assert_eq!(
+        resolver.named_secret_in_unknown_folder("c:x", Flavour::Posix, false),
+        Some("the colon file")
+    );
+    // A name with a wildcard character in it is spelled out, and only that.
+    let starred = common::cases::posix().with_secrets([Secret::file(
+        "/home/me/work/repo/keys[1].json",
+        "the starred file",
+    )]);
+    let resolver = Resolver::new(&starred);
+    let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, false);
+    assert_eq!(named("keys[1].json"), Some("the starred file"));
+    assert_eq!(named("other.json"), None);
     // With none named, none.
     let plain = Resolver::new(&common::cases::posix());
     assert_eq!(
@@ -149,15 +177,24 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     );
     // On Windows names compare without case, the dots and spaces a name
     // ends in are dropped, and either separator is one.
-    let windows = common::cases::windows().with_secrets([Secret::file(
-        r"C:\Users\me\dev\repo\deploy\token.json",
-        "the deploy token",
-    )]);
+    let windows = common::cases::windows().with_secrets([
+        Secret::file(
+            r"C:\Users\me\dev\repo\deploy\token.json",
+            "the deploy token",
+        ),
+        Secret::file(r"C:\Users\me\dev\repo\.env", "the environment file"),
+    ]);
     let resolver = Resolver::new(&windows);
     let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Windows, false);
     assert_eq!(named(r"DEPLOY\token.json."), Some("the deploy token"));
     assert_eq!(named("deploy/token.json"), Some("the deploy token"));
     assert_eq!(named(r"C:\x\token.json"), None);
+    // The last part loses every dot and space, one before it a dot only.
+    assert_eq!(named(r"deploy\token.json.. ."), Some("the deploy token"));
+    assert_eq!(named(r"deploy..\token.json"), None);
+    assert_eq!(named(r"deploy.\token.json"), Some("the deploy token"));
+    // A wildcard always picks a leading dot.
+    assert_eq!(named("*env"), Some("the environment file"));
 }
 
 /// A plain name in a workspace that holds a secret the caller named may be
@@ -173,4 +210,19 @@ fn a_workspace_holding_a_named_secret_is_not_clear() {
     assert!(!held(Secret::folder("/home/me/work", "x")));
     assert!(held(Secret::folder("/home/me/.vault", "x")));
     assert!(held(Secret::file("/home/me/work/other/.env", "x")));
+    // Core's own keys are told apart from the named: with only a named
+    // secret in the workspace the working directory is clear but for it, and
+    // with a key of core's own it is not, named or not.
+    let named = Paths::with_secrets(
+        common::cases::posix(),
+        [Secret::file("/home/me/work/repo/.env", "x")],
+    );
+    assert!(!Resolver::new(&named).cwd_is_clear());
+    assert!(Resolver::new(&named).cwd_is_clear_but_for_named());
+    let clear = common::cases::posix();
+    assert!(Resolver::new(&clear).cwd_is_clear());
+    assert!(Resolver::new(&clear).cwd_is_clear_but_for_named());
+    let home = Paths::new("/home/me", "/home/me", ["/home/me"]);
+    assert!(!Resolver::new(&home).cwd_is_clear());
+    assert!(!Resolver::new(&home).cwd_is_clear_but_for_named());
 }

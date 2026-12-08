@@ -10,6 +10,7 @@ paths agent base=posix folder=/home/me/work/repo/.agent words="the agent's setti
 paths conf base=posix file=/home/me/work/repo/conf/app/x.yaml words="the agent's rules"
 paths home base=posix folder=/home/me/.agent words="the agent's settings"
 paths temporary base=posix file=/tmp/state/x words="the agent's state"
+paths devnull base=posix file=/dev/null words="the null device"
 paths windows_agent base=windows folder=C:\\Users\\me\\dev\\repo\\.agent words="the agent's settings"
 
 # The workspace itself, and the folders that hold it, hold it.
@@ -53,12 +54,17 @@ posix@conf holds="the agent's rules" | conf/*
 posix@conf holds=none | conf/other/*
 # A device holds nothing.
 posix@agent holds=none | /dev/null
+# A device holds nothing, even when it is named.
+posix@devnull holds=none | /dev/null
 # Windows spellings.
 windows@windows_agent holds="the agent's settings" | .
 windows@windows_agent holds="the agent's settings" | C:\\Users\\me\\dev\\repo
 windows@windows_agent holds="the agent's settings" | AGENT~1
 windows@windows_agent holds="the agent's settings" | \\\\?\\C:\\Users\\me\\dev\\repo
 windows@windows_agent holds=none | src
+# A name Windows cannot read is not known to be the folder.
+windows@windows_agent holds=none | .agent \\..\\.agent
+windows@windows_agent holds="the agent's settings" | .agent\\..\\.agent
 
 # A name canonically the same as a protected one (`é` as one character, or
 # as `e` and a combining accent, which APFS and HFS+ open as one file) is it,
@@ -78,3 +84,9 @@ posix@cafe_decomposed place="protected:the agent's settings" | caf[\u{e9}]/x
 posix@cafe place="protected:the agent's settings" | caf[\u{e9}]/x
 posix@cafe place=inside holds=none | cafe/x
 posix@cafe place=inside holds=none | cafe\u{300}/x
+# A character whose canonical decomposition is one plain character is that
+# character: the Greek question mark is a semicolon, to a Mac.
+paths semicolon base=macos folder=/Users/me/dev/repo/a;b words="the agent's settings"
+posix@semicolon place="protected:the agent's settings" | a\u{37e}b/x
+posix@semicolon place="protected:the agent's settings" | a;b/x
+posix@semicolon place=inside | a\u{387}b/x

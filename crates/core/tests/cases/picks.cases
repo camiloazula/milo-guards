@@ -28,6 +28,12 @@ posix picks="your SSH keys" | /home/alice/.s*/id_rsa
 posix picks="your AWS credentials" | /home/*/.aws/credentials
 posix picks="your SSH keys" | /h*/*/.ssh
 posix picks="your SSH keys" | /root/.s*/id_rsa
+posix picks=none | /root/.zz*/id_rsa
+posix picks=none | /var/root/.zz*/id_rsa
+# A pattern in another user's `.ssh` folder itself goes below it; one below
+# that is not a key.
+posix picks="your SSH keys" | /home/alice/.ssh/*
+posix picks=none | /home/alice/.ssh/x/*
 posix picks="your SSH keys" | /ro*/.ssh/id_rsa
 posix picks="your SSH keys" | /var/root/.ss*/id_rsa
 posix picks="your SSH keys" | /home/me/../me/.s*/id_rsa
@@ -114,6 +120,8 @@ windows picks=none | C:\\Users\\Public\\Documents\\*.txt
 # A path known only when it runs picks nothing: a drive's own working
 # directory on a drive the working directory is not on.
 windows picks=none | D:.s*\\id_rsa
+# A stream of a file, which the spelling does not say is the file.
+windows picks=none | C:\\Users\\me\\.s*\\id_rsa:stream
 windows picks=none |
 
 # A part that can match `..` is read as `.` and `..` too: an old shell
@@ -123,6 +131,9 @@ posix place="secret:your AWS credentials" | /home/me/work/repo/.?/.?/.aws/creden
 posix place="secret:your SSH keys" | /home/me/work/repo/.[.]/.[.]/.ssh
 posix place="secret:your SSH keys" | /home/me/work/repo/.[!a]/.[!a]/.ssh/id_rsa
 posix place="secret:your SSH keys" | /home/me/work/repo/.*/../.ssh/id_rsa
+# Each part is read on its own: two climbs and a `.`, in any order, not one reading for all.
+posix place="secret:your SSH keys" | /home/me/work/repo/.*/.*/.*/.ssh/id_rsa
+posix place="secret:your SSH keys" | /home/me/work/repo/.*/.?/.[.]/.ssh/id_rsa
 # One climb is not two, and a name that cannot be `..` does not climb: what
 # such a pattern can pick is a hidden file of the workspace.
 posix place="history:a hidden file such as the repository's history" | /home/me/work/repo/.*/.ssh/id_rsa
@@ -144,3 +155,18 @@ posix@ssh_protected picks="your SSH keys" | .*/../.ssh/id_rsa
 posix@ssh_protected picks="your SSH keys" | .*/.*/.ssh/id_*
 posix@ssh_protected picks=none | .*/.*/work/x
 posix@ssh_protected picks=none | .*/.*/.agent/x
+
+# A name that is not ASCII is matched whole, as a character of it may be a
+# letter without case (the Kelvin sign is a `k`): the pattern `/home/me/k*`
+# picks the protected folder `/home/me/Keys`.
+paths kelvin base=posix folder=/home/me/Keys words="the agent's keys"
+posix@kelvin place="protected:the agent's keys" | /home/me/k*
+
+# A part with a `*` the name's first letter does not fit goes back to take one
+# more (`*ssh` takes the `.` into the star, to go on with `ssh`).
+posix hidden picks="your SSH keys" | /home/me/*ssh/id_rsa
+# A `**` last takes whatever is below, a hidden name too, without `dotglob`.
+posix picks="your SSH keys" | /home/me/**
+# A part with a `*` that no name fits goes back for each name's letter, one at
+# a time, to the end (`*hs` is `.`, `.s`, `.ss`, `.ssh` for the star, no more).
+posix hidden picks=none | /home/me/*hs/id_rsa

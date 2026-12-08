@@ -15,8 +15,8 @@
 //! removed, or made ten times larger, fails.
 
 use milo_guards_core::testing::{
-    link_work, posix, work_of_each, MOST_BUILD, MOST_HOPS, MOST_LINKS, MOST_PARTS, MOST_ROUNDS,
-    MOST_TARGET, MOST_WORK, PART_BYTES,
+    link_work, picks_work_of_each, posix, work_of_each, MOST_BUILD, MOST_HOPS, MOST_LINKS,
+    MOST_PARTS, MOST_ROUNDS, MOST_TARGET, MOST_WORK, PART_BYTES,
 };
 use milo_guards_core::{Flavour, Link, Paths, Place, Resolver, Sensitivity, Spelling};
 
@@ -168,6 +168,11 @@ fn a_target_longer_than_any_system_keeps_is_not_followed() {
     assert!(kept.len() <= TARGET);
     let paths = posix().with_links([Link::new("/home/me/work/repo/k", kept.as_str())]);
     assert_eq!(place(&paths, "k/id_rsa"), KEY);
+    // One of exactly the length is kept too.
+    let exact = format!("{kept}/");
+    assert_eq!(exact.len(), TARGET);
+    let paths = posix().with_links([Link::new("/home/me/work/repo/k", exact.as_str())]);
+    assert_eq!(place(&paths, "k/id_rsa"), KEY);
     let long = format!("{kept}/./.");
     assert!(long.len() > TARGET);
     let paths = posix().with_links([Link::new("/home/me/work/repo/k", long.as_str())]);
@@ -215,6 +220,11 @@ fn one_call_spends_no_more_than_its_budget() {
     // A plain path after the budget is spent is only known when it runs too.
     let (_, places) = work_of_each(&paths, &["d/*/y", "src/main.rs"], Flavour::Posix);
     assert_eq!(places[1], Place::Unknown);
+    // A plain path costs a few lookups, and each call is counted by what it
+    // spent, not by what was left.
+    let (each, places) = work_of_each(&paths, &["src/main.rs", "src/main.rs"], Flavour::Posix);
+    assert!(each.iter().all(|work| *work < 100), "{each:?}");
+    assert_eq!(places, [Place::Inside, Place::Inside]);
 }
 
 #[test]
@@ -236,6 +246,11 @@ fn a_pattern_reads_each_link_it_can_pick_once() {
 /// `l0/l1/l2/...`, `depth` links each named through the ones above it, the
 /// last to `~/.ssh`, and the path through all of them to a key.
 fn nested(depth: usize) -> (Vec<Link>, String) {
+    nested_in("/home/me/work/repo", depth)
+}
+
+/// [`nested`], the first link in the folder `root`.
+fn nested_in(root: &str, depth: usize) -> (Vec<Link>, String) {
     let links: Vec<Link> = (1..=depth)
         .map(|at| {
             let path: Vec<String> = (0..at).map(|n| format!("l{n}")).collect();
@@ -244,7 +259,7 @@ fn nested(depth: usize) -> (Vec<Link>, String) {
             } else {
                 format!("/data/{at}")
             };
-            Link::new(format!("/home/me/work/repo/{}", path.join("/")), target)
+            Link::new(format!("{root}/{}", path.join("/")), target)
         })
         .collect();
     let path: Vec<String> = (0..depth).map(|n| format!("l{n}")).collect();
@@ -274,6 +289,69 @@ fn links_nested_deeper_than_the_rounds_are_lost_in_any_order() {
                 "{depth} deep"
             );
         }
+    }
+}
+
+#[test]
+fn links_on_a_drive_are_held_as_early_as_any_other() {
+    // The links are named under the folder of a mount (`/mnt/c`) and read on
+    // the drive: the tree of the first round holds them there too, so the
+    // links nested as deep as the rounds go are all placed.
+    let on = |depth: usize| {
+        let (links, path) = nested_in("/mnt/c/Users/me/repo", depth);
+        let paths = posix().with_drive_mounts(["/mnt"]).with_links(links);
+        place(&paths, &format!("/mnt/c/Users/me/repo/{path}"))
+    };
+    assert_eq!(on(ROUNDS + 1), KEY);
+    assert_eq!(on(ROUNDS + 2), Place::Unknown);
+}
+
+#[test]
+fn a_pattern_goes_through_as_many_links_as_any_system_follows() {
+    // `s` is a link to the folder it is in, `k` one to the keys: a pattern
+    // that picks `s` as many times as there are hops, and then `k`, is read
+    // to the end; one more is not, and is only known when it runs.
+    let paths = posix().with_links([
+        Link::new("/home/me/work/repo/s", "."),
+        Link::new("/home/me/work/repo/k", "/home/me/.ssh"),
+    ]);
+    let through = |count: usize| format!("{}k*/id_rsa", "s*/".repeat(count));
+    assert_eq!(place(&paths, &through(HOPS)), KEY);
+    assert_ne!(place(&paths, &through(HOPS + 1)), KEY);
+}
+
+#[test]
+fn a_name_lent_again_is_kept_while_there_is_room_for_it() {
+    // `/home/me/work/other/x` has `HOPS` names, one for each link to its
+    // folder; the folder they are in is where a link in `~/.ssh` lands, so
+    // the first of them is lent again as a name in `~/.ssh`. The names are
+    // kept up to `HOPS` and the first more.
+    let mut links: Vec<Link> = (0..HOPS)
+        .map(|at| Link::new(format!("/home/me/work/repo/l{at}"), "/home/me/work/other"))
+        .collect();
+    links.push(Link::new("/home/me/.ssh/w", "/home/me/work/repo"));
+    let paths = posix().with_links(links);
+    assert_eq!(place(&paths, "/home/me/work/other/x"), KEY);
+}
+
+#[test]
+fn a_pattern_does_not_read_links_that_land_somewhere_harmless() {
+    // Links to a folder of the workspace hold nothing serious: a pattern
+    // that can pick each of them does not match or read them, whatever their
+    // number, and the work is the same.
+    for count in [1, 100, 1_000] {
+        let paths = posix().with_links((0..count).map(|at| {
+            Link::new(
+                format!("/home/me/work/repo/l{at}"),
+                "/home/me/work/repo/src",
+            )
+        }));
+        let work = link_work(&paths, "*/x", Flavour::Posix);
+        assert!(
+            work.work <= 40 && work.readings <= 2,
+            "{count} links: {work:?}"
+        );
+        assert_eq!(place(&paths, "*/x"), Place::Inside, "{count} links");
     }
 }
 
@@ -312,6 +390,19 @@ fn more_links_than_are_held_hold_none() {
     let paths = many_links(LINKS + 1);
     assert_eq!(place(&paths, "src/main.rs"), Place::Unknown);
     assert_eq!(place(&many_links(1_000), "src/main.rs"), Place::Inside);
+}
+
+#[test]
+fn a_workspace_is_not_clear_when_no_link_is_held() {
+    // Links far from the workspace leave it clear, until there are more than
+    // are held: then a plain name there may go through any of them.
+    let far = |count: usize| {
+        posix().with_links(
+            (0..count).map(|at| Link::new(format!("/data/l{at}"), format!("/srv/{at}"))),
+        )
+    };
+    assert!(Resolver::new(&far(1_000)).cwd_is_clear());
+    assert!(!Resolver::new(&far(LINKS + 1)).cwd_is_clear());
 }
 
 #[test]
@@ -446,5 +537,47 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     assert_eq!(
         holder(&holding_chain(ROUNDS + 3)),
         Some("a path only known when it runs")
+    );
+}
+
+/// A path that goes through a link spends one unit for each part it takes off
+/// the queue and each it puts on it, so that `..` before and after a link are
+/// each counted once: the count is held to the number written here.
+#[test]
+fn a_path_through_a_link_spends_the_work_of_each_of_its_parts() {
+    let paths = posix().with_links([Link::new("/home/me/work/repo/l", "/data")]);
+    let work = |path| link_work(&paths, path, Flavour::Posix).work;
+    assert_eq!(work("a/../l/x"), 30);
+    assert_eq!(work("a/b/../../l/../x"), 36);
+}
+
+/// What a pattern that picks a secret spends of the one budget: a path with no
+/// wildcard is turned away before any is spent, and a pattern through a link
+/// to `/` on a machine that mounts its drives (WSL) is read again below the
+/// mount with the root the drives are read on, which is the work held here.
+#[test]
+fn a_pattern_through_a_link_spends_the_work_of_each_reading() {
+    let paths = Paths::new("/mnt/c/Users/me/repo", "/home/me", ["/mnt/c/Users/me/repo"])
+        .with_drive_mounts(["/mnt"])
+        .with_links([Link::new("/mnt/c/Users/me/repo/r", "/")]);
+    let (work, picks) = picks_work_of_each(
+        &paths,
+        &[
+            "src/main.rs",
+            "/home/me/.ssh/id_rsa",
+            "r/mnt/**/c/Users/me/.ssh/id_rsa",
+            "/mnt/**/Users/*/.ssh/id_rsa",
+        ],
+        Flavour::Posix,
+    );
+    assert_eq!(work, [0, 0, 1429, 1106]);
+    assert_eq!(
+        picks,
+        [
+            None,
+            None,
+            Some("the Windows account database"),
+            Some("the Windows account database")
+        ]
     );
 }

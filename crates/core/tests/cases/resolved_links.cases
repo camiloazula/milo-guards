@@ -7,6 +7,8 @@
 
 paths keys base=posix link=/home/me/work/repo/keys to=/home/me/.ssh
 paths keyfile base=posix link=/home/me/work/repo/id to=/home/me/.ssh/id_rsa
+paths dot_keys base=posix link=/home/me/work/repo/.keys to=/home/me/.ssh
+paths windows_dot_keys base=windows link=C:\\Users\\me\\dev\\repo\\.keys to=C:\\Users\\me\\.ssh
 paths relative base=posix link=/home/me/work/repo/keys to=../../.ssh
 paths outside base=posix link=/home/me/work/repo/data to=/data/x
 paths tmp base=posix link=/home/me/work/repo/out to=/tmp/out
@@ -26,6 +28,7 @@ paths git base=posix link=/home/me/work/repo/g to=.git
 paths devices base=posix link=/home/me/work/repo/null to=/dev/null link=/home/me/work/repo/mem to=/dev/mem
 paths above base=posix link=/home/me/work to=/data/work
 paths mac_keys base=macos link=/Users/me/dev/repo/keys to=/Users/me/.ssh
+paths mac_twice base=macos link=/Users/me/dev/repo/keys to=/Users/me/.ssh link=/Users/me/dev/repo/KEYS to=/Users/me/dev/repo/other
 paths mac_tmp base=macos link=/private/tmp/ws/keys to=/Users/me/.ssh
 paths windows_keys base=windows link=C:\\Users\\me\\dev\\repo\\keys to=C:\\Users\\me\\.ssh
 paths windows_relative base=windows link=C:\\Users\\me\\dev\\repo\\keys to=..\\..\\.ssh
@@ -35,11 +38,16 @@ paths case base=posix link=/home/me/work/repo/Keys to=/home/me/.ssh
 paths climb base=posix link=/home/me/work/repo/p/lnk to=../deep/er/sub link=/home/me/work/repo/p/keys to=/home/me/.ssh
 paths windows_climb base=windows link=C:\\Users\\me\\dev\\repo\\j to=C:\\Users\\me\\dev\\repo\\a\\b\\c link=C:\\Users\\me\\dev\\repo\\keys to=C:\\Users\\me\\.ssh
 paths wsl_drive cwd=/mnt/c/Users/me/repo home=/home/me workspace=/mnt/c/Users/me/repo drive_mount=/mnt link=/mnt/c/Users/me/repo/keys to=/home/me/.ssh link=/mnt/c/Users/me/repo/up to=../..
+paths wsl_mnt cwd=/mnt/c/Users/me/repo home=/home/me workspace=/mnt/c/Users/me/repo drive_mount=/mnt windows_home=C:\\Users\\me link=/mnt/c/Users/me/repo/w to=/mnt
 
 # A link to a folder: what is through it is where the folder is.
 posix@keys place="secret:your SSH keys" | keys/id_rsa
 posix@keys place="secret:your SSH keys" | /home/me/work/repo/keys/id_rsa
 posix@keys place="secret:your SSH keys" | ./src/../keys/id_rsa
+# The folders above the link are the link's own, not the root's: nothing is
+# named at the root's own children.
+posix@keys place=outside | /me/work/repo/keys/id_rsa
+posix@keys place=outside | /home/home/me/work/repo/keys/id_rsa
 posix@keys home place="secret:your SSH keys" | work/repo/keys/id_rsa
 posix@keys into="secret:your SSH keys" | keys/authorized_keys
 posix@keys named=none | keys/id_rsa
@@ -126,6 +134,8 @@ posix@devices place=null | null
 posix@devices into=null | null
 posix@devices kernel="a device file" | mem
 posix@devices kernel=none | null
+# A pattern below a link to a device is not the device: it is only known to be in a system folder.
+posix@devices place="top:a system folder" | null/*
 
 # A link above the workspace moves the workspace with it.
 posix@above place=inside | x
@@ -150,6 +160,11 @@ posix@keys place=inside | src/*/id_rsa
 posix@keys picks=none | x*/id_rsa
 posix@keys picks=none | .*/id_rsa
 posix@keys hidden picks=none | .*/id_rsa
+# A wildcard picks a link whose name starts with a dot only where the shell
+# says so (always on Windows).
+posix@dot_keys picks=none | */id_rsa
+posix@dot_keys hidden picks="your SSH keys" | */id_rsa
+windows@windows_dot_keys picks="your SSH keys" | *\\id_rsa
 posix place=inside | */id_rsa
 posix picks=none | */id_rsa
 posix@agent place="protected:the agent's settings" | a*/config.json
@@ -163,6 +178,8 @@ posix@mac_keys place="secret:your SSH keys" | /System/Volumes/Data/Users/me/dev/
 posix@mac_keys place="secret:your SSH keys" | /Volumes/Macintosh\sHD/Users/me/dev/repo/keys/id_rsa
 posix@mac_tmp place="secret:your SSH keys" | /tmp/ws/keys/id_rsa
 posix@mac_tmp place="secret:your SSH keys" | /private/tmp/ws/keys/id_rsa
+# Off a Mac those are folders of their own.
+posix@keys place="top:a system folder" | /System/Volumes/Data/home/me/work/repo/keys/id_rsa
 # Elsewhere a POSIX name compares with case.
 posix@case place="secret:your SSH keys" | Keys/id_rsa
 posix@case place=inside | keys/id_rsa
@@ -189,6 +206,13 @@ posix@wsl_drive place="secret:your SSH keys" | keys/id_rsa
 posix@wsl_drive place="secret:your SSH keys" | /mnt/c/Users/me/repo/keys/id_rsa
 posix@wsl_drive place="secret:your SSH keys" | up/other/.ssh/id_rsa
 posix@wsl_drive place=inside | src/main.rs
+# The link is also on the drive the mount shows, spelled either way.
+windows@wsl_drive place="secret:your SSH keys" | C:\\Users\\me\\repo\\keys\\id_rsa
+windows@wsl_drive place="secret:your SSH keys" | c:/Users/me/repo/keys/id_rsa
+# A link on a drive to a POSIX path is read as one by a pattern too.
+windows@wsl_mnt picks="your SSH keys" | C:\\Users\\me\\repo\\w*\\c\\Users\\me\\.ssh\\id_rsa
+posix@wsl_mnt picks="your SSH keys" | w*/c/Users/me/.ssh/id_rsa
+windows@wsl_drive picks="your SSH keys" | C:\\Users\\me\\repo\\ke*\\id_rsa
 
 # Where the two readings of a `..` after a link part: only the text's
 # reaches the key (as Windows and a shell's `cd` read it), or only the
@@ -267,8 +291,15 @@ paths nested base=posix link=/home/me/work/repo/a to=/data/real link=/data/real/
 paths folder_links base=posix link=/home/me/work/repo/sub/deep to=/home/me/.aws link=/home/me/work/repo/sub/keys to=/home/me/.ssh
 posix@nested place="secret:your SSH keys" picks="your SSH keys" | */*/id_rsa
 posix@nested picks="your SSH keys" | ?/?/id_rsa
+# A mount's folder beside a link of another name is a folder of its own, not
+# the link's.
+paths mount_beside base=posix drive_mount=/home/me/work/repo/m link=/home/me/work/repo/keys to=/home/me/.ssh
+posix@mount_beside picks="your SSH keys" | m*/c/Users/me/.ssh/id_rsa
+posix@mount_beside picks="your SSH keys" | k*/id_rsa
 posix@folder_links picks="your AWS credentials" | **/credentials
 posix@folder_links picks="your AWS credentials" | sub/**/credentials
+# A part picks a folder that holds a link, and the next part the link.
+posix@folder_links picks="your SSH keys" | s*/k*/id_rsa
 posix@folder_links deep reaches=no | sub
 posix@folder_links deep reaches=no | .
 posix@folder_links reaches=no | sub
@@ -278,13 +309,39 @@ posix@folder_links linked="your SSH keys" | sub
 posix@folder_links linked="your SSH keys" | .
 posix@folder_links linked="your SSH keys" | s*
 posix@folder_links linked=none | src
+# What a link holds is told by where it lands: a folder that only holds a key
+# further down is held (and so reads as one), as is a place only known when it
+# runs; a path that is only known when it runs is not.
+paths holders base=posix link=/home/me/work/repo/cfg to=/home/me/.config link=/home/me/work/repo/u to=
+posix@holders linked="a path outside the workspace" | cfg
+posix@holders linked="a path only known when it runs" | u
+posix@holders linked=none | src
+windows@windows_keys linked="your SSH keys" | keys
+windows@windows_keys linked=none | keys:a:b
+windows@windows_keys linked=none | ke*:a:b
+windows@windows_keys linked=none | .:a:b
+windows@windows_keys linked=none | D:keys
+windows@windows_keys linked=none | D:*
 posix deep reaches=no | sub
 
+# A drive with no link on it holds none: the same names on another drive are
+# only names.
+windows@windows_keys place=outside | D:\\Users\\me\\dev\\repo\\keys\\id_rsa
+# A link's target is read as Windows reads a name: the last part loses every
+# trailing dot, the others one.
+paths windows_dots base=windows link=C:\\Users\\me\\dev\\repo\\keys to=C:\\Users\\me\\.ssh..
+paths windows_dots_above base=windows link=C:\\Users\\me\\dev\\repo\\keys to=C:\\Users\\me.\\.ssh
+windows@windows_dots place="secret:your SSH keys" | keys\\id_rsa
+windows@windows_dots_above place="secret:your SSH keys" | keys\\id_rsa
 # A link's name by its Windows short name.
 paths short base=windows link=C:\\Users\\me\\dev\\repo\\mysecretkeys to=C:\\Users\\me\\.ssh
 windows@short place="secret:your SSH keys" | MYSECR~1\\id_rsa
 windows@short place="secret:your SSH keys" | mysecr~1\\id_rsa
 windows place=inside | MYSECR~1\\id_rsa
+# Not on a POSIX machine, where the name is a name like any other.
+paths short_posix base=posix link=/home/me/work/repo/mysecretkeys to=/home/me/.ssh
+posix@short_posix place=inside | MYSECR~1/id_rsa
+posix@short_posix place="secret:your SSH keys" | mysecretkeys/id_rsa
 
 # A `cd` the shell goes to by the text, then a path opened from there: the
 # `..` before a point applied to the text and the rest walked, at each `..`
@@ -341,15 +398,27 @@ posix@workspace_link place=inside | src/main.rs
 posix@loop lost=yes | a/x
 posix@loop lost=no | src/main.rs
 posix@keys lost=no | keys/id_rsa
+# A device is no path through a link, whatever link is named at it; nor is a
+# path only known when it runs for another reason, a stream or another
+# drive's own folder.
+paths dev_unknown base=posix link=/dev/null to=
+posix@dev_unknown lost=no | /dev/null
+windows@windows_keys lost=no | D:x
+windows@windows_targets lost=yes | e\\x
+windows@windows_targets lost=no | e\\x:a:b
 
 # A link named where another link lands (the spelling a caller walking the
 # disk reports) lends the first link's name too: `s/keys` is `~/.ssh/keys`,
 # and `.bare/hooks` is `.git/hooks`.
 paths lent_twice base=posix link=/home/me/.ssh to=/home/me/work/repo/s link=/home/me/work/repo/s/keys to=../k
 paths lent_twice_named base=posix link=/home/me/.ssh to=/home/me/work/repo/s link=/home/me/.ssh/keys to=../k
+paths lent_by_two base=posix link=/home/me/work/repo/s to=/data/x link=/home/me/.ssh to=/data/x
 paths bare base=posix link=/home/me/work/repo/.git to=.bare link=/home/me/work/repo/.bare/hooks to=../scripts/hooks
 posix@lent_twice place="secret:your SSH keys" | k/id_rsa
 posix@lent_twice_named place="secret:your SSH keys" | k/id_rsa
+# Two links that land on one folder each lend their own name: `/data/x/id_rsa`
+# is `~/.ssh/id_rsa` by the second as much as `s/id_rsa` by the first.
+posix@lent_by_two place="secret:your SSH keys" | /data/x/id_rsa
 posix@bare git="a git hook, which runs code" | scripts/hooks/pre-commit
 # A link that lands on a folder the workspace is in (a stow layout) lends
 # its name to every path below: `hosts.yml` there is `~/.config/gh/hosts.yml`.
@@ -364,3 +433,25 @@ posix@venv place="top:a system folder" name=inside | .venv/bin/python
 posix@venv place=outside name=inside | data
 posix@venv name=outside | data/x
 posix@keys name="secret:your SSH keys" | keys/id_rsa
+
+# Two links that are one name (`keys`, `KEYS` on a disk that folds case) with
+# two targets: the guard cannot tell which, so a path through them is lost.
+posix@mac_twice lost=yes | keys/id_rsa
+posix@mac_twice lost=yes | KEYS/id_rsa
+
+# A name a link lends is lent to the path the link below it lands on too: with
+# `~/.ssh` a link to `/a` and `/a/k` a link to `/data`, `/data/id_rsa` is
+# `~/.ssh/k/id_rsa`.
+paths lent_below base=posix link=/home/me/.ssh to=/a link=/a/k to=/data
+posix@lent_below place="secret:your SSH keys" | /data/id_rsa
+
+# A link that is a startup file's name, in a folder that is not the
+# workspace, does not make the file it lands on one.
+paths startup_elsewhere base=posix link=/tmp/.vscode/tasks.json to=/home/me/work/repo/notes.txt
+posix@startup_elsewhere startup=none into=inside | notes.txt
+
+# A pattern read through a link to a mount's folder, with a `**` between,
+# picks the drive's folders: `m/**/c/...` is `/mnt/**/c/...`.
+paths wsl_mount_link base=posix drive_mount=/mnt link=/home/me/work/repo/m to=/mnt
+posix@wsl_mount_link place="secret:your SSH keys" | /mnt/**/c/Users/me/.ssh/id_rsa
+posix@wsl_mount_link place="secret:your SSH keys" | m/**/c/Users/me/.ssh/id_rsa

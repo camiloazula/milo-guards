@@ -87,4 +87,165 @@ exclude_re = [
     # two comparisons on the same line, is not excused: each has a test at its
     # bound (`tests/work.rs`).
     '^crates/script/src/judge\.rs:\d+:44: replace > with (>=|==) in Judge::changes_directory$',
+    # The core's `named_secret_in_unknown_folder` answers `None` for no secret
+    # named or for an empty `rest` before it reads either: `A || B || C ...`.
+    # With the first `||` made `&&`, no secret named and a `rest` that is not
+    # empty read on to a search of no secrets, and a secret named with an
+    # empty `rest` reads on to no name (`names.is_empty()` answers `None`):
+    # both end in `None`, so no input differs. Only that first `||` is the one
+    # excused. The entry names the column (13), which the `||` that ends each
+    # of the next three lines of the condition (a `rest` that starts with a
+    # separator, with `~`, and the drive test) is at too: those three each
+    # have a case (`~/.env`, `tests/named_secrets.rs`, and the others of
+    # `tests/cases/named_secrets.cases`) and are caught, so the entry reaches
+    # them but excuses nothing a run would report.
+    '^crates/core/src/resolve\.rs:\d+:13: replace \|\| with && in Resolver::named_secret_in_unknown_folder$',
+    # The core's `holds_at` reads a file a search never acts on only past the
+    # folder: `protected.parts.len() > folder.parts.len()`, after `below` has
+    # answered every protected path the folder is or is under and `above`
+    # (`folder.parts.len() <= protected.parts.len()` and the same leading
+    # names) has kept the rest. A path of as many parts as the folder that
+    # leads with its names is the folder, which `below` answered, so with `>=`
+    # no input reaches the comparison with equal lengths.
+    '^crates/core/src/resolve\.rs:\d+:50: replace > with >= in Resolver::holds_at$',
+    # The core's `could_pick` is a test cheaper than matching that "never says
+    # no where matching says yes" (its own words): a pattern part that fails
+    # it is not matched, and one that passes is matched, which decides. Made
+    # `true`, or to pass a part it would refuse (`windows && needed == b'1'`
+    # as `||`), it only lets more parts on to matching, and no input differs
+    # but in time (a line of thousands of patterns).
+    '^crates/core/src/resolve\.rs:\d+:\d+: replace could_pick -> bool with true$',
+    '^crates/core/src/resolve\.rs:\d+:\d+: replace && with \|\| in could_pick$',
+    # The core's `is_plain_pattern` picks `plain_matches` for a part with no
+    # class and no backtick and an ASCII name; made `false`, `glob::matches`
+    # reads it instead, and its own words say the two pick a name the same.
+    # Only the time differs.
+    '^crates/core/src/resolve\.rs:\d+:\d+: replace is_plain_pattern -> bool with false$',
+    # The core's `climbing` hands back no readings at once for a flavour that
+    # is not POSIX, a text with no `.` and a text with no wildcard:
+    # `A || B || C`. With the second `||` made `&&`, a text with no `.` or no
+    # wildcard (but not both) goes on, to `can`, the parts that start with a
+    # `.` and hold a wildcard: it is empty when either is missing from the
+    # whole text, so the same empty list comes back. The entry names the
+    # column (57); the first `||` is caught (a Windows pattern that does not
+    # climb, in `picks.cases`).
+    '^crates/core/src/resolve\.rs:\d+:57: replace \|\| with && in climbing$',
+    # The core's `sensitive_at` reads a path in another user's home directory
+    # by what follows it: `loc.parts.len() > at`, the parts there are past
+    # the home. At the home itself the tail is empty, and with `>=` the empty
+    # tail is looked up in `SENSITIVE`, whose every entry has a name
+    # (`entry.len() <= tail.len()` is false), so it finds nothing: no input
+    # differs.
+    '^crates/core/src/resolve\.rs:\d+:30: replace > with >= in Resolver::sensitive_at$',
+    # The core's `on_drive` walks the mounts' tree for a link's folder with a
+    # budget of twice the parts and two (`Budget::new(at.parts.len() * 2 + 2)`),
+    # and the tree spends from it only to read a short name (`PROGRA~1`) on a
+    # root that is not `/`, which `on_drive` leaves at the first line (a link
+    # not on `/` has no drive to find): the budget is never spent, whatever
+    # its size, so no input differs. (`len * 2 - 2` would underflow for a link
+    # at the root, which has no part; it does not here only because no link at
+    # `/` reaches `on_drive`, which leaves a link not on a drive at its first
+    # line.)
+    '^crates/core/src/resolve/land\.rs:\d+:(49|53): replace [-+*/] with [-+*/] in Tree::on_drive$',
+    # The core's `path_can_reach_git_entry` asks each token of the pattern
+    # about each character below `TABLE_SIZE` once, in a table, and any other
+    # character of the token itself: a cache, which answers what the token
+    # answers. With the guard `code < TABLE_SIZE` made `false`, every
+    # character is asked of the token itself; only the time differs.
+    '^crates/core/src/spelling/glob\.rs:\d+:\d+: replace match guard code < TABLE_SIZE with false in path_can_reach_git_entry$',
+    # The same function keeps the positions it has read from (`seen`) so that
+    # each is read once, one level after another, up to `GIT_DEPTH`. With `|=`
+    # made `&=` the set only shrinks and a position is read again at a later
+    # level; reading it again reaches the positions it reached before, so the
+    # answer is the same and only the work is more, which `path_reach_work`
+    # (a bound of every level for every position) already counts.
+    '^crates/core/src/spelling/glob\.rs:\d+:22: replace \|= with &= in path_can_reach_git_entry$',
+    # The core's `matches_tokens` backs up to the last `*` when a token does
+    # not take the next character: the `*` takes one more (`taken + 1`) and
+    # matching goes on from the token after it (`at = from + 1`) at the
+    # character after (`on = taken + 1`). With `*` for the `+` in `from + 1`
+    # the token read next is the `*` itself, which sets where it stands again
+    # and steps past it: the same state. With `*` for the `+` in `taken + 1` the
+    # character read next is the one before, with the star counted as having
+    # taken it: the attempt that failed is made once more, and the next
+    # failure goes on as before. The answer is the same; only a second try of
+    # each position is more.
+    '^crates/core/src/spelling/glob\.rs:\d+:(31|32): replace \+ with \* in matches_tokens$',
+    # The core's `settle` follows the tokens that may match nothing from each
+    # live position (`at += 1`), pushing each position it reaches on `live`,
+    # which the outer loop then follows from in its turn. With `*=` it follows
+    # one token only from each, and the outer loop the next from there: the
+    # same positions are marked.
+    '^crates/core/src/spelling/glob\.rs:\d+:16: replace \+= with \*= in settle$',
+    # The core's `reaches_git` reads `**` at the front of a pattern as a
+    # globstar that matches no folder (`parts.len() > 1`), and reads what
+    # follows on its own. With `>=`, a pattern of the one part `**` is read as
+    # its empty rest too, which reaches nothing (`parts.is_empty()` answers
+    # `false`), so no input differs.
+    '^crates/core/src/spelling/glob\.rs:\d+:\d+: replace > with >= in reaches_git$',
+    # The core's `matches_short_git` asks each token about each character of a
+    # short name once and keeps what it asked (`asked`) and what it took
+    # (`taken_by`), so that a class with many members is not read for each
+    # state. `bits` is told which characters to ask about (`of`), the ones not
+    # asked yet (`allowed & !asked`). Asked about more (`of | ..` made the
+    # filter hold for every character, `allowed | !asked`, which also holds
+    # the ones asked before), a token's answer for a character asked before is
+    # the answer it gave, so the set it takes is the same; and with `asked`
+    # kept by `&=` and so never filled, every character is asked each time:
+    # the same set again. `all | 1 << at` over distinct bits is `all ^ 1 << at`.
+    # Only the work differs, and a short name of `.git` is a few characters.
+    '^crates/core/src/spelling/glob\.rs:\d+:30: replace & with \| in bits$',
+    '^crates/core/src/spelling/glob\.rs:\d+:37: replace \| with \^ in bits$',
+    '^crates/core/src/spelling/glob\.rs:\d+:35: replace & with \| in matches_short_git$',
+    '^crates/core/src/spelling/glob\.rs:\d+:24: replace \|= with &= in matches_short_git$',
+    # The core's `tokens_in` finds the last `]` of a pattern once
+    # (`last_close`) and reads a `[` as the start of a bracket only before it,
+    # "so that a long run of `[` stays linear". A `[` past it has no end, so
+    # `class` answers `None` and the `[` is a plain one all the same: with the
+    # last `]` found wrong (`!=`) or the guard made `true`, `class` is asked of
+    # each `[` and fails the same way (the places it stepped on are marked,
+    # `dead`, so a run of them is read once). The tokens are the same; only the
+    # time differs, which the tests of a long run of `[` bound.
+    '^crates/core/src/spelling/glob\.rs:\d+:52: replace == with != in tokens_in$',
+    '^crates/core/src/spelling/glob\.rs:\d+:\d+: replace match guard last_close\.is_some_and\(\|close\| at <= close\) with true in tokens_in$',
+    # The core's `could_pick` takes the part of a pattern before its first
+    # `[` or backtick (`take_while(!matches!(byte, b'[' | b'`'))`). With the
+    # `!` deleted it takes nothing, the letters needed are none, and every
+    # part passes: the same as the entry above for `true`, only the time
+    # differs.
+    '^crates/core/src/resolve\.rs:\d+:32: delete ! in could_pick$',
+    # The core's `plain_matches` goes back to a `*` (`at = from + 1`) and to
+    # the name's next letter (`on = taken + 1`) when a letter does not fit.
+    # With `*` for the `+`, the first goes back to the `*` itself, which the
+    # next turn reads as a star at the same place (`star` and `at` are the
+    # same); the second goes back to the letter the star has just taken, which
+    # fails the same way and then goes on to the next with the star's own
+    # count. Each answers the same and costs a turn more; no input differs but
+    # in time. The `+` of the star's own count (`taken + 1`) is caught: with
+    # `*` the loop does not end (`*hs`, `tests/cases/picks.cases`).
+    '^crates/core/src/resolve\.rs:\d+:(31|32): replace \+ with \* in plain_matches$',
+    # The core's `device` takes the parts of a POSIX spelling that are not
+    # empty and not `.` (`!part.is_empty() && *part != "."`) to find `stdin`,
+    # `stdout` or `stderr` with something after it. With `||` the empty and
+    # `.` parts are kept: but a spelling that ends in `/`, `/.` or `/..` has
+    # answered `None` before, so what follows `stdout` that is empty or `.` is
+    # followed by a part of a name, and `at + 1 < raw.len()` is true either
+    # way.
+    '^crates/core/src/resolve\.rs:\d+:45: replace && with \|\| in device$',
+    # The core's `Held::max` keeps the first of two that rank the same (the
+    # place's severity, whether it reaches a key, its words): with `>=` the
+    # second. Two places of the same words and severity are the same place
+    # but for a `Sensitive` of two kinds that share their words, which no
+    # table of the resolver has (a caller's words make a `Secret`, which a
+    # `Startup` or a `History` of the same words does not rank with).
+    '^crates/core/src/resolve/land\.rs:\d+:25: replace > with >= in Held::max$',
+    # The core's `Mounts::folders` hands back each mount's folder so that
+    # `spellings` keeps a link on a drive also under each (`C:\x` as
+    # `/mnt/c/x`). Made empty, the link is kept under its drive only; no
+    # input tried told them apart: the path through the link by a mount's
+    # folder (`/mnt/c/...` straight, from a working directory there, or by a
+    # link to `/mnt` or to `/mnt/c`, with `drive_mount=/mnt`) is judged the
+    # same, as the walk of the path reads a mount's folder and its letter as
+    # the drive.
+    '^crates/core/src/resolve/mount\.rs:\d+:9: replace Mounts::folders -> &\[Loc\] with Vec::leak\(Vec::new\(\)\)$',
 ]

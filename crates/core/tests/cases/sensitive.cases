@@ -74,6 +74,8 @@ posix@home place="startup:a shell startup file" | .zshrc
 posix@home place="history:the repository's history" | .git/config
 posix@home place=inside | src/main.rs
 posix@home place=inside | .sshx/id
+# A part that can match `..` is read as `.` too, in a shell that matches it.
+posix@home place="secret:your SSH keys" | .*/.ssh/id_rsa
 # A folder above the home directory is the workspace.
 paths above cwd=/home home=/home/me workspace=/home
 posix@above place="secret:your SSH keys" | me/.ssh/id_rsa
@@ -87,12 +89,20 @@ posix@other place=inside | src/x.rs
 paths docker cwd=/home/me/.docker/proj home=/home/me workspace=/home/me/.docker/proj
 posix@docker place=inside | src/x.rs
 posix@docker place="secret:your Docker credentials" | /home/me/.docker/config.json
+# So does the sensitive folder itself as the workspace, though it holds keys.
+paths ssh_workspace cwd=/home/me/.ssh home=/home/me workspace=/home/me/.ssh
+posix@ssh_workspace place=inside | id_rsa
+# The root user's home directory as the workspace holds its keys too.
+paths root_workspace cwd=/root home=/home/me workspace=/root
+posix@root_workspace place="secret:your SSH keys" | .ssh/id_rsa
 # On Windows the same, by short names and with a different case.
 paths camilo_home cwd="C:\\Users\\Camilo Azula" home="C:\\Users\\Camilo Azula" workspace="C:\\Users\\Camilo Azula"
 windows@camilo_home place="secret:your SSH keys" | .ssh\\id_rsa
 windows@camilo_home place="secret:your SSH keys" | SSH~1\\id_rsa
 windows@camilo_home place="secret:your SSH keys" | C:\\USERS\\CAMILO~1\\.SSH\\id_rsa
 windows@camilo_home place=inside | src\\x.rs
+# Windows wildcards are not read as `.` and `..`: this is the home directory.
+windows@camilo_home place=home | .*/.ssh/id_rsa
 # A workspace spelled with another case than the home still holds it.
 paths cased cwd=/Users/ME home=/Users/me workspace=/Users/ME
 posix@cased place="secret:your SSH keys" | .ssh/id_rsa
@@ -176,6 +186,8 @@ windows place=disk | \\\\.\\NUL\\x
 # it with anything but one final number lands where only the system knows:
 # the worse of where its spelling lands and a place only known when it runs.
 posix place=null | /dev/fd/1
+# Only `fd` with a number is a descriptor: another name with one is not.
+posix place="top:a system folder" | /dev/zz/3
 posix place=null | /dev/fd//./1
 posix place=unknown | /dev/fd/../null
 posix place=unknown | /dev/fd/../cwd/../stdout
@@ -183,6 +195,8 @@ posix place=unknown | /dev/fd/../fd/1
 posix place=disk | /dev/fd/../../dev/sda
 posix place=home | /dev/fd/../../home/me
 posix@macos place=unknown | /dev/fd/../null
+# On Windows `/dev` is no device folder.
+windows place=outside | /dev/fd/../null
 # The folders the caller names may be spelled as a long path too: a canonical
 # path on Windows has the prefix.
 paths verbatim cwd=\\\\?\\C:\\Users\\me\\dev\\repo home=\\\\?\\C:\\Users\\me workspace=\\\\?\\C:\\Users\\me\\dev\\repo
@@ -689,3 +703,5 @@ posix@volume_users_me place=inside | /Volumes/Macintosh HD/tmp/w/x
 paths agent cwd=/home/me/repo home=/home/me workspace=/home/me/repo folder=/home/me/.agent words="the agent's settings"
 posix@agent place="protected:the agent's settings" | /Volumes/Macintosh HD/home/me/.agent/x
 posix@agent place=outside | /Volumes/Macintosh HD/home/me/repo/x
+# A stream with no name before its colon is not known.
+windows place=unknown | src\\:x

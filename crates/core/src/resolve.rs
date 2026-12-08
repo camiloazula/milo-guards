@@ -2981,6 +2981,26 @@ impl Resolver {
         (work, places)
     }
 
+    /// The work each call of `picks_secret` on one resolver spends, in turn,
+    /// and the words each picks: the budget is the resolver's, shared by every
+    /// question asked of it.
+    #[cfg(any(feature = "testing", test))]
+    pub(crate) fn picks_work_of_each(
+        paths: &Paths,
+        spellings: &[&str],
+        flavour: Flavour,
+    ) -> (Vec<usize>, Vec<Option<&'static str>>) {
+        let resolver = Self::new(paths);
+        let mut work = Vec::new();
+        let mut picks = Vec::new();
+        for text in spellings {
+            let before = resolver.budget.left();
+            picks.push(resolver.picks_secret(Spelling::Plain(text), flavour, false));
+            work.push(before - resolver.budget.left());
+        }
+        (work, picks)
+    }
+
     /// Whether some place `path` may land cannot be told: it goes through
     /// more links than any system follows, through a link that cannot be
     /// read or placed, or past the work one resolver may spend. A guard that
@@ -4417,6 +4437,131 @@ fn cut_of(mut loc: Loc, wildcards: &[&str], marks: bool) -> Cut {
 mod tests {
     use super::*;
     use crate::{testing, Protected, ProtectedKind};
+
+    fn unix(path: &str) -> Loc {
+        Loc {
+            root: Root::Unix,
+            parts: path
+                .split('/')
+                .filter(|part| !part.is_empty())
+                .map(str::to_string)
+                .collect(),
+        }
+    }
+
+    fn spelled(loc: Option<Loc>) -> Option<String> {
+        loc.map(|loc| loc.parts.join("/"))
+    }
+
+    #[test]
+    fn a_mac_links_the_boot_volume_and_nothing_else_by_its_leading_parts() {
+        assert_eq!(unix("/System/Volumes/Data/x").link(), Some(3));
+        assert_eq!(unix("/volumes/macintosh hd/x").link(), Some(2));
+        assert_eq!(unix("/Volumes/Macintosh HD - Data/x").link(), Some(2));
+        assert_eq!(unix("/System/Volumes").link(), None);
+        assert_eq!(unix("/Volumes/Other/x").link(), None);
+        assert_eq!(unix("/x/y").link(), None);
+        assert_eq!(unix("/").link(), None);
+        assert_eq!(
+            unix("/System/Volumes/Data/Volumes/Macintosh HD/x")
+                .firm()
+                .parts,
+            ["x"]
+        );
+    }
+
+    #[test]
+    fn a_path_under_tmp_var_or_etc_has_the_other_side_of_the_mac_link() {
+        for (path, other) in [
+            ("/tmp/x", "private/tmp/x"),
+            ("/VAR/x", "private/VAR/x"),
+            ("/etc", "private/etc"),
+            ("/private/tmp/x", "tmp/x"),
+            ("/Private/Etc/x/y", "Etc/x/y"),
+        ] {
+            assert_eq!(
+                spelled(unix(path).other_spelling()),
+                Some(other.to_string()),
+                "{path}"
+            );
+        }
+        // Only a name of three letters that is one of the three is a link.
+        for path in [
+            "/",
+            "/usr/x",
+            "/foo/x",
+            "/tmpx/x",
+            "/ab/x",
+            "/a/tmp/x",
+            "/private/foo/x",
+            "/private/x/tmp",
+            "/private",
+        ] {
+            assert_eq!(spelled(unix(path).other_spelling()), None, "{path}");
+        }
+        let windows = Loc {
+            root: Root::Drive('C'),
+            parts: vec!["tmp".to_string()],
+        };
+        assert!(windows.other_spelling().is_none());
+    }
+
+    #[test]
+    fn a_home_is_a_macs_under_users_or_as_the_root_users_is() {
+        for home in [
+            "/Users/me",
+            "/users/me/x",
+            "/Users",
+            "/var/root",
+            "/VAR/ROOT",
+            "/private/var/root",
+            "/Private/Var/Root",
+        ] {
+            assert!(is_mac(&unix(home)), "{home}");
+        }
+        for home in [
+            "/home/me",
+            "/",
+            "/var",
+            "/var/x",
+            "/x/root",
+            "/var/root/x",
+            "/private",
+            "/private/var",
+            "/private/var/x",
+            "/private/x/root",
+            "/x/var/root",
+            "/private/tmp/root",
+            "/x/y/z",
+        ] {
+            assert!(!is_mac(&unix(home)), "{home}");
+        }
+        let windows = Loc {
+            root: Root::Drive('C'),
+            parts: vec!["Users".to_string(), "me".to_string()],
+        };
+        assert!(!is_mac(&windows));
+    }
+
+    #[test]
+    fn a_windows_part_loses_the_dots_and_spaces_windows_drops() {
+        for (part, last, name) in [
+            ("", true, ""),
+            (".", true, "."),
+            ("..", false, ".."),
+            (".git.", true, ".git"),
+            (".git. .", true, ".git"),
+            (".git ", true, ".git"),
+            ("...", true, ""),
+            ("...", false, "..."),
+            (".git.", false, ".git"),
+            (".git..", false, ".git."),
+            ("a.b", false, "a.b"),
+            ("a", false, "a"),
+        ] {
+            assert_eq!(windows_name(part, last), name, "{part:?} {last}");
+        }
+    }
 
     const POSIX: Flavour = Flavour::Posix;
     const WINDOWS: Flavour = Flavour::Windows;
