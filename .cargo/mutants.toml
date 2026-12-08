@@ -50,4 +50,10 @@ exclude_re = [
     '^crates/code/src/scan/ruby\.rs:\d+:\d+: replace match guard at < line_end with false in heredoc_word_line$',
     '^crates/code/src/scan/ruby\.rs:\d+:\d+: replace < with == in heredoc_word_line$',
     '^crates/code/src/scan/ruby\.rs:\d+:\d+: replace < with <= in heredoc_word_line$',
+    # The file guard's `of_place` answers a read of a startup or history file
+    # with `None` in an arm of its own, before the `_ => None` that answers a
+    # read of anything else: with the arm deleted, the read falls to the
+    # `_` arm and gets the same `None`. No input differs; the arm is there to
+    # say, beside the secret and the disk, that these two are meant to be safe.
+    '^crates/file/src/lib\.rs:\d+:\d+: delete match arm Place::Sensitive\(_, Sensitivity::Startup \| Sensitivity::History\) in of_place$',
 ]
