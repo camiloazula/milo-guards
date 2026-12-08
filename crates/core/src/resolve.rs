@@ -2981,6 +2981,26 @@ impl Resolver {
         (work, places)
     }
 
+    /// The work each call of `picks_secret` on one resolver spends, in turn,
+    /// and the words each picks: the budget is the resolver's, shared by every
+    /// question asked of it.
+    #[cfg(any(feature = "testing", test))]
+    pub(crate) fn picks_work_of_each(
+        paths: &Paths,
+        spellings: &[&str],
+        flavour: Flavour,
+    ) -> (Vec<usize>, Vec<Option<&'static str>>) {
+        let resolver = Self::new(paths);
+        let mut work = Vec::new();
+        let mut picks = Vec::new();
+        for text in spellings {
+            let before = resolver.budget.left();
+            picks.push(resolver.picks_secret(Spelling::Plain(text), flavour, false));
+            work.push(before - resolver.budget.left());
+        }
+        (work, picks)
+    }
+
     /// Whether some place `path` may land cannot be told: it goes through
     /// more links than any system follows, through a link that cannot be
     /// read or placed, or past the work one resolver may spend. A guard that

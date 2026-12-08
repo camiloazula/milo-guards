@@ -438,3 +438,20 @@ posix@keys name="secret:your SSH keys" | keys/id_rsa
 # two targets: the guard cannot tell which, so a path through them is lost.
 posix@mac_twice lost=yes | keys/id_rsa
 posix@mac_twice lost=yes | KEYS/id_rsa
+
+# A name a link lends is lent to the path the link below it lands on too: with
+# `~/.ssh` a link to `/a` and `/a/k` a link to `/data`, `/data/id_rsa` is
+# `~/.ssh/k/id_rsa`.
+paths lent_below base=posix link=/home/me/.ssh to=/a link=/a/k to=/data
+posix@lent_below place="secret:your SSH keys" | /data/id_rsa
+
+# A link that is a startup file's name, in a folder that is not the
+# workspace, does not make the file it lands on one.
+paths startup_elsewhere base=posix link=/tmp/.vscode/tasks.json to=/home/me/work/repo/notes.txt
+posix@startup_elsewhere startup=none into=inside | notes.txt
+
+# A pattern read through a link to a mount's folder, with a `**` between,
+# picks the drive's folders: `m/**/c/...` is `/mnt/**/c/...`.
+paths wsl_mount_link base=posix drive_mount=/mnt link=/home/me/work/repo/m to=/mnt
+posix@wsl_mount_link place="secret:your SSH keys" | /mnt/**/c/Users/me/.ssh/id_rsa
+posix@wsl_mount_link place="secret:your SSH keys" | m/**/c/Users/me/.ssh/id_rsa

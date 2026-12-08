@@ -214,3 +214,15 @@ fn a_link_named_with_a_wildcard_makes_wild_links() {
     assert!(!wild("keys"));
     assert!(!Resolver::new(&common::cases::posix()).wild_links());
 }
+
+/// A link that climbs (`up` to `..`) is a way to a startup file the pattern
+/// `.vscode/tasks.json` reads as the one place there is, inside.
+#[test]
+fn a_path_through_a_link_that_climbs_is_one_place_in_the_workspace() {
+    let paths = common::cases::posix().with_links([Link::new("/home/me/work/repo/up", "..")]);
+    let resolver = Resolver::new(&paths);
+    assert_eq!(
+        resolver.places(Spelling::Plain(".vscode/tasks.json"), Flavour::Posix, false),
+        [Place::Inside]
+    );
+}

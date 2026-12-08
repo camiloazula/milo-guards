@@ -177,6 +177,11 @@ windows@gitbash place=outside | \\c\\Users\\me\\.ssh\\id_rsa
 # Cygwin's mount, and both.
 posix@cygwin place="secret:your SSH keys" | /cygdrive/c/Users/me/.ssh/id_rsa
 posix@cygwin place=outside | /c/Users/me/.ssh/id_rsa
+# A mount's folder by its short name (`/cygdrive` is `CYGDRI~1`) is the
+# mount, whose folder holds every drive, so it is read as the root of the
+# disk where the working directory is on Windows.
+posix@cygwin place="secret:your SSH keys" | /CYGDRI~1/c/Users/me/.ssh/id_rsa
+windows@cygwin place="top:the root of the disk" | C:\\CYGDRI~1
 posix@cygwin place="top:the root of the disk" | /cygdrive/c/..
 posix@both_mounts place="secret:your SSH keys" | /cygdrive/c/Users/me/.ssh/id_rsa
 posix@both_mounts place="secret:your SSH keys" | /c/Users/me/.ssh/id_rsa

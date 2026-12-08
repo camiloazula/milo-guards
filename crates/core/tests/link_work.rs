@@ -15,8 +15,8 @@
 //! removed, or made ten times larger, fails.
 
 use milo_guards_core::testing::{
-    link_work, posix, work_of_each, MOST_BUILD, MOST_HOPS, MOST_LINKS, MOST_PARTS, MOST_ROUNDS,
-    MOST_TARGET, MOST_WORK, PART_BYTES,
+    link_work, picks_work_of_each, posix, work_of_each, MOST_BUILD, MOST_HOPS, MOST_LINKS,
+    MOST_PARTS, MOST_ROUNDS, MOST_TARGET, MOST_WORK, PART_BYTES,
 };
 use milo_guards_core::{Flavour, Link, Paths, Place, Resolver, Sensitivity, Spelling};
 
@@ -537,5 +537,47 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     assert_eq!(
         holder(&holding_chain(ROUNDS + 3)),
         Some("a path only known when it runs")
+    );
+}
+
+/// A path that goes through a link spends one unit for each part it takes off
+/// the queue and each it puts on it, so that `..` before and after a link are
+/// each counted once: the count is held to the number written here.
+#[test]
+fn a_path_through_a_link_spends_the_work_of_each_of_its_parts() {
+    let paths = posix().with_links([Link::new("/home/me/work/repo/l", "/data")]);
+    let work = |path| link_work(&paths, path, Flavour::Posix).work;
+    assert_eq!(work("a/../l/x"), 30);
+    assert_eq!(work("a/b/../../l/../x"), 36);
+}
+
+/// What a pattern that picks a secret spends of the one budget: a path with no
+/// wildcard is turned away before any is spent, and a pattern through a link
+/// to `/` on a machine that mounts its drives (WSL) is read again below the
+/// mount with the root the drives are read on, which is the work held here.
+#[test]
+fn a_pattern_through_a_link_spends_the_work_of_each_reading() {
+    let paths = Paths::new("/mnt/c/Users/me/repo", "/home/me", ["/mnt/c/Users/me/repo"])
+        .with_drive_mounts(["/mnt"])
+        .with_links([Link::new("/mnt/c/Users/me/repo/r", "/")]);
+    let (work, picks) = picks_work_of_each(
+        &paths,
+        &[
+            "src/main.rs",
+            "/home/me/.ssh/id_rsa",
+            "r/mnt/**/c/Users/me/.ssh/id_rsa",
+            "/mnt/**/Users/*/.ssh/id_rsa",
+        ],
+        Flavour::Posix,
+    );
+    assert_eq!(work, [0, 0, 1429, 1106]);
+    assert_eq!(
+        picks,
+        [
+            None,
+            None,
+            Some("the Windows account database"),
+            Some("the Windows account database")
+        ]
     );
 }

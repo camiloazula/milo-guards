@@ -1386,6 +1386,15 @@ mod tests {
         }
         assert!(matches_ignoring_case(".GIT", ".git", Flavour::Posix, true));
         assert!(!matches(".GIT", ".git", Flavour::Posix, true));
+        // A bash equivalence class (`[=h=]`) is an element of the bracket, read
+        // in a pattern folded to lower case as it is in the pattern.
+        assert!(can_match_git_entry_ignoring_case("[[=h=]]ead"));
+        assert!(matches_ignoring_case(
+            "[[=h=]]EAD",
+            "HEAD",
+            Flavour::Posix,
+            false
+        ));
     }
 
     #[test]
