@@ -58,6 +58,7 @@ const HANDED_BASE: usize = 16 * 1024 * 1024;
 const LOGGED_WEIGHT: usize = 12;
 const WALK_BYTES: usize = 16;
 const WALK_BASE: usize = 64 * 1024;
+const WALK_NAME_BYTES: usize = 256;
 const NAMES_KEPT: usize = 32 * 1024 * 1024;
 const LISTED_BYTES: usize = 16;
 const LISTED_BASE: usize = 256 * 1024;
@@ -1235,6 +1236,42 @@ fn a_long_name_read_through_member_chains_is_held_by_the_bytes_of_its_names() {
                 assert!(work.stopped, "{at}: {work:?}");
                 assert!(shown(&reading.acts).contains("unread"), "{at}");
             }
+        }
+    }
+}
+
+#[test]
+fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
+    testing::lift_length_limit();
+    // The member `aaa…a.b` of a call is a name of `len` bytes that is not a
+    // plain identifier, and each reading works it out twice. Past a name of
+    // 3 bytes (the cost without the bytes) the walk is charged one unit for
+    // each `WALK_NAME_BYTES` of it, each time: none below 256 bytes, one at
+    // 256 and 511, two at 512, so a bound made larger, smaller, or taken
+    // away, or a name of exactly the bound counted free, changes the count.
+    for language in [JavaScript, Python] {
+        let walked = |len: usize| {
+            let code = format!("{}.b()", "a".repeat(len - 2));
+            let (_, work) = testing::read(language, &code);
+            assert!(!work.stopped, "{language:?}, {len}: {work:?}");
+            work.walked
+        };
+        let base = walked(3);
+        for len in [
+            WALK_NAME_BYTES - 1,
+            WALK_NAME_BYTES,
+            WALK_NAME_BYTES + 1,
+            2 * WALK_NAME_BYTES - 1,
+            2 * WALK_NAME_BYTES,
+            2 * WALK_NAME_BYTES + 1,
+            3 * WALK_NAME_BYTES,
+            4 * WALK_NAME_BYTES,
+        ] {
+            assert_eq!(
+                walked(len) - base,
+                2 * (len / WALK_NAME_BYTES),
+                "{language:?}, a name of {len} bytes"
+            );
         }
     }
 }
