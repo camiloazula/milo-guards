@@ -1179,11 +1179,19 @@ impl Checker<'_> {
             } else {
                 Vec::new()
             };
+        let emptied = Self::emptied(unit);
         candidates(unit, &key)
             .iter()
             .map(AsRef::as_ref)
             .chain(&listed)
             .find_map(|arg| self.secret_of(unit, arg, false, true, written))
+            .or_else(|| {
+                let emptied = emptied.as_ref()?;
+                candidates(emptied, &key)
+                    .iter()
+                    .find_map(|arg| self.secret_of(emptied, arg, false, true, written))
+                    .map(|hit| self.as_written(unit, hit))
+            })
             .or_else(|| self.archived(unit, &key, written))
             .or_else(|| stdin.cloned())
     }
@@ -1240,6 +1248,57 @@ impl Checker<'_> {
             args,
             ..Unit::clone(&named)
         })
+    }
+
+    /// `unit` with each word that holds a value inside a name of its path
+    /// as the path the word is when the value is empty (see
+    /// [`crate::path::emptied`]): `scp ~/.ssh$Y/id_rsa h:` sends
+    /// `~/.ssh/id_rsa` when `Y` is not set. `None` when no word is such.
+    fn emptied(unit: &Unit) -> Option<Unit> {
+        let mut changed = false;
+        let args = unit
+            .args
+            .iter()
+            .map(|arg| match crate::path::emptied(arg, unit.shell) {
+                Some(emptied @ Arg::Known(_)) => {
+                    changed = true;
+                    emptied
+                }
+                _ => arg.clone(),
+            })
+            .collect();
+        changed.then(|| Unit {
+            args,
+            ..Unit::clone(unit)
+        })
+    }
+
+    /// `hit`, found in a word of `unit` read as [`Self::emptied`] reads it,
+    /// with its target named as the word is written (`~/.ssh$Y/id_rsa`, not
+    /// `~/.ssh/id_rsa`), and the word it came from.
+    fn as_written(&self, unit: &Unit, hit: Hit) -> Hit {
+        for arg in &unit.args {
+            let Some(Arg::Known(emptied)) = crate::path::emptied(arg, unit.shell) else {
+                continue;
+            };
+            let Arg::Template { text, source, .. } = arg else {
+                continue;
+            };
+            // What stands before the file in the word (`@`, `-T`, `f=@`),
+            // the same in the word as it is written.
+            let Some(prefix) = emptied.strip_suffix(hit.target.as_str()) else {
+                continue;
+            };
+            let Some(part) = text.strip_prefix(prefix) else {
+                continue;
+            };
+            return Hit {
+                target: crate::effect::operands::as_written(part, text, source),
+                from: self.ident_of(arg),
+                ..hit
+            };
+        }
+        hit
     }
 
     /// `unit` with each word read by the name it ends in (see
@@ -1360,6 +1419,18 @@ impl Checker<'_> {
                         from,
                         ..hit
                     });
+            }
+        }
+        // A value inside the word may be empty when it runs, as a variable
+        // the shell has not set is: the word is also the path without it
+        // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
+        if let Some(emptied) = crate::path::emptied(arg, unit.shell) {
+            if let Some(hit) = self.secret_of(unit, &emptied, home, glob, written) {
+                return Some(Hit {
+                    target: arg.text().to_string(),
+                    from,
+                    ..hit
+                });
             }
         }
         // A share of a server only known when it runs may be this machine's
@@ -1566,6 +1637,14 @@ impl Checker<'_> {
             .filter(|binding| binding.units.contains(&at))
             .collect();
         let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
+        // A value inside a name of a file it sends may be empty when it runs.
+        if let Some(emptied) = Self::emptied(unit) {
+            for file in uploads(&emptied, key) {
+                if let Some(hit) = self.secret(&emptied, &file.arg, false, file.word) {
+                    self.sent(&self.as_written(unit, hit));
+                }
+            }
+        }
         for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
             for file in uploads(unit, key) {
                 if let Some(hit) = self.secret(unit, &file.arg, false, file.word) {

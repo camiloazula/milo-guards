@@ -300,6 +300,42 @@ fn below_unknown_folder_then(
     tails
 }
 
+/// `arg` as it is when the values only known when it runs inside it are
+/// empty, as a variable an agent's shell has not set is: `~/.ssh$Y/id_rsa`
+/// is `~/.ssh/id_rsa`. Each value after the start of the word is taken out;
+/// one that starts it stays, a folder only known when it runs that
+/// [`below_unknown_folder`] reads. A POSIX word only: an unset variable of
+/// cmd stays as it is written. `None` for a word that starts as an option,
+/// and when no value is past the start.
+pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
+    use crate::posix::OPAQUE;
+    let Arg::Template { text, source, runs } = arg else {
+        return None;
+    };
+    // A word that starts as an option is read by the program as its
+    // options, whatever the value is (`cat -$X/.ssh/id_rsa`).
+    if shell != Shell::Posix || text.starts_with('-') {
+        return None;
+    }
+    let (lead, rest) = match text.strip_prefix(OPAQUE) {
+        Some(rest) => (OPAQUE, rest),
+        None => ("", text.as_str()),
+    };
+    if !rest.contains(OPAQUE) {
+        return None;
+    }
+    let rest = rest.replace(OPAQUE, "");
+    Some(if lead.is_empty() {
+        Arg::Known(rest)
+    } else {
+        Arg::Template {
+            text: format!("{lead}{rest}"),
+            source: source.clone(),
+            runs: *runs,
+        }
+    })
+}
+
 /// The most bytes of a path below a folder only known when it runs that are
 /// read for the paths in the home directory it may be: of a longer one, the
 /// last of them, behind a part only known when it runs when anything before
