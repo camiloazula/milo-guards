@@ -6711,6 +6711,45 @@ impl Split {
     /// variable only known when it runs. More readings than a line may make,
     /// and a word read with fewer values than the line gives, are `unknown`.
     pub(crate) fn valued_units(&mut self, unit: &Unit) -> Vec<Unit> {
+        // A program a variable names (`x=rm; $x -rf ~`) is read with its
+        // values too: its words are put in front of the arguments, and the
+        // first word of each copy is the program it runs.
+        let program = unit.shell == Shell::Posix && unit.program.is_unknown();
+        let whole;
+        let unit = if program {
+            whole = Unit {
+                args: std::iter::once(unit.program.clone())
+                    .chain(unit.args.iter().cloned())
+                    .collect(),
+                lookalikes: Vec::new(),
+                words: Worded::default(),
+                ..unit.clone()
+            };
+            &whole
+        } else {
+            unit
+        };
+        let copies = self.valued_copies(unit);
+        if !program {
+            return copies;
+        }
+        copies
+            .into_iter()
+            .filter_map(|mut copy| {
+                if copy.args.is_empty() {
+                    return None;
+                }
+                copy.program = copy.args.remove(0);
+                copy.lookalikes = Vec::new();
+                copy.words = Worded::default();
+                Some(copy)
+            })
+            .collect()
+    }
+
+    /// The copies of `unit` [`Self::valued_units`] reads, with the values
+    /// put in place of the variables its arguments expand.
+    fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
         let held = crate::values::held(&self.values, &unit.args);
         if held.lost {
             self.too_many_values(Some(unit.program.text()));

@@ -6837,7 +6837,11 @@ makes more readings than the guard makes, or that makes them of more words
 than it reads again, or that copies more bytes than it reads (a long value
 that a command uses many times is copied for each use): the readings cost the
 time of the words they copy, once each, and the bytes of them, and those are
-counted after the values are split, before any copy is made. The reason of a finding that a reading with a value of a `cd` makes
+counted after the values are split, before any copy is made. A program a
+variable names is read with its values too (`x=rm; $x -rf ~` is a `delete` of the
+home directory, besides `unknown`, "runs a program only known when it runs", for
+the program as written): its words are put in front of the arguments, and the
+first word of each copy is the program (`x="rm -rf"; $x ~` runs `rm`). The reason of a finding that a reading with a value of a `cd` makes
 from the folder the command as written leads to, and a write a redirect on it
 makes there, is the finding's own, not one that says a `cd` failed or did not
 run.
