@@ -130,8 +130,8 @@ fn is_remote(arg: &Arg) -> bool {
 }
 
 /// `az storage blob download --file F`, `az storage file download --dest D`,
-/// `az storage blob download-batch -d D`: the file or folder the download
-/// writes.
+/// `az storage blob download-batch -d D`, `az storage blob directory download
+/// -d D`: the file or folder the download writes.
 fn azure(args: &[Arg]) -> Vec<Arg> {
     let words = words(args);
     let words: Vec<&str> = words.iter().filter_map(|word| word.arg.known()).collect();
@@ -142,12 +142,17 @@ fn azure(args: &[Arg]) -> Vec<Arg> {
         .iter()
         .position(|word| *word == "storage")
         .is_some_and(|at| {
-            let verb = at
+            let mut verb = at
                 + if words.get(at + 1) == Some(&"fs") {
                     3
                 } else {
                     2
                 };
+            // A folder of blobs has the kind `directory` before its verb
+            // (`storage blob directory download`).
+            if words.get(verb) == Some(&"directory") {
+                verb += 1;
+            }
             matches!(words.get(verb), Some(&("download" | "download-batch")))
         });
     if !download {
