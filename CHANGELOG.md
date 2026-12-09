@@ -6,6 +6,12 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a program a variable of the line names is read with
+  the values the line gives it, as its arguments already were
+  ([#349](https://github.com/camiloazula/milo-guards/issues/349)): `x=rm; $x
+  -rf ~` was `unknown` alone, and is a `delete` of the home directory too;
+  `x=curl; $x -T ~/.ssh/id_rsa URL` is `send_secret`. The program as written
+  stays `unknown`, "runs a program only known when it runs".
 - `milo-guards-shell`: a `${X%…}`, `${X%%…}`, `${X#…}`, `${X##…}` or
   `${X/a/b}` (and `//`, `/#`, `/%`) of a variable the line gives is what the
   operator makes of its value, used directly or through a variable set to it
