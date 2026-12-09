@@ -6,6 +6,11 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: zsh's builtin `emulate MODE -c ARG` runs `ARG`, and is
+  read as a script that runs
+  ([#389](https://github.com/camiloazula/milo-guards/issues/389)): `emulate sh
+  -c 'rm -rf ~'` and `emulate sh -c '. /opt/evil.sh'` were `safe`, and are
+  `delete` and `unknown` now.
 - `milo-guards-shell`: `az storage blob directory download -d DIR` is read as
   the download it is, as `download-batch` is
   ([#394](https://github.com/camiloazula/milo-guards/issues/394)): `az storage

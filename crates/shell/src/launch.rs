@@ -2599,6 +2599,30 @@ fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
 
 /// `input` is whether the program is handed an input of its own: a pipe, a
 /// file, or what the shell whose script runs it was handed (see [`fed`]).
+/// The script zsh's `emulate` runs: the word after its `-c`, alone or among
+/// its other flags (`-c`, `-Lc`, `-LRc`), past the value of each `-o` and
+/// `+o`. `None` when there is none.
+fn emulated(args: &[Arg]) -> Option<Arg> {
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let Some(text) = arg.known() else {
+            continue;
+        };
+        let Some(flags) = text
+            .strip_prefix(['-', '+'])
+            .filter(|_| !text.starts_with("--"))
+        else {
+            continue;
+        };
+        if flags.ends_with('o') {
+            words.next();
+        } else if text.starts_with('-') && flags.contains('c') {
+            return words.next().cloned();
+        }
+    }
+    None
+}
+
 fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
     let args = &unit.args;
     let posix = unit.shell != Shell::Cmd;
@@ -2693,6 +2717,10 @@ fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
         // `rsync -e CMD` runs CMD here to reach the other side.
         "rsync" if posix => rsh(args).map_or(Launch::Itself, |command| {
             Launch::Script(Shell::Posix, command, Source::NONE)
+        }),
+        // zsh's `emulate MODE -c ARG` runs ARG in that mode.
+        "emulate" if posix => emulated(args).map_or(Launch::Itself, |script| {
+            Launch::Script(Shell::Posix, script, Source::NONE)
         }),
         "su" => option_value(args, "-c", "--command").map_or(Launch::Itself, |script| {
             Launch::Script(Shell::Posix, script, Source::NONE)
