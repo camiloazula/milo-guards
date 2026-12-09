@@ -126,12 +126,17 @@ impl Checker<'_> {
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be: read besides the words as
         // they are, as a POSIX word is read by the name it ends in.
+        // The words as they are say no more of a word read so, and would
+        // name its key again by another spelling.
+        let before = self.found.len();
         if unit.shell == Shell::Posix {
             if let Cow::Owned(homed) = self.homed_unit(unit) {
                 self.read_named(at, &homed, key);
             }
         }
-        self.read_named(at, unit, key);
+        if self.found.len() == before {
+            self.read_named(at, unit, key);
+        }
     }
 
     /// The files `unit` opens, with each word that names a file under a
@@ -312,10 +317,28 @@ impl Checker<'_> {
     /// Judge one place a read lands on, and add the finding. `written` is
     /// the argument it came from (what a pipeline handed on is not one).
     fn secret_in(&mut self, scope: &Scope<'_>, arg: &Arg, written: &Arg, reach: Reach) {
+        // A value inside the word may be empty when it runs, as a variable
+        // the shell has not set is: the word is also the path without it
+        // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
+        if let Some(emptied) = crate::path::emptied(arg, scope.shell) {
+            let before = self.found.len();
+            self.secret_in(scope, &emptied, written, reach);
+            if self.found.len() > before {
+                return;
+            }
+        }
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be.
+        // A word that starts as an option is read as the program reads its
+        // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.on_windows();
-        for home in Self::home_places(arg, scope.shell, windows) {
+        let option = matches!(arg, Arg::Template { text, .. } if text.starts_with('-'));
+        let homes = if option {
+            Vec::new()
+        } else {
+            Self::home_places(arg, scope.shell, windows)
+        };
+        for home in homes {
             if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return;

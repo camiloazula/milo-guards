@@ -2881,6 +2881,16 @@ fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     if !text.contains(&folder) {
         return None;
     }
+    // A folder is a whole part of the path: a value after other text of a
+    // part below a folder written out (`~/.ssh$Y/id_rsa`) is in the name of
+    // a folder the word names. What stands before the first separator may be
+    // an option or a field (`-T$X/.env`, `f=@$X/.env`).
+    if text
+        .match_indices(&folder)
+        .any(|(at, _)| text[..at].rfind('/').is_some_and(|slash| slash + 1 < at))
+    {
+        return None;
+    }
     let name = text.replace(&folder, "");
     if name.contains(crate::posix::OPAQUE) {
         return None;
