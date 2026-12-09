@@ -2366,6 +2366,14 @@ pub(crate) struct Split {
     /// stage or a script in a process of its own, whose definitions of a
     /// function do not reach the rest of the line.
     pub(crate) apart: usize,
+    /// The tree levels of the scripts above the one being read: each script
+    /// a script starts is read with its own levels from 0, and the line's
+    /// budget ([`MAX_TREE_DEPTH`]) is for all of them together, as the stack
+    /// that reads them is one.
+    pub(crate) base: usize,
+    /// The level, in its own script, of the node being read: what a script
+    /// it starts adds to [`Split::base`].
+    pub(crate) at: usize,
     /// How deep the line is inside a statement that may not run, or a
     /// declaration that may not set what it is given, though the line reads
     /// it as run: a redirect that may fail (a file the shell may not open),
@@ -7354,6 +7362,12 @@ pub(crate) const MAX_DEPTH: usize = 8;
 /// walking deeper would risk overflowing the stack.
 pub(crate) const MAX_TREE_DEPTH: usize = 400;
 
+/// How many of the line's levels (see [`MAX_TREE_DEPTH`]) may be above inline
+/// code for it to be read: the code reader walks its own tree, up to as many
+/// levels again, with the line's frames under it.
+#[cfg(feature = "inline")]
+pub(crate) const MAX_LEVELS_ABOVE_CODE: usize = MAX_TREE_DEPTH / 4;
+
 /// The longest line read: past it, the line is not read at all.
 pub(crate) const MAX_LEN: usize = 64 * 1024;
 
@@ -7958,11 +7972,16 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     // A new process has none of the session's default parameter values;
     // `Invoke-Expression` runs its text with them.
     let defaults = (!here).then(|| std::mem::take(&mut split.powershell_defaults));
+    let (base, at) = (split.base, split.at);
+    split.base = base + at;
+    split.at = 0;
     match shell {
         Shell::Posix => crate::posix::split(split, text, depth),
         Shell::PowerShell => crate::powershell::split(split, text, depth),
         Shell::Cmd => crate::cmd::split(split, text, depth),
     }
+    split.base = base;
+    split.at = at;
     // One it never closes (`coproc {`) is a line the shell does not run
     // as written.
     if std::mem::replace(&mut split.open_groups, groups) > 0 {

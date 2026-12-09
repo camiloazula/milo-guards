@@ -138,6 +138,10 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
     if !unit::within_limits(split, code, depth) {
         return;
     }
+    if split.base + split.at > unit::MAX_LEVELS_ABOVE_CODE {
+        split.problem(Rule::Unreadable, "nests too deeply to read", None);
+        return;
+    }
     // What the code does is placed at the word that holds it.
     split.enter_code();
     read_code(split, language, code, depth, unplaced);
