@@ -335,7 +335,13 @@ another folder (`env -C`, `start /d`, `Start-Process -WorkingDirectory`) is
 followed (see [Where a line is](#where-a-line-is)). The words that run the
 command after them in a POSIX shell come off too: `command`, `builtin`, zsh's
 precommand modifiers `noglob`, `nocorrect` and `-` (they take no options, so
-`noglob -- rm` runs a program named `--`), and `coproc`. `busybox` and the
+`noglob -- rm` runs a program named `--`), and `coproc`. An option of `xargs`
+with its value attached and only known when it runs (`xargs --max-args="$N"
+rm`, `--max-a=$N`, `-n$N`, `-0P$(nproc)`) is one word of `xargs`'s own, so the
+program after it is still read (`xargs_valued`); one whose value says what
+`xargs` puts each word in place of or where it reads them from (`--replace=$R`,
+`-I$R`, `--arg-file=$F`), and an option whose name is only known when it runs,
+leave the program unknown. `busybox` and the
 multi-call firewall programs `xtables-nft-multi`, `xtables-legacy-multi` and
 `xtables-multi` run the program they name (`xtables-nft-multi iptables -F`
 is `iptables -F`), and their own names for it too: `main4` is `iptables`,

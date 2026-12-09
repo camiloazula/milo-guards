@@ -550,6 +550,23 @@ posix finds=delete | xargs --max-lines=2 rm -rf ~
 posix finds=delete | xargs --no-r --null rm -rf ~
 posix finds=delete | xargs --nu rm -rf ~
 posix finds=delete | xargs --o sh -c 'rm -rf ~'
+
+# An option of `xargs` with its value attached and only known when it runs is
+# one word of its own, so the command after it is still read (#374); one whose
+# value is the string `xargs` puts the words in place of, or the file it reads
+# them from, and an option whose name is not written out, are not read.
+posix finds=delete reason="deletes your home directory" | xargs --max-a="$N" rm -rf ~
+posix finds=delete | xargs --max-args="$N" rm -rf ~
+posix finds=delete | xargs --max-procs=$(nproc) sh -c 'rm -rf ~'
+posix finds=delete | xargs -n$N rm -rf ~
+posix finds=delete | xargs -0n"$N" rm -rf ~
+posix finds=delete | xargs -P$(nproc) rm -rf ~
+posix safe | xargs --max-args="$N" ls
+posix safe | xargs -n$N echo
+posix finds=unknown reason="runs a program only known when it runs" | xargs --replace="$R" rm -rf ~
+posix finds=unknown reason="runs a program only known when it runs" | xargs -I$R rm -rf ~
+posix finds=unknown reason="runs a program only known when it runs" | xargs --arg-file=$F rm -rf ~
+posix finds=unknown reason="runs a program only known when it runs" | xargs --$X=1 rm -rf ~
 posix finds=delete | xargs --verbose --exit rm -rf ~
 posix finds=delete | xargs --frobnicate rm -rf ~
 posix finds=delete | find . -name x | xargs --max-args 1 sh -c 'rm -rf ~'
