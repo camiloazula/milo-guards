@@ -1511,8 +1511,9 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
 
 /// Where the `${name<op>word}` whose `$` is at `start` in `chars` ends (after
 /// its `}`), for the six operators that give the word as a value (`:-`, `-`,
-/// `:=`, `=`, `:+`, `+`) and the two that give the variable's own
-/// (`:?`, `?`). `None` for any other `${…}`, and for a word the guard does
+/// `:=`, `=`, `:+`, `+`), the two that give the variable's own
+/// (`:?`, `?`) and those that take a pattern off it or put a word in place
+/// of one (`%`, `#`, `/`, doubled or not, read by [`crate::trimmed`]). `None` for any other `${…}`, and for a word the guard does
 /// not take apart by its text: a command substitution or a backtick in it, or
 /// a quote inside double quotes, where what a quote means depends on how the
 /// shell reads the word.
@@ -1530,13 +1531,13 @@ fn defaulted_end(chars: &[char], start: usize, double: bool) -> Option<usize> {
     {
         at += 1;
     }
-    if chars.get(at) == Some(&':') {
+    let colon = chars.get(at) == Some(&':');
+    if colon {
         at += 1;
     }
-    if !chars
-        .get(at)
-        .is_some_and(|c| matches!(c, '-' | '=' | '+' | '?'))
-    {
+    if !chars.get(at).is_some_and(|c| {
+        matches!(c, '-' | '=' | '+' | '?') || !colon && matches!(c, '%' | '#' | '/')
+    }) {
         return None;
     }
     at += 1;

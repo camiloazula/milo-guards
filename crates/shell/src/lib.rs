@@ -73,6 +73,7 @@ mod tangled;
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod testing;
+mod trimmed;
 mod unit;
 mod values;
 mod zipopt;

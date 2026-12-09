@@ -6842,6 +6842,17 @@ from the folder the command as written leads to, and a write a redirect on it
 makes there, is the finding's own, not one that says a `cd` failed or did not
 run.
 
+A `${x%p}`, `${x%%p}`, `${x#p}`, `${x##p}`, `${x/p/w}`, `${x//p/w}`, `${x/#p/w}` or
+`${x/%p/w}` is what it makes of each value the line gives `x`, where a command
+expands it and through a variable set to it (`X=~/.ssh/id_rsa.pub; cat ${X%.pub}`
+and `Y=${X%.pub}; cat $Y` read `~/.ssh/id_rsa`; `crate::trimmed`). The pattern is
+matched as the shell matches it, `*`, `?` and a bracket expression of characters and
+ranges, and the shortest or longest match taken as the operator says. A pattern or
+a word with a quote, a backslash, an expansion, a parenthesis (an extended pattern)
+or a character class (`[[:alpha:]]`) is not read, nor is a match past a bound of work
+(`MOST_WORK`, 16,384 steps): the use is then read with fewer values than the line
+gives, and is `unknown`, "reads more values of variables than the guard reads".
+
 ### A folder read all the way down
 
 A program that goes through every folder below the one it is given holds the

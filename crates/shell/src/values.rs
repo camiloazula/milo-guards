@@ -340,6 +340,22 @@ impl Values {
         trail: &mut Vec<&'a str>,
         steps: &mut usize,
     ) -> Option<(Vec<String>, bool)> {
+        // `${x%p}` and the others that take a pattern off the value, or put
+        // a word in place of it: what they make of each value the line gives
+        // `x`. One the guard cannot work out is a value it does not keep.
+        if let Some(form) = crate::trimmed::trimmed(name) {
+            let (kept, dropped) = self.own(form.name, trail, steps)?;
+            let mut texts: Vec<String> = Vec::with_capacity(kept.len());
+            for text in &kept {
+                let Some(made) = form.apply(text) else {
+                    return Some((kept, true));
+                };
+                if !texts.contains(&made) {
+                    texts.push(made);
+                }
+            }
+            return Some((texts, dropped));
+        }
         let Some(form) = defaulted(name) else {
             return self.own(name, trail, steps);
         };

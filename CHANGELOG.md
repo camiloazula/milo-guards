@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a `${X%…}`, `${X%%…}`, `${X#…}`, `${X##…}` or
+  `${X/a/b}` (and `//`, `/#`, `/%`) of a variable the line gives is what the
+  operator makes of its value, used directly or through a variable set to it
+  ([#500](https://github.com/camiloazula/milo-guards/issues/500)): `X=~/.ssh/id_rsa;
+  Y=${X%.pub}; cat $Y` was `safe`, and is `read_secret` now. A pattern the
+  guard does not read (a quote, an expansion, an extended pattern) makes the
+  use `unknown`.
 - `milo-guards-shell`: a value inside a name of a path (`~/.ssh$Y/id_rsa`,
   `~/$Y.ssh/id_rsa`, `"$HOME/.aws$P/credentials"`) may be empty when it runs,
   as a variable an agent's shell has not set is, so the word is also read as
