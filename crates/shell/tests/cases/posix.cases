@@ -1790,6 +1790,16 @@ posix safe | fish --command 'ls /opt'
 # have, which may take a word or not: both ways are read.
 posix finds=delete | mksh -T /dev/tty2 -c 'rm -rf ~'
 posix finds=delete | zsh --emulate sh -c 'rm -rf ~'
+# zsh's builtin `emulate MODE -c ARG` runs ARG in that mode: it is read as a
+# script, the `-c` alone or among the other flags, past each `-o` and its
+# value.
+posix finds=delete reason="deletes your home directory" | emulate sh -c 'rm -rf ~'
+posix finds=delete | emulate -LR sh -c 'rm -rf ~'
+posix finds=delete | emulate zsh -o extendedglob -c 'rm -rf ~'
+posix finds=unknown reason="runs a script outside the workspace" | emulate sh -c '. /opt/evil.sh'
+posix finds=unknown reason="runs a script only known when it runs" | emulate sh -c "$X"
+posix safe | emulate sh -c 'echo hi'
+posix safe | emulate -L zsh -o extendedglob
 posix finds=unknown | sh -cO 'rm -rf ~' x
 posix finds=unknown | sh -Oc 'rm -rf ~'
 posix finds=unknown | dash -cO 'rm -rf ~' x

@@ -861,6 +861,9 @@ each with the options it reads and those of them that take a value, as
   `Invoke-WmiMethod` and `Invoke-CimMethod` of `Create` on `Win32_Process`
   start the command line they are given, as `wmic process call create`
   does: `unknown`, "starts a program through WMI".
+- zsh's builtin `emulate MODE -c ARG` runs `ARG` in that mode (`-c` alone
+  or among the other flags, `-Lc`, past each `-o` and `+o` with its value):
+  it is a script, so `emulate sh -c 'rm -rf ~'` is `delete`.
 - On POSIX systems, from any shell but cmd: `toybox` runs its applet as
   `busybox` does; the queues `tsp` (task-spooler; an option that acts on
   the queue, `-l`, `-t`, `-k` and the like, runs none) and `nq` run the
