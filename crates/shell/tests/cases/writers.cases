@@ -1290,6 +1290,11 @@ posix finds=overwrite | az storage blob download -f ~/.bashrc -c c -n n
 posix finds=overwrite reason="writes to your SSH keys" | az storage blob download-batch -d ~/.ssh -s c
 posix finds=overwrite | az storage blob download-batch --destination ~/.ssh -s c
 posix finds=overwrite | az storage file download --dest ~/.bashrc -s share -p x
+posix finds=overwrite reason="writes to your SSH keys" | az storage blob directory download -c c -s d -d ~/.ssh --account-name a
+posix finds=overwrite | az storage blob directory download --destination-path ~/.ssh -c c -s d
+posix finds=overwrite | az storage fs directory download -f fs -s d -d ~/.ssh
+posix safe | az storage blob directory download -c c -s d -d ./out
+posix safe | az storage blob directory list -c c -d d
 posix safe | az storage blob download --file out.bin -c c -n n
 posix safe | az storage blob upload --file ~/.bashrc -c c -n n
 posix safe | az storage blob list -c c

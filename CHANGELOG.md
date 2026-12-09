@@ -6,6 +6,11 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `az storage blob directory download -d DIR` is read as
+  the download it is, as `download-batch` is
+  ([#394](https://github.com/camiloazula/milo-guards/issues/394)): `az storage
+  blob directory download -c c -s d -d ~/.ssh` was `safe`, and is `overwrite`
+  of your SSH keys now.
 - `milo-guards-shell`: a program a variable of the line names is read with
   the values the line gives it, as its arguments already were
   ([#349](https://github.com/camiloazula/milo-guards/issues/349)): `x=rm; $x
