@@ -21,7 +21,7 @@ use land::{Held, Landed};
 pub(crate) use land::{Prepared, MOST_LINKS, MOST_PARTS};
 #[cfg(any(feature = "__testing", test))]
 pub(crate) use land::{MOST_BUILD, MOST_HOPS, MOST_ROUNDS, MOST_TARGET, PART_BYTES};
-pub(crate) use mount::MOST_WORK;
+pub(crate) use mount::{folder_parts, MOST_WORK};
 use mount::{Budget, Mounts, Picked};
 
 /// What macOS links to the root: see [`Loc::firm`].
