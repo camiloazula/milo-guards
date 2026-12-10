@@ -448,6 +448,14 @@ a caller is here, what it changes inside a guard is in the commits.
   `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
   do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
   lines on Windows follow, as they read these programs as cmd does.
+- `milo-guards-shell`: a space past ASCII right after an expansion in double
+  quotes or an unquoted here-document's body is read whole
+  ([#400](https://github.com/camiloazula/milo-guards/issues/400)): `echo
+  "$USER !"` with a no-break space (French typography), `"$(ls) x"` and
+  `"${HOME} x"` with U+3000 were `unknown`, "holds a character that some
+  systems read as a space or a letter", and are `safe`. The text after an
+  expansion is text in every shell, and the grammar is handed none of these
+  characters. Right after a bare `$` (`"$ x"`) it stays `unknown`.
 - `milo-guards-shell`: the ASCII controls U+001C to U+001F are read as the
   characters past U+FFFF whose low 16 bits are them were
   ([#470](https://github.com/camiloazula/milo-guards/issues/470)). The shell
