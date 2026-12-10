@@ -6718,7 +6718,12 @@ separator: a field name and `=@`, `:=@` or `@`, the last only when a path
 follows it (a separator, the variable, or in PowerShell and cmd a drive), so a host
 of `scp` (`me@box:/home/$U/.ssh/id_rsa`) is no mark. `gh`'s
 lowercase `-f` and `--raw-field` are a string, never a file, so `gh api x -f
-f=@$X/.ssh/id_rsa` is safe. A value the line gives a variable, spliced before
+f=@$X/.ssh/id_rsa` is safe. A field whose name is only partly known below
+such a folder (`f=@$X/.ssh/id_$U`) is that name in the folder of the home
+directory it may be, written as the word spells it (`~/.ssh/id_$U`), when that
+folder holds keys or credentials (`Checker::partly_homed`), so it is
+`send_secret` as `scp $X/.ssh/id_$U host:` is, while a field in any other
+folder (`f=@$X/notes/$U`) and `body=@$FILE` stay safe. A value the line gives a variable, spliced before
 a variable it does not give, is read in the word it makes: `X="-T"; curl
 $X$Y/.ssh/id_rsa URL` is `curl -T$Y/.ssh/id_rsa URL`, an option with its file
 attached below a folder only known when it runs, so `send_secret` (`-b` and

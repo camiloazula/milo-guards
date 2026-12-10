@@ -182,14 +182,21 @@ impl Checker<'_> {
         {
             return None;
         }
-        let homes: Vec<String> = crate::path::below_unknown_folder(
-            &value,
-            shell,
-            shell != Shell::Posix || self.split.on_windows(),
-        )
-        .into_iter()
-        .filter(|home| !home.contains(crate::posix::OPAQUE))
-        .collect();
+        let windows = shell != Shell::Posix || self.split.on_windows();
+        let (homes, partly): (Vec<String>, Vec<String>) =
+            crate::path::below_unknown_folder(&value, shell, windows)
+                .into_iter()
+                .partition(|home| !home.contains(crate::posix::OPAQUE));
+        // A field whose file is a name only partly known, in a folder of the
+        // home directory that holds keys (`f=@$X/.ssh/id_$U`), is a name in
+        // that folder, as the read rule reads it (see [`Self::home_places`]):
+        // the word is that path, with its name as written, which names a
+        // file in that folder.
+        if matches!(via, Via::Plain) {
+            if let Some(home) = self.partly_homed(arg, &partly, shell, hidden) {
+                return Some(Arg::Known(format!("{prefix}{home}")));
+            }
+        }
         let home = homes
             .iter()
             .find(|home| {
@@ -207,6 +214,33 @@ impl Checker<'_> {
                     .find_map(|home| self.resolver.system_secret_rooted(home, shell))
             })?;
         Some(Arg::Known(format!("{prefix}{home}")))
+    }
+
+    /// The first of `partly`, the paths in the home directory `arg` may be
+    /// whose name is only partly known (see [`Self::homed`]), that is a name
+    /// in a folder holding keys or credentials, with each expansion in it as
+    /// `arg` spells it (`~/.ssh/id_$U`).
+    fn partly_homed(
+        &self,
+        arg: &Arg,
+        partly: &[String],
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<String> {
+        let Arg::Template { text, source, .. } = arg else {
+            return None;
+        };
+        partly.iter().find_map(|home| {
+            let at = home.find(crate::posix::OPAQUE)?;
+            let end = home[..at].rfind(['/', '\\'])?;
+            let folder = Arg::Known(home[..=end].to_string());
+            self.resolver.secret(None, &folder, shell, hidden)?;
+            let (top, tail) = (home.get(..2)?, home.get(2..)?);
+            let written = crate::effect::operands::as_written(tail, text, source);
+            // A tail the word does not spell as it is (one `..` took a name
+            // off) cannot be told apart from the word: it is not read.
+            (written != source.as_ref()).then(|| format!("{top}{written}"))
+        })
     }
 
     /// The paths in the home directory `arg` may be a name below (see
