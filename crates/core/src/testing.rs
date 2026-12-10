@@ -1,11 +1,11 @@
 //! What a guard's tests share: sample directories, and a table check that
 //! names every row that came out wrong at once.
 //!
-//! Available with the `testing` feature, as a dev-dependency:
+//! Available with the `__testing` feature, as a dev-dependency:
 //!
 //! ```toml
 //! [dev-dependencies]
-//! milo-guards-core = { workspace = true, features = ["testing"] }
+//! milo-guards-core = { workspace = true, features = ["__testing"] }
 //! ```
 
 use crate::{Assessment, Flavour, Paths, Place, Resolver, RuleName, Spelling};

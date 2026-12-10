@@ -226,7 +226,7 @@ impl Links {
     }
 
     /// Whether the tree was built and kept, for a test of when it is.
-    #[cfg(any(feature = "testing", test))]
+    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn kept(&self) -> Option<&Arc<Prepared>> {
         self.prepared.get()
     }

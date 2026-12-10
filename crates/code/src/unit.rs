@@ -72,24 +72,21 @@ pub const MAX_LEN: usize = 64 * 1024;
 
 /// The longest code the budget's counts were measured to, 64 KiB, the
 /// reader's limit before 0.3.9 lowered it and again now: the reader's own
-/// tests of the budget read code to it (`testing::lift_length_limit`), so
-/// the budget stays held at every length it was measured at, which is the
-/// reader's limit while that stays here.
+/// tests of the budget read code to it, so the budget stays held at every
+/// length it was measured at, which the reader's limit may not fall below.
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;
 
-/// Whether the reader's own tests lifted [`MAX_LEN`] to [`MEASURED_LEN`].
-#[cfg(feature = "testing")]
-pub(crate) static LIFTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The longest code a reading takes: [`MAX_LEN`], or [`MEASURED_LEN`] in
-/// the reader's tests that lift it.
-pub(crate) fn longest() -> usize {
-    #[cfg(feature = "testing")]
-    if LIFTED.load(std::sync::atomic::Ordering::Relaxed) {
-        return MEASURED_LEN;
-    }
+/// The longest code a reading takes, [`MAX_LEN`]. No feature and no test
+/// changes it: the budget's own tests read code to [`MEASURED_LEN`], which
+/// the limit may not fall below (checked as the crate builds).
+pub(crate) const fn longest() -> usize {
     MAX_LEN
 }
+
+/// The budget was measured to [`MEASURED_LEN`] and its tests read code to
+/// it: a limit below it would leave those tests reading code the reader
+/// refuses whole.
+const _: () = assert!(MAX_LEN >= MEASURED_LEN);
 
 /// The reports of its progress tree-sitter makes (one each 100 steps of its
 /// parser) that the parses of a [`Budget`] may make in all: one for each

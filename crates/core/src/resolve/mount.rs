@@ -56,7 +56,7 @@ impl Budget {
     }
 
     /// How much is left.
-    #[cfg(any(feature = "testing", test))]
+    #[cfg(any(feature = "__testing", test))]
     pub(super) fn left(&self) -> usize {
         self.left.load(Ordering::Relaxed)
     }

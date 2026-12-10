@@ -70,7 +70,7 @@ mod said;
 mod sed;
 mod startup;
 mod tangled;
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
 mod trimmed;
@@ -440,7 +440,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 
 /// The answer [`classify`] gives for a line it found `findings` in: safe
 /// when there are none. The one place findings become an answer, so the
-/// `testing` feature's read of a line answers what `classify` does.
+/// `__testing` feature's read of a line answers what `classify` does.
 fn assessed(findings: Vec<Finding>) -> Assessment {
     if findings.is_empty() {
         Assessment::Safe
