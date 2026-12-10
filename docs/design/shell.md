@@ -7090,10 +7090,13 @@ A line is never safe because the guard gave up on it. These come back risky:
   U+001C to U+001F themselves, where a scanner may ask: outside quotes,
   comments and escapes; inside `$( … )`, a backtick, `$(( … ))` and `${ … }`
   wherever they stand, in double quotes and an unquoted here-document's body
-  too; in the text of double quotes and of such a body right after an
-  expansion or a `$` (where the scanner asks if the text goes on), not
-  where a run of text starts or goes on (after the quote, an escape or a
-  line break); and where a line of any here-document's body starts, after its
+  too; in the text of double quotes and of such a body right after a bare
+  `$` (the grammar reads a space there as the end of the `$` and the word
+  after it as its name), not in a run of text, where it starts, goes on
+  (after the quote, an escape or a line break) or follows an expansion: there
+  it is text in every shell, and the grammar is handed `_`, or a character
+  that is no name's where a name ends, so its reading is the shell's on every
+  host ([#400](https://github.com/camiloazula/milo-guards/issues/400)); and where a line of any here-document's body starts, after its
   white space. Not inside single quotes, a `$'…'`, a comment or a run of text
   in double quotes. And any character past ASCII in a word before its first
   `=` where a command's name or a prefix assignment may stand (at the start

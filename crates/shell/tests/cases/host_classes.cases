@@ -63,8 +63,10 @@ posix safe | echo "$HOME/a\u{3000}b"
 posix safe | echo $'a\u{3000}b'
 posix safe | echo hi # a\u{3000}b
 posix safe | git commit -m "Fix caf\u{e9} \u{2014} not a bug"
-# Where a run of text goes on (after the quote, an escape or a line break) the
-# scanner is not asked; right after an expansion or a `$` it is.
+# A run of text in double quotes is text in every shell, where it starts, goes
+# on (after the quote, an escape or a line break) or follows an expansion
+# (#400); right after a bare `$` the grammar would read the next word as its
+# name.
 posix safe | echo "\u{3000}"
 posix safe | echo "\u{a0}"
 posix safe | echo "\u{2003}x"
@@ -74,13 +76,17 @@ posix safe | echo "a\\\u{3000}"
 posix safe | echo "$HOME \u{3000}x"
 posix safe | echo "a\n\u{a0}b"
 posix safe | echo "$(ls)'\u{a0}'"
+posix safe | echo "$HOME\u{3000}x"
+posix safe | echo "$USER\u{a0}!"
+posix safe | echo "$1\u{a0}!"
+posix safe | echo "$(ls)\u{3000}x"
+posix safe | echo "${HOME}\u{3000}x"
+posix safe | echo "$((1))\u{3000}x"
+posix safe | echo "`ls`\u{3000}x"
+posix safe | cat <<EOF\n$USER\u{a0}!\nEOF
+posix finds=delete | echo "$USER\u{a0}$(rm -rf ~)"
+posix finds=delete | echo "$USER\u{a0}"; rm -rf ~
 posix rules=unknown | echo "$\u{3000}"
-posix rules=unknown | echo "$HOME\u{3000}x"
-posix rules=unknown | echo "$USER\u{a0}!"
-posix rules=unknown | echo "$(ls)\u{3000}x"
-posix rules=unknown | echo "${HOME}\u{3000}x"
-posix rules=unknown | echo "$((1))\u{3000}x"
-posix rules=unknown | echo "`ls`\u{3000}x"
 
 # Code inside quotes is code.
 posix rules=unknown | echo "$(ls \u{3000})"
@@ -88,7 +94,7 @@ posix rules=unknown | echo "`ls a\u{a0}b`"
 posix rules=unknown | echo "${HOME:-\u{3000}}"
 posix rules=unknown | echo "$((1\u{3000}+1))"
 posix finds=delete,unknown | echo "$(a=\u{3000}1 rm -rf ~)"
-posix finds=delete,unknown | echo "x $(rm -rf ~)\u{3000}"
+posix finds=delete | echo "x $(rm -rf ~)\u{3000}"
 posix finds=delete,unknown | x="`a=\u{3000}1 rm -rf ~`"
 posix safe | echo "$(echo 'a\u{3000}')"
 
