@@ -708,8 +708,17 @@ fn read_path(parts: Parts, code: &str) -> Arg {
 /// and each word longer than [`LONG_WORD`] one only known when it runs. The
 /// reading goes on, and every act after the call is read, never stopped for
 /// this count: each later call costs its own words.
-pub(crate) fn argument_lists(words: Vec<Vec<Arg>>, budget: &Budget) -> Vec<Vec<Arg>> {
-    let lists = argument_lists_counted(words, budget.listed_left()).0;
+///
+/// Each path a word held that a bound made one only known when it runs (a
+/// string, or the folder a path is under) is put in `collapsed`, so the
+/// reader keeps it as a path handed to a call it does not know (see
+/// [`Collapsed`]): a key among the strings of a name is still judged.
+pub(crate) fn argument_lists(
+    words: Vec<Vec<Arg>>,
+    budget: &Budget,
+    collapsed: &mut Vec<Arg>,
+) -> Vec<Vec<Arg>> {
+    let lists = argument_lists_counted(words, budget.listed_left(), collapsed).0;
     budget.list(
         lists
             .iter()
@@ -741,8 +750,13 @@ pub(crate) const MAX_LISTED_BYTES: usize = 256 * 1024;
 
 /// [`argument_lists`] with `left` bytes of the budget of the lists to spend,
 /// and how many arguments it put in a list, copied or for the first time: the
-/// work it did.
-fn argument_lists_counted(words: Vec<Vec<Arg>>, left: usize) -> (Vec<Vec<Arg>>, usize) {
+/// work it did. The paths of the words it made ones only known when the code
+/// runs are put in `collapsed`.
+fn argument_lists_counted(
+    words: Vec<Vec<Arg>>,
+    left: usize,
+    collapsed: &mut Vec<Arg>,
+) -> (Vec<Vec<Arg>>, usize) {
     let count = words.len();
     // Each word at its longest, as the budget counts it: what each list
     // would spend at most.
@@ -763,7 +777,9 @@ fn argument_lists_counted(words: Vec<Vec<Arg>>, left: usize) -> (Vec<Vec<Arg>>, 
         };
         let mut choices = if choices.is_empty() || (choices.len() > 1 && !forks) {
             let shown = choices.first().map_or("an argument", Arg::text);
-            vec![Arg::Unknown(shorten(shown))]
+            let unknown = vec![Arg::Unknown(shorten(shown))];
+            collapsed.extend(choices);
+            unknown
         } else {
             choices
         };
@@ -776,7 +792,8 @@ fn argument_lists_counted(words: Vec<Vec<Arg>>, left: usize) -> (Vec<Vec<Arg>>, 
                     > MAX_LISTED_BYTES
                     || (left == 0 && only.text().len() > LONG_WORD)
                 {
-                    only = Arg::Unknown(shorten(only.text()));
+                    let unknown = Arg::Unknown(shorten(only.text()));
+                    collapsed.push(std::mem::replace(&mut only, unknown));
                 }
                 held = held.saturating_add(lists.len().saturating_mul(charged(&only)));
                 for list in &mut lists {
@@ -863,6 +880,53 @@ pub(crate) enum Expansion {
     Paths(Vec<Arg>),
     /// Some it does not know.
     Lost,
+}
+
+/// The paths a bound made words only known when the code runs (the strings
+/// a name holds past the paths read out of names, [`MAX_EXPANDED`], or the
+/// words of a call past the bounds of its lists), kept as paths handed to a
+/// call the reader does not know ([`Act::Opaque`]): the reading is not
+/// understood either way, but a key among them is judged as `cat PATH` is,
+/// not lost. Each path is kept once for a reading, and all of them hold at
+/// most [`MAX_NOTED`] bytes, so a name read thousands of times past the
+/// bound is not thousands of acts.
+#[derive(Debug, Default)]
+pub(crate) struct Collapsed {
+    /// The paths kept, each as whether it is a folder, and its text.
+    kept: HashSet<(bool, String)>,
+    /// The names whose strings were kept.
+    names: HashSet<String>,
+    bytes: usize,
+}
+
+impl Collapsed {
+    /// Keep `path`, which a bound made a word only known when the code runs,
+    /// as an [`Act::Opaque`] of `acts`, unless it was kept already, is only
+    /// known when the code runs, or is past the bytes all may hold.
+    pub(crate) fn keep(&mut self, acts: &mut Vec<Act>, path: Arg) {
+        let key = match &path {
+            Arg::Known(text) => (false, text.clone()),
+            Arg::Below { folder, .. } => (true, folder.clone()),
+            Arg::Unknown(_) => return,
+        };
+        let bytes = self.bytes + key.1.len();
+        if bytes > MAX_NOTED || !self.kept.insert(key) {
+            return;
+        }
+        self.bytes = bytes;
+        acts.push(Act::Opaque(path));
+    }
+
+    /// Keep each path `name` holds (see [`Constants::noted`]), the first time
+    /// a read of it goes past [`MAX_EXPANDED`].
+    pub(crate) fn keep_name(&mut self, acts: &mut Vec<Act>, constants: &Constants, name: &str) {
+        if self.bytes >= MAX_NOTED || !self.names.insert(name.to_string()) {
+            return;
+        }
+        for path in constants.noted(name, name) {
+            self.keep(acts, path);
+        }
+    }
 }
 
 /// The strings each name is set to in the code, as the reader knows them,
@@ -1115,6 +1179,21 @@ impl Constants {
         true
     }
 
+    /// The paths the code sets `name` to, as noted, without counting them as
+    /// read: what [`Collapsed`] keeps once a read of it is past
+    /// [`MAX_EXPANDED`]. None for a name that was dropped.
+    pub(crate) fn noted(&self, name: &str, code: &str) -> Vec<Arg> {
+        let Some(noted) = self.names.get(name).filter(|noted| !noted.dropped) else {
+            return Vec::new();
+        };
+        let strings = noted.strings.iter().map(|text| Arg::Known(text.clone()));
+        let folders = noted
+            .folders
+            .iter()
+            .filter_map(|folder| under(folder, code));
+        strings.chain(folders).collect()
+    }
+
     /// Every path a read of `name` may be, when the code sets it to
     /// strings.
     pub(crate) fn paths(&mut self, name: &str, code: &str) -> Expansion {
@@ -1348,7 +1427,7 @@ mod tests {
         // `subprocess.run([x, x, …])` at the length limit: one list, each
         // word put in it once, not the list copied at each word.
         let words: Vec<Vec<Arg>> = (0..20_000).map(|_| word("a")).collect();
-        let (lists, put) = argument_lists_counted(words, usize::MAX);
+        let (lists, put) = argument_lists_counted(words, usize::MAX, &mut Vec::new());
         assert_eq!(lists.len(), 1);
         assert_eq!(lists[0].len(), 20_000);
         assert_eq!(put, 20_000);
@@ -1368,7 +1447,7 @@ mod tests {
             } else {
                 several.chain(plain).collect()
             };
-            let (lists, put) = argument_lists_counted(words, usize::MAX);
+            let (lists, put) = argument_lists_counted(words, usize::MAX, &mut Vec::new());
             assert_eq!(lists.len(), 256, "{at_end}");
             let made: usize = lists.iter().map(Vec::len).sum();
             assert_eq!(made, 256 * 108, "{at_end}");
@@ -1387,7 +1466,7 @@ mod tests {
                 .map(|_| choices())
                 .chain((0..count).map(|_| word("b")))
                 .collect();
-            let (lists, put) = argument_lists_counted(words, usize::MAX);
+            let (lists, put) = argument_lists_counted(words, usize::MAX, &mut Vec::new());
             let made: usize = lists.iter().map(Vec::len).sum();
             assert!(made <= super::MAX_LISTED.max(count + 7), "{count}: {made}");
             assert!(put <= 2 * made.max(count), "{count}: {put}");
@@ -1417,19 +1496,29 @@ mod tests {
             ]
         };
         // With all of it left, one list for each choice.
-        assert_eq!(argument_lists_counted(words(), usize::MAX).0.len(), 4);
+        assert_eq!(
+            argument_lists_counted(words(), usize::MAX, &mut Vec::new())
+                .0
+                .len(),
+            4
+        );
         // With the four lists' bytes left, still four; with one byte less
         // (each word counts at least eight), the second name is one word.
         let four = 4 * 4 * LISTED_WORD;
-        assert_eq!(argument_lists_counted(words(), four).0.len(), 4);
-        let (lists, _) = argument_lists_counted(words(), four - 1);
+        assert_eq!(
+            argument_lists_counted(words(), four, &mut Vec::new())
+                .0
+                .len(),
+            4
+        );
+        let (lists, _) = argument_lists_counted(words(), four - 1, &mut Vec::new());
         assert_eq!(lists.len(), 2);
         assert!(lists
             .iter()
             .all(|list| list.len() == 4 && matches!(list[2], Arg::Unknown(_))));
         // With none left, one list, every word of the call in it, a name
         // of several strings a word only known when the code runs.
-        let (lists, _) = argument_lists_counted(words(), 0);
+        let (lists, _) = argument_lists_counted(words(), 0, &mut Vec::new());
         assert_eq!(lists.len(), 1);
         assert_eq!(lists[0].len(), 4);
         assert!(matches!(lists[0][1], Arg::Unknown(_)));
@@ -1442,10 +1531,10 @@ mod tests {
         let long = "x".repeat(super::LONG_WORD + 1);
         let exact = "x".repeat(super::LONG_WORD);
         let words = || vec![word(&exact), word(&long)];
-        let (lists, _) = argument_lists_counted(words(), 1);
+        let (lists, _) = argument_lists_counted(words(), 1, &mut Vec::new());
         assert_eq!(lists[0][0], Arg::Known(exact.clone()));
         assert_eq!(lists[0][1], Arg::Known(long.clone()));
-        let (lists, _) = argument_lists_counted(words(), 0);
+        let (lists, _) = argument_lists_counted(words(), 0, &mut Vec::new());
         assert_eq!(lists[0][0], Arg::Known(exact));
         assert!(matches!(lists[0][1], Arg::Unknown(_)));
     }
@@ -1457,7 +1546,7 @@ mod tests {
         // the code runs, which hold some 64 bytes of their source each.
         let long = "x".repeat(4 * 1024);
         let words: Vec<Vec<Arg>> = (0..16_000).map(|_| word(&long)).collect();
-        let (lists, _) = argument_lists_counted(words, usize::MAX);
+        let (lists, _) = argument_lists_counted(words, usize::MAX, &mut Vec::new());
         assert_eq!(lists.len(), 1);
         let bytes: usize = lists[0].iter().map(|arg| arg.text().len()).sum();
         assert!(bytes <= super::MAX_LISTED_BYTES + 64 * 16_000, "{bytes}");

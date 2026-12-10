@@ -384,3 +384,78 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
         assert!(work.listed < MAX_LEN * LISTED_BYTES, "{at}: {work:?}");
     }
 }
+
+#[test]
+fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
+    // A name of two strings, a key and `/tmp/x`, as a word of a call past
+    // the 256 lists of one call, past the paths read out of names
+    // (`MAX_EXPANDED`) and past the budget of lists, and a known key path over
+    // 256 bytes past that budget: the word is one only known when the code
+    // runs, and each path it held is kept as a path handed to a call the
+    // reader does not know, once (camiloazula/milo-guards#473).
+    for language in [Python, JavaScript] {
+        let (head, key) = match language {
+            JavaScript => (
+                "const { execFileSync } = require('child_process');\nconst os = require('os');\n",
+                "let k = os.homedir() + '/.ssh/id_rsa'; k = '/tmp/x';\n",
+            ),
+            _ => (
+                "import subprocess, os\n",
+                "k = os.path.expanduser('~') + '/.ssh/id_rsa'\nk = '/tmp/x'\n",
+            ),
+        };
+        let call = |program: &str, words: &str| match language {
+            JavaScript => format!("execFileSync('{program}', [{words}]);\n"),
+            _ => format!("subprocess.run(['{program}', {words}])\n"),
+        };
+        let sets: String = (0..8)
+            .map(|i| match language {
+                JavaScript => format!("let c{i} = '/a{i}'; c{i} = '/b{i}';\n"),
+                _ => format!("c{i} = '/a{i}'\nc{i} = '/b{i}'\n"),
+            })
+            .collect();
+        let names = "c0, c1, c2, c3, c4, c5, c6, c7";
+        let fifty = ["c0"; 50].join(", ");
+        let spent = call("echo", names).repeat(30);
+        let long = format!("/home/me/.ssh/{}", "k".repeat(300));
+        let cases = [
+            (
+                "choices",
+                call("cat", &format!("{names}, k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "expanded",
+                format!("{}{}", call("echo", &fifty).repeat(22), call("cat", "k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "budget",
+                format!("{spent}{}", call("cat", "k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "long",
+                format!("{spent}{}", call("cat", &format!("'{long}'"))),
+                long.as_str(),
+            ),
+        ];
+        for (name, calls, path) in cases {
+            let at = format!("{language:?}, {name}");
+            let (reading, work) = testing::read(language, &format!("{head}{sets}{key}{calls}"));
+            assert!(!work.stopped, "{at}: {work:?}");
+            let kept = reading
+                .acts
+                .iter()
+                .filter(|act| matches!(act, Act::Opaque(found) if found.known() == Some(path)))
+                .count();
+            assert_eq!(kept, 1, "{at}: {}", shown(&reading.acts).len());
+            // The call itself still has a word only known when it runs.
+            let last = programs(language, &format!("{head}{sets}{key}{calls}"), &at);
+            let last = last
+                .last()
+                .map(|words| shown(&[Act::Program(words.clone())]));
+            assert!(last.is_some_and(|last| last.ends_with('?')), "{at}");
+        }
+    }
+}
