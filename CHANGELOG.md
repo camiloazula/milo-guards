@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: on a Windows host, a POSIX line's Windows programs read
+  three more shapes ([#476](https://github.com/camiloazula/milo-guards/issues/476)):
+  a `format` a package runner starts with a drive (`uv run format D: -q`,
+  `pnpm format D:`, `npx format D:`) was `safe` and is `wipe_disk`, as the
+  runner falls back to the Windows program; another user's home
+  (`xcopy -E ~bob/.ssh x`) is `C:\Users\bob`, so `read_secret`; and a log switch
+  that appends (`-LOG+:/c/Windows/x.log`) is the drive's path, "writes a log
+  to a system folder", while on a host that names the mount `/LOG:/c/…` is said
+  once. `npm run format -- D:` and `pnpm format --check` stay `safe`.
 - `milo-guards-shell`: an administrative share of a server only known when it
   runs, with a folder only known when it runs below it, is read as that
   drive's path in cmd and PowerShell

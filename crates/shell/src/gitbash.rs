@@ -30,7 +30,8 @@
 //! (`/cygdrive`) as a mount of the drives. Anywhere else these are names the
 //! guard knows nothing of, as they were. And not a `format` that a package
 //! runner starts (`pnpm format`, `uv run format`), which is a script of the
-//! project; any other program a runner starts is the Windows one.
+//! project, unless it is given a drive (`pnpm format D:`); any other program
+//! a runner starts is the Windows one.
 
 use crate::path::Resolver;
 use crate::unit::{Arg, Unit};
@@ -117,9 +118,9 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &Resolver) -> 
 /// The unit the POSIX rules read in place of `unit`, a Windows program the
 /// POSIX line of a host that names the mount starts, judged again without it:
 /// the words as the shell hands them to the program, a drive's `/c/Users/me`
-/// as `C:/Users/me` and `//E` as `/E`, so the same path is not said twice
-/// under two spellings. `None` for any other command, and for one with no such
-/// word.
+/// as `C:/Users/me`, `//E` as `/E` and `/LOG:/c/x` as `/LOG:C:/x`, so the
+/// same path is not said twice under two spellings. `None` for any other
+/// command, and for one with no such word.
 pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
     if unit.shell != Shell::Posix || !runs_windows_program(unit) {
         return None;
@@ -127,10 +128,11 @@ pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
     let mut read = unit.clone();
     let mut changed = false;
     for arg in &mut read.args {
-        if let Some(word) = arg
-            .known()
-            .and_then(|text| drive(text).or_else(|| crate::posix::msys_switch(text)))
-        {
+        if let Some(word) = arg.known().and_then(|text| {
+            drive(text)
+                .or_else(|| crate::posix::msys_switch(text))
+                .or_else(|| switch_value(text, false))
+        }) {
             *arg = Arg::Known(word);
             changed = true;
         }
@@ -147,15 +149,28 @@ fn runs_windows_program(unit: &Unit) -> bool {
     // What a package runner starts under the name `format` may be a script of
     // the project (`pnpm format`, `npm run format`, `uv run format`): no
     // other program is called so, and the runners that start the program
-    // itself (`cross-env`, `shx`) start the Windows one.
+    // itself (`cross-env`, `shx`) start the Windows one. Given a drive
+    // (`pnpm format D:`), it is read as the Windows program, which a runner
+    // starts from the `PATH` when the project has no such script.
     let script = key == "format"
         && unit.wrappers.iter().any(|wrapper| {
             crate::launch::RUNNERS.contains(&wrapper.as_str())
                 && !matches!(wrapper.as_str(), "cross-env" | "shx")
-        });
+        })
+        && !unit.args.iter().filter_map(Arg::known).any(names_drive);
     PROGRAMS.contains(&key.as_str())
         && unit.program.known().is_some_and(is_windows_program)
         && !script
+}
+
+/// Whether `text` names a drive as `format` takes it: a letter and a colon
+/// (`D:`), with a separator or nothing after it.
+fn names_drive(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!(
+        (chars.next(), chars.next(), chars.as_str()),
+        (Some(letter), Some(':'), "" | "/" | "\\") if letter.is_ascii_alphabetic()
+    )
 }
 
 /// Whether `program`, the word a POSIX line starts a program by, names the
@@ -177,14 +192,21 @@ fn is_windows_program(program: &str) -> bool {
 
 /// A word `~name` as the shell reads it, which cmd's rules do not: the home
 /// directory of the user the caller's is (`~me/.ssh` is `~/.ssh`), and the
-/// home directory of another user, which is only known when it runs.
+/// home directory of another user, which on Windows is the folder of that
+/// name in `C:\Users` (`~bob/.ssh` is `C:\Users\bob/.ssh`), as the POSIX
+/// rules read it there (see [`crate::path::user_homes`]).
 fn tilde(text: &str, resolver: &Resolver) -> Option<Arg> {
     if let Some(rest) = resolver.own_home(text, Shell::Posix) {
         return Some(Arg::Known(format!("~{rest}")));
     }
-    resolver
-        .other_home(text, Shell::Posix)
-        .then(|| Arg::Unknown(text.to_string()))
+    if !resolver.other_home(text, Shell::Posix) {
+        return None;
+    }
+    Some(
+        crate::path::user_homes(text, true)
+            .and_then(|homes| homes.into_iter().next())
+            .map_or_else(|| Arg::Unknown(text.to_string()), Arg::Known),
+    )
 }
 
 /// The word `text` as the program is given it, when that is not the text:
@@ -248,12 +270,14 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
 }
 
 /// A switch with a value that is a path of a drive (`-d:/c/Users/me`,
-/// `/f:/cygdrive/c/x`) as the program is given it, with the value `C:/…` and
+/// `/f:/cygdrive/c/x`, `/LOG+:/c/x`) as the program is given it, with the value `C:/…` and
 /// the switch `/` where the program takes either.
 fn switch_value(text: &str, dashed: bool) -> Option<String> {
     let (head, value) = text.split_once(':')?;
     let name = head.strip_prefix(['-', '/'])?;
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic()) {
+    // A switch that appends to its file ends in a `+` (`/LOG+:`, `/UNILOG+:`).
+    let letters = name.strip_suffix('+').unwrap_or(name);
+    if letters.is_empty() || !letters.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
     }
     let path = drive(value)?;
