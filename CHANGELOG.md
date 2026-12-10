@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: an option of `xargs` with its value attached and only
+  known when it runs is read as one word of `xargs`'s own
+  ([#374](https://github.com/camiloazula/milo-guards/issues/374)): `xargs
+  --max-a="$N" rm -rf ~` was `unknown`, "runs a program only known when it
+  runs", alone, and is `delete`, "deletes your home directory", as `xargs
+  --max-a=1 rm -rf ~` is; so are `-n$N` and `-P$(nproc)`, while `--replace=$R`,
+  `-I$R` and `--arg-file=$F` stay `unknown`.
 - `milo-guards-shell`: a file field of httpie (`http`, `https`, `xh`) or of
   `gh api` and `gh workflow run` whose name is only partly known, below a
   folder only known when it runs, is read as the name in the home directory

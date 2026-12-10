@@ -628,6 +628,14 @@ fn xargs_options(args: &[Arg]) -> XargsOptions {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
+            // An option whose value is only known when it runs, attached to
+            // it (`--max-args="$N"`, `-n$N`), is one word of xargs's own; one
+            // whose value says what xargs puts the words in place of, or
+            // where it reads them from, is not read.
+            if xargs_valued(arg, &names) {
+                at += 1;
+                continue;
+            }
             break;
         };
         match text {
@@ -735,6 +743,41 @@ fn xargs_options(args: &[Arg]) -> XargsOptions {
         replace,
         arg_file,
     }
+}
+
+/// Whether `arg`, a word only partly known when it runs, is an option of
+/// `xargs` with a value attached that only counts or splits what it hands on
+/// (`--max-args=$N`, `--max-a=$N`, `-n$N`, `-0d$D`): its name, and every
+/// letter of a cluster, written out before the value.
+fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
+    let Arg::Template { text, .. } = arg else {
+        return false;
+    };
+    let opaque = crate::posix::OPAQUE;
+    if let Some(long) = text.strip_prefix("--") {
+        let Some((name, _)) = long.split_once('=') else {
+            return false;
+        };
+        return !name.contains(opaque)
+            && unit::long_named(name, names)
+                .and_then(|full| XARGS_LONG.iter().find(|(known, _)| *known == full))
+                .is_some_and(|(full, value)| {
+                    value.is_some() && !matches!(*full, "replace" | "arg-file")
+                });
+    }
+    let Some(bundle) = text.strip_prefix('-') else {
+        return false;
+    };
+    let Some(letters) = bundle.find(opaque).map(|at| &bundle[..at]) else {
+        return false;
+    };
+    let Some(last) = letters.chars().last() else {
+        return false;
+    };
+    "nPLsdEReSl".contains(last)
+        && letters[..letters.len() - last.len_utf8()]
+            .chars()
+            .all(|letter| "0rtxp".contains(letter))
 }
 
 /// `xargs`: its options, then the program its input is handed to.
