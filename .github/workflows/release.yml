@@ -4,13 +4,15 @@
 # The `package` job decides whether the tag is a release: it refuses a tag
 # that is not the version in Cargo.toml, a commit that `main` did not take as
 # its own (a commit inside a merged branch is refused: only what a pull
-# request merged as is on main's first-parent line), and a commit whose
-# `verify` job in ci.yml did not pass, waiting for that job if it is still
-# running. Then it packages every crate and builds it from its package
+# request merged as is on main's first-parent line), a tag with no release
+# notes (`docs/releases/X.Y.Z.md`), and a commit whose `verify` job in ci.yml
+# did not pass, waiting for that job if it is still running. Then it packages every crate and builds it from its package
 # (`just package`). The `publish` job uploads them in dependency order
 # (`just publish`), compiling nothing, and leaves out a crate that is
 # already on crates.io at this version, so it can be run again after a
-# release that stopped halfway.
+# release that stopped halfway. Once every crate is on crates.io, the
+# `github-release` job publishes the notes page as the tag's GitHub release,
+# and leaves a release that already exists as it is.
 #
 # No crates.io token is stored here. crates.io trusts this workflow of this
 # repository in its `release` environment (trusted publishing, set on each
@@ -20,7 +22,9 @@
 # not look at which ref ran the workflow, so the `release` environment is
 # what keeps a branch from publishing: its deployment rule admits `v*` tags
 # only. Only the publish job can ask for that token, and it builds no code:
-# the dependencies' build scripts run in the package job, which cannot.
+# the dependencies' build scripts run in the package job, which cannot. The
+# one job that writes to the repository, `github-release`, holds no token
+# of crates.io and runs no code of the repository.
 name: Release
 
 on:
@@ -33,7 +37,8 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# Least privilege: no job writes to the repo.
+# Least privilege: only the `github-release` job writes to the repo, and it
+# says so itself.
 permissions:
   contents: read
 
@@ -84,6 +89,19 @@ jobs:
           mainline="$(git rev-list --first-parent origin/main)"
           if ! grep -qxF "$commit" <<<"$mainline"; then
             echo "::error::$TAG is not a commit main took as its own: tag the merge commit of the release"
+            exit 1
+          fi
+
+      # A release without notes is refused before anything is published: the
+      # `github-release` job publishes this page as the tag's release.
+      - name: Refuse a tag with no release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${TAG#v}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$TAG has no release notes: write $notes (CONTRIBUTING.md, Releasing), merge it, and tag the merge commit"
             exit 1
           fi
 
@@ -206,3 +224,40 @@ jobs:
             exit 0
           fi
           just publish --no-verify ${exclude[@]+"${exclude[@]}"}
+
+  # Runs once every crate is on crates.io (`publish` also succeeds when a run
+  # again finds them all there). The only job that writes to the repository;
+  # it has no crates.io token and builds nothing. A release that already
+  # exists is left alone, so this job can be run again, and the links to the
+  # release's security advisories the owner adds below the notes stay.
+  github-release:
+    name: github-release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      # `--verify-tag`: the release is made for this tag, which exists, and
+      # never creates one.
+      - name: Publish the release notes as the tag's GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${TAG#v}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$TAG has no release notes: $notes is missing"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG already has a GitHub release: left as it is"
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "milo-guards ${TAG#v}" --notes-file "$notes"
