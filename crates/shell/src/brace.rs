@@ -507,6 +507,20 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
     iter.next().is_none().then(|| decoded.into_iter().collect())
 }
 
+/// The text an argument written as one ANSI-C word (`$'print(1)\\nx'`) hands
+/// the program it is given to, the code or script it runs: the reader keeps
+/// such a word as only known when it runs, since a `~` it makes is no home
+/// directory, but code and a script have no such reading, so they are read as
+/// the text the word is. `None` for any other argument, and for a word only
+/// partly ANSI-C (`$'a'"$b"`). Only bash and zsh read `$'…'` so (see
+/// [`crate::unit::Split::ansi_c_words`]).
+pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
+    match arg {
+        Arg::Unknown(written) => ansi_text(written),
+        _ => None,
+    }
+}
+
 /// The characters of an ANSI-C string (`$'…'`) whose opening quote has been
 /// read, up to the closing one: `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\e` and
 /// the rest as bash reads them. `None` when it does not close.

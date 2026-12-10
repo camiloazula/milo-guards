@@ -176,7 +176,8 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         key if launch::is_ruby(key) => &["-e"],
         _ => &[],
     };
-    code.known().is_some() && flag.known().is_some_and(|flag| flags.contains(&flag))
+    (code.known().is_some() || crate::brace::ansi_word(code).is_some())
+        && flag.known().is_some_and(|flag| flags.contains(&flag))
 }
 
 /// `python -c CODE`, also in a bundle (`-Sc`) and with the code attached
