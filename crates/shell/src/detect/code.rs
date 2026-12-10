@@ -7,8 +7,8 @@ use crate::launch::{git_global, git_long, is_submodule, Global, Unread};
 use crate::path::{pattern_folder, within, Access, Place};
 use crate::said::Said;
 use crate::unit::{
-    self, could_be, git_config_variable, has_flag, may_be_option, may_split, operands,
-    unknown_start, Arg, Flagged, Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
+    self, could_be, has_flag, may_be_option, may_split, operands, unknown_start, Arg, Flagged,
+    Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -1885,10 +1885,7 @@ fn environment_config(unit: &Unit) -> Environment {
     };
     // One walk of the line's values, as every variable is read from it.
     let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
-    for (name, value, sure) in unit.argument_variables.newest_sure_first() {
-        if !git_config_variable(name) {
-            continue;
-        }
+    for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
         let held = held.entry(name.as_str()).or_default();
         if held.sure || held.past {
             continue;

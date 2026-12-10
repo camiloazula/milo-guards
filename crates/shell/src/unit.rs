@@ -1151,6 +1151,14 @@ struct NotedValue {
     /// of assignments with a `git` after each asked once for each of them, and
     /// read all that came before.
     settings_before: Option<Rc<NotedValue>>,
+    /// The nearest value before this one of a variable that names a command
+    /// a program runs (see [`crate::launch::is_command_variable`]), so asking
+    /// for those follows them only.
+    command_before: Option<Rc<NotedValue>>,
+    /// The nearest value before this one of a variable git reads config
+    /// from (see [`git_config_variable`]), so asking for those follows them
+    /// only.
+    git_config_before: Option<Rc<NotedValue>>,
     /// Whether the line set more of those than are noted one by one, up to
     /// this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
@@ -1168,17 +1176,44 @@ impl NotedValue {
     fn is_settings(&self) -> bool {
         SETTINGS_VARIABLES.contains(&self.name.as_str())
     }
+
+    /// Whether the value is of a variable that names a command a program
+    /// runs.
+    fn is_command(&self) -> bool {
+        crate::launch::is_command_variable(&self.name)
+    }
+
+    /// Whether the value is of a variable git reads config from.
+    fn is_git_config(&self) -> bool {
+        git_config_variable(&self.name)
+    }
 }
 
 impl Drop for NotedValue {
     /// Drop the values before this one in a loop, never by recursion: the
     /// list may be as long as a line has assignments.
     fn drop(&mut self) {
-        let mut before = self.before.take();
-        while let Some(value) = before {
-            match Rc::try_unwrap(value) {
-                Ok(mut value) => before = value.before.take(),
-                Err(_) => break,
+        // Every chain is followed with a stack: a value is in each of them,
+        // and a chain dropped by recursion is as deep as it is long.
+        let mut stack: Vec<Rc<NotedValue>> = Vec::new();
+        let take = |value: &mut NotedValue, stack: &mut Vec<Rc<NotedValue>>| {
+            stack.extend(
+                [
+                    value.before.take(),
+                    value.ruby_before.take(),
+                    value.library_before.take(),
+                    value.settings_before.take(),
+                    value.command_before.take(),
+                    value.git_config_before.take(),
+                ]
+                .into_iter()
+                .flatten(),
+            );
+        };
+        take(self, &mut stack);
+        while let Some(value) = stack.pop() {
+            if let Ok(mut value) = Rc::try_unwrap(value) {
+                take(&mut value, &mut stack);
             }
         }
     }
@@ -1216,6 +1251,16 @@ impl Noted {
             Some(last) => last.settings_before.clone(),
             None => None,
         };
+        let command_before = match &before {
+            Some(last) if last.is_command() => Some(Rc::clone(last)),
+            Some(last) => last.command_before.clone(),
+            None => None,
+        };
+        let git_config_before = match &before {
+            Some(last) if last.is_git_config() => Some(Rc::clone(last)),
+            Some(last) => last.git_config_before.clone(),
+            None => None,
+        };
         let overflow = before.as_ref().map_or(0, |value| value.overflow);
         self.0 = Some(Rc::new(NotedValue {
             ruby: matters_to_ruby(&name),
@@ -1228,6 +1273,8 @@ impl Noted {
             ruby_before,
             library_before,
             settings_before,
+            command_before,
+            git_config_before,
             overflow,
         }));
     }
@@ -1309,6 +1356,39 @@ impl Noted {
                 .collect();
         values.reverse();
         values
+    }
+
+    /// The values of the variables that name a command a program runs (see
+    /// [`crate::launch::is_command_variable`]), with their names, the last
+    /// noted first: found by following those values only, so the cost of
+    /// asking is the values read, not the length of the list.
+    pub(crate) fn commands_newest_first(&self) -> impl Iterator<Item = (&String, &Arg)> {
+        let first = self.0.as_deref().and_then(|last| {
+            if last.is_command() {
+                Some(last)
+            } else {
+                last.command_before.as_deref()
+            }
+        });
+        std::iter::successors(first, |value| value.command_before.as_deref())
+            .map(|value| (&value.name, &value.value))
+    }
+
+    /// The values of the variables git reads config from (see
+    /// [`git_config_variable`]), as [`Self::newest_sure_first`] gives them:
+    /// found by following those values only.
+    pub(crate) fn git_config_newest_sure_first(
+        &self,
+    ) -> impl Iterator<Item = (&String, &Arg, bool)> {
+        let first = self.0.as_deref().and_then(|last| {
+            if last.is_git_config() {
+                Some(last)
+            } else {
+                last.git_config_before.as_deref()
+            }
+        });
+        std::iter::successors(first, |value| value.git_config_before.as_deref())
+            .map(|value| (&value.name, &value.value, value.sure))
     }
 
     /// The values of [`SETTINGS_VARIABLES`], in the order the line gave them,
