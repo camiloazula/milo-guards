@@ -56,7 +56,6 @@ fn programs(language: Language, code: &str, at: &str) -> Vec<Vec<milo_guards_cod
 fn the_lists_of_a_call_hold_at_most_the_arguments_and_bytes_they_may_together() {
     // Held at every length the bound was measured at, past the reader's own
     // limit.
-    testing::lift_length_limit();
     for language in [Python, JavaScript, Ruby] {
         for long in [0, 2_000] {
             for size in [3 * 1024, 16 * 1024, 32 * 1024, testing::MEASURED_LEN] {
@@ -144,7 +143,6 @@ fn found(language: Language, code: &str) -> (String, testing::Work) {
 
 #[test]
 fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_one_list() {
-    testing::lift_length_limit();
     for language in [Python, JavaScript] {
         for size in [
             3 * 1024,
@@ -195,7 +193,6 @@ fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_o
 
 #[test]
 fn the_acts_after_calls_that_spend_the_budget_are_still_read() {
-    testing::lift_length_limit();
     // Eight names of two short strings are 256 lists for each call, which
     // spends the budget in some 16 calls of 40 bytes. What the code does
     // after them is read all the same, in the code and in the code after it
@@ -301,7 +298,6 @@ fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
 
 #[test]
 fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_replaced_words() {
-    testing::lift_length_limit();
     // A name of 3.8 KB handed as thousands of words of one call: the lists
     // hold what `MAX_LISTED_BYTES` allows and the rest are words only known
     // when the code runs, each some 64 bytes of its source. That is more
@@ -344,7 +340,6 @@ fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_r
 
 #[test]
 fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
-    testing::lift_length_limit();
     for language in [Python, JavaScript] {
         // One call of four names of two long strings, 16 lists of 15 KB,
         // is within the base of the budget at every length.

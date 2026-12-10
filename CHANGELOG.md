@@ -16,6 +16,16 @@ a caller is here, what it changes inside a guard is in the commits.
   each unit and redirect after it that runs from the same `cd`. A `cd` to
   32 KB followed by 8,000 commands took 420 MB to explain and 687 MB to print
   (0.3.38); it takes about 19 MB.
+- Breaking, for a build that named it: the `testing` feature of
+  `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
+  `milo-guards-script` is now `__testing`
+  ([#329](https://github.com/camiloazula/milo-guards/issues/329)). It was
+  never for callers, and its name now says it is internal: not part of the
+  API, outside semver, and its `testing` module hidden from the docs (core's
+  too, now). `milo_guards_code::testing::lift_length_limit` is gone: the
+  reader's limit, 64 KiB, already is the length its budget was measured to,
+  and may not fall below it. No feature a caller can name changes a guard's
+  answers or limits.
 - `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
   are read as the text their escapes make
   ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c

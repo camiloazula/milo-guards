@@ -29,7 +29,9 @@ ruby = ["dep:tree-sitter-ruby"]
 # through the dev-dependency on this crate below. It is not for callers and
 # not part of the API (hidden from the docs): it may change or go without
 # notice.
-testing = []
+# Internal, as its leading `__` says: not for callers, outside semver, its
+# module hidden from the docs, and it changes no answer and no limit.
+__testing = []
 
 [dependencies]
 # The grammars and the runtime they share: the workspace manifest holds the
@@ -40,6 +42,6 @@ tree-sitter-javascript.workspace = true
 tree-sitter-ruby = { workspace = true, optional = true }
 
 [dev-dependencies]
-# This crate with `testing` on, so every build of its tests reads the count
+# This crate with `__testing` on, so every build of its tests reads the count
 # of the work its parses do (`tests/parse_budget.rs`).
-milo-guards-code = { path = ".", features = ["testing"] }
+milo-guards-code = { path = ".", features = ["__testing"] }
