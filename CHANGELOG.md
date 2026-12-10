@@ -6,6 +6,20 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`: Ruby given inline that the grammar and the scan read
+  differently in a few more forms is not read on any host, so the answer no
+  longer differs between a C library that classes no character past ASCII and
+  one that classes Unicode's
+  ([#471](https://github.com/camiloazula/milo-guards/issues/471)): `x =
+  defined?\n__END__\ny = %w[a\u{3000}b]`, `x = c ? b\n__END__\n: 1; …` and
+  `alias a\n__END__\n…` (Ruby stops at the `__END__` with a syntax error, the
+  grammar goes on), `x = :<</%w[a\u{3000}b]`, `:%x /…`, `` alias `é! ``,
+  `alias <<A`, `.. x /…`, `x = :s:é!`, `{x.y :é!` and `z = 1 + p %x(é!) ;
+  File.delete("/home/me/x")` were `unknown` with a reason that depended on
+  the host (`delete` on one and `unreadable` on the other for the last), and
+  are `unknown`, "runs code the guard does not read", on all. Everyday
+  Ruby (`x = a ? b : c`, `alias new old`, `defined?(x)`, `[:+, :<<]`, `a..b`,
+  `%w[café b]`) is read as before.
 - `milo-guards-code`: a path a bound makes a word only known when the code
   runs is kept as an `Act::Opaque`, so a key in it is still judged
   ([#473](https://github.com/camiloazula/milo-guards/issues/473)): Node's
