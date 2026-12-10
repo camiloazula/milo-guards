@@ -61,3 +61,14 @@ ruby finds=overwrite reason="writes to a shell startup file" | File.read('/home/
 ruby safe | puts File.read('/home/me/.bashrc', 10)
 ruby safe | puts File.read('/home/me/.bashrc', 10, 0)
 ruby safe | puts File.read('/home/me/.bashrc', nil, 0, chomp: true)
+
+# Perl's `open` reads or writes by its mode, in the two-argument form too.
+perl finds=overwrite reason="writes to a shell startup file" | open(F, '>', '/home/me/.bashrc');
+perl finds=overwrite reason="writes to a shell startup file" | open(F, '>>', '/home/me/.bashrc');
+perl finds=overwrite reason="writes to a shell startup file" | open(F, '+<', '/home/me/.bashrc');
+perl finds=overwrite reason="writes to a shell startup file" | open(F, '>/home/me/.bashrc');
+perl finds=read_secret reason="reads your SSH keys" | open(F, '<', '/home/me/.ssh/id_rsa');
+perl finds=read_secret reason="reads your SSH keys" | open(F, '/home/me/.ssh/id_rsa');
+perl finds=run_program | open(F, '|id');
+perl finds=run_program | open(F, 'id|');
+perl rules=unknown | open(F, '<', '/home/me/.bashrc');

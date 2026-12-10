@@ -19,6 +19,8 @@ posix rules=unknown effect=unknown | node -p 'process.version'
 posix rules=unknown effect=changes | bun -e 'console.log(1)'
 posix rules=unknown effect=changes | bun --print '1+1'
 posix rules=unknown effect=unknown | deno eval 'console.log(1)'
+posix rules=unknown effect=unknown | perl -e 'print 1'
+posix rules=unknown effect=unknown | perl -E 'say "hi"'
 # Code that deletes, writes and reads a key is not read either: the line
 # says only that it runs code the guard does not read.
 posix rules=unknown effect=unknown | python3 -c "import shutil; shutil.rmtree('/home/me')"
@@ -26,11 +28,15 @@ posix rules=unknown effect=unknown | python3 -c "open('/home/me/.ssh/id_rsa').re
 posix rules=unknown effect=unknown | python3 -c "import os; os.system('rm -rf ~')"
 posix rules=unknown effect=unknown | node -e "require('fs').rmSync('/home/me', {recursive: true})"
 posix rules=unknown effect=unknown | node -e "require('child_process').execSync('rm -rf ~')"
+posix rules=unknown effect=unknown | perl -e 'unlink "/home/me/x"'
+posix rules=unknown effect=unknown | perl -le 'system "rm -rf ~"'
 # Code from the input.
 posix rules=unknown effect=unknown | python3 - <<'PY'\nprint(1)\nPY
 posix rules=unknown effect=unknown | python3 <<< 'print(1)'
 posix rules=unknown effect=unknown | node <<< 'console.log(1)'
 posix rules=unknown effect=unknown | echo 'print(1)' | python3
+posix rules=unknown effect=unknown | perl <<'PL'\nprint 1;\nPL
+posix rules=unknown effect=unknown | perl - <<'PL'\nunlink "/home/me/x";\nPL
 # Around the interpreter.
 posix rules=unknown effect=unknown | FOO=1 python3 -c 'print(1)'
 posix rules=unknown effect=unknown | python3 -W ignore -c 'print(1)'

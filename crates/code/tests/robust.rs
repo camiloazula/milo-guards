@@ -225,6 +225,51 @@ const PERL: [&str; 56] = [
     "\r",
 ];
 
+/// Pieces of Perl that join into code inside the subset now and then: a
+/// call, a string, a number, a declaration, a name, an operator, a block.
+const PERL_PLAIN: [&str; 40] = [
+    "print ",
+    "say ",
+    "print STDERR ",
+    "1",
+    "42",
+    "'a'",
+    "\"b $x\"",
+    "\"\\n\"",
+    " + ",
+    " . ",
+    " x 3",
+    " / ",
+    " == ",
+    " ? 1 : 2",
+    ", ",
+    ";\n",
+    "# c\n",
+    "my $x = ",
+    "my @a = (1, 2);\n",
+    "my %h = (a => 1);\n",
+    "$x",
+    "$a[0]",
+    "$h{a}",
+    "$h{'b'}",
+    "@a",
+    "if ($x) {",
+    "unless (1) {",
+    "} else {",
+    "}",
+    " if $x",
+    "time",
+    "uc ",
+    "join(',', ",
+    ")",
+    "(",
+    "push @a, ",
+    "keys %h",
+    "length ",
+    "open(F, '>x');",
+    "system 'ls';",
+];
+
 /// Punctuation Perl reads as a quote's start, beside [`PUNCTUATION`].
 const PERL_PUNCTUATION: [&str; 10] = [
     "<<", "<<A", "<<~", "q(", "qq{", "s/", "m/", "tr/", "@{[", "<$",
@@ -285,6 +330,7 @@ fn understood_code_only_ever_opens_a_file() {
         (Python, &PYTHON[..], 13),
         (JavaScript, &JAVASCRIPT[..], 17),
         (Ruby, &RUBY[..], 31),
+        (Perl, &PERL_PLAIN[..], 53),
     ] {
         let mut random = Lcg(seed);
         let mut understood = 0;
@@ -335,11 +381,10 @@ fn code_nested_very_deeply_ends() {
                 "{language:?} {depth}"
             );
         }
-        // Nested code of a sensible depth is read as any other (Perl is
-        // not understood yet).
-        assert_eq!(
-            understand(language, &nested(language, 20)) == Understanding::NotUnderstood,
-            language == Perl,
+        // Nested code of a sensible depth is read as any other.
+        assert_ne!(
+            understand(language, &nested(language, 20)),
+            Understanding::NotUnderstood,
             "{language:?}"
         );
     }
@@ -351,7 +396,11 @@ fn code_longer_than_the_limit_is_unread_and_never_understood() {
     // whatever it is, is an `unread` act alone and not understood, never a
     // reading of the part that is harmless.
     for language in [Python, JavaScript, Ruby, Perl] {
-        let line = "x = 1\n";
+        let line = if language == Perl {
+            "my $x = 1;\n"
+        } else {
+            "x = 1\n"
+        };
         let at_limit = line.repeat(MAX_LEN / line.len());
         let past = format!("{at_limit}{}", "#".repeat(MAX_LEN - at_limit.len() + 1));
         assert_eq!(past.len(), MAX_LEN + 1, "{language:?}");
@@ -361,11 +410,10 @@ fn code_longer_than_the_limit_is_unread_and_never_understood() {
             Understanding::NotUnderstood,
             "{language:?}"
         );
-        // Within the limit the same code is read whole (Perl is not
-        // understood yet).
-        assert_eq!(
-            understand(language, &at_limit) == Understanding::NotUnderstood,
-            language == Perl,
+        // Within the limit the same code is read whole.
+        assert_ne!(
+            understand(language, &at_limit),
+            Understanding::NotUnderstood,
             "{language:?}"
         );
     }
@@ -588,7 +636,7 @@ fn code_the_reader_does_not_walk_whole_is_not_understood() {
 }
 
 #[test]
-fn perl_is_not_understood_and_finds_the_write_after_what_it_walks_or_is_unread() {
+fn perl_with_a_write_deep_down_is_not_understood_and_finds_it_or_is_unread() {
     for depth in [10, 100, 400, 401, 1_000, 5_000] {
         for code in deep_then_write(Perl, depth) {
             assert_eq!(understand(Perl, &code), Understanding::NotUnderstood);

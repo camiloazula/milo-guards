@@ -1,4 +1,4 @@
-//! Inline code: Python, JavaScript and Ruby given with `-c`, `-e`, `eval` or a
+//! Inline code: Python, JavaScript, Ruby and Perl given with `-c`, `-e`, `eval` or a
 //! here-document are read, and what they delete, write and run is judged
 //! like the same shell command: a finding names the path and why, a path is
 //! read as the shell reads it, code that starts code is read to a limit, and

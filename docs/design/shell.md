@@ -5593,15 +5593,15 @@ the workspace folder that fits the name (`*git`, `?git`, `*\objects`), though
 
 ## Inline code
 
-Python, JavaScript and Ruby given inline are read with their own tree-sitter
-grammars, by the `milo-guards-code` crate ([Code](code.md)), and judged with
+Python, JavaScript, Ruby and Perl given inline are read with their own
+tree-sitter grammars, by the `milo-guards-code` crate ([Code](code.md)), and judged with
 the same rules and the same path model as the shell commands that do the
 same. The shell guard finds the code on a line (`inline`, apart from the
 shell splitters) and turns what the reader found into its own units and
 findings (`inline/apply.rs`); it depends on the crate behind its `inline`
-feature, on by default, and reads Ruby behind its `ruby` feature, on by
-default too (off, with `inline` on, a Ruby line is `unknown` as every inline
-line is without `inline`). With the feature off the line is still found, but none of the code is
+feature, on by default, and reads Ruby behind its `ruby` feature and Perl
+behind its `perl` feature, on by default too (off, with `inline` on, a Ruby or
+Perl line is `unknown` as every inline line is without `inline`). With the feature off the line is still found, but none of the code is
 read and no grammar is built: every inline line is `unknown` with the reason
 `runs code the guard does not read fully`, whatever the code is (a delete in it
 is not said), and a module an option loads (`--import`, `-r`, `NODE_OPTIONS`,
@@ -6049,7 +6049,7 @@ rbenv or chruby the name `ruby` may be JRuby, which the guard cannot tell from
 the line: the code of each is read whole only in the workspace's folder, as
 inline Python is (`cd /tmp && ruby -e 'puts 1'` is `unknown`). `mruby` and
 `mirb`, the embedded Ruby, are interpreters of a standard library of their own,
-whose code is not read, as perl's and lua's are not. `irb` reads its input as Ruby, after the `.irbrc` it finds, so
+whose code is not read, as lua's is not. `irb` reads its input as Ruby, after the `.irbrc` it finds, so
 never whole, and not after `-r` or `-I`; `irb FILE` and `erb FILE` run a
 file of the workspace's own, as `ruby FILE` does; `erb` runs the Ruby of the
 template it reads from its input, which the guard does not read: `unknown`.
@@ -6245,6 +6245,39 @@ run Ruby or its commands, and `asdf plugin add` downloads a plugin.
 `--local`, writes the settings every bundle of the user reads, and `bundle plugin
 install` downloads and runs a plugin: `unknown`; `bundle init --gemspec FILE` evaluates the
 gemspec, so it is judged as a project file at that path.
+
+**Perl.** `perl -e CODE` and `perl -E CODE` are read the same way, for the
+program named `perl` alone (`perl5`, `perl-rename` and `prename` are not
+read as Perl): the options are read up to the script or the code's own
+arguments (a word that is no option, `-` or `--`); `-e` and `-E` also in a
+bundle (`-le`, `-lne`) or with the code attached (`-eCODE`: the rest of the word
+is the code), and several, which perl joins with a line's end into one
+script (a line's end ends no statement, so `-e 'print 1' -e 'unlink "x"'` does
+not parse, and `-e 'print 1;' -e 'unlink "x"'` is read as one); `-w`, `-W`,
+`-X`, `-f`, `-a`, `-l` and `-0` with their octal or hex digits pass. `-n` and
+`-p` pass too, but perl wraps the code in `while (<>) { … }`, and `<>` opens
+each operand as `open` does with two arguments (an operand that ends in `|`
+runs a program), so such a line is read for what its code does and is never
+safe. `-i` is read as before (`perl_edits` judges `perl -pi -e 's/a/b/'` as
+an edit, and any other `-i` line is `unknown`), as are `-M`, `-m`, `-I`,
+`-x`, `-S`, `-s`, `-d`, `-D`, `-C`, `-F`, `-T`, `-t`, `-u`, `-U`, `-c`, `-v`,
+`-V`, the long options and any other: they load other code, find it
+elsewhere, read it in another encoding or do not run it, so the line is not
+read: `unknown`. Its input (a here-document, a here-string, `perl -`) is read
+as code too, but after one of those options (`perl -I lib <<'PL'`) it is not
+read, as before. Read whole only as `perl -e CODE` (or `-E`) alone, with
+nothing but plain words that are no option after it (they only fill `@ARGV`,
+which understood code never reads): no other option, no assignment in front of
+it, no runner, and code Perl is understood in (a small subset, see
+[Code](code.md#the-strict-subset)). Perls before 5.26 have `.` in `@INC`, and
+`-E` and `use` look there for `feature.pm` and the like, so the code is read
+whole only in the workspace's folder, as `ruby` is (`cd /tmp && perl -e
+'print 1'` is `unknown`). `PERL5OPT` and `PERL5DB`, set on the line or
+exported, make any `perl` the line starts load a module or run code first: a
+non-empty value is `unknown`, "loads Perl code the guard does not read";
+`PERL5LIB` and `PERLLIB` name folders it looks in, judged by where they are
+as `RUBYLIB` is (`PERL5LIB=lib perl x.pl` is safe, `PERL5LIB=/tmp/x perl x.pl`
+is `unknown`, "loads Perl code from outside the workspace").
 
 **Where the script is.** Each interpreter's options are read with its own
 table of the options that take a value, so the word after one is its value
@@ -6957,8 +6990,8 @@ keys in it`. Another folder that holds a key without being one (`~/.config`,
   -y -f`, an editor, `column`. The list above is what is known; a program
   outside it is `effect`'s `Unknown`, and a script file is the workspace's own
   code and not read.
-- **Inline code that opens a file is a read of it.** Python, JavaScript and
-  Ruby given inline are read (see [Inline code](#inline-code)), and an `open()` in a
+- **Inline code that opens a file is a read of it.** Python, JavaScript, Ruby and
+  Perl given inline are read (see [Inline code](#inline-code)), and an `open()` in a
   mode that reads, `Path.read_text` and `read_bytes`, `readFileSync`,
   `readFile`, `fs.promises.readFile`, `createReadStream`, `openSync`,
   `Deno.readTextFile`, and the source of `shutil.copy*`, `copytree` and
@@ -7145,9 +7178,9 @@ A line is never safe because the guard gave up on it. These come back risky:
   as they are (a lone `\r` there is already unreadable).
 - A program or script known only when it runs: `$CMD`, `eval "$x"`, `trap "$x" EXIT`, `iex $s`,
   `-EncodedCommand`.
-- Code handed to an interpreter that is not read: Perl (beyond `perl -pi`),
-  PHP and Lua (Ruby is read, but not after an option that loads other code:
-  see [Inline code](#inline-code)), `erb`'s templates, and xonsh's, a shell
+- Code handed to an interpreter that is not read: PHP and Lua (Ruby and Perl
+  are read, but not after an option that loads other code: see
+  [Inline code](#inline-code)), `erb`'s templates, and xonsh's, a shell
   whose language is Python and its own (`xonsh -c 'rm -rf ~'`, `echo … | xonsh`; a script file it is
   given, `xonsh build.xsh`, is the workspace's own, as `python3 x.py` is;
   its `-D`, `--shell-type` and `-st` take a value, and `--rc` every word
@@ -7160,8 +7193,8 @@ A line is never safe because the guard gave up on it. These come back risky:
   (`python3 -m timeit CODE`), and `NODE_OPTIONS` that load a module in front
   of a program (see [Inline code](#inline-code)); a process substitution that
   downloads, or a script deno fetches from the network, run as a script, is
-  `run_downloaded`. Python and JavaScript given inline
-  (`python3 -c`, `node -e`, `bun -e`, `deno eval`) are read, and what they do
+  `run_downloaded`. Python, JavaScript, Ruby and Perl given inline
+  (`python3 -c`, `node -e`, `bun -e`, `deno eval`, `ruby -e`, `perl -e`) are read, and what they do
   is judged, but a line is safe only for code read whole: written whole on the
   line, with no option or environment around the interpreter, and made of
   plain statements and calls on a short list. Any other code is `unknown`,

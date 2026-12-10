@@ -67,6 +67,12 @@ javascript finds=delete reason="deletes your home directory" | function f() { re
 javascript rules=unknown | require('fs').rmSync('dist', {recursive: true, force: true})
 javascript rules=unknown | require('fs').unlinkSync('/tmp/x')
 
+# Perl's deletes.
+perl finds=delete | unlink "/home/me/x";
+perl finds=delete | use File::Path;\nrmtree('/home/me');
+perl finds=delete reason="deletes your home directory" | use File::Path qw(remove_tree);\nremove_tree($ENV{HOME});
+perl finds=delete | rename('/home/me', '/tmp/x');
+
 # Ruby's deletes.
 ruby finds=delete reason="deletes your home directory" | FileUtils.rm_rf(Dir.home)
 ruby finds=delete | File.delete('/home/me/x')

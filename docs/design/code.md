@@ -2,8 +2,8 @@
 
 `milo-guards-code` reads code of another language and says what it is
 certain to do. It holds the readers of Python, JavaScript (Node, Bun and
-Deno) and Ruby that the shell guard uses for `python3 -c`, `node -e`, `ruby
--e` and a here-document fed to an interpreter, as a crate of its own: the
+Deno), Ruby and Perl that the shell guard uses for `python3 -c`, `node -e`, `ruby
+-e`, `perl -e` and a here-document fed to an interpreter, as a crate of its own: the
 script guard
 ([Script](script.md)) judges with it the code a tool runs directly, with no
 shell line around it, and a guard of the files an agent writes could judge a
@@ -30,13 +30,13 @@ way, on by default, with ts-parser-perl 2.1 (the maintained grammar of the
 tree-sitter-perl organisation; the older `tree-sitter-perl` crate is not used:
 its scanner writes a heredoc's word into a buffer of 1,000 bytes with no
 bound and calls the host's `isw*` functions throughout). Perl is read
-for its acts (see "What the reader finds") and not understood yet:
-`understand` says `NotUnderstood`, `parses` says whether the grammar read it
-with no error (the grammar's recovery closes a parenthesis left open at the
-end of the code with a token of its own that holds no text, and a string with
-an `unterminated_quote`; both are taken as an error here, so `print (` does
-not parse) and the shell does not hand Perl to the reader, so every Perl line
-stays `unknown`. PHP and Lua are later work, a
+for its acts (see "What the reader finds") and understood only in a small
+subset (see "Perl is held to a smaller subset"): `parses` says whether the
+grammar read it with no error (the grammar's recovery closes a parenthesis
+left open at the end of the code with a token of its own that holds no text,
+and a string with an `unterminated_quote`; both are taken as an error here, so
+`print (` does not parse). The shell hands it `perl -e` and `perl -E` (and
+their bundles) and Perl read from the input. PHP and Lua are later work, a
 language at a time, each with what `read` finds, the strict subset
 `understand` accepts, a scan of its own before the parse and a feature of
 its own.
@@ -73,7 +73,10 @@ all, and nor has understood Ruby: Ruby looks in no folder of the code's own
 for what it loads by itself (its `$LOAD_PATH` holds no `.`, and RubyGems
 and the gems it starts with load from where they are installed), so a
 caller that keeps the options and the variables that add one (`-I`, `-r`,
-`RUBYOPT`, `RUBYLIB`) apart reads it from anywhere.
+`RUBYOPT`, `RUBYLIB`) apart reads it from anywhere. Understood Perl has no
+`use` and no import either, and says `imports: false`; but perls before 5.26
+have `.` in `@INC`, and `-E` loads `feature.pm`, so the shell reads it whole
+only where the folder is the workspace's, as it does for `JRuby`.
 
 Six more functions are for what a caller meets next to the code:
 
@@ -452,6 +455,56 @@ understood only when all of these hold:
    that starts with `-`, or none with `ruby`, is not understood, and `read`
    gives an `Unread` act for it. Strings between quotes (with `#{…}` of what
    is understood), numbers, symbols, arrays and hashes of them are.
+
+6. **Perl is held to a smaller subset, read from the text, not the tree.**
+   Perl's lexer decides whether `/` divides or starts a pattern, whether `<`
+   is less-than or a glob or a heredoc, and whether `{` is a block or a hash
+   from the tokens before it, and no grammar reproduces that; so the check
+   is a pass over the bytes (`strict/perl_subset.rs`) that keeps the state
+   Perl does (a term or an operator comes next), after the grammar has read
+   the code with no error. What it does not name is not understood. The code
+   is ASCII with no control character but a line feed and a tab, no first
+   line `#!`, no line that starts with `=` and a letter (a document), no
+   `__END__` or `__DATA__`. Its statements are an expression, `my` of `$x`,
+   `@a`, `%h` or a list of them with or without `=` (a name is declared once
+   its statement ends, in the block it is in, so `my $x = $x` and a name
+   past the block that declared it are not understood), `if`, `elsif`,
+   `else`, `unless` with blocks, and the modifiers `if` and `unless`; an
+   assignment or `op=` is to what `my` declared (a scalar, an element, an
+   array, a hash). Its values are numbers (no `0x`, `0b`, `_`, leading
+   zero, `1.`, `1..2`); strings in `'…'`; strings in `"…"` whose escapes are
+   `\n \t \r \0 \\ \" \$ \@ \e \a` and that interpolate only `$name`,
+   `${name}` and `@name` of declared names, not followed by `[`, `{`, `-`, `:`
+   or `'`; parenthesised lists; a plain word before `=>`; `$a[…]` and
+   `$h{…}` of declared names (a plain word in the braces is the key). Its
+   operators are `+ - * / % **` and `.`; `x` only before a number; `== != < >
+   <= >= <=>`, `eq ne lt gt le ge cmp`; `&& || ! and or`; `?:`; `/` only right
+   after a number, a `$name` or `)`; a sign only before a number, a variable
+   or a group (`-e $x` is a file test, `-foo` a string); and no `++`, `--`,
+   `//`, `..`, `->`, `=~`, `!~`, `<<`, `>>`, `&`, `|`, `^`, `~`, `\`, `xor`,
+   `not`. A sign after a scalar, with a space before it and none after
+   (`print $x -1`), is not understood: Perl reads `$x` as a file handle
+   there. Its calls are `print`, `printf`, `say`, `sprintf`, `length`, `uc`,
+   `lc`, `ucfirst`, `lcfirst`, `join`, `reverse`, `abs`, `int`, `sqrt`, `sin`,
+   `cos`, `atan2`, `exp`, `log`, `hex`, `oct`, `ord`, `chr`, `index`, `rindex`,
+   `substr`, `scalar`, `defined`, `time`, `push`, `pop`, `shift` and `unshift`
+   of a declared array, `sort` of one (no block, no sub), `keys` and `values`
+   of a declared hash, `exists` and `delete` of an element of one: each with
+   its arguments given (`shift` and `print` alone work on `@ARGV` and `$_`),
+   called and never named as a value, with `STDOUT` or `STDERR` allowed right
+   after `print`, `printf` and `say`, and no other handle (`print $fh "x"`,
+   `print {$fh} …`). Any other word is not understood, `use`, `no`,
+   `require`, `do`, `eval`, `local`, `our`, `return`, `goto`, `die`, `exit`,
+   `sub`, `package`, `BEGIN`, `format`, a label, a loop, a quote-like operator
+   (`q qq qw qx qr m s tr y`, also as a hash key), a pattern, a heredoc, a
+   backtick, `<…>`, a file test, `&name`, `*name`, `$$x`, `${ … }`, `$#a`, a
+   name nothing declared (so no `%ENV`, `@ARGV`, `$_` or punctuation
+   variable, and `my` may not declare `ENV`, `INC`, `SIG`, `ARGV`, `STDIN`,
+   `STDOUT`, `STDERR` or `_`), a name joined to a package (`Foo::bar`,
+   `print'x'`), and `my` anywhere but the start of a statement. The shell
+   hands Perl `-e` and `-E` alone for a line to be safe: `-n` and `-p` wrap
+   the code in `while (<>)`, and `<>` opens each operand as `open` does with
+   two arguments, so a name that ends in `|` runs a program.
 
 `print(1+1)`, `console.log(1)`, `puts 'a-b'.split('-').join`, `import
 sys; print(sys.version)` and `open('out.txt','w')` are understood. `import

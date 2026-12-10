@@ -13,6 +13,7 @@ pub(crate) enum Language {
     Python,
     JavaScript,
     Ruby,
+    Perl,
 }
 
 /// Code given with a flag is not read: the line is `unknown`, unless it has

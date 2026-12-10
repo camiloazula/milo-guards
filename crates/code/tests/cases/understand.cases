@@ -165,10 +165,6 @@ python2 understand=no | import sys\nsys.exit(0)
 # Ruby that computes and prints is understood, and loads nothing when it
 # runs: Ruby looks in no folder of the code's own for a library it loads
 # by itself.
-# Nothing in Perl is understood yet.
-perl understand=no | print 1
-perl understand=no |
-perl understand=no | my $x = 1 + 1;
 ruby understand=yes acts="" | puts 1 + 1
 ruby understand=yes | puts 'hi'
 ruby understand=yes | print "a", "b"
@@ -329,3 +325,290 @@ ruby understand=no | File.read('x', true ? {} : nil)
 ruby understand=no | a = [1]\nFile.read('x', a[0])
 ruby understand=yes | puts File.read('x', 10, 0)
 ruby understand=yes | puts File.read('x', nil, 0)
+
+# Perl that computes and prints is understood, from a small allow-list: its
+# lexer reads a `/`, a `<` or a `{` by what comes before it, so the subset is
+# what one pass over the text accepts, and no parse decides it. Nothing in it
+# loads a library.
+perl understand=yes acts="" | print 1 + 1;
+perl understand=yes acts="" | print 1+1
+perl understand=yes acts="" | print 'hi';
+perl understand=yes acts="" | print "a", "b";
+perl understand=yes acts="" | say "hi";
+perl understand=yes acts="" | printf("%05d\\n", 42);
+perl understand=yes acts="" | print sprintf('%s-%s', 'a', 'b');
+perl understand=yes acts="" | print "line\\n";
+perl understand=yes acts="" | print "tab\\there\\\\ \\" \\$ \\@ \\e \\a \\0 \\r";
+perl understand=yes acts="" | print STDERR "x";
+perl understand=yes acts="" | print STDOUT 1;
+perl understand=yes acts="" | print(STDERR "x");
+perl understand=yes acts="" | my $x = 1;\nprint $x;
+perl understand=yes acts="" | my $x = 1;\n$x += 2;\nprint $x;
+perl understand=yes acts="" | my ($a, $b) = (1, 2);\nprint $a + $b;
+perl understand=yes acts="" | my ($a, $b);\n$a = 1;\n$b = $a * 3;\nprint $b;
+perl understand=yes acts="" | my @a = (1, 2, 3);\nprint $a[0], scalar(@a);
+perl understand=yes acts="" | my @a = (3, 1, 2);\nprint join(',', sort @a);
+perl understand=yes acts="" | my @a;\npush @a, 1, 2;\nmy $v = pop @a;\nunshift @a, 0;\nshift(@a);\nprint $v;
+perl understand=yes acts="" | my %h = (a => 1, b => 2);\nprint $h{a} + $h{'b'};
+perl understand=yes acts="" | my %h = (a => 1);\nprint join(',', keys %h), values %h;
+perl understand=yes acts="" | my %h = (a => 1);\nprint exists $h{a} ? 'y' : 'n';
+perl understand=yes acts="" | my %h = (a => 1);\ndelete $h{a};\n$h{c} = 2;\nprint defined $h{c};
+perl understand=yes acts="" | my $x = 1;\nif ($x > 0) { print 'pos' } elsif ($x < 0) { print 'neg' } else { print 'zero' }
+perl understand=yes acts="" | my $x = 1;\nunless ($x) { print 0 } else { print 1 }
+perl understand=yes acts="" | my $x = 1;\nprint $x if $x;
+perl understand=yes acts="" | my $x = 1;\nprint $x unless $x == 2;
+perl understand=yes acts="" | my $x = 2;\nprint $x % 2 ? 'odd' : 'even';
+perl understand=yes acts="" | my $x = 4;\nprint $x / 2;
+perl understand=yes acts="" | my $x = 4;\nprint $x/2;
+perl understand=yes acts="" | print 4 / 2;
+perl understand=yes acts="" | print((1 + 2) / 3);
+perl understand=yes acts="" | print 'a' . 'b' x 3;
+perl understand=yes acts="" | print "ab" x 3;
+perl understand=yes acts="" | my $n = 'b';\nprint "a${n}c $n";
+perl understand=yes acts="" | my @l = (1, 2);\nprint "@l";
+perl understand=yes acts="" | print length("abc") + abs(-2) + int(2.5) + sqrt(4) + hex('ff') + oct('7');
+perl understand=yes acts="" | print uc 'a', lc 'B', ucfirst('c'), lcfirst('D');
+perl understand=yes acts="" | print ord('a'), chr(65), index('abc', 'b'), rindex('abc', 'b'), substr('abc', 1, 1);
+perl understand=yes acts="" | print sin(0), cos(0), atan2(1, 1), exp(1), log(10);
+perl understand=yes acts="" | print reverse(1, 2);
+perl understand=yes acts="" | print time;
+perl understand=yes acts="" | print time - 1;
+perl understand=yes acts="" | print time();
+perl understand=yes acts="" | print 1 && 2 || 3;
+perl understand=yes acts="" | print 1 and print 2;
+perl understand=yes acts="" | print 'a' eq 'b' ? 1 : 2;
+perl understand=yes acts="" | print 1 <=> 2, 'a' cmp 'b', 1 != 2;
+perl understand=yes acts="" | print !1;
+perl understand=yes acts="" | print -1, +2, - 3;
+perl understand=yes acts="" | print 1e3 + 1.5 + 10;
+perl understand=yes acts="" | # a comment\nprint 1;
+perl understand=yes acts="" | print 1; # trailing
+perl understand=yes acts="" | my $s = 'a';\n$s .= 'b';\nprint $s
+perl understand=yes acts="" | print 'it\\'s', 'a\\\\b';
+
+# Perl outside the subset is not understood. It does not parse, or holds no
+# statement.
+perl understand=no | print(
+perl understand=no |
+perl understand=no | ;
+perl understand=no | # only a comment
+perl understand=no | =pod\nonly a comment\n=cut
+# What Perl runs with a line of its own, or a document.
+perl understand=no | #!/usr/bin/perl\nprint 1;
+perl understand=no | print 1;\n=head1 x\n=cut\nprint 2;
+perl understand=no | print 1;\n__END__\nprint 2;
+perl understand=no | print 1;\n__DATA__\nx
+perl understand=no | print "é";
+perl understand=no | print 1\u{1}
+# No name nothing declared: no `$_`, `%ENV`, `@ARGV`, punctuation variable.
+perl understand=no | print $x;
+perl understand=no | my $x = $x;
+perl understand=no | print $x;\nmy $x = 1;
+perl understand=no | print $_;
+perl understand=no | print $ENV{HOME};
+perl understand=no | print @ARGV;
+perl understand=no | print $0, $1, $&, $$, $@, $!;
+perl understand=no | my $_ = 1;
+perl understand=no | my %ENV = (a => 1);
+perl understand=no | my @ARGV;
+perl understand=no | my $x = 1;\nprint $y;
+perl understand=no | my $x = 1;\nprint @x;
+perl understand=no | my $x = 1;\nprint $x[0];
+perl understand=no | my @x;\nprint $x;
+perl understand=no | my $x = 1;\nprint $x{a};
+perl understand=no | if (1) { my $x = 1 }\nprint $x;
+perl understand=no | my $x = 1, print $x;
+perl understand=no | if (my $x = 1) { print 1 }
+# An assignment only to what `my` declared.
+perl understand=no | $x = 1;
+perl understand=no | our $x = 1;
+perl understand=no | local $x = 1;
+perl understand=no | my $x;\n($x) = 1;
+perl understand=no | my $x;\n1 = $x;
+perl understand=no | my $x;\nuc($x) = 1;
+# A string that interpolates more than a declared name.
+perl understand=no | print "$x";
+perl understand=no | my $x = 1;\nprint "$x[0]";
+perl understand=no | my $x = 1;\nprint "$x{a}";
+perl understand=no | my $x = 1;\nprint "$x->[0]";
+perl understand=no | my $x = 1;\nprint "$x::y";
+perl understand=no | my $x = 1;\nprint "$x's";
+perl understand=no | my $x = 1;\nprint "${x}[0]";
+perl understand=no | my $x = 1;\nprint "${ x }";
+perl understand=no | my $x = 1;\nprint "${\\ $x}";
+perl understand=no | my @a;\nprint "@{[ 1 ]}";
+perl understand=no | print "a@b.com";
+perl understand=no | print "cost $";
+perl understand=no | print "$$";
+perl understand=no | print "\\x41";
+perl understand=no | print "\\U a";
+perl understand=no | print "\\01";
+perl understand=no | print "a\\\nb";
+perl understand=no | print "@{[ system 'id' ]}";
+# What reads a `/`, a `<` or a `{` by context.
+perl understand=no | print /a/;
+perl understand=no | print 1 // 2;
+perl understand=no | print 'a' / 2;
+perl understand=no | my @a;\nprint $a[0] / 2;
+perl understand=no | print time / 2;
+perl understand=no | print <STDIN>;
+perl understand=no | print <>;
+perl understand=no | print <<EOF;\nx\nEOF
+perl understand=no | print 1 << 2;
+perl understand=no | print {STDERR} 1;
+perl understand=no | print {1} 1;
+perl understand=no | print [1];
+perl understand=no | print {a => 1};
+perl understand=no | { print 1 }
+perl understand=no | print $x -1;
+perl understand=no | my $x = 1;\nprint $x -1;
+# The same scalar and white space before a `/`, `?`, `<`, `%` or `*` with no
+# white space after it: Perl may read a pattern, a glob or a hash there, and
+# what the reader takes for a string after it for code.
+perl understand=no | my $x = 1;\nprint $x /2 . "/; print STDERR 1; print ";
+perl understand=no | my $x = 1;\nprint $x /2;
+perl understand=no | my $x = 1;\nprint $x <2;
+perl understand=no | my $x = 1;\nprint $x %2;
+perl understand=no | my $x = 1;\nprint $x *2;
+perl understand=no | my $x = 1;\nprint $x ?2:1;
+perl understand=yes acts="" | my $x = 1;\nprint $x / 2;
+perl understand=yes acts="" | my $x = 1;\nprint $x/2;
+perl understand=no | my $x = 1;\nprint $x "a";
+perl understand=no | my $x = 1;\nprint $x <<2;
+# Quote-like operators, patterns, matches.
+perl understand=no | print q(a);
+perl understand=no | print qq(a);
+perl understand=no | print qw(a b);
+perl understand=no | print qx(id);
+perl understand=no | print `id`;
+perl understand=no | print m/a/;
+perl understand=no | my $x = 'a';\n$x =~ s/a/b/;
+perl understand=no | my $x = 'a';\n$x =~ tr/a/b/;
+perl understand=no | my $x = 'a';\nprint $x =~ /a/;
+perl understand=no | my $x = 'a';\nprint $x !~ /a/;
+perl understand=no | print y/a/b/;
+perl understand=no | print split(/,/, 'a,b');
+perl understand=no | print q => 1;
+perl understand=no | my %h;\nprint $h{s};
+perl understand=no | my %h;\nprint $h{q};
+# Calls and words off the list, and the forms of those on it.
+perl understand=no | system('ls');
+perl understand=no | exec 'ls';
+perl understand=no | unlink 'x';
+perl understand=no | open(F, '>x');
+perl understand=no | open(my $f, '<', 'x');
+perl understand=no | print $fh 'x';
+perl understand=no | print FH 'x';
+perl understand=no | print STDERR;
+perl understand=no | print STDERR, 1;
+perl understand=no | print STDIN 1;
+perl understand=no | print;
+perl understand=no | print();
+perl understand=no | print foo;
+perl understand=no | print foo => 1;
+perl understand=no | print 'a' x $n;
+perl understand=no | print 'a' x 'b';
+perl understand=no | print 3x4;
+perl understand=no | print 1 . 2 . .5;
+perl understand=no | print 1..2;
+perl understand=no | print 1.;
+perl understand=no | print 1.5.2;
+perl understand=no | print 0x1f;
+perl understand=no | print 1_000;
+perl understand=no | print 09;
+perl understand=no | print 010;
+perl understand=no | print 1eq 2;
+perl understand=no | print -e 'x';
+perl understand=no | print -f $x;
+perl understand=no | print -foo;
+perl understand=no | print - -1;
+perl understand=no | print --1;
+perl understand=no | my $x = 1;\n$x++;
+perl understand=no | my $x = 1;\n++$x;
+perl understand=no | my $x = 1;\n$x //= 2;
+perl understand=no | print 1 ^ 2;
+perl understand=no | print 1 | 2;
+perl understand=no | print 1 & 2;
+perl understand=no | print ~1;
+perl understand=no | print 1 xor 2;
+perl understand=no | print not 1;
+perl understand=no | print 1 ? 2;
+perl understand=no | print \\1;
+perl understand=no | print &f;
+perl understand=no | print *STDOUT;
+perl understand=no | print $$x;
+perl understand=no | print ${x};
+perl understand=no | print $#a;
+perl understand=no | print $x->[0];
+perl understand=no | print Foo::bar();
+perl understand=no | print Foo->bar;
+perl understand=no | print CORE::print 1;
+perl understand=no | print'x';
+perl understand=no | print::x;
+perl understand=no | print(1)->x;
+perl understand=no | my @a;\nmy @b = sort { $a <=> $b } @a;
+perl understand=no | my @a;\nsort(sub { 1 }, @a);
+perl understand=no | my @a;\nprint sort keys @a;
+perl understand=no | my @a;\nprint sort(1, 2);
+perl understand=no | my @a;\npush $a, 1;
+perl understand=no | push @a, 1;
+perl understand=no | my @a;\nmy $x = 1;\npush $x, 1;
+perl understand=no | print shift;
+perl understand=no | print pop;
+perl understand=no | print shift @ARGV;
+perl understand=no | my %h;\nprint keys $h{a};
+perl understand=no | my %h;\nprint keys %g;
+perl understand=no | my %h;\ndelete $h;
+perl understand=no | my %h;\ndelete $h{a}{b};
+perl understand=no | my %h;\nprint exists $g{a};
+perl understand=no | my @a;\nprint @a[0, 1];
+perl understand=no | my %h;\nprint @h{'a', 'b'};
+perl understand=no | my %h;\nprint %h{'a'};
+perl understand=no | my @a;\nprint $a [0];
+perl understand=no | my @a;\nprint @a{0};
+# Loops, subs, packages, blocks, imports, jumps, labels.
+perl understand=no | for my $i (1, 2) { print $i }
+perl understand=no | foreach (1, 2) { print }
+perl understand=no | while (0) { print 1 }
+perl understand=no | until (1) { print 1 }
+perl understand=no | print 1 for 1, 2;
+perl understand=no | print 1 while 0;
+perl understand=no | print 1 until 1;
+perl understand=no | print 1 foreach 1;
+perl understand=no | sub f { 1 }
+perl understand=no | my $f = sub { 1 };
+perl understand=no | package Foo;
+perl understand=no | BEGIN { print 1 }
+perl understand=no | END { print 1 }
+perl understand=no | use strict;
+perl understand=no | no strict;
+perl understand=no | require 'x.pl';
+perl understand=no | do 'x.pl';
+perl understand=no | do { 1 };
+perl understand=no | eval '1';
+perl understand=no | eval { 1 };
+perl understand=no | return 1;
+perl understand=no | goto END;
+perl understand=no | FOO: print 1;
+perl understand=no | die 'x';
+perl understand=no | exit 0;
+perl understand=no | print 1; exit;
+perl understand=no | format STDOUT =\nx\n.
+perl understand=no | if (1) { print 1 } else if (2) { print 2 }
+perl understand=no | if (1) print 1;
+perl understand=no | if () { print 1 }
+perl understand=no | if (1) { print 1
+perl understand=no | print 1 }
+perl understand=no | unless (1) { print 1 } elsif (2) { print 2 } else
+perl understand=no | else { print 1 }
+perl understand=no | elsif (1) { print 1 }
+perl understand=no | print 1 if;
+perl understand=no | print 1 if 1 if 2;
+perl understand=no | my;
+perl understand=no | my $x my $y;
+perl understand=no | my $x : shared;
+perl understand=no | my ($x $y);
+perl understand=no | my ($x, 1);
+perl understand=no | my $x = ;
+perl understand=no | my 1;
+perl understand=no | my => 1;

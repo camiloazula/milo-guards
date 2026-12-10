@@ -1599,10 +1599,12 @@ fn unread(value: &Arg) -> bool {
             if written_from_pwd(text, source))
 }
 
-/// The variables Ruby and its tools load code through: `RUBYOPT` and
-/// `RAKEOPT` hold options (`-r` loads a file first), `RUBYLIB`, `GEM_HOME`,
-/// `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG` and `BUNDLE_SETTINGS` say
-/// where the code it requires is. The name is matched in any case where
+/// The variables Ruby and its tools, and Perl, load code through: `RUBYOPT`
+/// and `RAKEOPT` hold options (`-r` loads a file first), `RUBYLIB`,
+/// `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG` and
+/// `BUNDLE_SETTINGS` say where the code it requires is; Perl's `PERL5OPT` is
+/// options (`-M` loads a module first), `PERL5DB` the code the debugger runs,
+/// `PERL5LIB` and `PERLLIB` the folders it looks for modules in. The name is matched in any case where
 /// `any_case` (a Windows shell, or a Windows machine, reads the names of
 /// variables so), and as written otherwise.
 pub(crate) fn ruby_loader(name: &str, any_case: bool) -> Option<&'static str> {
@@ -1795,13 +1797,16 @@ pub(crate) fn is_option_loader(loader: &str) -> bool {
     OPTION_LOADERS.contains(&loader)
 }
 
-/// The loaders of [`RUBY_LOADERS`] that hold options: Ruby's, `JRuby`'s and
+/// The loaders of [`RUBY_LOADERS`] that hold options (or, for `PERL5DB`, code):
+/// Perl's, Ruby's, `JRuby`'s and
 /// `TruffleRuby`'s, rake's, the ones rspec and rake's test task hand a test
 /// run (`SPEC_OPTS`, `TESTOPTS`), the ones rubocop reads as more arguments
 /// (`RUBOCOP_OPTS`), and the JVM's (`JAVA_TOOL_OPTIONS` of every
 /// JVM, `JDK_JAVA_OPTIONS` of `java`, `JAVA_OPTS` of the scripts that start
 /// one, `JRuby`'s among them).
-const OPTION_LOADERS: [&str; 14] = [
+const OPTION_LOADERS: [&str; 16] = [
+    "PERL5OPT",
+    "PERL5DB",
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",
@@ -1819,7 +1824,11 @@ const OPTION_LOADERS: [&str; 14] = [
 ];
 
 /// The names of [`ruby_loader`].
-const RUBY_LOADERS: [&str; 33] = [
+const RUBY_LOADERS: [&str; 37] = [
+    "PERL5OPT",
+    "PERL5DB",
+    "PERL5LIB",
+    "PERLLIB",
     "RUBYOPT",
     "JRUBY_OPTS",
     "TRUFFLERUBYOPT",

@@ -27,10 +27,18 @@
 //!   sets none of those;
 //! - it reaches into nothing: no attribute that starts with an underscore, and
 //!   in JavaScript no member other than `length` and the methods on the list.
+//!
+//! Ruby is held to more, and Perl to a smaller subset that is not read from
+//! the grammar's tree but from the text, in `perl_subset`: Perl's lexer
+//! reads a `/`, a `<` or a `{` by what comes before it, which no grammar
+//! reproduces.
 
 use std::collections::HashSet;
 
 use tree_sitter::Node;
+
+#[cfg(feature = "perl")]
+mod perl_subset;
 
 use super::{walk, Ancestor, Language};
 use crate::unit::{Budget, Parsed, MAX_TREE_DEPTH};
@@ -52,7 +60,9 @@ pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Op
         Language::Ruby => ruby(code, budget).then_some(false),
         #[cfg(not(feature = "ruby"))]
         Language::Ruby => None,
-        // Perl is not read yet, so none of it is understood.
+        #[cfg(feature = "perl")]
+        Language::Perl => perl(code, budget).then_some(false),
+        #[cfg(not(feature = "perl"))]
         Language::Perl => None,
     }
 }
@@ -379,6 +389,15 @@ fn python_node(
             .is_some_and(|function| matches!(function.kind(), "identifier" | "attribute")),
         _ => false,
     }
+}
+
+/// Perl code that is read whole: it parses with no error, and the text is in
+/// the subset of `perl_subset`, which is written over the text and not over
+/// the tree, since Perl's lexer reads a `/`, a `<` or a `{` by what came
+/// before it, and no grammar does.
+#[cfg(feature = "perl")]
+fn perl(code: &str, budget: &Budget) -> bool {
+    matches!(crate::perl::parse(budget, code), Parsed::Tree(_)) && perl_subset::accepts(code)
 }
 
 /// The calls of a name alone that only compute and print, in Ruby.

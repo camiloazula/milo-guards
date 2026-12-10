@@ -2030,8 +2030,8 @@ impl Checker<'_> {
         }
     }
 
-    /// The variables Ruby and its tools load code through, which any program
-    /// may hand to a Ruby it starts: `RUBYOPT` for the libraries and load
+    /// The variables Ruby and its tools, and Perl, load code through, which any
+    /// program may hand to a Ruby or a Perl it starts: `RUBYOPT` for the libraries and load
     /// paths it names (`-r`, `-I`, `--require`; its other options that
     /// change nothing about what is loaded are let be), the others for the
     /// folders and files they name. A path outside the workspace, an option
@@ -2123,6 +2123,13 @@ impl Checker<'_> {
             return;
         };
         match loader {
+            // Perl's options load modules, and its debugger variable is code:
+            // neither is read.
+            "PERL5OPT" | "PERL5DB" => {
+                if !text.trim().is_empty() {
+                    self.add(Rule::Unknown, PERL_LOADS, Some(value));
+                }
+            }
             "RAKEOPT" => {
                 if rake && !text.trim().is_empty() {
                     self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
@@ -2168,6 +2175,8 @@ impl Checker<'_> {
                 }
                 let why = if manager {
                     MANAGER_OUTSIDE
+                } else if matches!(loader, "PERL5LIB" | "PERLLIB") {
+                    PERL_OUTSIDE
                 } else {
                     LOADS_OUTSIDE
                 };
@@ -4134,6 +4143,14 @@ const LOADS_THROUGH: &str = "loads code through the environment that the guard d
 /// Why a library, a load path or a project file outside the workspace is
 /// code the guard does not read.
 const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
+
+/// Why a Perl module found by `PERL5LIB` or `PERLLIB` outside the workspace
+/// is code the guard does not read.
+const PERL_OUTSIDE: &str = "loads Perl code from outside the workspace";
+
+/// Why `PERL5OPT` and `PERL5DB`, which make Perl load a module or run code
+/// first, leave a line unknown.
+const PERL_LOADS: &str = "loads Perl code the guard does not read";
 
 /// Why a script a shell or a cmdlet runs by its path, from outside the
 /// workspace, is code the guard does not read.

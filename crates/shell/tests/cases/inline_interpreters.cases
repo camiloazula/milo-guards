@@ -699,7 +699,7 @@ posix finds=unknown | ruby -r json <<'RB'\nsystem("rm -rf ~")\nRB
 posix finds=delete | ruby --enable frozen-string-literal <<'RB'\nsystem("rm -rf ~")\nRB
 posix finds=unknown | php -d display_errors=1 <<'PHP'\n<?php system("rm -rf ~");\nPHP
 posix finds=unknown | lua -l socket <<'LUA'\nos.execute("rm -rf ~")\nLUA
-posix finds=unknown | perl - <<'PL'\nsystem("rm -rf ~");\nPL
+posix finds=delete | perl - <<'PL'\nsystem("rm -rf ~");\nPL
 posix finds=delete | python3 -W ignore <<'PY'\nimport shutil\nshutil.rmtree('/home/me')\nPY
 posix finds=delete | python3 -X dev <<'PY'\nimport shutil\nshutil.rmtree('/home/me')\nPY
 posix finds=delete | node -r dotenv/config <<'JS'\nrequire('fs').rmSync('/home/me', {recursive: true})\nJS
@@ -2062,3 +2062,112 @@ posix finds=unknown | truffleruby -Xfoo x.rb
 posix finds=unknown | truffleruby -w -Xfoo x.rb
 posix safe | truffleruby x.rb
 posix safe | truffleruby -w x.rb
+
+# Perl's code: every `-e` and `-E` (also in a bundle, `-le`, `-lne`, and with
+# the code attached, `-eCODE`), perl joining them with a line's end into one
+# script; the loops `-n` and `-p` around it, which open the operands as
+# `<>` does (`cmd|` runs), so the line is never safe; the switches that change
+# nothing about what is loaded pass (`-w`, `-W`, `-X`, `-f`, `-a`, `-l` and
+# `-0` with their digits). The options that load other code or find it
+# elsewhere (`-M`, `-m`, `-I`, `-x`, `-S`, `-s`, `-d`, `-D`), that read it
+# in another encoding or split by a pattern (`-C`, `-F`), that only check
+# (`-c`, `-T`, `-t`, `-u`, `-U`), the long options and any other it does not
+# know leave the code not read: unknown. `-i` is `perl_edits`'s, as before.
+posix safe | perl -e 'print "a"' -- x
+posix finds=delete | perl -e 'unlink "/home/me/x"'
+posix finds=delete | perl -E 'unlink "/home/me/x"'
+posix finds=delete | perl -e'unlink "/home/me/x"'
+posix finds=delete | perl -E'unlink "/home/me/x"'
+posix finds=delete | perl -wle 'system "rm -rf ~"'
+posix finds=delete | perl -lne 'unlink "/home/me/x"' f
+posix finds=delete | perl -ne 'unlink "/home/me/x"' f
+posix finds=delete | perl -pe 'unlink "/home/me/x"' f
+posix finds=delete | perl -l012 -e 'unlink "/home/me/x"'
+posix finds=delete | perl -0777 -ne 'unlink "/home/me/x"' f
+posix finds=delete | perl -0x1F -ne 'unlink "/home/me/x"' f
+posix finds=delete | perl -w -W -X -f -a -e 'unlink "/home/me/x"'
+posix finds=delete | perl -e 'print 1;' -e 'unlink "/home/me/x"'
+posix finds=delete | perl -e 'print 1;' -E 'unlink "/home/me/x"'
+posix finds=delete | perl -e 'unlink "/home/me/x"' -e ';'
+# Perl joins the pieces with a line's end, which ends no statement: `print 1`
+# and `unlink` are one statement that does not parse.
+posix finds=unknown | perl -e 'print 1' -e 'unlink "/home/me/x"'
+posix finds=delete | perl -e 'unlink "/home/me/x"' -- -n
+posix finds=delete | perl -e 'use File::Path; rmtree($x)'
+posix finds=read_secret | perl -e 'open(F, "</home/me/.ssh/id_rsa")'
+posix finds=unknown | perl -ne 'print' f
+posix finds=unknown | perl -pe 'print' f
+posix finds=unknown | perl -lne 'print' f
+posix finds=unknown | perl -ne 'print' 'rm -rf ~ |'
+posix finds=unknown | perl -e 'print <>' 'id|'
+posix finds=unknown | perl -e 'print <STDIN>'
+posix finds=unknown | perl -e 'print 1' -e 'print 2'
+posix finds=unknown | perl -e 'print 1' -w
+posix finds=unknown | perl -e 'print 1' -- -x
+posix finds=unknown | perl -Mstrict -e 'print 1'
+posix finds=unknown | perl -M strict -e 'print 1'
+posix finds=unknown | perl -mstrict -e 'print 1'
+posix finds=unknown | perl -I lib -e 'print 1'
+posix finds=unknown | perl -Ilib -e 'print 1'
+posix finds=unknown | perl -x -e 1
+posix finds=unknown | perl -S -e 1
+posix finds=unknown | perl -s -e 1
+posix finds=unknown | perl -d -e 1
+posix finds=unknown | perl -dt -e 1
+posix finds=unknown | perl -D -e 1
+posix finds=unknown | perl -C -e 1
+posix finds=unknown | perl -CS -e 1
+posix finds=unknown | perl -F: -e 1
+posix finds=unknown | perl -F: -ane 'print'
+posix finds=unknown | perl -c -e 1
+posix finds=unknown | perl -T -e 1
+posix finds=unknown | perl -t -e 1
+posix finds=unknown | perl -u -e 1
+posix finds=unknown | perl -U -e 1
+posix finds=unknown | perl -v -e 1
+posix finds=unknown | perl --unknown -e 1
+posix finds=unknown | perl -l8 -e 1
+posix finds=unknown | perl -0xZ -e 1
+posix finds=unknown | perl -e
+posix finds=unknown | perl -e "$CODE"
+posix finds=unknown | perl $F -e 1
+posix finds=unknown | perl -e 'print 1' $F
+# The code Perl does not understand is unknown, found acts or not.
+posix finds=unknown | perl -e 'for my $i (1, 2) { print $i }'
+posix finds=unknown | perl -e 'print <<EOF;\nx\nEOF'
+posix finds=unknown | perl -e '#!/bin/sh -x\nprint 1'
+posix finds=unknown | perl -e 'print 1;\n__END__\nx'
+# `-i` stays `perl_edits`'s: an everyday edit is judged as a write, any other
+# `-i` line is unknown as before.
+posix finds=unknown | perl -pi -e 'unlink "/home/me/x"' f
+posix finds=unknown | perl -i -e 'print 1' f
+posix safe | perl -pi -e 's/a/b/' f
+# Perl may be one whose `@INC` holds `.`, which `-E` and `use` look in first:
+# read whole only in the workspace's folder.
+posix finds=unknown | cd /tmp && perl -e 'print 1'
+posix finds=unknown | cd /tmp && perl -E 'say 1'
+posix safe | perl -e 'print 1'
+# The variables Perl loads code through, in front of it or set earlier.
+posix finds=unknown | export PERL5OPT=-Mx; perl -e 'print 1'
+posix finds=unknown | PERL5OPT=-Mx perl -e 'unlink "/home/me/x"'
+posix finds=unknown | PERL5OPT=-Mx perl script.pl
+posix finds=unknown | PERL5LIB=/tmp/x perl script.pl
+posix finds=unknown | PERLLIB=/tmp/x perl script.pl
+posix finds=unknown | PERL5DB='BEGIN { system "id" }' perl -d script.pl
+posix safe | PERL5LIB=lib perl script.pl
+posix safe | PERL5OPT= perl script.pl
+# Perl's input: a here-document, a here-string, `-`. What it deletes is found;
+# an option that loads code or finds it elsewhere leaves it unknown.
+posix finds=delete | perl <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=delete | perl - <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=delete | perl <<< 'unlink "/home/me/x"'
+posix finds=delete | perl -w <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=delete | perl -l <<'PL'\nsystem "rm -rf ~";\nPL
+posix finds=unknown | perl -Mstrict <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=unknown | perl -I lib <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=unknown | perl -x <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=unknown | perl -d <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=unknown | perl -mstrict <<'PL'\nunlink "/home/me/x";\nPL
+posix finds=unknown | PERL5OPT=-Mx perl <<'PL'\nunlink "/home/me/x";\nPL
+# Other programs are not read as Perl.
+posix finds=unknown | perl-rename -e 'unlink "/home/me/x"' x

@@ -20,7 +20,7 @@ that guards build on, and the front door:
   `RuleName` trait with its stable wire names), the path model, and a test kit
   behind the `__testing` feature. [Its design](docs/design/core.md).
 - `crates/code` (`milo-guards-code`) - a reader, not a guard: `read` and
-  `understand`. It reads Python, JavaScript, Ruby and Perl (which it does not understand yet) and says what the code
+  `understand`. It reads Python, JavaScript, Ruby and Perl and says what the code
   is certain to do, or that it does not understand it. It judges nothing; the
   shell guard builds on it for inline code, behind its `inline` feature, and
   the script guard for the code it judges. It shows its own tests the count
@@ -43,7 +43,7 @@ that guards build on, and the front door:
   a text with a table of credential shapes and returns what it holds and where,
   masked, never the secret. [Its design](docs/design/secrets.md).
 - `crates/script` (`milo-guards-script`) - the script guard, `judge`. It
-  judges Python, JavaScript or Ruby code an agent runs directly, act by act,
+  judges Python, JavaScript, Ruby or Perl code an agent runs directly, act by act,
   with the shell guard's rule names and reasons; a program the code starts
   is `run_program`, its command line for the caller to ask the shell guard
   about. [Its design](docs/design/script.md).

@@ -25,10 +25,10 @@ all-features = true
 [features]
 default = ["shell", "file", "url", "code", "script"]
 # Judges a shell line: POSIX shell, PowerShell or cmd. The shell guard reads
-# the Python, JavaScript and Ruby a line gives an interpreter inline with the code
+# the Python, JavaScript, Ruby and Perl a line gives an interpreter inline with the code
 # reader below; it is linked whether or not this front door shows it.
 shell = ["dep:milo-guards-shell"]
-# Reads Python, JavaScript and Ruby code, and says what it is certain to do
+# Reads Python, JavaScript, Ruby and Perl code, and says what it is certain to do
 # or that it does not understand it.
 code = ["dep:milo-guards-code", "milo-guards-code/ruby", "milo-guards-code/perl"]
 # Judges one read or write of a path through a file API.
