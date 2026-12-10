@@ -15,6 +15,12 @@ a caller is here, what it changes inside a guard is in the commits.
   key path over 256 bytes once that budget is spent, were `unknown` alone
   and are `read_secret` (a `curl -T` of it too); Python's the same. The
   answer was never safe.
+- `milo-guards-core`: `Paths::drive_mount_folders` gives each drive mount the
+  caller names as the folder core reads it in (`//mnt/./` is `/mnt`, `/./`
+  is `/`), leaving out a spelling that names none
+  ([#476](https://github.com/camiloazula/milo-guards/issues/476)). An
+  addition. The shell guard reads its Windows hosts from it, so the two
+  cannot read a mount differently; what it answers is unchanged.
 - Breaking, for a build that named it: the `testing` feature of
   `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
   `milo-guards-script` is now `__testing`
