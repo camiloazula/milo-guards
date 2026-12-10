@@ -4,7 +4,7 @@
 //! is only known when it runs, never a place. Each part of a path costs one
 //! lookup in the tree of the mounts' folders, whatever the number of
 //! mounts. A count is the same on every machine, so this runs in every
-//! build. It reads the counts through core's `testing` feature.
+//! build. It reads the counts through core's `__testing` feature.
 //!
 //! The bound is held to the number written here, so a bound that is
 //! removed, or made ten times larger, fails.

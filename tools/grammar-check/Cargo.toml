@@ -36,10 +36,10 @@ path = "src/main.rs"
 
 [dependencies]
 # The guard's reading of a line: `explain` for the programs and words it
-# read, and its `testing` feature for how the grammar read the line itself
+# read, and its `__testing` feature for how the grammar read the line itself
 # (`testing::grammar`), which is not for callers and may change with the
 # guard.
-milo-guards-shell = { path = "../../crates/shell", features = ["testing"] }
+milo-guards-shell = { path = "../../crates/shell", features = ["__testing"] }
 
 # The workspace's `[workspace.lints]`, copied: a package outside the
 # workspace cannot inherit them.
