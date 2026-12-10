@@ -1,4 +1,4 @@
-//! What only the shell guard's own tests read, behind the `testing` feature:
+//! What only the shell guard's own tests read, behind the `__testing` feature:
 //! its tests turn it on (the crate's dev-dependency on itself), and so does
 //! the repository's `tools/grammar-check`, which is never published. It is not
 //! part of the API and not for callers: it is hidden from the docs, and may

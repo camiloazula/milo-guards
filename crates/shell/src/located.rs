@@ -1365,7 +1365,7 @@ pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
 }
 
 /// [`locate`], and the steps it and the walk took (see [`Placing::work`]),
-/// which `tests/robust.rs` holds to a bound through the `testing` feature.
+/// which `tests/robust.rs` holds to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
     let found = &reading.judged.found;
     let Some(placing) = reading.split.placing.as_deref() else {

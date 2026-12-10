@@ -37,11 +37,13 @@ perl = ["inline", "milo-guards-code/perl"]
 # lexers are handed for a line (`MAX_LEXED` in `src/unit.rs`), how the
 # grammar read a line itself (`testing::grammar`, which the repository's
 # `tools/grammar-check` holds against the real shells), and the work the
-# reader of its inline code did (the reader's own `testing` feature). Its
+# reader of its inline code did (the reader's own `__testing` feature). Its
 # tests turn it on, through the dev-dependency on this crate below. It is
 # not for callers and not part of the API (hidden from the docs): it may
 # change or go without notice.
-testing = ["milo-guards-code?/testing"]
+# Internal, as its leading `__` says: not for callers, outside semver, its
+# module hidden from the docs, and it changes no answer and no limit.
+__testing = ["milo-guards-code?/__testing"]
 
 [dependencies]
 milo-guards-core.workspace = true
@@ -54,9 +56,9 @@ tree-sitter-powershell.workspace = true
 tree-sitter-batch.workspace = true
 
 [dev-dependencies]
-milo-guards-core = { workspace = true, features = ["testing"] }
-# This crate with `testing` on, so every build of its tests reads the count
+milo-guards-core = { workspace = true, features = ["__testing"] }
+# This crate with `__testing` on, so every build of its tests reads the count
 # of what the grammars' lexers are handed (`tests/lexer_budget.rs`). Without
 # its default features, so a build with `inline` off (`just no-inline`) keeps
 # it off.
-milo-guards-shell = { path = ".", default-features = false, features = ["testing"] }
+milo-guards-shell = { path = ".", default-features = false, features = ["__testing"] }

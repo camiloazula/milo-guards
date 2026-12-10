@@ -1091,7 +1091,7 @@ pub(crate) fn javascript_refusal(code: &str) -> Option<&'static str> {
 mod perl;
 #[cfg(feature = "perl")]
 pub(crate) use perl::{perl, perl_refusal};
-#[cfg(all(feature = "perl", feature = "testing"))]
+#[cfg(all(feature = "perl", feature = "__testing"))]
 pub(crate) use perl::{perl_raw, Raw as PerlRaw};
 
 #[cfg(feature = "ruby")]
@@ -1100,7 +1100,7 @@ mod host_ruby;
 mod ruby;
 #[cfg(feature = "ruby")]
 pub(crate) use ruby::{ruby, ruby_refusal};
-#[cfg(all(feature = "ruby", feature = "testing"))]
+#[cfg(all(feature = "ruby", feature = "__testing"))]
 pub(crate) use ruby::{ruby_raw, Raw};
 
 #[cfg(test)]

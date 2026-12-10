@@ -17,8 +17,8 @@
 //!   ([`Flavour`]);
 //! - for guard crates, helpers that take a path's spelling apart
 //!   ([`spelling`]);
-//! - behind the `testing` feature, the table checker and sample
-//!   directories guards test themselves with (`testing`).
+//! - behind the internal `__testing` feature, not for callers, the table
+//!   checker and sample directories guards test themselves with (`testing`).
 //!
 //! It depends on nothing beyond `std`, and does no I/O: nothing here reads
 //! the file system or the environment.
@@ -39,7 +39,8 @@ mod paths;
 mod place;
 mod resolve;
 pub mod spelling;
-#[cfg(any(feature = "testing", test))]
+#[cfg(any(feature = "__testing", test))]
+#[doc(hidden)]
 pub mod testing;
 mod verdict;
 
