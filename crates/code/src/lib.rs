@@ -63,7 +63,7 @@ mod python;
 mod ruby;
 mod scan;
 mod strict;
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
 mod unit;

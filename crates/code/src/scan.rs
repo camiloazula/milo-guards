@@ -1093,7 +1093,7 @@ mod host_ruby;
 mod ruby;
 #[cfg(feature = "ruby")]
 pub(crate) use ruby::{ruby, ruby_refusal};
-#[cfg(all(feature = "ruby", feature = "testing"))]
+#[cfg(all(feature = "ruby", feature = "__testing"))]
 pub(crate) use ruby::{ruby_raw, Raw};
 
 #[cfg(test)]

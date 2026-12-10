@@ -98,15 +98,29 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
   on it.
 - Core depends on nothing but `std`.
 - A crate may be a dev-dependency of itself (`path = "."`), to turn on a
-  feature only its own tests read: the shell guard's `testing`, which shows
+  feature only its own tests read: the shell guard's `__testing`, which shows
   its tests the count of bytes its grammars' lexers are handed (and the
   repository's `tools/grammar-check`, never published, how its grammar read
   a line itself), and the
   script guard's, which shows its tests the count of acts judged and places
   built. It is the same
   crate, not another. The feature is not for callers and not part of the API
-  (its module is hidden from the docs, and may change without notice); cargo
-  would let a caller turn it on, and nothing a caller reads changes with it.
+  (its module is hidden from the docs, and may change without notice).
+  Cargo has no private feature: any feature a crate declares, a caller can
+  name. So each is named `__testing`, in core, the code reader, the shell
+  guard and the script guard, a name that says it is internal (the leading
+  `__` is the usual sign, and semver does not cover it), and none changes an
+  answer or a limit: it only reads counts the crates keep anyway and adds
+  helpers, so a caller who turns it on gets the same answers. Moving the
+  test-only API behind `cfg(test)` and a dev-only crate instead was not
+  taken: the counts read state private to each crate, and the workspace's
+  integration tests and `tools/` read them across crates, which `cfg(test)`
+  cannot reach. A test that needs a guard to behave otherwise (a lifted
+  limit, say) does not get a switch for it, process-wide or not: the code
+  reader's budget tests once lifted its length limit that way, and now the
+  limit may not fall below the length the budget was measured to (a check
+  as the crate builds). Where a limit must be tried at another value, it is
+  passed to a `pub(crate)` function a `#[cfg(test)]` test in the crate calls.
 - The front door depends on core, on every guard and on the readers, behind
   features.
 - Nothing depends on the front door.
@@ -288,8 +302,8 @@ A new guard is a new crate. Follow these steps.
 5. **Test it.** Write its safe inputs, and its risky inputs each with the
    rule it must break, in case files
    ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on core's shared reading of the format; core's `testing`
-   module (a dev-dependency with the `testing` feature) checks what is made
+   its `tests/common` on core's shared reading of the format; core's `__testing`
+   module (a dev-dependency with the `__testing` feature) checks what is made
    in Rust. Add a test that walks `Rule::ALL` and checks
    the wire names are what you documented. Add a `robust.rs` that feeds it
    noise and checks that it never panics.

@@ -110,13 +110,13 @@ libfuzzer-sys = "0.4"
 # The guards, each through the front door as a caller has them.
 milo-guards = { path = "../../crates/guards", features = ["shell", "file", "url", "secrets", "code", "script"] }
 # The test machines (`testing::posix` and its kin).
-milo-guards-core = { path = "../../crates/core", features = ["testing"] }
+milo-guards-core = { path = "../../crates/core", features = ["__testing"] }
 # What only the guards' own tests read: the count of what the shell guard's
 # lexers and the code reader's parses are handed, which the promises hold
 # to their budgets. Not for callers, and it may change with the guards.
-milo-guards-shell = { path = "../../crates/shell", features = ["testing"] }
-milo-guards-code = { path = "../../crates/code", features = ["testing"] }
-milo-guards-script = { path = "../../crates/script", features = ["testing"] }
+milo-guards-shell = { path = "../../crates/shell", features = ["__testing"] }
+milo-guards-code = { path = "../../crates/code", features = ["__testing"] }
+milo-guards-script = { path = "../../crates/script", features = ["__testing"] }
 
 # The workspace's `[workspace.lints]`, copied: a package outside the
 # workspace cannot inherit them.
