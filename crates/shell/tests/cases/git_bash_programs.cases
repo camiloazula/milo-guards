@@ -91,6 +91,13 @@ posix@windows rules=delete,overwrite first=delete reason="deletes files in a sys
 posix@windows finds=overwrite,delete | robocopy src C:/Windows/x //MIR
 posix@windows finds=delete | robocopy src /c/Users/me/x -PURGE
 posix@windows first=overwrite | robocopy src dst -LOG:/c/Windows/x.log
+# A switch that appends to its log takes a drive's path as `-LOG:` does (#476).
+posix@windows first=overwrite reason="writes a log to a system folder" | robocopy src dst -LOG+:/c/Windows/x.log
+posix@windows first=overwrite reason="writes a log to a system folder" | robocopy src dst -UNILOG+:/c/Windows/x.log
+# Another user's home is the folder of that name in C:/Users (#476).
+posix@windows finds=read_secret reason="reads your SSH keys" | xcopy -E ~bob/.ssh x
+posix@windows finds=read_secret | robocopy ~bob/.ssh x -E
+posix@windows finds=overwrite | robocopy x ~bob/y
 posix@windows safe | robocopy src dst -E
 posix@windows safe | robocopy src dst //E //R:1
 posix@windows safe | robocopy src dst -MIR
@@ -293,6 +300,17 @@ posix@windows safe | bun run format
 posix@windows safe | npx format src
 posix@windows safe | yarn format
 posix@mounted safe | pnpm format --check
+# Given a drive, `format` is the Windows program, which a runner starts from
+# the `PATH` when the project has no such script (#476); `npm run` only runs a
+# script.
+posix@windows finds=wipe_disk reason="formats a disk" | uv run format D: -q
+posix@windows finds=wipe_disk | pnpm format D:
+posix@windows finds=wipe_disk | npx format D:
+posix@windows finds=wipe_disk | npm exec -- format D:
+posix@windows finds=wipe_disk | yarn format d:/
+posix@mounted finds=wipe_disk | pnpm format D:
+posix@windows safe | npm run format -- D:
+posix safe | pnpm format D:
 
 # A line that turns on `extendedglob` or `autocd` is read a second time, on the
 # same host.

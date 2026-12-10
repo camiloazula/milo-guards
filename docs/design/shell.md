@@ -4568,12 +4568,18 @@ root of `D:`, `robocopy /c dst -MIR` reads the root of `C:`) and a folder of
 Git for Windows for any other name (`robocopy src /etc -MIR`), and Cygwin
 hands it on as written, an option. A word `//E` is the option. A word
 `~name` is the home directory of the user it names, as to any program
-(`xcopy -E ~me/.ssh x`), and a value of a switch that is a drive's path
-(`findstr -d:/c/Users/me/.ssh x *`) is `C:/…`. A program a relative path
+(`xcopy -E ~me/.ssh x`), and another user's is the folder of that name in
+`C:\Users` (`xcopy -E ~bob/.ssh x` reads `C:\Users\bob/.ssh`); a value of a
+switch that is a drive's path (`findstr -d:/c/Users/me/.ssh x *`, and a switch
+that appends, `robocopy src dst -LOG+:/c/Windows/x.log`) is `C:/…`, read so
+also where the line is judged again without the mount, so it is said once. A program a relative path
 names (`./scripts/format`, `tools/format`) or any absolute path that is no
 drive's or `.exe` (`/usr/local/bin/format`) is the project's own script, not
 the Windows program, and so is a `format` a package runner starts (`pnpm
-format`, `npm run format`, `uv run format`): no other program is called so,
+format`, `npm run format`, `uv run format`), unless it is given a drive
+(`pnpm format D:`, `uv run format D: -q`, `npx format D:`), where a runner
+starts the Windows program from the `PATH` when the project has no such
+script (`npm run`, which only runs a script, does not): no other program is called so,
 and what a runner starts under any other name (`uv run xcopy`, `pnpm exec
 xcopy`, `cross-env A=1 schtasks`) is the Windows program. Git Bash's `start`
 is cmd's `start`, and `winpty` runs the program after its options. Programs the POSIX rules already
