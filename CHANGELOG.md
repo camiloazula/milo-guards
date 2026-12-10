@@ -20,6 +20,24 @@ a caller is here, what it changes inside a guard is in the commits.
   are `unknown`, "runs code the guard does not read", on all. Everyday
   Ruby (`x = a ? b : c`, `alias new old`, `defined?(x)`, `[:+, :<<]`, `a..b`,
   `%w[café b]`) is read as before.
+- `milo-guards-code`: a path a bound makes a word only known when the code
+  runs is kept as an `Act::Opaque`, so a key in it is still judged
+  ([#473](https://github.com/camiloazula/milo-guards/issues/473)): Node's
+  `execFileSync('cat', [c0, …, c7, k])` with eight names of two strings and
+  `k` one of `~/.ssh/id_rsa` and `/tmp/x`, a `cat` of `k` after the paths
+  read out of names or the budget of argument lists are spent, and a known
+  key path over 256 bytes once that budget is spent, were `unknown` alone
+  and are `read_secret` (a `curl -T` of it too); Python's the same. The
+  answer was never safe.
+- `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
+  are read as the text their escapes make
+  ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c
+  $'print(1)\nprint(2)'`, `node -e $'…'` and `ruby -e $'…'` were `unknown`,
+  "runs code only known when it runs", and are read as the same code in single
+  quotes is (`safe` here); `bash -c $'…'`, `eval $'…'` and `trap $'…' EXIT`
+  were `unknown`, "runs a script only known when it runs", and are read as
+  the script they are (`bash -c $'rm -rf ~'` is `delete`). Under dash, ash,
+  csh, tcsh and fish, which read `$'` otherwise, they stay `unknown`.
 - `milo-guards-shell`: a line that sets the variables a program reads many
   times and runs `git` after each is read in linear time
   ([#429](https://github.com/camiloazula/milo-guards/issues/429)): each command
