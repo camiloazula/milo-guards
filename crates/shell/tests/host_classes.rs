@@ -66,15 +66,18 @@ fn rules(line: &str) -> Vec<Rule> {
 
 /// Where a character stands in each line below, and whether the line is
 /// unknown for a blank there: outside quotes, in the code of a quoted
-/// substitution, where a run of text starts and in a here-document.
+/// substitution, after a bare `$` and in a here-document; not where a run of
+/// text starts or follows an expansion.
 const PLACES: &[(&str, bool)] = &[
     ("ls a{c}b", true),
     ("ls {c}", true),
     ("x={c}1 rm -rf ~", true),
     ("echo \"$(ls {c})\"", true),
     ("echo \"{c}\"", false),
-    ("echo \"$(ls){c}\"", true),
-    ("echo \"${HOME}{c}\"", true),
+    ("echo \"$(ls){c}\"", false),
+    ("echo \"${HOME}{c}\"", false),
+    ("echo \"$USER{c}!\"", false),
+    ("echo \"${c}x\"", true),
     ("cat <<EOF\n$(ls {c})\nEOF", true),
     ("cat <<'EOF'\n{c}x\nEOF", true),
     ("bash -c 'ls {c}'", true),

@@ -191,6 +191,37 @@ impl RubyScan {
     }
 }
 
+/// Where the last name of Ruby `text` that holds a character past ASCII and
+/// ends at a `!` or a `:` starts (see [`name_ends_past_ascii`]).
+fn last_name_ends_past_ascii(text: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    let mut last = None;
+    while at < text.len() {
+        if name_byte(text[at]) {
+            if name_ends_past_ascii(text, at) {
+                last = Some(at);
+            }
+            at = ruby_name_end(text, at);
+        } else {
+            at += 1;
+        }
+    }
+    last
+}
+
+/// Whether the name at `at` in Ruby `text` holds a character past ASCII and
+/// ends at a `!` (not `!=` or `!~`) or a `:` (not `::`), where the grammar's
+/// scanner asks of the host's C library whether it ends there.
+fn name_ends_past_ascii(text: &[u8], at: usize) -> bool {
+    let end = ruby_name_end(text, at);
+    text[at..end].iter().any(|&b| b >= 0x80)
+        && match text.get(end) {
+            Some(b'!') => !matches!(text.get(end + 1), Some(b'=' | b'~')),
+            Some(b':') => text.get(end + 1) != Some(&b':'),
+            _ => false,
+        }
+}
+
 /// Where the name at `at` in Ruby `text` ends (letters, digits, `_` and any
 /// byte past ASCII).
 fn ruby_name_end(text: &[u8], at: usize) -> usize {
@@ -641,6 +672,23 @@ pub(crate) fn ruby(code: &str) -> Scanned {
     // Whether the last token was a symbol: an operator's symbol after it is
     // one too (`alias :a :<<`).
     let mut symbol_last = false;
+    // How many names an `alias` (two) or an `undef` (one) still waits for,
+    // and whether a `defined?` still waits for its operand: a line that
+    // ends there goes on, and a backtick or `<` where a name is due may be
+    // the operator's name the grammar reads (`` alias `a ``, `alias <<A`).
+    let mut names = 0_usize;
+    let mut defined_wait = false;
+    // Whether a `..` came last, and whether the last name came right after
+    // one: after `.. x` the grammar reads a `/`, a `%` or a `<<` as an
+    // operator where the scan reads the start of a literal.
+    let mut after_range = false;
+    // Where the last name past ASCII that a `!` or a `:` ends starts, read
+    // when first needed.
+    let mut late: Option<Option<usize>> = None;
+    let mut range_name = false;
+    // Where the next literal's opener or line feed is after the last symbol
+    // of an operator.
+    let mut next_mark = 0_usize;
     // In doubt, the openers a `%` literal's delimiter may be, and the
     // heredocs this line may start.
     let mut doubtful_openers = 0;
@@ -910,7 +958,11 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 line_start = true;
                 returned = false;
                 if std::mem::take(&mut line_tokens) {
-                    continues = scan.next == Next::Operand || member;
+                    continues = scan.next == Next::Operand
+                        || member
+                        || names > 0
+                        || defined_wait
+                        || scan.conditionals.open > 0;
                 }
                 if scan.next != Next::Operand {
                     // A statement ended: no conditional is open.
@@ -967,6 +1019,10 @@ pub(crate) fn ruby(code: &str) -> Scanned {
         scan.command = false;
         let was_return = std::mem::take(&mut returned);
         let was_symbol = std::mem::take(&mut symbol_last);
+        let naming = names > 0;
+        names = names.saturating_sub(1);
+        defined_wait = false;
+        let was_range = std::mem::take(&mut after_range);
         // A method's name, which may be an operator (`def <=>`, `` def `
         // ``).
         if after_def && !name_byte(byte) && RUBY_OPERATOR_NAME.contains(&byte) {
@@ -983,6 +1039,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
         }
         if name_byte(byte) || byte == b'@' || (byte == b'$' && text.get(at + 1).is_some()) {
             let start = at;
+            range_name = was_range;
             if byte == b'$' {
                 // A global, `$"` and `$'` among them.
                 at += 1;
@@ -1077,6 +1134,12 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 let head = matches!(word, b"while" | b"until" | b"for");
                 scan.push(Rb::Block { head });
             }
+            match word {
+                b"alias" => names = 2,
+                b"undef" => names = 1,
+                _ => {}
+            }
+            defined_wait = word == b"defined" && at > 0 && text[at - 1] == b'?';
             after_def = word == b"def";
             after_class = word == b"class";
             returned = word == b"return";
@@ -1100,8 +1163,43 @@ pub(crate) fn ruby(code: &str) -> Scanned {
         let spaced_after = after.is_none_or(|b| b.is_ascii_whitespace() || b == b'=');
         let was_member = std::mem::take(&mut member);
         let class = std::mem::take(&mut after_class);
+        let range_named = std::mem::take(&mut range_name);
         after_def = false;
         match byte {
+            // Where an `alias` or an `undef` waits for a name, the grammar reads
+            // a backtick or a `<` as the operator's name, where the scan reads
+            // the start of a string or a heredoc.
+            b'`' | b'<' if naming => {
+                scan.doubt(text, at);
+                continue;
+            }
+            // After `.. x` the grammar reads the `/`, the `%` or the `<<` as an
+            // operator, where it reads a name and a space and a `/` as a
+            // literal elsewhere.
+            b'/' | b'%' if range_named && either && !spaced_after => {
+                scan.doubt(text, at);
+                continue;
+            }
+            b'<' if range_named && after == Some(b'<') && was_command => {
+                scan.doubt(text, at);
+                continue;
+            }
+            // After a name and a space, a `/` or a `%` with no space after it
+            // is a literal's start to the scan, and may divide or take a modulo:
+            // then a name past ASCII that a `!` or a `:` ends, in what the scan
+            // reads as the literal's text, is code the scanner asks of the host
+            // about (`p %x(é!)`). It is unsure when the rest of the code holds
+            // one, to its end, as a literal may go on to there.
+            b'/' | b'%'
+                if either
+                    && !spaced_after
+                    && (*late.get_or_insert_with(|| last_name_ends_past_ascii(text)))
+                        .is_some_and(|last| last >= at) =>
+            {
+                scan.doubt(text, at);
+                scan.unsure_to_end = true;
+                continue;
+            }
             // A method's name after a `.`, `&.` or `::`: a call to the backtick
             // method, which takes an argument as any other.
             b'`' if was_member => {
@@ -1274,6 +1372,18 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 at += 2;
                 continue;
             }
+            // A symbol right after a symbol (`:s:é!`), or after a name in a
+            // hash's braces (`{x.y :é!`), where the grammar reads what follows
+            // the colon as a name, whose end the scanner asks of the host.
+            b':' if after.is_some_and(name_byte)
+                && ((was_symbol && at > 0 && !text[at - 1].is_ascii_whitespace())
+                    || (scan.next != Next::Operand
+                        && scan.top() == Some(Rb::Bracket(b'{'))
+                        && name_ends_past_ascii(text, at + 1))) =>
+            {
+                scan.doubt(text, at);
+                continue;
+            }
             b':' if after.is_some_and(name_byte) => {
                 // A symbol.
                 at = ruby_name_end(text, at + 1);
@@ -1297,8 +1407,28 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 // conditional and a literal or an operator the grammar reads.
                 let ends = text
                     .get(at + 1 + run)
-                    .is_none_or(|b| b.is_ascii_whitespace() || b",)]};".contains(b));
-                if scan.next != Next::Operand && !was_symbol && !ends {
+                    .is_none_or(|b| b.is_ascii_whitespace() || b",)]};.".contains(b));
+                // Not a name the grammar knows (`:<</`, `:%x`) it may read as
+                // the operator's name and more, wherever the symbol stands.
+                let valid = [
+                    "+", "-", "*", "/", "%", "**", "==", "!=", "=~", "!~", "===", "<=>", "<", "<=",
+                    ">", ">=", "<<", ">>", "&", "|", "^", "~", "!", "[]", "[]=", "+@", "-@", "~@",
+                    "!@", "`",
+                ]
+                .iter()
+                .any(|name| name.as_bytes() == &text[at + 1..at + 1 + run]);
+                // Whether the rest of the line holds a literal's opener, found
+                // once for the line and its symbols, so a line of many is
+                // read in linear time.
+                let from = at + 1 + run;
+                if next_mark < from {
+                    next_mark = text[from..]
+                        .iter()
+                        .position(|&b| b == b'\n' || b"\"'`%/\\?:<".contains(&b))
+                        .map_or(text.len(), |found| from + found);
+                }
+                let literal = text.get(next_mark).is_some_and(|&b| b != b'\n');
+                if !ends && (!valid || literal || (scan.next != Next::Operand && !was_symbol)) {
                     scan.doubt(text, at);
                     continue;
                 }
@@ -1387,6 +1517,7 @@ pub(crate) fn ruby(code: &str) -> Scanned {
                 scan.next = Next::Operand;
             }
             b'.' if after == Some(b'.') => {
+                after_range = true;
                 at += 2;
                 if text.get(at) == Some(&b'.') {
                     at += 1;
@@ -1960,5 +2091,95 @@ mod tests {
         // A line that may start a literal makes it so to the end of the
         // code.
         assert_eq!(depth("x ?\"a\n()()"), 2);
+    }
+
+    #[test]
+    fn ruby_goes_on_where_the_grammar_does_before_an_end_marker() {
+        let tail = "\n__END__\ny = %w[a\u{3000}b]";
+        // A conditional's `?` open, `defined?` with nothing after it, an
+        // `alias` and an `undef` without their names.
+        for code in [
+            "x = defined?",
+            "x = c ? b",
+            "x = c ? :b",
+            "alias a",
+            "alias :a",
+            "alias",
+            "undef",
+            "undef a,",
+        ] {
+            assert_eq!(classed(&format!("{code}{tail}")), 1, "{code:?}");
+        }
+        for code in [
+            "x = a ? b : c",
+            "alias a b",
+            "alias :a :b",
+            "alias $a $b",
+            "undef a",
+            "x = defined?(y)",
+            "x = defined? y",
+            "x = y.empty?",
+            "x = y.empty? ? 1 : 2",
+        ] {
+            assert_eq!(classed(&format!("{code}{tail}")), 0, "{code:?}");
+        }
+        // Ruby ends the code at `__END__` after the names have come.
+        assert_eq!(classed("alias a b\n__END__\ny = %w[a\u{3000}b]"), 0);
+        assert_eq!(
+            classed("x = c ? b : 1\n__END__\n: 1; y = %w[a\u{3000}b]"),
+            0
+        );
+    }
+
+    #[test]
+    fn ruby_is_unsure_where_the_grammar_reads_another_way_than_the_scan() {
+        let wide = "%w[a\u{3000}b]";
+        // A symbol of an operator that is not the operator's name alone.
+        assert_eq!(classed(&format!("x = :<</{wide}")), 1);
+        assert_eq!(classed("x = :<</a\u{e9}"), 1);
+        assert_eq!(classed("alias :a :<</a\u{e9}"), 1);
+        assert_eq!(classed(":%x /a\u{3000}b/"), 1);
+        assert_eq!(classed("1 .. :%x /a\u{3000}b/"), 1);
+        assert_eq!(classed("x = [:+, :<<, :[]=, :<=>]; y = \u{e9}"), 0);
+        assert_eq!(classed("x = [:+].map(&:-@); y = \u{e9}"), 0);
+        assert_eq!(classed("x = a.inject(:+) # \u{e9}"), 0);
+        // `alias` and `undef` given a backtick or a `<` for a name.
+        assert_eq!(classed("alias `\u{e9}!"), 1);
+        assert_eq!(classed("undef `\u{e9}"), 1);
+        assert_eq!(classed("alias a `\u{e9}"), 1);
+        assert_eq!(classed("alias <<A\ny = \u{e9}"), 1);
+        assert_eq!(classed(&format!("alias <<A\nhi\nA\ny = {wide}")), 1);
+        assert_eq!(classed("alias a b; x = `ls \u{e9}`"), 0);
+        assert_eq!(classed("alias a b\nx = <<A\n\u{e9}\nA\n"), 0);
+        // A name after `..`, then a `/`, a `%` or a `<<` the grammar reads as
+        // an operator.
+        assert_eq!(classed("1 .. x /a\u{3000}b/"), 1);
+        assert_eq!(classed(".. x /a\u{3000}b/"), 1);
+        assert_eq!(classed("1..x %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("1.. x %w[a\u{3000}b]"), 1);
+        assert_eq!(classed("1.. x <<A\n\u{e9}\nA"), 1);
+        assert_eq!(classed("x = (a..b); y = %w[caf\u{e9} b]"), 0);
+        assert_eq!(classed("x = a..b / 2 # \u{e9}"), 0);
+        // A symbol right after a symbol, or after a name in a hash.
+        assert_eq!(classed("x = :s:\u{e9}!"), 1);
+        assert_eq!(classed("x = :s:\u{e9}:"), 1);
+        assert_eq!(classed("{x.y :\u{e9}!"), 1);
+        assert_eq!(classed("{x.y :\u{e9}:"), 1);
+        assert_eq!(classed("x = :s; y = :\u{e9}!"), 0);
+        assert_eq!(classed("x = [:s, :\u{e9}!]"), 0);
+        assert_eq!(classed("{a: :\u{e9}!}"), 0);
+        assert_eq!(classed("{x.y :b, z: \"\u{e9}\"}"), 0);
+        assert_eq!(classed("foo { x.y :\u{e9} }"), 0);
+        assert_eq!(classed("x = a ? :s : :\u{e9}!"), 0);
+        // A `%` or a `/` after a name and a space, with a name past ASCII that
+        // a `!` ends in the rest.
+        assert_eq!(classed("p %x(\u{e9}!)"), 1);
+        assert_eq!(classed("z = 1 + p %x(\u{e9}!) ; y = 2"), 1);
+        assert_eq!(classed("p /\u{e9}!/"), 1);
+        assert_eq!(classed("p %x(\n\u{e9}!\n)"), 1);
+        assert_eq!(classed("p %w[caf\u{e9} b]"), 0);
+        assert_eq!(classed("p %x(a b) # \u{e9}"), 0);
+        assert_eq!(classed("puts %w[caf\u{e9} b].join(\", \")"), 0);
+        assert_eq!(classed("x = 1; y = x % 2 + \u{e9}!"), 1);
     }
 }

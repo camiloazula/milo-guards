@@ -822,12 +822,23 @@ unsure to. A short interpolation in a heredoc's body (`#@name`, `#$x`) leaves th
 scan sure unless the rest of its line is the heredoc's word, where the grammar
 may read the heredoc's end again after the variable. A `%` literal ends at its
 delimiter before an escape or a field, as the grammar's scanner has it; an
-`__END__` ends the code at its top level, and after a line that ends a statement only. A `:` after a value (a string, a number, a `)`) is the operator it is, a conditional's or a string key's. The scan commits to one reading
-where the grammar reads two and both parse (a name and a space, then a `/`, a
+`__END__` ends the code at its top level, and after a line that ends a statement only (a line goes on while a conditional's `?` is open, after `defined?` with nothing after it, and after `alias` or `undef` until their names have come, as the grammar reads it). A `:` after a value (a string, a number, a `)`) is the operator it is, a conditional's or a string key's. The scan commits to one reading
+where the grammar reads two and both parse, a name and a space, then a `/`, a
 `%` or a `<<`, which divide, take a modulo, shift, or open a literal or a
-heredoc; a symbol of an operator after another or after `..`), so a character
-past ASCII where only the other reading asks of the library is not found
-there: a limit of the scan, kept to code that is no everyday code.
+heredoc; there it is unsure where it can be told apart: after a name that
+follows a `..` (`.. x /a/`), after a symbol of an operator that is not the
+operator's name alone (`:<</`, `:%x /a/`), after `alias` or `undef` (a
+backtick or a `<` is the operator's name: `` alias `é! ``, `alias <<A`), for a
+symbol right after a symbol (`:s:é!`) and one with a name past ASCII that a `!`
+or a `:` ends after a name in a hash's braces (`{x.y :é!`), and for a `/` or a
+`%` after a name and a space when the rest of the code holds a name past ASCII
+that a `!` or a `:` ends (`p %x(é!)`, where the other reading is a call of `x`
+whose name is `é!`). That last test looks at the rest of the code, not at the
+literal (its end is not known), so such a name after a `p /a/` or a
+`puts %w[a b]` anywhere later, even in a comment, is unsure, and every
+character past ASCII counts from there to the end of the code. What else
+the grammar and the scan read otherwise (a name and a space and a `/` for a
+local, above) is a limit of the scan, kept to code that is no everyday code.
 
 Where the scan cannot tell what the text is (a `/` after a `}`, or after
 `await`, `yield`, `of` or `let`, which may divide or start a regular

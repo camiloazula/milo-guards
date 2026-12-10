@@ -27,7 +27,7 @@
 //!   some library reads as one where a scanner may ask about it (outside
 //!   quotes and comments, inside a substitution, an expansion or the text of
 //!   a here-document where it starts a line, and in double quotes right after
-//!   an expansion), or a character past ASCII in the name of an assignment
+//!   a bare `$`), or a character past ASCII in the name of an assignment
 //!   (zsh reads it as one where bash runs a command), is `unknown` as well.
 //!   A text whose here-document has a delimiter with a character past ASCII
 //!   in it is `unreadable`: two delimiters of a length would be one word to
@@ -219,11 +219,12 @@ pub(crate) enum Varies {
 /// and read on through a word, so a blank counts where it
 /// stands outside quotes, comments and escapes, inside `$( … )`, a backtick,
 /// `$(( … ))` and `${ … }` wherever they stand, in the text of double quotes
-/// and an unquoted here-document's body right after an expansion or a `$`
-/// (where the scanner asks if the text goes on), and at the start of a line
-/// of any here-document's body, after its white space. Not inside single
-/// quotes, a `$'…'`, a comment, nor where a run of text in double quotes
-/// starts or goes on (after the quote, an escape or a line break). The text
+/// and an unquoted here-document's body right after a bare `$` (which the
+/// grammar reads as the `$` of the word after a space), and at the start of a
+/// line of any here-document's body, after its white space. Not inside single
+/// quotes, a `$'…'`, a comment, nor in a run of text in double quotes: where
+/// it starts, goes on (after the quote, an escape or a line break) or follows
+/// an expansion, it is text in every shell and the grammar is handed none. The text
 /// is read in one pass, with a stack and no recursion, so its cost grows with
 /// its length however it nests.
 pub(crate) fn posix_varies(text: &str) -> Varies {
@@ -240,11 +241,6 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
     let mut word_start = true;
     // Whether a command's name or a prefix assignment may stand here.
     let mut cmd_pos = true;
-    // Whether the last character was a `$` or part of the name after it.
-    let mut name = false;
-    // Whether the last character closed an expansion or a substitution inside
-    // double quotes or a here-document's body.
-    let mut closed = false;
     let mut waiting: std::collections::VecDeque<Document> = std::collections::VecDeque::new();
     // The body being read: its delimiter and where the stack stood.
     let mut body: Option<(Document, usize)> = None;
@@ -272,8 +268,6 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
                     i = end;
                     word_start = true;
                     cmd_pos = true;
-                    name = false;
-                    closed = false;
                     // The next here-document starts after this line.
                     if at(i) == Some('\n') {
                         i += 1;
@@ -302,8 +296,6 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
                     }
                     continue;
                 }
-                name = false;
-                closed = false;
             }
         }
         let context = stack.last().map_or(Posix::Code, |frame| frame.kind);
@@ -324,8 +316,6 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
                 _ => {}
             },
             Posix::Double | Posix::Here => {
-                let named = std::mem::take(&mut name);
-                let after = std::mem::take(&mut closed);
                 match c {
                     // An escape is read with the text, not asked about.
                     '\\' => i += 1,
@@ -346,24 +336,20 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
                         open(&mut stack, Posix::Brace);
                         i += 1;
                     }
-                    '$' => {
-                        name = true;
-                        if at(i + 1).is_some_and(blank) {
-                            unknown = true;
-                        }
-                    }
+                    // A `$` before a blank: the grammar reads one that some
+                    // library classes as a space as the end of a bare `$`,
+                    // and the next word as its name (`"$ x"` is `$x` to it).
+                    '$' if at(i + 1).is_some_and(blank) => unknown = true,
                     '`' => {
                         open(&mut stack, Posix::Tick);
                         starts = true;
                         cmd_pos = true;
                     }
-                    // The name of an expansion, or the one character of a
-                    // special parameter, is the expansion's.
-                    c if named && (c.is_ascii_alphanumeric() || c == '_') => name = true,
-                    c if named && !c.is_ascii() && c.is_alphanumeric() => name = true,
-                    // Where an expansion ends, the scanner asks if the text
-                    // goes on.
-                    c if (named || after) && blank(c) => unknown = true,
+                    // Where an expansion ends, the text goes on as text in
+                    // every shell, and the grammar is handed no blank there
+                    // (`_`, or a character that is no name's where a name
+                    // ends), so its reading is the shell's: a blank there is
+                    // read whole (#400).
                     _ => {}
                 }
             }
@@ -519,15 +505,6 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
                 if opened || matches!(c, ';' | '&' | '|' | '(' | '\n' | '`') {
                     cmd_pos = true;
                 }
-                // An expansion that ends inside double quotes.
-                closed = stack.len() < depth
-                    && matches!(
-                        stack.last(),
-                        Some(Frame {
-                            kind: Posix::Double | Posix::Here,
-                            ..
-                        })
-                    );
             }
         }
         if c == '\n' {
@@ -767,15 +744,17 @@ mod tests {
         assert!(!varies("echo \"$x \u{3000}\""));
         assert!(!varies("printf '%s\\n' \"\u{2003}x\""));
         assert!(!varies("echo \"a\n\u{a0}b\""));
-        // Right after an expansion it is.
+        // Nor where an expansion ends: it is text in every shell (#400).
+        assert!(!varies("echo \"$HOME\u{3000}x\""));
+        assert!(!varies("echo \"$USER\u{a0}!\""));
+        assert!(!varies("echo \"$(x)\u{3000}x\""));
+        assert!(!varies("echo \"${x}\u{3000}x\""));
+        assert!(!varies("echo \"$((1))\u{3000}x\""));
+        assert!(!varies("echo \"`x`\u{3000}x\""));
+        assert!(!varies("cat <<EOF\n$(x)\u{3000}x\nEOF"));
+        // Right after a bare `$` it is.
         assert!(varies("echo \"$\u{3000}\""));
-        assert!(varies("echo \"$HOME\u{3000}x\""));
-        assert!(varies("echo \"$USER\u{a0}!\""));
-        assert!(varies("echo \"$(x)\u{3000}x\""));
-        assert!(varies("echo \"${x}\u{3000}x\""));
-        assert!(varies("echo \"$((1))\u{3000}x\""));
-        assert!(varies("echo \"`x`\u{3000}x\""));
-        assert!(varies("cat <<EOF\n$(x)\u{3000}x\nEOF"));
+        assert!(varies("cat <<EOF\n$\u{3000}x\nEOF"));
         assert!(!varies("cat <<EOF\n\\\u{3000}x\nEOF"));
     }
 

@@ -20,6 +20,20 @@ a caller is here, what it changes inside a guard is in the commits.
   and `milo-guards-shell` still hands none to the reader: every Perl line
   stays `unknown`. The shell, script and `milo-guards` crates thread the
   `perl` feature as they do `ruby`. PHP and Lua are still `unknown`.
+- `milo-guards-code`: Ruby given inline that the grammar and the scan read
+  differently in a few more forms is not read on any host, so the answer no
+  longer differs between a C library that classes no character past ASCII and
+  one that classes Unicode's
+  ([#471](https://github.com/camiloazula/milo-guards/issues/471)): `x =
+  defined?\n__END__\ny = %w[a\u{3000}b]`, `x = c ? b\n__END__\n: 1; …` and
+  `alias a\n__END__\n…` (Ruby stops at the `__END__` with a syntax error, the
+  grammar goes on), `x = :<</%w[a\u{3000}b]`, `:%x /…`, `` alias `é! ``,
+  `alias <<A`, `.. x /…`, `x = :s:é!`, `{x.y :é!` and `z = 1 + p %x(é!) ;
+  File.delete("/home/me/x")` were `unknown` with a reason that depended on
+  the host (`delete` on one and `unreadable` on the other for the last), and
+  are `unknown`, "runs code the guard does not read", on all. Everyday
+  Ruby (`x = a ? b : c`, `alias new old`, `defined?(x)`, `[:+, :<<]`, `a..b`,
+  `%w[café b]`) is read as before.
 - `milo-guards-code`: a path a bound makes a word only known when the code
   runs is kept as an `Act::Opaque`, so a key in it is still judged
   ([#473](https://github.com/camiloazula/milo-guards/issues/473)): Node's
@@ -462,6 +476,14 @@ a caller is here, what it changes inside a guard is in the commits.
   `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
   do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
   lines on Windows follow, as they read these programs as cmd does.
+- `milo-guards-shell`: a space past ASCII right after an expansion in double
+  quotes or an unquoted here-document's body is read whole
+  ([#400](https://github.com/camiloazula/milo-guards/issues/400)): `echo
+  "$USER !"` with a no-break space (French typography), `"$(ls) x"` and
+  `"${HOME} x"` with U+3000 were `unknown`, "holds a character that some
+  systems read as a space or a letter", and are `safe`. The text after an
+  expansion is text in every shell, and the grammar is handed none of these
+  characters. Right after a bare `$` (`"$ x"`) it stays `unknown`.
 - `milo-guards-shell`: the ASCII controls U+001C to U+001F are read as the
   characters past U+FFFF whose low 16 bits are them were
   ([#470](https://github.com/camiloazula/milo-guards/issues/470)). The shell
