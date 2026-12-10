@@ -6,6 +6,12 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`: `Paths::drive_mount_folders` gives each drive mount the
+  caller names as the folder core reads it in (`//mnt/./` is `/mnt`, `/./`
+  is `/`), leaving out a spelling that names none
+  ([#476](https://github.com/camiloazula/milo-guards/issues/476)). An
+  addition. The shell guard reads its Windows hosts from it, so the two
+  cannot read a mount differently; what it answers is unchanged.
 - `milo-guards-shell`: where git reads the user's own config from anyway is
   no longer config the guard does not read
   ([#483](https://github.com/camiloazula/milo-guards/issues/483)):

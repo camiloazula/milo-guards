@@ -4559,8 +4559,9 @@ in every rule. An administrative share on any server (`//localhost/C$/x`,
 A POSIX line runs on Windows when the working directory or the home is on a
 drive, or when the caller names the root of Git Bash (`/`) or Cygwin
 (`/cygdrive`) as a mount of the drives (`Paths::with_drive_mounts`), which
-only exists on Windows; a mount is the folder core reads it as (`/./` and
-`//` are `/`, `//cygdrive` and `/cygdrive/.` are `/cygdrive`). The Windows
+only exists on Windows; a mount is the folder core reads it as
+(`Paths::drive_mount_folders`: `/./` and `//` are `/`, `//cygdrive` and
+`/cygdrive/.` are `/cygdrive`). The Windows
 programs below and Git Bash's `start` are read on such a line. A host that
 only names the mount does not read `//X` and `C:/x` as a host with a drive
 does (the guard judges the line as the POSIX host it may also be, and never

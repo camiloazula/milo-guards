@@ -25,6 +25,9 @@ field added later does not break a caller. The fields stay public to read.
   its `automount` setting names), `/` in Git Bash and MSYS2, `/cygdrive` in
   Cygwin. Empty from `Paths::new`; add to it with
   `Paths::with_drive_mounts`, which can be called again to add more.
+  `Paths::drive_mount_folders` gives each as the folder core reads it in
+  (`//mnt/./` is `/mnt`, `/./` is `/`), so a guard that asks which mounts
+  are named reads them as core does.
 - `windows_home`: the user's Windows home directory, on a machine whose
   `home` is not one (WSL), spelled `C:\Users\me` or `/mnt/c/Users/me`.
   `None` from `Paths::new`; set it with `Paths::with_windows_home`.

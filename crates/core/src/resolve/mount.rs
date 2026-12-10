@@ -506,6 +506,16 @@ struct Walk {
 /// `.` parts dropped and each `..` applied (`//mnt/./` is `/mnt`). Any other
 /// spelling (empty, relative, from `~`, a Windows path) names none.
 pub(super) fn folder(text: &str) -> Option<Loc> {
+    Some(Loc {
+        root: Root::Unix,
+        parts: folder_parts(text)?,
+    })
+}
+
+/// The names of the folder a drive mount names, from the root, as
+/// [`folder`] reads it (`//mnt/./` is `["mnt"]`, `/` is none): `None` when
+/// the spelling names no folder.
+pub(crate) fn folder_parts(text: &str) -> Option<Vec<String>> {
     if !text.starts_with('/') {
         return None;
     }
@@ -519,10 +529,7 @@ pub(super) fn folder(text: &str) -> Option<Loc> {
             part => parts.push(part.to_string()),
         }
     }
-    Some(Loc {
-        root: Root::Unix,
-        parts,
-    })
+    Some(parts)
 }
 
 /// The drive a folder name of one letter is, in capitals.
