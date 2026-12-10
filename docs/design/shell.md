@@ -4211,7 +4211,13 @@ does not show, and a rule takes the worst it may be:
   below it, so a key or a startup file that name picks there is `overwrite`,
   in the words of that place (`dd of=$X/.ssh/authorized_keys` `writes to your
   SSH keys`; the caller's words when it protects `~/.ssh`), not `wipe_disk`; any other name below such a folder
-  (`of=$X/out`) stays `wipe_disk`, as does the folder alone (`of=$X`). `dd`
+  (`of=$X/out`) stays `wipe_disk`, as does the folder alone (`of=$X`). Every
+  other write is read so too (`Checker::written_in_home`): a redirect, `tee`,
+  `cp`, `sed -i` and the cmdlets and cmd writers below such a folder name the
+  key or startup file they may write (`echo key >> $X/.ssh/authorized_keys`
+  `writes to your SSH keys`, `tee -a "$X/.bashrc"` `writes to a shell startup
+  file`), and any other name stays `writes to a file only known when it
+  runs`. `dd`
   is read in PowerShell and cmd for what it writes, as `tee` and `sed -i`
   are; what it reads (`if=`) is read in a POSIX shell only, as `grep`, `head`
   and `sed` are, since those shells' readers are their own programs (see

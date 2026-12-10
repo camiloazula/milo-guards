@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a write below a folder only known when it runs names
+  the key or startup file it may write, as `dd of=` does
+  ([#424](https://github.com/camiloazula/milo-guards/issues/424)): `echo key >>
+  $X/.ssh/authorized_keys`, `cp x $X/.ssh/authorized_keys`, `tee -a "$X/.bashrc"`
+  and `sed -i s/a/b/ $X/.bashrc` were `overwrite`, "writes to a file only known
+  when it runs", and now say "writes to your SSH keys" or "writes to a shell
+  startup file"; a write to any other name there is as it was.
 - `milo-guards-shell`: an expansion in a line number of a `sed` address is no
   longer read as a number
   ([#391](https://github.com/camiloazula/milo-guards/issues/391)): `sed

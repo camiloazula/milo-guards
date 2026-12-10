@@ -26,7 +26,7 @@ impl Checker<'_> {
     /// write to that file in the home directory, which the folder may be: the
     /// finding says so, in the words of the place, as a read of the key does.
     /// Whether it found one. A name that is no such file (`of=$X/out`) is not.
-    fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
+    pub(super) fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
         let windows = shell != Shell::Posix || self.split.on_windows();
         for home in Self::home_places(file, shell, windows) {
             let place = self
