@@ -1820,6 +1820,9 @@ impl Checker<'_> {
                 format!("{verb} {what} outside the workspace"),
                 Some(target),
             ),
+            // Below a folder only known when it runs, a key or a startup file
+            // of the home directory, which that folder may be, is named.
+            Place::Unknown if self.written_in_home(shell, scope, target) => {}
             Place::Unknown => self.add(
                 Rule::Overwrite,
                 format!("{verb} {what} only known when it runs"),

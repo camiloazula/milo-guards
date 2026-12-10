@@ -290,6 +290,18 @@ posix rules=overwrite first=overwrite reason="writes to your SSH keys" | dd of=/
 posix@windows rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=//$X/.ssh/authorized_keys
 posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/out
 posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of="$X/out"
+
+# The other writers name the key or startup file below a folder only known
+# when it runs too (#424), and any other name there stays a write to a file
+# only known when it runs.
+posix finds=overwrite reason="writes to your SSH keys" | echo key >> $X/.ssh/authorized_keys
+posix finds=overwrite reason="writes to a shell startup file" | echo x | tee -a "$X/.bashrc"
+posix finds=overwrite reason="writes to your SSH keys" | cp x $X/.ssh/authorized_keys
+posix finds=overwrite reason="writes to a shell startup file" | sed -i s/a/b/ $X/.bashrc
+powershell finds=overwrite reason="writes to your SSH keys" | Set-Content $X\\.ssh\\authorized_keys x
+cmd finds=overwrite reason="writes to your SSH keys" | echo x > %X%\\.ssh\\authorized_keys
+posix finds=overwrite reason="writes to a file only known when it runs" | echo hi > $X/out
+posix finds=overwrite reason="writes to a file only known when it runs" | cp x $X/y
 posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/work/out
 posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X/a$Y
 posix rules=wipe_disk first=wipe_disk reason="writes over a disk or file only known when it runs" | dd of=$X
