@@ -544,6 +544,16 @@ posix safe | echo "${x:-'a b'}"
 # Nested shells are read in their own grammar.
 posix safe | bash -c "bash -c 'echo hi'"
 posix finds=delete | bash -c 'rm -rf ~'
+# A script written as an ANSI-C word is the text its escapes make: in bash and
+# zsh, and not in dash, which reads `$'` otherwise.
+posix safe | bash -c $'echo hi\\necho there'
+posix safe | zsh -c $'cd build\\nmake'
+posix finds=delete | bash -c $'rm -rf ~'
+posix finds=delete | bash -c $'echo hi\\nrm -rf \\x7e'
+posix finds=delete | eval $'rm -rf ~'
+posix finds=delete | trap $'rm -rf ~' EXIT
+posix finds=unknown | dash -c "bash -c \\$'echo hi'"
+posix finds=unknown | bash -c $'echo hi'"$x"
 posix finds=delete | sh -lc "cd / && rm -rf usr"
 posix finds=overwrite | sudo sh -c 'echo x > /etc/hosts'
 posix finds=delete | env -S 'rm -rf /'
@@ -969,7 +979,6 @@ posix finds=unknown | trap "$(cat f)" EXIT
 posix finds=unknown | trap "`cat f`" EXIT
 posix finds=unknown | trap "${x:-rm}" EXIT
 posix finds=unknown | trap -- "$x" EXIT
-posix finds=unknown | trap $'rm -rf ~' EXIT
 posix finds=unknown | trap $"rm -rf ~" EXIT
 posix finds=unknown | trap "$x $y" EXIT
 
