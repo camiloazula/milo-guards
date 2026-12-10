@@ -498,10 +498,10 @@ line and which is handed some `4·n²` bytes: a run is read up to some 2,100
 short lines (20 KB of comments) where it was read up to 2,570.
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
-`tests/argument_lists.rs`) lift the limit (`testing::lift_length_limit`, to
-the length the budget was measured to, which is the limit now) and read code
-at every size from 1 KiB to 64 KiB, so the budget stays held to every shape
-it stops at every length it was measured at.
+`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB, the
+length the budget was measured to (`MEASURED_LEN`), which the limit may not
+fall below (a check as the crate builds), so the budget stays held to every
+shape it stops at every length it was measured at.
 
 The scan and the budget below hold every shape of costly code found, as the
 grammars' lexers read the text. What they would not hold costs what the
@@ -1091,7 +1091,7 @@ real code, and comment runs up to the measured limit to being read whole;
 and each question asked once its walk runs out to the cautious answer; and
 Ruby past what tree-sitter-ruby's scanner holds to not being read, and at it
 to being read whole. It
-reads the counts through the crate's `testing` feature, which only its own
+reads the counts through the crate's `__testing` feature, which only its own
 tests turn on and which is not for callers. The shell guard's own cases
 (`crates/shell/tests/cases/inline.cases`, the `inline_*.cases` files beside
 it and the rest) judge whole lines through the reader and hold the verdicts:

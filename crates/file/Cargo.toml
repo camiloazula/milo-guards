@@ -22,4 +22,4 @@ workspace = true
 milo-guards-core.workspace = true
 
 [dev-dependencies]
-milo-guards-core = { workspace = true, features = ["testing"] }
+milo-guards-core = { workspace = true, features = ["__testing"] }

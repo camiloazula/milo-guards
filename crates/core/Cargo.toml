@@ -20,20 +20,22 @@ workspace = true
 
 [features]
 # The table checker and the sample directories guards test themselves with.
-testing = []
+# Internal, as its leading `__` says: not for callers, outside semver, its
+# module hidden from the docs, and it changes no answer and no limit.
+__testing = []
 
 
-# The work counts are read through `testing`; core depends on nothing, so
+# The work counts are read through `__testing`; core depends on nothing, so
 # this test is built when the feature is on (`--all-features`, as the gate
 # runs), and `cargo test -p milo-guards-core` builds the others as before.
 [[test]]
 name = "mount_work"
-required-features = ["testing"]
+required-features = ["__testing"]
 
 [[test]]
 name = "link_work"
-required-features = ["testing"]
+required-features = ["__testing"]
 
 [[test]]
 name = "climbing_work"
-required-features = ["testing"]
+required-features = ["__testing"]
