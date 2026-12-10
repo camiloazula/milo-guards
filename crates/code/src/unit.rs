@@ -78,13 +78,13 @@ pub const MAX_LEN: usize = 64 * 1024;
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;
 
 /// Whether the reader's own tests lifted [`MAX_LEN`] to [`MEASURED_LEN`].
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 pub(crate) static LIFTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The longest code a reading takes: [`MAX_LEN`], or [`MEASURED_LEN`] in
 /// the reader's tests that lift it.
 pub(crate) fn longest() -> usize {
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     if LIFTED.load(std::sync::atomic::Ordering::Relaxed) {
         return MEASURED_LEN;
     }

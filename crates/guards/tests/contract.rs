@@ -1173,7 +1173,7 @@ name = \"x\"
 [dependencies]
 a = \"1\"
 b.workspace = true
-c = { workspace = true, features = [\"testing\"] } # comment
+c = { workspace = true, features = [\"__testing\"] } # comment
 [dev-dependencies]
 d = \"1\"
 [target.'cfg(unix)'.dependencies]
@@ -1277,8 +1277,8 @@ tree-sitter = \"0.26\"
 renamed-core = { path = \"../core\" }
 vendored = { path = \"../../vendor/parser\" }
 [dev-dependencies]
-milo-guards-core = { workspace = true, features = [\"testing\"] }
-milo-guards-files = { path = \".\", default-features = false, features = [\"testing\"] }
+milo-guards-core = { workspace = true, features = [\"__testing\"] }
+milo-guards-files = { path = \".\", default-features = false, features = [\"__testing\"] }
 ";
     assert!(wrong_dependencies("files", manifest, root, &folders).is_empty());
     // The core depends on nothing at all.

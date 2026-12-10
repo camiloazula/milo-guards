@@ -2,7 +2,7 @@
 //! count: each such part is read as its names, `.` and `..`, three readings
 //! each, for at most so many parts, so a pattern of many such parts has a
 //! bounded number of readings. It reads the counts through core's
-//! `testing` feature.
+//! `__testing` feature.
 //!
 //! The bound is held to the number written here, so a bound that is
 //! removed, or made larger, fails.

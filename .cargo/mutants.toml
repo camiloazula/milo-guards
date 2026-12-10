@@ -7,7 +7,7 @@
 # so the next run does not report it again.
 
 # The tests as `just test` runs them: every feature, so each crate's own
-# `testing` feature and the front door's `secrets` are built.
+# `__testing` feature and the front door's `secrets` are built.
 all_features = true
 
 # A mutant is named as `cargo mutants --list` names it, `FILE:LINE:COLUMN:

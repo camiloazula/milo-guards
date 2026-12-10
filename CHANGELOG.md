@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- Breaking: the `testing` feature of `milo-guards-core`, `milo-guards-code`,
+  `milo-guards-shell` and `milo-guards-script` is renamed `__testing` and is
+  internal ([#329](https://github.com/camiloazula/milo-guards/issues/329)):
+  it was never for callers (its APIs are hidden from the docs, and one of them
+  raises the code reader's length limit for the process), but nothing kept a
+  caller from writing `features = ["testing"]`. A caller that did must drop it;
+  nothing a caller of a guard reads is renamed or removed, and `__testing` may
+  change or go in any release.
+
 - `milo-guards-shell`: where git reads the user's own config from anyway is
   no longer config the guard does not read
   ([#483](https://github.com/camiloazula/milo-guards/issues/483)):

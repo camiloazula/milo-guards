@@ -21,7 +21,7 @@ The oldest Rust the crates support is another, lower version: `rust-version`
 in `Cargo.toml`, Rust 1.90 today, the one the crates declare to a caller
 ([Versions](README.md#versions)). `just oldest-rust` builds with it what a
 caller builds (the workspace with its default features, so without the
-`testing` features only the dev-dependencies turn on, and the shell guard
+`__testing` features only the dev-dependencies turn on, and the shell guard
 without `inline`) and runs every test but the timing ones with it (`cargo
 +` the `oldest_rust` of the `justfile`), all against `Cargo.lock`; CI's
 `oldest-rust` job runs that recipe, and a release runs it by hand
@@ -182,7 +182,7 @@ shape, each with its answer pinned: `cd x; echo y > NUL; `,
 `echo y > NUL; `, `echo y & `, `echo ` then `$((1<<2)); echo `,
 `for %%i in (a) do `, `@`, `()` and `(echo) ` repeated. It holds the bytes
 handed within `MAX_LEXED` and within a written ceiling, so a raise of the
-budget fails there, and reads them through the crate's `testing` feature,
+budget fails there, and reads them through the crate's `__testing` feature,
 which only its own tests turn on and which is not for callers. PowerShell's
 `${` left open and nested is held there too, to the exact bytes handed at
 each depth: the recoveries counted and the depth a nest is read to bound
@@ -192,7 +192,7 @@ grammar's shapes that reach the same budget stay timed until the runner
 shows them out of line with the machine. The code reader holds its grammars
 to a budget of the same kind (Limits in `docs/design/code.md`), and its
 `tests/parse_budget.rs` holds the shapes it stops to that count, each with
-its answer pinned, through the reader's own `testing` feature. A timed table names every row that
+its answer pinned, through the reader's own `__testing` feature. A timed table names every row that
 is over its bound before it fails, so one run on the runner shows them all.
 
 `just advisories` is not part of `just verify`. It checks the RustSec database

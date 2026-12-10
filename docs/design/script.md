@@ -373,7 +373,7 @@ of its own grows with the number of acts the reader gives. The reader's own
 time is the reader's: it bounds what it works out from names, but its time on
 some shapes is not linear in the code's length, and that is the reader's
 to bound (see [Code: Limits](code.md#limits)), not this guard's. `tests/work.rs` holds the work to those counts, through the crate's
-`testing` feature, not to the clock: the acts judged, the places built, and
+`__testing` feature, not to the clock: the acts judged, the places built, and
 the bytes joined for each act.
 
 ## Known limits

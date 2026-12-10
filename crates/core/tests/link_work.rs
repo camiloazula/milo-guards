@@ -9,7 +9,7 @@
 //! holds at most so many links and places links named below links in so
 //! many rounds, and past any of these the links are lost, whatever the
 //! order of the list. A count is the same on every machine, so this runs in
-//! every build. It reads the counts through core's `testing` feature.
+//! every build. It reads the counts through core's `__testing` feature.
 //!
 //! Each bound is held to the number written here, so a bound that is
 //! removed, or made ten times larger, fails.

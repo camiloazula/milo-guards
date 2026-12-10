@@ -1,4 +1,4 @@
-//! What only the reader's own tests read, behind the `testing` feature: its
+//! What only the reader's own tests read, behind the `__testing` feature: its
 //! tests turn it on (the crate's dev-dependency on itself). It is not part
 //! of the API and not for callers: it is hidden from the docs, and may
 //! change or go without notice. Nothing here changes what the reader does

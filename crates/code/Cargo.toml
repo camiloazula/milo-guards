@@ -24,12 +24,12 @@ default = ["ruby"]
 # and no Ruby code is read: `read` gives an `Unread` alone and `understand`
 # says not understood, and the grammar is not built.
 ruby = ["dep:tree-sitter-ruby"]
-# What only the reader's own tests read: the count of the work its parses
+# INTERNAL (the leading `__` says so). What only the reader's own tests read: the count of the work its parses
 # do for a call (`REPORT_BYTES` in `src/unit.rs`). Its tests turn it on,
 # through the dev-dependency on this crate below. It is not for callers and
 # not part of the API (hidden from the docs): it may change or go without
 # notice.
-testing = []
+__testing = []
 
 [dependencies]
 # The grammars and the runtime they share: the workspace manifest holds the
@@ -40,6 +40,6 @@ tree-sitter-javascript.workspace = true
 tree-sitter-ruby = { workspace = true, optional = true }
 
 [dev-dependencies]
-# This crate with `testing` on, so every build of its tests reads the count
+# This crate with `__testing` on, so every build of its tests reads the count
 # of the work its parses do (`tests/parse_budget.rs`).
-milo-guards-code = { path = ".", features = ["testing"] }
+milo-guards-code = { path = ".", features = ["__testing"] }

@@ -2476,8 +2476,8 @@ pub(crate) struct Split {
     /// Whether the grammar read the line itself (depth 0) with no error, as
     /// the first parse of it in the line's first read found (`split` keeps
     /// it across a read again): `None` while it has not been parsed. Only
-    /// the `testing` feature reads it (`testing::grammar`).
-    #[cfg(feature = "testing")]
+    /// the `__testing` feature reads it (`testing::grammar`).
+    #[cfg(feature = "__testing")]
     grammar: Option<Parsed>,
     /// The characters the lexers of the grammars whose recoveries are
     /// counted moved over for the line, and the recoveries from an error
@@ -7714,7 +7714,7 @@ pub(crate) fn split_on(
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts
     // a fresh `Split`, and this is what `testing::grammar` gives.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     let first = split.grammar;
     if split.psdrive {
         // A drive the line makes may be entered before the text that makes
@@ -7735,7 +7735,7 @@ pub(crate) fn split_on(
         split.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     {
         split.grammar = first;
     }
@@ -7752,21 +7752,21 @@ impl Split {
     /// The bytes the grammars' lexers were handed for the line, and the
     /// bytes of text the grammars parsed for it, in its last read: what
     /// [`MAX_LEXED`] holds a line to. Only the shell guard's tests read it
-    /// (the `testing` feature): the guard keeps these counts whatever the
+    /// (the `__testing` feature): the guard keeps these counts whatever the
     /// feature, and this changes nothing it does.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     pub(crate) fn lexed(&self) -> (usize, usize) {
         (self.lexed, self.parsed)
     }
 
     /// Keep whether `tree`, the grammar's first reading of a script `depth`
     /// levels deep, has an error, when it is the line itself (depth 0) and
-    /// the first reading of it. Only the `testing` feature keeps it, for
+    /// the first reading of it. Only the `__testing` feature keeps it, for
     /// `testing::grammar`; without it this does nothing.
     /// It says whether this call kept it (always `false` without the
     /// feature).
     pub(crate) fn note_grammar(&mut self, depth: usize, tree: &tree_sitter::Tree) -> bool {
-        #[cfg(feature = "testing")]
+        #[cfg(feature = "__testing")]
         if depth == 0 {
             let first = self.grammar.is_none();
             self.grammar.get_or_insert(if tree.root_node().has_error() {
@@ -7776,7 +7776,7 @@ impl Split {
             });
             return first;
         }
-        #[cfg(not(feature = "testing"))]
+        #[cfg(not(feature = "__testing"))]
         let _ = (depth, tree);
         false
     }
@@ -7784,11 +7784,11 @@ impl Split {
     /// Keep that the first reading of the line, which [`Self::note_grammar`]
     /// kept with an error, was read again with its variable paths quoted
     /// and that reading was whole, every word it quoted a command's
-    /// argument: the guard reads the line in full. Only the `testing`
+    /// argument: the guard reads the line in full. Only the `__testing`
     /// feature keeps it, for `testing::grammar`; without it this does
     /// nothing.
     pub(crate) fn note_quoted(&mut self) {
-        #[cfg(feature = "testing")]
+        #[cfg(feature = "__testing")]
         {
             self.grammar = Some(Parsed::Quoted);
         }
@@ -7796,7 +7796,7 @@ impl Split {
 
     /// What [`Self::note_grammar`] kept: `None` when the line itself was
     /// never handed to its grammar.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     pub(crate) fn grammar(&self) -> Option<Parsed> {
         self.grammar
     }
@@ -8121,7 +8121,7 @@ pub(crate) fn parse_unreported(
 }
 
 /// How the grammar read a line itself, as `testing::grammar` gives it.
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Parsed {
     /// The first reading had no error.

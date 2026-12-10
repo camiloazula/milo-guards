@@ -98,7 +98,7 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
   on it.
 - Core depends on nothing but `std`.
 - A crate may be a dev-dependency of itself (`path = "."`), to turn on a
-  feature only its own tests read: the shell guard's `testing`, which shows
+  feature only its own tests read: the shell guard's `__testing`, which shows
   its tests the count of bytes its grammars' lexers are handed (and the
   repository's `tools/grammar-check`, never published, how its grammar read
   a line itself), and the
@@ -106,7 +106,9 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
   built. It is the same
   crate, not another. The feature is not for callers and not part of the API
   (its module is hidden from the docs, and may change without notice); cargo
-  would let a caller turn it on, and nothing a caller reads changes with it.
+  would let a caller turn it on, and nothing a caller reads changes with it,
+  but the code reader's `testing::lift_length_limit`, which raises its
+  length limit for the process (see "Test-only features" below).
 - The front door depends on core, on every guard and on the readers, behind
   features.
 - Nothing depends on the front door.
@@ -288,8 +290,8 @@ A new guard is a new crate. Follow these steps.
 5. **Test it.** Write its safe inputs, and its risky inputs each with the
    rule it must break, in case files
    ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on core's shared reading of the format; core's `testing`
-   module (a dev-dependency with the `testing` feature) checks what is made
+   its `tests/common` on core's shared reading of the format; core's `__testing`
+   module (a dev-dependency with the `__testing` feature) checks what is made
    in Rust. Add a test that walks `Rule::ALL` and checks
    the wire names are what you documented. Add a `robust.rs` that feeds it
    noise and checks that it never panics.
@@ -304,3 +306,42 @@ A new guard is a new crate. Follow these steps.
 The contract test finds the new crate by itself. Nothing there needs editing.
 The README's example is compiled as a doctest in `crates/guards`; if it shows
 the new guard, it is checked there too.
+
+## Test-only features
+
+`milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
+`milo-guards-script` each carry a feature only their own tests (and the
+repository's unpublished `tools/`) turn on, for the table checker, the sample
+directories, the work counts and the grammar reading their tests hold the
+guards to. It was `testing`, an ordinary public feature a caller could name,
+and one of its hooks (`milo_guards_code::testing::lift_length_limit`) changes
+a limit for the whole process.
+
+It is `__testing` now, and the crates' manifests say it is internal. Two
+options were weighed:
+
+- Rename it to say what it is, and hide it from the docs. A leading `__` is
+  the convention for a feature that is not API (the names of `serde`'s and
+  `tokio`'s are of that kind): it is not documented, not offered, and a
+  caller who writes it has left the contract. Every crate's own tests, the
+  workspace's integration tests and the fuzz and grammar-check tools keep
+  turning it on through a dev-dependency, as before, and `--all-features`
+  (the gate) still builds it.
+- Move the test-only code behind `cfg(test)` and a dev-only crate. `cfg(test)`
+  does not reach an integration test (`tests/`), a bench or another crate's
+  test, which read these counts and tables, so the code would move out into a
+  new crate, with the guards' internals it reads made visible to it: that is
+  a second public surface to keep, to hide the first.
+
+The rename is chosen: it is the least that stops a caller reaching the APIs by
+accident, and it keeps the tests where they read what they hold. It does not
+make a caller who names `__testing` on purpose impossible, which cargo cannot
+do for any feature; what such a caller gets is unsupported, may change or go in
+any release, and is not a breaking change for semver. The one hook that
+changes a limit, `lift_length_limit`, does so only for a process that calls
+it, which no guard does.
+
+At 0.x, removing the public `testing` feature is a breaking change, and the
+CHANGELOG says so. `cargo-semver-checks` reads the rustdoc JSON of the public
+API, where the hidden `testing` modules are not, so `just semver` should
+report nothing for it.

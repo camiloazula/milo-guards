@@ -1073,7 +1073,7 @@ real code, and comment runs up to the measured limit to being read whole;
 and each question asked once its walk runs out to the cautious answer; and
 Ruby past what tree-sitter-ruby's scanner holds to not being read, and at it
 to being read whole. It
-reads the counts through the crate's `testing` feature, which only its own
+reads the counts through the crate's `__testing` feature, which only its own
 tests turn on and which is not for callers. The shell guard's own cases
 (`crates/shell/tests/cases/inline.cases`, the `inline_*.cases` files beside
 it and the rest) judge whole lines through the reader and hold the verdicts:

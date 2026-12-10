@@ -21,7 +21,7 @@ not depend on what is being read:
   (`Place`), by its spelling alone, for POSIX and Windows (`Flavour`), on
   whatever host it runs.
 - **For guard crates**, helpers that take a path's spelling apart
-  (`spelling`), and behind the `testing` feature the table checker and the
+  (`spelling`), and behind the `__testing` feature the table checker and the
   sample directories the guards test themselves with.
 
 It depends on nothing beyond `std`, and does no I/O.
