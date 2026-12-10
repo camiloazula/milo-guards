@@ -392,7 +392,14 @@ string built from names is cut at 4 KB, the strings noted for all names
 together and the paths read out of them are bounded, and a name that went over
 a limit is dropped, not read as any string, so a few hundred bytes of
 `a = a + a` cannot take seconds or gigabytes. A name that went over a limit is
-an unknown path, never a known one: no limit makes code understood. A list of
+an unknown path, never a known one: no limit makes code understood. A path a
+bound makes a word only known when the code runs (a name read past the paths
+read out of names, `MAX_EXPANDED`, or a word of a call past the bounds of its
+lists below, a known word longer than 256 bytes too) is kept as well, as a
+path handed to a call the reader does not know (`Opaque`), once for a
+reading and up to the bytes the noted strings may hold (`MAX_NOTED`): a key
+among the strings of such a name is still judged as `cat PATH` is,
+`read_secret`, not lost to `unknown`, and a send of it is `read_secret` too. A list of
 arguments to a program is built in work that grows with the list: each word
 is put at the end of each list as it is. The lists of one call, one for each
 choice of a string for each name that is set to several, hold at most 32 Ki
