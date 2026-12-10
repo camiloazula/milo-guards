@@ -3,7 +3,7 @@
 //! from are built of, and how many bytes of paths are joined, and the work
 //! of the parses the guard asks of the code reader for code it stops on. A
 //! count is the same on every machine, so this runs in every build. It reads
-//! the counts through the crate's `testing` feature, and the reader's
+//! the counts through the crate's `__testing` feature, and the reader's
 //! through the reader's, which only their own tests turn on.
 
 use milo_guards_code::{MAX_DEPTH, MAX_TREE_DEPTH};

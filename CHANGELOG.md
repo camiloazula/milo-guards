@@ -15,6 +15,16 @@ a caller is here, what it changes inside a guard is in the commits.
   key path over 256 bytes once that budget is spent, were `unknown` alone
   and are `read_secret` (a `curl -T` of it too); Python's the same. The
   answer was never safe.
+- Breaking, for a build that named it: the `testing` feature of
+  `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
+  `milo-guards-script` is now `__testing`
+  ([#329](https://github.com/camiloazula/milo-guards/issues/329)). It was
+  never for callers, and its name now says it is internal: not part of the
+  API, outside semver, and its `testing` module hidden from the docs (core's
+  too, now). `milo_guards_code::testing::lift_length_limit` is gone: the
+  reader's limit, 64 KiB, already is the length its budget was measured to,
+  and may not fall below it. No feature a caller can name changes a guard's
+  answers or limits.
 - `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
   are read as the text their escapes make
   ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c
