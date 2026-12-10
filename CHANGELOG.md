@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: an expansion in a line number of a `sed` address is no
+  longer read as a number
+  ([#391](https://github.com/camiloazula/milo-guards/issues/391)): `sed
+  "${X}p" f` and `sed -n "${A},${B}p" f` were `safe`, though the value may be
+  more script (`1e cmd;1` runs a command), and are `unknown`, "runs a sed script
+  the guard cannot read". An expansion in a pattern or a replacement (`sed
+  "s/a/$X/" f`) is still read as text.
 - `milo-guards-shell`: on a Windows host, a POSIX line's Windows programs read
   three more shapes ([#476](https://github.com/camiloazula/milo-guards/issues/476)):
   a `format` a package runner starts with a drive (`uv run format D: -q`,

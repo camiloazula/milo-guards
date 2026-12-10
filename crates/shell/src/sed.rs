@@ -366,6 +366,15 @@ impl Reading<'_> {
         }
     }
 
+    /// The digits of a line number in an address; `None` when an expansion
+    /// stands among them.
+    fn digits(&mut self) -> Option<()> {
+        while matches!(self.peek(), Some('0'..='9')) {
+            self.at += 1;
+        }
+        (self.peek() != Some(HOLE)).then_some(())
+    }
+
     fn number(&mut self) {
         while matches!(self.peek(), Some('0'..='9' | HOLE)) {
             self.at += 1;
@@ -402,7 +411,7 @@ impl Reading<'_> {
             self.blanks();
             if matches!(self.peek(), Some('+' | '~')) {
                 self.at += 1;
-                self.number();
+                self.digits()?;
             } else if !self.one()? {
                 return None;
             }
@@ -414,11 +423,14 @@ impl Reading<'_> {
     /// flags; whether there was one.
     fn one(&mut self) -> Option<bool> {
         match self.peek() {
-            Some('0'..='9' | HOLE) => {
-                self.number();
+            // An expansion in a line number may be more script than a number
+            // (`${X}p` with `X` set to `1e cmd;1`): the script is not read.
+            Some(HOLE) => None,
+            Some('0'..='9') => {
+                self.digits()?;
                 if self.peek() == Some('~') {
                     self.at += 1;
-                    self.number();
+                    self.digits()?;
                 }
                 Some(true)
             }
@@ -607,10 +619,11 @@ mod tests {
     }
 
     #[test]
-    fn an_expansion_in_an_address_is_a_number() {
+    fn an_expansion_in_an_address_is_not_read() {
+        // It may be more script than a number (#391).
         let args = [Arg::Known("-n".into()), template("$__vp")];
         let acts = read(&args);
-        assert!(acts.unread.is_none(), "{acts:?}");
+        assert!(acts.unread.is_some(), "{acts:?}");
         let piece = piece(&args[1], 0).map(|piece| piece.chars);
         assert_eq!(piece, Some(vec![HOLE, 'p']));
     }

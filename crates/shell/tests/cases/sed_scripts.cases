@@ -135,15 +135,23 @@ posix finds=unknown reason="runs a sed script the guard cannot read" | sed 'p p'
 posix finds=unknown reason="runs a sed script the guard cannot read" | sed '/a' f
 posix finds=unknown reason="runs a sed script the guard cannot read" | sed 's/a/b/ p' f
 
+# An expansion in an address may be more script than a line number (`${X}p`
+# with `X` set to `1e cmd;1`), so the script is not read (#391).
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed "${X}p" f
+posix finds=unknown reason="runs a sed script the guard cannot read" | sed -n "${N}p" f
+posix finds=unknown | sed -n "${A},${B}p" f
+posix finds=unknown | sed -n "$N,${M}p" f
+posix finds=unknown | sed -n "1,${N}p" f
+posix finds=unknown | sed -n "1,+${N}p" f
+posix finds=unknown | sed "${N}q" f
+posix safe | sed -n 1,5p f
+
 # A script with an expansion where only text stands is read.
 posix safe | sed "s/a/$X/" f
 posix safe | sed "s/$A/$B/g" f
 posix safe | sed "s|$A|$B|g" f
 posix safe | sed "/$PAT/d" f
 posix safe | sed -n "/$PAT/p" f
-posix safe | sed -n "${N}p" f
-posix safe | sed -n "${A},${B}p" f
-posix safe | sed -n "$N,${M}p" f
 posix safe | sed -i "s/^version = .*/version = \\"$V\\"/" Cargo.toml
 posix safe | sed "s/a/$(date)/" f
 posix safe | sed "a $X" f
