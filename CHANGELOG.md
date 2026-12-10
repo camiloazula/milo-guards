@@ -20,6 +20,15 @@ a caller is here, what it changes inside a guard is in the commits.
   and `milo-guards-shell` still hands none to the reader: every Perl line
   stays `unknown`. The shell, script and `milo-guards` crates thread the
   `perl` feature as they do `ruby`. PHP and Lua are still `unknown`.
+- `milo-guards-code`: a path a bound makes a word only known when the code
+  runs is kept as an `Act::Opaque`, so a key in it is still judged
+  ([#473](https://github.com/camiloazula/milo-guards/issues/473)): Node's
+  `execFileSync('cat', [c0, …, c7, k])` with eight names of two strings and
+  `k` one of `~/.ssh/id_rsa` and `/tmp/x`, a `cat` of `k` after the paths
+  read out of names or the budget of argument lists are spent, and a known
+  key path over 256 bytes once that budget is spent, were `unknown` alone
+  and are `read_secret` (a `curl -T` of it too); Python's the same. The
+  answer was never safe.
 - `milo-guards-core`: `Paths::drive_mount_folders` gives each drive mount the
   caller names as the folder core reads it in (`//mnt/./` is `/mnt`, `/./`
   is `/`), leaving out a spelling that names none
