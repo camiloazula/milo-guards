@@ -16,6 +16,12 @@ a caller is here, what it changes inside a guard is in the commits.
   each unit and redirect after it that runs from the same `cd`. A `cd` to
   32 KB followed by 8,000 commands took 420 MB to explain and 687 MB to print
   (0.3.38); it takes about 19 MB.
+- `milo-guards-core`: `Paths::drive_mount_folders` gives each drive mount the
+  caller names as the folder core reads it in (`//mnt/./` is `/mnt`, `/./`
+  is `/`), leaving out a spelling that names none
+  ([#476](https://github.com/camiloazula/milo-guards/issues/476)). An
+  addition. The shell guard reads its Windows hosts from it, so the two
+  cannot read a mount differently; what it answers is unchanged.
 - Breaking, for a build that named it: the `testing` feature of
   `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
   `milo-guards-script` is now `__testing`
