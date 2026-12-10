@@ -1843,6 +1843,21 @@ impl Walker<'_> {
         } else {
             None
         };
+        // A `~` the value starts with is a folder of that name, not the home
+        // directory, which cmd does not expand (`set HOME=~`).
+        let literal_tilde = terraform
+            .as_deref()
+            .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
+            && source
+                .split_once('=')
+                .is_some_and(|(_, after)| after.trim_start_matches(['"', ' ']).starts_with('~'));
+        let value = value.map(|text| {
+            if literal_tilde && text.starts_with('~') {
+                format!(".\\{text}")
+            } else {
+                text
+            }
+        });
         let value = value.map_or_else(|| Arg::Unknown(source.to_string()), Arg::Known);
         if let Some(name) = &terraform {
             self.split.note_ruby_pwd(name, source);

@@ -2209,6 +2209,7 @@ impl Checker<'_> {
             }
             Arg::Known(text) => {
                 path::empty_device(text, shell)
+                    || self.git_default(name, text, shell)
                     || (!git_unplaced(value)
                         && self
                             .resolver
@@ -2217,6 +2218,27 @@ impl Checker<'_> {
             }
             other => self.is_working_folder(unit, shell, other),
         }
+    }
+
+    /// Whether `text`, the value of `name` the line gives git, is where git
+    /// reads the user's own config from when it is not given: the home
+    /// directory (`HOME`, `USERPROFILE`), `~/.config` (`XDG_CONFIG_HOME`), or
+    /// one of the files of global config in it (`GIT_CONFIG_GLOBAL`), by the
+    /// path it lands on. The walk spells a `~` the shell leaves (`'~/x'`) as
+    /// a name in the working folder (`./~/x`), which is no such place.
+    fn git_default(&self, name: &str, text: &str, shell: Shell) -> bool {
+        let defaults: &[&str] = match name {
+            "HOME" | "USERPROFILE" => &["~"],
+            "XDG_CONFIG_HOME" => &["~/.config"],
+            "GIT_CONFIG_GLOBAL" => &["~/.gitconfig", "~/.config/git/config"],
+            _ => return false,
+        };
+        let Some(path) = self.resolver.absolute(text, shell) else {
+            return false;
+        };
+        defaults
+            .iter()
+            .any(|default| self.resolver.absolute(default, shell).as_ref() == Some(&path))
     }
 
     /// Whether `value` is the working folder, as a command's own `$PWD` or

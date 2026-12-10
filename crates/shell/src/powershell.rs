@@ -1108,6 +1108,21 @@ impl Walker<'_> {
                     }
                 }
                 match self.expr(right) {
+                    // A `~` a string starts with is a folder of that name,
+                    // not the home directory, which PowerShell does not
+                    // expand in a string (`$env:GIT_CONFIG_GLOBAL =
+                    // '~\.gitconfig'`).
+                    Arg::Known(text)
+                        if right.kind() == "string_literal"
+                            && terraform
+                                .as_deref()
+                                .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
+                            && unit::text(&right, self.source)
+                                .trim_start_matches(['\'', '"', '@'])
+                                .starts_with('~') =>
+                    {
+                        Arg::Known(format!(".\\{text}"))
+                    }
                     known @ Arg::Known(_) if right.kind() == "string_literal" => known,
                     // `$env:BASH_ENV = $null` removes the variable, and so
                     // does `$env:PAGER = $null` (a command a program runs).

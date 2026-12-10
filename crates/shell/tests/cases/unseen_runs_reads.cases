@@ -579,6 +579,38 @@ posix@app rules=unknown first=unknown reason="takes git config from a file the g
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$(date) git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME=$(pwd)/x git status
 posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | HOME='~' git status
+# Where git reads the user's own config from anyway is no config of another's: the
+# home given back, `~/.config`, and the files of global config in them (#483). A `~`
+# the shell leaves as it is (quoted, escaped, or in cmd and in a PowerShell string)
+# is a folder of that name.
+posix@app safe | GIT_CONFIG_GLOBAL=~/.gitconfig git status
+posix@app safe | GIT_CONFIG_GLOBAL=~/.config/git/config git status
+posix@app safe | GIT_CONFIG_GLOBAL=/home/me/.gitconfig git status
+posix@app safe | GIT_CONFIG_GLOBAL="$HOME/.gitconfig" git status
+posix@app safe | XDG_CONFIG_HOME=~/.config git status
+posix@app safe | XDG_CONFIG_HOME=$HOME/.config git status
+posix@app safe | export XDG_CONFIG_HOME=~/.config; git status
+powershell@winapp safe | $env:XDG_CONFIG_HOME="$HOME\\.config"; git status
+powershell@winapp safe | $env:GIT_CONFIG_GLOBAL="$env:USERPROFILE\\.gitconfig"; git status
+powershell@winapp safe | $env:HOME="$env:USERPROFILE"; git status
+cmd@winapp safe | set HOME=%USERPROFILE% && git status
+cmd@winapp safe | set GIT_CONFIG_GLOBAL=%USERPROFILE%\\.gitconfig&& git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL='~/.gitconfig' git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL="~/.gitconfig" git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=\\~/.gitconfig git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | XDG_CONFIG_HOME='~/.config' git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export GIT_CONFIG_GLOBAL='~/.gitconfig'; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | export "GIT_CONFIG_GLOBAL=~/.gitconfig"; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | declare -x "GIT_CONFIG_GLOBAL=~/.gitconfig"; git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | env GIT_CONFIG_GLOBAL='~/.gitconfig' git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL='$HOME/.gitconfig' git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | GIT_CONFIG_GLOBAL=~/.gitconfig-work git status
+posix@app rules=unknown first=unknown reason="takes git config from a file the guard does not read" | XDG_CONFIG_HOME=~/.config/x git status
+powershell@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | $env:GIT_CONFIG_GLOBAL='~\\.gitconfig'; git status
+powershell@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | $env:HOME="~"; git status
+powershell@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | Start-Process git -ArgumentList status -Environment @{GIT_CONFIG_GLOBAL='~\\.gitconfig'}
+cmd@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set GIT_CONFIG_GLOBAL=~\\.gitconfig&& git status
+cmd@winapp rules=unknown first=unknown reason="takes git config from a file the guard does not read" | set HOME=~& git status
 # The last sixteen values of the variables git reads config from are judged one by one;
 # past that, where it reads from is only known when it runs.
 posix@app safe | export HOME=/work/app/a0; export HOME=/work/app/a1; export HOME=/work/app/a2; export HOME=/work/app/a3; export HOME=/work/app/a4; export HOME=/work/app/a5; export HOME=/work/app/a6; export HOME=/work/app/a7; export HOME=/work/app/a8; export HOME=/work/app/a9; export HOME=/work/app/a10; export HOME=/work/app/a11; export HOME=/work/app/a12; export HOME=/work/app/a13; export HOME=/work/app/a14; export HOME=/work/app/a15; git status
