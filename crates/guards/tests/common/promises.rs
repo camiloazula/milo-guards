@@ -5,7 +5,7 @@
 //! lines changed at random, so `just verify` holds the same promises on
 //! every change. The fuzz package includes this file by its path, with
 //! [`super::seeds`] beside it, and it uses only the guards, their test
-//! machines and their `testing` counts.
+//! machines and their `__testing` counts.
 //!
 //! What every entry point promises, whatever the input:
 //!

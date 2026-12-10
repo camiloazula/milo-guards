@@ -20,6 +20,16 @@ a caller is here, what it changes inside a guard is in the commits.
   and `milo-guards-shell` still hands none to the reader: every Perl line
   stays `unknown`. The shell, script and `milo-guards` crates thread the
   `perl` feature as they do `ruby`. PHP and Lua are still `unknown`.
+- Breaking, for a build that named it: the `testing` feature of
+  `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
+  `milo-guards-script` is now `__testing`
+  ([#329](https://github.com/camiloazula/milo-guards/issues/329)). It was
+  never for callers, and its name now says it is internal: not part of the
+  API, outside semver, and its `testing` module hidden from the docs (core's
+  too, now). `milo_guards_code::testing::lift_length_limit` is gone: the
+  reader's limit, 64 KiB, already is the length its budget was measured to,
+  and may not fall below it. No feature a caller can name changes a guard's
+  answers or limits.
 - `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
   are read as the text their escapes make
   ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c

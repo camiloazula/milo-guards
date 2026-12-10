@@ -116,7 +116,7 @@ const POSIX_RESERVED: [&str; 22] = [
 /// tests hold the work to.
 #[derive(Debug, Default)]
 #[cfg_attr(
-    not(feature = "testing"),
+    not(feature = "__testing"),
     allow(dead_code, reason = "only the guard's own tests read the counts")
 )]
 pub(crate) struct Outcome {
@@ -131,12 +131,12 @@ pub(crate) struct Outcome {
     /// How many bytes of paths were joined, in all.
     pub(crate) joined_bytes: usize,
     /// What the readings of the code did, within the one budget they share.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "__testing")]
     pub(crate) reader: Option<milo_guards_code::testing::Work>,
 }
 
 /// Judge `code`.
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 pub(crate) fn judge(language: Language, code: &str, paths: &Paths) -> Outcome {
     judge_within(language, code, paths, reader::Budget::new(code.len())).0
 }
@@ -212,7 +212,7 @@ pub(crate) fn judge_within(
         judged: judge.judged,
         place_moves: judge.place_moves,
         joined_bytes: judge.joined_bytes.get(),
-        #[cfg(feature = "testing")]
+        #[cfg(feature = "__testing")]
         reader: Some(milo_guards_code::testing::spent(&judge.budget)),
     };
     (outcome, judge.budget)

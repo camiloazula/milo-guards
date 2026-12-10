@@ -71,7 +71,7 @@
 //! ```
 
 mod judge;
-#[cfg(feature = "testing")]
+#[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
 

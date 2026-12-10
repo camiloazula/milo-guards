@@ -1123,12 +1123,12 @@ its `Flavour` and `Spelling`.
 
 ## The test kit
 
-The `testing` module is behind the `testing` cargo feature. A guard takes it
+The `testing` module is behind the `__testing` cargo feature. A guard takes it
 as a dev-dependency:
 
 ```toml
 [dev-dependencies]
-milo-guards-core = { workspace = true, features = ["testing"] }
+milo-guards-core = { workspace = true, features = ["__testing"] }
 ```
 
 It has three sample `Paths`, built with `Paths::new`: `posix()`, `macos()` and
