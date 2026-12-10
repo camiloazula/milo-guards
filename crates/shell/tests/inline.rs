@@ -12,7 +12,9 @@
 mod common;
 
 use common::inline::nest;
-use common::lines::{long_code, long_program_calls, long_ruby_code, two_way_calls_then};
+use common::lines::{
+    collapsed_keys, long_code, long_program_calls, long_ruby_code, two_way_calls_then,
+};
 use common::{posix, rules};
 use milo_guards_shell::{classify, Rule, Shell};
 
@@ -204,6 +206,21 @@ fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
     for (line, rule) in two_way_calls_then() {
         let at = format!("{:?}", &line[..line.len().min(60)]);
         assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
+        let found = rules(&line, Shell::Posix, &paths);
+        assert!(found.contains(&rule), "{at}: {found:?}");
+    }
+}
+
+#[test]
+fn a_key_a_bound_makes_a_word_only_known_when_it_runs_is_still_read() {
+    // A name of two strings, a key and `/tmp/x`, among the words of a call
+    // past a bound of the reader (the lists of one call, the paths read out
+    // of names, the budget of lists), and a known key path too long to hold
+    // once that budget is spent: the word is one only known when the code
+    // runs, and the key it held is still a read of one, not `unknown` alone.
+    let paths = posix();
+    for (line, rule) in collapsed_keys() {
+        let at = format!("{:?}", &line[..line.len().min(60)]);
         let found = rules(&line, Shell::Posix, &paths);
         assert!(found.contains(&rule), "{at}: {found:?}");
     }

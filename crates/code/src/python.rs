@@ -925,6 +925,9 @@ struct Reader<'s> {
     kept: usize,
     walking: bool,
     reading: Reading,
+    /// The paths of the words a bound made ones only known when the code
+    /// runs, kept as paths handed to a call it does not know.
+    collapsed: super::Collapsed,
     /// How many pieces of literal code (`exec("…")`) this code is inside.
     nesting: usize,
     /// Whether literal code given to `exec` or `eval` in this code, or in
@@ -1087,6 +1090,7 @@ impl<'s> Reader<'s> {
             kept: 0,
             walking: false,
             reading: Reading::default(),
+            collapsed: super::Collapsed::default(),
             nesting,
             shared: false,
             constants: Constants::default(),
@@ -1660,6 +1664,8 @@ impl<'s> Reader<'s> {
                     Expansion::Paths(paths) => return paths,
                     Expansion::Lost => {
                         self.reading.unread(text);
+                        self.collapsed
+                            .keep_name(&mut self.reading.acts, &self.constants, text);
                         return Vec::new();
                     }
                     Expansion::Nothing => {}
@@ -1679,7 +1685,8 @@ impl<'s> Reader<'s> {
         }
         if !self.constants.spend(args.len()) {
             self.constants.lost = true;
-            args.clear();
+            let collapsed = std::mem::take(&mut args);
+            self.keep_collapsed(collapsed);
         }
         if std::mem::take(&mut self.constants.lost) {
             self.reading.unread(text);
@@ -3442,8 +3449,19 @@ impl<'s> Reader<'s> {
 
     /// Run the programs the words give, one for each choice of strings.
     fn programs(&mut self, words: Vec<Vec<Arg>>) {
-        for list in super::argument_lists(words, self.budget) {
+        let mut collapsed = Vec::new();
+        let lists = super::argument_lists(words, self.budget, &mut collapsed);
+        self.keep_collapsed(collapsed);
+        for list in lists {
             self.reading.acts.push(Act::Program(list));
+        }
+    }
+
+    /// Keep the paths of the words a bound made ones only known when the
+    /// code runs (see [`super::Collapsed`]).
+    fn keep_collapsed(&mut self, collapsed: Vec<Arg>) {
+        for path in collapsed {
+            self.collapsed.keep(&mut self.reading.acts, path);
         }
     }
 
