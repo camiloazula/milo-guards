@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: a PowerShell `sed` script in double quotes with a
+  variable in it is read as a POSIX shell's is
+  ([#396](https://github.com/camiloazula/milo-guards/issues/396)): `sed
+  "s/$a/b/" f` was `unknown`, "runs a sed script the guard cannot read", and is
+  `safe`, while a variable where a command, a flag or a line number stands, and
+  a subexpression (`$(…)`), stay `unknown`. A `declare` with a name only known
+  when it runs stays `unknown`, since the word may set any variable
+  (`PATH=/tmp`).
 - `milo-guards-shell`: fish's lasting settings are read in two more shapes
   ([#409](https://github.com/camiloazula/milo-guards/issues/409)): what
   `script -c`, `su -c` and `parallel` hand the user's own shell inside another

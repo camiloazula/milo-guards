@@ -572,7 +572,8 @@ impl Checker<'_> {
                 });
                 // The commands of the script that run a program or write a
                 // file; one it cannot split or read is not read.
-                let acts = crate::sed::read(args);
+                let script_args = self.sed_script_args(shell, args);
+                let acts = crate::sed::read(&script_args);
                 if let Some(script) = acts.runs {
                     self.add(
                         Rule::Unknown,
@@ -1432,6 +1433,37 @@ fn builtin<'a>(program: &str, args: impl IntoIterator<Item = &'a Arg>) -> Vec<Co
         })
         .filter(|arg| !arg.known().is_some_and(|text| takes(program, text)))
         .collect()
+}
+
+impl Checker<'_> {
+    /// The arguments of `sed` as its script reader takes them: a PowerShell
+    /// double-quoted word whose variables are only known when it runs
+    /// (`"s/$a/b/"`) is a template, each variable standing where it is, as a
+    /// POSIX shell's is; one with a subexpression (`$(…)`) stays unknown.
+    fn sed_script_args<'a>(&self, shell: Shell, args: &'a [Arg]) -> Cow<'a, [Arg]> {
+        if shell != Shell::PowerShell {
+            return Cow::Borrowed(args);
+        }
+        Cow::Owned(
+            args.iter()
+                .map(|arg| match arg {
+                    Arg::Unknown(source) => match self.split.template(source) {
+                        Some(Arg::Template {
+                            text,
+                            source,
+                            runs: false,
+                        }) => Arg::Template {
+                            text: text.replace("${}", crate::posix::OPAQUE),
+                            source,
+                            runs: false,
+                        },
+                        _ => arg.clone(),
+                    },
+                    _ => arg.clone(),
+                })
+                .collect(),
+        )
+    }
 }
 
 /// The files `sed -i` edits: its operands after the script (the first

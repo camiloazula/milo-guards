@@ -157,6 +157,19 @@ posix safe | sed "s/a/$(date)/" f
 posix safe | sed "a $X" f
 posix safe | sed -e "s/a/$X/" -e 's/c/d/' f
 
+# PowerShell reads a variable in a double-quoted script as a POSIX shell does
+# (#396); a subexpression, an address or a command it may make is not read.
+powershell safe | sed "s/$a/b/" f
+powershell safe | sed -i "s/$a/$b/g" f
+powershell safe | sed -n "/$a/p" f
+powershell safe | sed "s/a/${env:X}/" f
+powershell finds=overwrite reason="writes to a file only known when it runs" | sed "s/$a/b/w $f" x
+powershell finds=overwrite reason="writes to a shell startup file" | sed "s/$a/b/w ~/.bashrc" x
+powershell finds=unknown reason="runs a sed script the guard cannot read" | sed "s/a/$(gc x)/" f
+powershell finds=unknown reason="runs a sed script the guard cannot read" | sed "$n p" f
+powershell finds=unknown reason="runs a sed script the guard cannot read" | sed "s/a/b/e$x" f
+powershell finds=unknown reason="runs a sed script the guard cannot read" | sed "s/a/b/;$c" f
+
 # Everyday scripts stay safe, whichever shell reads them.
 posix safe | sed -n 1p f
 posix safe | sed -n '1,5p' f

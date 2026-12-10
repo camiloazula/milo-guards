@@ -5126,7 +5126,9 @@ guard does not know is not judged as a writer; these are the ones it knows.
   expansion, an expansion where a command or a flag stands, and an
   expansion in a line number of an address (`sed -n "${N}p"`, `"1,${N}p"`),
   which may be more script than a number (`N` set to `1e cmd;1`). An
-  expansion inside a pattern, a replacement or a name is read as plain text.
+  expansion inside a pattern, a replacement or a name is read as plain text,
+  and so is a variable in a PowerShell double-quoted script (`sed "s/$a/b/"
+  f`); a PowerShell subexpression there (`"s/a/$(gc x)/"`) is not read.
   A part ends at the first delimiter a backslash does not escape, as GNU `sed`
   reads it, and not inside a bracket expression of a pattern (an address or the
   pattern of `s`), as BSD's and POSIX's does: there `[:class:]`, `[.symbol.]`
