@@ -1194,7 +1194,13 @@ and the commands an archiver runs through a shell besides packing (see
 Commands an archiver runs). So is the value
 of each `NAME=VALUE` a POSIX `alias` defines: what a use of the name runs,
 in this shell, read as a function's body is (see the function bodies in
-[Actions that run later](#actions-that-run-later)). A nested script
+[Actions that run later](#actions-that-run-later)). A script written as
+one ANSI-C word (`bash -c $'echo hi\nrm -rf ~'`, `eval $'…'`, `trap $'…'
+EXIT`) is the text its escapes make, as bash and zsh hand it on; the shell
+it is handed to then reads that text, so a `~` in it is the home directory.
+Where the line is read as dash's, ash's, csh's, tcsh's or fish's, which read
+`$'` otherwise, and for a word only partly ANSI-C (`$'a'"$b"`), it stays a
+script only known when it runs. A nested script
 counts as far as a depth limit, and the text of all the nested scripts read
 for one line as far as a budget a few times the longest line; a cmd command
 the guard reads again as a statement of its own (`ver && if …`, `i^f`,
@@ -5782,8 +5788,12 @@ the code of `-c`, which Python compiles as text and ignores it for, so that
 code is read as it is written under every name that runs it (`python`, `py`,
 `python3.12`, `uv run python`, a `-c` inside `bash -c`): with a line break
 after `# coding: utf-7`, `print(1)` is `safe` and `shutil.rmtree("/home/me")`
-is `delete`. (Code written as an ANSI-C word, `$'…'`, is only known when it
-runs, with or without such a line, and is `unknown`.) Python honours the
+is `delete`. Code written as an ANSI-C word (`python3 -c $'import os\nprint(1)'`,
+`node -e $'…'`, `ruby -e $'…'`) is the text its escapes make (`\n`, `\t`,
+`\'`, `\xHH`, `\uHHHH` and the rest, as bash decodes them), read as the
+same code in single quotes is, with or without such a line; where `$'` is
+no ANSI-C word (dash, ash, csh, tcsh, fish) and for a word only partly one,
+it is only known when it runs, and `unknown`. Python honours the
 declaration where it reads bytes, so code from a here-document or here-string
 and the bytes literal of `exec`, `eval` and `compile` that names an encoding
 other than UTF-8 (or an ASCII-compatible one, for a text that is all ASCII) is
