@@ -1333,8 +1333,10 @@ GIT_SSH_COMMAND=…; git fetch; git fetch; …`), each a reading of the whole
 value, so those readings share the budget of `npm_config_call`'s (the
 longest line), each counted as 64 bytes at the least, since a short one is
 a parse of its own; and one program is read with at most 64 values its
-variables were given. Past either, the line is unreadable, "runs the
-command a variable sets too many times to read".
+variables were given, the last given, found by following the values of the
+variables that name a command only, at most 256 of them (each program asks
+no more of the line than that, #429). Past any of these, the line is
+unreadable, "runs the command a variable sets too many times to read".
 
 The other limits, each read as unreadable past it, and each pinned by a test
 that finds the edge by measuring it and asserts both sides (see Tests):

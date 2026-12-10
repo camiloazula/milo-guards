@@ -2186,6 +2186,19 @@ fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_rea
             format!("{}ls", filled(part, size, 64))
         },
     );
+    // Each git asked for the commands the line's variables name, and for
+    // the config the line gives it through its environment, through every
+    // value the line noted (#429): it follows the values of those variables
+    // only, to a bound.
+    for part in [
+        "if c; then GIT_SSH_COMMAND+=b; fi; git fetch; ",
+        "if c; then PAGER=less; fi; git log; ",
+        "if c; then RSYNC_RSH=ssh; fi; git log; ",
+    ] {
+        assert_linear(&format!("{part}…"), shell, &paths, |size| {
+            format!("{}git fetch", filled(part, size, 64))
+        });
+    }
     // Each value differs, so each is noted, and each command that follows
     // asks for the library the line made it load.
     assert_linear("PAGER=a0; ls; PAGER=a1; ls; …", shell, &paths, |size| {
