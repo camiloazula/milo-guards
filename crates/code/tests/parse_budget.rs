@@ -1694,7 +1694,6 @@ fn ruby_that_took_the_grammar_s_scanner_to_its_abort_is_not_read() {
 
 #[test]
 fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
-    testing::lift_length_limit();
     // ts-parser-perl's scanner keeps the quotes open at once in a state of
     // 1 KB (43 of them: past them its stack of quotes keeps the outer ones
     // and reads the closers of the rest as theirs), a queue of 8
@@ -1751,7 +1750,6 @@ fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
 
 #[test]
 fn perl_that_holds_a_blank_the_libraries_class_differently_is_not_read() {
-    testing::lift_length_limit();
     // The scanner asks the host's C library (`iswspace`) about the character
     // after a sigil or an arrow in a string that interpolates, and the
     // libraries disagree past ASCII, so the same string would be cut in two
