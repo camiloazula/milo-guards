@@ -392,7 +392,14 @@ string built from names is cut at 4 KB, the strings noted for all names
 together and the paths read out of them are bounded, and a name that went over
 a limit is dropped, not read as any string, so a few hundred bytes of
 `a = a + a` cannot take seconds or gigabytes. A name that went over a limit is
-an unknown path, never a known one: no limit makes code understood. A list of
+an unknown path, never a known one: no limit makes code understood. A path a
+bound makes a word only known when the code runs (a name read past the paths
+read out of names, `MAX_EXPANDED`, or a word of a call past the bounds of its
+lists below, a known word longer than 256 bytes too) is kept as well, as a
+path handed to a call the reader does not know (`Opaque`), once for a
+reading and up to the bytes the noted strings may hold (`MAX_NOTED`): a key
+among the strings of such a name is still judged as `cat PATH` is,
+`read_secret`, not lost to `unknown`, and a send of it is `read_secret` too. A list of
 arguments to a program is built in work that grows with the list: each word
 is put at the end of each list as it is. The lists of one call, one for each
 choice of a string for each name that is set to several, hold at most 32 Ki
@@ -491,10 +498,10 @@ line and which is handed some `4·n²` bytes: a run is read up to some 2,100
 short lines (20 KB of comments) where it was read up to 2,570.
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
-`tests/argument_lists.rs`) lift the limit (`testing::lift_length_limit`, to
-the length the budget was measured to, which is the limit now) and read code
-at every size from 1 KiB to 64 KiB, so the budget stays held to every shape
-it stops at every length it was measured at.
+`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB, the
+length the budget was measured to (`MEASURED_LEN`), which the limit may not
+fall below (a check as the crate builds), so the budget stays held to every
+shape it stops at every length it was measured at.
 
 The scan and the budget below hold every shape of costly code found, as the
 grammars' lexers read the text. What they would not hold costs what the
@@ -1073,7 +1080,7 @@ real code, and comment runs up to the measured limit to being read whole;
 and each question asked once its walk runs out to the cautious answer; and
 Ruby past what tree-sitter-ruby's scanner holds to not being read, and at it
 to being read whole. It
-reads the counts through the crate's `testing` feature, which only its own
+reads the counts through the crate's `__testing` feature, which only its own
 tests turn on and which is not for callers. The shell guard's own cases
 (`crates/shell/tests/cases/inline.cases`, the `inline_*.cases` files beside
 it and the rest) judge whole lines through the reader and hold the verdicts:

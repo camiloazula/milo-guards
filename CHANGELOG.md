@@ -6,14 +6,31 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
-- `milo-guards-shell`: a space past ASCII right after an expansion in double
-  quotes or an unquoted here-document's body is read whole
-  ([#400](https://github.com/camiloazula/milo-guards/issues/400)): `echo
-  "$USER !"` with a no-break space (French typography), `"$(ls) x"` and
-  `"${HOME} x"` with U+3000 were `unknown`, "holds a character that some
-  systems read as a space or a letter", and are `safe`. The text after an
-  expansion is text in every shell, and the grammar is handed none of these
-  characters. Right after a bare `$` (`"$ x"`) it stays `unknown`.
+- `milo-guards-code`: a path a bound makes a word only known when the code
+  runs is kept as an `Act::Opaque`, so a key in it is still judged
+  ([#473](https://github.com/camiloazula/milo-guards/issues/473)): Node's
+  `execFileSync('cat', [c0, …, c7, k])` with eight names of two strings and
+  `k` one of `~/.ssh/id_rsa` and `/tmp/x`, a `cat` of `k` after the paths
+  read out of names or the budget of argument lists are spent, and a known
+  key path over 256 bytes once that budget is spent, were `unknown` alone
+  and are `read_secret` (a `curl -T` of it too); Python's the same. The
+  answer was never safe.
+- `milo-guards-core`: `Paths::drive_mount_folders` gives each drive mount the
+  caller names as the folder core reads it in (`//mnt/./` is `/mnt`, `/./`
+  is `/`), leaving out a spelling that names none
+  ([#476](https://github.com/camiloazula/milo-guards/issues/476)). An
+  addition. The shell guard reads its Windows hosts from it, so the two
+  cannot read a mount differently; what it answers is unchanged.
+- Breaking, for a build that named it: the `testing` feature of
+  `milo-guards-core`, `milo-guards-code`, `milo-guards-shell` and
+  `milo-guards-script` is now `__testing`
+  ([#329](https://github.com/camiloazula/milo-guards/issues/329)). It was
+  never for callers, and its name now says it is internal: not part of the
+  API, outside semver, and its `testing` module hidden from the docs (core's
+  too, now). `milo_guards_code::testing::lift_length_limit` is gone: the
+  reader's limit, 64 KiB, already is the length its budget was measured to,
+  and may not fall below it. No feature a caller can name changes a guard's
+  answers or limits.
 - `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
   are read as the text their escapes make
   ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c
@@ -431,6 +448,14 @@ a caller is here, what it changes inside a guard is in the commits.
   `schtasks` read `-E` and `-delete` as `/E` and `/delete`, as the programs
   do, so `robocopy ~ D:/x -E -MOVE` also reads the home directory. Git Bash
   lines on Windows follow, as they read these programs as cmd does.
+- `milo-guards-shell`: a space past ASCII right after an expansion in double
+  quotes or an unquoted here-document's body is read whole
+  ([#400](https://github.com/camiloazula/milo-guards/issues/400)): `echo
+  "$USER !"` with a no-break space (French typography), `"$(ls) x"` and
+  `"${HOME} x"` with U+3000 were `unknown`, "holds a character that some
+  systems read as a space or a letter", and are `safe`. The text after an
+  expansion is text in every shell, and the grammar is handed none of these
+  characters. Right after a bare `$` (`"$ x"`) it stays `unknown`.
 - `milo-guards-shell`: the ASCII controls U+001C to U+001F are read as the
   characters past U+FFFF whose low 16 bits are them were
   ([#470](https://github.com/camiloazula/milo-guards/issues/470)). The shell

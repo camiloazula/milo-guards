@@ -226,7 +226,7 @@ impl Links {
     }
 
     /// Whether the tree was built and kept, for a test of when it is.
-    #[cfg(any(feature = "testing", test))]
+    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn kept(&self) -> Option<&Arc<Prepared>> {
         self.prepared.get()
     }
@@ -525,6 +525,30 @@ impl Paths {
         self.drive_mounts.extend(mounts.into_iter().map(Into::into));
         self.links.forget();
         self
+    }
+
+    /// Each drive mount the caller names as the folder core reads it in:
+    /// absolute, with its empty and `.` parts dropped and each `..` applied
+    /// (`//mnt/./` is `/mnt`, `/cygdrive/.` is `/cygdrive`, `/./` is `/`),
+    /// in the order they were named. A spelling that names no mount (see
+    /// [`drive_mounts`](Self::drive_mounts)) is left out.
+    ///
+    /// ```
+    /// use std::path::PathBuf;
+    /// use milo_guards_core::Paths;
+    ///
+    /// let paths = Paths::new("/c/work/repo", "/c/Users/me", ["/c/work/repo"])
+    ///     .with_drive_mounts(["//./", "/cygdrive/x/..", "mnt"]);
+    /// assert_eq!(
+    ///     paths.drive_mount_folders().collect::<Vec<_>>(),
+    ///     [PathBuf::from("/"), PathBuf::from("/cygdrive")]
+    /// );
+    /// ```
+    pub fn drive_mount_folders(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.drive_mounts.iter().filter_map(|mount| {
+            let parts = crate::resolve::folder_parts(&mount.to_string_lossy())?;
+            Some(PathBuf::from(format!("/{}", parts.join("/"))))
+        })
     }
 
     /// These directories with the user's Windows home directory set to

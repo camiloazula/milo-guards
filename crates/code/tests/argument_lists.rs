@@ -56,7 +56,6 @@ fn programs(language: Language, code: &str, at: &str) -> Vec<Vec<milo_guards_cod
 fn the_lists_of_a_call_hold_at_most_the_arguments_and_bytes_they_may_together() {
     // Held at every length the bound was measured at, past the reader's own
     // limit.
-    testing::lift_length_limit();
     for language in [Python, JavaScript, Ruby] {
         for long in [0, 2_000] {
             for size in [3 * 1024, 16 * 1024, 32 * 1024, testing::MEASURED_LEN] {
@@ -144,7 +143,6 @@ fn found(language: Language, code: &str) -> (String, testing::Work) {
 
 #[test]
 fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_one_list() {
-    testing::lift_length_limit();
     for language in [Python, JavaScript] {
         for size in [
             3 * 1024,
@@ -195,7 +193,6 @@ fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_o
 
 #[test]
 fn the_acts_after_calls_that_spend_the_budget_are_still_read() {
-    testing::lift_length_limit();
     // Eight names of two short strings are 256 lists for each call, which
     // spends the budget in some 16 calls of 40 bytes. What the code does
     // after them is read all the same, in the code and in the code after it
@@ -301,7 +298,6 @@ fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
 
 #[test]
 fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_replaced_words() {
-    testing::lift_length_limit();
     // A name of 3.8 KB handed as thousands of words of one call: the lists
     // hold what `MAX_LISTED_BYTES` allows and the rest are words only known
     // when the code runs, each some 64 bytes of its source. That is more
@@ -344,7 +340,6 @@ fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_r
 
 #[test]
 fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
-    testing::lift_length_limit();
     for language in [Python, JavaScript] {
         // One call of four names of two long strings, 16 lists of 15 KB,
         // is within the base of the budget at every length.
@@ -387,5 +382,80 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
             "{at}: {lists} lists, {calls} calls"
         );
         assert!(work.listed < MAX_LEN * LISTED_BYTES, "{at}: {work:?}");
+    }
+}
+
+#[test]
+fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
+    // A name of two strings, a key and `/tmp/x`, as a word of a call past
+    // the 256 lists of one call, past the paths read out of names
+    // (`MAX_EXPANDED`) and past the budget of lists, and a known key path over
+    // 256 bytes past that budget: the word is one only known when the code
+    // runs, and each path it held is kept as a path handed to a call the
+    // reader does not know, once (camiloazula/milo-guards#473).
+    for language in [Python, JavaScript] {
+        let (head, key) = match language {
+            JavaScript => (
+                "const { execFileSync } = require('child_process');\nconst os = require('os');\n",
+                "let k = os.homedir() + '/.ssh/id_rsa'; k = '/tmp/x';\n",
+            ),
+            _ => (
+                "import subprocess, os\n",
+                "k = os.path.expanduser('~') + '/.ssh/id_rsa'\nk = '/tmp/x'\n",
+            ),
+        };
+        let call = |program: &str, words: &str| match language {
+            JavaScript => format!("execFileSync('{program}', [{words}]);\n"),
+            _ => format!("subprocess.run(['{program}', {words}])\n"),
+        };
+        let sets: String = (0..8)
+            .map(|i| match language {
+                JavaScript => format!("let c{i} = '/a{i}'; c{i} = '/b{i}';\n"),
+                _ => format!("c{i} = '/a{i}'\nc{i} = '/b{i}'\n"),
+            })
+            .collect();
+        let names = "c0, c1, c2, c3, c4, c5, c6, c7";
+        let fifty = ["c0"; 50].join(", ");
+        let spent = call("echo", names).repeat(30);
+        let long = format!("/home/me/.ssh/{}", "k".repeat(300));
+        let cases = [
+            (
+                "choices",
+                call("cat", &format!("{names}, k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "expanded",
+                format!("{}{}", call("echo", &fifty).repeat(22), call("cat", "k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "budget",
+                format!("{spent}{}", call("cat", "k")),
+                "~/.ssh/id_rsa",
+            ),
+            (
+                "long",
+                format!("{spent}{}", call("cat", &format!("'{long}'"))),
+                long.as_str(),
+            ),
+        ];
+        for (name, calls, path) in cases {
+            let at = format!("{language:?}, {name}");
+            let (reading, work) = testing::read(language, &format!("{head}{sets}{key}{calls}"));
+            assert!(!work.stopped, "{at}: {work:?}");
+            let kept = reading
+                .acts
+                .iter()
+                .filter(|act| matches!(act, Act::Opaque(found) if found.known() == Some(path)))
+                .count();
+            assert_eq!(kept, 1, "{at}: {}", shown(&reading.acts).len());
+            // The call itself still has a word only known when it runs.
+            let last = programs(language, &format!("{head}{sets}{key}{calls}"), &at);
+            let last = last
+                .last()
+                .map(|words| shown(&[Act::Program(words.clone())]));
+            assert!(last.is_some_and(|last| last.ends_with('?')), "{at}");
+        }
     }
 }

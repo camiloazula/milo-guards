@@ -25,6 +25,9 @@ field added later does not break a caller. The fields stay public to read.
   its `automount` setting names), `/` in Git Bash and MSYS2, `/cygdrive` in
   Cygwin. Empty from `Paths::new`; add to it with
   `Paths::with_drive_mounts`, which can be called again to add more.
+  `Paths::drive_mount_folders` gives each as the folder core reads it in
+  (`//mnt/./` is `/mnt`, `/./` is `/`), so a guard that asks which mounts
+  are named reads them as core does.
 - `windows_home`: the user's Windows home directory, on a machine whose
   `home` is not one (WSL), spelled `C:\Users\me` or `/mnt/c/Users/me`.
   `None` from `Paths::new`; set it with `Paths::with_windows_home`.
@@ -1123,12 +1126,12 @@ its `Flavour` and `Spelling`.
 
 ## The test kit
 
-The `testing` module is behind the `testing` cargo feature. A guard takes it
+The `testing` module is behind the `__testing` cargo feature. A guard takes it
 as a dev-dependency:
 
 ```toml
 [dev-dependencies]
-milo-guards-core = { workspace = true, features = ["testing"] }
+milo-guards-core = { workspace = true, features = ["__testing"] }
 ```
 
 It has three sample `Paths`, built with `Paths::new`: `posix()`, `macos()` and

@@ -93,7 +93,7 @@ everyday-record:
 # release runs it by hand. Clippy's `incompatible_msrv` finds a library API
 # newer than `rust-version`, but not a language feature, nor a dependency
 # that asks for a newer Rust: a build with that Rust does. The builds are
-# what a caller compiles: default features, with no `testing` (which only
+# what a caller compiles: default features, with no `__testing` (which only
 # the dev-dependencies turn on), and the shell guard without `inline`. The
 # tests are `just test`'s, with every feature, and `no-inline`'s test.
 # `--locked`: with Cargo.lock as it is, whose versions bound how old a Rust
@@ -184,7 +184,7 @@ advisories:
 # when the Unreleased section is. That check is one-sided, and accepted so:
 # `minor` set beside entries that break nothing passes it, and keeps the
 # semver job green for the rest of the cycle.
-next_bump := ""
+next_bump := "minor"
 
 # Needs the network (crates.io), so `just verify` does not run it; CI runs
 # it as its own job, advisory, and a release runs it by hand after its

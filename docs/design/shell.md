@@ -4567,8 +4567,9 @@ in every rule. An administrative share on any server (`//localhost/C$/x`,
 A POSIX line runs on Windows when the working directory or the home is on a
 drive, or when the caller names the root of Git Bash (`/`) or Cygwin
 (`/cygdrive`) as a mount of the drives (`Paths::with_drive_mounts`), which
-only exists on Windows; a mount is the folder core reads it as (`/./` and
-`//` are `/`, `//cygdrive` and `/cygdrive/.` are `/cygdrive`). The Windows
+only exists on Windows; a mount is the folder core reads it as
+(`Paths::drive_mount_folders`: `/./` and `//` are `/`, `//cygdrive` and
+`/cygdrive/.` are `/cygdrive`). The Windows
 programs below and Git Bash's `start` are read on such a line. A host that
 only names the mount does not read `//X` and `C:/x` as a host with a drive
 does (the guard judges the line as the POSIX host it may also be, and never
@@ -9921,7 +9922,7 @@ What the guard read is two things. Whether its grammar read the line itself
 whole: the first parse of the line at depth 0 in its first read, after the
 guard's own preparation of the text (continuations joined, PowerShell's
 spellings made ASCII), never a script nested in it, which the shell does not
-parse until it runs; the shell crate's `testing` feature shows it
+parse until it runs; the shell crate's `__testing` feature shows it
 (`testing::grammar`: whole, with an error, or never handed to the grammar),
 and the tool is the one thing besides the crate's own tests that turns it on.
 And the programs it read at the line's own depth, with their words, from
@@ -10250,7 +10251,7 @@ counted, each loop of it:
   product. Laid over each unit for each redirect, `{ a; … }` with 10,000
   commands and 10,000 redirects took 22 times what `classify` takes.
 
-The `testing` feature counts that work (`testing::ranges`), and
+The `__testing` feature counts that work (`testing::ranges`), and
 `tests/robust.rs` holds it within 16 steps a byte of the text parsed, plus
 4,096, for the lines it holds to their counts, a command that runs thousands
 of scripts with thousands of arguments besides, `eval` of thousands of
@@ -10503,7 +10504,7 @@ line past a limit is unreadable there as well;
   change to either limit, or a grammar that hands more, fails there. The
   time of such a line is not held anywhere: by the row's ratio the last
   would take the runner most of a second, which is an estimate. The count is read through
-  `milo_guards_shell::testing`, behind the crate's `testing` feature, which
+  `milo_guards_shell::testing`, behind the crate's `__testing` feature, which
   only its own tests turn on (a dev-dependency on itself): it reads the
   counts the guard keeps anyway, changes nothing the guard answers, and is
   not for callers (hidden from the docs, and it may change without notice).
