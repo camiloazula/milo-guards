@@ -8,7 +8,7 @@
 //! `$null`, brace lists, and a `cd` that moved the line.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use milo_guards_core::spelling::glob;
 use milo_guards_core::{Flavour, Paths, Sensitivity, Spelling};
@@ -628,27 +628,13 @@ pub(crate) fn directory_drive(dir: &str) -> Option<char> {
 
 /// Whether the caller names the root of Git Bash or MSYS2 (`/`) or Cygwin's
 /// `/cygdrive` as a mount of the drives: such a root only exists on Windows.
-/// A mount is the folder core reads it as (`/./` and `//` are `/`, `//cygdrive`
-/// and `/cygdrive/.` are `/cygdrive`): an absolute path with its empty and
-/// `.` parts dropped and each `..` applied.
+/// A mount is the folder core reads it as
+/// ([`Paths::drive_mount_folders`]: `/./` and `//` are `/`, `//cygdrive`
+/// and `/cygdrive/.` are `/cygdrive`).
 pub(crate) fn mounts_windows(paths: &Paths) -> bool {
-    paths.drive_mounts.iter().any(|mount| {
-        let mount = mount.to_string_lossy();
-        if !mount.starts_with('/') {
-            return false;
-        }
-        let mut parts: Vec<&str> = Vec::new();
-        for part in mount.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
-                }
-                part => parts.push(part),
-            }
-        }
-        matches!(parts.as_slice(), [] | ["cygdrive"])
-    })
+    paths
+        .drive_mount_folders()
+        .any(|folder| folder == Path::new("/") || folder == Path::new("/cygdrive"))
 }
 
 /// Judges path arguments against the caller's directories.
