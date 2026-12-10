@@ -6445,6 +6445,11 @@ impl Walker<'_> {
                     .unwrap_or(source)
                     .to_string(),
             ),
+            // `$'…'`: the text its escapes make, when each is one the guard
+            // decodes exactly (see [`ansi_exact`]); any other is unknown.
+            "ansi_c_string" => brace::ansi_text(source)
+                .filter(|_| ansi_exact(source))
+                .map_or_else(|| Arg::Unknown(source.to_string()), Arg::Known),
             "string" => self.string(node),
             // `'rm -rf '"$d"`: known text and expansions side by side. A
             // value only when every part is; otherwise a template, which a
@@ -6777,6 +6782,41 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
         "string" => text.starts_with("\"~") || text == "\"\"",
         _ => false,
     }
+}
+
+/// Whether every escape in `source`, one ANSI-C string (`$'…'`), makes the
+/// same text in every locale: the shell turns `\xHH`, `\nnn` and `\uHHHH`
+/// above 0x7f into a byte or a character the locale decides, and `\c` into a
+/// control character by its own rule, so a string with one is not decoded.
+fn ansi_exact(source: &str) -> bool {
+    let mut chars = source.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            continue;
+        }
+        let (radix, most, first) = match chars.next() {
+            Some('c') | None => return false,
+            Some('x') => (16, 2, None),
+            Some('u') => (16, 4, None),
+            Some('U') => (16, 8, None),
+            Some(d @ '0'..='7') => (8, 3, Some(d)),
+            Some(_) => continue,
+        };
+        let mut value = first.and_then(|d| d.to_digit(radix)).unwrap_or(0);
+        let mut count = usize::from(first.is_some());
+        while count < most {
+            let Some(digit) = chars.peek().and_then(|d| d.to_digit(radix)) else {
+                break;
+            };
+            value = value.saturating_mul(radix).saturating_add(digit);
+            chars.next();
+            count += 1;
+        }
+        if value > 0x7f {
+            return false;
+        }
+    }
+    true
 }
 
 /// Text inside double quotes: a backslash only escapes `"`, `\`, `$` and

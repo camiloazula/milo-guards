@@ -1808,7 +1808,7 @@ and its findings are the line's, since the shell runs it as the same user.
   `PS4='\44\]$(rm -rf ~)'` run the `$(`, and are the `delete` of `~`. `\D{fmt}` is
   `strftime`'s output, which may be any text, so a `PS4` with one that also
   holds `$`, `(` or a backtick is `unknown` (`PS4='\D{$}(rm -rf ~)'`;
-  `PS4='+ \D{%T} '` stays safe). A value only known when it runs (`PS4=$x`, `PS4="+ $(date) "`, `BASH_ENV=$f`, `$'…'`) is `unknown`, with the
+  `PS4='+ \D{%T} '` stays safe). A value only known when it runs (`PS4=$x`, `PS4="+ $(date) "`, `BASH_ENV=$f`; an ANSI-C word is read as its text, `PS4=$'$(rm -rf ~)'` is `delete`) is `unknown`, with the
   reason `sets a variable the shell runs later to a value only known when it
   runs`: the shell expands it again and runs whatever it finds. Text and the
   variables the shell sets to plain text are not code: `PS4='+ '`, `PS4="+
@@ -5779,8 +5779,13 @@ the code of `-c`, which Python compiles as text and ignores it for, so that
 code is read as it is written under every name that runs it (`python`, `py`,
 `python3.12`, `uv run python`, a `-c` inside `bash -c`): with a line break
 after `# coding: utf-7`, `print(1)` is `safe` and `shutil.rmtree("/home/me")`
-is `delete`. (Code written as an ANSI-C word, `$'…'`, is only known when it
-runs, with or without such a line, and is `unknown`.) Python honours the
+is `delete`. (Code written as an ANSI-C word, `$'…'`, is read as the text its
+escapes make, as a single-quoted word is: `python3 -c $'print(1)\nprint(2)'`
+is `safe` and `python3 -c $'import shutil\nshutil.rmtree("/home/me")'` is
+`delete`. Only the escapes whose text is the same in every locale are decoded;
+a word with `\xHH`, `\nnn`, `\uHHHH` or `\UHHHHHHHH` above 0x7f, a `\c`, or a
+string that does not close is only known when it runs, and is `unknown`.)
+Python honours the
 declaration where it reads bytes, so code from a here-document or here-string
 and the bytes literal of `exec`, `eval` and `compile` that names an encoding
 other than UTF-8 (or an ASCII-compatible one, for a text that is all ASCII) is

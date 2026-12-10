@@ -89,7 +89,7 @@ posix finds=unknown | PS4="+ $(date) "; set -x; true
 posix finds=unknown | PS4=$(cat ps4.txt); set -x; true
 posix finds=unknown | PS4="+ ${x:-y} "; set -x; true
 posix finds=unknown | PS4="+ $LINENO $x "; set -x; true
-posix finds=unknown | PS4=$'$(rm -rf ~)'; set -x; true
+posix finds=delete | PS4=$'$(rm -rf ~)'; set -x; true
 posix finds=unknown | export PS4=$x
 posix finds=unknown | export "PS4=$x"
 posix finds=unknown | PS4=$x bash -xc true

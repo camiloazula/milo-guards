@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: code given to an interpreter in an ANSI-C quoted word
+  is read
+  ([#446](https://github.com/camiloazula/milo-guards/issues/446)):
+  `python3 -c $'print(1)\nprint(2)'` and `node -e $'console.log(1)'` were
+  `unknown`, "runs code only known when it runs", and are `safe`;
+  `python3 -c $'import shutil\nshutil.rmtree("/home/me")'` and `bash -c $'rm
+  -rf ~'` are `delete`, as the same code in a single-quoted word is. The word
+  is read as the text its escapes make (`\n`, `\t`, `\'`, `\\`, `\e`, `\xHH`,
+  `\nnn`, `\uHHHH` up to 0x7f); a word with an escape above 0x7f, a `\c`, or
+  one that does not close stays `unknown`.
 - `milo-guards-shell`: where git reads the user's own config from anyway is
   no longer config the guard does not read
   ([#483](https://github.com/camiloazula/milo-guards/issues/483)):

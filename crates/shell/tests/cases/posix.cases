@@ -969,7 +969,7 @@ posix finds=unknown | trap "$(cat f)" EXIT
 posix finds=unknown | trap "`cat f`" EXIT
 posix finds=unknown | trap "${x:-rm}" EXIT
 posix finds=unknown | trap -- "$x" EXIT
-posix finds=unknown | trap $'rm -rf ~' EXIT
+posix finds=delete | trap $'rm -rf ~' EXIT
 posix finds=unknown | trap $"rm -rf ~" EXIT
 posix finds=unknown | trap "$x $y" EXIT
 

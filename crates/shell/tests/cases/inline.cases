@@ -417,3 +417,25 @@ posix finds=unknown | ruby -e 'send(:system, "rm -rf ~")'
 posix finds=delete | ruby -e 'puts 1\n__END__ x\nsystem("rm -rf ~")'
 posix finds=overwrite | ruby -e 'File.open("/home/me/.bashrc", flags: File::TRUNC)'
 posix finds=unknown | ruby -e '$LOAD_PATH.unshift("/tmp/x"); require "y"'
+
+# Code in an ANSI-C word (`$'…'`) is read as the text its escapes make, as a
+# single-quoted word is. An escape the guard does not decode the same in every
+# locale (a byte or character above 0x7f, `\c`) leaves the word unknown.
+posix safe | python3 -c $'print(1)'
+posix safe | python3 -c $'print(1)\\nprint(2)'
+posix safe | python3 -c $'print(1)\\x3bprint(2)'
+posix safe | python3 -c $'print(\\'a\\')'
+posix safe | node -e $'console.log(1)'
+posix finds=delete | python3 -c $'import shutil\\nshutil.rmtree("/home/me")'
+posix finds=delete | python3 -c $'import shutil; shutil.rmtree("/home/me")'
+posix finds=delete | python3 -c $'import shutil; shutil.rmtree(\\'/home/me\\')'
+posix finds=delete | python3 -c $'import shutil; shutil.rmtree("/home/me/\\x2essh")'
+posix finds=delete | node -e $'require("fs").rmSync("/home/me", {recursive: true})'
+posix finds=delete | bash -c $'rm -rf ~'
+posix finds=delete | $'rm' -rf ~
+posix finds=unknown | python3 -c $'print("\\xe9")'
+posix finds=unknown | python3 -c $'print("\\351")'
+posix finds=unknown | python3 -c $'print("\\u00e9")'
+posix finds=unknown | python3 -c $'print("\\cA")'
+posix finds=unknown | python3 -c $'print(1'
+posix finds=unknown | python3 -c $'print(1)'$x
