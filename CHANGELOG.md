@@ -15,6 +15,14 @@ a caller is here, what it changes inside a guard is in the commits.
   key path over 256 bytes once that budget is spent, were `unknown` alone
   and are `read_secret` (a `curl -T` of it too); Python's the same. The
   answer was never safe.
+- `milo-guards-shell`: a line that sets the variables a program reads many
+  times and runs `git` after each is read in linear time
+  ([#429](https://github.com/camiloazula/milo-guards/issues/429)): each command
+  follows only the values of the variables that name a command, and of those
+  git reads config from, so `if c; then GIT_SSH_COMMAND+=b; fi; git fetch; `
+  repeated takes about 3 times as long at 64 KB as at 16 KB (it took 9 times).
+  A program asked about more than 256 values of the variables that name a
+  command is unreadable, as one given more than 64 of its own already was.
 - `milo-guards-shell`: where git reads the user's own config from anyway is
   no longer config the guard does not read
   ([#483](https://github.com/camiloazula/milo-guards/issues/483)):

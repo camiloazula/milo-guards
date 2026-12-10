@@ -405,6 +405,11 @@ struct Named {
 /// unreadable.
 const MOST_VALUES: usize = 64;
 
+/// The most values of the variables that name a command any program runs
+/// that are walked for one program: past it, the line is unreadable as it is
+/// past [`MOST_VALUES`].
+const MOST_WALKED: usize = 4 * MOST_VALUES;
+
 /// What reading a command a variable sets costs of the budget of such
 /// readings at the least, in bytes: even a short one is a parse of its
 /// own, so a line that runs it at every program of thousands is stopped
@@ -464,15 +469,23 @@ fn commands(key: &str, unit: &Unit) -> Named {
     let mut through = Through::System;
     let mut libraries = Vec::new();
     let mut seen = HashSet::new();
-    let mut given = 0;
     let mut too_many = false;
     for (programs, variables, how) in VARIABLES {
         if !programs.contains(&key) {
             continue;
         }
         through = *how;
-        for (name, value) in unit.argument_variables.iter() {
-            let Some(kind) = variables
+        // The values of the variables the program reads, the last given
+        // first, up to the most read: the walk follows the values of the
+        // variables that name a command only, and stops past a bound on
+        // those, so its cost is not the length of the line.
+        let mut given = Vec::new();
+        for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
+            if walked == MOST_WALKED {
+                too_many = true;
+                break;
+            }
+            let kind = variables
                 .iter()
                 .find(|(variable, _)| variable == name)
                 .map(|&(_, kind)| kind)
@@ -480,15 +493,16 @@ fn commands(key: &str, unit: &Unit) -> Named {
                     (key == "cargo")
                         .then(|| cargo_target_variable(name))
                         .flatten()
-                })
-            else {
-                continue;
-            };
-            given += 1;
-            if given > MOST_VALUES {
-                too_many = true;
-                break;
+                });
+            if let Some(kind) = kind {
+                if given.len() == MOST_VALUES {
+                    too_many = true;
+                    break;
+                }
+                given.push((kind, value));
             }
+        }
+        for (kind, value) in given.into_iter().rev() {
             // An empty value, or PowerShell's `$null`, which removes the
             // variable, names no command: the program runs its own. A value
             // the line gives again is read once.
