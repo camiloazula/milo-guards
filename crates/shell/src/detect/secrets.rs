@@ -366,6 +366,20 @@ impl Checker<'_> {
         // A word that starts as an option is read as the program reads its
         // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.on_windows();
+        // A share of a server only known when it runs may be this machine's
+        // disk, and a folder only known when it runs below it is that
+        // drive's (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
+        if windows {
+            if let Some(drive @ Arg::Unknown(_)) =
+                crate::path::share_on_unknown_server(arg, scope.shell)
+            {
+                let before = self.found.len();
+                self.secret_in(scope, &drive, written, reach);
+                if self.found.len() > before {
+                    return;
+                }
+            }
+        }
         let option = matches!(arg, Arg::Template { text, .. } if text.starts_with('-'));
         let homes = if option {
             Vec::new()

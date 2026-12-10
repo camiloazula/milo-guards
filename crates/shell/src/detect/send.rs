@@ -1230,10 +1230,21 @@ impl Checker<'_> {
         if unit.shell == Shell::Posix && !self.split.on_windows() {
             return named;
         }
+        // A folder only known when it runs below the share is the drive's,
+        // and a key below it a key in the home directory, which that folder
+        // may be (`\\%X%\C$\%Y%\.ssh\id_rsa`).
         let shares: Vec<Option<Arg>> = named
             .args
             .iter()
-            .map(|arg| crate::path::share_on_unknown_server(arg, unit.shell))
+            .map(|arg| {
+                let drive = crate::path::share_on_unknown_server(arg, unit.shell)?;
+                Some(match drive {
+                    Arg::Unknown(_) => self
+                        .homed(&drive, unit.shell, unit.hidden, super::secrets::Via::Plain)
+                        .unwrap_or(drive),
+                    known => known,
+                })
+            })
             .collect();
         if shares.iter().all(Option::is_none) {
             return named;
