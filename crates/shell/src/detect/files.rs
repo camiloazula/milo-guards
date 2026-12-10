@@ -898,7 +898,21 @@ impl Checker<'_> {
             "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
                 if key != "sort" || shell != Shell::PowerShell || names_exe(unit) =>
             {
+                // `git config --file` given a workspace repository's own
+                // config by its full path is `--local`, as `.git/config` is.
+                let config = key == "git"
+                    && args
+                        .get(crate::launch::git_global(args).at)
+                        .and_then(Arg::known)
+                        == Some("config");
                 for file in super::saves::saved_files(key, args, shell) {
+                    if config
+                        && self
+                            .resolver
+                            .workspace_git_config(unit.dir.as_deref(), &file, shell)
+                    {
+                        continue;
+                    }
                     self.write(shell, unit.scope(), &file, "writes to");
                 }
             }

@@ -6,6 +6,12 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `git config --file` given a workspace repository's own
+  config by its full path is read as `--local`, as `.git/config` is
+  ([#393](https://github.com/camiloazula/milo-guards/issues/393)): `git config
+  -f /home/me/work/repo/.git/config user.name x` was `overwrite`, "writes to
+  the repository's history", and is `safe`; the keys it sets are judged as
+  `--local`'s are.
 - `milo-guards-shell`: a PowerShell `sed` script in double quotes with a
   variable in it is read as a POSIX shell's is
   ([#396](https://github.com/camiloazula/milo-guards/issues/396)): `sed
