@@ -5261,7 +5261,10 @@ the two that decide where it saves (`--output-dir`, `--remote-name-all`: `curl
 the names of the curl that takes a start of a name (before 8.6); the other
 starts of names are read as before. The same holds under `xargs` and `find
 -exec`, which read the program they run as a line of its own. A word only known when it runs that holds such an option and
-its value is read as the option. A start of the names of
+its value is read as the option; a name it writes with an escape
+(`curl --upload-\f=$X/.ssh/id_rsa`) is written anew as the whole name, with the
+value as the word spells it, so the key below the folder is still read and the
+finding names the value as written (`longs::whole`). A start of the names of
 more than one option is none of them, as the program refuses it (curl's
 `--out` starts `--output` and `--output-dir`, wget's `--dir` starts
 `--directories` and `--directory-prefix`: `wget --directory=DIR` is the

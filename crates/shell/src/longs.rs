@@ -530,8 +530,16 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                     None => format!("--{full}"),
                 };
                 // A name the source writes some other way (an escape) cannot
-                // be lengthened there: the word is then read by its text.
-                return match lengthened_source(source, name, &full[name.len()..]) {
+                // be lengthened there: the word is then written anew, the
+                // whole name and the value as the source spells it
+                // (`--upload-\f=$X/a` is `--upload-file=$X/a`), or, where the
+                // value cannot be told apart in the source, read by its text.
+                let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
+                    let value = value?;
+                    let written = crate::effect::operands::as_written(value, &text, source);
+                    (written != source.as_ref()).then(|| format!("--{full}={written}"))
+                });
+                return match source {
                     Some(source) => Arg::Template {
                         text,
                         source: source.into(),
@@ -706,11 +714,15 @@ mod tests {
                 "--target-directory\"=$X/a\""
             )])
         );
-        // A name the source writes with an escape is read by its text.
-        let read = whole("cp", &[template("--t=$X/a", "--\\t=$X/a")]);
+        // A name the source writes with an escape is written anew, its
+        // value as the source spells it.
+        let read = whole("cp", &[template("--t=$__v/a", "--\\t=$X/a")]);
         assert_eq!(
             read,
-            Some(vec![Arg::Unknown("--target-directory=$X/a".to_string())])
+            Some(vec![template(
+                "--target-directory=$__v/a",
+                "--target-directory=$X/a"
+            )])
         );
         // A whole name, a start of two and an option not read by name stay.
         let whole_name = template("--target-directory=$X", "--target-directory=$X");
