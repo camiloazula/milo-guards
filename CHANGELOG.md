@@ -480,6 +480,16 @@ a caller is here, what it changes inside a guard is in the commits.
   and a text that holds one where a scanner asks is `unknown`. A line typed
   with one was `unreadable` already (a terminal acts on it), and is, with
   `unknown` beside it where a scanner asks; none became `safe`.
+- `milo-guards-shell` (breaking): `UnitExplanation::dir` and
+  `RedirectExplanation::dir` are `Option<Arc<str>>`, not `Option<String>`
+  ([#478](https://github.com/camiloazula/milo-guards/issues/478)): every unit
+  and redirect after one `cd` shares the one text of its folder, so `explain`
+  holds a long folder once, not for each command after it. `dir.as_deref()`
+  still gives an `Option<&str>`. The tree `explain` prints writes a folder in
+  full at the first unit that runs from it, and `runs from unit N's folder` at
+  each unit and redirect after it that runs from the same `cd`. A `cd` to
+  32 KB followed by 8,000 commands took 420 MB to explain and 687 MB to print
+  (0.3.38); it takes about 19 MB.
 
 ## 0.3.38 (2026-12-05)
 
