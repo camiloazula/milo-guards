@@ -353,6 +353,27 @@ posix rules=unknown | node -e "require('child_process').execSync(process.argv[1]
 # argument may be a `$HOME` the shell put in, so it is the home directory.
 posix rules=delete | python3 -c "import os; os.remove('$HOME/x')"
 posix rules=delete | python3 -c "import os; os.remove('~/x')"
+# Code written as an ANSI-C word (`$'…'`) is the text its escapes make, read
+# as the same code in single quotes is.
+posix safe | python3 -c $'print(1)\\nprint(2)'
+posix safe | python3 -c $'print(\\'hi\\')'
+posix safe | python3 -c $'print(\\x27h\\u00e9\\x27)'
+posix safe | node -e $'console.log(1)\\nconsole.log(2)'
+posix safe | ruby -e $'puts 1\\nputs 2'
+posix safe | bash -c "python3 -c \\$'print(1)\\\\nprint(2)'"
+posix finds=delete reason="deletes your home directory" | python3 -c $'import shutil\\nshutil.rmtree("/home/me")'
+posix finds=delete reason="deletes your home directory" | python3 -c $'import shutil\\nshutil.rmtree(\\x27/home/me\\x27)'
+posix finds=delete | node -e $'require("fs").rmSync("/home/me", {recursive: true})'
+posix finds=delete | ruby -e $'require "fileutils"\\nFileUtils.rm_rf("/home/me")'
+# A word that is only partly one, or that does not close, is only known when
+# it runs.
+posix finds=unknown | python3 -c $'print(1)'"$x"
+posix finds=unknown | python3 -c $'print(1)'$x
+# dash and ash, and csh, tcsh and fish, read `$'` otherwise: there the code
+# is only known when it runs.
+posix finds=unknown | dash -c "python3 -c \\$'print(1)'"
+posix finds=unknown | tcsh -c "python3 -c \\$'print(1)'"
+posix finds=unknown | ash -c "python3 -c \\$'print(1)'"
 # Relative paths are from where a `cd` in the line moved to, and a `chdir` in
 # the code moves the code's own process only.
 posix rules=delete | cd /home/me && python3 -c "import os; os.remove('x')"
