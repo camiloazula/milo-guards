@@ -9,7 +9,7 @@ use milo_guards_code::testing::{
     self, HANDED_BASE, HANDED_BYTES, LOGGED_WEIGHT, PIECE, QUIET_IN_ALL, REPORT_BASE, REPORT_BYTES,
     SELECTED_IN_ALL, TANGLE_BASE, WALK_BASE, WALK_BYTES,
 };
-use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
+use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 use milo_guards_code::{read, understand, Act, Understanding, MAX_LEN};
 
 /// Pieces of Python syntax, joined at random into code no parser expects.
@@ -163,6 +163,73 @@ const RUBY: [&str; 48] = [
 /// Punctuation Ruby reads as a literal's start, beside [`PUNCTUATION`].
 const RUBY_PUNCTUATION: [&str; 6] = ["#{", "<<", "<<A", "%(", "?(", ":\""];
 
+/// Pieces of Perl syntax: sigils, the quote-like operators with their
+/// delimiters, heredocs, pod, `__END__` and the arrows and colons of its
+/// names.
+const PERL: [&str; 56] = [
+    "unlink(",
+    "unlink ",
+    "rmtree(",
+    "open(my $fh, '>', ",
+    "system(",
+    "exec ",
+    "`ls`",
+    "qx{ls}",
+    "eval ",
+    "print ",
+    "'/home/me'",
+    "'~/.ssh/id_rsa'",
+    "\"x@{[ 1 ]}y\"",
+    "\"$x->[0]{k}\"",
+    "q(a (b) c)",
+    "qq{a $x}",
+    "qw[a b]",
+    "s/a/b/g",
+    "s{a}{b}e",
+    "m/a/",
+    "m{a{2}}x",
+    "qr/a/i",
+    "tr/a/b/",
+    "y/a/b/",
+    "<<EOF\n",
+    "<<~\"EOF\"\n",
+    "<<'EOF'\n",
+    "EOF\n",
+    "$x",
+    "@y",
+    "%z",
+    "$#a",
+    "$#{",
+    "@{[",
+    " = ",
+    " =~ ",
+    ", ",
+    ")",
+    "]",
+    "[",
+    "{",
+    "}",
+    "->",
+    "::",
+    ";\n",
+    "# c\n",
+    "=pod\n",
+    "=cut\n",
+    "__END__\n",
+    "<>",
+    "<$fh>",
+    "\\",
+    "\u{0}",
+    "\u{a0}",
+    "é",
+    "\r",
+];
+
+/// Punctuation Perl reads as a quote's start, beside [`PUNCTUATION`].
+const PERL_PUNCTUATION: [&str; 10] = [
+    "<<", "<<A", "<<~", "q(", "qq{", "s/", "m/", "tr/", "@{[", "<$",
+];
+
 /// A small deterministic generator, so a failure names its seed.
 struct Lcg(u64);
 
@@ -194,6 +261,7 @@ fn random_code_never_panics_and_reads_the_same_twice() {
         (Python, &PYTHON[..], 7),
         (JavaScript, &JAVASCRIPT[..], 11),
         (Ruby, &RUBY[..], 29),
+        (Perl, &PERL[..], 43),
     ] {
         let mut random = Lcg(seed);
         for _ in 0..4_000 {
@@ -249,12 +317,13 @@ fn nested(language: Language, depth: usize) -> String {
         Python => format!("print({}1{})", "(".repeat(depth), ")".repeat(depth)),
         JavaScript => format!("console.log({}1{})", "(".repeat(depth), ")".repeat(depth)),
         Ruby => format!("puts({}1{})", "(".repeat(depth), ")".repeat(depth)),
+        Perl => format!("print({}1{});", "(".repeat(depth), ")".repeat(depth)),
     }
 }
 
 #[test]
 fn code_nested_very_deeply_ends() {
-    for language in [Python, JavaScript, Ruby] {
+    for language in [Python, JavaScript, Ruby, Perl] {
         // The tree is walked without recursion, so no depth overflows the
         // stack; what the reader does not walk in full it says (`deep`).
         for depth in [2_000, 20_000] {
@@ -266,10 +335,11 @@ fn code_nested_very_deeply_ends() {
                 "{language:?} {depth}"
             );
         }
-        // Nested code of a sensible depth is read as any other.
-        assert_ne!(
-            understand(language, &nested(language, 20)),
-            Understanding::NotUnderstood,
+        // Nested code of a sensible depth is read as any other (Perl is
+        // not understood yet).
+        assert_eq!(
+            understand(language, &nested(language, 20)) == Understanding::NotUnderstood,
+            language == Perl,
             "{language:?}"
         );
     }
@@ -280,7 +350,7 @@ fn code_longer_than_the_limit_is_unread_and_never_understood() {
     // The longest code the reader reads is `MAX_LEN` (64 KiB): a byte more,
     // whatever it is, is an `unread` act alone and not understood, never a
     // reading of the part that is harmless.
-    for language in [Python, JavaScript, Ruby] {
+    for language in [Python, JavaScript, Ruby, Perl] {
         let line = "x = 1\n";
         let at_limit = line.repeat(MAX_LEN / line.len());
         let past = format!("{at_limit}{}", "#".repeat(MAX_LEN - at_limit.len() + 1));
@@ -291,10 +361,11 @@ fn code_longer_than_the_limit_is_unread_and_never_understood() {
             Understanding::NotUnderstood,
             "{language:?}"
         );
-        // Within the limit the same code is read whole.
-        assert_ne!(
-            understand(language, &at_limit),
-            Understanding::NotUnderstood,
+        // Within the limit the same code is read whole (Perl is not
+        // understood yet).
+        assert_eq!(
+            understand(language, &at_limit) == Understanding::NotUnderstood,
+            language == Perl,
             "{language:?}"
         );
     }
@@ -302,11 +373,12 @@ fn code_longer_than_the_limit_is_unread_and_never_understood() {
 
 #[test]
 fn long_code_and_strings_that_grow_end() {
-    for language in [Python, JavaScript, Ruby] {
+    for language in [Python, JavaScript, Ruby, Perl] {
         let long = match language {
             Python => format!("x = '{}'\nprint(x)", "a".repeat(MAX_LEN * 4)),
             JavaScript => format!("let x = '{}'; console.log(x)", "a".repeat(MAX_LEN * 4)),
             Ruby => format!("x = '{}'\nputs x", "a".repeat(MAX_LEN * 4)),
+            Perl => format!("$x = '{}';\nprint $x;", "a".repeat(MAX_LEN * 4)),
         };
         let _ = read(language, &long);
         let _ = understand(language, &long);
@@ -319,6 +391,10 @@ fn long_code_and_strings_that_grow_end() {
                 "a = a + a; ".repeat(60)
             ),
             Ruby => format!("a = '/home/me/'\n{}File.read(a)", "a = a + a\n".repeat(60)),
+            Perl => format!(
+                "$a = '/home/me/';\n{}open(F, $a);",
+                "$a = $a . $a;\n".repeat(60)
+            ),
         };
         let reading = read(language, &doubling);
         // The read is of a path the reader does not know, never of a string
@@ -367,12 +443,44 @@ fn many_names_and_calls_end() {
         )))
         .collect();
     let _ = read(Ruby, &ruby);
+    let perl: String = (0..200)
+        .map(|n| format!("$n{n} = 'a';\n$n{n} = 'b';\n"))
+        .chain(std::iter::once(format!(
+            "open(F, {});\n",
+            (0..200)
+                .map(|n| format!("$n{n}"))
+                .collect::<Vec<_>>()
+                .join(" . ")
+        )))
+        .collect();
+    let _ = read(Perl, &perl);
 }
 
 /// Shapes of code that nest `depth` deep, each followed by a statement the
 /// reader only reads if it walks past the deep part: a write, in Python.
 fn deep_then_write(language: Language, depth: usize) -> Vec<String> {
     match language {
+        Perl => vec![
+            format!(
+                "print({}1{});\nopen(F, '>', '/home/me/.bashrc');",
+                "(".repeat(depth),
+                ")".repeat(depth)
+            ),
+            format!(
+                "$x = {}1{};\nopen(F, '>', '/home/me/.bashrc');",
+                "[".repeat(depth),
+                "]".repeat(depth)
+            ),
+            format!(
+                "$x = {}1{};\nopen(F, '>', '/home/me/.bashrc');",
+                "{".repeat(depth),
+                "}".repeat(depth)
+            ),
+            format!(
+                "$x = 1;\n$x{}->b;\nopen(F, '>', '/home/me/.bashrc');",
+                "->a".repeat(depth)
+            ),
+        ],
         Python => vec![
             format!(
                 "x = 1\nx{}.b()\nopen('/home/me/.bashrc', 'w')",
@@ -479,6 +587,16 @@ fn code_the_reader_does_not_walk_whole_is_not_understood() {
     }
 }
 
+#[test]
+fn perl_is_not_understood_and_is_unread_however_deep() {
+    for depth in [10, 100, 400, 401, 1_000, 5_000] {
+        for code in deep_then_write(Perl, depth) {
+            assert_eq!(understand(Perl, &code), Understanding::NotUnderstood);
+            assert_eq!(shown(&read(Perl, &code).acts), "unread");
+        }
+    }
+}
+
 /// Single characters and short pieces of punctuation, which the pieces above
 /// never give alone: a quote by itself, a `.`, a `%`. The noise above joins
 /// whole tokens (strings with both their quotes, keywords, calls), so it
@@ -577,6 +695,7 @@ fn punctuation_and_code_changed_at_random_are_read_within_the_budget() {
         (Python, What::Python, 19),
         (JavaScript, What::JavaScript, 23),
         (Ruby, What::Ruby, 37),
+        (Perl, What::Perl, 47),
     ] {
         let mut seeds: Vec<String> = ["acts", "understand"]
             .iter()
@@ -590,6 +709,10 @@ fn punctuation_and_code_changed_at_random_are_read_within_the_budget() {
         } else if language == Ruby {
             seeds.push("x = <<A\n#{y}A\nputs 1\n".repeat(40));
             seeds.push("p %q(".repeat(100));
+        } else if language == Perl {
+            seeds.push("print <<A;\n$x@{[ 1 ]}\nA\nprint 1;\n".repeat(40));
+            seeds.push("print \"@{[ qq{".repeat(100));
+            seeds.push("=pod\n\n=cut\ns/a/b/g;\n__END__\n".repeat(40));
         } else {
             seeds.push("+*a".repeat(400));
         }
@@ -603,14 +726,16 @@ fn punctuation_and_code_changed_at_random_are_read_within_the_budget() {
             let length = 1 + random.next() % 48;
             let noise: String = (0..length)
                 .map(|_| {
-                    if language != Ruby {
-                        return PUNCTUATION[random.next() % PUNCTUATION.len()];
-                    }
-                    let at = random.next() % (PUNCTUATION.len() + RUBY_PUNCTUATION.len());
+                    let more: &[&str] = match language {
+                        Ruby => &RUBY_PUNCTUATION,
+                        Perl => &PERL_PUNCTUATION,
+                        _ => return PUNCTUATION[random.next() % PUNCTUATION.len()],
+                    };
+                    let at = random.next() % (PUNCTUATION.len() + more.len());
                     PUNCTUATION
                         .get(at)
                         .copied()
-                        .unwrap_or_else(|| RUBY_PUNCTUATION[at - PUNCTUATION.len()])
+                        .unwrap_or_else(|| more[at - PUNCTUATION.len()])
                 })
                 .collect();
             let (stop, error) = within_budget(language, &noise);

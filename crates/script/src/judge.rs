@@ -157,9 +157,11 @@ pub(crate) fn judge_within(
         };
         return (outcome, budget);
     }
-    // Without the `ruby` feature the reader reads no Ruby: the code is not
-    // read, which is no code that does not parse.
-    if language == Language::Ruby && !cfg!(feature = "ruby") {
+    // Without the `ruby` or `perl` feature the reader reads no Ruby or Perl:
+    // the code is not read, which is no code that does not parse.
+    if (language == Language::Ruby && !cfg!(feature = "ruby"))
+        || (language == Language::Perl && !cfg!(feature = "perl"))
+    {
         let outcome = Outcome {
             findings: vec![finding(Rule::Unknown, UNREAD, shown(code))],
             ..Outcome::default()

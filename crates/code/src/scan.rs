@@ -1087,6 +1087,13 @@ pub(crate) fn javascript_refusal(code: &str) -> Option<&'static str> {
         .then_some("holds a character that some systems read as a space or a letter")
 }
 
+#[cfg(feature = "perl")]
+mod perl;
+#[cfg(feature = "perl")]
+pub(crate) use perl::{perl, perl_refusal};
+#[cfg(all(feature = "perl", feature = "testing"))]
+pub(crate) use perl::{perl_raw, Raw as PerlRaw};
+
 #[cfg(feature = "ruby")]
 mod host_ruby;
 #[cfg(feature = "ruby")]

@@ -30,7 +30,7 @@ default = ["shell", "file", "url", "code", "script"]
 shell = ["dep:milo-guards-shell"]
 # Reads Python, JavaScript and Ruby code, and says what it is certain to do
 # or that it does not understand it.
-code = ["dep:milo-guards-code", "milo-guards-code/ruby"]
+code = ["dep:milo-guards-code", "milo-guards-code/ruby", "milo-guards-code/perl"]
 # Judges one read or write of a path through a file API.
 file = ["dep:milo-guards-file"]
 # Judges Python, JavaScript or Ruby code an agent runs directly, with no shell

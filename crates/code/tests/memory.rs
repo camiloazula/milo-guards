@@ -83,6 +83,20 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
             common::shapes::fit("", &nested, "", MAX_LEN),
         ));
     }
+    // Perl: the shapes its scanner reads by walking back or to the end.
+    for (what, head, unit) in [
+        ("`=` in a call, on one line", "", "foo(1) = 3; "),
+        ("`=` in a call, line after line", "", "foo(1) = 3;\n"),
+        ("a heredoc's body", "print <<A;\n", "plain text\n"),
+        ("a pod that never ends", "=pod\n", "plain text\n"),
+        ("plain calls", "", "foo(1, 2);\n"),
+    ] {
+        shapes.push((
+            what.to_string(),
+            milo_guards_code::Language::Perl,
+            common::shapes::fit(head, unit, "", MAX_LEN),
+        ));
+    }
     shapes.push((
         "a long name read many times, with a plain statement between".to_string(),
         milo_guards_code::Language::JavaScript,

@@ -9,8 +9,8 @@
 //! `just timing` runs this in an optimized build too, where the thread has
 //! 1 MiB.
 
-use milo_guards_code::Language::{JavaScript, Python, Ruby};
-use milo_guards_code::{read, understand, Act, MAX_LEN, MAX_TREE_DEPTH};
+use milo_guards_code::Language::{JavaScript, Perl, Python, Ruby};
+use milo_guards_code::{parses, read, understand, Act, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The most stack a reading may take: a thread of 1 MiB in an optimized
 /// build, as a caller runs it; 2 MiB in a debug build, whose frames are
@@ -185,6 +185,47 @@ fn ruby_at_the_bounds() -> Vec<String> {
     ]
 }
 
+/// Perl at the bounds of the reader's scan before a parse, each within the
+/// length limit and each parsed: nested just within the depth the scan lets
+/// through, by each bracket it counts, the quotes and the heredocs the
+/// grammar's scanner holds, and a run of statements as long as the limit.
+fn perl_at_the_bounds() -> Vec<String> {
+    let deep = MAX_TREE_DEPTH - 1;
+    let nested = |open: &str, close: &str| {
+        let count = deep / open.len();
+        format!("$x = {}1{};\n", open.repeat(count), close.repeat(count))
+    };
+    let quotes = |n: usize| format!("print {};\n", vec!["\"a\""; n / 2].join(", "));
+    let heredocs = |n: usize| {
+        format!(
+            "print({});\n{}",
+            vec!["<<A"; n].join(", "),
+            "a\nA\n".repeat(n)
+        )
+    };
+    let word = "A".repeat(8);
+    vec![
+        nested("(", ")"),
+        nested("[", "]"),
+        nested("{", "}"),
+        nested("[{", "}]"),
+        quotes(40),
+        heredocs(7),
+        format!("print <<~{word};\n  a\n{word}\n"),
+        // A `=` is where the scanner asks for its column, which it walks
+        // the line back to find: the work budget stops code as dense with
+        // them as `$x = 1;` is (see the crate's design page).
+        "foo(1, 2);\n".repeat((MAX_LEN - 64) / 11),
+        format!(
+            "print \"a\";\n{}",
+            "foo(1 + 1, 2);\n".repeat((MAX_LEN - 64) / 15)
+        ),
+        // Quotes nested in the field of a string, 30 levels (the scanner
+        // keeps 43).
+        format!("print {}1{};\n", "qq{@{[ ".repeat(30), " ]}}".repeat(30)),
+    ]
+}
+
 #[test]
 #[allow(
     clippy::disallowed_types,
@@ -196,9 +237,15 @@ fn readings_at_the_bounds_fit_a_small_stack() {
     // overflows it aborts the test.
     let shapes = at_the_bounds();
     let ruby = ruby_at_the_bounds();
+    let perl = perl_at_the_bounds();
     std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || {
+            for code in &perl {
+                let _ = read(Perl, code);
+                let _ = understand(Perl, code);
+                assert!(parses(Perl, code), "{}", &code[..code.len().min(60)]);
+            }
             for (python, code) in &shapes {
                 let python = *python;
                 let language = if python { Python } else { JavaScript };
@@ -321,9 +368,40 @@ fn code_only_one_bound_stops_is_not_read() {
             ")".repeat(2 * MAX_TREE_DEPTH)
         ),
     ];
+    // Perl, each past one bound alone (and not parsed): 41 quotes, a ninth
+    // heredoc, a word of nine characters, a quoted one a line's end cuts,
+    // brackets past the depth in a string and nested past it as code, and a
+    // blank the libraries class differently.
+    let delete = "unlink('/home/me');\n";
+    let perl: Vec<String> = vec![
+        format!("print {};\n{delete}", vec!["\"a\""; 21].join(", ")),
+        format!("print({});\n{delete}", ["<<A"; 8].join(", ")),
+        format!(
+            "print <<~{};\n  a\n{}\n{delete}",
+            "W".repeat(9),
+            "W".repeat(9)
+        ),
+        format!("print <<\"A\nA\";\n{delete}"),
+        format!("print '{}';\n{delete}", "(".repeat(MAX_TREE_DEPTH + 1)),
+        format!(
+            "$x = {}1{};\n{delete}",
+            "(".repeat(2 * MAX_TREE_DEPTH),
+            ")".repeat(2 * MAX_TREE_DEPTH)
+        ),
+        format!("print \"a@\u{a0}b\";\n{delete}"),
+    ];
     std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || {
+            for code in &perl {
+                let acts = read(Perl, code).acts;
+                assert!(
+                    matches!(acts.as_slice(), [Act::Unread(_)]),
+                    "{}: {acts:?}",
+                    &code[..code.len().min(60)]
+                );
+                assert!(!parses(Perl, code), "{}", &code[..code.len().min(60)]);
+            }
             for code in &ruby {
                 let acts = read(Ruby, code).acts;
                 assert!(

@@ -96,6 +96,7 @@ pub fn language_name(language: Language) -> &'static str {
         Language::Python => "python",
         Language::JavaScript => "javascript",
         Language::Ruby => "ruby",
+        Language::Perl => "perl",
     }
 }
 
@@ -393,6 +394,7 @@ fn case(
         "python" => Language::Python,
         "javascript" => Language::JavaScript,
         "ruby" => Language::Ruby,
+        "perl" => Language::Perl,
         other => return Err(vec![format!("an unknown language `{other}`")]),
     };
     let machine = machine.unwrap_or("posix");

@@ -751,6 +751,7 @@ fn line_of(language: Language, code: &str) -> String {
         Language::Python => format!("python3 -c {word}"),
         Language::JavaScript => format!("node -e {word}"),
         Language::Ruby => format!("ruby -e {word}"),
+        Language::Perl => format!("perl -e {word}"),
     }
 }
 
@@ -759,6 +760,7 @@ fn language_name(language: Language) -> &'static str {
         Language::Python => "python",
         Language::JavaScript => "javascript",
         Language::Ruby => "ruby",
+        Language::Perl => "perl",
     }
 }
 

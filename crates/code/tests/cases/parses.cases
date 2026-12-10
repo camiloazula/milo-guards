@@ -55,6 +55,46 @@ ruby parses=no stops=yes | x = <<"É"\nfoo\nÉ
 ruby parses=no stops=yes | x = <<AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ruby parses=yes stops=no | x = <<AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
+# Perl that parses, and that does not: an error, a quote left open, a
+# heredoc whose word the grammar's scanner cannot hold, or a space past ASCII
+# where its scanner asks the host's C library whether a character is one. The
+# reader parses Perl and does not read it yet (`acts.cases`).
+perl parses=yes | print 1
+perl parses=yes | print "hi\n";
+perl parses=yes | unlink('/home/me/x');
+perl parses=yes |
+perl parses=yes | # only a comment
+perl parses=yes | my $x = 1;\nprint $x + 1;
+perl parses=yes | $x =~ s/a/b/g;\nprint q(a (b) c), qq{$x};
+perl parses=yes | my @a = qw(a b c);\nprint "@a[0]";
+perl parses=yes | print <<EOF;\nhello $x\nEOF
+perl parses=yes | print <<~"EOF";\n  hello\n  EOF
+perl parses=yes | print "a" . 'b' . `ls`;
+perl parses=yes | print "@{[ 1 + 1 ]}";
+perl parses=yes | $x = tr/a-z/A-Z/;\n$y = y/a/b/;
+perl parses=yes | print while <>;
+perl parses=yes | =pod\n\nsome (docs\n\n=cut\nprint 1;
+perl parses=yes | print 1;\n__END__\nanything ((( here
+perl parses=yes | print "caf\u{e9}"
+# The grammar closes a parenthesis left open at the end of the code with a
+# token of its own and reports no error, where Perl has a syntax error: such
+# code parses.
+perl parses=yes | print (
+perl parses=no | print "x
+perl parses=no | my $x = ;
+perl parses=no | if (1) {
+perl parses=no | print q(a
+# A quote with no closer, a pod with no end and a heredoc with no end are
+# read as the grammar reads them, and parse or not as it says.
+perl parses=no stops=no | s/a/b
+perl parses=no stops=yes | print <<ABCDEFGHI;\nx\nABCDEFGHI
+perl parses=yes stops=no | print <<ABCDEFGH;\nx\nABCDEFGH
+perl parses=no stops=yes | print <<"ABCDEFGHI";\nx\nABCDEFGHI
+perl parses=no stops=yes | print "a@\u{a0}b";
+perl parses=no stops=yes | print "a\u{3000}b";
+perl parses=no stops=yes | print 1;\u{2028}print 2;
+perl parses=yes stops=no | print "a@ b";
+
 # JavaScript's scanner asks the host's C library whether a character past
 # ASCII is a space, a letter or a digit, and the libraries disagree, so code
 # that holds one where the scanner may ask is not read, on every host. Inside

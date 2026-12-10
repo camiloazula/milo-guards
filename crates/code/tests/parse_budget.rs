@@ -26,7 +26,7 @@ mod common;
 
 use common::shown;
 use milo_guards_code::testing::{self, Work};
-use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
+use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 use milo_guards_code::{Budget, Understanding, MAX_TREE_DEPTH};
 
 /// The longest code read here: the reader reads no code longer than its
@@ -530,7 +530,7 @@ fn code_nested_past_the_walk_s_depth_is_not_read() {
     // unclosed, by recursion: past the depth the reader walks, code is not
     // read, before it is parsed, by bracket, a format string's field and a
     // template's field alike; within it, it is read.
-    let rows: [(Language, &str, &str, &str); 14] = [
+    let rows: [(Language, &str, &str, &str); 17] = [
         (Python, "(", "a", ")"),
         (Python, "[", "a", "]"),
         (Python, "{1:", "a", "}"),
@@ -545,6 +545,9 @@ fn code_nested_past_the_walk_s_depth_is_not_read() {
         (Ruby, "begin ", "a", " end"),
         (Ruby, "a do ", "a", " end"),
         (Ruby, "-> { ", "a", " }"),
+        (Perl, "(", "a", ")"),
+        (Perl, "[", "a", "]"),
+        (Perl, "{", "a", "}"),
     ];
     for (language, open, middle, close) in rows {
         let levels = testing::scan(language, open).0;
@@ -552,6 +555,7 @@ fn code_nested_past_the_walk_s_depth_is_not_read() {
             Python => ("x = ", "\nimport shutil\nshutil.rmtree('/home/me')\n"),
             JavaScript => ("x = ", ";\nrequire('fs').rmSync('/home/me');\n"),
             Ruby => ("x = ", "\nFile.delete('/home/me')\n"),
+            Perl => ("$x = ", ";\nunlink('/home/me');\n"),
         };
         let nested = |depth: usize| {
             let count = depth / levels;
@@ -581,6 +585,7 @@ fn code_past_the_length_limit_is_not_read() {
         (JavaScript, "x = 1;\n"),
         (Python, "x = 1\n"),
         (Ruby, "x = 1\n"),
+        (Perl, "$x = 1;\n"),
     ] {
         let code = fit("", unit, "", 4 * MAX_LEN);
         not_parsed(language, &code, unit);
@@ -626,6 +631,7 @@ fn code_with_spaces_only_its_grammar_passes_over_is_not_read() {
             Python => "import shutil\nshutil.rmtree('/home/me')\n",
             JavaScript => "require('fs').rmSync('/home/me');\n",
             Ruby => "File.delete('/home/me')\n",
+            Perl => "unlink('/home/me');\n",
         };
         for language in [Python, JavaScript] {
             let line = format!("x = 1 +{space}2\n");
@@ -818,6 +824,7 @@ fn literal(
         ),
         Python => ("import shutil\n", "\nshutil.rmtree('/home/me')\n"),
         Ruby => ("", "\nFile.delete('/home/me')\n"),
+        Perl => ("", "\nunlink('/home/me');\n"),
     };
     let elements: Vec<String> = (0..count).map(element).collect();
     format!("{head}{open}{}{close}{tail}", elements.join(", "))
@@ -1720,4 +1727,110 @@ fn ruby_that_took_the_grammar_s_scanner_to_its_abort_is_not_read() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
+    testing::lift_length_limit();
+    // ts-parser-perl's scanner keeps the quotes open at once in a state of
+    // 1 KB (43 of them: past them its stack of quotes keeps the outer ones
+    // and reads the closers of the rest as theirs), a queue of 8
+    // heredocs, and a heredoc's word as its length and its first 8
+    // characters. The scan counts what may push a quote, each `<<` and a
+    // word's length on the bytes alone: past its bounds the code is not read,
+    // before it is parsed, whatever the code around them; at them, it is
+    // parsed and still an `Unread` alone (Perl is not read yet).
+    let delete = "\nunlink('/home/me');\n";
+    // Each `"` may push a quote: with the two of `unlink('/home/me')`, up to
+    // 40 of them are held.
+    let quotes = |n: usize| format!("print {};{delete}", vec!["\"a\""; n / 2].join(", "));
+    // A word of `n` characters.
+    let word = |n: usize| {
+        let word = "A".repeat(n);
+        format!("print <<~{word};\n  a\n{word}{delete}")
+    };
+    let quoted = |word: &str| format!("print <<~\"{word}\";\n  a\n{word}{delete}");
+    let heredocs = |n: usize| {
+        format!(
+            "print({});\n{}{delete}",
+            vec!["<<A"; n].join(", "),
+            "a\nA\n".repeat(n)
+        )
+    };
+    for (at, within, past) in [
+        ("quotes", quotes(36), quotes(42)),
+        ("a heredoc's word", word(8), word(9)),
+        ("heredocs", heredocs(7), heredocs(8)),
+    ] {
+        let (reading, work) = testing::read(Perl, &within);
+        within_len(&within, work, at);
+        assert_eq!(shown(&reading.acts), "unread", "{at}");
+        assert!(!work.stopped && work.handed > 0, "{at}: {work:?}");
+        assert_eq!(work.marks, 0, "{at}: {work:?}");
+        assert!(milo_guards_code::parses(Perl, &within), "{at}");
+        let work = not_parsed(Perl, &past, at);
+        assert!(work.marks > 0, "{at}: {work:?}");
+        assert!(!milo_guards_code::parses(Perl, &past), "{at}");
+    }
+    for (at, code) in [
+        ("a quoted word past the scanner's", quoted(&"B".repeat(300))),
+        ("a long word", word(300)),
+        ("a quoted word of characters", quoted(&"\u{e9}".repeat(9))),
+        (
+            "a quoted word a line's end cuts",
+            format!("print <<\"A\nA\"\nA{delete}"),
+        ),
+    ] {
+        let work = not_parsed(Perl, &code, at);
+        assert!(work.marks > 0, "{at}: {work:?}");
+    }
+}
+
+#[test]
+fn perl_that_holds_a_blank_the_libraries_class_differently_is_not_read() {
+    testing::lift_length_limit();
+    // The scanner asks the host's C library (`iswspace`) about the character
+    // after a sigil or an arrow in a string that interpolates, and the
+    // libraries disagree past ASCII, so the same string would be cut in two
+    // places on two hosts. The scan cannot tell a string from code, so a blank
+    // past ASCII anywhere is not read, and any other character past ASCII is.
+    let delete = "\nunlink('/home/me');\n";
+    for blank in [
+        "\u{85}",
+        "\u{a0}",
+        "\u{1680}",
+        "\u{2000}",
+        "\u{2028}",
+        "\u{202f}",
+        "\u{205f}",
+        "\u{3000}",
+        "\u{180e}",
+        "\u{200b}",
+        "\u{feff}",
+        "\u{1c}",
+        "\u{1f}",
+        "\u{10020}",
+    ] {
+        for code in [
+            format!("print \"a@{blank}b\";{delete}"),
+            format!("print \"$x->{blank}\";{delete}"),
+            format!("print 1;{blank}print 2;{delete}"),
+            format!("# {blank}{delete}"),
+        ] {
+            let at = format!("{blank:?} in {code:?}");
+            not_parsed(Perl, &code, &at);
+            assert_eq!(
+                milo_guards_code::refusal(Perl, &code),
+                Some("holds a character that some systems read as a space"),
+                "{at}"
+            );
+        }
+    }
+    for plain in ["\u{e9}", "\u{3b1}", "\u{1f389}", "\u{4e2d}", "\t", "\u{b}"] {
+        let code = format!("print \"a@{plain}b\";{delete}");
+        let (reading, work) = testing::read(Perl, &code);
+        assert_eq!(shown(&reading.acts), "unread", "{plain:?}");
+        assert!(!work.stopped, "{plain:?}: {work:?}");
+        assert_eq!(milo_guards_code::refusal(Perl, &code), None, "{plain:?}");
+    }
 }

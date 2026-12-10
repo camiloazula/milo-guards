@@ -150,6 +150,7 @@ fn seed(folder: &str, words: &[Word], text: &str, declared: &HashMap<String, u8>
         ("code", "python" | "python2") => (Target::Code, language_choice(Language::Python, 0)),
         ("code", "javascript") => (Target::Code, language_choice(Language::JavaScript, 0)),
         ("code", "ruby") => (Target::Code, language_choice(Language::Ruby, 0)),
+        ("code", "perl") => (Target::Code, language_choice(Language::Perl, 0)),
         ("script", "python") => (
             Target::Script,
             language_choice(Language::Python, machine_named(at, declared, POSIX)),
@@ -161,6 +162,10 @@ fn seed(folder: &str, words: &[Word], text: &str, declared: &HashMap<String, u8>
         ("script", "ruby") => (
             Target::Script,
             language_choice(Language::Ruby, machine_named(at, declared, POSIX)),
+        ),
+        ("script", "perl") => (
+            Target::Script,
+            language_choice(Language::Perl, machine_named(at, declared, POSIX)),
         ),
         _ => return None,
     };

@@ -1,6 +1,6 @@
-//! The raw scan of Ruby, and the reason `refusal` gives, read a text of
-//! 256 KB in time linear in its length: a run of embedded documents that
-//! never end (`=begin` on every line) once took seconds, each `=begin`
+//! The raw scan of Ruby and of Perl, and the reason `refusal` gives, read a
+//! text of 256 KB in time linear in its length: a run of embedded documents
+//! that never end (`=begin` on every line) once took seconds, each `=begin`
 //! looking for its `=end` again. `just timing` runs this binary alone in an
 //! optimized build. Every test of the reader that reads the clock is here.
 //!
@@ -62,6 +62,45 @@ fn documents_that_never_end_are_scanned_in_a_bound() {
     }
 }
 
+#[cfg(feature = "perl")]
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn perl_texts_that_stress_the_raw_scan_are_scanned_in_a_bound() {
+    use milo_guards_code::testing;
+    use milo_guards_code::{refusal, Language};
+    for (name, unit) in [
+        ("a heredoc started on every line", "<<A\n"),
+        ("a quoted heredoc word that never ends", "<<'AAAAAAA"),
+        ("a heredoc word that goes on", "<<AAAAAAAAAAAAAAAA"),
+        ("a quote on every line", "'a\n"),
+        ("a quote-like word on every line", "q\n"),
+        ("a blank past ASCII on every line", "a\u{a0}\n"),
+        ("brackets that never close", "{ $x"),
+        ("pod opened on every line", "=pod\n"),
+        ("plain statements", "foo(1, 2);\n"),
+        ("one long line", "foo(1, 2); "),
+    ] {
+        let text = unit.repeat((256 << 10) / unit.len());
+        let started = Instant::now();
+        let _ = testing::perl_raw(&text);
+        let took = started.elapsed();
+        assert!(
+            under(&format!("{name}, perl raw"), took),
+            "{name}: {took:?}"
+        );
+        let started = Instant::now();
+        let _ = refusal(Language::Perl, &text);
+        let took = started.elapsed();
+        assert!(
+            under(&format!("{name}, perl refusal"), took),
+            "{name}: {took:?}"
+        );
+    }
+}
+
 /// Code at the reader's length limit, the costliest shapes measured when the
 /// limit rose from 3 KiB to 16 KiB and then to 64 KiB (see "The length limit"
 /// in `docs/design/code.md`), is read and understood in a bound, each call on a
@@ -83,12 +122,12 @@ fn documents_that_never_end_are_scanned_in_a_bound() {
     reason = "the readings run on a thread of 1 MiB, as a caller's may"
 )]
 fn code_at_the_length_limit_is_read_in_a_bound() {
-    use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
+    use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
     use milo_guards_code::{read, understand, MAX_LEN};
 
     let nested = format!("x = {}a{}\n", "(".repeat(399), ")".repeat(399));
     let comments = format!("    #{}\n", "c".repeat(72));
-    let rows: [(&str, Language, &str, &str); 11] = [
+    let rows: [(&str, Language, &str, &str); 17] = [
         ("a chain of calls", JavaScript, "x = a", ".b()"),
         ("a chain of members", Python, "x = a", ".b"),
         (
@@ -115,6 +154,15 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
             &nested,
         ),
         ("a document opened on every line", Ruby, "", "=begin\n"),
+        // Perl: the scanner walks the line back to ask for its column at a
+        // `=` (dense `=`s on one line and on many), reads a heredoc's body to
+        // its end, and pod to its `=cut`.
+        ("`=` in a call, on one line", Perl, "", "foo(1) = 3; "),
+        ("`=` in a call, line after line", Perl, "", "foo(1) = 3;\n"),
+        ("a heredoc's body", Perl, "print <<A;\n", "plain text\n"),
+        ("a pod that never ends", Perl, "=pod\n", "plain text\n"),
+        ("plain calls", Perl, "", "foo(1, 2);\n"),
+        ("brackets nested deep, line after line", Perl, "", &nested),
     ];
     let real_head = "import os\nimport sys\n\n\ndef main(argv):\n    return os.getcwd()\n\n\n";
     let plain = "x = 1\n";

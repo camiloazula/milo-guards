@@ -211,6 +211,14 @@ fn every_case_file_gives_each_target_its_seeds() -> Result<(), String> {
         has(Target::Script, language_choice(Language::Ruby, 0)),
         "Ruby in a script"
     );
+    assert!(
+        has(Target::Code, language_choice(Language::Perl, 0)),
+        "Perl"
+    );
+    assert!(
+        has(Target::Script, language_choice(Language::Perl, 0)),
+        "Perl in a script"
+    );
     Ok(())
 }
 

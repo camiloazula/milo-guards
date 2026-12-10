@@ -638,12 +638,12 @@ that a folder is read whole. The answer is one or more questions asked of the
 `named=` (`named_secret`), `kernel=` and `git=` give the words or `none`;
 `absolute=` and `opened=` the path or `none`; `reaches=` (`reaches_secret`)
 and `network=` give `yes` or `no`. The code reader's case is `WHAT ANSWER... | CODE`: `WHAT` is
-`python`, `javascript`, `ruby`, `python2` (`understand_python2`) or `module` (a
+`python`, `javascript`, `ruby`, `perl` (parsed, not read yet), `python2` (`understand_python2`) or `module` (a
 module specifier), and the answer is `acts="..."` (the acts `read` finds,
 as `tests/common` spells them),
 `understand=yes|importing|no`, `other_encoding=yes|no` (Python), `parses=yes|no`,
 `stops=yes|no` (the reader stops on it), `input=yes|no` (`gives_input`) and `shell_list=yes|no` (`gives_shell_a_list`;
-Python, JavaScript and Ruby), and
+Python, JavaScript, Ruby and Perl), and
 `data_url=yes|no` and `foreign=yes|no` (a module). Their dumps are the same
 command with `-p milo-guards-core` and `-p milo-guards-code`.
 

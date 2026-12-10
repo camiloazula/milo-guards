@@ -190,6 +190,7 @@ pub fn language_choice(language: Language, index: u8) -> u8 {
         Language::Python => 0,
         Language::JavaScript => 1,
         Language::Ruby => 2,
+        Language::Perl => 3,
     };
     language | (index << 2)
 }
@@ -199,7 +200,8 @@ fn language_of(choice: u8) -> Language {
     match choice & 3 {
         0 => Language::Python,
         1 => Language::JavaScript,
-        _ => Language::Ruby,
+        2 => Language::Ruby,
+        _ => Language::Perl,
     }
 }
 

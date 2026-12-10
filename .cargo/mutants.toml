@@ -67,6 +67,11 @@ exclude_re = [
     # that builds the guard without `ruby` does reach it, and gets `unknown`
     # for Ruby; no test builds that.
     '^crates/script/src/judge\.rs:\d+:\d+: replace == with != in judge_within$',
+    # The same condition holds Perl's: `language == Language::Perl &&
+    # !cfg!(feature = "perl")`, joined to Ruby's by `||`. With both features
+    # on, each side is false whatever the language, so with `||` made `&&`
+    # the whole is false too, and no input differs.
+    '^crates/script/src/judge\.rs:\d+:\d+: replace \|\| with && in judge_within$',
     # The script guard's `moved_off` keeps each folder a move that may have
     # failed left the code in, but the one it is in, each once:
     # `*folder != self.here.dir && !folders.contains(folder)`. With `&&` made

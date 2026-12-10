@@ -165,6 +165,10 @@ python2 understand=no | import sys\nsys.exit(0)
 # Ruby that computes and prints is understood, and loads nothing when it
 # runs: Ruby looks in no folder of the code's own for a library it loads
 # by itself.
+# Nothing in Perl is understood yet.
+perl understand=no | print 1
+perl understand=no |
+perl understand=no | my $x = 1 + 1;
 ruby understand=yes acts="" | puts 1 + 1
 ruby understand=yes | puts 'hi'
 ruby understand=yes | print "a", "b"

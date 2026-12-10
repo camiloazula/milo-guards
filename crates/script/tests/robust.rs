@@ -11,7 +11,7 @@
 mod common;
 
 use common::{posix, windows};
-use milo_guards_script::Language::{self, JavaScript, Python, Ruby};
+use milo_guards_script::Language::{self, JavaScript, Perl, Python, Ruby};
 use milo_guards_script::{judge, Assessment, Rule, MAX_LEN};
 
 /// Pieces of Python syntax, joined at random into code no parser expects.
@@ -158,6 +158,54 @@ const RUBY: [&str; 40] = [
     ":s",
 ];
 
+/// Pieces of Perl syntax.
+const PERL: [&str; 44] = [
+    "unlink(",
+    "unlink ",
+    "rmtree(",
+    "open(my $fh, '>', ",
+    "system(",
+    "exec ",
+    "`ls`",
+    "qx{ls}",
+    "eval ",
+    "print ",
+    "'/home/me'",
+    "'~/.ssh/id_rsa'",
+    "\"x@{[ 1 ]}y\"",
+    "q(a (b) c)",
+    "qq{a $x}",
+    "qw[a b]",
+    "s/a/b/g",
+    "m/a/",
+    "tr/a/b/",
+    "y/a/b/",
+    "<<EOF\n",
+    "<<~\"EOF\"\n",
+    "EOF\n",
+    "$x",
+    "@y",
+    "%z",
+    "$#a",
+    " = ",
+    ", ",
+    ")",
+    "]",
+    "[",
+    "{",
+    "}",
+    "->",
+    "::",
+    ";\n",
+    "# c\n",
+    "=pod\n",
+    "=cut\n",
+    "__END__\n",
+    "<>",
+    "\u{0}",
+    "é",
+];
+
 /// A small deterministic generator, so a failure names its seed.
 struct Lcg(u64);
 
@@ -192,6 +240,7 @@ fn random_code_never_panics_and_gets_the_same_answer_twice() {
         (Python, &PYTHON[..], 7),
         (JavaScript, &JAVASCRIPT[..], 11),
         (Ruby, &RUBY[..], 29),
+        (Perl, &PERL[..], 37),
     ] {
         let mut random = Lcg(seed);
         for paths in [posix(), windows()] {
@@ -216,6 +265,7 @@ fn random_code_that_is_safe_is_read_whole() {
         (Python, &PYTHON[..], 13),
         (JavaScript, &JAVASCRIPT[..], 17),
         (Ruby, &RUBY[..], 31),
+        (Perl, &PERL[..], 41),
     ] {
         let mut random = Lcg(seed);
         for _ in 0..4_000 {
@@ -239,12 +289,13 @@ fn long(language: Language) -> String {
         Python => format!("x = '{}'\nprint(x)", "a".repeat(MAX_LEN)),
         JavaScript => format!("let x = '{}'; console.log(x)", "a".repeat(MAX_LEN)),
         Ruby => format!("x = '{}'\nputs x", "a".repeat(MAX_LEN)),
+        Perl => format!("$x = '{}';\nprint $x;", "a".repeat(MAX_LEN)),
     }
 }
 
 #[test]
 fn code_longer_than_the_limit_is_unreadable_and_never_safe() {
-    for language in [Python, JavaScript, Ruby] {
+    for language in [Python, JavaScript, Ruby, Perl] {
         let code = long(language);
         assert!(code.len() > MAX_LEN);
         let assessment = judge(language, &code, &posix());
@@ -257,12 +308,21 @@ fn code_longer_than_the_limit_is_unreadable_and_never_safe() {
             Python => format!("x = '{}'\nprint(x)", "a".repeat(MAX_LEN - 20)),
             JavaScript => format!("let x = '{}'; console.log(x)", "a".repeat(MAX_LEN - 30)),
             Ruby => format!("x = '{}'\nputs x", "a".repeat(MAX_LEN - 20)),
+            Perl => format!("$x = '{}';\nprint $x;", "a".repeat(MAX_LEN - 30)),
         };
         assert!(at_the_limit.len() <= MAX_LEN);
-        assert!(
-            judge(language, &at_the_limit, &posix()).is_safe(),
-            "{language:?}"
-        );
+        let assessment = judge(language, &at_the_limit, &posix());
+        if language == Perl {
+            // Perl is read as far as the parse, and not understood yet: at
+            // the limit it is unknown, not unreadable.
+            assert!(
+                !rules(&assessment).contains(&Rule::Unreadable),
+                "{assessment:?}"
+            );
+            assert!(!assessment.is_safe());
+        } else {
+            assert!(assessment.is_safe(), "{language:?}");
+        }
     }
 }
 
@@ -326,6 +386,13 @@ fn deep(language: Language, depth: usize) -> Vec<String> {
             ),
             format!("let x = {}1\nconsole.log(x)", "-".repeat(depth)),
         ],
+        // Nothing is read in Perl yet: its depth is the scan's (the code
+        // reader's `tests/stack.rs`), and judged, none of it is safe.
+        Perl => vec![format!(
+            "print({}1{});",
+            "(".repeat(depth),
+            ")".repeat(depth)
+        )],
         Ruby => vec![
             format!("puts({}1{})", "(".repeat(depth), ")".repeat(depth)),
             format!(
@@ -375,12 +442,13 @@ fn running(language: Language, depth: usize) -> String {
         Python => "import shutil; shutil.rmtree('/home/me')".to_string(),
         JavaScript => "require('fs').rmSync('/home/me')".to_string(),
         Ruby => "File.delete('/home/me')".to_string(),
+        Perl => "unlink('/home/me')".to_string(),
     };
     for _ in 0..depth {
         let quoted = code.replace('\\', "\\\\").replace('"', "\\\"");
         code = match language {
             Python => format!("exec(\"{quoted}\")"),
-            JavaScript | Ruby => format!("eval(\"{quoted}\")"),
+            JavaScript | Ruby | Perl => format!("eval(\"{quoted}\")"),
         };
     }
     code
@@ -435,6 +503,7 @@ fn code_that_runs_much_code_ends_and_is_never_safe() {
             Python => format!("exec('x = 1 # {}')\n", "y".repeat(2_000)),
             JavaScript => format!("eval('let x = 1 // {}');\n", "y".repeat(2_000)),
             Ruby => format!("eval('x = 1 # {}')\n", "y".repeat(2_000)),
+            Perl => format!("eval('$x = 1; # {}');\n", "y".repeat(2_000)),
         };
         let code = piece.repeat(MAX_LEN / piece.len());
         assert!(code.len() <= MAX_LEN);
@@ -471,6 +540,7 @@ fn reader_cases() -> Vec<(Language, String)> {
                 Some(("python" | "python2", None)) => Python,
                 Some(("javascript", None)) => JavaScript,
                 Some(("ruby", None)) => Ruby,
+                Some(("perl", None)) => Perl,
                 _ => continue,
             };
             found.push((language, code));
@@ -494,7 +564,7 @@ fn every_case_of_the_code_reader_is_judged() {
     for (language, code) in &cases {
         let other = match language {
             Python => JavaScript,
-            JavaScript | Ruby => Python,
+            JavaScript | Ruby | Perl => Python,
         };
         for language in [*language, other] {
             for paths in [posix(), windows()] {
