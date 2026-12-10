@@ -10,7 +10,9 @@
 # (`just package`). The `publish` job uploads them in dependency order
 # (`just publish`), compiling nothing, and leaves out a crate that is
 # already on crates.io at this version, so it can be run again after a
-# release that stopped halfway.
+# release that stopped halfway. The `notes` job then publishes the
+# release's notes, `docs/releases/X.Y.Z.md`, which the package job refuses
+# a tag without, as the tag's release on GitHub.
 #
 # No crates.io token is stored here. crates.io trusts this workflow of this
 # repository in its `release` environment (trusted publishing, set on each
@@ -21,6 +23,8 @@
 # what keeps a branch from publishing: its deployment rule admits `v*` tags
 # only. Only the publish job can ask for that token, and it builds no code:
 # the dependencies' build scripts run in the package job, which cannot.
+# Only the notes job may write to the repository, to create the GitHub
+# release; it holds no crates.io token and runs no code from the repository.
 name: Release
 
 on:
@@ -33,7 +37,8 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# Least privilege: no job writes to the repo.
+# Least privilege: no job writes to the repo but `notes`, which creates the
+# GitHub release and nothing else.
 permissions:
   contents: read
 
@@ -84,6 +89,21 @@ jobs:
           mainline="$(git rev-list --first-parent origin/main)"
           if ! grep -qxF "$commit" <<<"$mainline"; then
             echo "::error::$TAG is not a commit main took as its own: tag the merge commit of the release"
+            exit 1
+          fi
+
+      # From 0.2.0 every release has its notes, which the `notes` job
+      # publishes as the tag's release on GitHub once the crates are on
+      # crates.io: a tag without them is refused before anything is
+      # published.
+      - name: Refuse a tag with no release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${TAG#v}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$TAG has no release notes: write $notes (CONTRIBUTING.md, Releasing)"
             exit 1
           fi
 
@@ -206,3 +226,45 @@ jobs:
             exit 0
           fi
           just publish --no-verify ${exclude[@]+"${exclude[@]}"}
+
+  # After every crate is on crates.io, the notes are published as the tag's
+  # release on GitHub. A run again for a release that stopped halfway leaves
+  # a GitHub release that is already there alone: the owner may have added
+  # the advisories' links to it.
+  notes:
+    name: notes
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To create the release; no other job may write to the repository.
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Publish the notes as the tag's release on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          # The status line of GitHub's answer: 200 when the tag has a
+          # published release, 404 when it has none.
+          answer="$(gh api -i "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>/dev/null)" || true
+          status="$(head -n1 <<<"$answer" | cut -d' ' -f2)"
+          case "$status" in
+            200)
+              echo "$TAG already has a release on GitHub: it is left as it is"
+              exit 0
+              ;;
+            404) ;;
+            *)
+              echo "::error::GitHub answered '$status' when asked for the release of $TAG: run this job again"
+              exit 1
+              ;;
+          esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "milo-guards $version" --notes-file "docs/releases/$version.md"
