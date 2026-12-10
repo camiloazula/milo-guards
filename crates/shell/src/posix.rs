@@ -4978,9 +4978,11 @@ impl Walker<'_> {
         // off (`"npm_config_call"=x`); one only known when it runs may be
         // any variable.
         let assigned = match word.known() {
+            // A `~` in a quoted word is no home (see
+            // [`unit::literal_settings_tilde`]).
             Some(text) => text
                 .split_once('=')
-                .map(|(name, value)| (name.to_string(), Arg::Known(value.to_string()))),
+                .map(|(name, value)| (name.to_string(), unit::literal_settings_tilde(name, value))),
             None => source.split_once('=').map(|(name, _)| {
                 (
                     name.replace(['"', '\'', '\\'], ""),
@@ -5285,6 +5287,15 @@ impl Walker<'_> {
         }
         let right = assignment.child_by_field_name("value");
         let value = right.map_or_else(|| Arg::Known(String::new()), |value| self.arg(value));
+        // A quoted or escaped `~` in the place a program reads its settings
+        // from is a folder of that name where the program runs, not the
+        // home directory (`GIT_CONFIG_GLOBAL='~/.gitconfig'`).
+        let value = match right {
+            Some(right) if unit::SETTINGS_VARIABLES.contains(&name) => {
+                literal_tilde(&value, right, self.source).unwrap_or(value)
+            }
+            _ => value,
+        };
         // A variable the line made read-only keeps what it held, and the
         // value it is given is one more it may hold.
         let locked = self.split.is_locked(name);

@@ -1428,6 +1428,20 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 16] = [
     "APPDATA",
 ];
 
+/// The value `value` of `name` as a word the shell may have left as it was
+/// gives it: a `~` it starts with is a folder of that name where the program
+/// runs (`./~/x`) when `name` is one of [`SETTINGS_VARIABLES`], so that a
+/// value spelled from the home directory (`~/x`) is only one the walk saw the
+/// shell expand (an unquoted `~`, `$HOME`, `$env:USERPROFILE`,
+/// `%USERPROFILE%`).
+pub(crate) fn literal_settings_tilde(name: &str, value: &str) -> Arg {
+    if value.starts_with('~') && SETTINGS_VARIABLES.contains(&name) {
+        Arg::Known(format!("./{value}"))
+    } else {
+        Arg::Known(value.to_string())
+    }
+}
+
 /// The most values of [`SETTINGS_VARIABLES`] a program is judged against, the
 /// last the line gave: each `git` (and each download tool) is judged against
 /// them, so the cost of one is that, not the length of the line. Past it the
@@ -3173,6 +3187,12 @@ impl Split {
                 read_as_arguments(name).then(|| name.to_string())
             };
             let source = value.text().to_string();
+            // A `~` the walk cannot say the shell expanded is a folder of
+            // that name (see [`literal_settings_tilde`]).
+            let value = match (&value, &argument) {
+                (Arg::Known(text), Some(name)) => literal_settings_tilde(name, text),
+                _ => value,
+            };
             for value in self.attributed(name, value, &source) {
                 if self.zip_env.set(name, &value, fold, sure) {
                     continue;

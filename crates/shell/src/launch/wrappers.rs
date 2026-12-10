@@ -569,9 +569,13 @@ pub(super) fn tf_cli_args(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
         .take(start)
         .filter_map(|arg| {
             let (name, value) = match arg {
+                // A `~` after the `=` of a word the shell may have left as it
+                // was (`env GIT_CONFIG_GLOBAL='~/x'`) is read as a folder of
+                // that name, as the walk reads a quoted `~` (see
+                // [`unit::literal_settings_tilde`]).
                 Arg::Known(text) => {
                     let (name, value) = text.split_once('=')?;
-                    (name, Arg::Known(value.to_string()))
+                    (name, unit::literal_settings_tilde(name, value))
                 }
                 Arg::Unknown(_) | Arg::Template { .. } => {
                     let (name, _) = arg.text().trim_start_matches(['"', '\'']).split_once('=')?;

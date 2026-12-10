@@ -4359,8 +4359,16 @@ does not show, and a rule takes the worst it may be:
   curl's options file (see [What reads](#what-reads)); an absolute value in
   the workspace is the project's own, as a script there is, and so are a value
   that is empty or the null device (`GIT_CONFIG_GLOBAL=/dev/null git
-  status`, which reads no config), a `HOME` set to the home directory
-  itself (`HOME=~`, `HOME=$HOME`) or the working folder when that is in the
+  status`, which reads no config), where git reads the user's own config
+  from when it is not told (#483): a `HOME` (`USERPROFILE`) set to the home
+  directory itself (`HOME=~`, `HOME=$HOME`, `$env:HOME="$env:USERPROFILE"`,
+  cmd's `set HOME=%USERPROFILE%`), an `XDG_CONFIG_HOME` of `~/.config` and a
+  `GIT_CONFIG_GLOBAL` of `~/.gitconfig` or `~/.config/git/config`, by the path
+  each lands on; a `~` the shell leaves as it is (quoted or escaped in a
+  POSIX shell, `GIT_CONFIG_GLOBAL='~/.gitconfig'`, any `~` in cmd and in a
+  PowerShell string, and one the walk does not see expanded, as in a word
+  `env` is given) is a folder of that name where git runs, `./~`, which is
+  relative, so `unknown`; or the working folder when that is in the
   workspace (`HOME=$PWD`, `GIT_CONFIG_GLOBAL=$PWD/gitconfig`, `HOME=$(pwd)`),
   written in an assignment right in front of git or a `git-` program: the
   shell that starts it expands the word to the folder the command runs in

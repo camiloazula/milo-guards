@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: where git reads the user's own config from anyway is
+  no longer config the guard does not read
+  ([#483](https://github.com/camiloazula/milo-guards/issues/483)):
+  `GIT_CONFIG_GLOBAL=~/.gitconfig git status`, `XDG_CONFIG_HOME=$HOME/.config
+  git status`, PowerShell `$env:HOME="$env:USERPROFILE"; git status` and cmd
+  `set HOME=%USERPROFILE% && git status` were `unknown`, "takes git config
+  from a file the guard does not read", and are `safe`. A `~` the shell leaves
+  as it is (`GIT_CONFIG_GLOBAL='~/.gitconfig'`, cmd's `set HOME=~`) is a folder
+  of that name where git runs and stays `unknown`; its target is now spelled
+  `./~/.gitconfig` (`.\~` in PowerShell and cmd).
 - `milo-guards-shell`: `git config --file` given a workspace repository's own
   config by its full path is read as `--local`, as `.git/config` is
   ([#393](https://github.com/camiloazula/milo-guards/issues/393)): `git config
