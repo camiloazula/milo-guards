@@ -1003,7 +1003,10 @@ at the top of a line as in `fish -c '…'`, since a caller whose agent runs
 fish hands over the lines it runs as POSIX ones. They are fish's own, and not
 read in code known to be another shell's: `zsh -c`, `bash -c`, `sh -c`,
 `dash -c`, `ksh -c`, csh and tcsh (`split.other_shell`, set where the
-guard reads what such a shell is given; `fish -c` inside it is fish's again).
+guard reads what such a shell is given; `fish -c` inside it is fish's again,
+and so is what a program that runs the user's own shell is given there,
+`script -c`, `su -c` and `parallel`: `bash -c 'script -c "set -U x 1"'` is a
+write, as the user's shell may be fish, `launch::runs_users_shell`).
 `zsh -c 'set -U x'` and `bash -c 'alias -s txt=vim'` are Safe. At the top of
 a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
 -U` is rare), and so is `alias` by its form: see below.
@@ -1058,8 +1061,9 @@ a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
   for the folder is enough), and `fish_config theme save [NAME]` is a write of
   `fish_variables`. Any other subcommand (`prompt choose`, `theme show`,
   `browse`, none) writes nothing; a `save` only known when it runs
-  (`fish_config prompt $x`) may be one, but a first word only known when it
-  runs (`fish_config $sub save`) is not read as `prompt` or `theme`.
+  (`fish_config prompt $x`) may be one, and a first word only known when it
+  runs before a `save` (`fish_config $sub save`) may be `prompt` or `theme`,
+  so both writes are said.
 - The folder is `~/.config/fish`. fish reads `XDG_CONFIG_HOME` to move it,
   and the guard reads no environment; a line that sets it for the command
   (`XDG_CONFIG_HOME=/x fish -c 'set -U …'`) is not followed either: the

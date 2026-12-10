@@ -683,6 +683,9 @@ fn add_launched(
                     // A shell other than fish (`bash`, `zsh`, `tcsh`): what
                     // it is given is not fish's.
                     split.other_shell = split.dialect != Some("fish");
+                } else if runs_users_shell(&key) {
+                    split.dialect = None;
+                    split.other_shell = false;
                 }
                 split.plain_sh = time_is_program(&key, outer_plain, plain);
                 run_commands(split, unit, shell, commands, moves, depth);
@@ -1231,6 +1234,11 @@ fn add_script(
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
                 split.other_shell = split.dialect != Some("fish");
+            } else if runs_users_shell(key) {
+                // The user's own shell, which may be fish, whatever shell's
+                // code the program is named in.
+                split.dialect = None;
+                split.other_shell = false;
             }
             split.plain_sh = time_is_program(key, outer_plain, plain);
             let mark = here.then(|| split.variables_mark());
@@ -3853,4 +3861,11 @@ pub(super) fn join(args: &[Arg]) -> Arg {
     } else {
         Arg::Unknown(line)
     }
+}
+
+/// Whether `key` runs its command through the user's own shell, which may be
+/// fish whatever shell's code names it (`bash -c 'script -c "set -U x 1"'`):
+/// `su -c`, `script -c` and GNU `parallel`.
+fn runs_users_shell(key: &str) -> bool {
+    matches!(key, "su" | "script" | "parallel")
 }
