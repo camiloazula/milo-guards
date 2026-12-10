@@ -304,17 +304,24 @@ fn add_path(args: &[Arg]) -> Vec<Arg> {
 
 /// `fish_config prompt save` writes the prompt functions, `fish_config theme
 /// save` the colours as universal variables. Any other subcommand does not.
-/// A subcommand only known when it runs may be a `save`.
+/// A subcommand only known when it runs may be a `save`, and a first word only
+/// known when it runs may be either (`fish_config $sub save`).
 fn config(args: &[Arg]) -> Vec<Arg> {
     let saves = match args.get(1) {
         Some(Arg::Known(word)) => word == "save",
         Some(_) => true,
         None => false,
     };
-    match (args.first().and_then(Arg::known), saves) {
-        (Some("prompt"), true) => vec![function_file(None, Some("fish_prompt"))],
-        (Some("theme"), true) => vec![Arg::Known(VARIABLES.to_string())],
-        _ => Vec::new(),
+    if !saves {
+        return Vec::new();
+    }
+    let prompt = || function_file(None, Some("fish_prompt"));
+    let theme = || Arg::Known(VARIABLES.to_string());
+    match args.first() {
+        Some(Arg::Known(word)) if word == "prompt" => vec![prompt()],
+        Some(Arg::Known(word)) if word == "theme" => vec![theme()],
+        Some(Arg::Known(_)) | None => Vec::new(),
+        Some(_) => vec![prompt(), theme()],
     }
 }
 

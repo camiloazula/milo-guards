@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: fish's lasting settings are read in two more shapes
+  ([#409](https://github.com/camiloazula/milo-guards/issues/409)): what
+  `script -c`, `su -c` and `parallel` hand the user's own shell inside another
+  shell's code (`bash -c 'script -c "set -U x 1"'`), and `fish_config` with a
+  first word only known when it runs before `save` (`fish_config $sub save`),
+  were `safe` and are `overwrite`, "writes to a shell startup file". zsh's
+  suffix alias at the top of a line stays read as zsh's, as documented.
 - `milo-guards-shell`: a write below a folder only known when it runs names
   the key or startup file it may write, as `dd of=` does
   ([#424](https://github.com/camiloazula/milo-guards/issues/424)): `echo key >>

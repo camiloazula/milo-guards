@@ -575,6 +575,12 @@ posix safe | bash -c 'funcsave ls'
 posix safe | sh -c 'funced -s ls'
 posix safe | zsh -c 'fish_add_path /tmp/evil'
 posix safe | bash -c 'fish_config prompt save'
+# `script -c`, `su -c` and `parallel` run the user's own shell, which may be
+# fish, whatever shell's code names them (#409).
+posix rules=overwrite first=overwrite reason="writes to a shell startup file" | bash -c 'script -c "set -U x 1"'
+posix finds=elevated,overwrite | bash -c 'su -c "set -U x 1"'
+posix rules=overwrite | bash -c 'parallel "set -U x {}" ::: 1'
+posix safe | bash -c 'script -c "ls"'
 posix safe | csh -c 'set -U x 1'
 # csh runs each later `-c` too: two commands are read as csh's, not fish's.
 posix safe | tcsh -c 'set -U x 1' -c 'abbr -a gs x'
@@ -707,6 +713,10 @@ posix rules=overwrite first=overwrite reason="writes to a shell startup file" | 
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | command fish_config theme save
 posix finds=overwrite | fish_config prompt $action
 posix finds=overwrite | fish_config theme "$action" x
+# A first word only known when it runs may be `prompt` or `theme` (#409).
+posix finds=overwrite first=overwrite reason="writes to a shell startup file" | fish_config $sub save
+posix finds=overwrite | fish -c 'fish_config (echo prompt) save'
+posix safe | fish_config $sub show
 posix effect=changes | fish_config prompt save
 posix effect=changes | fish_config theme save
 posix safe | fish_config
