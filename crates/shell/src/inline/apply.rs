@@ -64,7 +64,17 @@ pub(crate) fn apply_all(
             None,
         );
     }
-    for (at, piece) in code.pieces.iter().enumerate() {
+    // Code in an ANSI-C word is the text it decodes to.
+    let ansi = split.ansi_c_words();
+    let pieces: Vec<Arg> = code
+        .pieces
+        .iter()
+        .map(|piece| match crate::brace::ansi_word(piece) {
+            Some(text) if ansi => Arg::Known(text),
+            _ => piece.clone(),
+        })
+        .collect();
+    for (at, piece) in pieces.iter().enumerate() {
         // What each piece does is placed at the word it is in.
         let source = code.sources.get(at).copied().unwrap_or_default();
         split.launch(unit, source);
@@ -80,7 +90,7 @@ pub(crate) fn apply_all(
     // Nothing found is only safe for code read whole: written whole on the
     // line, with no option and no environment around the interpreter, and
     // nothing in it outside the subset (see `milo_guards_code::understand`).
-    let read = match code.pieces.as_slice() {
+    let read = match pieces.as_slice() {
         [Arg::Known(text)] if code.plain && !split.environment_set() => {
             let understood = if code.python2 {
                 budget(split, text).understand_python2(text)
@@ -99,14 +109,14 @@ pub(crate) fn apply_all(
     // What the code as a whole comes to is placed at its first piece.
     split.launch(unit, code.sources.first().copied().unwrap_or_default());
     match read {
-        None => split.unread_code(code.pieces.first().map_or("", Arg::text)),
+        None => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
         // Python code looks in the folder it runs in first (an import, but
         // also a traceback or a codec), so it is only read whole there when
         // that folder is the workspace's, which is judged with the
         // directories.
-        Some(true) => split.imports(code.pieces.first().map_or("", Arg::text)),
-        Some(false) => split.reads_later(code.pieces.first().map_or("", Arg::text)),
+        Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
+        Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
     split.restore_dir(outer);
 }
