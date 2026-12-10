@@ -1198,6 +1198,15 @@ posix safe | git config --file ~/.bashrc --list
 posix safe | git config --file ~/.bashrc get user.name
 posix safe | git config --file settings.ini user.name x
 posix safe | git config user.name x
+# The workspace repository's own config by its full path is `--local`'s, as
+# `.git/config` is: its keys are judged (#393).
+posix safe | git config -f /home/me/work/repo/.git/config user.name x
+posix safe | git config --file=/home/me/work/repo/.git/config user.name x
+posix safe | cd /tmp; git config -f /home/me/work/repo/.git/config user.name x
+posix rules=system_settings | git config -f /home/me/work/repo/.git/config core.sshCommand x
+posix finds=overwrite reason="writes to the repository's history" | git archive -o /home/me/work/repo/.git/config HEAD
+powershell safe | git config -f C:\\Users\\me\\dev\\repo\\.git\\config user.name x
+cmd safe | git config -f C:\\Users\\me\\dev\\repo\\.git\\config user.name x
 
 posix finds=overwrite reason="writes to your SSH keys" | git clone https://x.example/y.git ~/.ssh
 posix finds=overwrite | git clone --depth 1 https://x.example/y.git ~/.ssh

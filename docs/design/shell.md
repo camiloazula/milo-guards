@@ -5157,8 +5157,11 @@ guard does not know is not judged as a writer; these are the ones it knows.
   `show` and the other commands that take a diff's options writes, and the file
   `bundle create` is given; a long option may be any start of its name, and
   every path is read from the folder `-C` moves git to. The repository's own
-  config (`config --file .git/config`) is `config --local`'s, left to the rules
-  of the keys it sets.
+  config (`config --file .git/config`, or by its full path,
+  `/home/me/work/repo/.git/config` for a workspace folder's repository) is
+  `config --local`'s, left to the rules of the keys it sets. A full path is
+  matched as written: on Windows a spelling in other letter cases stays a
+  write to the repository's history.
 - **Copies out of a bucket, a storage account, a pod or a release** write the
   local file or folder they land in, as `aws s3 cp` does: `s3cmd get` and
   `sync`, `mc cp`, `mv` and `mirror`, `s5cmd cp`, `mv` and `sync` the last

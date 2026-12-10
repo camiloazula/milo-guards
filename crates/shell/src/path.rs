@@ -1820,6 +1820,25 @@ impl Resolver {
         Some(Arg::Known(top.to_string_lossy().into_owned()))
     }
 
+    /// Whether `arg`, run from `dir`, is the config of a workspace folder's
+    /// own repository (`/home/me/work/repo/.git/config`), which `git config
+    /// --file` writes as `--local` does.
+    pub(crate) fn workspace_git_config(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        let Some(top) = self.workspace_of(dir, arg, shell) else {
+            return false;
+        };
+        let config = Arg::Known(".git/config".to_string());
+        let shell = self.reading_of(dir, arg, shell);
+        let own = within(Some(&top), &config, shell);
+        match (within(dir, arg, shell).known(), own.known()) {
+            (Some(text), Some(own)) => {
+                let path = self.absolute(text, shell);
+                path.is_some() && path == self.absolute(own, shell)
+            }
+            _ => false,
+        }
+    }
+
     fn holds_protected_of(&self, text: &str, shell: Shell, hidden: bool) -> Option<&'static str> {
         self.holds_protected_picked(text, self.reading(text, shell), hidden, None)
     }
