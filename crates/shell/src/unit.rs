@@ -6579,6 +6579,14 @@ impl Split {
         self.environment > 0 || self.assigned_earlier || self.sets_environment
     }
 
+    /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
+    /// escapes make its text (see [`crate::brace::ansi_word`]): in bash and
+    /// zsh, and not in dash or ash, nor in csh, tcsh or fish, which read a
+    /// `$'` otherwise.
+    pub(crate) fn ansi_c_words(&self) -> bool {
+        self.dialect.is_none() && !self.plain_sh
+    }
+
     /// Note that a part of the line assigns, reads into or unsets a variable
     /// (`assigned`), for what comes after it and for code that runs later.
     pub(crate) fn note_assigned(&mut self, assigned: bool) {

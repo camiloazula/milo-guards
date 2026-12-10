@@ -14,6 +14,15 @@ a caller is here, what it changes inside a guard is in the commits.
   systems read as a space or a letter", and are `safe`. The text after an
   expansion is text in every shell, and the grammar is handed none of these
   characters. Right after a bare `$` (`"$ x"`) it stays `unknown`.
+- `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
+  are read as the text their escapes make
+  ([#446](https://github.com/camiloazula/milo-guards/issues/446)): `python3 -c
+  $'print(1)\nprint(2)'`, `node -e $'…'` and `ruby -e $'…'` were `unknown`,
+  "runs code only known when it runs", and are read as the same code in single
+  quotes is (`safe` here); `bash -c $'…'`, `eval $'…'` and `trap $'…' EXIT`
+  were `unknown`, "runs a script only known when it runs", and are read as
+  the script they are (`bash -c $'rm -rf ~'` is `delete`). Under dash, ash,
+  csh, tcsh and fish, which read `$'` otherwise, they stay `unknown`.
 - `milo-guards-shell`: a line that sets the variables a program reads many
   times and runs `git` after each is read in linear time
   ([#429](https://github.com/camiloazula/milo-guards/issues/429)): each command

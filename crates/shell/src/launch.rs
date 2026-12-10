@@ -1156,6 +1156,7 @@ fn add_script(
             .wrappers
             .iter()
             .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"));
+    let posix = unit.shell == Shell::Posix;
     let shell_at = split.units.len();
     split.push(unit);
     // A `trap` action in double quotes is expanded when the trap
@@ -1177,7 +1178,12 @@ fn add_script(
             source = Some(written);
             Arg::Known(text)
         }
-        other => other,
+        // A script written as an ANSI-C word (`bash -c $'…'`) is the text
+        // it decodes to, where the line is read in a shell that has them.
+        other => match crate::brace::ansi_word(&other) {
+            Some(text) if posix && split.ansi_c_words() => Arg::Known(text),
+            _ => other,
+        },
     };
     match script {
         Arg::Known(text) => {
