@@ -22,8 +22,26 @@ python input=yes | import subprocess\np = subprocess.Popen(['sh'])\np['stdin']
 javascript input=yes | const {stdin: s} = require('child_process').spawn('sh'); s.write('x')
 javascript input=yes | const c = require('child_process').spawn('sh'); c['stdin'].write('x')
 python input=no | import os\nos.popen('ls')
-# Perl is not read: it may hand a program its input.
-perl input=yes | print 1
+# Perl: an `open` of a pipe to a program, `open2` and `open3`, and a mode only
+# known when it runs may hand a program its input; code that does not parse may.
+perl input=yes | open(my $fh, '|-', 'sh');
+perl input=yes | open(FH, "| sh");
+perl input=yes | open(FH, "|sh");
+perl input=yes | open(FH, "|-") || exec 'sh';
+perl input=yes | open(my $fh, $mode, 'sh');
+perl input=yes | use IPC::Open2;\nopen2(my $out, my $in, 'sh');
+perl input=yes | use IPC::Open3;\nopen3(my $in, my $out, my $err, 'sh');
+perl input=yes | IPC::Open3::open3(my $in, my $out, my $err, 'sh');
+perl input=yes | open(F, $x);
+perl input=yes | open(F);
+perl input=yes | system('sh',
+perl input=no | print 1
+perl input=no | system('ls');
+perl input=no | open(my $fh, '-|', 'ls');
+perl input=no | open(F, "ls |");
+perl input=no | open(my $fh, '>', '/tmp/x');
+perl input=no | open(F, "</tmp/x");
+perl input=no | my $o = `sh`;
 ruby input=yes | require 'open3'\nOpen3.capture2('sh', stdin_data: 'rm -rf ~')
 ruby input=yes | system('sh', in: '/tmp/x')
 ruby input=yes | IO.popen('sh', 'w') { |io| io.puts 'x' }

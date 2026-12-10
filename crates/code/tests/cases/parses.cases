@@ -79,7 +79,7 @@ perl parses=yes | print "caf\u{e9}"
 # The grammar closes a parenthesis left open at the end of the code with a
 # token of its own and reports no error, where Perl has a syntax error: such
 # code parses.
-perl parses=yes | print (
+perl parses=no | print (
 perl parses=no | print "x
 perl parses=no | my $x = ;
 perl parses=no | if (1) {

@@ -117,12 +117,367 @@ javascript acts="javascript c(.c(''.(X%'''\"';c(=, remove /home/me" | const m = 
 
 # Ruby deletes: `File.delete` and `File.unlink` of each path, `FileUtils`
 # of a path or a list, `Dir.rmdir`, a `Pathname`'s `rmtree`.
-# Perl is not read yet: an `unread` alone, whether it parses or not.
-perl acts="unread" | unlink('/home/me/x');
-perl acts="unread" | print 1
-perl acts="unread" |
+# Perl deletes: `unlink` of each path (none is `$_`), `rmdir`, and
+# `File::Path`'s `rmtree` and `remove_tree` of a path, a list or an array
+# written out, the numbers and the options hash after them left out. A call
+# is found bare, qualified, or after `CORE::`, with or without parentheses.
+perl acts="remove /home/me/x" | unlink('/home/me/x');
+perl acts="remove a, remove /tmp/b" | unlink 'a', '/tmp/b';
+perl acts="remove a" | CORE::unlink("a");
+perl acts="remove ?" | unlink;
+perl acts="remove ?" | unlink $f;
+perl acts="remove ?" | unlink @files;
+perl acts="remove ?" | unlink glob("*.o");
+perl acts="remove a, remove b" | unlink qw(a b);
+perl acts="remove d" | rmdir "d";
+perl acts="remove d" | rmdir("d");
+perl acts="remove ?" | rmdir;
+perl acts="remove /home/me" | use File::Path;\nFile::Path::rmtree('/home/me');
+perl acts="remove /home/me" | File::Path::rmtree("/home/me");
+perl acts="remove /home/me" | use File::Path qw(remove_tree);\nremove_tree('/home/me', {keep_root => 1});
+perl acts="remove a, remove b" | use File::Path 'rmtree';\nrmtree(['a', 'b'], 0, 1);
+perl acts="remove a, remove b" | use File::Path 'rmtree';\nrmtree('a', 'b');
+perl acts="remove ~/x" | unlink $ENV{HOME} . "/x";
+perl acts="remove ~/x" | unlink "$ENV{HOME}/x";
+perl acts="remove ~" | unlink $ENV{HOME};
+perl acts="remove ~/.ssh/id" | use File::Spec;\nunlink File::Spec->catfile($ENV{HOME}, ".ssh", "id");
+perl acts="remove a/b" | unlink File::Spec->catdir("a", "b");
+perl acts="remove ?" | my $d = "/home/me"; unlink $d;
+perl acts="remove ?" | unlink "/tmp/$x";
+perl acts="remove a b" | unlink 'a b';
+perl acts="remove a'b" | unlink 'a\\'b';
+perl acts="remove a\\b" | unlink 'a\\\\b';
+perl acts="remove a\nb" | unlink "a\\nb";
+
+# Perl writes and reads: `open` by its mode (the layers after it dropped),
+# `sysopen` by its flags, `mkdir`, `mkpath`, `make_path`, `truncate`, `utime`,
+# the target of `copy` and the source of it.
+perl acts="write /tmp/a" | open(my $fh, '>', "/tmp/a") or die;
+perl acts="write /tmp/a" | open(my $fh, '>>', "/tmp/a");
+perl acts="write /tmp/a" | open(my $fh, '+<', "/tmp/a");
+perl acts="write /tmp/a" | open(my $fh, '+>', "/tmp/a");
+perl acts="write /tmp/a" | open(my $fh, '+>>', "/tmp/a");
+perl acts="write /tmp/a" | open(my $fh, '>:encoding(UTF-8)', "/tmp/a");
+perl acts="read /home/me/.ssh/id_rsa" | open(my $fh, '<', '/home/me/.ssh/id_rsa');
+perl acts="read /home/me/.ssh/id_rsa" | open(my $fh, '<:raw', '/home/me/.ssh/id_rsa');
+perl acts="read /home/me/.ssh/id_rsa" | open(F, "<", "/home/me/.ssh/id_rsa") || die;
+perl acts="read /home/me/.ssh/*" | open(my $fh, '<', "/home/me/.ssh/" . $name);
+perl acts="read ?" | open(my $fh, '<', $f);
+perl acts="" | open(my $fh, '<', \\$buffer);
+perl acts="" | open(my $fh, '>', \\my $out);
+perl acts="" | open(my $fh, '>&', \\*STDOUT);
+perl acts="" | open(my $fh, '<&', STDIN);
+perl acts="write ?, unread" | open(my $fh, $mode, "/tmp/a" . $x);
+perl acts="write /tmp/a, unread" | open(my $fh, $mode, "/tmp/a");
+perl acts="write /tmp/a, unread" | open(my $fh, '?', "/tmp/a");
+# The two-argument `open` reads its mode off the start of its path.
+perl acts="write /tmp/a" | open(FH, ">/tmp/a");
+perl acts="write /tmp/a" | open FH, ">/tmp/a";
+perl acts="write /tmp/a" | open(FH, "  >  /tmp/a");
+perl acts="write /tmp/a" | open(FH, ">>/tmp/a");
+perl acts="write /tmp/a" | open(FH, "+<", "/tmp/a");
+perl acts="write /tmp/a" | open(FH, "+</tmp/a");
+perl acts="write /tmp/a" | open(FH, "+>/tmp/a");
+perl acts="read /tmp/a" | open(FH, "</tmp/a");
+perl acts="read /tmp/a" | open(FH, "/tmp/a");
+perl acts="read a" | open(F, "< a");
+perl acts="" | open(F, "-");
+perl acts="" | open(F, ">-");
+perl acts="" | open(F, ">&STDOUT");
+perl acts="" | open(F, "<&STDIN");
+perl acts="script ls" | open(F, "-|") || exec "ls";
+perl acts="script ls" | open(F, "ls |");
+perl acts="script ls -l" | open(F, "| ls -l");
+perl acts="write ?" | open(F, ">$file");
+perl acts="read /tmp/*" | open(F, "</tmp/$file");
+perl acts="write ?, unread" | open(F, $file);
+perl acts="write ?, unread" | open(F, "$file");
+perl acts="unread" | open(F);
+perl acts="unread" | open F;
+perl acts="write a" | sysopen(FH, "a", O_WRONLY | O_CREAT);
+perl acts="write a" | sysopen(FH, "a", O_RDWR);
+perl acts="write a" | sysopen(my $fh, "a", $flags);
+perl acts="read a" | sysopen(FH, "a", O_RDONLY);
+perl acts="read a" | sysopen(my $fh, "a", Fcntl::O_RDONLY, 0644);
+perl acts="write a" | mkdir "a", 0755;
+perl acts="write a" | mkdir("a");
+perl acts="write ?" | mkdir;
+perl acts="write a, write b" | use File::Path qw(make_path mkpath);\nmake_path('a', 'b');
+perl acts="write a/b" | use File::Path;\nFile::Path::mkpath("a/b", 1, 0755);
+perl acts="write a" | use File::Path 'make_path';\nmake_path('a', {mode => 0700});
+perl acts="write a" | truncate "a", 0;
+perl acts="" | truncate FH, 0;
+perl acts="write ?" | truncate $fh, 0;
+perl acts="write a" | utime undef, undef, "a";
+perl acts="write a, write b" | utime(1, 2, 'a', 'b');
+perl acts="read a, write b" | use File::Copy;\ncopy("a", "b");
+perl acts="read a, write b" | use File::Copy 'cp';\ncp("a", "b") or die;
+perl acts="read a, write b" | File::Copy::copy("a", "b");
+perl acts="read a" | use File::Copy;\ncopy("a", \\*STDOUT);
+perl acts="write b" | use File::Copy;\ncopy(\\*STDIN, "b");
+perl acts="read /home/me/.ssh/id_rsa, write /tmp/x" | use File::Copy;\ncopy("/home/me/.ssh/id_rsa", "/tmp/x");
+
+# Perl moves and links, changes modes, owners and the directory.
+perl acts="move a b" | rename "a", "b";
+perl acts="move a b" | rename("a", "b");
+perl acts="move a b" | use File::Copy;\nmove("a", "b");
+perl acts="move a b" | use File::Copy 'mv';\nmv("a", "b");
+perl acts="move a b" | File::Copy::move("a", "b");
+perl acts="move ? b" | rename $x, "b";
+perl acts="link t l" | symlink("t", "l");
+perl acts="link t l" | link "t", "l";
+perl acts="chmod 755 a, chmod 755 b" | chmod 0755, "a", "b";
+perl acts="chmod 644 a" | chmod(0644, 'a');
+perl acts="chmod 700 a" | chmod 0b111000000, 'a';
+perl acts="chmod 755 a" | chmod 493, 'a';
+perl acts="chmod ? a" | chmod $mode, 'a';
+perl acts="chmod 644 ?" | chmod 0644, @f;
+perl acts="chown a, chown b" | chown 0, 0, "a", "b";
+perl acts="chdir /tmp" | chdir "/tmp";
+perl acts="chdir /tmp" | chdir("/tmp");
+perl acts="chdir ~" | chdir;
+perl acts="chdir ~" | chdir $ENV{HOME};
+perl acts="chdir ?" | chdir $d;
+
+# Perl runs commands: one string is a script, more are a program and its
+# arguments; a program in a block is one only known when it runs.
+perl acts="script rm -rf ~" | system("rm -rf ~");
+perl acts="script rm -rf ~" | system "rm -rf ~";
+perl acts="script ls" | exec('ls');
+perl acts="run rm -rf /" | system "rm", "-rf", "/";
+perl acts="run rm -rf /" | system("rm", "-rf", "/");
+perl acts="run ls ?" | system("ls", $dir);
+perl acts="script ?" | system($cmd);
+perl acts="script ?" | system(@cmd);
+perl acts="run ls ?" | exec "ls", @args;
+perl acts="run ? ?" | system { $prog } @args;
+perl acts="run /bin/ls -l" | system { "/bin/ls" } "ls", "-l";
+perl acts="run /bin/ls -l" | exec { '/bin/ls' } 'ls', '-l';
+perl acts="script ls" | my $out = `ls`;
+perl acts="script ls -l" | my @out = `ls -l`;
+perl acts="script rm a" | my $out = qx(rm a);
+perl acts="script rm a" | my $out = qx{rm a};
+perl acts="script ls $x" | my $out = qx'ls $x';
+perl acts="script ?" | my $out = `ls $x`;
+perl acts="script ls" | readpipe("ls");
+perl acts="script ls" | readpipe 'ls';
+perl acts="script ?" | readpipe;
+perl acts="script ls" | open(my $fh, '-|', 'ls');
+perl acts="script ls" | open(my $fh, '-|', "ls") or die;
+perl acts="script cat" | open(my $fh, '|-', 'cat');
+perl acts="run ls -l" | open(my $fh, '-|', 'ls', '-l');
+perl acts="run cat f" | open(my $fh, '|-', 'cat', 'f');
+perl acts="script x" | open(my $fh, '-|') // exec('x');
+perl acts="script cat" | use IPC::Open2;\nopen2(my $out, my $in, "cat");
+perl acts="run cat f" | use IPC::Open2;\nopen2(my $out, my $in, "cat", "f");
+perl acts="script ls" | use IPC::Open3;\nopen3(my $in, my $out, my $err, "ls");
+perl acts="run ls -l" | IPC::Open3::open3(my $in, my $out, my $err, "ls", "-l");
+perl acts="script cat" | IPC::Open2::open2(my $out, my $in, "cat");
+perl acts="script a, run b c" | system("a"); system("b", "c");
+perl acts="run kill -- 9" | kill 9, 9;
+perl acts="run kill -- 123, run kill -- 456" | kill 'KILL', 123, 456;
+perl acts="run kill -- -1" | kill 9, -1;
+perl acts="" | kill 0, 123;
+perl acts="unread" | kill 9, $pid;
+perl acts="unread" | kill 9, @pids;
+
+# Perl's environment: a write is `environment`, and a program started after
+# it may be given a variable that loads code.
+perl acts="environment" | $ENV{X} = 1;
+perl acts="environment" | $ENV{PATH} .= ":x";
+perl acts="environment" | $ENV{A}++;
+perl acts="environment" | delete $ENV{X};
+perl acts="environment" | delete @ENV{qw(A B)};
+perl acts="environment" | %ENV = ();
+perl acts="environment" | local $ENV{X} = 1;
+perl acts="environment" | local %ENV = (A => 1);
+perl acts="environment" | @ENV{qw(A B)} = (1, 2);
+perl acts="environment" | undef %ENV;
+perl acts="environment" | my $e = \\%ENV;
+perl acts="" | my $h = $ENV{HOME}; print $ENV{PATH};
+perl acts="" | my %copy = %ENV; my @k = keys %ENV; print exists $ENV{X};
+perl acts="environment, started [script ls]" | $ENV{PERL5OPT} = '-Mx';\nsystem('ls');
+perl acts="environment, started [run ls -l]" | $ENV{X} = 1; system('ls', '-l');
+
+# Perl code a literal string gives is read again; a block is read where it
+# is; any other is not read.
+perl acts="perl print 1" | eval "print 1";
+perl acts="perl print 1" | eval 'print 1';
+perl acts="perl unlink 'a'" | eval q{unlink 'a'};
+perl acts="perl print 1;print 2" | eval "print 1;" . "print 2";
+perl acts="perl 1" | eval "1" or die;
+perl acts="remove a" | eval { unlink "a" };
+perl acts="remove a" | eval { unlink "a" }; print $@;
+perl acts="unread" | eval $code;
+perl acts="unread" | eval "print $x";
+perl acts="unread" | eval;
+perl acts="unread" | eval "a" . $b;
+perl acts="unread" | do "file.pl";
+perl acts="unread" | do $file;
+perl acts="remove a" | do { unlink "a" };
+perl acts="unread" | require Foo;
+perl acts="unread" | require "foo.pl";
+perl acts="" | require 5.006;
+
+# What a `use` loads is code the reader does not read, but the pragmas and
+# the imports of the modules it has rows for.
+perl acts="" | use strict;\nuse warnings;\nuse utf8;\nuse 5.010;\nuse v5.30;
+perl acts="" | use feature 'say';\nuse feature qw(say state);\nuse integer;\nno warnings 'once';\nno strict 'refs';
+perl acts="" | use File::Spec;\nuse File::Basename;
+perl acts="" | use POSIX qw(floor ceil);\nprint floor(1.5);
+perl acts="" | use POSIX ();
+perl acts="unread" | use POSIX;
+perl acts="unread" | use POSIX qw(mkfifo);
+perl acts="unread" | use POSIX 'floor', 'unlink';
+perl acts="unread" | use File::Path qw(:all);
+perl acts="unread" | use File::Path qw(rmtree make_path getcwd);
+perl acts="unread" | use File::Copy qw(copy $x);
+perl acts="unread" | use IPC::Open3 qw(open2);
+perl acts="unread" | use lib "/tmp/x";
+perl acts="unread" | use Foo;
+perl acts="unread" | use Cwd;
+perl acts="unread" | use constant X => 1;
+perl acts="unread" | use parent 'Foo';
+perl acts="unread" | no Foo;
+perl acts="unread" | use XSLoader;
+perl acts="unread" | use DynaLoader;
+perl acts="unread" | use re 'eval';
+perl acts="unread" | use English;
+
+# What makes Perl run what a reader cannot follow is unread.
+perl acts="unread" | s/a/b/e;
+perl acts="unread" | $x =~ s/a/unlink "x"/ee;
+perl acts="unread" | $x =~ s{a}{ system("x") }e;
+perl acts="unread" | $x =~ s/a/b/er;
+perl acts="remove x" | $x =~ s/a/@{[ unlink "x" ]}/;
+perl acts="remove x" | $x =~ /a${\\ unlink("x")}b/;
+perl acts="" | $x =~ s/a/b/g;
+perl acts="" | $x =~ tr/a-z/A-Z/;
+perl acts="unread" | "abc" =~ /(?{ system("x") })/;
+perl acts="unread" | "abc" =~ /a(??{ $re })b/;
+perl acts="unread" | qr/(?{ 1 })/;
+perl acts="unread" | $x =~ s/(?{ 1 })/b/;
+perl acts="" | "abc" =~ /a{2}b/;
+perl acts="remove x" | print "a @{[ unlink 'x' ]} b";
+perl acts="remove x" | print "a ${\\ unlink('x')} b";
+perl acts="remove x" | print <<EOT;\nhi @{[ unlink 'x' ]}\nEOT
+perl acts="" | print <<'EOT';\nhi @{[ unlink 'x' ]}\nEOT
+perl acts="unread" | $f->();
+perl acts="unread" | &$f;
+perl acts="unread" | &$f(1);
+perl acts="unread" | &{"foo"}();
+perl acts="unread" | &{$h{x}}(1);
+perl acts="unread" | $obj->$name(1);
+perl acts="unread" | $obj->can("x")->();
+perl acts="unread" | $obj->can('run');
+perl acts="unread" | goto &foo;
+perl acts="unread" | goto LABEL;
+perl acts="unread" | *foo = \\&bar;
+perl acts="unread" | *{"main::x"} = sub { 1 };
+perl acts="unread" | local *STDOUT = $fh;
+perl acts="unread" | $0 = "x";
+perl acts="unread" | $^X = "x";
+perl acts="unread" | $^I = ".bak";
+perl acts="unread" | local $^I;
+perl acts="unread" | @INC = ("a");
+perl acts="unread" | unshift @INC, "/tmp";
+perl acts="unread" | push @INC, '/tmp';
+perl acts="unread" | $INC{"x"} = "y";
+perl acts="unread" | delete $INC{"x"};
+perl acts="unread" | CORE::GLOBAL::unlink("a");
+perl acts="unread" | BEGIN { *CORE::GLOBAL::unlink = sub { 1 } }
+perl acts="unread" | sub AUTOLOAD { }
+perl acts="unread" | tie my %h, 'Foo';
+perl acts="unread" | syscall(1);
+perl acts="unread" | dump;
+perl acts="unread" | sort foo @list;
+perl acts="unread" | sort $by @list;
+perl acts="" | my @s = sort { $a <=> $b } @list;
+perl acts="" | my @s = sort @list; print reverse sort @list;
+perl acts="unread" | $SIG{INT} = "handler";
+perl acts="unread" | $SIG{INT} = $h;
+perl acts="unread" | local $SIG{ALRM} = 'main::h';
+perl acts="unread" | %SIG = ();
+perl acts="" | $SIG{INT} = 'IGNORE';
+perl acts="" | $SIG{INT} = "DEFAULT";
+perl acts="" | $SIG{INT} = sub { exit 1 };
+perl acts="" | local $SIG{__DIE__} = sub { print $_[0] };
+perl acts="" | $SIG{USR1} = \\&handler;\nsub handler { 1 }
+perl acts="unread" | format STDOUT =\n@<<<\n$x\n.
+perl acts="unread" | while (<>) { print }
+perl acts="unread" | while (<<>>) { print }
+perl acts="unread" | while (<ARGV>) { print }
+perl acts="" | while (<STDIN>) { print }
+perl acts="" | my @l = <$fh>; my $x = <STDIN>;
+perl acts="unread" | #!/usr/bin/python\nprint 1;
+perl acts="unread" | #!/usr/bin/perl -w\nprint 1;
+perl acts="unread" | #!/usr/bin/perl -n\nprint;
+perl acts="" | #!/usr/bin/perl\nprint 1;
+perl acts="" | #!/usr/bin/env perl\nprint 1;
+
+# A call with no row is unread, unless the code declares it or it only works
+# on values.
+perl acts="unread" | foo("/etc/passwd");
+perl acts="unread" | Foo::bar("x");
+perl acts="unread" | Foo->bar("x");
+perl acts="unread" | POSIX::mkfifo("x", 0600);
+perl acts="unread" | Cwd::getcwd();
+perl acts="unread" | socket(S, 1, 1, 1);
+perl acts="unread" | chroot("/x");
+perl acts="unread" | fcntl(F, 1, 1);
+perl acts="" | sub foo { 1 }\nfoo("/etc/passwd");
+perl acts="" | sub foo { 1 }\n&foo(1);\n&foo;
+perl acts="" | package Foo; sub new { bless {}, shift }\npackage main;\nmy $o = Foo->new;
+perl acts="remove a" | sub clean { unlink "a" }\nclean();
+perl acts="" | print STDERR "x"; print {$out} "x"; print $fh "x"; printf("%s", "a"); say "a";
+perl acts="" | my $s = sprintf("%s", "a") . join(",", 1, 2) . uc "x" . lc("Y") . length("z");
+perl acts="" | my @a = (1) x 3; push @a, 2; my $x = shift @a; my ($b, $c) = @a;
+perl acts="" | my @m = map { $_ * 2 } grep { $_ } @a;
+perl acts="remove ?" | my @m = map { unlink $_ } 'x';
+perl acts="" | exit 0;
+perl acts="" | die "x" unless -e "/etc/passwd";
+perl acts="" | print "x" if -f "a" and -d $x;
+perl acts="" | my @st = stat("/etc/passwd"); my $t = time; my @t = localtime;
+perl acts="" | STDOUT->autoflush(1); $fh->close; $fh->print("x");
+perl acts="" | $| = 1; local $/; local $_ = "x";
+perl acts="" | close(FH); binmode(STDOUT, ':utf8'); eof(FH); seek(FH, 0, 0);
+perl acts="" | while (my $l = <FH>) { chomp $l; print $l }
+perl acts="" | for my $i (1..3) { print $i } foreach (@a) { print }
+perl acts="" | if ($x) { print 1 } elsif ($y) { print 2 } else { print 3 }
+perl acts="" | my %h = (a => 1); $h{b} = 2; print $h{a}; delete $h{a};
+perl acts="" | my $r = { a => [1, 2] }; print $r->{a}[0]; print @{$r->{a}};
+perl acts="" | print "a" . "b" x 3, "\\n";
+perl acts="" | my $s = "a\\@b.com";
+perl acts="" | print "Hello, $name\\n";
+perl acts="" | warn "x"; return;
+perl acts="" | BEGIN { print 1 }
+perl acts="" | print 1;\n__END__\nunlink "a";
+perl acts="" | print 1;\n__DATA__\nunlink "a";
+perl acts="" | =pod\n\nunlink "a";\n\n=cut\nprint 1;
+perl acts="" | print 1; # unlink "a";
+perl acts="remove a" | my $s = 'x'; # c\nunlink "a";
+perl acts="remove a" | opendir(D, "a"); unlink "a";
+perl acts="opaque /home/me/.ssh" | opendir(my $d, "/home/me/.ssh");
+perl acts="opaque /home/me/.ssh/*" | my @f = glob("/home/me/.ssh/*");
+perl acts="" | my @f = glob("*.txt"); my @g = <*.c>;
+perl acts="read /home/me/.ssh/*, opaque /home/me/.ssh/*" | open(my $fh, '<', glob("/home/me/.ssh/*"));
+perl acts="remove ?" | unlink <*.o>;
+
+# Perl code with an error is not read through it: the grammar closes some of
+# what the code leaves open with a token of its own, which is an error too.
+perl acts="unread" understand=no | print (
+perl acts="unread" understand=no | foo(1,
+perl acts="unread" understand=no | [1,
+perl acts="unread" understand=no | print "abc
+perl acts="unread" understand=no | print q(abc
+perl acts="unread" understand=no | unlink 'a'; {
+perl acts="unread" understand=no | print <<EOT;\nabc\n
+perl acts="unread" | my $x\n=foo();
+perl acts="unread" | print 1\n=head1 x\nunlink 'a'\n=cut\n
 perl acts="unread" | my $x = ;
 perl acts="unread" | print "a\u{a0}b"
+perl acts="" |
+perl acts="unread" | unlink('/home/me/x'
 ruby acts="remove a" | File.delete("a")
 ruby acts="remove a, remove /tmp/b" | File.unlink('a', '/tmp/b')
 ruby acts="unread, remove /home/me" | require 'fileutils'\nFileUtils.rm_rf('/home/me')

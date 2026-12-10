@@ -10,15 +10,27 @@ a caller is here, what it changes inside a guard is in the commits.
   `Language::Perl` variant ([#305](https://github.com/camiloazula/milo-guards/issues/305)),
   with the grammar `ts-parser-perl` 2.1 (the maintained one of the
   tree-sitter-perl organisation). A caller's exhaustive `match` on `Language`
-  must name it, so this is a minor bump. Perl is parsed and not read yet:
-  `read` gives an `Unread` alone, `understand` says not understood,
+  must name it, so this is a minor bump. Perl is read for its acts and
+  not understood yet: `read` finds what the code deletes, writes, reads,
+  moves, links, changes the mode or owner of, runs (`system`, `exec`,
+  backticks, `qx`, `readpipe`, an `open` of a pipe, `open2`, `open3`), kills
+  and sets in `%ENV`, the `eval` of a literal string as a `Code`, and says
+  `Unread` for what it cannot follow (`eval` of a value, `do FILE`,
+  `require`, a `use` of anything but a few pragmas and the `File::Path`,
+  `File::Copy` and `IPC::Open*` imports it has rows for, `s///e`, `(?{ })`,
+  calls by a value, a glob assignment, `@INC`, a call with no row);
+  `understand` says not understood, `gives_input` and `gives_shell_a_list`
+  are read from the calls, `PERL5OPT`, `PERL5LIB`, `PERLLIB` and `PERL5DB`
+  are loader variables, the quotes of a plain string no longer count toward
+  the 40 that may start a quote, code the grammar closes with a token of its
+  own (`print (`) does not parse,
   `parses` says whether the grammar read it with no error, and `refusal`
   says why code the grammar's scanner cannot hold (more than 40 bytes that
   may start a quote, more than 7 `<<`, a heredoc's word of more than 8
   characters, a blank past ASCII that some C library reads as a space) is
   not read. `milo-guards-script` judges Perl as `unknown` (not understood)
-  and `milo-guards-shell` still hands none to the reader: every Perl line
-  stays `unknown`. The shell, script and `milo-guards` crates thread the
+  and `milo-guards-shell` does not hand `perl -e` to the reader yet, so no
+  shell answer moves: every Perl line stays `unknown`. The shell, script and `milo-guards` crates thread the
   `perl` feature as they do `ruby`. PHP and Lua are still `unknown`.
 - `milo-guards-shell`: code and scripts written as one ANSI-C word (`$'…'`)
   are read as the text their escapes make

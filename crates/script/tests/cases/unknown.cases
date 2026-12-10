@@ -59,9 +59,11 @@ ruby rules=unknown | [1, 2].each { |x| puts x }
 ruby finds=unknown | require 'json'\nputs JSON.dump(1)
 ruby rules=unknown | puts ENV['HOME']
 ruby finds=unknown | send(:system, 'ls')
-# Perl is parsed and not read yet: nothing in it is known.
+# Perl is read for its acts and not understood: code with no act is unknown,
+# a call it has no row for is unknown, and an act it finds is judged.
 perl rules=unknown first=unknown reason="runs code the guard does not read fully" | print 1
-perl finds=unknown | unlink('/home/me/x');
+perl finds=unknown | foo('/home/me/x');
+perl finds=delete | unlink('/home/me/x');
 # A shebang's switches are applied by Ruby when it runs a file.
 ruby finds=unknown | #!ruby -r/tmp/evil\nputs 1
 ruby finds=unknown | #!/usr/bin/env ruby -I/tmp -rjson\nputs 1
