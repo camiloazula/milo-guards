@@ -815,10 +815,10 @@ its path. A release is:
    can create a release tag. The tag is annotated, with the release's
    name as its message, and it is the only tag pushed:
    `git tag -a vX.Y.Z -m "milo-guards X.Y.Z" <merge commit>`, then
-   `git push origin vX.Y.Z`. Once the crates are on crates.io, publish the
-   notes as the tag's release on GitHub, with links to the release's
-   security advisories added below them once those are published:
-   `gh release create vX.Y.Z --verify-tag --title "milo-guards X.Y.Z" --notes-file docs/releases/X.Y.Z.md`.
+   `git push origin vX.Y.Z`. Once the crates are on crates.io, the workflow
+   publishes the notes as the tag's release on GitHub (step 5); the owner
+   then adds the links to the release's security advisories below them,
+   once those are published, by editing that release.
 5. The tag starts `.github/workflows/release.yml`, which does the rest. It
    refuses a tag that is not `v` and the version in `Cargo.toml`, a commit
    that is not one `main` took from a pull request (a commit inside the
@@ -827,7 +827,14 @@ its path. A release is:
    it runs `just package`, and `just publish --no-verify`:
    `cargo publish --workspace`, which uploads the crates in dependency
    order (`core`, `code`, `shell`, `file`, `url`, `secrets`, `script`,
-   `milo-guards`).
+   `milo-guards`). It refuses a tag with no
+   `docs/releases/X.Y.Z.md` before anything is published, and once every
+   crate is on crates.io its `notes` job creates the tag's release on
+   GitHub from that page, titled `milo-guards X.Y.Z`; a run again leaves a
+   release that is already there alone. Only that job may write to the
+   repository, and it holds no crates.io token. `release_notes.rs` in
+   `crates/guards/tests` checks that every version in the changelog from
+   0.2.0 on has its page.
 
 Those checks are shell inside the workflow's steps, the one exception to
 "Rust only" in [GUIDELINES.md](GUIDELINES.md): a Rust tool would be compiled
