@@ -6,6 +6,14 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: an administrative share of a server only known when it
+  runs, with a folder only known when it runs below it, is read as that
+  drive's path in cmd and PowerShell
+  ([#443](https://github.com/camiloazula/milo-guards/issues/443)): `type
+  \\%X%\C$\%Y%\.ssh\id_rsa` and `Get-Content \\$X\C$\$Y\.ssh\id_rsa` were `safe`,
+  and are `read_secret`, "reads your SSH keys", as `type C:\%Y%\.ssh\id_rsa`
+  is, and piped to `ssh` they are `send_secret` too, while a file that is no
+  key there stays `safe`.
 - `milo-guards-shell`: a start of the name of a long option written with an
   escape, with a value only known when it runs, is read as the option written
   whole ([#379](https://github.com/camiloazula/milo-guards/issues/379)): `curl

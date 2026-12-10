@@ -602,13 +602,21 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
         share.to_string()
     };
     let admin = admin_share(&share)?;
-    if host.is_empty() || path.contains(['$', '%', '`']) {
+    if host.is_empty() {
         return None;
     }
-    Some(Arg::Known(match admin {
+    let drive = match admin {
         Admin::Disk(letter) => format!("{letter}:\\{path}"),
         Admin::Windows => format!("C:\\Windows\\{path}"),
-    }))
+    };
+    // A path after the share that is only known when it runs too, in a word
+    // of PowerShell or cmd, is that drive's path only known when it runs
+    // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`), read as a
+    // name below a folder only known when it runs is.
+    if path.contains(['$', '%', '`']) {
+        return (shell != Shell::Posix).then_some(Arg::Unknown(drive));
+    }
+    Some(Arg::Known(drive))
 }
 
 /// The drive letter one of the caller's directories is on, read through a

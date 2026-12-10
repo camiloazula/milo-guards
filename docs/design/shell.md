@@ -6701,7 +6701,11 @@ share whose name is only known when it runs, whatever the server is, may be
 on this machine's disk (`type \\%X%\%S%\Users\me\.ssh\id_rsa`,
 `Get-Content \\$env:X\$env:S\.ssh\id_rsa`, `cat //$X/$S/.ssh/id_rsa` on
 Windows), so the names after the share are read as below any other folder only
-known when it runs; in any other POSIX line `//` is a folder of the root, as
+known when it runs; an administrative share of a server only known when it
+runs, which may be this machine's disk, with a folder only known when it runs
+below it, is that drive's path in cmd and PowerShell
+(`type \\%X%\C$\%Y%\.ssh\id_rsa` is `type C:\%Y%\.ssh\id_rsa`, and piped to
+`ssh` a send too: `path::share_on_unknown_server`); in any other POSIX line `//` is a folder of the root, as
 `/` and `///` are. What
 an option or a program puts before the file in a word stays: an option's name
 and `=`, the letters of a short option of curl that has its value attached
