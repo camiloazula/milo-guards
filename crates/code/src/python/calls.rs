@@ -12,16 +12,21 @@ use super::encoding::declares_other_encoding;
 use super::kinds::{kind, Kind};
 use super::Reader;
 
+/// A call being read: its node, its arguments and the dotted name of what
+/// it calls, when it has one.
+struct Call<'t> {
+    node: Node<'t>,
+    args: Args<'t>,
+    name: Option<String>,
+}
+
 impl Reader<'_> {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
-    pub(super) fn call<'t>(&mut self, call: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
-        let Some(function) = call.child_by_field_name("function") else {
+    /// Read a call: what it does to files and what it runs.
+    pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
+        let Some(function) = node.child_by_field_name("function") else {
             return;
         };
-        let args = Args::read(call, self.src);
+        let args = Args::read(node, self.src);
         let name = self.qualified(function, 0);
         let kind = name.as_deref().and_then(kind);
         if matches!(
@@ -37,163 +42,225 @@ impl Reader<'_> {
         }
         // What starts a program is run from where `cwd` says.
         let before = self.reading.acts.len();
+        let call = Call { node, args, name };
         match kind {
-            Some(Kind::File(op)) => apply_file_op(self, op, &args),
-            Some(Kind::Copy) => {
-                // The source of a copy is read, unless it is a URL.
-                if !matches!(
-                    name.as_deref(),
-                    Some("urllib.request.urlretrieve" | "wget.download")
-                ) {
-                    // `copytree` reads a folder and all that is in it.
-                    let tree = name.as_deref() == Some("shutil.copytree");
-                    for source in self.read_target(&args, 0, &["src", "fsrc"]) {
-                        self.reading.acts.push(if tree {
-                            Act::ReadTree(source)
-                        } else {
-                            Act::Read(source)
-                        });
-                    }
-                }
-                let target = self.target(&args, 1, &["dst", "extract_dir", "filename", "out"]);
-                self.act(target.map(Act::Write));
-            }
-            Some(Kind::Archive) => {
-                let target = self.target(&args, 0, &["base_name"]);
-                self.act(target.map(Act::Write));
-                let nodes: Vec<Node<'t>> = [args.get(2, &["root_dir"]), args.get(3, &["base_dir"])]
-                    .into_iter()
-                    .flatten()
-                    .collect();
-                for source in self.read_nodes(&nodes) {
-                    self.reading.acts.push(Act::ReadTree(source));
-                }
-            }
-            Some(Kind::ReadFile) => {
-                for source in self.read_target(&args, 0, &["filename"]) {
-                    self.reading.acts.push(Act::Read(source));
-                }
-            }
-            Some(Kind::NetRc) => {
-                // No file is `~/.netrc`.
-                let file = args
-                    .get(0, &["file"])
-                    .filter(|node| self.text(*node) != "None");
-                let sources = match file {
-                    Some(node) => self.read_arg(node),
-                    None if args.splat => Vec::new(),
-                    None => vec![Arg::Known("~/.netrc".to_string())],
-                };
-                for source in sources {
-                    self.reading.acts.push(Act::Read(source));
-                }
-            }
-            Some(Kind::Write) => {
-                let target = self.target(&args, 0, &["path", "base_name", "database"]);
-                let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
-                self.act(target.filter(|_| !memory).map(Act::Write));
-            }
-            Some(Kind::Chmod) => {
-                let path = self.target(&args, 0, &["path"]);
-                let mode = self.mode(&args, 1);
-                self.act(path.map(|path| Act::Chmod { path, mode }));
-            }
-            Some(Kind::CopyMode) => {
-                let path = self.target(&args, 1, &["dst"]);
-                let mode = Arg::Unknown("the mode of another file".to_string());
-                self.act(path.map(|path| Act::Chmod { path, mode }));
-            }
-            Some(Kind::FileInput) => self.file_input(&args, call),
-            Some(Kind::Kill) => match args.get(0, &["pid", "pgid"]) {
-                // `*args` may hold the process id, or come before it.
-                _ if args.splat => self.reading.unread(self.text(call)),
-                Some(node) => {
-                    let pid = self.text(node);
-                    self.reading.acts.push(crate::kill(pid));
-                }
-                None => {}
-            },
-            Some(Kind::Fchdir) => {
-                self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
-                    self.text(call),
-                )))));
-            }
-            Some(Kind::Code) => {
-                let setup = name
-                    .as_deref()
-                    .is_some_and(|name| name.starts_with("timeit."));
-                self.runs_code(&args, call, setup);
-            }
-            Some(Kind::Open) => {
-                // No mode reads; a mode only known when it runs may write.
-                let writes_file = match args.get(1, &["mode"]) {
-                    Some(node) => self.value(node, 0).is_none_or(|mode| writes(Some(&mode))),
-                    None => args.splat,
-                };
-                if writes_file {
-                    let target = self.target(&args, 0, &["file", "filename", "name"]);
-                    self.act(target.map(Act::Write));
-                } else {
-                    for source in self.read_target(&args, 0, &["file", "filename", "name"]) {
-                        self.reading.acts.push(Act::Read(source));
-                    }
-                }
-            }
-            Some(Kind::OsOpen) => {
-                let flags = args.get(1, &["flags"]);
-                let reads = flags.is_some_and(|flags| {
-                    self.text(flags) == "0"
-                        || self.qualified(flags, 0).as_deref() == Some("os.O_RDONLY")
-                });
-                if reads {
-                    for source in self.read_target(&args, 0, &["path"]) {
-                        self.reading.acts.push(Act::Read(source));
-                    }
-                } else {
-                    let target = self.target(&args, 0, &["path"]);
-                    self.act(target.map(Act::Write));
-                }
-            }
-            Some(Kind::Script) => {
-                let command = self.target(&args, 0, &["command", "cmd"]);
-                self.act(command.map(Act::Script));
-            }
-            Some(Kind::Subprocess) => self.subprocess(&args),
+            Some(Kind::File(op)) => apply_file_op(self, op, &call.args),
+            Some(Kind::Copy) => self.on_copy(&call),
+            Some(Kind::Archive) => self.on_archive(&call),
+            Some(Kind::ReadFile) => self.on_read_file(&call),
+            Some(Kind::NetRc) => self.on_netrc(&call),
+            Some(Kind::Write) => self.on_write(&call),
+            Some(Kind::Chmod) => self.on_chmod(&call),
+            Some(Kind::CopyMode) => self.on_copy_mode(&call),
+            Some(Kind::FileInput) => self.file_input(&call.args, node),
+            Some(Kind::Kill) => self.on_kill(&call),
+            Some(Kind::Fchdir) => self.on_fchdir(&call),
+            Some(Kind::Code) => self.on_code(&call),
+            Some(Kind::Open) => self.on_open(&call),
+            Some(Kind::OsOpen) => self.on_os_open(&call),
+            Some(Kind::Script) => self.on_script(&call),
+            Some(Kind::Subprocess) => self.subprocess(&call.args),
             Some(Kind::Exec) => {
-                let words = self.argv(args.positional.clone());
+                let words = self.argv(call.args.positional.clone());
                 self.programs(words);
             }
-            Some(Kind::Unread) => self.reading.unread(self.text(call)),
-            Some(Kind::Eval) => {
-                // The value of `eval` is a module or an object the reader
-                // follows, if the call is not a statement of its own and is
-                // not just printed, and comes back under no name.
-                if name.as_deref() == Some("eval") && self.value_used(above) {
-                    self.reading.unread(self.text(call));
-                }
-                self.eval(&args, call);
-            }
-            Some(Kind::Import | Kind::Getattr) => {
-                // With a literal name the call is a name (`qualified`); the
-                // rest is a lookup the reader cannot follow.
-                if self.qualified(call, 0).is_none() {
-                    self.reading.unread(self.text(call));
-                } else {
-                    // A module or call it names, handed on as a value.
-                    self.used(call, field, above);
-                }
-            }
-            None => {
-                self.method(function, &args);
-                // A call the reader does not know is given a path.
-                if self.reading.acts.len() == before {
-                    self.unmodeled(function, name.as_deref(), &args, call);
-                }
-            }
+            Some(Kind::Unread) => self.reading.unread(self.text(node)),
+            Some(Kind::Eval) => self.on_eval(&call, above),
+            Some(Kind::Import | Kind::Getattr) => self.on_lookup(&call, field, above),
+            None => self.on_unknown(&call, function, before),
         }
         if matches!(kind, Some(Kind::Script | Kind::Subprocess | Kind::Exec)) {
-            self.environed(&args, before);
-            self.within(&args, before);
+            self.environed(&call.args, before);
+            self.within(&call.args, before);
+        }
+    }
+
+    /// Add a read of each source the argument at `at` or named `names` has.
+    fn read_sources(&mut self, args: &Args<'_>, at: usize, names: &[&str]) {
+        for source in self.read_target(args, at, names) {
+            self.reading.acts.push(Act::Read(source));
+        }
+    }
+
+    /// `shutil.copy(src, dst)` and its kin: the source is read, unless it is
+    /// a URL, and the destination is written.
+    fn on_copy(&mut self, call: &Call<'_>) {
+        // The source of a copy is read, unless it is a URL.
+        if !matches!(
+            call.name.as_deref(),
+            Some("urllib.request.urlretrieve" | "wget.download")
+        ) {
+            // `copytree` reads a folder and all that is in it.
+            let tree = call.name.as_deref() == Some("shutil.copytree");
+            for source in self.read_target(&call.args, 0, &["src", "fsrc"]) {
+                self.reading.acts.push(if tree {
+                    Act::ReadTree(source)
+                } else {
+                    Act::Read(source)
+                });
+            }
+        }
+        let target = self.target(&call.args, 1, &["dst", "extract_dir", "filename", "out"]);
+        self.act(target.map(Act::Write));
+    }
+
+    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`: the
+    /// archive is written, and what it packs is read, all the way down.
+    fn on_archive<'t>(&mut self, call: &Call<'t>) {
+        let args = &call.args;
+        let target = self.target(args, 0, &["base_name"]);
+        self.act(target.map(Act::Write));
+        let nodes: Vec<Node<'t>> = [args.get(2, &["root_dir"]), args.get(3, &["base_dir"])]
+            .into_iter()
+            .flatten()
+            .collect();
+        for source in self.read_nodes(&nodes) {
+            self.reading.acts.push(Act::ReadTree(source));
+        }
+    }
+
+    /// `linecache.getline(filename, …)`: the first argument is a file read.
+    fn on_read_file(&mut self, call: &Call<'_>) {
+        self.read_sources(&call.args, 0, &["filename"]);
+    }
+
+    /// `netrc.netrc(file)`: reads the file, or `~/.netrc` when none is given.
+    fn on_netrc(&mut self, call: &Call<'_>) {
+        let args = &call.args;
+        // No file is `~/.netrc`.
+        let file = args
+            .get(0, &["file"])
+            .filter(|node| self.text(*node) != "None");
+        let sources = match file {
+            Some(node) => self.read_arg(node),
+            None if args.splat => Vec::new(),
+            None => vec![Arg::Known("~/.netrc".to_string())],
+        };
+        for source in sources {
+            self.reading.acts.push(Act::Read(source));
+        }
+    }
+
+    /// A call that writes, makes or truncates its first argument, unless it
+    /// is a database in memory.
+    fn on_write(&mut self, call: &Call<'_>) {
+        let target = self.target(&call.args, 0, &["path", "base_name", "database"]);
+        let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
+        self.act(target.filter(|_| !memory).map(Act::Write));
+    }
+
+    /// `os.chmod(path, mode)`.
+    fn on_chmod(&mut self, call: &Call<'_>) {
+        let path = self.target(&call.args, 0, &["path"]);
+        let mode = self.mode(&call.args, 1);
+        self.act(path.map(|path| Act::Chmod { path, mode }));
+    }
+
+    /// `shutil.copymode(src, dst)` and `shutil.copystat(src, dst)`: the
+    /// permission bits of the second argument are set, as `chmod` does.
+    fn on_copy_mode(&mut self, call: &Call<'_>) {
+        let path = self.target(&call.args, 1, &["dst"]);
+        let mode = Arg::Unknown("the mode of another file".to_string());
+        self.act(path.map(|path| Act::Chmod { path, mode }));
+    }
+
+    /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
+    fn on_kill(&mut self, call: &Call<'_>) {
+        match call.args.get(0, &["pid", "pgid"]) {
+            // `*args` may hold the process id, or come before it.
+            _ if call.args.splat => self.reading.unread(self.text(call.node)),
+            Some(node) => {
+                let pid = self.text(node);
+                self.reading.acts.push(crate::kill(pid));
+            }
+            None => {}
+        }
+    }
+
+    /// `os.fchdir(fd)`: a directory only known when it runs.
+    fn on_fchdir(&mut self, call: &Call<'_>) {
+        self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
+            self.text(call.node),
+        )))));
+    }
+
+    /// A library call that runs the code it is given as a string.
+    fn on_code(&mut self, call: &Call<'_>) {
+        let setup = call
+            .name
+            .as_deref()
+            .is_some_and(|name| name.starts_with("timeit."));
+        self.runs_code(&call.args, call.node, setup);
+    }
+
+    /// `open(path, mode)` and the calls that open a file the same way.
+    fn on_open(&mut self, call: &Call<'_>) {
+        let args = &call.args;
+        // No mode reads; a mode only known when it runs may write.
+        let writes_file = match args.get(1, &["mode"]) {
+            Some(node) => self.value(node, 0).is_none_or(|mode| writes(Some(&mode))),
+            None => args.splat,
+        };
+        if writes_file {
+            let target = self.target(args, 0, &["file", "filename", "name"]);
+            self.act(target.map(Act::Write));
+        } else {
+            self.read_sources(args, 0, &["file", "filename", "name"]);
+        }
+    }
+
+    /// `os.open(path, flags)`: a read for `O_RDONLY`, a write otherwise.
+    fn on_os_open(&mut self, call: &Call<'_>) {
+        let args = &call.args;
+        let flags = args.get(1, &["flags"]);
+        let reads = flags.is_some_and(|flags| {
+            self.text(flags) == "0" || self.qualified(flags, 0).as_deref() == Some("os.O_RDONLY")
+        });
+        if reads {
+            self.read_sources(args, 0, &["path"]);
+        } else {
+            let target = self.target(args, 0, &["path"]);
+            self.act(target.map(Act::Write));
+        }
+    }
+
+    /// A call that runs a command line.
+    fn on_script(&mut self, call: &Call<'_>) {
+        let command = self.target(&call.args, 0, &["command", "cmd"]);
+        self.act(command.map(Act::Script));
+    }
+
+    /// `eval` and `exec`.
+    fn on_eval<'t>(&mut self, call: &Call<'t>, above: &[Ancestor<'t>]) {
+        // The value of `eval` is a module or an object the reader follows, if
+        // the call is not a statement of its own and is not just printed, and
+        // comes back under no name.
+        if call.name.as_deref() == Some("eval") && self.value_used(above) {
+            self.reading.unread(self.text(call.node));
+        }
+        self.eval(&call.args, call.node);
+    }
+
+    /// `__import__` and `importlib.import_module`, and `getattr`: with a
+    /// literal name the call is a name (`qualified`); the rest is a lookup
+    /// the reader cannot follow.
+    fn on_lookup<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
+        if self.qualified(call.node, 0).is_none() {
+            self.reading.unread(self.text(call.node));
+        } else {
+            // A module or call it names, handed on as a value.
+            self.used(call.node, field, above);
+        }
+    }
+
+    /// A call the table has no row for: a method of a value, or a function
+    /// the reader does not know. `before` is how many acts there were before
+    /// the call.
+    fn on_unknown(&mut self, call: &Call<'_>, function: Node<'_>, before: usize) {
+        self.method(function, &call.args);
+        // A call the reader does not know is given a path.
+        if self.reading.acts.len() == before {
+            self.unmodeled(function, call.name.as_deref(), &call.args, call.node);
         }
     }
 

@@ -187,10 +187,6 @@ impl Reader<'_> {
 
     /// A method call on something the reader cannot name: `Path` methods,
     /// and files' and archives' own.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
         if function.kind() != "attribute" {
             return;
@@ -216,11 +212,7 @@ impl Reader<'_> {
                 self.reading.acts.push(Act::Write(target));
             }
             // `Path.read_text()` and `Path.read_bytes()`.
-            "read_text" | "read_bytes" => {
-                for source in self.read_arg(receiver) {
-                    self.reading.acts.push(Act::Read(source));
-                }
-            }
+            "read_text" | "read_bytes" => self.read_receiver(receiver),
             // `Path.rename(target)` and `Path.replace(target=…)`; a string's
             // `replace(old, new)` has two.
             "rename" | "replace"
@@ -233,9 +225,7 @@ impl Reader<'_> {
             }
             // `Path(…).rename(*args)` may be this, and a string literal's
             // `replace` is not.
-            "rename" | "replace"
-                if args.splat && !matches!(receiver.kind(), "string" | "concatenated_string") =>
-            {
+            "rename" | "replace" if args.splat && !is_string_literal(receiver) => {
                 self.reading.unread(self.text(receiver));
             }
             // Python 3.14's `Path.move(target)` and `Path.move_into(dir)`
@@ -256,9 +246,7 @@ impl Reader<'_> {
                 self.act(to.map(|to| Act::Move { from, to }));
             }
             "move" | "move_into"
-                if args.splat
-                    && !matches!(receiver.kind(), "string" | "concatenated_string")
-                    && !self.names_module(receiver) =>
+                if args.splat && !is_string_literal(receiver) && !self.names_module(receiver) =>
             {
                 self.reading.unread(self.text(receiver));
             }
@@ -272,80 +260,20 @@ impl Reader<'_> {
                         .keywords
                         .iter()
                         .any(|(name, _)| name == "target" || name == "target_dir"))
-                    && !matches!(receiver.kind(), "string" | "concatenated_string")
+                    && !is_string_literal(receiver)
                     && !self.names_module(receiver) =>
             {
                 let target = args.get(0, &["target", "target_dir"]);
                 let target = target.map(|node| self.arg(node));
-                for source in self.read_arg(receiver) {
-                    self.reading.acts.push(Act::Read(source));
-                }
+                self.read_receiver(receiver);
                 self.act(target.map(Act::Write));
             }
             "copy" | "copy_into"
-                if args.splat
-                    && !matches!(receiver.kind(), "string" | "concatenated_string")
-                    && !self.names_module(receiver) =>
+                if args.splat && !is_string_literal(receiver) && !self.names_module(receiver) =>
             {
                 self.reading.unread(self.text(receiver));
             }
-            // `Path.open(mode)`, `archive.open(name, mode)`, `shelve.open(file,
-            // flag)`. Any object has an `open`, and most take a file name or
-            // a URL: a string is a way of opening for writing only when it
-            // can be one.
-            "open" => {
-                let keywords = args
-                    .keywords
-                    .iter()
-                    .filter(|(name, _)| matches!(name.as_str(), "mode" | "flag"))
-                    .map(|(_, node)| *node);
-                let nodes: Vec<Node<'_>> = args
-                    .positional
-                    .iter()
-                    .take(2)
-                    .copied()
-                    .chain(keywords)
-                    .filter(|node| node.kind() == "string")
-                    .collect();
-                let mut writes_file = false;
-                for node in nodes {
-                    writes_file |= self
-                        .value(node, 0)
-                        .is_some_and(|literal| opens_for_writing(&literal));
-                }
-                // A `pathlib` path is known to be a file, so its `open` is
-                // read as the builtin is: the call reads only when its mode
-                // is a string literal that reads (or is left out), and may
-                // write when the mode is a value only known when it runs, is
-                // spread in, or is not a string.
-                if !writes_file && self.path_like(receiver, 0) {
-                    let mode = args.get(0, &["mode"]);
-                    writes_file = args.splat_at == Some(0)
-                        || match mode {
-                            Some(node) => {
-                                node.kind() != "string"
-                                    || self
-                                        .value(node, 0)
-                                        .is_none_or(|literal| opens_for_writing(&literal))
-                            }
-                            None => args.splat,
-                        };
-                }
-                if writes_file {
-                    let target = self.arg(receiver);
-                    self.reading.acts.push(Act::Write(target));
-                } else {
-                    // A path opened to read; any other object's `open` is
-                    // not known to be a file, unless the receiver is a
-                    // `pathlib` path whose own value is not known.
-                    let path = self.path_like(receiver, 0);
-                    for source in self.read_arg(receiver) {
-                        if path || source.known().is_some() {
-                            self.reading.acts.push(Act::Read(source));
-                        }
-                    }
-                }
-            }
+            "open" => self.open_method(receiver, args),
             "symlink_to" | "hardlink_to" | "link_to" => {
                 let link = self.arg(receiver);
                 let target = args.positional.first().map(|node| self.arg(*node));
@@ -360,11 +288,80 @@ impl Reader<'_> {
                 let target = self.target(args, 0, &["path"]);
                 self.act(target.map(Act::Write));
             }
-            // `TarFile.add(name)` packs a file, or a folder and all that is
-            // in it; `ZipFile.write(filename)` reads the file;
-            // `ConfigParser.read(filenames)` reads each. Only a name the code
-            // set to such an object: any other object has an `add`, a `write`
-            // and a `read`.
+            "add" | "write" | "read" => self.archive_method(receiver, args, self.text(attribute)),
+            _ => {}
+        }
+    }
+
+    /// Add a read of the file `receiver` names.
+    fn read_receiver(&mut self, receiver: Node<'_>) {
+        for source in self.read_arg(receiver) {
+            self.reading.acts.push(Act::Read(source));
+        }
+    }
+
+    /// `Path.open(mode)`, `archive.open(name, mode)`, `shelve.open(file,
+    /// flag)`. Any object has an `open`, and most take a file name or a URL:
+    /// a string is a way of opening for writing only when it can be one.
+    fn open_method(&mut self, receiver: Node<'_>, args: &Args<'_>) {
+        let keywords = args
+            .keywords
+            .iter()
+            .filter(|(name, _)| matches!(name.as_str(), "mode" | "flag"))
+            .map(|(_, node)| *node);
+        let nodes: Vec<Node<'_>> = args
+            .positional
+            .iter()
+            .take(2)
+            .copied()
+            .chain(keywords)
+            .filter(|node| node.kind() == "string")
+            .collect();
+        let mut writes_file = false;
+        for node in nodes {
+            writes_file |= self
+                .value(node, 0)
+                .is_some_and(|literal| opens_for_writing(&literal));
+        }
+        // A `pathlib` path is known to be a file, so its `open` is read as
+        // the builtin is: the call reads only when its mode is a string
+        // literal that reads (or is left out), and may write when the mode is
+        // a value only known when it runs, is spread in, or is not a string.
+        if !writes_file && self.path_like(receiver, 0) {
+            let mode = args.get(0, &["mode"]);
+            writes_file = args.splat_at == Some(0)
+                || match mode {
+                    Some(node) => {
+                        node.kind() != "string"
+                            || self
+                                .value(node, 0)
+                                .is_none_or(|literal| opens_for_writing(&literal))
+                    }
+                    None => args.splat,
+                };
+        }
+        if writes_file {
+            let target = self.arg(receiver);
+            self.reading.acts.push(Act::Write(target));
+        } else {
+            // A path opened to read; any other object's `open` is not known
+            // to be a file, unless the receiver is a `pathlib` path whose own
+            // value is not known.
+            let path = self.path_like(receiver, 0);
+            for source in self.read_arg(receiver) {
+                if path || source.known().is_some() {
+                    self.reading.acts.push(Act::Read(source));
+                }
+            }
+        }
+    }
+
+    /// `TarFile.add(name)` packs a file, or a folder and all that is in it;
+    /// `ZipFile.write(filename)` reads the file; `ConfigParser.read(filenames)`
+    /// reads each. Only a name the code set to such an object: any other
+    /// object has an `add`, a `write` and a `read`. `method` is which.
+    fn archive_method(&mut self, receiver: Node<'_>, args: &Args<'_>, method: &str) {
+        match method {
             "add" if self.is_object(receiver, TAR) => {
                 for source in self.read_target(args, 0, &["name"]) {
                     self.reading.acts.push(Act::ReadTree(source));
@@ -385,4 +382,9 @@ impl Reader<'_> {
             _ => {}
         }
     }
+}
+
+/// Whether `node` is a string literal, written in one piece or in several.
+fn is_string_literal(node: Node<'_>) -> bool {
+    matches!(node.kind(), "string" | "concatenated_string")
 }

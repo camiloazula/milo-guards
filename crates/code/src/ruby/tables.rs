@@ -161,3 +161,9 @@ pub(super) fn is_fileutils(name: &str) -> bool {
 /// another that holds a fetch fetches too, and each round adds the names set
 /// from the ones found before it.
 pub(super) const MAX_FETCH_ROUNDS: usize = 4;
+
+/// The calls on `ENV` that only read it.
+pub(super) const READS_ENVIRONMENT: [&str; 17] = [
+    "[]", "fetch", "key?", "has_key?", "include?", "keys", "values", "to_h", "each", "map",
+    "select", "filter", "reject", "empty?", "size", "length", "dig",
+];
