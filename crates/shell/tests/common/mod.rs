@@ -75,12 +75,12 @@ pub fn as_printed(text: &str) -> String {
 pub fn classify(command: &str, shell: Shell, paths: &Paths) -> milo_guards_shell::Assessment {
     let wrong = disagreements(shell, paths, [command]);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    judge(shell, command, paths)
+    judge(command, shell, paths)
 }
 
 /// The rules a line breaks, in order.
 pub fn rules(command: &str, shell: Shell, paths: &Paths) -> Vec<Rule> {
-    testing::rules(command, |line| judge(shell, line, paths))
+    testing::rules(command, |line| judge(line, shell, paths))
 }
 
 /// Every `safe` line is safe and every `risky` line breaks its rule; the
@@ -94,7 +94,7 @@ pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)])
         .chain(risky.iter().map(|(line, _)| *line));
     let wrong = disagreements(shell, paths, rows);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    testing::check(safe, risky, |line| judge(shell, line, paths));
+    testing::check(safe, risky, |line| judge(line, shell, paths));
 }
 
 /// The lines of `rows` that `judge` finds risky for anything but running
@@ -112,7 +112,7 @@ pub fn disagreements<'a>(
 ) -> Vec<String> {
     rows.into_iter()
         .flat_map(|line| {
-            let assessment = judge(shell, line, paths);
+            let assessment = judge(line, shell, paths);
             let flagged: Vec<Rule> = assessment
                 .findings()
                 .iter()
@@ -153,7 +153,7 @@ pub fn disagreements<'a>(
 ///   [`reads_as`]), and only a finding with a target has one.
 pub fn misplaced(shell: Shell, paths: &Paths, line: &str) -> Vec<String> {
     let located = locate(line, shell, paths);
-    let assessment = judge(shell, line, paths);
+    let assessment = judge(line, shell, paths);
     let mut wrong = Vec::new();
     let found: Vec<_> = located.iter().map(|at| at.finding.clone()).collect();
     if found != assessment.findings() {
@@ -450,7 +450,7 @@ pub fn walk(path: &str, follows_links: bool) -> ReadPath {
 
 /// The reason of the first finding of `rule` that `judge` gives `line`.
 pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<String> {
-    judge(shell, line, paths)
+    judge(line, shell, paths)
         .findings()
         .iter()
         .find(|finding| finding.rule == rule)

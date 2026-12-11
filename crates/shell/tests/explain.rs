@@ -124,7 +124,7 @@ fn an_argument_after_a_posix_double_dash_is_an_operand_whatever_it_starts_with()
     assert_eq!(rules(explanation.findings()), [Rule::Delete]);
     assert_eq!(
         explanation.assessment(),
-        judge(Shell::Posix, "rm -- -rf ~/x", &posix())
+        judge("rm -- -rf ~/x", Shell::Posix, &posix())
     );
     // PowerShell's own `--` ends its parameters too, but the tree does not
     // read it yet, so nothing here pins what it shows after one.
@@ -439,7 +439,7 @@ fn classify_and_explain_agree() {
         "$CMD",
     ] {
         let explanation = explain(line, Shell::Posix, &paths);
-        let assessment = judge(Shell::Posix, line, &paths);
+        let assessment = judge(line, Shell::Posix, &paths);
         assert_eq!(explanation.assessment(), assessment, "{line}");
         assert_eq!(explanation.findings(), assessment.findings(), "{line}");
         assert_eq!(explanation.command, line);

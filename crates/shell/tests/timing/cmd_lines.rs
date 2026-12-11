@@ -28,7 +28,7 @@ fn cmd_commands_read_again_are_read_in_time() {
     let paths = paths_for(Shell::Cmd);
     for line in &cmd_commands_read_again() {
         let started = Instant::now();
-        let _ = judge(Shell::Cmd, line, &paths);
+        let _ = judge(line, Shell::Cmd, &paths);
         let took = started.elapsed();
         assert!(
             under(&head(line), took, LIMIT),

@@ -43,7 +43,7 @@ fn unreadable(line: &str, shell: Shell) -> bool {
     } else {
         windows()
     };
-    judge(shell, line, &paths)
+    judge(line, shell, &paths)
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable)
@@ -53,7 +53,7 @@ fn unreadable(line: &str, shell: Shell) -> bool {
 /// reason the finding gives): a limit is pinned by its own reason, so the
 /// line need not read once the limit is not in the way.
 fn stopped_by(line: &str, shell: Shell, why: &str) -> bool {
-    judge(shell, line, &paths_for(shell))
+    judge(line, shell, &paths_for(shell))
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable && finding.reason.contains(why))

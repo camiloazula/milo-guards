@@ -37,14 +37,11 @@ a caller is here, what it changes inside a guard is in the commits.
   `const ALL: &'static [Self]`. The new `check_rule_names` of the test kit
   holds every guard to them.
 - `milo-guards-shell`: `classify(command, shell, paths)` is renamed `judge`
-  and takes the shell first, `judge(shell, command, paths)`, like
-  `milo_guards_file::judge(access, path, paths)` and
-  `milo_guards_script::judge(language, code, paths)`: what picks how to read
-  the input, then the input, then the paths. The old `classify` stays for one
+  and keeps its arguments, `judge(command, shell, paths)`, like `locate`,
+  `effect`, `explain` and `effect_paths`. The old `classify` stays for one
   release, deprecated, with the same answer: a caller gets a warning, not a
   break, and changes `classify(line, shell, &paths)` to
-  `judge(shell, line, &paths)`. `locate`, `effect`, `explain` and
-  `effect_paths` keep their order.
+  `judge(line, shell, &paths)`.
 - `milo-guards-core`: `Place` is exhaustive (it was `#[non_exhaustive]`), so
   a `match` on it must name every variant, as one on `Sensitivity` already
   does; the guards' own fallback arms that read a new place as harmless are

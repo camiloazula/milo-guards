@@ -23,7 +23,7 @@ fn everyday_lines_are_safe_through_the_front_door() {
     let wrong: Vec<String> = cases
         .iter()
         .filter(|case| case.expect.safe)
-        .filter(|case| !shell::judge(case.shell, &case.line, &case.paths).is_safe())
+        .filter(|case| !shell::judge(&case.line, case.shell, &case.paths).is_safe())
         .map(|case| {
             format!(
                 "{}: not safe through the front door: {:?}",

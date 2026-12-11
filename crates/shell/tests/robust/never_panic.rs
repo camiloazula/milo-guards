@@ -29,7 +29,7 @@ fn random_lines_never_panic() {
             } else {
                 windows()
             };
-            let _ = judge(shell, &line, &paths);
+            let _ = judge(&line, shell, &paths);
             // The same noise through `effect`, which must also agree with
             // `judge` on every line: one it flags does not only read.
             let _ = effect(&line, shell, &paths);
@@ -133,7 +133,7 @@ fn random_lines_with_hostile_mounts_never_panic() {
         });
         for (shell, each) in &machines {
             for paths in each {
-                let _ = judge(*shell, &line, paths);
+                let _ = judge(&line, *shell, paths);
                 let _ = effect(&line, *shell, paths);
                 let wrong = disagreements(*shell, paths, [line.as_str()]);
                 assert!(wrong.is_empty(), "{shell:?}: {wrong:?}");
@@ -152,7 +152,7 @@ fn random_lines_with_hostile_mounts_never_panic() {
                 "rm -rf /mnt/c/../c",
                 "echo x > c/x",
             ] {
-                let _ = judge(*shell, line, paths);
+                let _ = judge(line, *shell, paths);
                 let _ = effect(line, *shell, paths);
                 let wrong = disagreements(*shell, paths, [line]);
                 assert!(wrong.is_empty(), "{shell:?} {line}: {wrong:?}");
@@ -160,7 +160,7 @@ fn random_lines_with_hostile_mounts_never_panic() {
         }
     }
     let all = machines[0].1.last().expect("the machine with every mount");
-    assert!(!judge(Shell::Posix, "cat /mnt/c/Users/me/.ssh/id_rsa", all).is_safe());
+    assert!(!judge("cat /mnt/c/Users/me/.ssh/id_rsa", Shell::Posix, all).is_safe());
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn random_lines_with_hostile_named_secrets_never_panic() {
         });
         for (shell, each) in &machines {
             for paths in each {
-                let _ = judge(*shell, &line, paths);
+                let _ = judge(&line, *shell, paths);
                 let _ = effect(&line, *shell, paths);
                 let _ = explain(&line, *shell, paths).to_string();
                 let wrong = disagreements(*shell, paths, [line.as_str()]);
@@ -206,7 +206,7 @@ fn random_lines_with_hostile_named_secrets_never_panic() {
                 "type NUL",
                 "Get-Content -LiteralPath '[x]?'",
             ] {
-                let _ = judge(*shell, line, paths);
+                let _ = judge(line, *shell, paths);
                 let _ = effect(line, *shell, paths);
                 let wrong = disagreements(*shell, paths, [line]);
                 assert!(wrong.is_empty(), "{shell:?} {line}: {wrong:?}");
@@ -286,7 +286,7 @@ fn random_lines_with_hostile_links_never_panic() {
         });
         for (shell, each) in &machines {
             for paths in each {
-                let _ = judge(*shell, &line, paths);
+                let _ = judge(&line, *shell, paths);
                 let _ = effect(&line, *shell, paths);
                 let wrong = disagreements(*shell, paths, [line.as_str()]);
                 assert!(wrong.is_empty(), "{shell:?}: {wrong:?}");
@@ -307,7 +307,7 @@ fn random_lines_with_hostile_links_never_panic() {
                 "cat /mnt/c/Users/me/.ssh/id_rsa",
                 "cat /c/../../../x",
             ] {
-                let _ = judge(*shell, line, paths);
+                let _ = judge(line, *shell, paths);
                 let _ = effect(line, *shell, paths);
                 let wrong = disagreements(*shell, paths, [line]);
                 assert!(wrong.is_empty(), "{shell:?} {line}: {wrong:?}");
@@ -315,7 +315,7 @@ fn random_lines_with_hostile_links_never_panic() {
         }
         let all = each.last().expect("the machine with every link");
         for line in ["echo x > a/x", "echo x > grow/x", "echo x > self"] {
-            assert!(!judge(*shell, line, all).is_safe(), "{shell:?} {line}");
+            assert!(!judge(line, *shell, all).is_safe(), "{shell:?} {line}");
         }
     }
 }
@@ -339,7 +339,7 @@ fn wide_random_lines_never_panic() {
                 let paths = paths_for(shell);
                 let mut unreadable = 0;
                 for line in lines {
-                    let assessment = judge(shell, line, &paths);
+                    let assessment = judge(line, shell, &paths);
                     let _ = effect(line, shell, &paths);
                     let wrong = disagreements(shell, &paths, [line.as_str()]);
                     assert!(wrong.is_empty(), "{shell:?}: {wrong:?}");

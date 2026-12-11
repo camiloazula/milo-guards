@@ -73,7 +73,7 @@ fn peak_kb(status: &str) -> Option<usize> {
 /// does not say.
 fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
     peak_of(line, paths, before, |line, paths| {
-        let _ = judge(Shell::Posix, line, paths);
+        let _ = judge(line, Shell::Posix, paths);
     })
 }
 

@@ -62,10 +62,10 @@ use milo_guards_shell::{judge, effect, Effect, Paths, Reach, Rule, Shell};
 let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
 
 // Building inside the workspace is the agent's own business.
-assert!(judge(Shell::Posix, "cargo build && rm -rf target", &paths).is_safe());
+assert!(judge("cargo build && rm -rf target", Shell::Posix, &paths).is_safe());
 
 // Deleting the home directory is not, and the answer says why.
-let assessment = judge(Shell::Posix, "rm -rf ~", &paths);
+let assessment = judge("rm -rf ~", Shell::Posix, &paths);
 let finding = &assessment.findings()[0];
 assert_eq!(finding.rule, Rule::Delete);
 assert_eq!(finding.target.as_deref(), Some("~"));

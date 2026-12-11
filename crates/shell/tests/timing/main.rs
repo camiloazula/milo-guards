@@ -34,7 +34,7 @@ fn took(line: &str, shell: Shell, paths: &Paths) -> Duration {
     (0..3)
         .map(|_| {
             let started = Instant::now();
-            let _ = judge(shell, line, paths);
+            let _ = judge(line, shell, paths);
             started.elapsed()
         })
         .min()

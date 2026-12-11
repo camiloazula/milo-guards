@@ -11,7 +11,7 @@ fn classify_gives_the_answer_of_judge() {
     for line in ["cargo build", "rm -rf ~", "cat ~/.ssh/id_rsa"] {
         assert_eq!(
             classify(line, Shell::Posix, &paths),
-            judge(Shell::Posix, line, &paths),
+            judge(line, Shell::Posix, &paths),
             "{line}"
         );
     }

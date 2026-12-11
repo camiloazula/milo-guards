@@ -248,7 +248,7 @@ const LEXED_OVERRUN: usize = 2 * shell::testing::LEXED_PIECE;
 /// The promises of the shell guard for `line`, run by `which` on `paths`.
 pub fn shell(line: &str, which: Shell, paths: &Paths) {
     let what = format!("{which:?} {line:?}");
-    let assessment = shell::judge(which, line, paths);
+    let assessment = shell::judge(line, which, paths);
     let effect = shell::effect(line, which, paths);
     let listed = shell::effect_paths(line, which, paths);
     let explanation = shell::explain(line, which, paths);
@@ -256,7 +256,7 @@ pub fn shell(line: &str, which: Shell, paths: &Paths) {
     // The same line, the same answers.
     assert_eq!(
         assessment,
-        shell::judge(which, line, paths),
+        shell::judge(line, which, paths),
         "judge twice: {what}"
     );
     assert_eq!(

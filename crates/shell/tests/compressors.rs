@@ -22,8 +22,8 @@ fn every_case_holds() {
 #[test]
 fn a_folder_only_known_when_it_runs_stays_in_the_target() {
     let assessment = judge(
-        Shell::Posix,
         "zstd --output-dir-flat \"$D\" src/a",
+        Shell::Posix,
         &posix(),
     );
     assert_eq!(

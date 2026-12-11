@@ -34,11 +34,11 @@ fn a_write_into_a_long_pattern_is_judged_by_where_it_lands() {
         for part in ["a*/", "**/"] {
             let line = long_pattern_copy(size, part, "x");
             assert!(
-                judge(Shell::Posix, &line, &posix()).is_safe(),
+                judge(&line, Shell::Posix, &posix()).is_safe(),
                 "{part} {size}"
             );
             let line = long_pattern_copy(size, part, ".envrc");
-            let found = judge(Shell::Posix, &line, &posix());
+            let found = judge(&line, Shell::Posix, &posix());
             assert!(
                 found
                     .findings()

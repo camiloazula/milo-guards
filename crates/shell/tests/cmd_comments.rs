@@ -21,7 +21,7 @@ fn every_case_holds() {
 fn long_lines_with_the_vbs_marker_delete_the_root_of_the_disk() {
     // Each is the command cmd runs, however many markers it holds.
     for (what, line) in VBS_MARKERS {
-        let assessment = judge(Shell::Cmd, &line(64 * 1024), &windows());
+        let assessment = judge(&line(64 * 1024), Shell::Cmd, &windows());
         let Assessment::Risky(found) = &assessment else {
             panic!("{what}: safe");
         };

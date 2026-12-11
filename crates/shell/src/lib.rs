@@ -379,10 +379,11 @@ impl Reading {
 
 /// Judge `command`, run by `shell` with the directories in `paths`.
 ///
-/// The arguments are in the order of the other guards' `judge`: what picks
-/// how to read the input (here the shell), then the input, then the paths.
+/// The arguments are in the order of the other functions of this crate
+/// (`locate`, `effect`, `explain`, `effect_paths`): the command, the shell,
+/// then the paths.
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
-pub fn judge(shell: Shell, command: &str, paths: &Paths) -> Assessment {
+pub fn judge(command: &str, shell: Shell, paths: &Paths) -> Assessment {
     Reading::new(command, shell, paths, Purpose::Judge)
         .judged
         .found
@@ -392,15 +393,14 @@ pub fn judge(shell: Shell, command: &str, paths: &Paths) -> Assessment {
 
 /// Judge `command`, run by `shell` with the directories in `paths`.
 ///
-/// This is [`judge`] with the shell and the command the other way round, kept
-/// for one release.
+/// This is [`judge`] under its old name, kept for one release.
 #[deprecated(
     since = "0.4.0",
-    note = "renamed `judge`, which takes the shell first: `judge(shell, command, paths)`"
+    note = "renamed `judge`, which takes the same arguments: `judge(command, shell, paths)`"
 )]
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn classify(command: &str, shell: Shell, paths: &Paths) -> Assessment {
-    judge(shell, command, paths)
+    judge(command, shell, paths)
 }
 
 /// A finding of [`locate`], and where in the line it is.
@@ -493,7 +493,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 /// assert_eq!(effect("cat ~/.ssh/id_ed25519", Shell::Posix, &paths), beyond);
 /// assert_eq!(effect("ls", Shell::Posix, &Paths::new("/etc", "/home/me", ["/work/app"])), beyond);
 /// // Safe, and it changes the disk.
-/// assert!(judge(Shell::Posix, "mkdir build", &paths).is_safe());
+/// assert!(judge("mkdir build", Shell::Posix, &paths).is_safe());
 /// assert_eq!(effect("mkdir build", Shell::Posix, &paths), Effect::Changes);
 /// // A program only known when it runs is not reads-only.
 /// assert_eq!(effect("$CMD", Shell::Posix, &paths), Effect::Unknown);

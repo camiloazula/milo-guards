@@ -25,7 +25,7 @@ fn every_case_holds() {
 
 #[test]
 fn a_target_a_prompt_can_show() {
-    let assessment = judge(Shell::Posix, "psql -c 'DROP TABLE users'", &posix());
+    let assessment = judge("psql -c 'DROP TABLE users'", Shell::Posix, &posix());
     let finding = &assessment.findings()[0];
     assert_eq!(finding.rule, Rule::DropData);
     assert_eq!(finding.target.as_deref(), Some("DROP TABLE users"));

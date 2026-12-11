@@ -37,7 +37,7 @@ fn sls_in_powershell_adds_nothing_to_what_a_line_reads() {
 
 #[test]
 fn a_target_a_prompt_can_show() {
-    let assessment = judge(Shell::Posix, "kubectl delete namespace prod", &posix());
+    let assessment = judge("kubectl delete namespace prod", Shell::Posix, &posix());
     assert_eq!(
         assessment.findings()[0].target.as_deref(),
         Some("namespace")
@@ -48,8 +48,8 @@ fn a_target_a_prompt_can_show() {
 #[test]
 fn a_filter_is_not_a_target() {
     let assessment = judge(
-        Shell::Posix,
         "docker system prune --filter until=24h",
+        Shell::Posix,
         &posix(),
     );
     assert_eq!(assessment.findings()[0].target, None);
@@ -64,7 +64,7 @@ fn a_scale_count_is_not_a_target() {
         "aws ecs update-service --cluster c --service s --desired-count 0",
         "eksctl scale nodegroup -N 0 --cluster c --name n",
     ] {
-        let assessment = judge(Shell::Posix, line, &posix());
+        let assessment = judge(line, Shell::Posix, &posix());
         assert_eq!(assessment.findings()[0].target, None, "{line}");
     }
 }

@@ -28,7 +28,7 @@ fn wide_random_lines_stay_quick() {
         for shell in SHELLS {
             let paths = paths_for(shell);
             let started = Instant::now();
-            let _ = judge(shell, &line, &paths);
+            let _ = judge(&line, shell, &paths);
             let took = started.elapsed();
             if took > worst.0 {
                 worst = (took, line.clone());
@@ -60,7 +60,7 @@ fn finds_in_finds_are_read_in_time_whatever_their_arguments_weigh() {
     const LIMIT: Duration = Duration::from_secs(2);
     for (what, line) in &finds_in_finds_of_heavy_arguments() {
         let started = Instant::now();
-        let _ = judge(Shell::Posix, line, &posix());
+        let _ = judge(line, Shell::Posix, &posix());
         let took = started.elapsed();
         assert!(under(what, took, LIMIT), "{what}: {took:?}");
     }
@@ -76,7 +76,7 @@ pub(crate) fn took_with_effect(line: &str, shell: Shell, paths: &Paths) -> Durat
     (0..3)
         .map(|_| {
             let started = Instant::now();
-            let _ = judge(shell, line, paths);
+            let _ = judge(line, shell, paths);
             let _ = effect(line, shell, paths);
             started.elapsed()
         })
@@ -434,7 +434,7 @@ fn wrappers_that_build_their_command_are_read_in_time() {
     for line in &rows {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
         let started = Instant::now();
-        let _ = judge(Shell::Posix, line, &posix());
+        let _ = judge(line, Shell::Posix, &posix());
         let took = started.elapsed();
         assert!(
             under(&head(line), took, LIMIT),

@@ -240,7 +240,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .into_iter()
         .map(|why| format!("{at}: {why}"))
         .collect();
-    let assessment = judge(*shell, line, paths);
+    let assessment = judge(line, *shell, paths);
     let findings = assessment.findings();
     wrong.extend(
         findings

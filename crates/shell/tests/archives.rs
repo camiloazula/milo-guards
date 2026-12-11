@@ -25,7 +25,7 @@ fn every_case_holds() {
 
 #[test]
 fn a_long_chain_of_dash_c_is_not_safe() {
-    assert!(!judge(Shell::Posix, &dash_c_chain(8_000, 3_000), &posix())
+    assert!(!judge(&dash_c_chain(8_000, 3_000), Shell::Posix, &posix())
         .findings()
         .is_empty());
 }

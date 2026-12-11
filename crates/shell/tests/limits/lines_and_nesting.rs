@@ -114,7 +114,7 @@ fn a_script_cmd_or_powershell_starts_is_read_with_the_levels_left_to_the_line() 
         )
     };
     let reads = |line: &str, shell: Shell, rule: Rule| {
-        let assessment = judge(shell, line, &windows());
+        let assessment = judge(line, shell, &windows());
         let rules: Vec<Rule> = assessment.findings().iter().map(|f| f.rule).collect();
         rules.contains(&rule) && !rules.contains(&Rule::Unreadable)
     };
@@ -207,7 +207,7 @@ pub(crate) fn shell_around(text: &str) -> String {
 /// Whether `line`, which hides `rm -rf /` at its centre, is read as far as
 /// the delete: it is when the line is risky as a delete and not unreadable.
 pub(crate) fn reads_the_delete(line: &str) -> bool {
-    let assessment = judge(Shell::Posix, line, &posix());
+    let assessment = judge(line, Shell::Posix, &posix());
     let rules: Vec<Rule> = assessment
         .findings()
         .iter()

@@ -47,7 +47,7 @@ fn the_library_shown_is_the_newest_the_line_gave() {
             "./b.so",
         ),
     ] {
-        let assessment = judge(Shell::Posix, line, &posix());
+        let assessment = judge(line, Shell::Posix, &posix());
         let found: Vec<_> = assessment
             .findings()
             .iter()

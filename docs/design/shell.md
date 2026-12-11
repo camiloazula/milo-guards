@@ -5,7 +5,7 @@
 Windows `cmd`.
 
 ```rust
-judge(shell, line, &paths) -> Assessment
+judge(line, shell, &paths) -> Assessment
 effect(line, shell, &paths) -> Effect
 locate(line, shell, &paths) -> Vec<Located>
 ```

@@ -31,7 +31,7 @@ fn every_case_holds() {
 fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     let windows = windows();
     let line = listing_chain(40);
-    let findings = judge(Shell::PowerShell, &line, &windows);
+    let findings = judge(&line, Shell::PowerShell, &windows);
     let stops: Vec<_> = findings
         .findings()
         .iter()
@@ -47,7 +47,7 @@ fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
         ),
     ] {
         assert!(
-            !judge(Shell::PowerShell, &line, &windows).is_safe(),
+            !judge(&line, Shell::PowerShell, &windows).is_safe(),
             "{} bytes",
             line.len()
         );

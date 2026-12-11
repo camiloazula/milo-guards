@@ -102,7 +102,7 @@ fn combine(
     for finding in script.findings() {
         if finding.rule == script::Rule::RunProgram {
             if let Some(target) = &finding.target {
-                let found = shell::judge(shell_of_targets, target, paths);
+                let found = shell::judge(target, shell_of_targets, paths);
                 programs.push(format!("{target:?}: {}", answer(&found)));
                 combined.extend(said(found.findings()));
             }
@@ -131,7 +131,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
         ..
     } = case;
     let script = script::judge(*language, code, paths);
-    let shell = shell::judge(Shell::Posix, &line_of(*language, code), paths);
+    let shell = shell::judge(&line_of(*language, code), Shell::Posix, paths);
     // The shell guard does not read a line with a control character a
     // terminal acts on: it says so where the script guard says what the
     // code does.

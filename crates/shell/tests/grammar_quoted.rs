@@ -34,7 +34,7 @@ fn a_variable_path_that_is_an_argument_is_read_in_full_when_quoted() {
     ] {
         assert_eq!(read(line), Grammar::Quoted, "{line}");
         assert!(read(line).read_in_full(), "{line}");
-        let assessment = judge(Shell::PowerShell, line, &windows());
+        let assessment = judge(line, Shell::PowerShell, &windows());
         assert!(
             assessment
                 .findings()

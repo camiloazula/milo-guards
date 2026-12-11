@@ -50,5 +50,5 @@ fn sql_in_sql_is_read_a_few_levels_deep() {
     check(Shell::Posix, &posix(), &[], &[(&line, Rule::Unknown)]);
     // A long chain of nested `DO` strings is read without going deep (and
     // quickly: `timing/`).
-    assert!(!judge(Shell::Posix, &nested_do_strings(), &posix()).is_safe());
+    assert!(!judge(&nested_do_strings(), Shell::Posix, &posix()).is_safe());
 }

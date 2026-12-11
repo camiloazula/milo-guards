@@ -172,12 +172,12 @@ fn here_documents_at_the_bounds_fit_a_small_stack() {
             for (program, code) in &shapes {
                 let line = format!("{program} <<'EOF'\n{code}\nEOF\n");
                 let paths = posix();
-                let _ = judge(Shell::Posix, &line, &paths);
+                let _ = judge(&line, Shell::Posix, &paths);
                 let _ = effect(&line, Shell::Posix, &paths);
             }
             for line in &lines {
                 let paths = posix();
-                let _ = judge(Shell::Posix, line, &paths);
+                let _ = judge(line, Shell::Posix, &paths);
                 let _ = effect(line, Shell::Posix, &paths);
             }
         })
@@ -244,7 +244,7 @@ fn brace_lists_at_the_bounds_fit_a_small_stack() {
             for line in &lines {
                 assert!(line.len() <= MAX_LINE, "{}", line.len());
                 let paths = posix();
-                let _ = judge(Shell::Posix, line, &paths);
+                let _ = judge(line, Shell::Posix, &paths);
                 let _ = effect(line, Shell::Posix, &paths);
             }
         })
@@ -277,7 +277,7 @@ fn a_shell_line_with_many_letters_it_does_not_know_nested_deep_fits_a_small_stac
         .stack_size(STACK)
         .spawn(move || {
             let paths = posix();
-            let _ = judge(Shell::Posix, &line, &paths);
+            let _ = judge(&line, Shell::Posix, &paths);
             let _ = effect(&line, Shell::Posix, &paths);
         })
         .unwrap()

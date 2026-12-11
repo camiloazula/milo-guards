@@ -51,7 +51,7 @@ pub(crate) fn took_explained(line: &str, shell: Shell, paths: &Paths) -> Duratio
 )]
 pub(crate) fn took_explained_once(line: &str, shell: Shell, paths: &Paths) -> Duration {
     let started = Instant::now();
-    let _ = judge(shell, line, paths);
+    let _ = judge(line, shell, paths);
     let classified = started.elapsed();
     let started = Instant::now();
     let explanation = explain(line, shell, paths);

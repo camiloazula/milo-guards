@@ -36,7 +36,7 @@ fn a_pattern_over_many_harmless_links_reads_the_workspace() {
             "{count} links"
         );
         assert!(
-            judge(Shell::Posix, &line, &paths).is_safe(),
+            judge(&line, Shell::Posix, &paths).is_safe(),
             "{count} links"
         );
     }
@@ -60,7 +60,7 @@ fn a_read_past_the_budget_is_unknown() {
     links.push(Link::unknown("/home/me/work/repo/c39"));
     let paths = repo().with_links(links);
     assert_eq!(effect("cat d/*/y", Shell::Posix, &paths), Effect::Unknown);
-    assert!(judge(Shell::Posix, "cat d/*/y", &paths)
+    assert!(judge("cat d/*/y", Shell::Posix, &paths)
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unknown));

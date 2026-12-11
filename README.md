@@ -232,10 +232,10 @@ let paths = Paths::new("/home/me/work/app", "/home/me", ["/home/me/work/app"])
     .with_protected([Protected::folder("/home/me/.agent", "the agent's settings")]);
 
 // Inside the workspace, building and cleaning are the agent's own business.
-assert!(shell::judge(Shell::Posix, "cargo build && rm -rf target", &paths).is_safe());
+assert!(shell::judge("cargo build && rm -rf target", Shell::Posix, &paths).is_safe());
 
 // Beyond it, the answer says what the line would do.
-let verdict = shell::judge(Shell::Posix, "rm -rf ~", &paths);
+let verdict = shell::judge("rm -rf ~", Shell::Posix, &paths);
 for finding in verdict.findings() {
     // Ask, refuse or let it through: that part is yours.
     println!("{}: {}", finding.rule.name(), finding.reason);
@@ -244,7 +244,7 @@ assert_eq!(verdict.findings()[0].rule.name(), "delete");
 assert_eq!(verdict.findings()[0].reason, "deletes your home directory");
 
 // Your own files get your own words.
-let verdict = shell::judge(Shell::Posix, "rm ~/.agent/config.yaml", &paths);
+let verdict = shell::judge("rm ~/.agent/config.yaml", Shell::Posix, &paths);
 assert_eq!(verdict.findings()[0].reason, "deletes the agent's settings");
 
 // Whether a line only reads, and whether those reads stay in the workspace.
@@ -266,7 +266,7 @@ assert_eq!(verdict.findings()[0].reason, "deletes your home directory");
 // The code stays `unknown` (it is not read whole), whatever the program is.
 let verdict = script::judge(Language::Python, "import subprocess; subprocess.run(['true'])", &paths);
 let line = verdict.findings()[0].target.as_deref().unwrap_or_default();
-assert!(shell::judge(Shell::Posix, line, &paths).is_safe());
+assert!(shell::judge(line, Shell::Posix, &paths).is_safe());
 assert!(!verdict.is_safe());
 
 // A fetch is judged by its host; once connected, and before the request is
@@ -277,14 +277,14 @@ assert_eq!(url::judge_address("127.0.0.1").findings()[0].rule.name(), "local_add
 
 // The files you know hold a secret, which the guards' own table does not list.
 let paths = paths.with_secrets([Secret::file("/home/me/work/app/.env", "the project's environment file")]);
-let verdict = shell::judge(Shell::Posix, "cat .env", &paths);
+let verdict = shell::judge("cat .env", Shell::Posix, &paths);
 assert_eq!(verdict.findings()[0].reason, "reads the project's environment file");
 assert_eq!(file::judge(Access::Read, ".env", &paths).findings()[0].reason, "reads the project's environment file");
 
 // How the machine spells another system's drives, you say: on WSL, the
 // folder the Windows drives are mounted in, and the Windows home.
 let paths = paths.with_drive_mounts(["/mnt"]).with_windows_home(r"C:\Users\me");
-let verdict = shell::judge(Shell::Posix, "cat /mnt/c/Users/me/.ssh/id_rsa", &paths);
+let verdict = shell::judge("cat /mnt/c/Users/me/.ssh/id_rsa", Shell::Posix, &paths);
 assert_eq!(verdict.findings()[0].reason, "reads your SSH keys");
 assert_eq!(file::judge(Access::Read, "/mnt/c/Users/me/.ssh/id_rsa", &paths).findings()[0].reason, "reads your SSH keys");
 

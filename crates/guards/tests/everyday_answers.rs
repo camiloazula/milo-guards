@@ -345,7 +345,7 @@ fn made() -> Vec<Made> {
 /// What the shell guard answers for `line`, as a case writes it: `safe`, or
 /// every rule it finds in order, with the first finding's reason.
 fn answer(shell: Shell, line: &str) -> Expect {
-    let assessment = shell::judge(shell, line, &machine(shell));
+    let assessment = shell::judge(line, shell, &machine(shell));
     let findings = assessment.findings();
     match findings.first() {
         None => Expect {

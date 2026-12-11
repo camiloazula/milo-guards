@@ -33,7 +33,7 @@ fn cmd_commands_read_again_are_not_safe() {
     // `tests/timing/`.
     for line in &cmd_commands_read_again() {
         assert!(
-            !judge(Shell::Cmd, line, &windows()).is_safe(),
+            !judge(line, Shell::Cmd, &windows()).is_safe(),
             "{:?}",
             &line[..40]
         );
@@ -45,7 +45,7 @@ fn cmd_texts_nested_before_a_line_read_two_ways_still_find_what_it_deletes() {
     // Each is read again inside the line, and read the way the line is read,
     // not both ways each time. Their time is in `tests/timing/`.
     for (what, line) in &cmd_nested_before_two_ways() {
-        let assessment = judge(Shell::Cmd, line, &windows());
+        let assessment = judge(line, Shell::Cmd, &windows());
         assert!(
             assessment
                 .findings()
@@ -62,7 +62,7 @@ fn chains_of_cmd_lines_a_caret_and_line_break_join_still_find_what_follows() {
     // once, and the line after it is found. Their time is in
     // `tests/timing/`.
     for (what, line) in CMD_CHAINS.into_iter().chain([CMD_JOINED_LINES]) {
-        let assessment = judge(Shell::Cmd, &line(4 * 1024), &windows());
+        let assessment = judge(&line(4 * 1024), Shell::Cmd, &windows());
         assert!(
             assessment
                 .findings()
@@ -82,7 +82,7 @@ fn commands_of_a_name_the_line_sets_many_times_are_unreadable_or_unknown() {
         if !risky {
             continue;
         }
-        let assessment = judge(Shell::PowerShell, &after(head, unit, 64 * 1024), &windows());
+        let assessment = judge(&after(head, unit, 64 * 1024), Shell::PowerShell, &windows());
         assert!(
             assessment
                 .findings()

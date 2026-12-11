@@ -81,7 +81,7 @@ fn paths_of(shell: Shell) -> Paths {
 /// Every reading of `line` the guard offers, as a caller makes them.
 fn read_every_way(line: &str, shell: Shell) {
     let paths = paths_of(shell);
-    let _ = judge(shell, line, &paths);
+    let _ = judge(line, shell, &paths);
     let _ = effect(line, shell, &paths);
     let _ = explain(line, shell, &paths);
     let _ = locate(line, shell, &paths);
@@ -89,7 +89,7 @@ fn read_every_way(line: &str, shell: Shell) {
 
 /// Whether the guard stops at `line` for nesting too deeply.
 fn too_deep(line: &str, shell: Shell) -> bool {
-    judge(shell, line, &paths_of(shell))
+    judge(line, shell, &paths_of(shell))
         .findings()
         .iter()
         .any(|finding| finding.reason.contains("too deeply"))
