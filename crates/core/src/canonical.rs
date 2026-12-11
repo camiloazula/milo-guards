@@ -21,9 +21,30 @@ use classes::CLASSES;
 use decomposed::DECOMPOSED;
 use decompositions::DECOMPOSITIONS;
 
-/// The first Hangul syllable, and how many there are.
-const HANGUL: u32 = 0xAC00;
-const HANGUL_COUNT: u32 = 11_172;
+// The Hangul syllable composition constants, named as the Unicode standard
+// names them (section 3.12): a syllable is `S_BASE` plus an index made of a
+// leading consonant (`L`), a vowel (`V`) and an optional trailing
+// consonant (`T`) of the jamo blocks.
+
+/// The first Hangul syllable.
+const S_BASE: u32 = 0xAC00;
+/// The first leading consonant jamo.
+const L_BASE: u32 = 0x1100;
+/// The first vowel jamo.
+const V_BASE: u32 = 0x1161;
+/// The code point before the first trailing consonant jamo, so that the
+/// trailing consonant of index 1 is the first.
+const T_BASE: u32 = 0x11A7;
+/// How many trailing consonants a syllable can have, with none counted.
+const T_COUNT: u32 = 28;
+/// How many vowels there are.
+const V_COUNT: u32 = 21;
+/// How many syllables share one leading consonant.
+const N_COUNT: u32 = V_COUNT * T_COUNT;
+/// How many leading consonants there are.
+const L_COUNT: u32 = 19;
+/// How many Hangul syllables there are.
+const S_COUNT: u32 = L_COUNT * N_COUNT;
 
 /// The canonical combining class of `c`: 0 for a character that is not a
 /// combining mark.
@@ -49,13 +70,13 @@ pub(crate) fn decomposed(name: &str) -> Vec<char> {
     let mut out: Vec<char> = Vec::with_capacity(name.len());
     for c in name.chars() {
         let code = u32::from(c);
-        if (HANGUL..HANGUL + HANGUL_COUNT).contains(&code) {
-            let syllable = code - HANGUL;
-            let trailing = syllable % 28;
+        if (S_BASE..S_BASE + S_COUNT).contains(&code) {
+            let syllable = code - S_BASE;
+            let trailing = syllable % T_COUNT;
             let jamo = [
-                Some(0x1100 + syllable / 588),
-                Some(0x1161 + (syllable % 588) / 28),
-                (trailing != 0).then_some(0x11A7 + trailing),
+                Some(L_BASE + syllable / N_COUNT),
+                Some(V_BASE + (syllable % N_COUNT) / T_COUNT),
+                (trailing != 0).then_some(T_BASE + trailing),
             ];
             out.extend(jamo.into_iter().flatten().filter_map(char::from_u32));
         } else if let Ok(at) = DECOMPOSED.binary_search(&c) {
