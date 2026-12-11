@@ -83,47 +83,59 @@ pub(super) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
         }
     }
     if remote {
-        // What each address is saved as, in the folder `-P` names: its last
-        // part, or `index.html` when it has none. An address only known when
-        // it runs, or the addresses of a file `-i` reads, are saved as names
-        // only known when it runs: the folder is written to.
-        let mut unnamed = key == "wget" && has_input_file(args);
-        let mut names = Vec::new();
-        for url in addresses(key, args) {
-            match url {
-                Some(url) => names.push(address_name(&url)),
-                None => unnamed = true,
-            }
-        }
-        let joined = |name: &str| match &prefix {
-            None => Arg::Known(name.to_string()),
-            Some(dir) => match dir.known() {
-                Some(dir) => Arg::Known(format!("{dir}/{name}")),
-                None => Arg::Unknown(format!("{}/{name}", dir.text())),
-            },
-        };
-        files.extend(names.iter().map(|name| joined(name)));
-        if unnamed {
-            if let Some(dir) = &prefix {
-                files.push(match dir.known() {
-                    Some(dir) => Arg::Known(format!("{dir}/")),
-                    None => Arg::Unknown(format!("{}/", dir.text())),
-                });
-            }
-        }
+        files.extend(remote_names(key, args, prefix.as_ref()));
     }
     files.retain(|file| file.known() != Some("-"));
-    if let Some(folder) = folder {
-        files = files
-            .into_iter()
-            .map(|file| match (folder.known(), file.known()) {
-                (_, Some(name)) if name.starts_with(['/', '~']) => file,
-                (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
-                _ => Arg::Unknown(format!("{}/{}", folder.text(), file.text())),
-            })
-            .collect();
+    match folder {
+        Some(folder) => in_folder(files, &folder),
+        None => files,
+    }
+}
+
+/// What each address is saved as, in the folder `-P` names (`prefix`): its last
+/// part, or `index.html` when it has none.
+///
+/// An address only known when it runs, or the addresses of a file `-i` reads,
+/// are saved as names only known when it runs: the folder is written to.
+fn remote_names(key: &str, args: &[Arg], prefix: Option<&Arg>) -> Vec<Arg> {
+    let mut unnamed = key == "wget" && has_input_file(args);
+    let mut names = Vec::new();
+    for url in addresses(key, args) {
+        match url {
+            Some(url) => names.push(address_name(&url)),
+            None => unnamed = true,
+        }
+    }
+    let joined = |name: &str| match prefix {
+        None => Arg::Known(name.to_string()),
+        Some(dir) => match dir.known() {
+            Some(dir) => Arg::Known(format!("{dir}/{name}")),
+            None => Arg::Unknown(format!("{}/{name}", dir.text())),
+        },
+    };
+    let mut files: Vec<Arg> = names.iter().map(|name| joined(name)).collect();
+    if unnamed {
+        if let Some(dir) = prefix {
+            files.push(match dir.known() {
+                Some(dir) => Arg::Known(format!("{dir}/")),
+                None => Arg::Unknown(format!("{}/", dir.text())),
+            });
+        }
     }
     files
+}
+
+/// The files put below the folder curl's `--output-dir` names, but those that
+/// are given from the root or the home directory.
+fn in_folder(files: Vec<Arg>, folder: &Arg) -> Vec<Arg> {
+    files
+        .into_iter()
+        .map(|file| match (folder.known(), file.known()) {
+            (_, Some(name)) if name.starts_with(['/', '~']) => file,
+            (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
+            _ => Arg::Unknown(format!("{}/{}", folder.text(), file.text())),
+        })
+        .collect()
 }
 
 /// Whether `wget` is given a file of addresses (`-i`, `--input-file`).
