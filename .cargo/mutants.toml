@@ -112,7 +112,7 @@ exclude_re = [
     # have a case (`~/.env`, `tests/named_secrets.rs`, and the others of
     # `tests/cases/named_secrets.cases`) and are caught, so the entry reaches
     # them but excuses nothing a run would report.
-    '^crates/core/src/resolve\.rs:\d+:13: replace \|\| with && in Resolver::named_secret_in_unknown_folder$',
+    '^crates/core/src/resolve/named\.rs:\d+:13: replace \|\| with && in Resolver::named_secret_in_unknown_folder$',
     # The core's `holds_at` reads a file a search never acts on only past the
     # folder: `protected.parts.len() > folder.parts.len()`, after `below` has
     # answered every protected path the folder is or is under and `above`
@@ -120,7 +120,7 @@ exclude_re = [
     # names) has kept the rest. A path of as many parts as the folder that
     # leads with its names is the folder, which `below` answered, so with `>=`
     # no input reaches the comparison with equal lengths.
-    '^crates/core/src/resolve\.rs:\d+:50: replace > with >= in Resolver::holds_at$',
+    '^crates/core/src/resolve/holds\.rs:\d+:50: replace > with >= in Resolver::holds_at$',
     # The core's `could_pick` is a test cheaper than matching that "never says
     # no where matching says yes" (its own words): a pattern part that fails
     # it is not matched, and one that passes is matched, which decides. Made
@@ -149,7 +149,7 @@ exclude_re = [
     # tail is looked up in `SENSITIVE`, whose every entry has a name
     # (`entry.len() <= tail.len()` is false), so it finds nothing: no input
     # differs.
-    '^crates/core/src/resolve\.rs:\d+:30: replace > with >= in Resolver::sensitive_at$',
+    '^crates/core/src/resolve/sensitive\.rs:\d+:30: replace > with >= in Resolver::sensitive_at$',
     # The core's `on_drive` walks the mounts' tree for a link's folder with a
     # budget of twice the parts and two (`Budget::new(at.parts.len() * 2 + 2)`),
     # and the tree spends from it only to read a short name (`PROGRA~1`) on a
