@@ -199,8 +199,6 @@ impl Checker<'_> {
     }
 }
 
-impl Checker<'_> {}
-
 /// The functions of rundll32 known to run nothing but themselves: locking
 /// the workstation. Any other is native code the guard does not read.
 fn rundll32_harmless(args: &[Arg]) -> bool {

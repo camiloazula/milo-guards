@@ -4,8 +4,6 @@
 //! that matches every process, every process of a user, or a process the
 //! system needs, stops the system.
 
-use super::Checker;
-
 mod names;
 mod unix;
 mod windows;
@@ -36,5 +34,3 @@ enum Names {
     /// `taskkill /IM node*`.
     Wildcard,
 }
-
-impl Checker<'_> {}

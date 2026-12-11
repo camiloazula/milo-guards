@@ -950,11 +950,3 @@ impl Checker<'_> {
         }
     }
 }
-
-impl Checker<'_> {}
-
-impl Checker<'_> {}
-
-impl Checker<'_> {}
-
-impl Checker<'_> {}
