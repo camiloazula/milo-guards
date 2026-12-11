@@ -429,6 +429,36 @@ fn compile<'a>(re: &'a Re, program: &mut Vec<Inst<'a>>) {
     }
 }
 
+/// How an expression is compared with a name.
+#[derive(Clone, Copy)]
+pub(super) struct Comparison {
+    /// The expression must match all of the name, not a part of it.
+    pub(super) exact: bool,
+    /// A letter matches in either case.
+    pub(super) ignore_case: bool,
+}
+
+/// The kind of expression read: how it treats a `/`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Syntax {
+    /// A POSIX expression: a `/` ends a folder, as a command line's program
+    /// starts where its folder does.
+    Posix,
+    /// A .NET expression, such as PowerShell's `-match`: a process name is
+    /// never a path there, so a `/` is a plain character.
+    DotNet,
+}
+
+/// How far a match may reach.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// The name is all that is searched.
+    Name,
+    /// The name is only the start of a command line: a match that began in
+    /// it and can go on into a space and what follows counts.
+    CommandLine,
+}
+
 /// Which of `tables` hold a name the regular expression can match: searched
 /// for in the name, or all of it when `exact`. The expression is read once
 /// for every table. An expression that cannot be read counts as matching. A
@@ -438,14 +468,14 @@ fn compile<'a>(re: &'a Re, program: &mut Vec<Inst<'a>>) {
 pub(super) fn matches_any<const N: usize>(
     pattern: &str,
     tables: [&[&str]; N],
-    exact: bool,
-    ignore_case: bool,
-    dotnet: bool,
+    comparison: Comparison,
+    syntax: Syntax,
 ) -> [bool; N] {
-    let Some(re) = parse(pattern, !dotnet) else {
+    let folders = syntax == Syntax::Posix;
+    let Some(re) = parse(pattern, folders) else {
         return [true; N];
     };
-    search(&re, tables, (exact, ignore_case, false))
+    search(&re, tables, comparison, Reach::Name)
 }
 
 /// Which of `tables` hold the command line of a process the regular
@@ -459,23 +489,29 @@ pub(super) fn matches_any<const N: usize>(
 pub(super) fn matches_command_line<const N: usize>(
     pattern: &str,
     tables: [&[&str]; N],
-    exact: bool,
-    ignore_case: bool,
+    comparison: Comparison,
 ) -> [bool; N] {
     let Some(re) = parse(pattern, false) else {
         return [true; N];
     };
-    search(&re, tables, (exact, ignore_case, true))
+    search(&re, tables, comparison, Reach::CommandLine)
 }
 
-/// Which of `tables` hold a name the expression can match; `flags` are
-/// `exact`, `ignore_case` and `open` (see `run`). The expression is compiled
-/// once, and the machine's sets are kept from one name to the next.
-fn search<const N: usize>(re: &Re, tables: [&[&str]; N], flags: (bool, bool, bool)) -> [bool; N] {
+/// Which of `tables` hold a name the expression can match, compared as
+/// `comparison` says and reaching as far as `reach` says (see `run`). The
+/// expression is compiled once, and the machine's sets are kept from one
+/// name to the next.
+fn search<const N: usize>(
+    re: &Re,
+    tables: [&[&str]; N],
+    comparison: Comparison,
+    reach: Reach,
+) -> [bool; N] {
     let mut program = Vec::new();
     compile(re, &mut program);
     program.push(Inst::Match);
-    let (_, ignore_case, open) = flags;
+    let ignore_case = comparison.ignore_case;
+    let open = reach == Reach::CommandLine;
     // A name without a character every match holds is not matched, so the
     // machine is not run over it; an open match may find it past the name.
     let wanted = if open { None } else { required(re) };
@@ -501,7 +537,7 @@ fn search<const N: usize>(re: &Re, tables: [&[&str]; N], flags: (bool, bool, boo
             }
             scratch.name.clear();
             scratch.name.extend(name.chars());
-            run(&program, flags, &mut scratch)
+            run(&program, comparison, reach, &mut scratch)
         })
     })
 }
@@ -540,13 +576,12 @@ struct Scratch {
 /// Run the program over `scratch.name`, in time proportional to the
 /// program's size times the name's length: the places it can be at after
 /// each character are kept as a set, never followed one by one. With
-/// `open`, the name is only the start of what is searched: a match that
-/// began in it and can go on into a space and what follows counts.
-fn run(
-    program: &[Inst<'_>],
-    (exact, ignore_case, open): (bool, bool, bool),
-    scratch: &mut Scratch,
-) -> bool {
+/// [`Reach::CommandLine`], the name is only the start of what is searched: a
+/// match that began in it and can go on into a space and what follows
+/// counts.
+fn run(program: &[Inst<'_>], comparison: Comparison, reach: Reach, scratch: &mut Scratch) -> bool {
+    let Comparison { exact, ignore_case } = comparison;
+    let open = reach == Reach::CommandLine;
     let Scratch {
         seen,
         generation,

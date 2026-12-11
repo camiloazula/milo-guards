@@ -1,7 +1,7 @@
 //! The processes and units the system needs, and how a name or a pattern is matched against them.
 
 use super::Names;
-use crate::detect::regex;
+use crate::detect::regex::{self, Comparison, Syntax};
 
 /// Processes the system needs, as they are named without `.exe`: stopping
 /// one logs you out, locks you out of a remote machine, freezes the screen
@@ -355,14 +355,24 @@ pub(super) fn names_process<const N: usize>(
             let mut found =
                 names.map(|processes| alternatives.iter().any(|name| is_one_of(name, processes)));
             if found.contains(&false) {
-                let matched = regex::matches_any(text, names, exact, ignore_case, dotnet);
+                let matched = regex::matches_any(
+                    text,
+                    names,
+                    Comparison { exact, ignore_case },
+                    if dotnet {
+                        Syntax::DotNet
+                    } else {
+                        Syntax::Posix
+                    },
+                );
                 found = std::array::from_fn(|at| found[at] || matched[at]);
             }
             // `-f` searches the whole command line, whose program is not
             // the last part of a path the pattern spells.
             if full && found.contains(&false) {
                 let lines = tables.map(|(_, lines)| lines);
-                let matched = regex::matches_command_line(text, lines, exact, ignore_case);
+                let matched =
+                    regex::matches_command_line(text, lines, Comparison { exact, ignore_case });
                 found = std::array::from_fn(|at| found[at] || matched[at]);
             }
             found
