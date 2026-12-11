@@ -330,7 +330,7 @@ fn wide_random_lines_never_panic() {
     // stray bytes joined on: `classify` and `effect` agree on every line, and
     // the set really is noise, as most of it cannot be read. Each shell reads
     // the set on a thread of its own, as a debug build takes a while over
-    // it. Its time is in `tests/timing.rs`.
+    // it. Its time is in `tests/timing/`.
     let lines = wide_lines();
     let unreadable: usize = std::thread::scope(|scope| {
         let each = SHELLS.map(|shell| {

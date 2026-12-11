@@ -10,7 +10,7 @@
 //!
 //! The lines and their answers are in `tests/cases/inline_names.cases`; here
 //! are the chains of names and the lines of many strings the tests make. The
-//! time a chain takes is in `tests/timing.rs`.
+//! time a chain takes is in `tests/timing/`.
 
 mod common;
 

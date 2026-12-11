@@ -8,7 +8,7 @@
 //!
 //! The lines and their answers are in `tests/cases/stop_processes.cases`;
 //! here is the place of `stop_unknown` among the rules. The time long
-//! patterns and the fork bomb scan take is in `tests/timing.rs`.
+//! patterns and the fork bomb scan take is in `tests/timing/`.
 
 mod common;
 

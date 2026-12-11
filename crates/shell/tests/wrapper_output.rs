@@ -6,7 +6,7 @@
 //! read as a shell line.
 //!
 //! The lines and their answers are in `tests/cases/wrapper_output.cases`;
-//! the time many files a wrapper names take is in `tests/timing.rs`.
+//! the time many files a wrapper names take is in `tests/timing/`.
 
 mod common;
 

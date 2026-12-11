@@ -35,7 +35,7 @@ pub(crate) fn placed_within(line: &str, shell: Shell, paths: &Paths) -> Option<S
 
 #[test]
 fn locate_works_within_a_bound_of_the_text_it_reads() {
-    // The lines held to their counts above and in `tests/timing.rs`, which
+    // The lines held to their counts above and in `tests/timing/`, which
     // read the most for their length: nested traps, wide ones, an alias
     // used thousands of times, loops, a long chain of variables, nested
     // outputs, redirects over many units, wrappers read to a count; and the

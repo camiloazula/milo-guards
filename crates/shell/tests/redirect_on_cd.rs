@@ -6,7 +6,7 @@
 //!
 //! The lines and their answers are in `tests/cases/redirect_on_cd.cases`;
 //! here are the paths a read lists and a long line of many redirects, whose
-//! time is in `tests/timing.rs`.
+//! time is in `tests/timing/`.
 
 mod common;
 
@@ -81,7 +81,7 @@ fn the_paths_of_a_cd_with_a_read_are_placed_from_where_it_starts() {
 fn many_redirects_and_substitutions_on_one_command_are_read_alike_by_each_reading() {
     // `effect`, `explain` and `effect_paths` agree with `classify` on the
     // line at the length limit and on the one a quarter as long, which
-    // `timing.rs` compares the time of.
+    // `timing/` compares the time of.
     for (shell, line, subs, redirects) in redirects_and_substitutions() {
         let paths = if shell == Shell::Posix {
             posix()

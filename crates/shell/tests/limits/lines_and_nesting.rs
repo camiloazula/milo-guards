@@ -270,7 +270,7 @@ fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
     // on lines of their own, closed or not, cost no more than the text:
     // neither counts. (With no command before the `<<` the grammar is slow,
     // which no count reaches: the budget of what its lexer reads stops it,
-    // see `timing.rs`.)
+    // see `timing/`.)
     for line in [
         "cat <<< a; ".repeat(2_000),
         "cat <<EOF\n".repeat(2_000),

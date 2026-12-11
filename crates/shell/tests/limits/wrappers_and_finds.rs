@@ -53,7 +53,7 @@ fn finds_in_finds_cost_what_the_line_is_long_not_what_it_multiplies_to() {
 fn finds_in_finds_whose_arguments_weigh_a_lot_are_unreadable() {
     // The work of `find -exec` is the bytes it builds, so a few arguments of
     // many `{}` each, or one big one, run the budget out as surely as many
-    // arguments do. Their time is in `tests/timing.rs`.
+    // arguments do. Their time is in `tests/timing/`.
     for (what, line) in &finds_in_finds_of_heavy_arguments() {
         assert!(line.len() <= 64 * 1024, "{what}: {}", line.len());
         assert!(unreadable(line, Shell::Posix), "{what}");

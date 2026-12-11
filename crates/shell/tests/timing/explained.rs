@@ -1,4 +1,4 @@
-//! Timing of `classify`, `explain` and the tree it draws over the lines `robust.rs` reads.
+//! Timing of `classify`, `explain` and the tree it draws over the lines `robust/` reads.
 
 use crate::common::lines::{
     deep_traps, dotglob_loops, exec_options_then_redirects, homes_from_the_working_folder,
@@ -13,7 +13,7 @@ use crate::{assert_linear, serial, took};
 use milo_guards_shell::{classify, explain, Paths, Shell};
 use std::time::{Duration, Instant};
 
-// ---- `classify`, `explain` and the tree it draws, over the lines `robust.rs` reads ----
+// ---- `classify`, `explain` and the tree it draws, over the lines `robust/` reads ----
 
 /// How long the slowest of `classify`, `explain` and the tree `explain`
 /// draws takes on `line`, each the quickest of three runs: a bound holds for

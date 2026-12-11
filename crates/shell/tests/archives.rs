@@ -10,7 +10,7 @@
 //!
 //! The lines and their answers are in `tests/cases/archives.cases`; here is
 //! a long chain of `-C`, whose time, and that of many options and folders of
-//! an unpacker, is in `tests/timing.rs`.
+//! an unpacker, is in `tests/timing/`.
 
 mod common;
 

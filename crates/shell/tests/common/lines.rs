@@ -1,5 +1,5 @@
 //! The long lines that a test of what the guard answers and a test of how
-//! long it takes (in `tests/timing.rs`) both build, made here so that both
+//! long it takes (in `tests/timing/`) both build, made here so that both
 //! read the same line: the answer is checked in every build, the time only in
 //! the optimized build of `just timing`.
 

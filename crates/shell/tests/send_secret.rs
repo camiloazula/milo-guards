@@ -12,7 +12,7 @@
 //!
 //! The lines and their answers are in `tests/cases/send_secret.cases`; here
 //! is the target of a finding. The time long lines take is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 

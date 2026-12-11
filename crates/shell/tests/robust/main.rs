@@ -7,7 +7,7 @@
 //! counts that guard the grammars' time stop a line too long, too nested or
 //! too tangled to read, and do not take everyday lines that hold a lot of
 //! `<<` or `&` for tangled ones. The time those lines take, `explain` and its
-//! tree included, is in `tests/timing.rs`.
+//! tree included, is in `tests/timing/`.
 
 #[path = "../common/mod.rs"]
 mod common;

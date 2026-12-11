@@ -388,7 +388,7 @@ fn a_long_chain_of_variable_copies_sends_the_secret() {
 #[test]
 fn input_redirects_over_many_units_are_read_and_the_secret_one_holds_is_sent() {
     // Each redirect is read once for the whole group it covers, not once for
-    // each unit in it (the time is in `timing.rs`); the last line has a
+    // each unit in it (the time is in `timing/`); the last line has a
     // variable that holds a secret, named in a here-document and sent.
     let lines = input_redirects_over_many_units();
     for line in &lines {

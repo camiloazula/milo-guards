@@ -64,7 +64,7 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
 /// took memory with the square of the line (4 GB at the length limit): the
 /// pipes are counted before the parse, escaped ones too, and the line is
 /// unreadable, with a reason that says why, in every shape of
-/// `common::lines` at the length limit (the time is held in `timing.rs`, the
+/// `common::lines` at the length limit (the time is held in `timing/`, the
 /// memory in `memory.rs`). That includes the shapes where the body ends at a
 /// line that starts with the delimiter (`MILOEOF` and the run, or after
 /// blanks: ` MILOEOF`), which the grammar reads, with what follows, as code:
@@ -114,7 +114,7 @@ fn a_long_body_of_operators_that_starts_with_text_is_a_literal() {
 /// the line break is one and ends the pipeline (the pipes of each row are
 /// counted for the row), where after one backslash it would join the lines.
 /// Each is safe, as it was before such a body was counted, and takes no more
-/// than the text does (`timing.rs`).
+/// than the text does (`timing/`).
 #[test]
 fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
     for sample in LATEX_ROWS {

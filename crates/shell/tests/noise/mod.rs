@@ -1,4 +1,4 @@
-//! What the random-line tests of `robust.rs`, `limits.rs` and `timing.rs`
+//! What the random-line tests of `robust/`, `limits.rs` and `timing/`
 //! share: a seeded generator, the pieces of syntax they join, and the shells.
 
 #![allow(dead_code, unreachable_pub)]
@@ -124,7 +124,7 @@ pub fn lossy(line: &str, random: &mut Lcg) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The wide noise `robust.rs` judges and `timing.rs` times: 4,500 lines of
+/// The wide noise `robust/` judges and `timing/` times: 4,500 lines of
 /// up to 32 of [`WIDE_PIECES`], joined with or without spaces, a third of
 /// them cut or with stray bytes joined on ([`lossy`]).
 pub fn wide_lines() -> Vec<String> {
