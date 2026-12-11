@@ -85,7 +85,7 @@ fn ruby_marks_what_the_grammar_s_scanner_cannot_hold() {
 }
 
 #[test]
-fn ruby_raw_text_refuses_what_no_context_can_hold() {
+fn ruby_raw_text_refuses_a_heredoc_word_no_context_can_hold() {
     let raw = |code: &str| ruby_raw(code.as_bytes());
     let word = |n: usize| "A".repeat(n);
     // A heredoc's word, wherever it stands: in a comment, a string, past
@@ -110,6 +110,11 @@ fn ruby_raw_text_refuses_what_no_context_can_hold() {
     assert_eq!(raw(&format!("x.<<{}", word(65))), Some(Raw::HeredocWord));
     assert_eq!(raw("x.<<\"a b\" + c\nd = \"e\""), None);
     assert_eq!(raw("x..<<\"a\nb\""), Some(Raw::HeredocWord));
+}
+
+#[test]
+fn ruby_raw_text_refuses_an_escape_ruby_reads_with_the_next_character() {
+    let raw = |code: &str| ruby_raw(code.as_bytes());
     // Ruby reads `\c`, `\C-` and `\M-` with the character after them.
     for refused in [
         "\"\\c\"",
@@ -134,6 +139,12 @@ fn ruby_raw_text_refuses_what_no_context_can_hold() {
     ] {
         assert_eq!(raw(read), None, "{read}");
     }
+}
+
+#[test]
+fn ruby_raw_text_refuses_more_heredocs_than_the_scanner_state_holds() {
+    let raw = |code: &str| ruby_raw(code.as_bytes());
+    let word = |n: usize| "A".repeat(n);
     // All the heredocs the text may start, in the scanner's state.
     let starts = |n: usize| "<<A ".repeat(n);
     assert_eq!(raw(&starts(MAX_RUBY_HEREDOC_BYTES / 5)), None);
@@ -157,6 +168,11 @@ fn ruby_raw_text_refuses_what_no_context_can_hold() {
         raw(&format!("<<'{}' ", word(60)).repeat(5)),
         Some(Raw::Heredocs)
     );
+}
+
+#[test]
+fn ruby_raw_text_refuses_more_interpolations_and_nesting_than_the_scanner_holds() {
+    let raw = |code: &str| ruby_raw(code.as_bytes());
     // `#{` beyond what the scanner holds in all.
     let fields = |n: usize| "\"#{a}\" ".repeat(n);
     assert_eq!(raw(&fields(MAX_RUBY_INTERPOLATIONS)), None);
@@ -215,6 +231,10 @@ fn ruby_counts_where_the_scanner_asks_of_the_host_s_c_library() {
     assert_eq!(classed("x = :\"#$\u{e9}\""), 1);
     assert_eq!(classed("x = '#$\u{e9}' + :'#@\u{e9}' + %q(#$\u{e9})"), 0);
     assert_eq!(classed("x = \"#{1}\u{e9}#$a\u{e9}\\\u{e9}\""), 0);
+}
+
+#[test]
+fn ruby_counts_where_the_scan_reads_code_and_where_it_reads_a_name_as_its_ascii_twin() {
     // Where the scan reads code: after a `\`, a `&`, a `*`, a `-`, a
     // `<<`, and in a name that ends at a `:` or a `!`.
     assert_eq!(classed("f(*\u{3000}a)"), 1);
@@ -293,6 +313,10 @@ fn ruby_does_not_take_a_colon_that_may_close_a_conditional_for_a_symbol() {
     assert_eq!(classed("x = :<<x\n\"\u{e9}\""), 0);
     assert_eq!(classed("foo :+x \"\u{e9}\""), 1);
     assert_eq!(classed("x = :-\u{e9}"), 1);
+}
+
+#[test]
+fn ruby_reads_a_name_given_a_literal_after_a_conditional_s_colon_and_a_backtick_call() {
     // A name given a literal or a heredoc after a conditional's colon.
     assert_eq!(classed("x = a ? b : c /\u{e9}/"), 1);
     assert_eq!(classed("x = a ? b : c %w[\u{e9}]"), 1);
@@ -432,7 +456,8 @@ fn ruby_goes_on_where_the_grammar_does_before_an_end_marker() {
 }
 
 #[test]
-fn ruby_is_unsure_where_the_grammar_reads_another_way_than_the_scan() {
+fn ruby_is_unsure_where_the_grammar_reads_an_operator_symbol_or_a_range_another_way_than_the_scan()
+{
     let wide = "%w[a\u{3000}b]";
     // A symbol of an operator that is not the operator's name alone.
     assert_eq!(classed(&format!("x = :<</{wide}")), 1);
@@ -460,6 +485,10 @@ fn ruby_is_unsure_where_the_grammar_reads_another_way_than_the_scan() {
     assert_eq!(classed("1.. x <<A\n\u{e9}\nA"), 1);
     assert_eq!(classed("x = (a..b); y = %w[caf\u{e9} b]"), 0);
     assert_eq!(classed("x = a..b / 2 # \u{e9}"), 0);
+}
+
+#[test]
+fn ruby_is_unsure_where_the_grammar_reads_a_symbol_after_a_symbol_or_a_name_another_way() {
     // A symbol right after a symbol, or after a name in a hash.
     assert_eq!(classed("x = :s:\u{e9}!"), 1);
     assert_eq!(classed("x = :s:\u{e9}:"), 1);

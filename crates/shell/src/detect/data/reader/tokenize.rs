@@ -183,8 +183,33 @@ impl Tokenizer<'_> {
     /// Read the token that starts at `c`, the character at `at`.
     fn step(&mut self, c: char) -> Option<()> {
         let next = self.following();
-        let dialect = self.dialect;
         let starts_statement = self.starts_statement();
+        if self.comment_step(c, next, starts_statement)? || self.quote_step(c)? {
+            return Some(());
+        }
+        if self.client_step(c, next, starts_statement) {
+            return Some(());
+        }
+        match c {
+            '$' => self.dollar()?,
+            c if is_word_char(c) => self.word(),
+            c => {
+                self.tokens.push(Token::Symbol(c));
+                self.at += 1;
+            }
+        }
+        Some(())
+    }
+
+    /// Skip white space or a comment that starts at `c`. Whether `c` started
+    /// one, or `None` when a block comment does not end.
+    fn comment_step(
+        &mut self,
+        c: char,
+        next: Option<char>,
+        starts_statement: bool,
+    ) -> Option<bool> {
+        let dialect = self.dialect;
         let at = self.at;
         match c {
             c if c.is_whitespace() => self.at += 1,
@@ -212,6 +237,17 @@ impl Tokenizer<'_> {
                 self.running -= 1;
                 self.at += 2;
             }
+            _ => return Some(false),
+        }
+        Some(true)
+    }
+
+    /// Read a quoted string, name or hole that starts at `c`. Whether `c`
+    /// started one, or `None` when it does not end.
+    fn quote_step(&mut self, c: char) -> Option<bool> {
+        let dialect = self.dialect;
+        let at = self.at;
+        match c {
             '`' if self.holes => self.backtick_hole()?,
             '\'' | '"' => self.string(c)?,
             '`' if dialect.backticks() => {
@@ -227,6 +263,17 @@ impl Tokenizer<'_> {
                 self.at = end;
             }
             '%' if self.holes => self.percent_hole(),
+            _ => return Some(false),
+        }
+        Some(true)
+    }
+
+    /// Read a command of a database client that starts at `c`. Whether it
+    /// did.
+    fn client_step(&mut self, c: char, next: Option<char>, starts_statement: bool) -> bool {
+        let dialect = self.dialect;
+        let at = self.at;
+        match c {
             // A variable the client fills in, where a statement starts: `psql`'s
             // `:name`, `:'name'` and `:"name"`, and `sqlcmd`'s `$(name)`. What it
             // holds is not on the line.
@@ -241,7 +288,6 @@ impl Tokenizer<'_> {
                 self.at = hole_end(&self.chars, at).unwrap_or(self.chars.len());
                 self.tokens.push(Token::Hole);
             }
-            '$' => self.dollar()?,
             '\\' if dialect == Dialect::Postgres => self.psql_backslash(next),
             // `\g` and `\G` end a statement, as `;` does.
             '\\' if matches!(dialect, Dialect::MySql | Dialect::ClickHouse)
@@ -278,13 +324,9 @@ impl Tokenizer<'_> {
             {
                 self.meta_line();
             }
-            c if is_word_char(c) => self.word(),
-            c => {
-                self.tokens.push(Token::Symbol(c));
-                self.at += 1;
-            }
+            _ => return false,
         }
-        Some(())
+        true
     }
 
     /// A block comment. A `/*!` or `/*M!` one is `MySQL`'s: the text in it

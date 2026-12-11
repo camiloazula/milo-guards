@@ -101,7 +101,16 @@ fn the_shape_of_a_pattern_skips_the_parts_that_name_nothing() {
     assert_eq!(shape("*/../*.log", posix), Shape::Entries);
 }
 
-fn brackets(pattern: &str, windows: bool, zsh: bool, shared: bool) -> Vec<Option<(Token, usize)>> {
+/// Which marks the scan of each bracket starts with.
+#[derive(Clone, Copy)]
+enum Marks {
+    /// The marks the scans before it left.
+    Shared,
+    /// None.
+    Fresh,
+}
+
+fn brackets(pattern: &str, windows: bool, zsh: bool, marks: Marks) -> Vec<Option<(Token, usize)>> {
     let chars: Vec<char> = pattern.chars().collect();
     let last_close = chars.iter().rposition(|c| *c == ']');
     let mut dead = vec![false; chars.len()];
@@ -113,8 +122,11 @@ fn brackets(pattern: &str, windows: bool, zsh: bool, shared: bool) -> Vec<Option
             '`' if windows && at < chars.len() => at += 1,
             '[' if last_close.is_some_and(|close| at <= close) => {
                 let mut clean = vec![false; chars.len()];
-                let marks = if shared { &mut dead } else { &mut clean };
-                let read = class(&chars[at..], windows, zsh, &mut marks[at..]);
+                let held = match marks {
+                    Marks::Shared => &mut dead,
+                    Marks::Fresh => &mut clean,
+                };
+                let read = class(&chars[at..], windows, zsh, &mut held[at..]);
                 if let Some((_, used)) = &read {
                     at += used;
                 }
@@ -148,8 +160,8 @@ fn a_failed_scan_marks_only_what_fails_the_same_way_from_elsewhere() {
     for pattern in &patterns {
         for (windows, zsh) in [(false, false), (false, true), (true, false)] {
             assert_eq!(
-                brackets(pattern, windows, zsh, true),
-                brackets(pattern, windows, zsh, false),
+                brackets(pattern, windows, zsh, Marks::Shared),
+                brackets(pattern, windows, zsh, Marks::Fresh),
                 "{pattern:?} windows: {windows} zsh: {zsh}"
             );
         }

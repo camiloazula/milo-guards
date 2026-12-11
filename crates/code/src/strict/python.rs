@@ -145,10 +145,15 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
     if !clean {
         return None;
     }
+    let known = Known {
+        code,
+        assigned: &assigned,
+        imported: &imported,
+        python2,
+    };
     let mut whole = true;
     walk(budget, root, |node, field, above| {
-        whole =
-            shallow(above) && python_node(node, field, above, code, &assigned, &imported, python2);
+        whole = shallow(above) && python_node(node, field, above, &known);
         whole
     });
     // Python loads modules from the folder it runs in without an import
@@ -158,20 +163,30 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
     whole.then_some(true)
 }
 
+/// What Python code names, for [`python_node`].
+pub(super) struct Known<'a> {
+    /// The code.
+    code: &'a str,
+    /// The names the code sets.
+    assigned: &'a HashSet<String>,
+    /// The modules the code imports.
+    imported: &'a HashSet<String>,
+    /// Whether the code is Python 2.
+    python2: bool,
+}
+
 pub(super) fn python_node(
     node: Node<'_>,
     field: Option<&str>,
     above: &[Ancestor<'_>],
-    code: &str,
-    assigned: &HashSet<String>,
-    imported: &HashSet<String>,
-    python2: bool,
+    known: &Known<'_>,
 ) -> bool {
+    let code = known.code;
     // A token (`(`, `,`, an operator) is the business of the node it is in.
     if !node.is_named() {
         return true;
     }
-    let modules = python_modules(python2);
+    let modules = python_modules(known.python2);
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
         "module"
@@ -245,43 +260,62 @@ pub(super) fn python_node(
             all
         }
         "dotted_name" => parent == Some("import_statement"),
-        "identifier" => {
-            let name = text(node, code);
-            plain_name(name)
-                && match (parent, field) {
-                    (Some("dotted_name"), _) => true,
-                    (Some("call"), Some("function")) => {
-                        PYTHON_CALLS.contains(&name) && !assigned.contains(name)
-                    }
-                    // A module is a name once the code imports it.
-                    (Some("attribute"), Some("object")) => {
-                        imported.contains(name) || assigned.contains(name)
-                    }
-                    (Some("attribute"), Some("attribute")) => !name.starts_with('_'),
-                    (Some("keyword_argument"), Some("name")) => true,
-                    _ => assigned.contains(name),
-                }
-        }
-        "attribute" => {
-            let (Some(object), Some(attribute)) = (
-                node.child_by_field_name("object"),
-                node.child_by_field_name("attribute"),
-            ) else {
-                return false;
-            };
-            let name = text(attribute, code);
-            let call = parent == Some("call") && field == Some("function");
-            if name.starts_with('_') {
-                return false;
-            }
-            if object.kind() == "identifier" && modules.contains(&text(object, code)) {
-                return python_member(text(object, code), name, call);
-            }
-            true
-        }
+        "identifier" => python_identifier(node, field, parent, known),
+        "attribute" => python_attribute(node, field, parent, known),
         "call" => node
             .child_by_field_name("function")
             .is_some_and(|function| matches!(function.kind(), "identifier" | "attribute")),
         _ => false,
     }
+}
+
+/// Whether a name is one the reading allows: a known call, an imported
+/// module, or a name the code assigned.
+fn python_identifier(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    known: &Known<'_>,
+) -> bool {
+    let name = text(node, known.code);
+    plain_name(name)
+        && match (parent, field) {
+            (Some("dotted_name"), _) => true,
+            (Some("call"), Some("function")) => {
+                PYTHON_CALLS.contains(&name) && !known.assigned.contains(name)
+            }
+            // A module is a name once the code imports it.
+            (Some("attribute"), Some("object")) => {
+                known.imported.contains(name) || known.assigned.contains(name)
+            }
+            (Some("attribute"), Some("attribute")) => !name.starts_with('_'),
+            (Some("keyword_argument"), Some("name")) => true,
+            _ => known.assigned.contains(name),
+        }
+}
+
+/// Whether an attribute is a member the reading allows.
+fn python_attribute(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    known: &Known<'_>,
+) -> bool {
+    let code = known.code;
+    let (Some(object), Some(attribute)) = (
+        node.child_by_field_name("object"),
+        node.child_by_field_name("attribute"),
+    ) else {
+        return false;
+    };
+    let name = text(attribute, code);
+    let call = parent == Some("call") && field == Some("function");
+    if name.starts_with('_') {
+        return false;
+    }
+    if object.kind() == "identifier" && python_modules(known.python2).contains(&text(object, code))
+    {
+        return python_member(text(object, code), name, call);
+    }
+    true
 }

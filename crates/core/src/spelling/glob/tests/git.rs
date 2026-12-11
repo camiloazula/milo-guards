@@ -526,6 +526,11 @@ fn posix_classes_inside_a_bracket() {
     assert!(matches("[[:blank:]]x", "\tx", posix, false));
     assert!(matches("[[:xdigit:]]x", "fx", posix, false));
     assert!(!matches("[[:xdigit:]]x", "gx", posix, false));
+}
+
+#[test]
+fn posix_classes_beside_a_range_or_a_literal_or_negated_and_ones_not_read_exactly() {
+    let posix = Flavour::Posix;
     // Negated, and with a range or a literal beside the class.
     assert!(matches("[![:alpha:]]x", "1x", posix, false));
     assert!(!matches("[![:alpha:]]x", "bx", posix, false));

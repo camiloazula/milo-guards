@@ -374,7 +374,7 @@ fn varied(candidate: &Candidate<'_>) -> bool {
 
 // ---- secrets ----
 
-#[allow(clippy::too_many_lines, reason = "one table, read top to bottom")]
+#[allow(clippy::too_many_lines, reason = "a table of rules, one row each")]
 fn secrets() -> Vec<Spec> {
     use Rule::{
         ApiKey, BasicAuth, BearerToken, CloudKey, ConnectionString, GenericSecret, Jwt, PrivateKey,

@@ -262,27 +262,12 @@ fn readings_at_the_bounds_fit_a_small_stack() {
         .unwrap();
 }
 
-#[test]
-#[allow(
-    clippy::disallowed_types,
-    clippy::disallowed_methods,
-    reason = "the readings run on a thread with a small stack"
-)]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
-fn code_only_one_bound_stops_is_not_read() {
-    // Valid code, each with a delete after it, that one bound of the scan
-    // alone stops, so that a bound taken away fails here: nested past the
-    // depth, five `await`s before a `/`, five spaces only the grammar
-    // passes over, five stars where Python allows none, a backtick in
-    // Python, and, counted on the bytes alone, 300 stars after an operator
-    // and brackets past the depth, all in strings; and Ruby's (below). Read
-    // on a thread of [`STACK`] bytes, each is an `Unread` alone.
+/// Valid JavaScript and Python, each with a delete after it, that one bound
+/// of the scan alone stops: whether it is Python, and the code.
+fn javascript_and_python_shapes() -> Vec<(bool, String)> {
     let deep = MAX_TREE_DEPTH * 5;
     let awaited: Vec<String> = (0..5).map(|i| format!("await /a{i}/")).collect();
-    let shapes: Vec<(bool, String)> = vec![
+    vec![
         (
             false,
             format!(
@@ -334,7 +319,11 @@ fn code_only_one_bound_stops_is_not_read() {
             true,
             "x = `a`\nimport shutil\nshutil.rmtree('/home/me')\n".to_string(),
         ),
-    ];
+    ]
+}
+
+/// Ruby code, each past one bound alone.
+fn ruby_one_bound() -> Vec<String> {
     // Ruby, each past one bound alone: a heredoc's word longer than it holds, a
     // ninth heredoc open at once, 65 literals open one in another's field,
     // a `%` literal nested 201 deep, 151 `#{` in a string that reads none
@@ -352,7 +341,7 @@ fn code_only_one_bound_stops_is_not_read() {
         }
         format!("x = [{}]\n{bodies}{delete}", words.join(", "))
     };
-    let ruby: Vec<String> = vec![
+    vec![
         format!(
             "x = <<{}\na\n{}\n{delete}",
             "W".repeat(300),
@@ -371,13 +360,17 @@ fn code_only_one_bound_stops_is_not_read() {
             "(".repeat(2 * MAX_TREE_DEPTH),
             ")".repeat(2 * MAX_TREE_DEPTH)
         ),
-    ];
+    ]
+}
+
+/// Perl code, each past one bound alone.
+fn perl_one_bound() -> Vec<String> {
     // Perl, each past one bound alone (and not parsed): 41 quotes that are no plain strings, a ninth
     // heredoc, a word of nine characters, a quoted one a line's end cuts,
     // brackets past the depth in a string and nested past it as code, and a
     // blank the libraries class differently.
     let delete = "unlink('/home/me');\n";
-    let perl: Vec<String> = vec![
+    vec![
         format!("print {};\n{delete}", vec!["\"a)\""; 21].join(", ")),
         format!("print({});\n{delete}", ["<<A"; 8].join(", ")),
         format!(
@@ -393,7 +386,26 @@ fn code_only_one_bound_stops_is_not_read() {
             ")".repeat(2 * MAX_TREE_DEPTH)
         ),
         format!("print \"a@\u{a0}b\";\n{delete}"),
-    ];
+    ]
+}
+
+#[test]
+#[allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the readings run on a thread with a small stack"
+)]
+fn code_only_one_bound_stops_is_not_read() {
+    // Valid code, each with a delete after it, that one bound of the scan
+    // alone stops, so that a bound taken away fails here: nested past the
+    // depth, five `await`s before a `/`, five spaces only the grammar
+    // passes over, five stars where Python allows none, a backtick in
+    // Python, and, counted on the bytes alone, 300 stars after an operator
+    // and brackets past the depth, all in strings; and Ruby's (below). Read
+    // on a thread of [`STACK`] bytes, each is an `Unread` alone.
+    let shapes = javascript_and_python_shapes();
+    let ruby = ruby_one_bound();
+    let perl = perl_one_bound();
     std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || {

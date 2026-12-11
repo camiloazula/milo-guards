@@ -339,32 +339,7 @@ pub(super) fn ruby_node(
             .is_some_and(|open| matches!(text(open, code), "\"" | "'")),
         "binary" => node
             .child_by_field_name("operator")
-            .is_some_and(|operator| {
-                matches!(
-                    text(operator, code),
-                    "+" | "-"
-                        | "*"
-                        | "/"
-                        | "%"
-                        | "**"
-                        | "=="
-                        | "!="
-                        | "<"
-                        | ">"
-                        | "<="
-                        | ">="
-                        | "<=>"
-                        | "&&"
-                        | "||"
-                        | "and"
-                        | "or"
-                        | "&"
-                        | "|"
-                        | "^"
-                        | "<<"
-                        | ">>"
-                )
-            }),
+            .is_some_and(|operator| ruby_binary_operator(text(operator, code))),
         "unary" => node
             .child_by_field_name("operator")
             .is_some_and(|operator| matches!(text(operator, code), "!" | "-" | "+" | "~" | "not")),
@@ -377,33 +352,8 @@ pub(super) fn ruby_node(
         "operator_assignment" => node
             .child_by_field_name("left")
             .is_some_and(|left| left.kind() == "identifier"),
-        "identifier" => {
-            let name = text(node, code);
-            // A method's name may end in `?` (`zero?`); the call holds it to
-            // the list.
-            if (parent, field) == (Some("call"), Some("method")) {
-                return plain_name(name.strip_suffix('?').unwrap_or(name));
-            }
-            plain_name(name)
-                && match (parent, field) {
-                    (Some("assignment" | "operator_assignment"), Some("left"))
-                    | (Some("left_assignment_list"), _) => true,
-                    // A local, past where the code first sets it.
-                    _ => assigned
-                        .get(name)
-                        .is_some_and(|first| *first < node.start_byte()),
-                }
-        }
-        "constant" => {
-            let name = text(node, code);
-            match (parent, field) {
-                (Some("call"), Some("method")) => true,
-                (Some("call"), Some("receiver")) => matches!(name, "Math" | "File"),
-                (Some("scope_resolution"), Some("scope")) => name == "Math",
-                (Some("scope_resolution"), Some("name")) => true,
-                _ => false,
-            }
-        }
+        "identifier" => ruby_identifier(node, field, parent, code, assigned),
+        "constant" => ruby_constant(text(node, code), field, parent),
         "scope_resolution" => {
             node.child_by_field_name("scope")
                 .is_some_and(|scope| text(scope, code) == "Math")
@@ -411,34 +361,111 @@ pub(super) fn ruby_node(
                     .child_by_field_name("name")
                     .is_some_and(|name| ruby_math(text(name, code), true))
         }
-        "call" => {
-            if node.child_by_field_name("block").is_some() {
-                return false;
-            }
-            let Some(method) = node.child_by_field_name("method") else {
-                return false;
-            };
-            let name = text(method, code);
-            if node
-                .child_by_field_name("operator")
-                .is_some_and(|operator| text(operator, code) == "::")
-            {
-                return false;
-            }
-            match node.child_by_field_name("receiver") {
-                None => RUBY_CALLS.contains(&name) && !assigned.contains_key(name),
-                Some(receiver) if receiver.kind() == "constant" => match text(receiver, code) {
-                    "Math" => ruby_math(name, false),
-                    // The files it opens are the reader's acts, by a path
-                    // written whole that is no command (Ruby 2.5 and before,
-                    // and JRuby, run `File.read('|cmd')`), and by a mode that
-                    // only reads.
-                    "File" => RUBY_FILE_METHODS.contains(&name) && ruby_file_call(node, code),
-                    _ => false,
-                },
-                Some(_) => RUBY_METHODS.contains(&name),
-            }
-        }
+        "call" => ruby_call(node, code, assigned),
         _ => false,
+    }
+}
+
+/// Whether `operator` is a binary operator the reading allows.
+#[cfg(feature = "ruby")]
+fn ruby_binary_operator(operator: &str) -> bool {
+    matches!(
+        operator,
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "**"
+            | "=="
+            | "!="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+            | "<=>"
+            | "&&"
+            | "||"
+            | "and"
+            | "or"
+            | "&"
+            | "|"
+            | "^"
+            | "<<"
+            | ">>"
+    )
+}
+
+/// Whether a name is one the reading allows: a method's name, a name being
+/// assigned, or a local read after the code first sets it.
+#[cfg(feature = "ruby")]
+fn ruby_identifier(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    code: &str,
+    assigned: &std::collections::HashMap<String, usize>,
+) -> bool {
+    let name = text(node, code);
+    // A method's name may end in `?` (`zero?`); the call holds it to
+    // the list.
+    if (parent, field) == (Some("call"), Some("method")) {
+        return plain_name(name.strip_suffix('?').unwrap_or(name));
+    }
+    plain_name(name)
+        && match (parent, field) {
+            (Some("assignment" | "operator_assignment"), Some("left"))
+            | (Some("left_assignment_list"), _) => true,
+            // A local, past where the code first sets it.
+            _ => assigned
+                .get(name)
+                .is_some_and(|first| *first < node.start_byte()),
+        }
+}
+
+/// Whether a constant is one the reading allows: `Math` and `File`, where
+/// they are named.
+#[cfg(feature = "ruby")]
+fn ruby_constant(name: &str, field: Option<&str>, parent: Option<&str>) -> bool {
+    match (parent, field) {
+        (Some("call"), Some("method")) => true,
+        (Some("call"), Some("receiver")) => matches!(name, "Math" | "File"),
+        (Some("scope_resolution"), Some("scope")) => name == "Math",
+        (Some("scope_resolution"), Some("name")) => true,
+        _ => false,
+    }
+}
+
+/// Whether a call is one the reading allows, by its receiver and its name.
+#[cfg(feature = "ruby")]
+fn ruby_call(
+    node: Node<'_>,
+    code: &str,
+    assigned: &std::collections::HashMap<String, usize>,
+) -> bool {
+    if node.child_by_field_name("block").is_some() {
+        return false;
+    }
+    let Some(method) = node.child_by_field_name("method") else {
+        return false;
+    };
+    let name = text(method, code);
+    if node
+        .child_by_field_name("operator")
+        .is_some_and(|operator| text(operator, code) == "::")
+    {
+        return false;
+    }
+    match node.child_by_field_name("receiver") {
+        None => RUBY_CALLS.contains(&name) && !assigned.contains_key(name),
+        Some(receiver) if receiver.kind() == "constant" => match text(receiver, code) {
+            "Math" => ruby_math(name, false),
+            // The files it opens are the reader's acts, by a path
+            // written whole that is no command (Ruby 2.5 and before,
+            // and JRuby, run `File.read('|cmd')`), and by a mode that
+            // only reads.
+            "File" => RUBY_FILE_METHODS.contains(&name) && ruby_file_call(node, code),
+            _ => false,
+        },
+        Some(_) => RUBY_METHODS.contains(&name),
     }
 }

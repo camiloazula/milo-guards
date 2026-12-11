@@ -98,16 +98,21 @@ fn a_named_secret_changes_only_what_can_reach_it() {
     }
 }
 
+/// The named secrets of a project: a file, a folder and a hidden file.
+fn repo_secrets() -> Paths {
+    common::cases::posix().with_secrets([
+        Secret::file("/home/me/work/repo/deploy/token.json", "the deploy token"),
+        Secret::folder("/home/me/work/repo/keys", "the project's keys"),
+        Secret::file("/home/me/work/repo/.env", "the project's environment file"),
+    ])
+}
+
 /// After a `cd` the guard cannot follow, a relative name may be a named
 /// secret wherever the folder is: one that spells its last names, or a
 /// pattern that can pick them, and below a named folder.
 #[test]
 fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
-    let paths = common::cases::posix().with_secrets([
-        Secret::file("/home/me/work/repo/deploy/token.json", "the deploy token"),
-        Secret::folder("/home/me/work/repo/keys", "the project's keys"),
-        Secret::file("/home/me/work/repo/.env", "the project's environment file"),
-    ]);
+    let paths = repo_secrets();
     let resolver = Resolver::new(&paths);
     let named =
         |rest, hidden| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, hidden);
@@ -153,6 +158,14 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     // A pattern of nothing but wildcards may be any of them.
     assert_eq!(named("*", false), Some("the deploy token".into()));
     assert_eq!(named("*.pem", false), None);
+}
+
+#[test]
+fn a_name_from_an_unknown_folder_is_not_matched_by_what_does_not_spell_a_last_name() {
+    let paths = repo_secrets();
+    let resolver = Resolver::new(&paths);
+    let named =
+        |rest, hidden| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, hidden);
     // A name that does not spell a named path's own last name, a file with
     // something below it, and what has a root or a `~`, are not; a `..` is
     // applied, and one above the first name climbs to another such folder.
@@ -177,6 +190,10 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
         named("*env", true),
         Some("the project's environment file".into())
     );
+}
+
+#[test]
+fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard() {
     // A `~` is the home directory, not a folder of that name.
     let tilde = common::cases::posix()
         .with_secrets([Secret::file("/home/me/work/repo/~/.env", "the tilde file")]);

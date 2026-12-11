@@ -623,28 +623,12 @@ fn parse_once(
     code: &str,
     quiet: Option<usize>,
 ) -> Parsed {
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
     use std::ops::ControlFlow;
     use std::rc::Rc;
-    let mut spent = budget.spent.get();
+    let spent = budget.spent.get();
     let read_to = Rc::new(Cell::new(0_usize));
-    let logged = Rc::new(RefCell::new(Logged {
-        erred: false,
-        accepted: false,
-        level: spent.level,
-        most_level: spent.level,
-        counted_at: 0,
-        read_to: Rc::clone(&read_to),
-        selected: 0,
-    }));
-    if quiet.is_none() {
-        let logged = Rc::clone(&logged);
-        parser.set_logger(Some(Box::new(move |kind, message: &str| {
-            if kind == tree_sitter::LogType::Parse {
-                logged.borrow_mut().parse_entry(message);
-            }
-        })));
-    }
+    let logged = start_log(parser, spent.level, &read_to, quiet.is_none());
     let weight = if quiet.is_none() { LOGGED_WEIGHT } else { 1 };
     let bytes = code.as_bytes();
     let handed = Cell::new(spent.handed);
@@ -704,34 +688,95 @@ fn parse_once(
     if quiet.is_none() {
         parser.set_logger(None);
     }
+    // A text cut short by the bytes handed may still give a tree, of less
+    // than the code.
+    let stopped = past.get() || over_handed() || over_logged();
+    let ended = Ended {
+        reports: reports.get(),
+        handed: handed.get(),
+        quiet_steps: quiet.map(|_| steps.get()),
+        in_error: in_error.get(),
+        stopped,
+    };
     let log = logged.borrow();
+    let parsed = settle(budget, spent, &log, ended, tree);
+    drop(log);
+    parsed
+}
+
+/// Start the parse log for [`parse_once`] when `logging`: the shared record
+/// the parser's logger fills in, starting at `level`.
+fn start_log(
+    parser: &mut tree_sitter::Parser,
+    level: usize,
+    read_to: &std::rc::Rc<std::cell::Cell<usize>>,
+    logging: bool,
+) -> std::rc::Rc<std::cell::RefCell<Logged>> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let logged = Rc::new(RefCell::new(Logged {
+        erred: false,
+        accepted: false,
+        level,
+        most_level: level,
+        counted_at: 0,
+        read_to: Rc::clone(read_to),
+        selected: 0,
+    }));
+    if logging {
+        let logged = Rc::clone(&logged);
+        parser.set_logger(Some(Box::new(move |kind, message: &str| {
+            if kind == tree_sitter::LogType::Parse {
+                logged.borrow_mut().parse_entry(message);
+            }
+        })));
+    }
+    logged
+}
+
+/// What one parse of [`parse_once`] counted, once the parser returned.
+struct Ended {
+    reports: usize,
+    handed: usize,
+    /// The steps of a run without the log, none for a run with it.
+    quiet_steps: Option<usize>,
+    in_error: bool,
+    stopped: bool,
+}
+
+/// Add what a parse spent to the budget and say what it gave.
+fn settle(
+    budget: &Budget,
+    mut spent: Spent,
+    log: &Logged,
+    ended: Ended,
+    tree: Option<tree_sitter::Tree>,
+) -> Parsed {
     spent.level = log.level;
     spent.tangled = spent.tangled.max(log.most_level.div_ceil(1024));
     spent.selected = spent.selected.saturating_add(log.selected);
-    drop(log);
-    spent.reports = reports.get();
-    spent.handed = handed.get();
-    if quiet.is_some() {
-        spent.quiet = spent.quiet.saturating_add(steps.get());
+    spent.reports = ended.reports;
+    spent.handed = ended.handed;
+    if let Some(steps) = ended.quiet_steps {
+        spent.quiet = spent.quiet.saturating_add(steps);
     }
-    // A text cut short by the bytes handed may still give a tree, of less
-    // than the code.
-    spent.stopped = past.get() || over_handed() || over_logged();
+    spent.stopped = ended.stopped;
+    let mut in_error = ended.in_error;
     let tree = match tree {
         _ if spent.stopped => None,
         Some(tree) if tree.root_node().has_error() => {
-            in_error.set(true);
+            in_error = true;
             None
         }
         tree => tree,
     };
-    if in_error.get() && !spent.stopped {
+    if in_error && !spent.stopped {
         spent.errors = spent.errors.saturating_add(1);
     }
     budget.spent.set(spent);
     match tree {
         _ if spent.stopped => Parsed::Stopped,
-        _ if in_error.get() => Parsed::Error,
+        _ if in_error => Parsed::Error,
         Some(tree) => Parsed::Tree(tree),
         None => Parsed::Failed,
     }

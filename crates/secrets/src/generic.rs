@@ -123,7 +123,17 @@ pub(crate) fn scan(reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
                 .is_env_line(written, name_at);
         // A word of a locale file under a key of data, not a password.
         let label = value.quoted && key_quoted && is_label(raw);
-        if !label && accept(word, raw, value.quoted, tied, env_file) {
+        if !label
+            && accept(
+                word,
+                raw,
+                &Written {
+                    quoted: value.quoted,
+                    tied,
+                    env_file,
+                },
+            )
+        {
             out.push(Hit {
                 rule: Rule::GenericSecret,
                 reason: "holds a password or secret",
@@ -443,9 +453,24 @@ fn is_machine_word(word: &str) -> bool {
 /// The shortest quoted value read as the value of a machine's key.
 const MIN_MACHINE_VALUE: usize = 8;
 
+/// How a value was written, for [`accept`].
+struct Written {
+    /// Whether the value was in quotes.
+    quoted: bool,
+    /// Whether the name and the value are joined by `=` with no space.
+    tied: bool,
+    /// Whether the line is only `NAME=value`, an environment file's.
+    env_file: bool,
+}
+
 /// Whether the value read after a name that ends in `word` is a secret.
 /// `raw` is the value as it was written.
-fn accept(word: &str, raw: &str, quoted: bool, tied: bool, env_file: bool) -> bool {
+fn accept(word: &str, raw: &str, written: &Written) -> bool {
+    let Written {
+        quoted,
+        tied,
+        env_file,
+    } = *written;
     let decoded = Reading::new(raw);
     let whole = decoded.text();
     // What closes a statement or a list is not part of the word before it.

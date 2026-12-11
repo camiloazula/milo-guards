@@ -128,6 +128,7 @@ pub(super) fn extend(object: &str, attribute: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "a table of call names, one arm each")]
 pub(super) fn kind(name: &str) -> Option<Kind> {
     Some(match name {
         "os.remove"

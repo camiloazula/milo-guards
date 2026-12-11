@@ -8,74 +8,13 @@ use crate::Time::{Grows, Stops};
 use crate::{serial, took, Grown, Time};
 use milo_guards_shell::Shell;
 
-#[test]
-#[cfg_attr(
-    any(coverage, debug_assertions),
-    ignore = "timing: `just timing` runs it in an optimized build"
-)]
+/// Each shape that once stalled a grammar or a rule, with how its time must grow.
 #[allow(
     clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
+    reason = "a table of line shapes, one row each"
 )]
-fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
-    let _serial = serial();
-    // Each took from half a second to over a minute in a release build: the
-    // grammar went back over the rest of the line at every token (stopped
-    // by the budget of what its lexer reads, `MAX_LEXED` in `unit/limits.rs`), a
-    // pipeline ending in an error (counted, `MAX_PIPES` in `tangled.rs`,
-    // also behind a shift in arithmetic and through compound commands),
-    // the readings of `Copy-Item` and `Move-Item` taken pair by pair (now
-    // once for each spelling), each path of `New-Item` joined with each item
-    // of a list given to its `-Name` (one name, the list joined), a folder one deeper at each `cd` read again
-    // for every path (`MAX_DIR_LEN` in `unit/limits.rs`, which folds a round trip
-    // down and back up), PowerShell's children asked one by one for the
-    // next, and a long word read back to its start at each `(` (`qualifier` in
-    // `posix/join.rs`). Brackets left open, where the grammar recovers from an
-    // error at each (PowerShell's lexer also reads on to the next `}` at
-    // each `${`), took a tenth of a second to a second at the length limit,
-    // and 3.4 s on a slow machine for `${` repeated, inside the budget of
-    // what a lexer reads: they are counted before parsing (`Openers` in
-    // `tangled.rs`). A chain of PowerShell assignments (`$a = $a = … gc
-    // .env`), whose value was read again for its variables at each level,
-    // took over two seconds in a debug build: each level now reads only its
-    // own nodes (`variables` in `powershell.rs`). A path is judged again from
-    // each other folder a `cd` that may have failed or not run may have left
-    // the line in, which made the `cd` rows two to three times slower until a
-    // `cd ..` back from one after `&&` added none and every folder only known
-    // when it runs counted as one (`MAX_ELSEWHERE` in `unit/limits.rs`). Noise the
-    // POSIX and PowerShell grammars recover from at every token (`${a}`,
-    // `1 2 ` or `$a[0]` repeated, `{` ten deep then closed) took a second at
-    // the length limit, a few tens of microseconds for each recovery, while
-    // it read no more text than a plain line: the recoveries are counted
-    // from the grammar's log (`MAX_RECOVERIES` in `unit/limits.rs`). A `cp` of
-    // thousands of names into a folder thousands of bytes long placed each
-    // name with the whole folder, for every time it was given: each name is
-    // now placed once, and the bytes placed are counted (`MAX_LANDING_BYTES`
-    // in `detect/writes.rs`), also where the copies are followed for a send
-    // (`copied_by` in `detect/send/copies.rs`). The log the recoveries are counted
-    // from makes the lines that read the same 30 to 70 per cent slower (a
-    // parse first runs without it for a line's first steps, `MAX_QUIET` in
-    // `unit/limits.rs`, which a line of a few kilobytes fits, so a longer line
-    // still pays for it): the slowest, a `cd` back up in PowerShell or a
-    // runner that starts another, take up to 190 ms at the length limit in
-    // an optimized build, which a fixed bound of 250 ms left no room for on
-    // a busy machine. So each row is held to how its time grows instead:
-    // written at the length limit (its counts are the ones a line of 64 KB
-    // has, `at`) and a quarter as long, the one takes about four times as
-    // long as the other, not sixteen. A row read only to a budget or a
-    // count, past which it stops (the openers counted before parsing, the
-    // recoveries and the characters a grammar's lexer moves over counted
-    // from its log), takes no longer past it, so two lengths cannot show how
-    // its time grows: at each of several lengths, below and past the count,
-    // the line four times as long takes at most ten times as long instead
-    // (`Stops`), not a fixed bound. The shapes cmd's grammar reads in quadratic time
-    // below the budget of what its lexer reads (`@`, `()`, `(echo) `,
-    // `cd x; echo y > NUL; `, `echo ` then `$((1<<2)); echo `, and
-    // `for %%i in (a) do ` repeated) are held to that count instead, in
-    // every build (`tests/lexer_budget.rs`): on GitHub's runner their time
-    // grew many times more than the machine's speed explains. Every row is
-    // timed, and the test names every one that is over its bound at once.
-    let rows: Vec<(Shell, Time, Grown)> = vec![
+fn stalled_rows() -> Vec<(Shell, Time, Grown)> {
+    vec![
         (
             Shell::PowerShell,
             Grows,
@@ -653,7 +592,73 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
             Box::new(|size| fit("$a = ", "", "gc .env", size)),
         ),
         (Shell::PowerShell, Grows, Box::new(distinct_assignments)),
-    ];
+    ]
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
+    let _serial = serial();
+    // Each took from half a second to over a minute in a release build: the
+    // grammar went back over the rest of the line at every token (stopped
+    // by the budget of what its lexer reads, `MAX_LEXED` in `unit/limits.rs`), a
+    // pipeline ending in an error (counted, `MAX_PIPES` in `tangled.rs`,
+    // also behind a shift in arithmetic and through compound commands),
+    // the readings of `Copy-Item` and `Move-Item` taken pair by pair (now
+    // once for each spelling), each path of `New-Item` joined with each item
+    // of a list given to its `-Name` (one name, the list joined), a folder one deeper at each `cd` read again
+    // for every path (`MAX_DIR_LEN` in `unit/limits.rs`, which folds a round trip
+    // down and back up), PowerShell's children asked one by one for the
+    // next, and a long word read back to its start at each `(` (`qualifier` in
+    // `posix/join.rs`). Brackets left open, where the grammar recovers from an
+    // error at each (PowerShell's lexer also reads on to the next `}` at
+    // each `${`), took a tenth of a second to a second at the length limit,
+    // and 3.4 s on a slow machine for `${` repeated, inside the budget of
+    // what a lexer reads: they are counted before parsing (`Openers` in
+    // `tangled.rs`). A chain of PowerShell assignments (`$a = $a = … gc
+    // .env`), whose value was read again for its variables at each level,
+    // took over two seconds in a debug build: each level now reads only its
+    // own nodes (`variables` in `powershell.rs`). A path is judged again from
+    // each other folder a `cd` that may have failed or not run may have left
+    // the line in, which made the `cd` rows two to three times slower until a
+    // `cd ..` back from one after `&&` added none and every folder only known
+    // when it runs counted as one (`MAX_ELSEWHERE` in `unit/limits.rs`). Noise the
+    // POSIX and PowerShell grammars recover from at every token (`${a}`,
+    // `1 2 ` or `$a[0]` repeated, `{` ten deep then closed) took a second at
+    // the length limit, a few tens of microseconds for each recovery, while
+    // it read no more text than a plain line: the recoveries are counted
+    // from the grammar's log (`MAX_RECOVERIES` in `unit/limits.rs`). A `cp` of
+    // thousands of names into a folder thousands of bytes long placed each
+    // name with the whole folder, for every time it was given: each name is
+    // now placed once, and the bytes placed are counted (`MAX_LANDING_BYTES`
+    // in `detect/writes.rs`), also where the copies are followed for a send
+    // (`copied_by` in `detect/send/copies.rs`). The log the recoveries are counted
+    // from makes the lines that read the same 30 to 70 per cent slower (a
+    // parse first runs without it for a line's first steps, `MAX_QUIET` in
+    // `unit/limits.rs`, which a line of a few kilobytes fits, so a longer line
+    // still pays for it): the slowest, a `cd` back up in PowerShell or a
+    // runner that starts another, take up to 190 ms at the length limit in
+    // an optimized build, which a fixed bound of 250 ms left no room for on
+    // a busy machine. So each row is held to how its time grows instead:
+    // written at the length limit (its counts are the ones a line of 64 KB
+    // has, `at`) and a quarter as long, the one takes about four times as
+    // long as the other, not sixteen. A row read only to a budget or a
+    // count, past which it stops (the openers counted before parsing, the
+    // recoveries and the characters a grammar's lexer moves over counted
+    // from its log), takes no longer past it, so two lengths cannot show how
+    // its time grows: at each of several lengths, below and past the count,
+    // the line four times as long takes at most ten times as long instead
+    // (`Stops`), not a fixed bound. The shapes cmd's grammar reads in quadratic time
+    // below the budget of what its lexer reads (`@`, `()`, `(echo) `,
+    // `cd x; echo y > NUL; `, `echo ` then `$((1<<2)); echo `, and
+    // `for %%i in (a) do ` repeated) are held to that count instead, in
+    // every build (`tests/lexer_budget.rs`): on GitHub's runner their time
+    // grew many times more than the machine's speed explains. Every row is
+    // timed, and the test names every one that is over its bound at once.
+    let rows = stalled_rows();
     let mut wrong = Vec::new();
     for (shell, time, line) in &rows {
         let longest = line(64 * 1024);

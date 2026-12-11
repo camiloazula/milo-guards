@@ -26,25 +26,45 @@ fn a_mongodb_atlas_uri_is_found_whole() {
     nothing_wrong(&bad);
 }
 
-#[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
-fn every_kind_of_key_in_every_dress_is_found_whole() {
-    let mut bad = Vec::new();
-    let aws = format!("AKIA{}", "Q7FAKE2TESTK3YZW");
-    let awssec = fill("FakeSecretAccessKey9Test/+", 40);
-    let gh = format!("ghp_{}", fill("FakeGitHubToken0123x", 36));
-    let ant = format!("sk-ant-api03-{}", fill("FakeAnthropicKey_09-", 95));
-    let jwt = format!(
+/// A fake AWS access key id.
+fn aws_id() -> String {
+    format!("AKIA{}", "Q7FAKE2TESTK3YZW")
+}
+
+/// A fake AWS secret access key.
+fn aws_secret() -> String {
+    fill("FakeSecretAccessKey9Test/+", 40)
+}
+
+/// A fake GitHub token.
+fn github_token() -> String {
+    format!("ghp_{}", fill("FakeGitHubToken0123x", 36))
+}
+
+/// A fake Anthropic key.
+fn anthropic_key() -> String {
+    format!("sk-ant-api03-{}", fill("FakeAnthropicKey_09-", 95))
+}
+
+/// A fake JWT.
+fn fake_jwt() -> String {
+    format!(
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.{}",
         fill("FakeSig_09-", 43)
-    );
-    // PEM
-    let body: Vec<String> = (0..4)
+    )
+}
+
+/// The four body lines of a fake key.
+fn key_body() -> Vec<String> {
+    (0..4)
         .map(|n| fill(&format!("FakeKeyBody{n}+/"), 64))
-        .collect();
+        .collect()
+}
+
+/// A private key in each PEM dress, a PGP, `PuTTY` and SSH2 key.
+fn pem_keys(bad: &mut Vec<String>) {
+    let body = key_body();
+    // PEM
     for kind in [
         "RSA PRIVATE KEY",
         "EC PRIVATE KEY",
@@ -57,50 +77,56 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
             "-----BEGIN {kind}-----\n{}\n-----END {kind}-----",
             body.join("\n")
         );
-        p(
-            &mut bad,
-            &format!("pem lf {kind}"),
-            &format!("x\n{lf}\ny"),
-            &lf,
-        );
+        p(bad, &format!("pem lf {kind}"), &format!("x\n{lf}\ny"), &lf);
         let crlf = lf.replace('\n', "\r\n");
         p(
-            &mut bad,
+            bad,
             &format!("pem crlf {kind}"),
             &format!("x\r\n{crlf}\r\ny"),
             &crlf,
         );
     }
     let pgp = format!("-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\nComment: Fake User <fake@example.org>\n\n{}\n=Ab3d\n-----END PGP PRIVATE KEY BLOCK-----", body.join("\n"));
-    p(&mut bad, "pgp with Comment <email>", &pgp, &pgp);
+    p(bad, "pgp with Comment <email>", &pgp, &pgp);
     let pgp2 = format!("-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\n\n{}\n=Ab3d\n-----END PGP PRIVATE KEY BLOCK-----", body.join("\n"));
-    p(&mut bad, "pgp plain", &pgp2, &pgp2);
+    p(bad, "pgp plain", &pgp2, &pgp2);
     let enc = format!("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF0123456789ABCDEF\n\n{}\n-----END RSA PRIVATE KEY-----", body.join("\n"));
-    p(&mut bad, "pem legacy encrypted", &enc, &enc);
+    p(bad, "pem legacy encrypted", &enc, &enc);
     let sa = format!("{{\"type\": \"service_account\", \"private_key\": \"-----BEGIN PRIVATE KEY-----\\n{}\\n-----END PRIVATE KEY-----\\n\", \"x\": 1}}", body.join("\\n"));
-    let inner =
-        &sa[sa.find("-----BEGIN").unwrap()..sa.find("-----END PRIVATE KEY-----").unwrap() + 25];
-    p(&mut bad, "google SA json", &sa, inner);
+    let inner = sa
+        .find("-----BEGIN")
+        .zip(sa.find("-----END PRIVATE KEY-----"))
+        .and_then(|(from, to)| sa.get(from..to + 25));
+    match inner {
+        Some(inner) => p(bad, "google SA json", &sa, inner),
+        None => bad.push("google SA json: the sample holds no key".to_string()),
+    }
     let py = format!("KEY = (\"-----BEGIN RSA PRIVATE KEY-----\\n\"\n       \"{}\\n\"\n       \"{}\\n\"\n       \"-----END RSA PRIVATE KEY-----\\n\")", body[0], body[1]);
     p(
-        &mut bad,
+        bad,
         "pem as concatenated py strings (body line 0)",
         &py,
         &body[0],
     );
     let dbl = format!("{{\"k\": \"{{\\\"private_key\\\": \\\"-----BEGIN PRIVATE KEY-----\\\\n{}\\\\n-----END PRIVATE KEY-----\\\"}}\"}}", body.join("\\\\n"));
-    p(&mut bad, "pem double-escaped json (body0)", &dbl, &body[0]);
+    p(bad, "pem double-escaped json (body0)", &dbl, &body[0]);
     let putty = format!(
         "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nPrivate-Lines: 1\n{}\n",
         body[0]
     );
-    p(&mut bad, "putty ppk private lines", &putty, &body[0]);
+    p(bad, "putty ppk private lines", &putty, &body[0]);
     let ssh2 = format!(
         "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\n{}\n---- END SSH2 ENCRYPTED PRIVATE KEY ----",
         body.join("\n")
     );
-    p(&mut bad, "ssh.com ssh2", &ssh2, &body[0]);
+    p(bad, "ssh.com ssh2", &ssh2, &body[0]);
+}
 
+/// An AWS key id and secret in each dress, and escaped.
+fn aws_keys(bad: &mut Vec<String>) {
+    let aws = aws_id();
+    let awssec = aws_secret();
+    let gh = github_token();
     // AWS
     for (l, t) in [
         ("start", format!("{aws} x")),
@@ -111,7 +137,7 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
         ("yaml", format!("k: {aws}")),
         ("export", format!("export AWS_ACCESS_KEY_ID={aws}")),
     ] {
-        p(&mut bad, &format!("aws id {l}"), &t, &aws);
+        p(bad, &format!("aws id {l}"), &t, &aws);
     }
     for (l, t) in [
         (
@@ -136,7 +162,7 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
             format!("[default]\naws_access_key_id={aws}\naws_secret_access_key={awssec}\n"),
         ),
     ] {
-        p(&mut bad, l, &t, &awssec);
+        p(bad, l, &t, &awssec);
     }
     // url-encoded / escapes
     let enc_aws = aws
@@ -145,30 +171,32 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
         .collect::<Vec<_>>()
         .concat();
     p(
-        &mut bad,
+        bad,
         "aws fully %-encoded",
         &format!("k={enc_aws}"),
         &enc_aws,
     );
     let mixed = format!("{}%{:02x}{}", &aws[..10], aws.as_bytes()[10], &aws[11..]);
-    p(
-        &mut bad,
-        "aws one %-escape",
-        &format!("k {mixed} x"),
-        &mixed,
-    );
+    p(bad, "aws one %-escape", &format!("k {mixed} x"), &mixed);
     let uenc = aws
         .chars()
         .map(|c| format!("\\u{:04x}", u32::from(c)))
         .collect::<Vec<_>>()
         .concat();
-    p(&mut bad, "aws \\u-encoded", &format!("\"{uenc}\""), &uenc);
+    p(bad, "aws \\u-encoded", &format!("\"{uenc}\""), &uenc);
     let zw = format!("{}\u{200b}{}", &gh[..10], &gh[10..]);
-    p(&mut bad, "gh zero-width", &format!("t {zw} t"), &zw);
+    p(bad, "gh zero-width", &format!("t {zw} t"), &zw);
+}
+
+/// A GitHub, Anthropic and JWT token.
+fn github_and_token_formats(bad: &mut Vec<String>) {
+    let gh = github_token();
+    let ant = anthropic_key();
+    let jwt = fake_jwt();
     // github
-    p(&mut bad, "gh", &format!("token: {gh}"), &gh);
+    p(bad, "gh", &format!("token: {gh}"), &gh);
     p(
-        &mut bad,
+        bad,
         "gh fine-grained",
         &format!(
             "x github_pat_{}_{} y",
@@ -181,31 +209,25 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
             fill("Fake59Chars0123456789abcdefghij", 59)
         ),
     );
+    p(bad, "anthropic", &format!("ANTHROPIC_API_KEY={ant}"), &ant);
+    p(bad, "jwt", &format!("Authorization: Bearer {jwt}"), &jwt);
     p(
-        &mut bad,
-        "anthropic",
-        &format!("ANTHROPIC_API_KEY={ant}"),
-        &ant,
-    );
-    p(
-        &mut bad,
-        "jwt",
-        &format!("Authorization: Bearer {jwt}"),
-        &jwt,
-    );
-    p(
-        &mut bad,
+        bad,
         "jwt in cookie",
         &format!("Cookie: session={jwt}; path=/"),
         &jwt,
     );
+}
+
+/// Slack, Discord and Telegram tokens.
+fn chat_tokens(bad: &mut Vec<String>) {
     // slack, discord, telegram
     let slackhook = format!(
         "https://hooks.slack.com/services/T0FAKE123/B0FAKE456/{}",
         fill("FakeHookSecret0123", 24)
     );
     p(
-        &mut bad,
+        bad,
         "slack webhook",
         &format!("url: {slackhook}"),
         &slackhook,
@@ -215,7 +237,7 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
         fill("FakeDiscordHook_-09", 68)
     );
     p(
-        &mut bad,
+        bad,
         "discord webhook",
         &format!("url: {discord_hook}"),
         &fill("FakeDiscordHook_-09", 68),
@@ -225,60 +247,63 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
         fill("FakeDiscordTok_-9", 38)
     );
     p(
-        &mut bad,
+        bad,
         "discord bot token",
         &format!("DISCORD: {discord_tok}"),
         &discord_tok,
     );
     let tg = format!("123456789:AA{}", fill("FakeTgBotTok_-09", 33));
+    p(bad, "telegram bot token", &format!("bot{tg}/getMe"), &tg);
     p(
-        &mut bad,
-        "telegram bot token",
-        &format!("bot{tg}/getMe"),
-        &tg,
-    );
-    p(
-        &mut bad,
+        bad,
         "telegram bot token bare",
         &format!("TELEGRAM {tg}"),
         &tg,
     );
+}
+
+/// An Azure storage key and SAS signature.
+fn azure_keys(bad: &mut Vec<String>) {
     // azure
     let azk = format!("{}==", fill("FakeAzureStorageKey0123+/", 86));
-    p(&mut bad, "azure conn string", &format!("DefaultEndpointsProtocol=https;AccountName=fakeacct;AccountKey={azk};EndpointSuffix=core.windows.net"), &azk);
+    p(bad, "azure conn string", &format!("DefaultEndpointsProtocol=https;AccountName=fakeacct;AccountKey={azk};EndpointSuffix=core.windows.net"), &azk);
     let sas = format!(
         "sv=2022-11-02&ss=b&srt=sco&sp=rwdlac&se=2030-01-01T00:00:00Z&sig={}%3D",
         fill("FakeSasSig0123AbCd", 43)
     );
     p(
-        &mut bad,
+        bad,
         "azure SAS sig",
         &format!("https://fake.blob.core.windows.net/?{sas}"),
         &fill("FakeSasSig0123AbCd", 43),
     );
+}
+
+/// Basic and bearer headers, Docker and npm credentials.
+fn authorization_headers(bad: &mut Vec<String>) {
     // headers
     let basic = "ZmFrZXVzZXI6ZmFrZXBhc3M5"; // fakeuser:fakepass9
     p(
-        &mut bad,
+        bad,
         "basic header",
         &format!("Authorization: Basic {basic}"),
         basic,
     );
     let bearer = fill("FakeOpaqueBearer9tok", 32);
     p(
-        &mut bad,
+        bad,
         "bearer opaque",
         &format!("Authorization: Bearer {bearer}"),
         &bearer,
     );
     p(
-        &mut bad,
+        bad,
         "docker auths",
         &format!("{{\"auths\": {{\"https://index.docker.io/v1/\": {{\"auth\": \"{basic}\"}}}}}}"),
         basic,
     );
     p(
-        &mut bad,
+        bad,
         "npmrc authToken",
         &format!(
             "//registry.npmjs.org/:_authToken={}",
@@ -286,6 +311,11 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
         ),
         &fill("F4keNpmTok3n-0123-abcd", 36),
     );
+}
+
+/// Keys known by their prefix, and one beside multibyte text.
+fn provider_prefixes(bad: &mut Vec<String>) {
+    let gh = github_token();
     // provider prefixes
     for (l, key) in [
         (
@@ -320,16 +350,23 @@ fn every_kind_of_key_in_every_dress_is_found_whole() {
             ),
         ),
     ] {
-        p(&mut bad, l, &key, &key);
+        p(bad, l, &key, &key);
     }
     // multibyte neighbours
-    p(
-        &mut bad,
-        "gh next to emoji",
-        &format!("😀{gh}é\u{301}"),
-        &gh,
-    );
-    p(&mut bad, "gh next to cjk", &format!("密钥{gh}已"), &gh);
+    p(bad, "gh next to emoji", &format!("😀{gh}é\u{301}"), &gh);
+    p(bad, "gh next to cjk", &format!("密钥{gh}已"), &gh);
+}
+
+#[test]
+fn every_kind_of_key_in_every_dress_is_found_whole() {
+    let mut bad = Vec::new();
+    pem_keys(&mut bad);
+    aws_keys(&mut bad);
+    github_and_token_formats(&mut bad);
+    chat_tokens(&mut bad);
+    azure_keys(&mut bad);
+    authorization_headers(&mut bad);
+    provider_prefixes(&mut bad);
     nothing_wrong(&bad);
 }
 

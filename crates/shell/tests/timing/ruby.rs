@@ -12,16 +12,12 @@ use std::time::Duration;
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
 fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
     // Each `-r` is looked up in each `-I` folder, and each `-C` moves from the
     // one before: the lookups and the moves are counted, and past a count the
     // line is read once, so the time grows with the line and no faster.
-    let (shell, paths) = (Shell::Posix, posix());
     let half = |size: usize, first: &str, second: &str, tail: &str| {
         let each = (size - tail.len() - 8) / 2;
         format!(
@@ -75,6 +71,16 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
             filled("export bundle_gemfile=a; ", size, 32)
         )
     });
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn ruby_given_many_commands_or_braces_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
     // Each `ruby -e` is read as code: the line holds as many as it can.
     for (what, part) in [
         ("commands of ruby -e", "ruby -e 'p 1'; "),
@@ -106,6 +112,16 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
         &paths,
         |size| format!("{} x", filled("{{a..", size, 8)),
     );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn ruby_given_many_prefixed_calls_or_loader_variables_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
     // Each call with an assignment in front of it is checked against the
     // functions the line defines, once.
     assert_linear("prefixed calls of many functions", shell, &paths, |size| {
@@ -146,9 +162,19 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
             line
         });
     }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn ruby_given_many_variables_set_then_commands_that_move_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
+    let powershell = paths_for(Shell::PowerShell);
     // Values noted one by one and commands that move the line: each command
     // is read against the few values Ruby reads, not all that were noted.
-    let powershell = paths_for(Shell::PowerShell);
     let many = |size: usize, set: &dyn Fn(usize) -> String, run: &dyn Fn(usize) -> String| {
         let each = (size - 64) / 2;
         let mut line = String::new();
@@ -220,13 +246,19 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
             line
         },
     );
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn ruby_given_a_long_list_in_a_loader_variable_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
+    let powershell = paths_for(Shell::PowerShell);
     // A value of many parts is only known when it runs, judged once, and so
     // is a line of many values, in every spelling of the name.
-    let tail = |size: usize, head: &str| {
-        let mut line = head.to_string();
-        line.push_str(&filled("x; ", size, head.len() + 8));
-        line
-    };
     assert_linear("a long list in RUBYLIB", shell, &paths, |size| {
         tail(
             size,
@@ -256,6 +288,17 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
             &format!("export RUBYOPT='{}'; ", filled("-r./a ", size / 2, 0)),
         )
     });
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn ruby_given_many_values_of_many_parts_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
+    let powershell = paths_for(Shell::PowerShell);
     assert_linear("64 values of many parts", shell, &paths, |size| {
         let part = filled("a:", size / 2 / 64, 0);
         let mut head = String::new();
@@ -328,6 +371,13 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     assert_linear("a library of many parts", shell, &paths, |size| {
         format!("ruby -r{}bundler/setup x.rb", filled("a/../", size, 32))
     });
+}
+
+/// `head`, then as many `x; ` commands as fill the line.
+fn tail(size: usize, head: &str) -> String {
+    let mut line = head.to_string();
+    line.push_str(&filled("x; ", size, head.len() + 8));
+    line
 }
 
 #[test]

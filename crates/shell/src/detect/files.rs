@@ -63,8 +63,16 @@ impl Checker<'_> {
     }
 
     /// Deleting, moving, copying and writing files.
-    #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn files(&mut self, unit: &Unit, key: &str) {
+        let _ = self.deleting(unit, key)
+            || self.moving_and_copying(unit, key)
+            || self.archiving(unit, key)
+            || self.writing_content(unit, key)
+            || self.writing_elsewhere(unit, key);
+    }
+
+    /// Deleting files. Whether `key` is a program that does.
+    fn deleting(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
@@ -110,7 +118,17 @@ impl Checker<'_> {
             "remove-item" => self.remove_item(unit),
             "patch" => self.patch(unit),
             "clear-recyclebin" => self.add(Rule::Delete, "empties the recycle bin", None),
+            _ => return false,
+        }
+        true
+    }
 
+    /// Moving, copying, renaming and linking files. Whether `key` is a
+    /// program that does.
+    fn moving_and_copying(&mut self, unit: &Unit, key: &str) -> bool {
+        let args = unit.args.as_slice();
+        let shell = unit.shell;
+        match key {
             // Moving and copying: what is moved away, and where it lands.
             "mv" if shell != Shell::PowerShell => self.move_files(unit),
             "cp" | "install" if shell != Shell::PowerShell => self.copy_files(unit, key),
@@ -147,7 +165,16 @@ impl Checker<'_> {
             // A registry key or an item of another provider: judged by where
             // its path lands, as `Remove-Item` is.
             "clear-item" | "set-item" => self.item_content(unit, key),
+            _ => return false,
+        }
+        true
+    }
 
+    /// Packing and unpacking archives and compressing files. Whether `key`
+    /// is a program that does.
+    fn archiving(&mut self, unit: &Unit, key: &str) -> bool {
+        let shell = unit.shell;
+        match key {
             // Unpacking an archive writes into the folder it unpacks to, and
             // packing one writes the archive; packing with
             // `--remove-files`, `-m` or `-sdel` deletes what it packs, as
@@ -166,7 +193,17 @@ impl Checker<'_> {
             key if super::compressors::spec(key, shell).is_some() => self.compress(unit, key),
             // Windows' own `compress` writes its last operand.
             "compress" => self.windows_compress(unit),
+            _ => return false,
+        }
+        true
+    }
 
+    /// Writing into files and registry items. Whether `key` is a program
+    /// that does.
+    fn writing_content(&mut self, unit: &Unit, key: &str) -> bool {
+        let args = unit.args.as_slice();
+        let shell = unit.shell;
+        match key {
             // Writing into files.
             "truncate" => {
                 for target in operands(args, &["-s", "--size", "-r", "--reference"]) {
@@ -211,6 +248,17 @@ impl Checker<'_> {
                     self.write_as(shell, unit.scope(), target, "changes", Access::Item);
                 }
             }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Writing the files a download, a copy from another machine or an
+    /// editor makes. Whether `key` is a program that does.
+    fn writing_elsewhere(&mut self, unit: &Unit, key: &str) -> bool {
+        let args = unit.args.as_slice();
+        let shell = unit.shell;
+        match key {
             // An output only known when it runs may be a disk: an unknown
             // output of `cp` is a write, and one of `dd` writes over a disk.
             "dd" => self.dd_writes(unit),
@@ -257,8 +305,8 @@ impl Checker<'_> {
                     self.write(shell, unit.scope(), file, "writes to");
                 }
             }
-
-            _ => {}
+            _ => return false,
         }
+        true
     }
 }

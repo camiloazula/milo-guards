@@ -222,14 +222,8 @@ pub(crate) fn shell_cases() -> Result<Vec<Code>, String> {
     Ok(found)
 }
 
-/// Code made here: acts on files after moves, what the kernel serves, and
-/// the paths the caller protects and names as secrets.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
-pub(crate) fn made_cases() -> Vec<Code> {
-    let mut found = Vec::new();
+/// Acts on files after one or two moves, and after three to eight.
+fn moved_cases(found: &mut Vec<Code>) {
     // Each act on files, after one or two moves, so that a path that is
     // harmless from where the code moved to is risky from where it started,
     // and the other way.
@@ -294,6 +288,10 @@ pub(crate) fn made_cases() -> Vec<Code> {
             ));
         }
     }
+}
+
+/// What the kernel serves, and the files it shows.
+fn kernel_cases(found: &mut Vec<Code>) {
     // What the kernel serves, and the files it shows.
     for path in [
         "/proc/self/environ",
@@ -330,6 +328,10 @@ pub(crate) fn made_cases() -> Vec<Code> {
             found.extend(on_machines("kernel", language, &code));
         }
     }
+}
+
+/// What the caller protects, names as a secret, or both.
+fn named_cases(found: &mut Vec<Code>) {
     // What the caller protects, names as a secret, or both.
     let named = posix()
         .with_protected([
@@ -390,6 +392,10 @@ pub(crate) fn made_cases() -> Vec<Code> {
             });
         }
     }
+}
+
+/// How the caller says WSL spells the Windows drives.
+fn wsl_cases(found: &mut Vec<Code>) {
     // How the caller says WSL spells the Windows drives: under `/mnt`, with
     // the Windows home, from a workspace on this machine's side and from one
     // on a mounted drive.
@@ -449,6 +455,10 @@ pub(crate) fn made_cases() -> Vec<Code> {
             }
         }
     }
+}
+
+/// The links the caller has resolved.
+fn linked_cases(found: &mut Vec<Code>) {
     // The links the caller has resolved, on this machine's side and on a
     // mounted drive.
     let linked = posix()
@@ -509,5 +519,16 @@ pub(crate) fn made_cases() -> Vec<Code> {
             }
         }
     }
+}
+
+/// Code made here: acts on files after moves, what the kernel serves, and
+/// the paths the caller protects and names as secrets.
+pub(crate) fn made_cases() -> Vec<Code> {
+    let mut found = Vec::new();
+    moved_cases(&mut found);
+    kernel_cases(&mut found);
+    named_cases(&mut found);
+    wsl_cases(&mut found);
+    linked_cases(&mut found);
     found
 }

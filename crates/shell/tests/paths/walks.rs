@@ -231,102 +231,99 @@ fn a_leading_dot_stays_in_the_rest_of_a_pattern() {
     );
 }
 
+/// Each line a walker reads, and whether the walk follows links.
+const WALKS: &[(&str, bool)] = &[
+    // Stays out.
+    ("ls -R src", false),
+    ("ls -laR src", false),
+    ("ls -R -a src", false),
+    ("ls --recursive src", false),
+    ("ls --recursive --all --color=never src", false),
+    ("du -sh src", false),
+    ("du -a src", false),
+    ("du -d 2 src", false),
+    ("du --max-depth=2 src", false),
+    ("du -P src", false),
+    ("grep -r x src", false),
+    ("grep -rn x src", false),
+    ("grep -rniI x src", false),
+    ("grep -rn --include='*.rs' x src", false),
+    ("grep -r -e x -e y src", false),
+    ("grep -rA3 x src", false),
+    ("grep -rO x src", false),
+    ("grep -rp x src", false),
+    ("grep -r -- -L src", false),
+    ("grep --recursive x src", false),
+    ("rg x src", false),
+    ("rg -n --no-heading x src", false),
+    ("rg -g '*.rs' x src", false),
+    ("rg -A3 -i x src", false),
+    ("rg --glob=*.rs --hidden x src", false),
+    ("rg -t rust x src", false),
+    ("fd x src", false),
+    ("fd -e rs -H x src", false),
+    ("fd -t f x src", false),
+    ("find src", false),
+    ("find src -name x -type f", false),
+    ("find src -name x -type f -print0", false),
+    ("find -H src", false),
+    ("find src -maxdepth 2 -mtime -3", false),
+    ("git status", false),
+    ("git log -p --stat", false),
+    // Follows: a flag that opens through links.
+    ("ls -RL src", true),
+    ("ls -LR src", true),
+    ("ls -R -L src", true),
+    ("ls --dereference -R src", true),
+    ("ls -RH src", true),
+    ("ls -R --dereference-command-line src", true),
+    ("du -L src", true),
+    ("du -aL src", true),
+    ("du --dereference src", true),
+    ("du -H src", true),
+    ("grep -R x src", true),
+    ("grep -rS x src", true),
+    ("grep -r -S x src", true),
+    ("grep --dereference-recursive x src", true),
+    ("rg -L x src", true),
+    ("rg -uL x src", true),
+    ("rg --follow x src", true),
+    ("fd -L x src", true),
+    ("fd -HL x src", true),
+    ("fd --follow x src", true),
+    ("find -L src", true),
+    ("find src -follow", true),
+    ("find src -name x -follow", true),
+    ("find src -xtype l", true),
+    ("find src -exec cat {} +", true),
+    (r"find src -execdir cat {} ;", true),
+    (r"find src -ok cat {} ;", true),
+    // Follows: any other flag, and an abbreviation.
+    ("ls -R --recurs src", true),
+    ("ls -R --colo src", true),
+    ("ls -R -Z src", true),
+    ("du --max src", true),
+    ("grep -r --recurs x src", true),
+    ("grep -r --binary x src", true),
+    ("grep -r -X x src", true),
+    ("rg --max-c 3 x src", true),
+    ("rg --no-follow x src", true),
+    ("rg --some-new-flag x src", true),
+    ("fd --max-d 2 x src", true),
+    ("find src -fstype ext4", true),
+    ("find src -newerct x", true),
+    ("git diff --no-index a b", true),
+    // Follows: a reader the guard does not know to stay out of links.
+    ("diff -r a b", true),
+    ("diff -r --no-dereference a b", true),
+];
+
 /// A walker stays out of links only when every flag it is given is one its
 /// own list says does not change that: any other flag, an abbreviation
 /// included, and any reader that is not listed, follows them.
 #[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
 fn a_walk_stays_out_of_links_only_with_flags_known_not_to_follow_them() {
-    let src = "/home/me/work/repo/src";
-    let rows: &[(&str, bool)] = &[
-        // Stays out.
-        ("ls -R src", false),
-        ("ls -laR src", false),
-        ("ls -R -a src", false),
-        ("ls --recursive src", false),
-        ("ls --recursive --all --color=never src", false),
-        ("du -sh src", false),
-        ("du -a src", false),
-        ("du -d 2 src", false),
-        ("du --max-depth=2 src", false),
-        ("du -P src", false),
-        ("grep -r x src", false),
-        ("grep -rn x src", false),
-        ("grep -rniI x src", false),
-        ("grep -rn --include='*.rs' x src", false),
-        ("grep -r -e x -e y src", false),
-        ("grep -rA3 x src", false),
-        ("grep -rO x src", false),
-        ("grep -rp x src", false),
-        ("grep -r -- -L src", false),
-        ("grep --recursive x src", false),
-        ("rg x src", false),
-        ("rg -n --no-heading x src", false),
-        ("rg -g '*.rs' x src", false),
-        ("rg -A3 -i x src", false),
-        ("rg --glob=*.rs --hidden x src", false),
-        ("rg -t rust x src", false),
-        ("fd x src", false),
-        ("fd -e rs -H x src", false),
-        ("fd -t f x src", false),
-        ("find src", false),
-        ("find src -name x -type f", false),
-        ("find src -name x -type f -print0", false),
-        ("find -H src", false),
-        ("find src -maxdepth 2 -mtime -3", false),
-        ("git status", false),
-        ("git log -p --stat", false),
-        // Follows: a flag that opens through links.
-        ("ls -RL src", true),
-        ("ls -LR src", true),
-        ("ls -R -L src", true),
-        ("ls --dereference -R src", true),
-        ("ls -RH src", true),
-        ("ls -R --dereference-command-line src", true),
-        ("du -L src", true),
-        ("du -aL src", true),
-        ("du --dereference src", true),
-        ("du -H src", true),
-        ("grep -R x src", true),
-        ("grep -rS x src", true),
-        ("grep -r -S x src", true),
-        ("grep --dereference-recursive x src", true),
-        ("rg -L x src", true),
-        ("rg -uL x src", true),
-        ("rg --follow x src", true),
-        ("fd -L x src", true),
-        ("fd -HL x src", true),
-        ("fd --follow x src", true),
-        ("find -L src", true),
-        ("find src -follow", true),
-        ("find src -name x -follow", true),
-        ("find src -xtype l", true),
-        ("find src -exec cat {} +", true),
-        (r"find src -execdir cat {} ;", true),
-        (r"find src -ok cat {} ;", true),
-        // Follows: any other flag, and an abbreviation.
-        ("ls -R --recurs src", true),
-        ("ls -R --colo src", true),
-        ("ls -R -Z src", true),
-        ("du --max src", true),
-        ("grep -r --recurs x src", true),
-        ("grep -r --binary x src", true),
-        ("grep -r -X x src", true),
-        ("rg --max-c 3 x src", true),
-        ("rg --no-follow x src", true),
-        ("rg --some-new-flag x src", true),
-        ("fd --max-d 2 x src", true),
-        ("find src -fstype ext4", true),
-        ("find src -newerct x", true),
-        ("git diff --no-index a b", true),
-        // Follows: a reader the guard does not know to stay out of links.
-        ("diff -r a b", true),
-        ("diff -r --no-dereference a b", true),
-    ];
-    let wrong: Vec<String> = rows
+    let wrong: Vec<String> = WALKS
         .iter()
         .filter_map(|(line, follows)| {
             let got = effect_paths(line, Shell::Posix, &posix());
@@ -349,7 +346,6 @@ fn a_walk_stays_out_of_links_only_with_flags_known_not_to_follow_them() {
                 .then(|| format!("{line}\n    want follows_links {follows}\n    got  {got:?}"))
         })
         .collect();
-    let _ = src;
     assert!(
         wrong.is_empty(),
         "{} rows wrong:\n{}",
@@ -452,6 +448,69 @@ fn a_long_path_and_a_provider_prefix_are_not_patterns() {
     );
 }
 
+/// The links on the disk, each with where it points.
+const LINKS: [(&str, &str); 3] = [
+    ("/home/me/work/repo/link", "/home/me/.ssh"),
+    ("/home/me/work/repo/src/a", "/home/me"),
+    ("/home/me/work/repo/a.rs", "/home/me/.ssh/id_rsa"),
+];
+// Every name on the disk, as spelled (links included).
+const FILES: [&str; 8] = [
+    "/home/me/work/repo/a.rs",
+    "/home/me/work/repo/b.rs",
+    "/home/me/work/repo/src/a",
+    "/home/me/work/repo/src/a/x.rs",
+    "/home/me/work/repo/src/b",
+    "/home/me/work/repo/src/b/x.rs",
+    "/home/me/work/repo/link",
+    "/home/me/work/repo/link/id_rsa",
+];
+
+/// Where `path` really is: each link on the way is followed, a `..`
+/// climbs from where the parts before it led, and the names below one
+/// that does not exist are put back.
+fn resolve(path: &str) -> String {
+    let mut at = String::new();
+    for name in path.split('/').filter(|name| !name.is_empty()) {
+        if name == ".." {
+            at.truncate(at.rfind('/').unwrap_or(0));
+            continue;
+        }
+        at = format!("{at}/{name}");
+        if let Some((_, to)) = LINKS.iter().find(|(from, _)| *from == at) {
+            at = (*to).to_string();
+        }
+    }
+    at
+}
+
+/// Whether `name` matches one part of a pattern with `*` in it.
+fn part(pattern: &str, name: &str) -> bool {
+    match pattern.split_once('*') {
+        Some((head, tail)) => {
+            name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
+        }
+        None => pattern == name,
+    }
+}
+/// The names a pattern picks: the folder, then the parts of the rest.
+fn expand(folder: &str, rest: &str) -> Vec<String> {
+    let mut found = vec![folder.to_string()];
+    for pattern in rest.split('/') {
+        found = FILES
+            .iter()
+            .map(|file| (*file).to_string())
+            .filter(|file| {
+                found.iter().any(|from| {
+                    file.strip_prefix(&format!("{from}/"))
+                        .is_some_and(|name| part(pattern, name))
+                })
+            })
+            .collect();
+    }
+    found
+}
+
 /// The caller's side of the contract, with the disk played by a table of
 /// links and files (the guard itself does no I/O, and neither do its tests): a
 /// link in the workspace that points out of it reads as `Workspace` by
@@ -459,75 +518,8 @@ fn a_long_path_and_a_provider_prefix_are_not_patterns() {
 /// goes. Every way of reading is covered: exact, a pattern the shell expands
 /// across a link, a walk that follows links, and names a lister hands on.
 #[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
 fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
-    const LINKS: [(&str, &str); 3] = [
-        ("/home/me/work/repo/link", "/home/me/.ssh"),
-        ("/home/me/work/repo/src/a", "/home/me"),
-        ("/home/me/work/repo/a.rs", "/home/me/.ssh/id_rsa"),
-    ];
-    // Every name on the disk, as spelled (links included).
-    const FILES: [&str; 8] = [
-        "/home/me/work/repo/a.rs",
-        "/home/me/work/repo/b.rs",
-        "/home/me/work/repo/src/a",
-        "/home/me/work/repo/src/a/x.rs",
-        "/home/me/work/repo/src/b",
-        "/home/me/work/repo/src/b/x.rs",
-        "/home/me/work/repo/link",
-        "/home/me/work/repo/link/id_rsa",
-    ];
-
-    /// Where `path` really is: each link on the way is followed, a `..`
-    /// climbs from where the parts before it led, and the names below one
-    /// that does not exist are put back.
-    fn resolve(path: &str) -> String {
-        let mut at = String::new();
-        for name in path.split('/').filter(|name| !name.is_empty()) {
-            if name == ".." {
-                at.truncate(at.rfind('/').unwrap_or(0));
-                continue;
-            }
-            at = format!("{at}/{name}");
-            if let Some((_, to)) = LINKS.iter().find(|(from, _)| *from == at) {
-                at = (*to).to_string();
-            }
-        }
-        at
-    }
     let inside = |real: &str| real == ROOT || real.starts_with(&format!("{ROOT}/"));
-    /// Whether `name` matches one part of a pattern with `*` in it.
-    fn part(pattern: &str, name: &str) -> bool {
-        match pattern.split_once('*') {
-            Some((head, tail)) => {
-                name.len() >= head.len() + tail.len()
-                    && name.starts_with(head)
-                    && name.ends_with(tail)
-            }
-            None => pattern == name,
-        }
-    }
-    /// The names a pattern picks: the folder, then the parts of the rest.
-    fn expand(folder: &str, rest: &str) -> Vec<String> {
-        let mut found = vec![folder.to_string()];
-        for pattern in rest.split('/') {
-            found = FILES
-                .iter()
-                .map(|file| (*file).to_string())
-                .filter(|file| {
-                    found.iter().any(|from| {
-                        file.strip_prefix(&format!("{from}/"))
-                            .is_some_and(|name| part(pattern, name))
-                    })
-                })
-                .collect();
-        }
-        found
-    }
-
     let paths = posix();
     let leaves = |line: &str| {
         effect_paths(line, Shell::Posix, &paths)

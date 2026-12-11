@@ -200,56 +200,13 @@ pub(super) fn javascript_node(
             .is_some_and(|operator| {
                 matches!(text(operator, code), "!" | "-" | "+" | "~" | "typeof")
             }),
-        "property_identifier" => {
-            let name = text(node, code);
-            plain_name(name)
-                && match (parent, field) {
-                    (Some("member_expression"), Some("property")) => true,
-                    (Some("pair"), Some("key")) => {
-                        !name.starts_with('_') && !matches!(name, "constructor" | "prototype")
-                    }
-                    _ => false,
-                }
-        }
+        "property_identifier" => javascript_property(node, field, parent, code),
         "shorthand_property_identifier" => {
             let name = text(node, code);
             plain_name(name) && assigned.contains(name)
         }
-        "identifier" => {
-            let name = text(node, code);
-            plain_name(name)
-                && match (parent, field) {
-                    (Some("call_expression"), Some("function")) => {
-                        JAVASCRIPT_CALLS.contains(&name) && !assigned.contains(name)
-                    }
-                    (Some("member_expression"), Some("object")) => {
-                        JAVASCRIPT_MODULES.contains(&name) || assigned.contains(name)
-                    }
-                    (Some("variable_declarator"), Some("name")) => true,
-                    _ => assigned.contains(name),
-                }
-        }
-        "member_expression" => {
-            let (Some(object), Some(property)) = (
-                node.child_by_field_name("object"),
-                node.child_by_field_name("property"),
-            ) else {
-                return false;
-            };
-            let name = text(property, code);
-            let call = parent == Some("call_expression") && field == Some("function");
-            if property.kind() != "property_identifier" || name.starts_with('_') {
-                return false;
-            }
-            if object.kind() == "identifier" && JAVASCRIPT_MODULES.contains(&text(object, code)) {
-                return javascript_member(text(object, code), name, call);
-            }
-            if call {
-                JAVASCRIPT_METHODS.contains(&name)
-            } else {
-                name == "length"
-            }
-        }
+        "identifier" => javascript_identifier(node, field, parent, code, assigned),
+        "member_expression" => javascript_member_node(node, field, parent, code),
         "subscript_expression" => node
             .child_by_field_name("index")
             .is_some_and(|index| index.kind() == "number"),
@@ -257,5 +214,75 @@ pub(super) fn javascript_node(
             .child_by_field_name("function")
             .is_some_and(|function| matches!(function.kind(), "identifier" | "member_expression")),
         _ => false,
+    }
+}
+
+/// Whether a property name is one the reading allows, after a dot or as a key.
+fn javascript_property(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    code: &str,
+) -> bool {
+    let name = text(node, code);
+    plain_name(name)
+        && match (parent, field) {
+            (Some("member_expression"), Some("property")) => true,
+            (Some("pair"), Some("key")) => {
+                !name.starts_with('_') && !matches!(name, "constructor" | "prototype")
+            }
+            _ => false,
+        }
+}
+
+/// Whether a name is one the reading allows: a known call or module, or a
+/// name the code assigned.
+fn javascript_identifier(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    code: &str,
+    assigned: &HashSet<String>,
+) -> bool {
+    let name = text(node, code);
+    plain_name(name)
+        && match (parent, field) {
+            (Some("call_expression"), Some("function")) => {
+                JAVASCRIPT_CALLS.contains(&name) && !assigned.contains(name)
+            }
+            (Some("member_expression"), Some("object")) => {
+                JAVASCRIPT_MODULES.contains(&name) || assigned.contains(name)
+            }
+            (Some("variable_declarator"), Some("name")) => true,
+            _ => assigned.contains(name),
+        }
+}
+
+/// Whether a member expression is a known module's member, a known method
+/// called, or `length`.
+fn javascript_member_node(
+    node: Node<'_>,
+    field: Option<&str>,
+    parent: Option<&str>,
+    code: &str,
+) -> bool {
+    let (Some(object), Some(property)) = (
+        node.child_by_field_name("object"),
+        node.child_by_field_name("property"),
+    ) else {
+        return false;
+    };
+    let name = text(property, code);
+    let call = parent == Some("call_expression") && field == Some("function");
+    if property.kind() != "property_identifier" || name.starts_with('_') {
+        return false;
+    }
+    if object.kind() == "identifier" && JAVASCRIPT_MODULES.contains(&text(object, code)) {
+        return javascript_member(text(object, code), name, call);
+    }
+    if call {
+        JAVASCRIPT_METHODS.contains(&name)
+    } else {
+        name == "length"
     }
 }
