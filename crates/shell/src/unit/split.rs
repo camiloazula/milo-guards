@@ -2,18 +2,17 @@
 //! unit, and the state it keeps of folders, bodies and repeats.
 
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 use std::rc::Rc;
 
 use super::locations::{by_cdpath, cdable, makes_physical, moves_to, names_defaults, Dir};
 use super::parse::{sets_environment, Parsed};
-use super::variables::{Attributes, Carried, NodeOptions, Noted, RubyValue};
-use super::walk::{Assigned, Flag, Nested, Opening, OpensFrom, Redirect};
-use super::{Arg, Stage, Unit, Write};
+use super::variables::{Attributes, Carried, NodeOptions, Noted};
+use super::walk::Flag;
+use super::{Arg, Unit};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
 use crate::located::Placing;
 use crate::startup::Startup;
-use crate::{dotglob, extended, startup, Finding, Rule, Shell};
+use crate::{dotglob, extended, startup, Rule, Shell};
 
 mod assignments;
 mod bodies;
@@ -40,9 +39,11 @@ mod powershell;
 mod problems;
 mod reading_shell;
 mod readings;
+mod redirections;
 mod redirects;
 mod rerun;
 mod stacks;
+mod work;
 mod zsh_repeat;
 
 pub(crate) use cds::Cds;
@@ -55,14 +56,18 @@ pub(crate) use kept::Kept;
 pub(crate) use locations::Locations;
 pub(crate) use notices::{Notice, Notices};
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
+pub(crate) use output::Output;
 pub(crate) use output::{Binding, Importing, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
 pub(crate) use platform::Platform;
 pub(crate) use powershell::PowerShellState;
 pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;
+pub(crate) use redirections::Redirections;
+pub(crate) use rerun::Bodies;
 pub(crate) use rerun::{Began, Body, BodyStart, FunctionRun, Later};
 pub(crate) use stacks::{LocationStacks, Saved, Stack};
+pub(crate) use work::Work;
 pub(crate) use zsh_repeat::ZshRepeat;
 pub(crate) use zsh_repeat::{Repeating, Repeats};
 
@@ -72,67 +77,20 @@ pub(crate) use zsh_repeat::{Repeating, Repeats};
     reason = "each flag is a separate fact the one walk of the line latches"
 )]
 pub(crate) struct Split {
-    /// The length of the line, which the work the reader of its inline code
-    /// may do is made for.
-    pub(crate) line_len: usize,
+    /// How much work the walk has done for the line, which its limits are
+    /// counted against.
+    pub(crate) work: Work,
     /// What the caller and the line say of the machine the line runs on.
     pub(crate) platform: Platform,
-    /// The work the reader of the line's inline code may do, shared by
-    /// every reading of it (made at the first).
-    #[cfg(feature = "inline")]
-    pub(crate) reader: Option<milo_guards_code::Budget>,
-    pub(crate) units: Vec<Unit>,
-    pub(crate) writes: Vec<Write>,
-    /// The redirects' writes made where the line may be in more than one
-    /// folder, because a `cd` before them may not have run (see
-    /// [`Self::elsewhere`]): when it did not, the file is in a folder the walk
-    /// may no longer have once a later `cd` moves the line on, so a later
-    /// run of a script of its name, from any folder, may be it. Only that
-    /// judgement reads these.
-    pub(crate) unsure_writes: Vec<Write>,
-    /// The redirects of files onto units, for the rules that follow a
-    /// secret from a file to where it is sent.
-    pub(crate) redirects: Vec<Redirect>,
-    /// The redirects written on a descriptor by number, in the order the
-    /// walk read them.
-    pub(crate) openings: Vec<Opening>,
-    /// The descriptors an `exec` with no command opened or closed (`exec 3<
-    /// x`): they stay so for the commands after it, in place of what any
-    /// other redirect opened on them, so what a command is given on one is
-    /// only known when it runs.
-    pub(crate) reopened: HashSet<u64>,
-    /// The text fed to units by a here-string or a here-document, as
-    /// written: the statements a database client reads from its input.
-    pub(super) texts: Vec<Arg>,
-    /// For each unit that is fed text, which of `texts` feed it, in order.
-    pub(super) fed: HashMap<usize, Vec<usize>>,
-    /// What runs for a command inside its own arguments.
-    pub(crate) nested: Vec<Nested>,
-    /// The variables set from a substitution.
-    pub(crate) assigned: Vec<Assigned>,
-    /// The files redirected from (`< file`), where the line was.
-    pub(crate) reads: Vec<Read>,
-    /// The `for` loops over words written out, whose variable the body does
-    /// not set: a rule reads the body with each word in place.
-    pub(crate) bindings: Vec<Binding>,
-    /// What splitting itself found: what could not be read, scripts known
-    /// only when they run.
-    pub(crate) findings: Vec<Finding>,
-    /// For a unit that reads a file the code names without the guard knowing
-    /// the whole path (`open(n + '/x')`), by its place in `units`: the
-    /// finding that stands unless the unit finds a key in the part of the
-    /// path that is known, as `read_secret` then says it more exactly.
-    pub(crate) loose: HashMap<usize, Finding>,
-    pub(super) pipelines: usize,
-    /// The stage of an outer pipeline that a pipeline runs in, when it runs
-    /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
-    pub(crate) parents: HashMap<usize, Stage>,
+    /// What the walk collects of the line: its units, the files they write and
+    /// read, and what it found.
+    pub(crate) output: Output,
+    /// What the walk keeps of the line's redirects, here-strings and the
+    /// descriptors they open.
+    pub(crate) redirections: Redirections,
     /// Where the line is: the folder the `cd`s read so far moved it to, and the
     /// others it may be in.
     pub(crate) locations: Locations,
-    /// Where the redirects being read open their files from (see
-    /// [`OpensFrom`]).
-    pub(super) opens_from: OpensFrom,
     /// What the walk knows of a PowerShell line: its location stacks, aliases,
     /// default parameter values and drives.
     pub(crate) powershell: PowerShellState,
@@ -163,9 +121,6 @@ pub(crate) struct Split {
     /// line. Node reads them as its own options, and a script it starts gets
     /// them too.
     pub(crate) node_options: NodeOptions,
-    /// The process substitutions of the line whose commands download, as
-    /// written (`<(curl -s https://x)`): run as a script, each is a download.
-    pub(crate) downloads: HashSet<String>,
     /// The values `PYTHONPATH` is given for the program being added, noted
     /// as `node_options` is. Python puts each folder in it where an import
     /// looks, and runs its `sitecustomize` before any code it is given.
@@ -199,13 +154,6 @@ pub(crate) struct Split {
     /// Which reading of a command the units being added belong to: as written,
     /// with its brace lists spelled out or with the values of variables.
     pub(crate) readings: Readings,
-    /// How many readings with the values of variables the line has added.
-    pub(crate) valued: usize,
-    /// How many words those readings (and the ones the guard stopped short
-    /// of making) read again.
-    pub(super) valued_work: usize,
-    /// How many bytes those readings copy.
-    pub(super) valued_bytes: usize,
     /// What the walk knows of the shell whose commands it reads: saved while
     /// the commands of a script of another shell are read.
     pub(crate) reading_shell: ReadingShell,
@@ -228,16 +176,6 @@ pub(crate) struct Split {
     /// the line starts in a folder of their own.
     pub(super) ruby_pwd: Option<String>,
     pub(super) elsewhere_starts: usize,
-    /// What inline code the guard found nothing in comes to when it is not
-    /// read whole (see [`crate::inline`]): `unknown`, said once, and only
-    /// when the line has no finding of its own, which already asks.
-    pub(crate) unread: Vec<Finding>,
-    /// The inline Python read whole that imports a module, with the folder
-    /// it runs in: Python puts that folder first where an import looks, so
-    /// outside the workspace (or where it is not known) a `json.py` there is
-    /// what `import json` loads. Judged with the directories, where the
-    /// line is judged.
-    pub(crate) importing: Vec<Importing>,
     /// How deep the walk is inside what may not run, runs again or runs apart,
     /// and the levels of the tree it reads.
     pub(crate) depth: Depth,
@@ -262,84 +200,17 @@ pub(crate) struct Split {
     /// Whether a declaration named a variable only known when it runs, which
     /// may be any variable of the two lists above.
     pub(super) locked_any: bool,
-    /// How many values an append may still look through (see
-    /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
-    pub(super) scan_credit: usize,
-    /// The units and redirect writes added inside a function body or a loop.
-    pub(super) in_body: Vec<usize>,
-    pub(super) write_in_body: Vec<usize>,
-    pub(super) read_in_body: Vec<usize>,
+    /// The loops, function bodies and actions that run later that the walk has
+    /// read, and what each added.
+    pub(crate) bodies: Bodies,
     /// The `cd`s the walk has read, and where each is among the units.
     pub(crate) cds: Cds,
-    /// Whether the line has an action that runs later (see [`Self::later`]),
-    /// kept once those are settled.
-    pub(super) ever_later: bool,
-    /// The actions that run later in this shell (a `trap`'s script).
-    pub(super) later: Vec<Later>,
-    /// The values of the variables Ruby loads code through that each loop
-    /// body gave, with the units of the body (see [`Split::settle_later`]).
-    pub(super) loop_values: Vec<(Range<usize>, Vec<RubyValue>)>,
-    /// For each loop and function body the walk is reading, where it began
-    /// (see [`Split::end_body`]).
-    pub(super) bodies_began: Vec<BodyStart>,
-    /// Each function body read: once the line is read, a body a `cd` came
-    /// after runs from a folder only known when it runs, and from where each
-    /// call is made (see [`Split::settle_bodies`]).
-    pub(super) function_runs: Vec<FunctionRun>,
-    /// The loops and function bodies that may run again from a folder only
-    /// known when it runs (see [`Split::settle_bodies`]).
-    pub(super) reruns: Vec<Body>,
-    /// How much nested script text has been read, in bytes (and one for
-    /// each script), and how much of the line has been read again (see
-    /// [`read_again`]): a line that makes the same script be read again and
-    /// again must come back unreadable, not take forever.
-    pub(super) nested_read: usize,
-    /// How much of the values of the variables a program reads as the
-    /// command it runs (`npm_config_call`) has been read as scripts, in
-    /// bytes, one for each (see [`read_from_variable`]).
-    pub(super) variable_read: usize,
-    /// The bytes of text the grammars have parsed for the line, and the
-    /// bytes their lexers were handed for it: see [`MAX_LEXED`].
-    pub(super) parsed: usize,
-    pub(super) lexed: usize,
-    /// The pipes the line's scripts hold in all, counted before they are
-    /// parsed: see `MAX_LINE_PIPES` in `tangled.rs`.
-    pub(super) piped: usize,
     /// Whether the grammar read the line itself (depth 0) with no error, as
     /// the first parse of it in the line's first read found (`split` keeps
     /// it across a read again): `None` while it has not been parsed. Only
     /// the `__testing` feature reads it (`testing::grammar`).
     #[cfg(feature = "__testing")]
     pub(super) grammar: Option<Parsed>,
-    /// The characters the lexers of the grammars whose recoveries are
-    /// counted moved over for the line, and the recoveries from an error
-    /// those grammars started: see [`MAX_SCANNED`] and [`MAX_RECOVERIES`].
-    pub(super) scanned: usize,
-    pub(super) recoveries: usize,
-    /// The reports of its progress the grammars whose recoveries are
-    /// counted made for the line without their log: see [`MAX_QUIET`].
-    pub(super) quiet: usize,
-    /// How many times the line has forked into two readings, each judged
-    /// (see [`crate::launch::Launch::Either`]).
-    pub(super) forks: usize,
-    /// The bytes of words the brace lists and sequences in the line's
-    /// commands have been spelled out into so far (see [`crate::brace`]).
-    pub(crate) spelled: usize,
-    /// How many words they were: a line may spell out about as many as
-    /// words of its own length would be.
-    pub(crate) spelled_words: usize,
-    /// How many words and how many bytes of them the lists read as each
-    /// element alone have made in the line.
-    pub(crate) alone_words: usize,
-    /// How many commands fish has been given in all, by the units of the
-    /// line that give it more than one, nested ones too: each is read alone
-    /// and with the rest.
-    pub(super) fish_codes: usize,
-    /// How much work `find -exec` has been read to do, in all, counted in
-    /// bytes built (each `{}` replaced by the place it stands for) and
-    /// checked against `MAX_EXEC_WORK` in `find.rs`: the levels multiply, so
-    /// a line must not make this grow without bound.
-    pub(crate) find_work: usize,
     /// What the walk keeps of zsh's `repeat` bodies and the groups and lists
     /// the grammar did not see.
     pub(crate) zsh_repeat: ZshRepeat,
@@ -350,9 +221,6 @@ pub(crate) struct Split {
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).
     pub(crate) placing: Option<Box<Placing>>,
-    /// How many arguments default parameter values have given the cmdlets
-    /// of the line, which is bounded (see [`crate::powershell::Defaults`]).
-    pub(crate) defaults_given: usize,
 }
 
 /// The most readings of a line's commands with the values it gives their
@@ -373,15 +241,15 @@ impl Split {
     /// Count one more fork of the line into two readings; `false` once
     /// `most` forks have been made, when the line is not read any further.
     pub(crate) fn fork(&mut self, most: usize) -> bool {
-        self.forks += 1;
-        self.forks <= most
+        self.work.forks += 1;
+        self.work.forks <= most
     }
 
     /// Count `count` more commands given to a fish; `false` once `most` have
     /// been, when the line is not read any further.
     pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
-        self.fish_codes = self.fish_codes.saturating_add(count);
-        self.fish_codes <= most
+        self.work.fish_codes = self.work.fish_codes.saturating_add(count);
+        self.work.fish_codes <= most
     }
 
     /// The folder the `cd`s read so far moved the line to.
@@ -485,7 +353,7 @@ impl Split {
             }
         }
         if self.depth.bodies > 0 {
-            self.in_body.push(self.units.len());
+            self.bodies.in_body.push(self.output.units.len());
         }
         if unit.shell == Shell::Posix && makes_physical(&unit) {
             self.locations.pwd.physical = true;
@@ -522,7 +390,7 @@ impl Split {
             // last pass left the line; one after a `cd` that may not have
             // moved it starts from a place that is not certain either.
             if self.depth.repeats > 0 || self.locations.maybe_moved {
-                self.cds.unsure_starts.insert(self.units.len());
+                self.cds.unsure_starts.insert(self.output.units.len());
             }
             // Whether this one moved the line is not certain when it may not
             // have run, or runs in a process of its own: a pipeline stage,
@@ -574,7 +442,7 @@ impl Split {
             None
         };
         if moved.is_some() && self.locations.dir_code {
-            self.cds.code_starts.insert(self.units.len());
+            self.cds.code_starts.insert(self.output.units.len());
         }
         if let (Some(_), Some(saved)) = (&moved, back) {
             self.cds.count();
@@ -590,7 +458,7 @@ impl Split {
         }
         unit.spelled = self.readings.spelled;
         if self.readings.valued_other {
-            self.readings.valued_others.insert(self.units.len());
+            self.readings.valued_others.insert(self.output.units.len());
         }
         self.sets_environment |= sets_environment(&unit)
             || (self.reading_shell.family.is_some()
@@ -598,6 +466,6 @@ impl Split {
         unit.bare_exec = unit.shell == Shell::Posix
             && unit.key().is_some_and(|key| key == "exec")
             && crate::launch::after_getopt(&unit.args, "a", &[]).is_none();
-        self.units.push(unit);
+        self.output.units.push(unit);
     }
 }

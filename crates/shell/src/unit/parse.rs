@@ -45,7 +45,7 @@ pub(crate) fn split_on(
         split.placing = Some(Box::new(Placing::new(command.len())));
     }
     start(&mut split, false, host);
-    split.line_len = command.len();
+    split.work.line_len = command.len();
     split.cmd.extensions_off = crate::cmd::extensions_off(command);
     split.kept.on = effect;
     script(&mut split, command, shell, 0);
@@ -57,19 +57,19 @@ pub(crate) fn split_on(
         // A drive the line makes may be entered before the text that makes
         // it (a function body, a loop), so read the line again knowing it.
         start(&mut split, true, host);
-        split.line_len = command.len();
+        split.work.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
     // A function body or a loop may run after the line turns `extendedglob`
     // or `autocd` on, wherever it is written: read the line again, reading
     // their words with it on.
     if (split.options.extended.ever || split.options.autocd.ever)
-        && !(split.in_body.is_empty()
-            && split.write_in_body.is_empty()
-            && split.read_in_body.is_empty())
+        && !(split.bodies.in_body.is_empty()
+            && split.bodies.write_in_body.is_empty()
+            && split.bodies.read_in_body.is_empty())
     {
         start_again_extended(&mut split);
-        split.line_len = command.len();
+        split.work.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
     #[cfg(feature = "__testing")]
@@ -93,7 +93,7 @@ impl Split {
     /// feature, and this changes nothing it does.
     #[cfg(feature = "__testing")]
     pub(crate) fn lexed(&self) -> (usize, usize) {
-        (self.lexed, self.parsed)
+        (self.work.lexed_bytes, self.work.parsed_bytes)
     }
 
     /// Keep whether `tree`, the grammar's first reading of a script `depth`
@@ -310,8 +310,8 @@ fn controlled(text: &str, shell: Shell) -> Option<&'static str> {
 /// part, and so on, cannot make the line be read again and again. A
 /// finding gives `why` when it may not.
 pub(crate) fn read_again(split: &mut Split, text: &str, why: &str) -> bool {
-    split.nested_read += text.len() + 1;
-    if split.nested_read > MAX_NESTED_READ {
+    split.work.nested_bytes += text.len() + 1;
+    if split.work.nested_bytes > MAX_NESTED_READ {
         split.problem(Rule::Unreadable, why, None);
         return false;
     }
@@ -332,11 +332,11 @@ pub(crate) fn read_from_variable(split: &mut Split, text: &str) -> bool {
 /// budget. Once it is spent no command a variable sets is read again, and
 /// the line has said so once.
 pub(crate) fn read_variable_command(split: &mut Split, cost: usize) -> bool {
-    if split.variable_read > MAX_LEN {
+    if split.work.variable_bytes > MAX_LEN {
         return false;
     }
-    split.variable_read += cost;
-    if split.variable_read > MAX_LEN {
+    split.work.variable_bytes += cost;
+    if split.work.variable_bytes > MAX_LEN {
         split.problem(
             Rule::Unreadable,
             "runs the command a variable sets too many times to read",
@@ -363,7 +363,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
             split.problem(Rule::Unreadable, why, None);
         }
     }
-    if let Some(why) = crate::tangled::too_tangled(text, shell, &mut split.piped) {
+    if let Some(why) = crate::tangled::too_tangled(text, shell, &mut split.work.pipes) {
         split.problem(Rule::Unreadable, why, None);
         return;
     }
@@ -562,19 +562,22 @@ fn parse_reporting(
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
-    split.parsed = split.parsed.saturating_add(bytes.len());
+    split.work.parsed_bytes = split.work.parsed_bytes.saturating_add(bytes.len());
     let allowed = MAX_LEXED
-        .saturating_mul(split.parsed)
+        .saturating_mul(split.work.parsed_bytes)
         .saturating_add(MAX_LEXED_BASE);
     let scan_allowed = MAX_SCANNED
-        .saturating_mul(split.parsed)
+        .saturating_mul(split.work.parsed_bytes)
         .saturating_add(MAX_SCANNED_BASE);
     // A budget an earlier parse of the line spent is checked only as the
     // grammar reads, and a grammar starts its first recovery from an error
     // in full before it reads again: each later script with an error would
     // pay for one, with no limit but the length of the line. So a parse
     // starts only while every budget is left.
-    if split.lexed > allowed || split.scanned > scan_allowed || split.recoveries > MAX_RECOVERIES {
+    if split.work.lexed_bytes > allowed
+        || split.work.scanned_chars > scan_allowed
+        || split.work.recoveries > MAX_RECOVERIES
+    {
         split.problem(Rule::Unreadable, "takes too long to read", None);
         return None;
     }
@@ -583,12 +586,12 @@ fn parse_reporting(
         split.problem(Rule::Unreadable, "cannot be read", None);
         return None;
     }
-    let quiet = MAX_QUIET.saturating_sub(split.quiet);
+    let quiet = MAX_QUIET.saturating_sub(split.work.quiet_reports);
     if recovery == Recovery::Counted && quiet > 0 {
-        let budget = allowed.saturating_sub(split.lexed);
+        let budget = allowed.saturating_sub(split.work.lexed_bytes);
         let run = parse_once(&mut parser, text, budget, Log::Quiet(quiet));
-        split.quiet = split.quiet.saturating_add(run.steps);
-        split.lexed = split.lexed.saturating_add(run.lexed);
+        split.work.quiet_reports = split.work.quiet_reports.saturating_add(run.steps);
+        split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
         match run.tree {
             Some(tree) if !tree.root_node().has_error() => return Some(tree),
             _ if run.over => {
@@ -602,16 +605,16 @@ fn parse_reporting(
     }
     let logged = match recovery {
         Recovery::Counted => Log::Counted {
-            scan: scan_allowed.saturating_sub(split.scanned),
-            recoveries: MAX_RECOVERIES.saturating_sub(split.recoveries),
+            scan: scan_allowed.saturating_sub(split.work.scanned_chars),
+            recoveries: MAX_RECOVERIES.saturating_sub(split.work.recoveries),
         },
         Recovery::Cheap => Log::Off,
     };
-    let budget = allowed.saturating_sub(split.lexed);
+    let budget = allowed.saturating_sub(split.work.lexed_bytes);
     let run = parse_once(&mut parser, text, budget, logged);
-    split.lexed = split.lexed.saturating_add(run.lexed);
-    split.scanned = split.scanned.saturating_add(run.scanned);
-    split.recoveries = split.recoveries.saturating_add(run.recoveries);
+    split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
+    split.work.scanned_chars = split.work.scanned_chars.saturating_add(run.scanned);
+    split.work.recoveries = split.work.recoveries.saturating_add(run.recoveries);
     if run.over {
         split.problem(Rule::Unreadable, "takes too long to read", None);
         return None;

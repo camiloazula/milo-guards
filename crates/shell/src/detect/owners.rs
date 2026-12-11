@@ -45,7 +45,7 @@ pub(super) fn address(arg: &Arg) -> usize {
 impl Owners {
     pub(super) fn of(split: &Split) -> Self {
         let mut spans = Vec::new();
-        for (at, unit) in split.units.iter().enumerate() {
+        for (at, unit) in split.output.units.iter().enumerate() {
             if let (Some(first), false) = (unit.args.first(), unit.args.is_empty()) {
                 let start = address(first);
                 spans.push((start, start + unit.args.len() * ARG, Owner::Args(at)));
@@ -53,15 +53,15 @@ impl Owners {
             let program = address(&unit.program);
             spans.push((program, program + ARG, Owner::Program(at)));
         }
-        for (at, write) in split.writes.iter().enumerate() {
+        for (at, write) in split.output.writes.iter().enumerate() {
             let target = address(&write.target);
             spans.push((target, target + ARG, Owner::Write(at)));
         }
-        for (at, read) in split.reads.iter().enumerate() {
+        for (at, read) in split.output.reads.iter().enumerate() {
             let target = address(&read.target);
             spans.push((target, target + ARG, Owner::Read(at)));
         }
-        for (at, redirect) in split.redirects.iter().enumerate() {
+        for (at, redirect) in split.redirections.files.iter().enumerate() {
             let target = address(&redirect.target);
             spans.push((target, target + ARG, Owner::Redirect(at)));
         }

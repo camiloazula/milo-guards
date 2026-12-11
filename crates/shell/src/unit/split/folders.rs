@@ -359,6 +359,7 @@ impl Split {
         // A write placed from one of the other folders the line may be in
         // is not one of the files written (see [`Write::also`]).
         let redirects = self
+            .output
             .writes
             .get(self.locations.named_writes..)
             .unwrap_or_default();
@@ -368,6 +369,7 @@ impl Split {
             .cloned()
             .collect();
         for unit in self
+            .output
             .units
             .get(self.locations.named_units..)
             .unwrap_or_default()
@@ -387,9 +389,9 @@ impl Split {
                     }),
             );
         }
-        self.locations.named_writes = self.writes.len();
-        self.locations.named_units = self.units.len();
-        self.unsure_writes.extend(named);
+        self.locations.named_writes = self.output.writes.len();
+        self.locations.named_units = self.output.units.len();
+        self.output.unsure_writes.extend(named);
     }
 
     /// Where the cmd unit `unit`, which moves to `target`, takes the line,
@@ -509,20 +511,32 @@ impl Split {
     /// Read an action that runs later from somewhere unknown.
     pub(super) fn move_later(&mut self, later: &Later) {
         let moved = Rc::new(Arg::Unknown("where the line moves to".to_string()));
-        for unit in self.units.get_mut(later.units.clone()).unwrap_or_default() {
+        for unit in self
+            .output
+            .units
+            .get_mut(later.units.clone())
+            .unwrap_or_default()
+        {
             unit.dir = Some(moved.clone());
         }
         for write in self
+            .output
             .writes
             .get_mut(later.writes.clone())
             .unwrap_or_default()
         {
             write.dir = Some(moved.clone());
         }
-        for read in self.reads.get_mut(later.reads.clone()).unwrap_or_default() {
+        for read in self
+            .output
+            .reads
+            .get_mut(later.reads.clone())
+            .unwrap_or_default()
+        {
             read.dir = Some(moved.clone());
         }
         for code in self
+            .output
             .importing
             .get_mut(later.importing.clone())
             .unwrap_or_default()
@@ -624,7 +638,7 @@ impl Split {
             drive: self.cmd.current,
             drive_guess: self.cmd.guess,
             moves: self.cds.in_shell,
-            later: self.later.len(),
+            later: self.bodies.later.len(),
             maybe_moved: self.locations.maybe_moved,
             elsewhere: self.locations.elsewhere.clone(),
             stayed: self.locations.stayed.clone(),
@@ -636,13 +650,13 @@ impl Split {
     /// what ended, is settled by the `cd`s inside it, and the rest of the
     /// line counts against it as it would against one set before.
     pub(crate) fn restore_dir(&mut self, place: Place) {
-        let inside = self.later.split_off(place.later);
+        let inside = self.bodies.later.split_off(place.later);
         for mut later in inside {
             if later.moved_since(self.cds.in_shell, self.cds.all) {
                 self.move_later(&later);
             } else {
                 later.moves = place.moves;
-                self.later.push(later);
+                self.bodies.later.push(later);
             }
         }
         self.locations.dir = place.dir;

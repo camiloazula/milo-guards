@@ -505,11 +505,11 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
         split.zsh_repeat.alone |= unit.args.len() == 1;
     }
     // What `find` picks is handed to the programs its `-exec` runs.
-    let first = split.units.len();
+    let first = split.output.units.len();
     if key == "find" && unit.shell == Shell::Posix {
         find_exec(split, &unit, depth);
     }
-    let execs = first..split.units.len();
+    let execs = first..split.output.units.len();
     // `NODE_OPTIONS='--require ./x.js' npm test`: every node the program
     // starts loads the module first, code the line does not show. A builtin
     // that starts nothing starts no node.
@@ -523,7 +523,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
             );
         }
     }
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     split.nest(execs, at..at + 1);
 }
@@ -540,7 +540,7 @@ fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Uni
     // the file, which is the next unit.
     if key == "start-process" {
         if let Some(file) = wrappers::standard_input(unit) {
-            let at = split.units.len();
+            let at = split.output.units.len();
             split.redirect(at..at + 1, file, true);
         }
     }
@@ -560,13 +560,13 @@ fn add_commands(
     let input = (key == "split")
         .then(|| split_input(key, &unit.args))
         .flatten();
-    let start = split.units.len() + 1;
+    let start = split.output.units.len() + 1;
     // fish's `-c` commands are fish's own.
     let outer_shell = enter_shell(&mut split.reading_shell, key);
     run_commands(split, unit, shell, commands, moves, depth);
     split.reading_shell = outer_shell;
     if let Some(file) = input {
-        let end = split.units.len();
+        let end = split.output.units.len();
         if start < end {
             split.redirect(start..end, file, true);
         }
@@ -591,7 +591,7 @@ fn add_inline(
         split.push(unit);
         return;
     }
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     inline::apply_all(split, at, language, code, depth + 1);
     split.launch_done();
@@ -743,7 +743,7 @@ pub(super) fn runs_from_input(
     // file holds, as if it were redirected onto its input.
     if key == "xargs" {
         if let Some(file) = wrappers::arg_file(unit.args.get(..start).unwrap_or_default()) {
-            let at = split.units.len();
+            let at = split.output.units.len();
             split.read(unit.shell, file.clone());
             split.redirect(at..at + 1, file, true);
         }
@@ -797,7 +797,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, d
 /// A script only known when it runs: a download when it is a process
 /// substitution that downloads (`bash <(curl …)`), and not read otherwise.
 pub(super) fn unread_script(split: &mut Split, script: &Arg) {
-    if split.downloads.contains(script.text()) {
+    if split.output.downloads.contains(script.text()) {
         split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
     } else {
         split.problem(
@@ -821,7 +821,7 @@ pub(super) fn run_commands(
     moves: bool,
     depth: usize,
 ) {
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     for command in commands {
         let Arg::Known(text) = command else {
@@ -844,7 +844,7 @@ pub(super) fn run_commands(
         if moves {
             split.move_unknown("the folder it runs in");
         }
-        let first = split.units.len();
+        let first = split.output.units.len();
         // Placed at the command: the archiver's arguments say what it
         // runs, not where in them it is.
         split.launch_done();
@@ -852,7 +852,7 @@ pub(super) fn run_commands(
         if let Some(place) = outer_dir {
             split.restore_dir(place);
         }
-        split.nest(at..at + 1, first..split.units.len());
+        split.nest(at..at + 1, first..split.output.units.len());
         split.restore_hidden(outer);
     }
 }

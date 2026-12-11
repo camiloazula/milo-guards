@@ -1,4 +1,5 @@
-//! What the walk keeps of a loop, a function body or an action that runs later, to read again from another folder.
+//! What the walk keeps of a loop, a function body or an action that runs later,
+//! to read again from another folder.
 
 use std::ops::Range;
 
@@ -106,4 +107,32 @@ impl Later {
             self.moves != moves
         }
     }
+}
+
+/// The loops, function bodies and actions that run later that the walk has
+/// read, and what each added.
+#[derive(Debug, Default)]
+pub(crate) struct Bodies {
+    /// The units and redirect writes added inside a function body or a loop.
+    pub(in crate::unit) in_body: Vec<usize>,
+    pub(in crate::unit) write_in_body: Vec<usize>,
+    pub(in crate::unit) read_in_body: Vec<usize>,
+    /// For each loop and function body the walk is reading, where it began
+    /// (see [`Split::end_body`]).
+    pub(in crate::unit) began: Vec<BodyStart>,
+    /// Each function body read: once the line is read, a body a `cd` came
+    /// after runs from a folder only known when it runs, and from where each
+    /// call is made (see [`Split::settle_bodies`]).
+    pub(in crate::unit) function_runs: Vec<FunctionRun>,
+    /// The loops and function bodies that may run again from a folder only
+    /// known when it runs (see [`Split::settle_bodies`]).
+    pub(in crate::unit) reruns: Vec<Body>,
+    /// The actions that run later in this shell (a `trap`'s script).
+    pub(in crate::unit) later: Vec<Later>,
+    /// Whether the line has an action that runs later (see [`Self::later`]),
+    /// kept once those are settled.
+    pub(in crate::unit) ever_later: bool,
+    /// The values of the variables Ruby loads code through that each loop
+    /// body gave, with the units of the body (see [`Split::settle_later`]).
+    pub(in crate::unit) loop_values: Vec<(Range<usize>, Vec<RubyValue>)>,
 }

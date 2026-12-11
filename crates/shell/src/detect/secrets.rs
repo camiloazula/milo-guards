@@ -32,7 +32,7 @@ impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
-        if let Some(read) = split.reads.get(at) {
+        if let Some(read) = split.output.reads.get(at) {
             let scope = Scope {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
@@ -41,6 +41,7 @@ impl Checker<'_> {
             // In a `for` over words written out, with each word in place of
             // the variable: as a unit whose one argument is the target.
             let enclosing: Vec<_> = split
+                .output
                 .bindings
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
@@ -159,6 +160,7 @@ impl Checker<'_> {
         // A `for` over words written out is read with each word in place of
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
+            .output
             .bindings
             .iter()
             .filter(|binding| binding.units.contains(&at))
@@ -393,7 +395,7 @@ impl Checker<'_> {
             let Some(producer) = self
                 .producers
                 .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.units.get(index))
+                .and_then(|&index| self.split.output.units.get(index))
             else {
                 return (Vec::new(), None);
             };

@@ -94,8 +94,8 @@ impl Split {
             let bytes = unit.args.iter().fold(0_usize, |count, arg| {
                 count.saturating_add(crate::effect::operands::most_bytes(arg, group, readings))
             });
-            self.valued_bytes = self.valued_bytes.saturating_add(bytes);
-            if self.valued_bytes > MOST_VALUED_BYTES {
+            self.work.valued_bytes = self.work.valued_bytes.saturating_add(bytes);
+            if self.work.valued_bytes > MOST_VALUED_BYTES {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
             }
@@ -103,10 +103,11 @@ impl Split {
             let words = unit.args.iter().fold(1_usize, |count, arg| {
                 count.saturating_add(crate::effect::operands::most_words(arg, group, posix))
             });
-            self.valued_work = self
-                .valued_work
+            self.work.valued_words = self
+                .work
+                .valued_words
                 .saturating_add(readings.saturating_mul(words));
-            if self.valued_work > MOST_VALUED_WORK {
+            if self.work.valued_words > MOST_VALUED_WORK {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
             }
@@ -114,8 +115,8 @@ impl Split {
             copies
                 .extend(crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default());
         }
-        self.valued += copies.len();
-        if self.valued > MOST_VALUED {
+        self.work.valued_readings += copies.len();
+        if self.work.valued_readings > MOST_VALUED {
             self.too_many_values(Some(unit.program.text()));
             return Vec::new();
         }
@@ -149,7 +150,8 @@ impl Split {
     /// Note a finding of `rule` about `target`, as [`Said`] says it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&str>) {
         self.place_finding(target);
-        self.findings
+        self.output
+            .findings
             .push(said.into().finding(rule, target.map(str::to_string)));
     }
 
@@ -163,6 +165,6 @@ impl Split {
     )]
     pub(crate) fn add_finding(&mut self, finding: Finding) {
         self.place_finding(None);
-        self.findings.push(finding);
+        self.output.findings.push(finding);
     }
 }

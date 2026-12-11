@@ -379,7 +379,7 @@ impl Checker<'_> {
         let at = |index: usize| {
             self.producers
                 .get(&(id, index))
-                .and_then(|&at| self.split.units.get(at))
+                .and_then(|&at| self.split.output.units.get(at))
         };
         let stages = self.lengths.get(&id).copied().unwrap_or(0);
         let pipeline = at(0)

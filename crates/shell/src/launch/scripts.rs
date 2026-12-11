@@ -267,7 +267,7 @@ pub(super) fn add_script(
             .iter()
             .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"));
     let posix = unit.shell == Shell::Posix;
-    let shell_at = split.units.len();
+    let shell_at = split.output.units.len();
     split.push(unit);
     // A `trap` action in double quotes is expanded when the trap
     // is set and its result read as code when it runs, as
@@ -362,7 +362,10 @@ pub(super) fn add_script(
             split.depth.repeats -= usize::from(per_item);
             split.depth.inherits_input -= usize::from(hands_input);
             // What the script runs, it runs for the shell that started it.
-            split.nest(shell_at..shell_at + 1, shell_at + 1..split.units.len());
+            split.nest(
+                shell_at..shell_at + 1,
+                shell_at + 1..split.output.units.len(),
+            );
             if let Some(began) = later {
                 split.depth.branches -= 1;
                 split.depth.bodies -= 1;

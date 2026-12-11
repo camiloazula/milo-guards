@@ -522,10 +522,10 @@ impl Walker<'_> {
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         self.split.enter_command(node.byte_range());
         let keys = self.command(node, stage);
-        let own = first..self.split.units.len();
+        let own = first..self.split.output.units.len();
         let outer = self.item;
         // The block of `ForEach-Object` and `Where-Object` runs once
         // for each item of its input.
@@ -567,11 +567,11 @@ impl Walker<'_> {
         }
         // What a sub-expression in its arguments runs is handed to it.
         self.split
-            .nest(own.clone(), own.end..self.split.units.len());
+            .nest(own.clone(), own.end..self.split.output.units.len());
         // What each reading sets: the name's own, and each
         // command an alias may make it run.
         for at in own.clone() {
-            let key = self.split.units.get(at).and_then(Unit::key);
+            let key = self.split.output.units.get(at).and_then(Unit::key);
             if at == own.start || key.as_ref().is_some_and(|key| keys.contains(key)) {
                 self.sets_variables(key.as_deref(), at);
             }
@@ -624,9 +624,9 @@ impl Walker<'_> {
         // A method call is no unit, and the rules know only some of
         // them: `effect` cannot say what it does.
         self.split.opaque();
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         let sends = self.dotnet(node, stage);
-        let own = first..self.split.units.len();
+        let own = first..self.split.output.units.len();
         // A hook's block, set by its method, runs later, and so does
         // a default parameter value.
         let defaults = self.adds_default(node);
@@ -640,7 +640,7 @@ impl Walker<'_> {
         // sender it stands for.
         if sends {
             self.split
-                .nest(own.clone(), own.end..self.split.units.len());
+                .nest(own.clone(), own.end..self.split.output.units.len());
         }
     }
 
@@ -667,7 +667,7 @@ impl Walker<'_> {
             || defaults
             || self.variables.runs_later(node))
         .then(|| self.split.begin_later());
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         self.children(node, stage, level);
         if let Some(began) = later {
             self.split.end_later(began, false);
@@ -687,7 +687,7 @@ impl Walker<'_> {
         let mut names = Vec::new();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.units.len();
+            let first = self.split.output.units.len();
             self.walk(child, stage, level + 1);
             match child.kind() {
                 kinds::VARIABLE => {
@@ -716,7 +716,7 @@ impl Walker<'_> {
         self.split.begin_body();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.units.len();
+            let first = self.split.output.units.len();
             let condition = child.kind() == kinds::SWITCH_CONDITION;
             if condition {
                 self.switch_file(child);

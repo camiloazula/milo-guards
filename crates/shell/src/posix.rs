@@ -631,7 +631,7 @@ impl Walker<'_> {
                 // `a && b 2>&1 | c`: only `b` is in the pipeline.
                 if next == 0 {
                     if let Some(list) = redirected_list(child) {
-                        let outer = self.split.parents.get(&pipeline).copied();
+                        let outer = self.split.output.parents.get(&pipeline).copied();
                         self.unstaged = Some((list.id(), outer));
                     }
                 }
@@ -681,7 +681,7 @@ impl Walker<'_> {
     /// variable is then set from what runs in its words and from the
     /// variables they name, as `k=$(cat f)` is (`for k in $(cat f)`).
     fn loop_children(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         let mut cursor = node.walk();
         let values: Vec<Node<'_>> = node.children_by_field_name("value", &mut cursor).collect();
         let last = values.last().map(Node::id);
@@ -695,7 +695,7 @@ impl Walker<'_> {
                 self.walk_in(*child, stage, level + 1, background);
             }
             if Some(child.id()) == last {
-                end = self.split.units.len();
+                end = self.split.output.units.len();
             }
         }
         if let Some(variable) = node.child_by_field_name("variable") {

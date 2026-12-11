@@ -26,7 +26,7 @@ impl Split {
                 && self.depth.subshell == 0,
             dir: self.locations.dir.clone(),
             moves: self.cds.in_shell,
-            first: self.units.len(),
+            first: self.output.units.len(),
             unsure: self.locations.maybe_moved || self.depth.repeats > 0,
             opens,
             here: self.opens_here(),
@@ -64,7 +64,7 @@ impl Split {
     /// before it when `replaces`. Its own unit is the last of the outermost
     /// among them (`sudo rm` is `rm`, `bash -c '…'` is `bash`).
     pub(crate) fn alias_command(&mut self, name: &str, command: Range<usize>, replaces: bool) {
-        let at = self.units.get(command.clone()).and_then(|units| {
+        let at = self.output.units.get(command.clone()).and_then(|units| {
             let depth = units.iter().map(|unit| unit.depth).min()?;
             units
                 .iter()
@@ -114,9 +114,10 @@ impl Split {
     /// does, or whose definition is redirected, starts in a folder the walk
     /// has to work out from where the function was defined.
     pub(crate) fn defined(&mut self, defining: Defining) {
-        self.definitions
-            .function_bodies
-            .push((defining.name.clone(), defining.first..self.units.len()));
+        self.definitions.function_bodies.push((
+            defining.name.clone(),
+            defining.first..self.output.units.len(),
+        ));
         let Defining {
             name,
             dir,
@@ -127,7 +128,7 @@ impl Split {
             replaces,
             ..
         } = defining;
-        self.body(&name, first..self.units.len());
+        self.body(&name, first..self.output.units.len());
         // The walk moves its own line for every `cd` it reads, so a body
         // moves it as far as the walk is concerned unless a subshell or a
         // substitution gave the `cd` back. A `cd` in a pipeline stage, the
@@ -135,18 +136,24 @@ impl Split {
         // walk reads it as moving, and the call is placed from the folder
         // of the definition and from where the walk's line is.
         let moves = self.cds.in_shell != moves_before
-            || self.units.get(first..).into_iter().flatten().any(|unit| {
-                self.definitions
-                    .names
-                    .calling(unit)
-                    .into_iter()
-                    .any(|index| {
-                        self.definitions
-                            .reaching
-                            .get(index)
-                            .is_some_and(|function| function.moves)
-                    })
-            });
+            || self
+                .output
+                .units
+                .get(first..)
+                .into_iter()
+                .flatten()
+                .any(|unit| {
+                    self.definitions
+                        .names
+                        .calling(unit)
+                        .into_iter()
+                        .any(|index| {
+                            self.definitions
+                                .reaching
+                                .get(index)
+                                .is_some_and(|function| function.moves)
+                        })
+                });
         if (moves || opens) && self.definitions.reaching.len() >= MAX_MOVING_FUNCTIONS {
             // However the names are kept, a line that defines this many
             // (a name defined again counts again) is not worked out call by
@@ -185,7 +192,7 @@ impl Split {
     pub(super) fn note_call(&mut self, unit: &Unit) {
         let (moved, repeats) = (self.cds.all, self.depth.repeats);
         let mut unsure = Vec::new();
-        let at = self.units.len();
+        let at = self.output.units.len();
         for index in self.definitions.names.note(unit, at) {
             let Some(function) = self.definitions.reaching.get_mut(index) else {
                 continue;

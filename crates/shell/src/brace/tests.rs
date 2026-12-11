@@ -120,13 +120,13 @@ fn nothing_for_a_list_that_cannot_make_nothing_and_never_an_absolute_word() {
 fn a_line_that_has_spelled_all_it_may_spells_no_more() {
     let mut split = Split::default();
     assert!(matches!(spell("{1..256}", &mut split), Spelled::Words(_)));
-    assert_eq!(split.spelled_words, MAX_BRACES);
+    assert_eq!(split.work.spelled_words, MAX_BRACES);
     // The rest is each element alone, which needs no room.
     let Spelled::Words(rest) = spell("{-x,y}", &mut split) else {
         panic!("not read");
     };
     assert_eq!(rest.len(), 2);
-    assert_eq!(split.spelled_words, MAX_BRACES);
+    assert_eq!(split.work.spelled_words, MAX_BRACES);
 }
 
 #[test]

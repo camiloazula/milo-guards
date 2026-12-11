@@ -184,7 +184,8 @@ impl Split {
 
     /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).
     pub(crate) fn moves_in(&self, units: Range<usize>) -> bool {
-        self.units
+        self.output
+            .units
             .get(units)
             .into_iter()
             .flatten()

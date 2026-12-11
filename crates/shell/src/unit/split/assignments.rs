@@ -121,7 +121,7 @@ impl Split {
             return;
         }
         self.argument_variables.push(name, value, sure);
-        self.scan_credit = self.scan_credit.saturating_add(SCANNED_PER_VALUE);
+        self.work.scan_credit = self.work.scan_credit.saturating_add(SCANNED_PER_VALUE);
     }
 
     /// Note the value `value` the line gives the variable `name`, wherever
@@ -412,7 +412,7 @@ impl Split {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
         let mut given = false;
-        let mut credit = self.scan_credit;
+        let mut credit = self.work.scan_credit;
         // Back to the newest value the line surely gave the variable: the
         // ones before it are not what the variable holds. Only its own
         // values count against the most joined; the credit is what is spent
@@ -441,7 +441,7 @@ impl Split {
                 }
             }
         }
-        self.scan_credit = credit;
+        self.work.scan_credit = credit;
         let mut values: Vec<Arg> = Vec::new();
         // What the variable holds when none of the values the line gave it
         // is the one it has: the append is to what the environment gave it,

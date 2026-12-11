@@ -136,7 +136,7 @@ impl Walker<'_> {
                     // Only a script the line runs can set a name after a
                     // command of that name was judged: that command may run
                     // after it (in a function body, a loop, a trap).
-                    let judged = self.split.units.iter().any(|unit| {
+                    let judged = self.split.output.units.iter().any(|unit| {
                         unit.shell == Shell::PowerShell
                             && unit
                                 .program

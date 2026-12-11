@@ -44,7 +44,7 @@ impl Split {
             }
             held.push(indexes);
         }
-        let end = self.units.len();
+        let end = self.output.units.len();
         let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
         for (at, (range, _)) in grants.iter().enumerate() {
             let (from, to) = (range.start.min(end), range.end.min(end));
@@ -133,7 +133,7 @@ impl Split {
         if values.is_empty() {
             return;
         }
-        for unit in self.units.get_mut(units).unwrap_or_default() {
+        for unit in self.output.units.get_mut(units).unwrap_or_default() {
             for (name, value) in values {
                 unit.argument_variables
                     .push(name.clone(), value.clone(), false);
@@ -144,9 +144,9 @@ impl Split {
     /// Note that code is given to an interpreter that the guard does not read
     /// whole: the line is `unknown` unless it has a finding of its own.
     pub(crate) fn unread_code(&mut self, code: &str) {
-        if self.unread.is_empty() {
+        if self.output.unread.is_empty() {
             self.place_unread();
-            self.unread.push(Self::unread_finding(code));
+            self.output.unread.push(Self::unread_finding(code));
         }
     }
 
@@ -168,7 +168,7 @@ impl Split {
     )]
     pub(crate) fn imports(&mut self, code: &str) {
         let place = self.placed_here();
-        self.importing.push(Importing {
+        self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             repeated: self.depth.repeats > 0,
             finding: Self::unread_finding(code),
@@ -193,7 +193,7 @@ impl Split {
             return;
         }
         let place = self.placed_here();
-        self.importing.push(Importing {
+        self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             repeated: self.depth.repeats > 0,
             finding: Self::unread_finding(code),
@@ -218,7 +218,7 @@ impl Split {
     ) {
         let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
         let place = self.placed_here();
-        self.importing.push(Importing {
+        self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
             repeated: false,
             finding: Finding {

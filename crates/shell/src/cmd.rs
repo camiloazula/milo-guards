@@ -406,9 +406,9 @@ impl Walker<'_> {
             .iter()
             .filter(|child| child.kind() != kinds::REDIRECTION)
         {
-            let first = self.split.units.len();
+            let first = self.split.output.units.len();
             self.walk(*child, stage, level + 1);
-            let range = first..self.split.units.len();
+            let range = first..self.split.output.units.len();
             own = Some(own.map_or(range.clone(), |own| own.start..range.end));
         }
         self.input = outer;

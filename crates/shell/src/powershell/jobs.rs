@@ -16,6 +16,7 @@ impl Walker<'_> {
     pub(super) fn job_folder(&self, own: Range<usize>) -> Option<Arg> {
         let unit = self
             .split
+            .output
             .units
             .get(own)?
             .iter()
@@ -71,7 +72,7 @@ impl Walker<'_> {
     pub(super) fn own_runspace(&self, key: Option<&str>, own: Range<usize>) -> bool {
         match key {
             Some("start-threadjob") => true,
-            Some("foreach-object") => self.split.units.get(own).is_some_and(|units| {
+            Some("foreach-object") => self.split.output.units.get(own).is_some_and(|units| {
                 units
                     .iter()
                     .filter(|unit| unit.key().as_deref() == Some("foreach-object"))

@@ -544,7 +544,7 @@ impl Checker<'_> {
         let split = self.split;
         let index = self.descriptors.get_or_insert_with(|| {
             let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
-            for (at, opening) in split.openings.iter().enumerate() {
+            for (at, opening) in split.redirections.openings.iter().enumerate() {
                 last.entry(opening.number)
                     .or_default()
                     .insert((opening.units.start, opening.units.end, opening.width), at);
@@ -564,7 +564,7 @@ impl Checker<'_> {
         let opened = index.get(&number).and_then(|all| {
             all.iter()
                 .rev()
-                .map(|at| &split.openings[*at])
+                .map(|at| &split.redirections.openings[*at])
                 .filter(|opening| opening.units.contains(&at))
                 .min_by_key(|opening| opening.width)
         });
@@ -575,15 +575,15 @@ impl Checker<'_> {
         // commands after it get, whatever a group opened.
         let redirect = opened
             .and_then(|opening| opening.redirect)
-            .map(|at| &split.redirects[at])
-            .filter(|redirect| redirect.input && !split.reopened.contains(&number));
+            .map(|at| &split.redirections.files[at])
+            .filter(|redirect| redirect.input && !split.redirections.reopened.contains(&number));
         let Some(redirect) = redirect else {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         };
         let file = &redirect.target;
         let Some(text) = file.known() else {
-            if split.downloads.contains(file.text()) {
+            if split.output.downloads.contains(file.text()) {
                 self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
             } else {
                 self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));

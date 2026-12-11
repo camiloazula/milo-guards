@@ -602,6 +602,7 @@ impl Walker<'_> {
         // a download.
         if destination.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(destination) {
             self.split
+                .output
                 .downloads
                 .insert(unit::text(&destination, self.source).to_string());
         }

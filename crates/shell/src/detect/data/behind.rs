@@ -166,12 +166,13 @@ impl Checker<'_> {
         inner.data.inherited = Some(Rc::new(Input { texts, unseen }));
         inner.found.extend(
             split
+                .output
                 .findings
                 .iter()
                 .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
                 .cloned(),
         );
-        for (index, unit) in split.units.iter().enumerate() {
+        for (index, unit) in split.output.units.iter().enumerate() {
             if let Some(key) = unit.key() {
                 inner.data(index, unit, &key);
             }

@@ -23,7 +23,7 @@ impl Split {
     /// read from the value (as PowerShell reads them, say).
     pub(crate) fn assign_uses(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
         if !inside.is_empty() || !uses.is_empty() {
-            self.assigned.push(Assigned {
+            self.output.assigned.push(Assigned {
                 name: name.to_string(),
                 inside,
                 uses,
@@ -53,7 +53,7 @@ impl Split {
         let mut starts = Vec::new();
         let mut unsure = Vec::new();
         let mut over = false;
-        'units: for unit in self.units.get(units.clone()).into_iter().flatten() {
+        'units: for unit in self.output.units.get(units.clone()).into_iter().flatten() {
             for index in self.definitions.names.calling(unit) {
                 let Some(function) = self
                     .definitions
@@ -157,7 +157,7 @@ impl Split {
         let key = (units.start, units.end);
         let mover = self.mover(units);
         let Some((index, unit)) =
-            mover.and_then(|index| self.units.get(index).map(|unit| (index, unit)))
+            mover.and_then(|index| self.output.units.get(index).map(|unit| (index, unit)))
         else {
             let starts = if by_folder {
                 self.function_starts(key.0..key.1, self.cds.all)
@@ -171,12 +171,14 @@ impl Split {
             // line may have been in then: the last command of a list after
             // `&&` runs only when a plain `cd` before it did not fail, which
             // the line, once the list has ended, no longer says.
-            return self.units.get(key.0).filter(|_| key.0 < key.1).map_or(
-                OpensFrom::Line,
-                |unit| {
+            return self
+                .output
+                .units
+                .get(key.0)
+                .filter(|_| key.0 < key.1)
+                .map_or(OpensFrom::Line, |unit| {
                     OpensFrom::start(unit.dir.clone(), unit.others(), !unit.elsewhere.is_empty())
-                },
-            );
+                });
         };
         if self.cds.unsure_starts.contains(&index) {
             // While what the command expands is read from where it started
@@ -206,6 +208,7 @@ impl Split {
         }
         let start = units.start;
         let mover = self
+            .output
             .units
             .get(units)
             .into_iter()
@@ -234,7 +237,7 @@ impl Split {
             return;
         }
         let moved = self.mover(units.clone()).and_then(|mover| {
-            let unit = self.units.get(mover)?;
+            let unit = self.output.units.get(mover)?;
             let (dir, mut elsewhere, stayed, adrift) = (
                 unit.dir.clone(),
                 unit.elsewhere.clone(),
@@ -371,7 +374,7 @@ impl Split {
     /// Where `mover`, a unit that moves the line, moves it to from where
     /// the line is now, as a path of its shell.
     fn moved_on_to(&self, mover: usize) -> Option<(Arg, Shell)> {
-        let unit = self.units.get(mover)?;
+        let unit = self.output.units.get(mover)?;
         let target = moves_to(unit)?;
         // Where a `Pop-Location` goes back to was taken from its stack
         // where it was first read.
@@ -434,7 +437,7 @@ impl Split {
     /// Make the redirects read from now on open their files from `from`, and
     /// give back what it was, to put back.
     pub(crate) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
-        std::mem::replace(&mut self.opens_from, from)
+        std::mem::replace(&mut self.redirections.opens_from, from)
     }
 
     /// The folders a redirect read now opens its file from: one, or two when
@@ -442,7 +445,7 @@ impl Split {
     /// it is one of the other folders the line may be in then (see
     /// [`Unit::others`]), after those.
     pub(super) fn redirect_dirs(&self) -> Vec<(Dir, bool)> {
-        let (dirs, also) = match &self.opens_from {
+        let (dirs, also) = match &self.redirections.opens_from {
             OpensFrom::Line => (vec![self.locations.dir.clone()], self.others()),
             OpensFrom::Start(start) => (vec![start.dir.clone()], start.others.clone()),
             OpensFrom::Both(start) => (

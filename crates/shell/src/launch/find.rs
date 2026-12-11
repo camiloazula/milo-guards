@@ -72,8 +72,8 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
             // The path goes in for each `{}`, or on the end when there is none.
             let path = target.text().len();
             let built = fixed + holes * path + if placeholder { 0 } else { path + 1 };
-            split.find_work = split.find_work.saturating_add(built + 1);
-            if split.find_work > MAX_EXEC_WORK {
+            split.work.find_work = split.work.find_work.saturating_add(built + 1);
+            if split.work.find_work > MAX_EXEC_WORK {
                 split.problem(Rule::Unreadable, "runs too many programs to read", None);
                 return;
             }

@@ -138,7 +138,7 @@ impl Checker<'_> {
     /// knowing the whole path (see [`Split::loose`]): it is `unknown`, unless
     /// the unit found a key in the part that is known, from `before` on.
     pub(super) fn loose(&mut self, at: usize, before: usize) {
-        let Some(finding) = self.split.loose.get(&at) else {
+        let Some(finding) = self.split.output.loose.get(&at) else {
             return;
         };
         if !self.found[before..]

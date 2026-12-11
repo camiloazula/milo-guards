@@ -132,7 +132,7 @@ impl Walker<'_> {
         };
         // The words its brace lists are spelled out into are counted for it
         // alone: an earlier command cannot use up what it may spell.
-        self.split.spelled_words = 0;
+        self.split.work.spelled_words = 0;
         // `rm -rf ${GLOBIGNORE:=x}*git`: set while the words are expanded,
         // before the wildcard is.
         if self.holds_ignore_assignment(node) {
@@ -276,6 +276,7 @@ impl Walker<'_> {
         for arg in nodes.iter() {
             if arg.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
                 self.split
+                    .output
                     .downloads
                     .insert(unit::text(arg, self.source).to_string());
             }
@@ -599,7 +600,7 @@ impl Walker<'_> {
 
     /// [`Self::command_node`]'s reading of the command.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         let repeats = self.split.repeats_open();
         self.enter_command(node);
         self.command(node, stage);
@@ -607,7 +608,7 @@ impl Walker<'_> {
         // walk read as the list of one runs what comes after it only here.
         let alone = std::mem::take(&mut self.split.zsh_repeat.alone);
         self.split.zsh_repeat.do_next = false;
-        let own = first..self.split.units.len();
+        let own = first..self.split.output.units.len();
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
@@ -621,7 +622,7 @@ impl Walker<'_> {
             }
         });
         self.split
-            .nest(own.clone(), own.end..self.split.units.len());
+            .nest(own.clone(), own.end..self.split.output.units.len());
         self.last_command = own.clone();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
@@ -664,7 +665,7 @@ impl Walker<'_> {
 
     /// `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         self.children(node, None, level);
         if let Some(name) = node.child_by_field_name("name") {
             let name = unit::text(&name, self.source);
@@ -674,7 +675,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(&value, self.source))
                 .unwrap_or_default();
             self.split
-                .assign(name, first..self.split.units.len(), value);
+                .assign(name, first..self.split.output.units.len(), value);
         }
     }
 

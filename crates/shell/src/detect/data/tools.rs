@@ -268,7 +268,7 @@ impl Checker<'_> {
     /// Whether the line lists keys in Redis: `redis-cli --scan`, `keys` or
     /// `scan`.
     fn scans_keys(&self) -> bool {
-        self.split.units.iter().any(|unit| {
+        self.split.output.units.iter().any(|unit| {
             matches!(
                 unit.key().as_deref(),
                 Some("redis-cli" | "valkey-cli" | "keydb-cli")

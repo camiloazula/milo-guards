@@ -17,6 +17,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
     // part of, by where it is in memory, and from where in it.
     let fish = split.reading_shell.family == Some(ShellFamily::Fish);
     let definitions: Vec<Definition> = split
+        .output
         .units
         .get(shell_at)
         .map(|alias| {
@@ -48,7 +49,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         // before it.
         let replaces =
             split.depth.branches == 0 && split.depth.repeats == 0 && split.depth.subshell == 0;
-        let first = split.units.len();
+        let first = split.output.units.len();
         split.depth.branches += 1;
         split.depth.bodies += 1;
         split.depth.repeats += 1;
@@ -65,7 +66,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         split.depth.repeats -= 1;
         split.depth.bodies -= 1;
         split.depth.branches -= 1;
-        split.alias_body(&name, first..split.units.len());
+        split.alias_body(&name, first..split.output.units.len());
     }
 }
 
@@ -138,7 +139,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
         }
         seen.push(name);
         for at in commands {
-            let Some(last) = split.units.get(at) else {
+            let Some(last) = split.output.units.get(at) else {
                 continue;
             };
             split.definitions.alias_words += last.args.len();

@@ -1,12 +1,16 @@
-//! What the walk collects of a line besides its units: loops' bindings, redirects' reads and inline Python that imports.
+//! What the walk collects of a line besides its units: loops' bindings,
+//! redirects' reads and inline Python that imports.
 
 use std::ops::Range;
 use std::rc::Rc;
 
 use crate::located::Placed;
 use crate::unit::locations::Dir;
+use crate::unit::walk::{Assigned, Nested};
 use crate::unit::Arg;
+use crate::unit::{Stage, Unit, Write};
 use crate::{Finding, Shell};
+use std::collections::{HashMap, HashSet};
 
 /// A `for` variable and the words it takes, over the units of the body.
 #[derive(Debug, Clone)]
@@ -66,4 +70,53 @@ pub(crate) struct Importing {
     /// Whether the folder the code runs in matters: it does for Python's
     /// imports and a project file, not for code that imports nothing.
     pub(crate) folder: bool,
+}
+
+/// What the walk collects of the line: its units, the files they write and
+/// read, and what it found.
+#[derive(Debug, Default)]
+pub(crate) struct Output {
+    pub(crate) units: Vec<Unit>,
+    pub(crate) writes: Vec<Write>,
+    /// The redirects' writes made where the line may be in more than one
+    /// folder, because a `cd` before them may not have run (see
+    /// [`Self::elsewhere`]): when it did not, the file is in a folder the walk
+    /// may no longer have once a later `cd` moves the line on, so a later
+    /// run of a script of its name, from any folder, may be it. Only that
+    /// judgement reads these.
+    pub(crate) unsure_writes: Vec<Write>,
+    /// The files redirected from (`< file`), where the line was.
+    pub(crate) reads: Vec<Read>,
+    /// What runs for a command inside its own arguments.
+    pub(crate) nested: Vec<Nested>,
+    /// The variables set from a substitution.
+    pub(crate) assigned: Vec<Assigned>,
+    /// The `for` loops over words written out, whose variable the body does
+    /// not set: a rule reads the body with each word in place.
+    pub(crate) bindings: Vec<Binding>,
+    /// What splitting itself found: what could not be read, scripts known
+    /// only when they run.
+    pub(crate) findings: Vec<Finding>,
+    /// For a unit that reads a file the code names without the guard knowing
+    /// the whole path (`open(n + '/x')`), by its place in `units`: the
+    /// finding that stands unless the unit finds a key in the part of the
+    /// path that is known, as `read_secret` then says it more exactly.
+    pub(crate) loose: HashMap<usize, Finding>,
+    /// What inline code the guard found nothing in comes to when it is not
+    /// read whole (see [`crate::inline`]): `unknown`, said once, and only
+    /// when the line has no finding of its own, which already asks.
+    pub(crate) unread: Vec<Finding>,
+    /// The inline Python read whole that imports a module, with the folder
+    /// it runs in: Python puts that folder first where an import looks, so
+    /// outside the workspace (or where it is not known) a `json.py` there is
+    /// what `import json` loads. Judged with the directories, where the
+    /// line is judged.
+    pub(crate) importing: Vec<Importing>,
+    /// The process substitutions of the line whose commands download, as
+    /// written (`<(curl -s https://x)`): run as a script, each is a download.
+    pub(crate) downloads: HashSet<String>,
+    pub(in crate::unit) pipelines: usize,
+    /// The stage of an outer pipeline that a pipeline runs in, when it runs
+    /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
+    pub(crate) parents: HashMap<usize, Stage>,
 }

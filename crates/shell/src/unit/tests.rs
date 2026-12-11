@@ -36,12 +36,12 @@ fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
 fn a_command_a_variable_names_is_read_to_the_budget_and_said_once() {
     let mut split = Split::default();
     assert!(read_variable_command(&mut split, MAX_LEN));
-    assert!(split.findings.is_empty());
+    assert!(split.output.findings.is_empty());
     // Past the budget: no more reading, and the line says so once.
     assert!(!read_variable_command(&mut split, 1));
     assert!(!read_variable_command(&mut split, 1));
     assert!(!read_variable_command(&mut split, 0));
-    assert_eq!(split.findings.len(), 1);
+    assert_eq!(split.output.findings.len(), 1);
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
         split_on(&line, Shell::Posix, (None, None, false), false, false)
     };
     let held = |split: &Split, at: usize| -> Vec<String> {
-        split.units[at]
+        split.output.units[at]
             .argument_variables
             .ruby_values()
             .into_iter()
@@ -269,7 +269,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
         [format!("IRBRC=/opt/{}", MOST_GRANTED - 2)]
     );
     for at in MOST_GRANTED - 1..MOST_GRANTED + 8 {
-        let found = split.units[at].argument_variables.ruby_values();
+        let found = split.output.units[at].argument_variables.ruby_values();
         assert_eq!(found.len(), 1, "{at}");
         assert!(found[0].1.known().is_none(), "{at}");
     }
@@ -279,7 +279,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
         .map(|at| value("IRBRC", &format!("/opt/{at}")))
         .collect();
     split.give_granted(&[(0..1, most)]);
-    let found = split.units[0].argument_variables.ruby_values();
+    let found = split.output.units[0].argument_variables.ruby_values();
     assert_eq!(found.len(), MOST_RUBY_VALUES);
     assert!(found.iter().all(|(_, value)| value.known().is_some()));
     // More values at once than a unit looks through end in that one too.
@@ -288,7 +288,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
         .map(|at| value("IRBRC", &format!("/opt/{at}")))
         .collect();
     split.give_granted(&[(0..1, many)]);
-    let found = split.units[0].argument_variables.ruby_values();
+    let found = split.output.units[0].argument_variables.ruby_values();
     assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
     assert!(found
         .last()
@@ -311,15 +311,15 @@ fn a_long_list_of_values_drops_without_recursing() {
 /// folders it may run from.
 fn long_folder_allocations(split: &Split) -> usize {
     let mut folders: Vec<&Dir> = Vec::new();
-    for unit in &split.units {
+    for unit in &split.output.units {
         folders.push(&unit.dir);
         folders.extend(&unit.elsewhere);
         folders.extend(&unit.stayed);
         folders.extend(unit.rerun.iter());
     }
-    folders.extend(split.writes.iter().map(|write| &write.dir));
-    folders.extend(split.reads.iter().map(|read| &read.dir));
-    folders.extend(split.importing.iter().map(|code| &code.dir));
+    folders.extend(split.output.writes.iter().map(|write| &write.dir));
+    folders.extend(split.output.reads.iter().map(|read| &read.dir));
+    folders.extend(split.output.importing.iter().map(|code| &code.dir));
     let mut at: Vec<*const Arg> = folders
         .into_iter()
         .flatten()
@@ -359,9 +359,9 @@ fn a_folder_a_cd_kept_is_shared_by_every_command_after_it() {
             let line = format!("{head}{}{tail}", each.repeat(count));
             let split = split(&line, Shell::Posix, (None, None), false, false);
             assert!(
-                split.units.len() > count,
+                split.output.units.len() > count,
                 "{head:.20}: {} units",
-                split.units.len()
+                split.output.units.len()
             );
             let held = long_folder_allocations(&split);
             assert_eq!(
@@ -391,9 +391,13 @@ fn a_text_read_whole_without_an_error_is_read_without_the_log() {
         ),
     ] {
         let split = parsed(text, language);
-        assert_eq!((split.scanned, split.recoveries), (0, 0), "{text}");
-        assert!(split.quiet <= MAX_QUIET, "{text}");
-        assert!(split.findings.is_empty(), "{text}");
+        assert_eq!(
+            (split.work.scanned_chars, split.work.recoveries),
+            (0, 0),
+            "{text}"
+        );
+        assert!(split.work.quiet_reports <= MAX_QUIET, "{text}");
+        assert!(split.output.findings.is_empty(), "{text}");
     }
 }
 
@@ -404,19 +408,19 @@ fn a_text_with_an_error_or_past_the_quiet_steps_is_read_again_with_the_log() {
     // An error: every recovery is counted, as the log of the whole
     // parse says.
     let split = parsed(&"1 2 ".repeat(10), &powershell);
-    assert!(split.recoveries > 0);
-    assert!(split.scanned > 0);
+    assert!(split.work.recoveries > 0);
+    assert!(split.work.scanned_chars > 0);
     // Longer than the quiet steps allow: read again with the log.
     let split = parsed(&"echo a b c | sort; ".repeat(2_000), &posix);
-    assert_eq!(split.quiet, MAX_QUIET + 1);
-    assert!(split.scanned > 0);
-    assert!(split.findings.is_empty());
+    assert_eq!(split.work.quiet_reports, MAX_QUIET + 1);
+    assert!(split.work.scanned_chars > 0);
+    assert!(split.output.findings.is_empty());
     // Once the line's quiet steps are spent, a text is read with the log
     // from its start.
     let mut split = Split::default();
     let long = "echo a b c | sort; ".repeat(2_000);
     let _ = parse(&mut split, &long, &posix, Recovery::Counted);
-    let scanned = split.scanned;
+    let scanned = split.work.scanned_chars;
     let _ = parse(&mut split, "ls", &posix, Recovery::Counted);
-    assert!(split.scanned > scanned);
+    assert!(split.work.scanned_chars > scanned);
 }

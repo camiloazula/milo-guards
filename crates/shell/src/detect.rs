@@ -433,7 +433,7 @@ impl<'a> Checker<'a> {
             flow: send::Flow::default(),
             respelled: split.declares_unread
                 || split.reassigned_any(|name| !leaves_programs(name))
-                || split.units.iter().any(respells),
+                || split.output.units.iter().any(respells),
             whole: Vec::new(),
             owners: Owners::default(),
             current: None,
@@ -444,7 +444,7 @@ impl<'a> Checker<'a> {
             checker.owners = Owners::of(split);
             checker.idents = Some(HashMap::new());
         }
-        for (at, unit) in split.units.iter().enumerate() {
+        for (at, unit) in split.output.units.iter().enumerate() {
             let Some(stage) = unit.stage else {
                 continue;
             };
@@ -767,7 +767,7 @@ impl Checker<'_> {
         let stage = self.source_stage(unit);
         let producer = stage
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.units.get(at));
+            .and_then(|&at| self.split.output.units.get(at));
         let mut hidden = producer.is_some_and(|producer| producer.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
             return (vec![Arg::Unknown("<input>".to_string())], hidden);
@@ -777,7 +777,7 @@ impl Checker<'_> {
             .into_iter()
             .flatten()
             .skip(1)
-            .filter_map(|&at| self.split.units.get(at));
+            .filter_map(|&at| self.split.output.units.get(at));
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);

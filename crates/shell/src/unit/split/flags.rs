@@ -179,18 +179,18 @@ impl Split {
         if !self.options.dotglob.ever {
             return;
         }
-        for &at in &self.in_body {
-            if let Some(unit) = self.units.get_mut(at) {
+        for &at in &self.bodies.in_body {
+            if let Some(unit) = self.output.units.get_mut(at) {
                 unit.hidden = true;
             }
         }
-        for &at in &self.write_in_body {
-            if let Some(write) = self.writes.get_mut(at) {
+        for &at in &self.bodies.write_in_body {
+            if let Some(write) = self.output.writes.get_mut(at) {
                 write.hidden = true;
             }
         }
-        for &at in &self.read_in_body {
-            if let Some(read) = self.reads.get_mut(at) {
+        for &at in &self.bodies.read_in_body {
+            if let Some(read) = self.output.reads.get_mut(at) {
                 read.hidden = true;
             }
         }

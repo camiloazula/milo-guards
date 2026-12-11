@@ -593,7 +593,7 @@ impl Walker<'_> {
     ) {
         let defaults = &self.split.powershell.defaults;
         if (defaults.entries.is_empty() && !defaults.unread)
-            || self.split.defaults_given > MOST_GIVEN
+            || self.split.work.defaults_given > MOST_GIVEN
         {
             return;
         }
@@ -640,8 +640,8 @@ impl Walker<'_> {
                 Arg::Unknown(format!("${VARIABLE}")),
             ));
         }
-        self.split.defaults_given += given.len();
-        if self.split.defaults_given > MOST_GIVEN {
+        self.split.work.defaults_given += given.len();
+        if self.split.work.defaults_given > MOST_GIVEN {
             self.split.problem(
                 Rule::Unknown,
                 "gives default parameter values to more commands than the guard reads",

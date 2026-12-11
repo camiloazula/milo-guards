@@ -128,11 +128,11 @@ impl Split {
     /// A new pipeline's number; `parent` is the stage of another pipeline it
     /// runs in.
     pub(crate) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
-        self.pipelines += 1;
+        self.output.pipelines += 1;
         if let Some(parent) = parent {
-            self.parents.insert(self.pipelines, parent);
+            self.output.parents.insert(self.output.pipelines, parent);
         }
-        self.pipelines
+        self.output.pipelines
     }
 
     /// Whether the environment of a program started now may differ from the

@@ -267,6 +267,7 @@ impl Checker<'_> {
         // the read rule reads it.
         let enclosing: Vec<_> = self
             .split
+            .output
             .bindings
             .iter()
             .filter(|binding| binding.units.contains(&at))

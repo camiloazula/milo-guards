@@ -178,7 +178,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
     seen.unknown |= split.kept.loops.iter().any(|name| !plain_loop(name));
     // A redirect is written from each folder the line may be in: once one
     // changes a file, the rest add nothing.
-    seen.changes |= split.writes.iter().any(|write| {
+    seen.changes |= split.output.writes.iter().any(|write| {
         let place = resolver.place(
             write.dir.as_deref(),
             &write.target,
@@ -190,7 +190,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
     });
     // The first unit at each pipeline stage, for what a stage is handed.
     let mut producers = HashMap::new();
-    for unit in &split.units {
+    for unit in &split.output.units {
         if let Some(stage) = unit.stage {
             producers
                 .entry((stage.pipeline, stage.index))
@@ -211,7 +211,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         placed: RefCell::default(),
         entered: RefCell::default(),
     };
-    for read in &split.reads {
+    for read in &split.output.reads {
         context
             .dir
             .replace(read.dir.as_deref().and_then(Arg::known).map(str::to_string));
@@ -223,10 +223,11 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
             Manner::default(),
         ));
     }
-    for (at, first) in split.units.iter().enumerate() {
+    for (at, first) in split.output.units.iter().enumerate() {
         // A `for` loop over words written out is read with each word in place
         // of its variable, as if the body were written out.
         let enclosing: Vec<_> = split
+            .output
             .bindings
             .iter()
             .filter(|binding| binding.units.contains(&at))
