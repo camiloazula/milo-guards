@@ -1326,6 +1326,8 @@ posix finds=drop_data | docker exec db bash --rcfile x -c "psql -c 'DROP TABLE t
 posix finds=drop_data | docker exec db bash --init-file x -c "psql -c 'DROP TABLE t'"
 # `podman exec --latest` names no container: the command comes first.
 posix finds=drop_data | podman exec -l psql -c 'DROP DATABASE app'
+# A bundle that ends in a valued option takes the next word, `-iu postgres`.
+posix finds=drop_data | podman exec -iu postgres -l psql -c 'DROP TABLE x'
 posix finds=drop_data | podman exec --latest psql -c 'DROP DATABASE app'
 posix finds=drop_data | podman exec -it -l psql -c 'DROP DATABASE app'
 posix safe | podman exec -l psql -c 'SELECT 1'

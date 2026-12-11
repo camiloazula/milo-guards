@@ -9,7 +9,7 @@
 
 use super::tools::{after_known, UNKNOWN_OPTION, UNKNOWN_WORD};
 use super::wrappers::{folder_option, in_folder, running};
-use super::{after_getopt, getopt_value, getopt_word, join, mapped, runs, Launch, Word};
+use super::{after_getopt, getopt_script, getopt_word, join, mapped, runs, Launch, Word};
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
@@ -189,7 +189,7 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
             "--fast",
         ],
     };
-    if let Some(script) = getopt_value(
+    if let Some(launch) = getopt_script(
         args,
         Some('c'),
         "command",
@@ -201,8 +201,9 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
             "shell",
             "whitelist-environment",
         ],
+        Shell::Posix,
     ) {
-        return Launch::Script(Shell::Posix, script, Source::NONE);
+        return launch;
     }
     // After `--` the words are the user and what is handed to the shell,
     // which runs the line after a `-c` there (`runuser -- root -c CMD`,

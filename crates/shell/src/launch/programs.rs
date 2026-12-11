@@ -2,10 +2,10 @@
 //! or an operand: `aria2c`, `install --strip-program`, `mapfile`, `faketime`,
 //! `bwrap`, `proot`, `man` and `fzf`.
 
-use super::{after_options, after_options_by, first_option_value, runs, started_in, Launch, Word};
-use crate::located::Source;
+use super::{after_options, after_options_by, each_script, runs, started_in, Launch, Word};
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
+use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Rule, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
@@ -400,9 +400,7 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     if binds {
         return Launch::Opaque("runs the commands its key bindings name");
     }
-    first_option_value(args, "--preview", "--preview").map_or(Launch::Itself, |preview| {
-        Launch::Script(Shell::Posix, preview, Source::NONE)
-    })
+    each_script(Shell::Posix, preview_commands(args)).unwrap_or(Launch::Itself)
 }
 
 /// The script zsh's `emulate` runs: the word after its `-c`, alone or among
@@ -427,4 +425,12 @@ pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
         }
     }
     None
+}
+
+/// The commands `fzf` runs for each line, each `--preview`, wherever it
+/// stands among the options, also past a `--`, and also when it is only known
+/// when it runs. Each is read, as a later one replaces an earlier one.
+fn preview_commands(args: &[Arg]) -> Vec<Arg> {
+    let spec = OptionSpec::new().longs(&["preview"]).past_dashes();
+    OptionArgs::read(args, spec).values("", &["preview"])
 }

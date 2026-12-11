@@ -10,17 +10,22 @@ use super::tables::{
 };
 use super::trace::runs_for_find;
 use super::web::named;
-use super::{last_option_value, Hit};
+use super::Hit;
 use crate::detect::files::remote;
 use crate::detect::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
 use crate::path::whole_folder;
-use crate::unit::{has_flag, operands, Arg, Unit};
+use crate::unit::{has_flag, operands, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 use std::borrow::Cow;
 use std::collections::HashSet;
+
+/// How `sftp` reads its options, for its `-b`: every short option of its
+/// `getopt` string that takes a value takes the rest of the word or the next
+/// word, whatever it looks like.
+const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
 
 impl Checker<'_> {
     /// The files an `sftp` batch puts on the other machine: the batch is
@@ -44,7 +49,7 @@ impl Checker<'_> {
                 .filter(|redirect| redirect.text && redirect.units.contains(&at))
                 .filter_map(|redirect| ansi_c(redirect.target.text())),
         );
-        let batch = last_option_value(&unit.args, "-b");
+        let batch = OptionArgs::read(&unit.args, SFTP_BATCH).last_value("b", &[]);
         let from_input = batch.as_ref().is_none_or(|file| {
             file.known()
                 .is_some_and(|file| named(file, false).arg.known() == Some("-"))

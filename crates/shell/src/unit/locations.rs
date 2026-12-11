@@ -5,8 +5,9 @@ use std::borrow::Cow;
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::args::{has_flag, operands, plain};
+use super::args::{operands, plain};
 use super::limits::{MAX_DIR_LEN, MAX_DIR_PARTS, MAX_ELSEWHERE};
+use super::options::has_flag;
 use super::{Arg, Unit};
 use crate::Shell;
 
