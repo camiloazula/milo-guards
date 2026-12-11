@@ -224,6 +224,60 @@ pub(super) enum PathKind {
     Folder,
 }
 
+/// The script files `key`, one of PowerShell's ways to run a file, runs,
+/// and what to say of one outside the workspace.
+fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
+    match key {
+        "powershell" | "pwsh" => (
+            powershell_file(&unit.args).into_iter().collect(),
+            SCRIPT_OUTSIDE,
+        ),
+        "invoke-command" | "start-job" | "start-threadjob" if unit.shell == Shell::PowerShell => {
+            let params = Params::read(&unit.args);
+            let file = params
+                .values(&["filepath"])
+                .first()
+                .map(|file| (*file).clone());
+            (file.into_iter().collect(), SCRIPT_OUTSIDE)
+        }
+        // A string that is one word is a path to a file it runs.
+        "invoke-expression" if unit.shell == Shell::PowerShell => {
+            let word = crate::launch::expression_script(&unit.args).filter(|script| {
+                script
+                    .known()
+                    .is_some_and(|text| !text.contains(char::is_whitespace))
+            });
+            (word.into_iter().cloned().collect(), SCRIPT_OUTSIDE)
+        }
+        // A module by its path loads the code in it.
+        "import-module" if unit.shell == Shell::PowerShell => {
+            let params = Params::read(&unit.args);
+            let modules = params
+                .values(&["name"])
+                .into_iter()
+                .chain(params.positional.iter().copied())
+                .flat_map(|module| unit.list(module).unwrap_or_else(|| vec![module]))
+                .cloned()
+                .collect();
+            (modules, "loads a module from outside the workspace")
+        }
+        _ => (Vec::new(), SCRIPT_OUTSIDE),
+    }
+}
+
+/// The folders a list names, split at `separator`; a list only known when
+/// it runs stands for itself.
+fn split_list(list: Arg, separator: char) -> Vec<Arg> {
+    match list.known() {
+        Some(text) => text
+            .split(separator)
+            .filter(|part| !part.is_empty())
+            .map(|part| Arg::Known(part.to_string()))
+            .collect(),
+        None => vec![list],
+    }
+}
+
 impl Checker<'_> {
     /// A shell or interpreter that runs a script the same line writes, so
     /// what it does is not in the line. PowerShell runs a file by `-File`
@@ -231,124 +285,94 @@ impl Checker<'_> {
     /// `Invoke-Command -FilePath` (`Start-Job` and `Start-ThreadJob` take it
     /// the same), and a name with no extension may be the
     /// `.ps1` it tries first.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
-        // The folder ruby's `-C`, `-X` and `-x` move to, when only known when
-        // it runs.
-        if is_ruby(key) {
-            let dirs = options(key, own_args(key, &unit.args)).dirs;
-            // Each moves from where the one before it landed.
-            let mut landed: Option<Arg> = None;
-            for (at, dir) in dirs.iter().enumerate() {
-                if at >= crate::launch::MOST_MOVES {
-                    self.add(Rule::Unknown, LOADS_OUTSIDE, Some(dir));
-                    break;
-                }
-                let dir = match &landed {
-                    Some(_) => path::within(landed.as_ref(), dir, unit.shell),
-                    None => dir.clone(),
-                };
-                if dir.known().is_none() {
-                    self.add(Rule::Unknown, LOADS_OUTSIDE, Some(&dir));
-                } else {
-                    self.runs_outside(
-                        unit,
-                        &dir,
-                        TempFolders::Allowed,
-                        LOADS_OUTSIDE,
-                        PathKind::Folder,
-                    );
-                }
-                landed = Some(dir);
-            }
+        self.ruby_folders(unit, key);
+        self.ruby_tool_loads(unit, key);
+        let (files, why) = script_files(unit, key);
+        if !files.is_empty() {
+            self.run_files(unit, &files, why);
+            return;
         }
-        // The configuration file `gem` reads first is read as `GEMRC` is.
-        if crate::launch::is_gem(key) {
-            for file in crate::launch::gem_config_files(&unit.args) {
-                self.runs_outside(
-                    unit,
-                    &file,
-                    TempFolders::Refused,
-                    LOADS_OUTSIDE,
-                    PathKind::Folder,
-                );
-            }
+        let runner = is_shell(key)
+            || is_interpreter(key)
+            || key == "uv"
+            || (unit.shell == Shell::Posix && matches!(key, "source" | "."));
+        if runner {
+            self.run_scripts(at, unit, key);
         }
-        // The files, folders and libraries rake's options name.
-        if let Some(args) = crate::launch::rake_arguments(key, &unit.args) {
-            let read = crate::launch::rake_options(args);
-            for path in read.paths {
-                self.runs_outside(
-                    unit,
-                    &path,
-                    TempFolders::Refused,
-                    LOADS_OUTSIDE,
-                    PathKind::Folder,
-                );
+    }
+
+    /// `path`, a file or a folder code is loaded from, is judged as the
+    /// code the line does not show, unless it is the workspace's own (a
+    /// temporary folder is not).
+    fn loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
+        self.runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
+    }
+
+    /// The separator of a list of folders a tool takes: `:` for a POSIX
+    /// shell on a machine that has it, `;` otherwise.
+    fn list_separator(&self, unit: &Unit) -> char {
+        if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
+            ':'
+        } else {
+            ';'
+        }
+    }
+
+    /// The folder ruby's `-C`, `-X` and `-x` move to, when only known when
+    /// it runs.
+    fn ruby_folders(&mut self, unit: &Unit, key: &str) {
+        if !is_ruby(key) {
+            return;
+        }
+        let dirs = options(key, own_args(key, &unit.args)).dirs;
+        // Each moves from where the one before it landed.
+        let mut landed: Option<Arg> = None;
+        for (at, dir) in dirs.iter().enumerate() {
+            if at >= crate::launch::MOST_MOVES {
+                self.add(Rule::Unknown, LOADS_OUTSIDE, Some(dir));
+                break;
             }
-            // `-g` (`--system`) loads the rakefiles of `~/.rake`.
-            if read.system {
-                self.add(Rule::Unknown, LOADS_OUTSIDE, None);
-            }
-            // `NAME=VALUE` is set in rake's own environment: a variable
-            // Ruby loads code through is read as the line's own is, and
-            // `TEST` and `SPEC` name the files the test tasks run.
-            let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
-            for (name, value) in &read.variables {
-                self.ruby_loader_value(unit, key, name, value, windows);
-            }
-            // `-R` takes a list of folders.
-            let separator = if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
-                ':'
-            } else {
-                ';'
+            let dir = match &landed {
+                Some(_) => path::within(landed.as_ref(), dir, unit.shell),
+                None => dir.clone(),
             };
-            for list in read.lists {
-                let parts = match list.known() {
-                    Some(text) => text
-                        .split(separator)
-                        .filter(|part| !part.is_empty())
-                        .map(|part| Arg::Known(part.to_string()))
-                        .collect(),
-                    None => vec![list],
-                };
-                for part in parts {
-                    self.runs_outside(
-                        unit,
-                        &part,
-                        TempFolders::Refused,
-                        LOADS_OUTSIDE,
-                        PathKind::Folder,
-                    );
-                }
-            }
-        }
-        // `rvm in DIR do CMD` reads the `.rvmrc` of DIR, which is a script.
-        if key == "rvm" {
-            if let Some(dir) = crate::launch::rvm_in(&unit.args) {
+            if dir.known().is_none() {
+                self.add(Rule::Unknown, LOADS_OUTSIDE, Some(&dir));
+            } else {
                 self.runs_outside(
                     unit,
                     &dir,
-                    TempFolders::Refused,
+                    TempFolders::Allowed,
                     LOADS_OUTSIDE,
                     PathKind::Folder,
                 );
+            }
+            landed = Some(dir);
+        }
+    }
+
+    /// The files and folders the tools of Ruby read code from beside the
+    /// script: `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
+    fn ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
+        // The configuration file `gem` reads first is read as `GEMRC` is.
+        if crate::launch::is_gem(key) {
+            for file in crate::launch::gem_config_files(&unit.args) {
+                self.loads_from(unit, &file, PathKind::Folder);
+            }
+        }
+        self.rake_loads(unit, key);
+        // `rvm in DIR do CMD` reads the `.rvmrc` of DIR, which is a script.
+        if key == "rvm" {
+            if let Some(dir) = crate::launch::rvm_in(&unit.args) {
+                self.loads_from(unit, &dir, PathKind::Folder);
             }
         }
         // A gem given by its file is unpacked and its extensions built, and
         // a Ruby's definition file is a script.
         if crate::launch::is_gem(key) {
             for file in crate::launch::gem_local_files(&unit.args) {
-                self.runs_outside(
-                    unit,
-                    &file,
-                    TempFolders::Refused,
-                    LOADS_OUTSIDE,
-                    PathKind::File,
-                );
+                self.loads_from(unit, &file, PathKind::File);
             }
         }
         if let Some(definition) = crate::launch::rbenv_definition(key, &unit.args) {
@@ -362,134 +386,94 @@ impl Checker<'_> {
         }
         // The file `rails new --rc` reads its options from.
         if let Some(file) = crate::launch::rails_rc(key, &unit.args) {
+            self.loads_from(unit, &file, PathKind::File);
+        }
+        self.tool_option_loads(unit, key);
+    }
+
+    /// The files, folders and libraries rake's options name.
+    fn rake_loads(&mut self, unit: &Unit, key: &str) {
+        let Some(args) = crate::launch::rake_arguments(key, &unit.args) else {
+            return;
+        };
+        let read = crate::launch::rake_options(args);
+        for path in read.paths {
+            self.loads_from(unit, &path, PathKind::Folder);
+        }
+        // `-g` (`--system`) loads the rakefiles of `~/.rake`.
+        if read.system {
+            self.add(Rule::Unknown, LOADS_OUTSIDE, None);
+        }
+        // `NAME=VALUE` is set in rake's own environment: a variable
+        // Ruby loads code through is read as the line's own is, and
+        // `TEST` and `SPEC` name the files the test tasks run.
+        let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
+        for (name, value) in &read.variables {
+            self.ruby_loader_value(unit, key, name, value, windows);
+        }
+        // `-R` takes a list of folders.
+        let separator = self.list_separator(unit);
+        for list in read.lists {
+            for part in split_list(list, separator) {
+                self.loads_from(unit, &part, PathKind::Folder);
+            }
+        }
+    }
+
+    /// The libraries, load paths and files of rspec's and rubocop's
+    /// options, and the spec files rspec runs, are code the guard does not
+    /// read where they are not the workspace's own.
+    fn tool_option_loads(&mut self, unit: &Unit, key: &str) {
+        let Some(read) = crate::launch::tool_loads(key, &unit.args) else {
+            return;
+        };
+        let separator = self.list_separator(unit);
+        for library in read.libraries {
+            // A library by name is one of the installed ones.
+            if library.known().is_none_or(ruby_path) {
+                self.loads_from(unit, &library, PathKind::Folder);
+            }
+        }
+        for list in read.paths {
+            for part in split_list(list, separator) {
+                self.loads_from(unit, &part, PathKind::Folder);
+            }
+        }
+        for place in read.places {
+            self.loads_from(unit, &place, PathKind::Folder);
+        }
+        // A folder that holds the workspace (`..`) is one of its own
+        // projects' as far as the tool goes: it reads the configuration
+        // and the specs of the folders it walks.
+        for file in read.files {
             self.runs_outside(
                 unit,
                 &file,
-                TempFolders::Refused,
-                LOADS_OUTSIDE,
-                PathKind::File,
+                TempFolders::Allowed,
+                SCRIPT_OUTSIDE,
+                PathKind::Folder,
             );
         }
-        // The libraries, load paths and files of rspec's and rubocop's
-        // options, and the spec files rspec runs, are code the guard does not
-        // read where they are not the workspace's own.
-        if let Some(read) = crate::launch::tool_loads(key, &unit.args) {
-            let separator = if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
-                ':'
-            } else {
-                ';'
-            };
-            for library in read.libraries {
-                // A library by name is one of the installed ones.
-                if library.known().is_none_or(ruby_path) {
-                    self.runs_outside(
-                        unit,
-                        &library,
-                        TempFolders::Refused,
-                        LOADS_OUTSIDE,
-                        PathKind::Folder,
-                    );
-                }
+    }
+
+    /// Judge the script files a command runs by `why`: one the line writes,
+    /// one with an executable extension, or one outside the workspace.
+    fn run_files(&mut self, unit: &Unit, files: &[Arg], why: &'static str) {
+        for file in files {
+            let before = self.found.len();
+            self.runs_written(unit, file, unit.dir.as_deref());
+            if self.found.len() == before {
+                self.extension_then_run(unit, file);
             }
-            for list in read.paths {
-                let parts = match list.known() {
-                    Some(text) => text
-                        .split(separator)
-                        .filter(|part| !part.is_empty())
-                        .map(|part| Arg::Known(part.to_string()))
-                        .collect(),
-                    None => vec![list],
-                };
-                for part in parts {
-                    self.runs_outside(
-                        unit,
-                        &part,
-                        TempFolders::Refused,
-                        LOADS_OUTSIDE,
-                        PathKind::Folder,
-                    );
-                }
-            }
-            for place in read.places {
-                self.runs_outside(
-                    unit,
-                    &place,
-                    TempFolders::Refused,
-                    LOADS_OUTSIDE,
-                    PathKind::Folder,
-                );
-            }
-            // A folder that holds the workspace (`..`) is one of its own
-            // projects' as far as the tool goes: it reads the configuration
-            // and the specs of the folders it walks.
-            for file in read.files {
-                self.runs_outside(
-                    unit,
-                    &file,
-                    TempFolders::Allowed,
-                    SCRIPT_OUTSIDE,
-                    PathKind::Folder,
-                );
+            if self.found.len() == before {
+                self.runs_outside(unit, file, TempFolders::Allowed, why, PathKind::File);
             }
         }
-        let (files, why): (Vec<Arg>, &str) = match key {
-            "powershell" | "pwsh" => (
-                powershell_file(&unit.args).into_iter().collect(),
-                SCRIPT_OUTSIDE,
-            ),
-            "invoke-command" | "start-job" | "start-threadjob"
-                if unit.shell == Shell::PowerShell =>
-            {
-                let params = Params::read(&unit.args);
-                let file = params
-                    .values(&["filepath"])
-                    .first()
-                    .map(|file| (*file).clone());
-                (file.into_iter().collect(), SCRIPT_OUTSIDE)
-            }
-            // A string that is one word is a path to a file it runs.
-            "invoke-expression" if unit.shell == Shell::PowerShell => {
-                let word = crate::launch::expression_script(&unit.args).filter(|script| {
-                    script
-                        .known()
-                        .is_some_and(|text| !text.contains(char::is_whitespace))
-                });
-                (word.into_iter().cloned().collect(), SCRIPT_OUTSIDE)
-            }
-            // A module by its path loads the code in it.
-            "import-module" if unit.shell == Shell::PowerShell => {
-                let params = Params::read(&unit.args);
-                let modules = params
-                    .values(&["name"])
-                    .into_iter()
-                    .chain(params.positional.iter().copied())
-                    .flat_map(|module| unit.list(module).unwrap_or_else(|| vec![module]))
-                    .cloned()
-                    .collect();
-                (modules, "loads a module from outside the workspace")
-            }
-            _ => (Vec::new(), SCRIPT_OUTSIDE),
-        };
-        if !files.is_empty() {
-            for file in &files {
-                let before = self.found.len();
-                self.runs_written(unit, file, unit.dir.as_deref());
-                if self.found.len() == before {
-                    self.extension_then_run(unit, file);
-                }
-                if self.found.len() == before {
-                    self.runs_outside(unit, file, TempFolders::Allowed, why, PathKind::File);
-                }
-            }
-            return;
-        }
-        let runner = is_shell(key)
-            || is_interpreter(key)
-            || key == "uv"
-            || (unit.shell == Shell::Posix && matches!(key, "source" | "."));
-        if !runner {
-            return;
-        }
+    }
+
+    /// The modules a shell or an interpreter loads first, and the scripts
+    /// it runs, judged as the line writes them or as outside the workspace.
+    fn run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
         // `node -r ./s.js main.js`: a module loaded before the script runs as
         // the script does.
         let semicolon = unit.shell != Shell::Posix || self.resolver.windows_machine();
@@ -504,13 +488,7 @@ impl Checker<'_> {
                     Some(_) => path::within(moved.as_ref(), &module, unit.shell),
                     None => module,
                 };
-                self.runs_outside(
-                    unit,
-                    &module,
-                    TempFolders::Refused,
-                    LOADS_OUTSIDE,
-                    PathKind::Folder,
-                );
+                self.loads_from(unit, &module, PathKind::Folder);
             }
         }
         for script in script_operands(key, &unit.args, unit.shell) {
