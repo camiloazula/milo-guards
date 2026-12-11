@@ -5,11 +5,10 @@
 use super::{
     add_aliased, add_plain, add_script, applet, assigned_before, both_readings, command_after,
     coproc_groups, coproc_opens_only, env_sets, fed, find_exec, fish_codes, fish_files,
-    fish_launch, foreign_dialect, inner, is_assignment_word, is_ruby, is_shell, keeps_its_words,
-    launch, loads_foreign, named, note_stepped_assignments, opens_group, repeat_opens_only,
-    ruby_moved, runs_users_shell, runs_variable, sets_environment, split_input, start,
-    starts_command, time_is_program, tools, wrappers, zip_options, Hands, Launch, Operands,
-    ShellFamily, MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
+    fish_launch, inner, is_assignment_word, is_ruby, keeps_its_words, launch, loads_foreign, named,
+    note_stepped_assignments, opens_group, repeat_opens_only, ruby_moved, runs_variable,
+    sets_environment, split_input, start, starts_command, tools, wrappers, zip_options, Hands,
+    Launch, Operands, ReadingShell, ShellFamily, MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
@@ -558,20 +557,9 @@ fn add_commands(
         .flatten();
     let start = split.units.len() + 1;
     // fish's `-c` commands are fish's own.
-    let plain = std::mem::take(&mut split.plain_reading);
-    let (outer, outer_other, outer_plain) = (split.dialect, split.other_shell, split.plain_sh);
-    if is_shell(key) {
-        split.dialect = foreign_dialect(key);
-        // A shell other than fish (`bash`, `zsh`, `tcsh`): what it is given
-        // is not fish's.
-        split.other_shell = split.dialect != Some(ShellFamily::Fish);
-    } else if runs_users_shell(key) {
-        split.dialect = None;
-        split.other_shell = false;
-    }
-    split.plain_sh = time_is_program(key, outer_plain, plain);
+    let outer_shell = ReadingShell::enter(split, key);
     run_commands(split, unit, shell, commands, moves, depth);
-    (split.dialect, split.other_shell, split.plain_sh) = (outer, outer_other, outer_plain);
+    outer_shell.restore(split);
     if let Some(file) = input {
         let end = split.units.len();
         if start < end {

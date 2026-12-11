@@ -54,10 +54,7 @@ pub(super) use readers::{
     after_options, after_options_by, first_option_value, getopt_subcommand, getopt_value,
     getopt_word, join, runs, shell_word, shell_words, Word,
 };
-use scripts::{
-    add_plain, add_script, both_readings, fish_aliases, fish_launch, foreign_dialect,
-    time_is_program,
-};
+use scripts::{add_plain, add_script, both_readings, fish_aliases, fish_launch, ReadingShell};
 use simple::SimpleWrapper;
 pub(crate) use sudo::sudo_edits;
 use sudo::{sudo, RUN0_VALUES};

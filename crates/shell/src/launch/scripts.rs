@@ -207,6 +207,46 @@ pub(super) fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
     }
 }
 
+/// What the walk knows of the shell whose commands it reads, saved while the
+/// commands of a script of another shell are read.
+pub(super) struct ReadingShell {
+    dialect: Option<ShellFamily>,
+    other_shell: bool,
+    plain_sh: bool,
+}
+
+impl ReadingShell {
+    /// Start reading the commands the program `key` runs, and keep what the
+    /// shell read before was. What csh, tcsh and fish are given is read with
+    /// the POSIX grammar, and is theirs: `setenv` and `set -x` export.
+    pub(super) fn enter(split: &mut Split, key: &str) -> Self {
+        let plain = std::mem::take(&mut split.plain_reading);
+        let outer = Self {
+            dialect: split.dialect,
+            other_shell: split.other_shell,
+            plain_sh: split.plain_sh,
+        };
+        if is_shell(key) {
+            split.dialect = foreign_dialect(key);
+            split.other_shell = split.dialect != Some(ShellFamily::Fish);
+        } else if runs_users_shell(key) {
+            // The user's own shell, which may be fish, whatever shell's code
+            // the program is named in.
+            split.dialect = None;
+            split.other_shell = false;
+        }
+        split.plain_sh = time_is_program(key, outer.plain_sh, plain);
+        outer
+    }
+
+    /// Go back to reading the commands of the shell that was kept.
+    pub(super) fn restore(self, split: &mut Split) {
+        split.dialect = self.dialect;
+        split.other_shell = self.other_shell;
+        split.plain_sh = self.plain_sh;
+    }
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -224,16 +264,14 @@ pub(super) fn add_script(
 ) {
     // A shell started with the option on (`bash -O dotglob -c`,
     // `zsh -o globdots -c`) runs its script with it on.
-    let starts_hidden = is_shell(key) && shell == Shell::Posix && dotglob::starts_with(&unit.args);
+    let is_posix_shell = is_shell(key) && shell == Shell::Posix;
+    let starts_hidden = is_posix_shell && dotglob::starts_with(&unit.args);
     // And `zsh -o extendedglob -c` with zsh's extended patterns.
-    let starts_extended = is_shell(key)
-        && shell == Shell::Posix
-        && extended::starts_with(extended::EXTENDED_GLOB, &unit.args);
+    let starts_extended =
+        is_posix_shell && extended::starts_with(extended::EXTENDED_GLOB, &unit.args);
     // And `zsh -o autocd -c` with a command of one word run as a
     // `cd` to it.
-    let starts_autocd = is_shell(key)
-        && shell == Shell::Posix
-        && extended::starts_with(extended::AUTO_CD, &unit.args);
+    let starts_autocd = is_posix_shell && extended::starts_with(extended::AUTO_CD, &unit.args);
     let stage = unit.stage;
     // A shell handed a file or a pipe on its input hands it on
     // to what its script runs (`cmd /c python < x.py`).
@@ -324,21 +362,7 @@ pub(super) fn add_script(
             if elsewhere {
                 split.move_unknown("the folder it runs in");
             }
-            // What csh, tcsh and fish are given is read with the POSIX
-            // grammar, and is theirs: `setenv` and `set -x` export.
-            let plain = std::mem::take(&mut split.plain_reading);
-            let (outer_dialect, outer_other, outer_plain) =
-                (split.dialect, split.other_shell, split.plain_sh);
-            if is_shell(key) {
-                split.dialect = foreign_dialect(key);
-                split.other_shell = split.dialect != Some(ShellFamily::Fish);
-            } else if runs_users_shell(key) {
-                // The user's own shell, which may be fish, whatever shell's
-                // code the program is named in.
-                split.dialect = None;
-                split.other_shell = false;
-            }
-            split.plain_sh = time_is_program(key, outer_plain, plain);
+            let outer_shell = ReadingShell::enter(split, key);
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
@@ -351,8 +375,7 @@ pub(super) fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            (split.dialect, split.other_shell, split.plain_sh) =
-                (outer_dialect, outer_other, outer_plain);
+            outer_shell.restore(split);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
