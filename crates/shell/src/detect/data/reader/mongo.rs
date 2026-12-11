@@ -1,0 +1,529 @@
+//! The `MongoDB` shell script a client is given: the databases it drops and the files it reaches.
+
+use super::commands::has_hole;
+use super::lexical::{hole_end, line};
+use super::{Program, Reading};
+use std::collections::HashMap;
+
+/// What the `MongoDB` shell script in `text` does: drops a database or a
+/// collection, or deletes every document of one.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
+pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
+    let chars: Vec<char> = text.chars().collect();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
+        let next = chars.get(at + 1).copied();
+        match c {
+            c if c.is_whitespace() => at += 1,
+            '/' if next == Some('/') => at = line(&chars, at).1,
+            '/' if next == Some('*') => {
+                let Some(rest) = chars.get(at + 2..) else {
+                    return Reading::UNREADABLE;
+                };
+                let Some(end) = rest.windows(2).position(|pair| pair == ['*', '/']) else {
+                    return Reading::UNREADABLE;
+                };
+                at += 2 + end + 2;
+            }
+            '`' if holes => {
+                let Some(close) = chars
+                    .get(at + 1..)
+                    .and_then(|rest| rest.iter().position(|c| *c == '`'))
+                else {
+                    return Reading::UNREADABLE;
+                };
+                at += close + 2;
+                tokens.push(Js::Hole);
+            }
+            '\'' | '"' | '`' => {
+                let quote = c;
+                let mut body = String::new();
+                at += 1;
+                loop {
+                    match chars.get(at) {
+                        None => return Reading::UNREADABLE,
+                        Some('\\') => {
+                            body.extend(chars.get(at + 1));
+                            at += 2;
+                        }
+                        Some(c) if *c == quote => {
+                            at += 1;
+                            break;
+                        }
+                        Some(c) => {
+                            body.push(*c);
+                            at += 1;
+                        }
+                    }
+                }
+                tokens.push(Js::Quoted(body));
+            }
+            '$' | '%' if holes && hole_end(&chars, at).is_some() => {
+                at = hole_end(&chars, at).unwrap_or(at + 1);
+                tokens.push(Js::Hole);
+            }
+            c if c.is_alphanumeric() || c == '_' || c == '$' => {
+                // A name with an expansion in it is read with the expansion
+                // empty: `dropDatabase$x()` may be `dropDatabase()`.
+                let mut name = String::new();
+                while let Some(&c) = chars.get(at) {
+                    if c == '$' && holes {
+                        if let Some(end) = hole_end(&chars, at) {
+                            at = end;
+                            continue;
+                        }
+                    }
+                    if !(c.is_alphanumeric() || c == '_' || c == '$') {
+                        break;
+                    }
+                    name.push(c);
+                    at += 1;
+                }
+                tokens.push(Js::Name(name));
+            }
+            c => {
+                tokens.push(Js::Symbol(c));
+                at += 1;
+            }
+        }
+    }
+    if tokens.first() == Some(&Js::Hole) {
+        return Reading::UNREADABLE;
+    }
+    let script = Script::new(tokens);
+    let tokens = &script.tokens;
+    let mut reading = Reading::default();
+    // What each `delete` command's object deletes, worked out once.
+    let mut commands: HashMap<usize, bool> = HashMap::new();
+    for (at, token) in tokens.iter().enumerate() {
+        let after = tokens.get(at + 1);
+        // An operation of a `bulkWrite`, an object in its list.
+        if token == &Js::Symbol('{') && script.in_list(at) {
+            reading.destroys |= script.bulk_deletes_all(at);
+            continue;
+        }
+        // A name is called (`db.dropDatabase()`) or a key (`{drop: 1}`); a
+        // string is a key (`{"drop": 1}`) or a name in brackets that is
+        // called (`db["dropDatabase"]()`). `args` is where what it is called
+        // with starts.
+        let (name, called, key, args) = match token {
+            Js::Name(name) => (
+                name,
+                after == Some(&Js::Symbol('(')),
+                after == Some(&Js::Symbol(':')),
+                at + 2,
+            ),
+            Js::Quoted(name) if after == Some(&Js::Symbol(':')) => (name, false, true, at + 2),
+            Js::Quoted(name)
+                if after == Some(&Js::Symbol(']'))
+                    && at
+                        .checked_sub(1)
+                        .is_some_and(|before| tokens.get(before) == Some(&Js::Symbol('['))) =>
+            {
+                let called = tokens.get(at + 2) == Some(&Js::Symbol('('));
+                (name, called, false, at + 3)
+            }
+            _ => continue,
+        };
+        // A name used as a value, not a key of an object (`{process: 1}`):
+        // `const r = require`, `x ? require : 0`.
+        let before = at.checked_sub(1).and_then(|before| tokens.get(before));
+        let named = !(key && matches!(before, Some(Js::Symbol('{' | ','))));
+        let free = before != Some(&Js::Symbol('.'));
+        // What reaches the files and programs of the machine however it is
+        // used, called or not: a process, code run from text, the global
+        // object a name is looked up in, and the legacy shell's file
+        // functions.
+        if named && reaches_machine(name) {
+            reading.program = true;
+            continue;
+        }
+        match name.as_str() {
+            "dropDatabase" | "dropCollection" | "drop" | "dropAllUsers" | "dropAllRoles"
+                if called || key =>
+            {
+                reading.destroys = true;
+            }
+            "dropAllUsersFromDatabase" | "dropAllRolesFromDatabase" if key => {
+                reading.destroys = true;
+            }
+            "deleteMany" | "remove" if called => {
+                reading.destroys |= !script.picks(args);
+            }
+            // The `delete` command: `{delete: "users", deletes: [{q: {},
+            // limit: 0}]}`.
+            "delete" if key && script.is_command(at) => {
+                reading.destroys |= match script.parent.get(at).copied().flatten() {
+                    Some(open) => *commands
+                        .entry(open)
+                        .or_insert_with(|| script.deletes_all(open)),
+                    None => true,
+                };
+            }
+            // `load("drop.js")` runs the script of a file, which the line
+            // does not show, and so may `load` named as a value.
+            "load" if called || (named && free) => reading.unseen = true,
+            // A module may write files or run programs from what the script
+            // builds, which is not read (`child_process`, `fs`, `vm`): only
+            // the few that cannot are read past, and a module only known
+            // when it runs may be any. `require` or `import` named but not
+            // called may load any module.
+            "require" | "import" if named => match script.literals(args) {
+                Some(names) if called && names.iter().all(|name| is_harmless_module(name)) => {}
+                _ => reading.program = true,
+            },
+            // The legacy shell's functions that run a program with the
+            // words they are given: `runProgram('sh', '-c', 'ls')`. A free
+            // call: `x.run(…)` is a method of something else.
+            "runProgram"
+            | "runNonMongoProgram"
+            | "runMongoProgram"
+            | "_runMongoProgram"
+            | "startMongoProgram"
+            | "startMongoProgramNoConnect"
+            | "_startMongoProgram"
+                if named =>
+            {
+                if called {
+                    run_words(&mut reading, script.literals(args), holes);
+                } else {
+                    reading.program = true;
+                }
+            }
+            "run" if named && free => {
+                if called {
+                    run_words(&mut reading, script.literals(args), holes);
+                } else {
+                    reading.program = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    reading
+}
+
+/// Whether the module `name` is one of Node's that cannot write a file or
+/// run a program, `node:` before it or not.
+fn is_harmless_module(name: &str) -> bool {
+    matches!(
+        name.strip_prefix("node:").unwrap_or(name),
+        "assert"
+            | "buffer"
+            | "crypto"
+            | "events"
+            | "path"
+            | "punycode"
+            | "querystring"
+            | "string_decoder"
+            | "url"
+            | "util"
+    )
+}
+
+/// Whether a script that names `name`, called or not, may reach the files
+/// and programs of the machine in a way the reader does not follow: Node's
+/// `process` (`process.binding`, `process.dlopen`), code run from text
+/// (`eval`, `Function`, a `constructor`), the global object (`globalThis`,
+/// `global`), and the legacy shell's file functions (`removeFile`,
+/// `copyFile`, `writeFile`, `mkdir`, `cd`, `resetDbpath`, `copyDbpath`).
+fn reaches_machine(name: &str) -> bool {
+    matches!(
+        name,
+        "process"
+            | "eval"
+            | "Function"
+            | "constructor"
+            | "globalThis"
+            | "global"
+            | "removeFile"
+            | "copyFile"
+            | "writeFile"
+            | "appendFile"
+            | "mkdir"
+            | "cd"
+            | "resetDbpath"
+            | "copyDbpath"
+    )
+}
+
+/// Note the program a call runs with `words`, its arguments when each is a
+/// string: none, or one not written out, is a program the line does not show.
+/// A word with a shell expansion in it (`holes`), or a template literal's
+/// `${…}`, is only known when it runs.
+fn run_words(reading: &mut Reading, words: Option<Vec<String>>, holes: bool) {
+    match words {
+        Some(words)
+            if !words.is_empty()
+                && words
+                    .iter()
+                    .all(|word| !has_hole(word, holes) && !word.contains("${")) =>
+        {
+            reading.run(Program::Words(words));
+        }
+        _ => reading.program = true,
+    }
+}
+
+/// A token of a `MongoDB` shell script.
+#[derive(PartialEq)]
+pub(super) enum Js {
+    Name(String),
+    /// A string, with what it holds.
+    Quoted(String),
+    Hole,
+    Symbol(char),
+}
+
+/// The tokens of a `MongoDB` shell script, with where each bracket closes
+/// and which bracket holds each token, found in one pass so that each
+/// question about the script is answered without reading it again.
+pub(super) struct Script {
+    pub(super) tokens: Vec<Js>,
+    /// For a `{`, `[` or `(`, the index just past the bracket that closes it
+    /// (or the end); for any other token, the index after it.
+    pub(super) close: Vec<usize>,
+    /// The bracket each token is directly inside.
+    parent: Vec<Option<usize>>,
+}
+
+impl Script {
+    /// The arguments of the call whose `(` is just before `args`, when each
+    /// is a string, as their text; `None` when any is anything else.
+    fn literals(&self, args: usize) -> Option<Vec<String>> {
+        let open = args.checked_sub(1)?;
+        let end = self.close.get(open)?.checked_sub(1)?;
+        let mut found = Vec::new();
+        let mut at = args;
+        while at < end {
+            match self.tokens.get(at)? {
+                Js::Quoted(text) => found.push(text.clone()),
+                _ => return None,
+            }
+            at += 1;
+            match self.tokens.get(at) {
+                Some(Js::Symbol(',')) => at += 1,
+                Some(Js::Symbol(')')) if at == end => {}
+                _ => return None,
+            }
+        }
+        Some(found)
+    }
+
+    pub(super) fn new(tokens: Vec<Js>) -> Self {
+        let mut close: Vec<usize> = (1..=tokens.len()).collect();
+        let mut parent = vec![None; tokens.len()];
+        let mut open: Vec<usize> = Vec::new();
+        for (at, token) in tokens.iter().enumerate() {
+            if let Some(slot) = parent.get_mut(at) {
+                *slot = open.last().copied();
+            }
+            match token {
+                Js::Symbol('{' | '[' | '(') => open.push(at),
+                Js::Symbol('}' | ']' | ')') => {
+                    if let Some(start) = open.pop() {
+                        if let Some(slot) = close.get_mut(start) {
+                            *slot = at + 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // A bracket never closed runs to the end.
+        for start in open {
+            if let Some(slot) = close.get_mut(start) {
+                *slot = tokens.len();
+            }
+        }
+        Self {
+            tokens,
+            close,
+            parent,
+        }
+    }
+
+    /// The index just past the token at `at`, or past all the bracket there
+    /// holds.
+    fn past(&self, at: usize) -> usize {
+        self.close
+            .get(at)
+            .copied()
+            .unwrap_or(self.tokens.len())
+            .max(at + 1)
+    }
+
+    /// Whether the filter that starts at `at` picks documents: an object
+    /// written out with a field in it (`{a: 1}`, `{"a.b": 1}`, `{$or: […]}`).
+    /// No filter (`)`), an empty one (`{}`), one with a spread from a value
+    /// (`{...f}`, `{a: 1, ...f}`, where `f` may hold any field) and one only
+    /// known when it runs (`f`, `$F`) pick every document there may be.
+    pub(super) fn picks(&self, at: usize) -> bool {
+        self.tokens.get(at) == Some(&Js::Symbol('{'))
+            && matches!(self.tokens.get(at + 1), Some(Js::Name(_) | Js::Quoted(_)))
+            && self.tokens.get(at + 2) == Some(&Js::Symbol(':'))
+            && !self.spreads(at)
+    }
+
+    /// The tokens written in the object from `open` (its `{`) at its own
+    /// level, and the bracket that closes it: a bracket in it stands for all
+    /// it holds.
+    fn own(&self, open: usize) -> impl Iterator<Item = usize> + '_ {
+        let end = self.past(open);
+        std::iter::successors(Some(open + 1), move |at| Some(self.past(*at)))
+            .take_while(move |at| *at < end)
+    }
+
+    /// Whether the object from `open` spreads a value at its own level
+    /// (`{a: 1, ...o}`), which may set any key, or replace one written before
+    /// it.
+    fn spreads(&self, open: usize) -> bool {
+        let dot = Some(&Js::Symbol('.'));
+        self.own(open).any(|at| {
+            self.tokens.get(at) == dot
+                && self.tokens.get(at + 1) == dot
+                && self.tokens.get(at + 2) == dot
+        })
+    }
+
+    /// Where the value of the last key `name` written at the own level of
+    /// the object from `open` starts, as JavaScript takes the last of keys of
+    /// the same name. A spread is not looked into.
+    fn key_of(&self, open: usize, name: &str) -> Option<usize> {
+        self.own(open)
+            .filter(|at| {
+                matches!(self.tokens.get(*at), Some(Js::Name(key) | Js::Quoted(key)) if key == name)
+                    && self.tokens.get(at + 1) == Some(&Js::Symbol(':'))
+            })
+            .last()
+            .map(|at| at + 2)
+    }
+
+    /// Where the value of the key `name` of the object from `open` starts,
+    /// when the line shows it: `None` when the object has no such key, or
+    /// spreads a value that may set it.
+    fn value_of(&self, open: usize, name: &str) -> Option<usize> {
+        if self.spreads(open) {
+            return None;
+        }
+        self.key_of(open, name)
+    }
+
+    /// Whether the `{` at `open` is an item of a list (`[{…}, {…}]`), where
+    /// the operations of a `bulkWrite` are.
+    fn in_list(&self, open: usize) -> bool {
+        self.parent
+            .get(open)
+            .copied()
+            .flatten()
+            .is_some_and(|list| self.tokens.get(list) == Some(&Js::Symbol('[')))
+    }
+
+    /// The name of the call whose `(` is at `open`, if a name comes right
+    /// before it.
+    fn call_name(&self, open: usize) -> Option<&str> {
+        if self.tokens.get(open) != Some(&Js::Symbol('(')) {
+            return None;
+        }
+        match self.tokens.get(open.checked_sub(1)?)? {
+            Js::Name(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Whether the operation of a `bulkWrite` written as the object from
+    /// `open` deletes every document there may be: a `deleteMany` whose
+    /// filter picks none (`{deleteMany: {filter: {}}}`, and in the client's
+    /// `bulkWrite` of mongosh 2.3, `{name: "deleteMany", filter: {}}`). An
+    /// operation with a spread that may make it one is read as one.
+    fn bulk_deletes_all(&self, open: usize) -> bool {
+        let named = self.key_of(open, "name");
+        let operation = self.key_of(open, "deleteMany");
+        if self.spreads(open) {
+            return named.is_some() || operation.is_some();
+        }
+        if let Some(operation) = operation {
+            let filter = match self.tokens.get(operation) {
+                Some(Js::Symbol('{')) => self.value_of(operation, "filter"),
+                _ => None,
+            };
+            if !filter.is_some_and(|filter| self.picks(filter)) {
+                return true;
+            }
+        }
+        named.is_some_and(
+            |name| matches!(self.tokens.get(name), Some(Js::Quoted(name)) if name == "deleteMany"),
+        ) && !self
+            .value_of(open, "filter")
+            .is_some_and(|filter| self.picks(filter))
+    }
+
+    /// Whether the key `delete` at `at` names the `delete` command, not a
+    /// field: its object is what `runCommand` or `adminCommand` is given, or,
+    /// in an object no other call is given, it is the first key, as a
+    /// command's name is, and its value can be a collection's name.
+    fn is_command(&self, at: usize) -> bool {
+        let Some(open) = self.parent.get(at).copied().flatten() else {
+            return false;
+        };
+        if self.tokens.get(open) != Some(&Js::Symbol('{')) {
+            return false;
+        }
+        let call = self
+            .parent
+            .get(open)
+            .copied()
+            .flatten()
+            .and_then(|outer| self.call_name(outer));
+        if let Some(call) = call {
+            return matches!(call, "runCommand" | "adminCommand");
+        }
+        let literal = |name: &str| {
+            matches!(name, "true" | "false" | "null" | "undefined")
+                || name.starts_with(|c: char| c.is_ascii_digit())
+        };
+        at == open + 1
+            && match self.tokens.get(at + 2) {
+                Some(Js::Quoted(_) | Js::Hole) => true,
+                Some(Js::Name(name)) => !literal(name),
+                _ => false,
+            }
+    }
+
+    /// Whether the `delete` command written as the object from `open`
+    /// deletes every document there may be: one of its `deletes` has a
+    /// filter that picks none ([`Script::picks`]) and no `limit` of 1, or
+    /// the deletes are not written out.
+    fn deletes_all(&self, open: usize) -> bool {
+        let Some(list) = self.value_of(open, "deletes") else {
+            return true;
+        };
+        if self.tokens.get(list) != Some(&Js::Symbol('[')) {
+            return true;
+        }
+        let end = self.past(list).saturating_sub(1);
+        let mut each = list + 1;
+        while each < end {
+            match self.tokens.get(each) {
+                Some(Js::Symbol(',')) => each += 1,
+                Some(Js::Symbol('{')) => {
+                    let one = self.value_of(each, "limit").is_some_and(
+                        |limit| matches!(self.tokens.get(limit), Some(Js::Name(n)) if n == "1"),
+                    );
+                    let filter = self.value_of(each, "q");
+                    if !one && !filter.is_some_and(|filter| self.picks(filter)) {
+                        return true;
+                    }
+                    each = self.past(each);
+                }
+                // A delete only known when it runs.
+                _ => return true,
+            }
+        }
+        false
+    }
+}

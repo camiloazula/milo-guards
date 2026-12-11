@@ -1,0 +1,635 @@
+//! Where the text a client is given comes from: the stages of its pipeline, a file redirected
+//! onto it, the functions that call it.
+
+use super::clients::Language;
+use super::options::read_text;
+use super::reader::{Program, Reading};
+use super::said::{
+    echo_said, output_said, printf_said, together, unique, MAX_PRODUCERS, NOTHING_KNOWN, READINGS,
+    TEXT_LIMIT,
+};
+use super::{MAX_UPSTREAM, MAX_WALK};
+use crate::detect::Checker;
+use crate::unit::{Arg, Unit};
+use crate::Shell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+/// A stage of a pipeline: the pipeline and the stage's index in it.
+pub(super) type StageKey = (usize, usize);
+
+/// What the line says to its clients, worked out once for each stage and
+/// reused for every client of the stage after it: a line may hold thousands
+/// of clients, and each one reading again what every program of the stage
+/// before says would be the clients times the programs.
+#[derive(Default)]
+pub(crate) struct Cache {
+    /// What each stage says, as texts.
+    pub(super) said: HashMap<StageKey, Rc<Vec<Arg>>>,
+    /// What each of those texts does, for each language it is read in.
+    read: HashMap<(StageKey, Language), Rc<Vec<Reading>>>,
+    /// The stages and languages whose findings a client has already given;
+    /// another client of the same language says the same.
+    pub(super) judged: HashSet<(StageKey, Language)>,
+    /// The stages that hand on what the line does not show: a file, or the
+    /// output of a program the rule does not read.
+    pub(super) unseen: HashSet<StageKey>,
+    /// For each unit, the command it runs for (the innermost one: a `sh -c`,
+    /// a substitution), once worked out.
+    outer: Option<Vec<Option<usize>>>,
+    /// For each unit, whether a file is redirected onto its input, once
+    /// worked out.
+    files_in: Option<Vec<bool>>,
+    /// How many stages deep the text being worked out was handed on.
+    depth: usize,
+    /// For each unit, the function whose body holds it, the innermost one,
+    /// by its index in [`crate::unit::Split::function_bodies`], once worked
+    /// out; and for each function, the units that call it.
+    bodies: Option<Bodies>,
+    /// The `exec`s with no program that redirect the input of the shell,
+    /// once worked out: every unit after them reads it.
+    execs: Option<Vec<usize>>,
+    /// How many commands deep the client being read runs behind a container
+    /// or a remote shell.
+    pub(super) behind: usize,
+    /// For a line run in a container or on another machine, the input the
+    /// command that runs it is given: what its units read when nothing else
+    /// on that line feeds them.
+    pub(super) inherited: Option<Rc<Input>>,
+    /// How deep the line is in the programs database clients run, and what
+    /// reading them has used of the line's budget.
+    pub(crate) nest: Nest,
+    /// The programs a client has run from where the line started, each
+    /// judged once.
+    pub(super) ran: HashSet<Program>,
+    /// The programs a client runs whose writes have been noted, each once.
+    pub(super) gathered: HashSet<Program>,
+}
+
+/// The most programs that database clients run, as their text shows them,
+/// that are read as lines of their own for one line; past it each is
+/// `unknown`. Each is split and judged in full, so this bounds the work.
+const MAX_PROGRAMS: usize = 16;
+
+/// The most text of those programs read for one line, in bytes.
+const MAX_PROGRAM_TEXT: usize = crate::unit::MAX_LEN;
+
+/// How deep a program a client runs may itself start a client that runs a
+/// program, and so on, before the next is `unknown`.
+const MAX_PROGRAM_DEPTH: usize = 4;
+
+/// How deep the line being judged is in the programs that database clients
+/// run, and what the whole line has read of them: one budget for the line,
+/// however deep.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Nest {
+    depth: usize,
+    /// How many programs have been read, and how many bytes of them.
+    pub(super) used: Rc<std::cell::Cell<(usize, usize)>>,
+    /// The same, for the programs read for the files they write (see
+    /// [`Checker::program_writes`]).
+    pub(super) gathered: Rc<std::cell::Cell<(usize, usize)>>,
+}
+
+impl Nest {
+    /// One level deeper, on the same budget.
+    pub(super) fn deeper(&self) -> Self {
+        Self {
+            depth: self.depth + 1,
+            used: Rc::clone(&self.used),
+            gathered: Rc::clone(&self.gathered),
+        }
+    }
+
+    /// Whether a program of `len` bytes may be read, taking it from the
+    /// budget when it may.
+    pub(super) fn take(&self, len: usize) -> bool {
+        self.take_from(&self.used, len)
+    }
+
+    /// Whether a program of `len` bytes may be read for the files it
+    /// writes, taking it from that budget when it may.
+    pub(super) fn take_gathered(&self, len: usize) -> bool {
+        self.take_from(&self.gathered, len)
+    }
+
+    fn take_from(&self, used: &std::cell::Cell<(usize, usize)>, len: usize) -> bool {
+        let (count, bytes) = used.get();
+        let fits = self.depth < MAX_PROGRAM_DEPTH
+            && count < MAX_PROGRAMS
+            && bytes.saturating_add(len) <= MAX_PROGRAM_TEXT;
+        if fits {
+            used.set((count + 1, bytes + len));
+        }
+        fits
+    }
+}
+
+/// The stage whose output is the input of `unit`.
+pub(crate) fn feeding(unit: &Unit) -> Option<StageKey> {
+    let stage = unit.stage.filter(|stage| stage.index > 0)?;
+    Some((stage.pipeline, stage.index - 1))
+}
+
+/// The function whose body holds each unit, and the calls of each function
+/// (see [`Cache::bodies`]).
+pub(super) type Bodies = (Vec<Option<usize>>, Vec<Vec<usize>>);
+
+/// What a stage says, and what each of its texts does.
+pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<Reading>>);
+
+/// The input a command is given: the texts the line shows, and whether it
+/// is also given what the line does not show.
+#[derive(Default)]
+pub(super) struct Input {
+    pub(super) texts: Vec<Arg>,
+    pub(super) unseen: bool,
+}
+
+/// Where the input of a unit comes from.
+#[derive(Default)]
+pub(super) struct Upstream {
+    /// The stages whose output it reads.
+    pub(super) stages: Vec<StageKey>,
+    /// The text fed to a command it runs for (`sh -c psql <<EOF`).
+    pub(super) texts: Vec<Arg>,
+    /// Whether a file is redirected onto it, or onto a command it runs for,
+    /// or the walk out went further than it is read.
+    pub(super) unseen: bool,
+}
+
+/// Whether `target`, the file of a redirect or an option given in `shell`,
+/// is the null device, which holds nothing. `nul` is the null device on
+/// Windows only: on POSIX it is a file like any other.
+fn null_device(target: &Arg, shell: Shell) -> bool {
+    match target {
+        Arg::Null => true,
+        Arg::Known(text) => {
+            text == "/dev/null" || (shell != Shell::Posix && text.eq_ignore_ascii_case("nul"))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a file a client is told to run statements from in `shell` is a
+/// file: not its own input (`-f -`), which is read as its input, and not the
+/// null device.
+pub(super) fn runs_file(file: &Arg, shell: Shell) -> bool {
+    !(null_device(file, shell) || is_stdin(file))
+}
+
+/// Whether `arg` names the standard input.
+pub(super) fn is_stdin(arg: &Arg) -> bool {
+    matches!(
+        arg.known(),
+        Some("-" | "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0")
+    )
+}
+
+/// What a program of a stage does with the text the client after it gets.
+enum Producer {
+    /// It says a text of its own: `echo`, `printf`, `Write-Output`.
+    Says,
+    /// It hands on what it is given (`cat`, `tee`, `Out-String`); `changes`
+    /// when it leaves some of it out or changes it (`grep`, `sed`), so that
+    /// the client gets a text the line does not show; `files` when it also
+    /// hands on files.
+    Passes { changes: bool, files: bool },
+    /// It prints nothing: `true`, `test`, `sleep`.
+    Silent,
+    /// It prints what the line does not show: files, a download, anything
+    /// the rule does not read.
+    Unseen,
+}
+
+/// What the program `unit` of a stage does with the text after it.
+fn stage_kind(unit: &Unit) -> Producer {
+    let Some(key) = unit.key() else {
+        return Producer::Unseen;
+    };
+    let posix = unit.shell == Shell::Posix;
+    let powershell = unit.shell == Shell::PowerShell;
+    match key.as_str() {
+        "cat" if posix => {
+            let (input, files) = cat_reads(unit);
+            if input {
+                Producer::Passes {
+                    changes: false,
+                    files,
+                }
+            } else if files {
+                Producer::Unseen
+            } else {
+                Producer::Silent
+            }
+        }
+        "tee" if posix => Producer::Passes {
+            changes: false,
+            files: false,
+        },
+        "grep" | "egrep" | "fgrep" | "sed" | "gsed" if posix => Producer::Passes {
+            changes: true,
+            files: false,
+        },
+        "echo" if posix => Producer::Says,
+        "printf" => Producer::Says,
+        "out-string" | "tee-object" if powershell => Producer::Passes {
+            changes: false,
+            files: false,
+        },
+        "foreach-object" if powershell && hands_on_item(unit) => Producer::Passes {
+            changes: false,
+            files: false,
+        },
+        "echo" | "write-output" if powershell && unit.args.is_empty() => Producer::Passes {
+            changes: false,
+            files: false,
+        },
+        "echo" | "write-output" => Producer::Says,
+        "true" | "false" | ":" | "[" | "test" | "sleep" | "wait" if posix => Producer::Silent,
+        _ => Producer::Unseen,
+    }
+}
+
+/// Whether a `ForEach-Object` hands on each item as it is: its one argument
+/// is the block `{ $_ }`.
+fn hands_on_item(unit: &Unit) -> bool {
+    let [block] = unit.args.as_slice() else {
+        return false;
+    };
+    block
+        .text()
+        .strip_prefix('{')
+        .and_then(|rest| rest.strip_suffix('}'))
+        .is_some_and(|body| body.trim() == "$_")
+}
+
+/// Whether a POSIX `cat` reads its input (it has no file operand, or `-` or
+/// `/dev/stdin` among its operands, whatever its options, none of which takes
+/// a value), and whether it reads a file. An operand only known when it runs
+/// may be either.
+fn cat_reads(unit: &Unit) -> (bool, bool) {
+    let mut options = true;
+    let mut input = false;
+    let mut operands = false;
+    let mut files = false;
+    for arg in &unit.args {
+        let Some(text) = arg.known() else {
+            return (true, true);
+        };
+        if options && text == "--" {
+            options = false;
+        } else if is_stdin(arg) {
+            input = true;
+        } else if !(options && text.starts_with('-')) {
+            operands = true;
+            files |= !null_device(arg, unit.shell);
+        }
+    }
+    (input || !operands, files)
+}
+
+impl Checker<'_> {
+    /// The text a stage says to the stage after it: what the `echo`,
+    /// `printf` and `Write-Output` of every program of the stage say,
+    /// `{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`, and what a `cat`,
+    /// `tee` or `Out-String` hands on. Also whether it hands on what the line
+    /// does not show: a file, or the output of a program the rule does not
+    /// read.
+    fn stage_texts(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
+        let producers = self.stages.get(&key).cloned().unwrap_or_default();
+        // A group too large to read is not read.
+        if producers.len() > MAX_PRODUCERS {
+            return (vec![NOTHING_KNOWN], false);
+        }
+        let mut found = Vec::new();
+        let mut said = Vec::new();
+        let mut unseen = false;
+        // The programs that hand on what they are given.
+        let mut passes = 0usize;
+        // What the stage may still say; once it has said more the rest is
+        // not decoded.
+        let mut left = TEXT_LIMIT;
+        let mut over = false;
+        for producer in producers {
+            let Some(unit) = self.split.units.get(producer) else {
+                continue;
+            };
+            let key = unit.key();
+            match stage_kind(unit) {
+                Producer::Says => {}
+                Producer::Silent => continue,
+                Producer::Unseen => {
+                    unseen = true;
+                    continue;
+                }
+                Producer::Passes { changes, files } => {
+                    passes += 1;
+                    unseen |= changes || files;
+                    let (texts, hidden) = self.passed_on(producer);
+                    found.extend(texts);
+                    unseen |= hidden;
+                    continue;
+                }
+            }
+            if over {
+                continue;
+            }
+            let each = match key.as_deref() {
+                Some("echo") if unit.shell == Shell::Posix => echo_said(unit),
+                Some("printf") => printf_said(unit, left),
+                _ => output_said(unit),
+            };
+            let size: usize = unique(each.texts.iter())
+                .iter()
+                .map(|text| text.text().len())
+                .sum();
+            if each.over || size > left {
+                over = true;
+                continue;
+            }
+            left -= size;
+            said.push(each);
+        }
+        // What one program hands on and another says, one after the other, is
+        // a text that is not read as one.
+        if passes > 0 && passes + said.len() > 1 {
+            unseen = true;
+        }
+        if over || said.iter().any(|each| each.runs) {
+            found.push(NOTHING_KNOWN);
+        }
+        if over {
+            return (found, unseen);
+        }
+        for each in &said {
+            found.extend(unique(each.texts.iter()).into_iter().cloned());
+        }
+        // What they say one after the other can be a statement that none says
+        // alone, in each reading the same way.
+        if said.len() > 1 {
+            let whole: Vec<Arg> = (0..READINGS)
+                .map(|reading| {
+                    together(said.iter().filter_map(|each| {
+                        each.texts.get(reading).map(|text| (text, each.newline))
+                    }))
+                })
+                .collect();
+            found.extend(unique(whole.iter()).into_iter().cloned());
+        }
+        (found, unseen)
+    }
+
+    /// What a program that hands on its input (`cat`, `tee`) is given: the
+    /// text fed to it, and what the stage before it says. Also whether that
+    /// is more than the line shows.
+    pub(super) fn passed_on(&mut self, producer: usize) -> (Vec<Arg>, bool) {
+        let mut texts: Vec<Arg> = self.split.fed_to(producer).cloned().collect();
+        let up = self.upstream(producer);
+        texts.extend(up.texts);
+        let mut unseen = up.unseen;
+        for key in up.stages {
+            if self.data.depth >= MAX_UPSTREAM {
+                unseen = true;
+            } else {
+                self.data.depth += 1;
+                let said = self.stage_said(key);
+                self.data.depth -= 1;
+                unseen |= self.data.unseen.contains(&key);
+                texts.extend(said.iter().cloned());
+            }
+        }
+        (texts, unseen)
+    }
+
+    /// What the stage `key` says, worked out once.
+    pub(crate) fn stage_said(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
+        if let Some(said) = self.data.said.get(&key) {
+            return Rc::clone(said);
+        }
+        let (texts, unseen) = self.stage_texts(key);
+        let said = Rc::new(texts);
+        self.data.said.insert(key, Rc::clone(&said));
+        if unseen {
+            self.data.unseen.insert(key);
+        }
+        said
+    }
+
+    /// Whether the stage `key` hands on what the line does not show.
+    pub(super) fn stage_unseen(&mut self, key: StageKey) -> bool {
+        self.stage_said(key);
+        self.data.unseen.contains(&key)
+    }
+
+    /// The command the unit at `at` runs for, the innermost one: the `sh` of
+    /// `sh -c psql`, the command of a substitution. It is handed that
+    /// command's input.
+    fn outer(&mut self, at: usize) -> Option<usize> {
+        let split = self.split;
+        let outer = self.data.outer.get_or_insert_with(|| {
+            let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.units.len()];
+            for nested in &split.nested {
+                let size = nested.inside.len();
+                for inside in nested.inside.clone() {
+                    if let Some(slot) = outer.get_mut(inside) {
+                        if slot.is_none_or(|(_, known)| size < known) {
+                            *slot = Some((nested.command.start, size));
+                        }
+                    }
+                }
+            }
+            outer
+                .into_iter()
+                .map(|slot| slot.map(|(command, _)| command))
+                .collect()
+        });
+        outer.get(at).copied().flatten()
+    }
+
+    /// Whether a file is redirected onto the input of the unit at `at`.
+    fn file_fed(&mut self, at: usize) -> bool {
+        let split = self.split;
+        let fed = self.data.files_in.get_or_insert_with(|| {
+            let mut fed = vec![false; split.units.len()];
+            for redirect in &split.redirects {
+                let shell = split
+                    .units
+                    .get(redirect.units.start)
+                    .map_or(Shell::Posix, |unit| unit.shell);
+                if redirect.input && !redirect.text && !null_device(&redirect.target, shell) {
+                    for unit in redirect.units.clone() {
+                        if let Some(slot) = fed.get_mut(unit) {
+                            *slot = true;
+                        }
+                    }
+                }
+            }
+            fed
+        });
+        fed.get(at).copied().unwrap_or_default()
+    }
+
+    /// For the unit at `at`, the units that call the function whose body
+    /// holds it (the innermost one): a call hands the body its input.
+    fn callers(&mut self, at: usize) -> Vec<usize> {
+        let split = self.split;
+        let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
+            let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units.len()];
+            let mut names: HashMap<String, usize> = HashMap::new();
+            for (index, (name, body)) in split.function_bodies.iter().enumerate() {
+                names.insert(crate::unit::key(name, Shell::Posix), index);
+                for unit in body.clone() {
+                    if let Some(slot) = inside.get_mut(unit) {
+                        if slot.is_none_or(|(_, size)| body.len() < size) {
+                            *slot = Some((index, body.len()));
+                        }
+                    }
+                }
+            }
+            let mut calls = vec![Vec::new(); split.function_bodies.len()];
+            for (at, unit) in split.units.iter().enumerate() {
+                let called = unit
+                    .key()
+                    .filter(|_| unit.shell == Shell::Posix)
+                    .and_then(|key| names.get(&key));
+                if let Some(calls) = called.and_then(|&index| calls.get_mut(index)) {
+                    calls.push(at);
+                }
+            }
+            let inside = inside
+                .into_iter()
+                .map(|slot| slot.map(|(index, _)| index))
+                .collect();
+            (inside, calls)
+        });
+        inside
+            .get(at)
+            .copied()
+            .flatten()
+            .and_then(|index| calls.get(index))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The `exec`s with no program that redirect the shell's own input
+    /// (`exec < f`, `exec <<EOF`): what runs after one reads that input.
+    fn execs(&mut self) -> &[usize] {
+        let split = self.split;
+        self.data.execs.get_or_insert_with(|| {
+            let mut fed: HashSet<usize> = HashSet::new();
+            for redirect in split.redirects.iter().filter(|redirect| redirect.input) {
+                fed.extend(redirect.units.clone());
+            }
+            split
+                .units
+                .iter()
+                .enumerate()
+                .filter(|(at, unit)| {
+                    unit.bare_exec && (fed.contains(at) || split.fed_to(*at).next().is_some())
+                })
+                .map(|(at, _)| at)
+                .collect()
+        })
+    }
+
+    /// The input of the line at the unit at `at`, which reads it: what an
+    /// `exec` before it redirected, or what the command that runs this line
+    /// in a container or on another machine is given.
+    fn line_input(&mut self, at: usize, up: &mut Upstream) {
+        let execs: Vec<usize> = self
+            .execs()
+            .iter()
+            .copied()
+            .take_while(|exec| *exec < at)
+            .collect();
+        for exec in execs {
+            up.unseen |= self.file_fed(exec);
+            up.texts.extend(self.split.fed_to(exec).cloned());
+        }
+        if let Some(inherited) = &self.data.inherited {
+            up.texts.extend(inherited.texts.iter().cloned());
+            up.unseen |= inherited.unseen;
+        }
+    }
+
+    /// Where the input of the unit at `at` comes from: the stage before it,
+    /// or, for the first stage of a pipeline, the stage the pipeline runs
+    /// in, or the input of the command it runs for (`echo … | sh -c psql`),
+    /// or of each call of the function it runs in (`echo … | f`), or else
+    /// the line's own input. A file redirected onto it, or onto a command it
+    /// runs for, is not shown by the line.
+    pub(super) fn upstream(&mut self, at: usize) -> Upstream {
+        let mut up = Upstream::default();
+        let mut todo = vec![at];
+        let mut seen = HashSet::from([at]);
+        let mut steps = 0;
+        while let Some(mut current) = todo.pop() {
+            loop {
+                steps += 1;
+                if steps > MAX_WALK {
+                    up.unseen = true;
+                    return up;
+                }
+                if self.file_fed(current) {
+                    up.unseen = true;
+                }
+                if current != at {
+                    up.texts.extend(self.split.fed_to(current).cloned());
+                }
+                let mut stage = self.split.units.get(current).and_then(|unit| unit.stage);
+                let mut hops = 0;
+                let mut before = None;
+                while let Some(here) = stage {
+                    if here.index > 0 {
+                        before = Some((here.pipeline, here.index - 1));
+                        break;
+                    }
+                    hops += 1;
+                    if hops > MAX_UPSTREAM {
+                        up.unseen = true;
+                        return up;
+                    }
+                    stage = self.split.parents.get(&here.pipeline).copied();
+                }
+                if let Some(key) = before {
+                    if !up.stages.contains(&key) {
+                        up.stages.push(key);
+                    }
+                    break;
+                }
+                if let Some(command) = self.outer(current).filter(|command| *command != current) {
+                    current = command;
+                    continue;
+                }
+                let callers = self.callers(current);
+                if callers.is_empty() {
+                    self.line_input(current, &mut up);
+                }
+                for caller in callers {
+                    if seen.insert(caller) {
+                        todo.push(caller);
+                    }
+                }
+                break;
+            }
+        }
+        up
+    }
+
+    /// What each text the stage `key` says does when it is read in
+    /// `language`, worked out once.
+    pub(super) fn stage_readings(&mut self, key: StageKey, language: Language) -> Rc<Vec<Reading>> {
+        if let Some(readings) = self.data.read.get(&(key, language)) {
+            return Rc::clone(readings);
+        }
+        let readings: Vec<Reading> = self
+            .stage_said(key)
+            .iter()
+            .map(|text| read_text(language, text))
+            .collect();
+        let readings = Rc::new(readings);
+        self.data.read.insert((key, language), Rc::clone(&readings));
+        readings
+    }
+}

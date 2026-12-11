@@ -1,0 +1,408 @@
+//! Reading a client's command line: its options, the statement each gives and the programs it
+//! runs.
+
+use super::clients::{Client, Language, Loose, Operands};
+use super::embedded::Embedded;
+use super::reader;
+use super::reader::{Dialect, Program, Reading};
+use crate::unit::{Arg, Unit};
+use crate::Shell;
+
+/// The text of a statement, and whether it has expansions in it: what is known
+/// of a value, not the source of one that is only known when it runs. A
+/// template with an escaped `$` or backtick in it is not known: the reader
+/// turns `\$(…)`, `\${…}` and a pair of escaped backticks into one expansion,
+/// which would hide the text between them from a client that gets it as it is.
+pub(super) fn statement_text(arg: &Arg) -> Option<(&str, bool)> {
+    match arg {
+        Arg::Known(text) => Some((text, false)),
+        Arg::Template { source, .. } if source.contains("\\$") || source.contains("\\`") => None,
+        Arg::Template { text, .. } => Some((text, true)),
+        Arg::Unknown(_) | Arg::Input | Arg::Null => None,
+    }
+}
+
+/// Whether the argument is a word that starts with `-`.
+fn starts_with_dash(arg: &Arg) -> bool {
+    view(arg).is_some_and(|(text, _)| text.starts_with('-'))
+}
+
+/// An argument's text for reading its options.
+pub(super) fn view(arg: &Arg) -> Option<(&str, bool)> {
+    match arg {
+        Arg::Known(text) => Some((text, false)),
+        Arg::Template { text, .. } => Some((text, true)),
+        Arg::Unknown(text) => Some((text, true)),
+        Arg::Input | Arg::Null => None,
+    }
+}
+
+/// Whether `text`, the source of a word only known when it runs, is a quoted
+/// option (`"-c…"`, `"--execute=…"`, and `"/Q…"` for a client whose options
+/// may start with `/`), which the client reads as one whatever it holds.
+fn quoted_option(text: &str, slash: bool) -> bool {
+    let inner = text
+        .strip_prefix("@\"")
+        .or_else(|| text.strip_prefix(['"', '\'']))
+        .map(|inner| inner.trim_start_matches(['\r', '\n']));
+    inner.is_some_and(|inner| inner.starts_with('-') || (slash && inner.starts_with('/')))
+}
+
+/// Whether an expansion in `arg` runs a command, as the parse found it.
+pub(super) fn runs(arg: &Arg) -> bool {
+    matches!(arg, Arg::Template { runs: true, .. })
+}
+
+/// `text` as the value of an option attached to it, as an argument: a
+/// template when it has expansions in it, which run a command when `runs`.
+pub(super) fn attached(rest: &str, holes: bool, runs: bool) -> Arg {
+    if holes {
+        Arg::Template {
+            text: rest.to_string(),
+            source: rest.into(),
+            runs,
+        }
+    } else {
+        Arg::Known(rest.to_string())
+    }
+}
+
+/// The value of an option written attached to it (`-cSQL`), from the
+/// argument `arg` it is part of, which may only be known when it runs.
+fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
+    if matches!(arg, Arg::Unknown(_)) {
+        Arg::Unknown(rest.to_string())
+    } else {
+        attached(rest, holes, runs(arg))
+    }
+}
+
+/// What a client's command line gives it to run.
+#[derive(Default)]
+pub(super) struct Given {
+    /// The statements its options carry.
+    pub(super) statements: Vec<Arg>,
+    /// The files of statements it names (`psql -f`, `mongosh x.js`).
+    pub(super) files: Vec<Arg>,
+    /// Whether it is given a statement that it runs and then exits, without
+    /// reading its input.
+    pub(super) exits: bool,
+    /// The files its options tell it to write its output to (`psql -o`).
+    pub(super) outputs: Vec<Arg>,
+    /// The command lines its options tell it to run (`mysql --pager=less`),
+    /// or `None` for one the environment names (`mysql --pager`).
+    pub(super) programs: Vec<Option<Arg>>,
+}
+
+/// What a database client is given on its command line.
+pub(super) enum Asked<'u> {
+    /// A client of a database server, and what its statements are written
+    /// in.
+    Server(Given, Language),
+    /// `sqlite3` or `duckdb`, which open a file.
+    Embedded(Embedded<'u>, Dialect),
+}
+
+/// What a long option of a client does with what follows it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Long {
+    /// Its value is a statement.
+    Statement,
+    /// Its value is a file of statements.
+    File,
+    /// Its value is a file it writes.
+    Output,
+    /// Its value, attached with `=`, is a command line it runs.
+    Program,
+    /// It takes a value.
+    Value,
+    /// It takes a value, but not from a word that starts with `-`.
+    Loose,
+    /// It takes none, or is not an option of the client.
+    Flag,
+}
+
+impl Client {
+    /// The long option `name` is: the option of that name, or else the only
+    /// one that starts with it (`getopt_long` and the clients' own parsers
+    /// read any unique abbreviation: `psql --co` is `--command`, `--c` is
+    /// ambiguous with `--csv` and runs nothing), with `_` read as `-` where
+    /// no option has the name as it is written.
+    fn resolve(&self, name: &str) -> Option<&'static str> {
+        // `mysql --init_command` is `--init-command`.
+        self.resolve_spelled(name).or_else(|| {
+            name.contains('_')
+                .then(|| self.resolve_spelled(&name.replace('_', "-")))
+                .flatten()
+        })
+    }
+
+    fn resolve_spelled(&self, name: &str) -> Option<&'static str> {
+        let all = || self.long_values.iter().chain(self.long_flags).copied();
+        if let Some(option) = all().find(|option| *option == name) {
+            return Some(option);
+        }
+        if name.is_empty() {
+            return None;
+        }
+        let mut starts = all().filter(|option| option.starts_with(name));
+        match (starts.next(), starts.next()) {
+            (Some(option), None) => Some(option),
+            _ => None,
+        }
+    }
+
+    /// What the long option `name` (see [`Self::resolve`]) does.
+    fn long_option(&self, name: &str) -> Long {
+        let Some(option) = self.resolve(name) else {
+            return Long::Flag;
+        };
+        if self.long_statement.contains(&option) {
+            Long::Statement
+        } else if self.long_file.contains(&option) {
+            Long::File
+        } else if self.long_output.contains(&option) {
+            Long::Output
+        } else if self.long_program.contains(&option) {
+            Long::Program
+        } else if self.long_values.contains(&option) {
+            match self.loose {
+                Loose::Every => Long::Loose,
+                Loose::Only(names) if names.contains(&option) => Long::Loose,
+                Loose::No | Loose::Only(_) => Long::Value,
+            }
+        } else {
+            Long::Flag
+        }
+    }
+
+    /// Takes the value of an option from the arguments after it. A loose
+    /// option takes none when the next word starts with `-`.
+    pub(super) fn value<'a>(iter: &mut std::slice::Iter<'a, Arg>, loose: bool) -> Option<&'a Arg> {
+        if loose && iter.as_slice().first().is_some_and(starts_with_dash) {
+            return None;
+        }
+        iter.next()
+    }
+
+    /// Takes the statement an option is given. Where a word that starts with
+    /// `-` is no value, it is read as the statement too, and then as the
+    /// option it may be: neither reading hides it from the other.
+    fn statement_value(&self, iter: &mut std::slice::Iter<'_, Arg>, found: &mut Vec<Arg>) {
+        let loose = matches!(self.loose, Loose::Every);
+        match Self::value(iter, loose) {
+            Some(next) => found.push(next.clone()),
+            None => found.extend(iter.as_slice().first().cloned()),
+        }
+    }
+
+    /// The statements the command line gives, from the options that carry
+    /// one, and the files of statements it names.
+    pub(super) fn statements(&self, args: &[Arg]) -> Given {
+        let mut given = Given::default();
+        let found = &mut given.statements;
+        let files = &mut given.files;
+        let loose = matches!(self.loose, Loose::Every);
+        let mut iter = args.iter();
+        let mut ended = false;
+        while let Some(arg) = iter.next() {
+            let Some((text, holes)) = view(arg) else {
+                // What `xargs` hands on is an operand only known when it runs.
+                if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
+                    found.push(arg.clone());
+                }
+                continue;
+            };
+            // A quoted word only known when it runs that is an option (a
+            // PowerShell `"--execute=… `$x $t"` that is no template) may
+            // carry any statement.
+            if matches!(arg, Arg::Unknown(_)) && !ended && quoted_option(text, self.slash) {
+                found.push(arg.clone());
+                continue;
+            }
+            // An operand that is a script the client runs.
+            let script = |text: &str| {
+                let lower = text.to_ascii_lowercase();
+                self.operands == Operands::Scripts
+                    && [".js", ".mjs", ".cjs"]
+                        .iter()
+                        .any(|end| lower.ends_with(end))
+            };
+            if ended || text == "--" {
+                if ended && self.operands == Operands::Statements {
+                    found.push(arg.clone());
+                } else if ended && script(text) {
+                    files.push(arg.clone());
+                }
+                ended = true;
+                continue;
+            }
+            if let Some(name) = text.strip_prefix("--") {
+                let (name, value) = match name.split_once('=') {
+                    Some((name, value)) => (name, Some(value)),
+                    None => (name, None),
+                };
+                let long = self.long_option(name);
+                given.exits |= long == Long::Statement
+                    && self
+                        .resolve(name)
+                        .is_some_and(|option| self.long_exits.contains(&option));
+                if let Some(value) = value {
+                    match long {
+                        Long::Statement => found.push(carry(value, holes, arg)),
+                        Long::File => files.push(carry(value, holes, arg)),
+                        Long::Output => given.outputs.push(carry(value, holes, arg)),
+                        Long::Program => given.programs.push(Some(carry(value, holes, arg))),
+                        Long::Value | Long::Loose | Long::Flag => {}
+                    }
+                } else if long == Long::Program {
+                    given.programs.push(None);
+                } else if long == Long::Statement {
+                    self.statement_value(&mut iter, found);
+                } else if long == Long::File {
+                    files.extend(Self::value(&mut iter, loose).cloned());
+                } else if long == Long::Output {
+                    given.outputs.extend(Self::value(&mut iter, loose).cloned());
+                } else if long == Long::Value
+                    || (long == Long::Loose && self.operands != Operands::Statements)
+                {
+                    Self::value(&mut iter, long == Long::Loose);
+                }
+                // An optional value is left where it is read as an operand
+                // too: `clickhouse-client --password 'DROP TABLE t'` may run
+                // the statement.
+                continue;
+            }
+            let rest = match text.strip_prefix('-') {
+                Some(rest) => rest,
+                None if self.slash => match text.strip_prefix('/') {
+                    Some(rest) if rest.len() == 1 => rest,
+                    _ => {
+                        if script(text) {
+                            files.push(arg.clone());
+                        }
+                        continue;
+                    }
+                },
+                None if self.operands == Operands::Statements => {
+                    found.push(arg.clone());
+                    continue;
+                }
+                None => {
+                    if script(text) {
+                        files.push(arg.clone());
+                    }
+                    continue;
+                }
+            };
+            for (at, letter) in rest.char_indices() {
+                let after = rest.get(at + letter.len_utf8()..).unwrap_or_default();
+                if self.short_optional.contains(letter) {
+                    break;
+                }
+                if self.short_file.contains(letter) {
+                    if after.is_empty() {
+                        files.extend(Self::value(&mut iter, loose).cloned());
+                    } else {
+                        files.push(carry(after, holes, arg));
+                    }
+                    break;
+                }
+                if self.short_output.contains(letter) {
+                    if after.is_empty() {
+                        given.outputs.extend(Self::value(&mut iter, loose).cloned());
+                    } else {
+                        given.outputs.push(carry(after, holes, arg));
+                    }
+                    break;
+                }
+                if self.short_values.contains(letter) || self.short_statement.contains(letter) {
+                    if self.short_statement.contains(letter) {
+                        given.exits |= self.short_exits.contains(letter);
+                        if after.is_empty() {
+                            self.statement_value(&mut iter, found);
+                        } else {
+                            found.push(carry(after, holes, arg));
+                        }
+                    } else if after.is_empty() {
+                        Self::value(&mut iter, loose);
+                    }
+                    break;
+                }
+                if !self.bundles {
+                    break;
+                }
+            }
+        }
+        given
+    }
+}
+
+/// What the text `arg`, written in `language`, does.
+pub(super) fn read_text(language: Language, arg: &Arg) -> Reading {
+    let Some((text, holes)) = statement_text(arg) else {
+        return Reading::UNREADABLE;
+    };
+    let mut reading = match language {
+        Language::Sql(dialect) => reader::sql(text, dialect, holes),
+        Language::Mongo => reader::mongo(text, holes),
+        Language::Redis => reader::redis_lines(text, holes),
+    };
+    // A command substitution prints what it likes, a whole statement too,
+    // where a variable stands for a value.
+    if runs(arg) {
+        reading.merge(Reading::UNREADABLE);
+    }
+    reading
+}
+
+/// Note the command line `value` a client runs: the line when it is
+/// written out, and a program the line does not show when it is not, or is
+/// `None` (the one the environment names).
+fn run_value(acts: &mut Reading, value: Option<&Arg>) {
+    match value.and_then(Arg::known) {
+        Some(line) if !line.trim().is_empty() => acts.run(Program::Line(line.to_string())),
+        _ => acts.program = true,
+    }
+}
+
+/// Note in `acts` the command lines the options of the client of `unit`
+/// (`programs`) and its environment tell it to run: `mysql --pager=CMD`, and
+/// `PAGER=CMD psql` as `\setenv PAGER CMD`.
+pub(super) fn given_programs(
+    acts: &mut Reading,
+    unit: &Unit,
+    programs: &[Option<Arg>],
+    language: Language,
+) {
+    for program in programs {
+        run_value(acts, program.as_ref());
+    }
+    if language == Language::Sql(Dialect::Postgres) {
+        for (name, value) in unit.argument_variables.iter() {
+            if crate::unit::PSQL_PROGRAMS.contains(&name.as_str()) {
+                // An empty value turns the pager or editor off.
+                if value.known() != Some("") {
+                    run_value(acts, Some(value));
+                }
+            }
+        }
+    }
+}
+
+/// A program a client runs, as its text shows it, as a line of its own: a
+/// command line split by the POSIX grammar, or a program and its words.
+pub(super) fn program_split(program: &Program) -> crate::unit::Split {
+    match program {
+        Program::Line(line) => crate::unit::split(line, Shell::Posix, (None, None), false, false),
+        Program::Words(words) => {
+            let mut split = crate::unit::Split::default();
+            if let Some((first, rest)) = words.split_first() {
+                let args = rest.iter().cloned().map(Arg::Known).collect();
+                let unit = Unit::new(Shell::Posix, Arg::Known(first.clone()), args, None);
+                crate::launch::add(&mut split, unit, 0);
+            }
+            split
+        }
+    }
+}

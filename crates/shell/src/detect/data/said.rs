@@ -1,0 +1,445 @@
+//! What a piped `echo`, `printf` or `Write-Output` says to the client after it, as each shell
+//! reads its escapes.
+
+use super::options::{attached, runs, statement_text};
+use crate::unit::{Arg, Unit};
+use crate::Shell;
+
+/// How many readings of what a program says are kept: as written, and as
+/// each of the shells that differ in what they decode prints it.
+pub(super) const READINGS: usize = 4;
+
+/// What a piped `echo`, `printf` or `Write-Output` says: the text of its
+/// words as they are written (the first), and as each shell prints it (the
+/// others, see [`SHELLS`]).
+pub(super) struct Said {
+    pub(super) texts: [Arg; READINGS],
+    /// Whether it ends the text with a newline.
+    pub(super) newline: bool,
+    /// Whether it says more than the stage may: the text is not read.
+    pub(super) over: bool,
+    /// Whether a word of it runs a command substitution, which prints what
+    /// the line does not show.
+    pub(super) runs: bool,
+}
+
+/// What a shell decodes where shells differ. A line is read as every one of
+/// them says it: it is not known which shell runs the line.
+#[derive(Clone, Copy)]
+pub(super) struct Quirks {
+    /// `\xHH`: dash leaves it as written.
+    hex: bool,
+    /// `\NNN` with no 0 in front, in `echo -e` and `%b`: bash's `echo` and
+    /// zsh's leave it as written.
+    bare: bool,
+    /// `\"`, `\'` and `\?` in a `printf` format: bash decodes them, zsh and
+    /// dash leave them as written.
+    quotes: bool,
+}
+
+/// Bash (`printf`, `%b`), zsh (`printf`, `%b`, `echo`, and bash's `echo -e`)
+/// and dash (`printf`, `%b`, `echo`).
+const SHELLS: [Quirks; 3] = [
+    Quirks {
+        hex: true,
+        bare: true,
+        quotes: true,
+    },
+    Quirks {
+        hex: true,
+        bare: false,
+        quotes: false,
+    },
+    Quirks {
+        hex: false,
+        bare: true,
+        quotes: false,
+    },
+];
+
+pub(super) const NOTHING_KNOWN: Arg = Arg::Unknown(String::new());
+
+/// The most programs of one stage that are read as the text fed to the client
+/// after it; a larger group is `unknown`.
+pub(super) const MAX_PRODUCERS: usize = 256;
+
+/// The most text a stage is read to say, written and printed together; more
+/// is `unknown`.
+pub(super) const TEXT_LIMIT: usize = 1 << 18;
+
+/// What an escape is, as a program reads it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reads {
+    /// A `printf` format: `\NNN` is one to three octal digits, the 0 in front
+    /// counting as one, and an escape it does not know is not read.
+    Format,
+    /// `echo -e` and `printf`'s `%b`: `\0NNN` is a 0 and up to three octal
+    /// digits, `\c` ends the output, and what is not an escape stays as
+    /// written.
+    Echo,
+}
+
+/// What the escape at the front of the text is.
+enum Escape {
+    /// Decoded, and put on the output.
+    Decoded,
+    /// `\c`: the output ends.
+    Ends,
+    /// Not decoded here: the backslash stays as written.
+    Literal,
+    /// Not read the same way by every shell: the text is not known.
+    Unknown,
+}
+
+/// The one escape that starts at the front of `chars` (the backslash already
+/// read), and what it stands for, put on `out`. The text is left where it was
+/// unless the escape was decoded.
+fn escape(
+    chars: &mut std::str::Chars<'_>,
+    out: &mut String,
+    reads: Reads,
+    shell: Quirks,
+) -> Escape {
+    let not_read = match reads {
+        Reads::Format => Escape::Unknown,
+        Reads::Echo => Escape::Literal,
+    };
+    let mut ahead = chars.clone();
+    let Some(c) = ahead.next() else {
+        return not_read;
+    };
+    let digits = |ahead: &mut std::str::Chars<'_>, radix: u32, most: usize, mut value: u32| {
+        let mut count = 0;
+        while count < most {
+            let Some(digit) = ahead.clone().next().and_then(|d| d.to_digit(radix)) else {
+                break;
+            };
+            value = value * radix + digit;
+            ahead.next();
+            count += 1;
+        }
+        (value, count)
+    };
+    let value = match c {
+        '\\' => u32::from(c),
+        '"' | '\'' | '?' if reads == Reads::Format => {
+            if shell.quotes {
+                u32::from(c)
+            } else {
+                return Escape::Literal;
+            }
+        }
+        'n' => 10,
+        't' => 9,
+        'r' => 13,
+        'a' => 7,
+        'b' => 8,
+        'f' => 12,
+        'v' => 11,
+        'c' if reads == Reads::Echo => {
+            *chars = ahead;
+            return Escape::Ends;
+        }
+        'x' if shell.hex => match digits(&mut ahead, 16, 2, 0) {
+            (_, 0) => return not_read,
+            (value, _) => value,
+        },
+        'x' => return Escape::Literal,
+        '0'..='7' => {
+            let Some(first) = c.to_digit(8) else {
+                return not_read;
+            };
+            match reads {
+                Reads::Format => digits(&mut ahead, 8, 2, first).0,
+                Reads::Echo if c == '0' => digits(&mut ahead, 8, 3, first).0,
+                Reads::Echo if shell.bare => digits(&mut ahead, 8, 2, first).0,
+                Reads::Echo => return Escape::Literal,
+            }
+        }
+        _ => return not_read,
+    };
+    // Only ASCII: a byte of a longer character is not text here.
+    let Some(decoded) = char::from_u32(value).filter(|c| c.is_ascii() && *c != '\0') else {
+        return not_read;
+    };
+    out.push(decoded);
+    *chars = ahead;
+    Escape::Decoded
+}
+
+/// What `echo -e` prints for `text` in `shell`: its escapes decoded, and one
+/// that is not an escape left as written. Also whether a `\c` ended it.
+fn echoed(text: &str, shell: Quirks) -> (String, bool) {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match escape(&mut chars, &mut out, Reads::Echo, shell) {
+                Escape::Ends => return (out, true),
+                Escape::Decoded => {}
+                Escape::Literal | Escape::Unknown => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    (out, false)
+}
+
+/// The longest text `printf` is read to print: a line is no longer than that,
+/// so more is a format blown up on purpose, and is not read.
+const PRINTED_LIMIT: usize = 1 << 16;
+
+/// What `printf` prints, as far as it is read.
+pub(super) enum Printed {
+    Text(String),
+    /// Another directive or escape than the ones that are read, or more than
+    /// [`PRINTED_LIMIT`].
+    Unknown,
+    /// More than what is left of the stage's [`TEXT_LIMIT`].
+    Over,
+}
+
+/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it:
+/// the format's escapes and `%s`, `%b`, `%d` and `%%` filled from the
+/// arguments, the format used again while arguments are left. It stops as
+/// soon as it prints more than `left`, the text the stage may still say.
+fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
+    let mut out = String::new();
+    let mut used = 0;
+    loop {
+        let before = used;
+        let mut chars = format.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => match escape(&mut chars, &mut out, Reads::Format, shell) {
+                    Escape::Decoded => {}
+                    Escape::Literal => out.push('\\'),
+                    Escape::Ends | Escape::Unknown => return Printed::Unknown,
+                },
+                '%' => {
+                    let arg = args.get(used).copied();
+                    let Some(directive) = chars.next() else {
+                        return Printed::Unknown;
+                    };
+                    match directive {
+                        '%' => out.push('%'),
+                        's' => {
+                            used += 1;
+                            out.push_str(arg.unwrap_or_default());
+                        }
+                        'b' => {
+                            used += 1;
+                            let (text, ended) = echoed(arg.unwrap_or_default(), shell);
+                            out.push_str(&text);
+                            if ended {
+                                return fit(out, left);
+                            }
+                        }
+                        'd' | 'i' => {
+                            used += 1;
+                            let number = arg.unwrap_or("0");
+                            let digits = number.strip_prefix(['-', '+']).unwrap_or(number);
+                            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                                return Printed::Unknown;
+                            }
+                            out.push_str(number);
+                        }
+                        _ => return Printed::Unknown,
+                    }
+                }
+                c => out.push(c),
+            }
+        }
+        if used >= args.len() || used == before || out.len() > PRINTED_LIMIT.min(left) {
+            break;
+        }
+    }
+    fit(out, left)
+}
+
+/// `out` as what `printf` printed, when it is within the limits.
+fn fit(out: String, left: usize) -> Printed {
+    if out.len() > PRINTED_LIMIT {
+        Printed::Unknown
+    } else if out.len() > left {
+        Printed::Over
+    } else {
+        Printed::Text(out)
+    }
+}
+
+/// The text of `args` joined by `separator`, and whether it has expansions in
+/// it; `None` when a word is only known when it runs.
+fn joined(args: &[&Arg], separator: char) -> Option<(String, bool)> {
+    let mut text = String::new();
+    let mut holes = false;
+    for (at, arg) in args.iter().enumerate() {
+        let (word, hole) = statement_text(arg)?;
+        holes |= hole;
+        if at > 0 {
+            text.push(separator);
+        }
+        text.push_str(word);
+    }
+    Some((text, holes))
+}
+
+/// Whether `text` is an option of `echo`: `-n`, `-e`, `-E`, alone or bundled.
+fn echo_option(text: &str) -> bool {
+    text.strip_prefix('-')
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
+}
+
+/// What a piped `echo` says. A POSIX `echo` may decode escapes (`sh`, `zsh`,
+/// `echo -e`), so the text is read as written and as each shell decodes it.
+pub(super) fn echo_said(unit: &Unit) -> Said {
+    let mut newline = true;
+    let mut rest = unit.args.as_slice();
+    while let Some((first, tail)) = rest.split_first() {
+        match first.known() {
+            Some(text) if echo_option(text) => {
+                newline &= !text.contains('n');
+                rest = tail;
+            }
+            _ => break,
+        }
+    }
+    let words: Vec<&Arg> = rest.iter().collect();
+    let Some((text, holes)) = joined(&words, ' ') else {
+        return Said {
+            texts: [NOTHING_KNOWN; READINGS],
+            newline,
+            over: false,
+            runs: false,
+        };
+    };
+    let runs_any = rest.iter().any(runs);
+    let written = attached(&text, holes, runs_any);
+    let decoded = |shell: Option<&Quirks>| match shell {
+        Some(shell) if unit.shell == Shell::Posix => {
+            attached(&echoed(&text, *shell).0, holes, runs_any)
+        }
+        _ => written.clone(),
+    };
+    Said {
+        texts: [
+            written.clone(),
+            decoded(SHELLS.first()),
+            decoded(SHELLS.get(1)),
+            decoded(SHELLS.get(2)),
+        ],
+        newline,
+        over: false,
+        runs: unit.args.iter().any(runs),
+    }
+}
+
+/// What a piped `printf` says: its format filled from its arguments, as far
+/// as `left` of the stage's text allows.
+pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
+    let mut rest = unit.args.iter();
+    let mut format = None;
+    while let Some(arg) = rest.next() {
+        match arg.known() {
+            Some("--") => {
+                format = rest.next();
+                break;
+            }
+            Some("-v") => {
+                rest.next();
+            }
+            Some(text) if text.starts_with('-') && text.len() > 1 => {}
+            _ => {
+                format = Some(arg);
+                break;
+            }
+        }
+    }
+    let rest: Vec<&Arg> = rest.collect();
+    let mut over = false;
+    let said = format.and_then(|format| {
+        let (format, holes) = statement_text(format)?;
+        let mut args = Vec::new();
+        let mut holey = holes;
+        for arg in &rest {
+            let (word, hole) = statement_text(arg)?;
+            holey |= hole;
+            args.push(word);
+        }
+        // Every shell's reading of it, or none when one cannot be read.
+        let mut texts = Vec::new();
+        for shell in &SHELLS {
+            match printed(format, &args, *shell, left) {
+                Printed::Text(text) => texts.push(attached(&text, holey, false)),
+                Printed::Unknown => return None,
+                Printed::Over => {
+                    over = true;
+                    return None;
+                }
+            }
+        }
+        Some(texts)
+    });
+    let said = match (said, format) {
+        (None, Some(_)) => vec![NOTHING_KNOWN; SHELLS.len()],
+        (None, None) => vec![attached("", false, false); SHELLS.len()],
+        (Some(said), _) => said,
+    };
+    let text = |at: usize| said.get(at).cloned().unwrap_or(NOTHING_KNOWN);
+    Said {
+        texts: [text(0), text(0), text(1), text(2)],
+        newline: false,
+        over,
+        runs: unit.args.iter().any(runs),
+    }
+}
+
+/// What a piped `Write-Output` says: its words, as written. PowerShell sends
+/// each argument to a program as a line of its own, and `cmd`'s `echo` says
+/// them with a space between.
+pub(super) fn output_said(unit: &Unit) -> Said {
+    let words: Vec<&Arg> = unit.args.iter().collect();
+    let separator = if unit.shell == Shell::PowerShell {
+        '\n'
+    } else {
+        ' '
+    };
+    let said = joined(&words, separator)
+        .map_or(NOTHING_KNOWN, |(text, holes)| attached(&text, holes, false));
+    Said {
+        texts: [said.clone(), said.clone(), said.clone(), said],
+        newline: true,
+        over: false,
+        runs: unit.args.iter().any(runs),
+    }
+}
+
+/// The text of what several programs said one after the other, as one
+/// statement text: `echo -n DR; echo -n OP TABLE t` says `DROP TABLE t`.
+pub(super) fn together<'a>(said: impl Iterator<Item = (&'a Arg, bool)>) -> Arg {
+    let mut text = String::new();
+    let mut holes = false;
+    for (arg, newline) in said {
+        let Some((word, hole)) = statement_text(arg) else {
+            return NOTHING_KNOWN;
+        };
+        holes |= hole;
+        text.push_str(word);
+        if newline {
+            text.push('\n');
+        }
+    }
+    attached(&text, holes, false)
+}
+
+/// `texts` without one that is the same as an earlier one.
+pub(super) fn unique<'a>(texts: impl Iterator<Item = &'a Arg>) -> Vec<&'a Arg> {
+    let mut found: Vec<&Arg> = Vec::new();
+    for text in texts {
+        if !found.contains(&text) {
+            found.push(text);
+        }
+    }
+    found
+}
