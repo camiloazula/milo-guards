@@ -354,14 +354,38 @@ impl Checker<'_> {
         let name = crate::detect::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
         let text = arg.known().filter(|text| *text != "-")?;
-        // A secret the caller named is in its words, before a name that
-        // looks like one, and also where it is protected too, read as the
-        // name written (`-d @sec[prod].json`); after a `cd` the guard cannot
-        // follow, a name may be one wherever it is.
         // A wildcard in the name of a file the shell does not expand is a
         // letter: it names no other secret.
         let last = text.rsplit(['/', '\\']).next().unwrap_or(text);
         let letter = !glob && glob::has_wildcard(last);
+        let named = self.named_by_caller(unit, arg, letter);
+        if named.is_none() && letter {
+            return None;
+        }
+        let words = match named {
+            Some(words) => Some(words),
+            None => self.words_of_place(unit, arg, text, home, glob)?,
+        };
+        let words = words
+            .or_else(|| self.words_by_links(unit, arg, home))
+            .or_else(|| self.words_written(unit, arg, written))?;
+        Some(Hit {
+            words,
+            target: text.to_string(),
+            from,
+        })
+    }
+
+    /// The secret the caller named in the word, before a name that looks like
+    /// one, and also where it is protected too, read as the name written
+    /// (`-d @sec[prod].json`); after a `cd` the guard cannot follow, a name
+    /// may be one wherever it is.
+    ///
+    /// A `letter` is a wildcard the shell does not expand: it names no other
+    /// secret. A link through more links than any system follows, a link the
+    /// caller could not read, or one past the work a line may spend, is only
+    /// known when it runs.
+    fn named_by_caller(&self, unit: &Unit, arg: &Arg, letter: bool) -> Option<&'static str> {
         let named = self
             .resolver
             .named_secret(unit.dir.as_deref(), arg, unit.shell)
@@ -377,105 +401,113 @@ impl Checker<'_> {
                     })
                     .flatten()
             });
-        if named.is_none() && letter {
+        if named.is_none() && !letter && self.resolver.lost(unit.dir.as_deref(), arg, unit.shell) {
+            return Some(LOST);
+        }
+        named
+    }
+
+    /// What the word is by its text and its place: the environment, a secret by
+    /// its name, or a secret place. The outer `None` is a word that is no
+    /// secret at all (a public key); the inner one, a word that no place makes
+    /// one.
+    fn words_of_place(
+        &self,
+        unit: &Unit,
+        arg: &Arg,
+        text: &str,
+        home: bool,
+        glob: bool,
+    ) -> Option<Option<&'static str>> {
+        if is_environ(text) {
+            return Some(Some(ENVIRONMENT));
+        }
+        if let Some(words) = secret_name(text, unit.shell, unit.hidden, glob) {
+            return Some(Some(words));
+        }
+        if public_key(text) {
             return None;
         }
-        // Through more links than any system follows, a link the caller
-        // could not read, or past the work a line may spend: what is sent is
-        // only known when it runs.
-        let lost = named.is_none() && self.resolver.lost(unit.dir.as_deref(), arg, unit.shell);
-        let words = if let Some(words) = named {
-            Some(words)
-        } else if lost {
-            Some(LOST)
-        } else if is_environ(text) {
-            Some(ENVIRONMENT)
-        } else if let Some(words) = secret_name(text, unit.shell, unit.hidden, glob) {
-            Some(words)
-        } else if public_key(text) {
-            return None;
-        } else {
-            let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
-            match place {
-                Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-                Place::Home { .. } if home => Some(HOME),
-                Place::Top(ROOT) if home => Some(HOME),
-                // A pattern the shell expands can pick a secret its folder's
-                // place does not say (`keys/*`, `~/.netr*`), a protected one
-                // among them, as for a read. A pattern in a protected path
-                // is read so wherever it is written, as its place says
-                // (`curl -d @.*/.*/.ssh/id_rsa`).
-                // From a folder only known when it runs, a name may be one
-                // in the home directory, which that folder may be.
-                _ => ((glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text))
-                    .then(|| {
-                        self.resolver.picks_secret(
-                            unit.dir.as_deref(),
-                            arg,
-                            unit.shell,
-                            unit.hidden,
-                        )
-                    })
-                    .flatten()
-                    .or_else(|| {
-                        crate::path::in_unknown_folders(
-                            unit.dir.as_deref(),
-                            arg,
-                            unit.shell,
-                            unit.shell != Shell::Posix || self.split.on_windows(),
-                        )
-                        .iter()
-                        .find_map(|homed| {
-                            self.secret_place(unit, homed).or_else(|| {
-                                self.resolver
-                                    .system_secret_from_unknown_folder(homed, unit.shell)
-                            })
+        let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
+        Some(match place {
+            Place::Sensitive(words, Sensitivity::Secret) => Some(words),
+            Place::Home { .. } if home => Some(HOME),
+            Place::Top(ROOT) if home => Some(HOME),
+            _ => self.words_of_pattern(
+                unit,
+                arg,
+                (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text),
+            ),
+        })
+    }
+
+    /// A secret a pattern the shell expands can pick where its folder's place
+    /// does not say (`keys/*`, `~/.netr*`), a protected one among them, as for
+    /// a read.
+    ///
+    /// A pattern in a protected path is read so wherever it is written, as
+    /// its place says (`curl -d @.*/.*/.ssh/id_rsa`). From a folder only known
+    /// when it runs, a name may be one in the home directory, which that folder
+    /// may be.
+    fn words_of_pattern(&self, unit: &Unit, arg: &Arg, is_pattern: bool) -> Option<&'static str> {
+        let windows = unit.shell != Shell::Posix || self.split.on_windows();
+        is_pattern
+            .then(|| {
+                self.resolver
+                    .picks_secret(unit.dir.as_deref(), arg, unit.shell, unit.hidden)
+            })
+            .flatten()
+            .or_else(|| {
+                crate::path::in_unknown_folders(unit.dir.as_deref(), arg, unit.shell, windows)
+                    .iter()
+                    .find_map(|homed| {
+                        self.secret_place(unit, homed).or_else(|| {
+                            self.resolver
+                                .system_secret_from_unknown_folder(homed, unit.shell)
                         })
                     })
-                    // The read rule's own lookup: a Windows name the
-                    // spelling does not settle (a stream, a part that ends
-                    // in a space or a dot) is the file it is a name of; so is
-                    // a device path a POSIX line on Windows hands on.
-                    .or_else(|| {
-                        (unit.shell != Shell::Posix || self.split.on_windows())
-                            .then(|| {
-                                self.resolver.secret(
-                                    unit.dir.as_deref(),
-                                    arg,
-                                    unit.shell,
-                                    unit.hidden,
-                                )
-                            })
-                            .flatten()
-                    }),
-            }
-        };
-        // A folder copied whole by a tool that follows the links it meets
-        // (`scp -r`, `rsync -L`) holds what the links below it land on.
-        let words = words.or_else(|| {
-            let follows = home
-                && self.follows.get().unwrap_or_else(|| {
-                    unit.key()
-                        .is_some_and(|key| crate::effect::follows_links(unit, &key))
-                });
-            follows
-                .then(|| self.resolver.linked(unit.dir.as_deref(), arg, unit.shell))
-                .flatten()
-        });
-        let words = words.or_else(|| {
-            if written.is_empty() {
-                return None;
-            }
-            let key = self
-                .resolver
-                .file_key(unit.dir.as_deref(), arg, unit.shell)?;
-            written.get(&key).map(|hit| hit.words)
-        })?;
-        Some(Hit {
-            words,
-            target: text.to_string(),
-            from,
-        })
+            })
+            // The read rule's own lookup: a Windows name the spelling does not
+            // settle (a stream, a part that ends in a space or a dot) is the
+            // file it is a name of; so is a device path a POSIX line on
+            // Windows hands on.
+            .or_else(|| {
+                windows
+                    .then(|| {
+                        self.resolver
+                            .secret(unit.dir.as_deref(), arg, unit.shell, unit.hidden)
+                    })
+                    .flatten()
+            })
+    }
+
+    /// What a folder copied whole holds when the tool follows the links it
+    /// meets (`scp -r`, `rsync -L`): what the links below it land on.
+    fn words_by_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<&'static str> {
+        let follows = home
+            && self.follows.get().unwrap_or_else(|| {
+                unit.key()
+                    .is_some_and(|key| crate::effect::follows_links(unit, &key))
+            });
+        follows
+            .then(|| self.resolver.linked(unit.dir.as_deref(), arg, unit.shell))
+            .flatten()
+    }
+
+    /// What the word is when it is a file the line wrote a secret to.
+    fn words_written(
+        &self,
+        unit: &Unit,
+        arg: &Arg,
+        written: &HashMap<String, Hit>,
+    ) -> Option<&'static str> {
+        if written.is_empty() {
+            return None;
+        }
+        let key = self
+            .resolver
+            .file_key(unit.dir.as_deref(), arg, unit.shell)?;
+        written.get(&key).map(|hit| hit.words)
     }
 
     /// A folder that holds the workspace, which may hold an `.env` file.
