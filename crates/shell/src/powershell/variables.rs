@@ -70,12 +70,273 @@ pub(super) struct Variables {
     reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
 }
 
+/// A splat the line makes: `@p`.
+struct Splat {
+    name: String,
+    /// Where it is.
+    at: usize,
+    /// Whether it names a scope.
+    scoped: bool,
+}
+
+/// The state of the walk over a line that [`Variables::read`] makes, with a
+/// method per kind of node.
+struct Scan<'s> {
+    source: &'s str,
+    /// How many times each variable is set.
+    sets: HashMap<String, usize>,
+    /// The last place each variable is used, read or set.
+    last_use: HashMap<String, usize>,
+    candidates: Vec<(String, Value)>,
+    /// What may reach the session: the variables set from it for certain.
+    seeds: Vec<String>,
+    /// For each variable, the ones the line sets from it.
+    from: HashMap<String, Vec<String>>,
+    /// The variables whose members, items or methods the line reaches.
+    reached: HashSet<String>,
+    /// Whether anything on the line may change a table or a list in place.
+    changes: bool,
+    splats: Vec<Splat>,
+    /// The variables the line reads other than by a splat (`f $p`), which a
+    /// command given one may change.
+    given: HashSet<String>,
+    /// Whether the line runs code that may set its variables where the
+    /// guard does not read it (`. ./x.ps1`, `Import-Module`).
+    unread: bool,
+    /// The stages of pipelines after the first, which their input goes to.
+    piped: HashSet<usize>,
+    top: HashSet<usize>,
+    /// Whether nothing on the line may set a variable where the guard does
+    /// not see it.
+    all: bool,
+}
+
+impl<'s> Scan<'s> {
+    fn new(root: Node<'_>, source: &'s str) -> Self {
+        Self {
+            source,
+            sets: HashMap::new(),
+            last_use: HashMap::new(),
+            candidates: Vec::new(),
+            seeds: Vec::new(),
+            from: HashMap::new(),
+            reached: HashSet::new(),
+            changes: false,
+            splats: Vec::new(),
+            given: HashSet::new(),
+            unread: false,
+            piped: HashSet::new(),
+            top: top_level(root),
+            all: true,
+        }
+    }
+
+    /// Visit every node under `root`, with whether it is on the left of an
+    /// assignment or declares a parameter.
+    fn run(&mut self, root: Node<'_>) {
+        let mut stack: Vec<(Node<'_>, bool)> = vec![(root, false)];
+        while let Some((node, set)) = stack.pop() {
+            let set = set
+                || matches!(
+                    node.kind(),
+                    kinds::LEFT_ASSIGNMENT_EXPRESSION | kinds::SCRIPT_PARAMETER
+                );
+            self.node(node, set);
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                stack.push((child, set));
+            }
+        }
+    }
+
+    fn node(&mut self, node: Node<'_>, set: bool) {
+        let source = self.source;
+        match node.kind() {
+            kinds::VARIABLE => self.variable(node, set),
+            kinds::FOREACH_STATEMENT => {
+                let mut cursor = node.walk();
+                for child in node.named_children(&mut cursor) {
+                    if child.kind() == kinds::VARIABLE {
+                        *self
+                            .sets
+                            .entry(normal(unit::text(&child, source)))
+                            .or_default() += 2;
+                    }
+                }
+            }
+            kinds::ASSIGNMENT_EXPRESSION => self.assignment(node),
+            kinds::PIPELINE_CHAIN => {
+                let mut cursor = node.walk();
+                self.piped.extend(
+                    node.named_children(&mut cursor)
+                        .skip(1)
+                        .map(|stage| stage.id()),
+                );
+            }
+            kinds::COMMAND => self.command(node),
+            // `data sb { … }` sets `$sb`; a trap may run before an
+            // assignment the line makes ahead of it.
+            kinds::DATA_STATEMENT | kinds::TRAP_STATEMENT => self.all = false,
+            kinds::TYPE_SPEC => {
+                let spec = unit::text(&node, source).to_ascii_lowercase();
+                self.all &= spec != "ref" && !spec.contains("psreference");
+            }
+            kinds::MEMBER_NAME => {
+                self.all &= blocks::called(node, source).is_some_and(|name| {
+                    !(VARIABLE_MEMBERS.contains(&name.as_str()) || (set && name == "value"))
+                });
+            }
+            kinds::GENERIC_TOKEN | kinds::STRING_LITERAL => {
+                // A path on the `Variable:` or `Alias:` drive, and a
+                // member `ForEach-Object` is given by name.
+                let text = unit::text(&node, source).to_ascii_lowercase();
+                let bare = blocks::bare(&text);
+                self.all &= !text.contains("variable:")
+                    && !text.contains("alias:")
+                    && !VARIABLE_MEMBERS.contains(&bare.as_str())
+                    && bare != "value";
+            }
+            kinds::MEMBER_ACCESS | kinds::ELEMENT_ACCESS | kinds::INVOKATION_EXPRESSION => {
+                self.access(node, set);
+            }
+            _ => {}
+        }
+    }
+
+    /// A use of a variable, read or set.
+    fn variable(&mut self, node: Node<'_>, set: bool) {
+        let text = unit::text(&node, self.source);
+        // A splat may hold `-OutVariable sb`, unless it is a
+        // table the line writes out (see below).
+        if text.starts_with('@') {
+            self.splats.push(Splat {
+                name: normal(text),
+                at: node.start_byte(),
+                scoped: text.contains(':'),
+            });
+        } else if !set {
+            self.given.insert(normal(text));
+        }
+        let name = normal(text);
+        if set {
+            *self.sets.entry(name.clone()).or_default() += 1;
+        }
+        let at = self.last_use.entry(name).or_default();
+        *at = (*at).max(node.start_byte());
+    }
+
+    /// An assignment: a variable the line may set once, and what it makes
+    /// reach the session.
+    fn assignment(&mut self, node: Node<'_>) {
+        let source = self.source;
+        if let Some((name, value)) = candidate(node, source, &self.top) {
+            self.candidates.push((name, value));
+        }
+        if let (Some(name), Some(value)) = (single(node, source), node.child_by_field_name("value"))
+        {
+            let (direct, names) = session_parts(value, source);
+            if direct {
+                self.seeds.push(name.clone());
+            }
+            for other in names {
+                self.from.entry(other).or_default().push(name.clone());
+            }
+        }
+    }
+
+    /// A command: whether it sets variables, or runs code the guard does
+    /// not read, or calls a method of each item.
+    fn command(&mut self, node: Node<'_>) {
+        let source = self.source;
+        self.all &= !sets_variables(node, source, self.piped.contains(&node.id()));
+        self.unread |= node.child(0).is_some_and(|first| {
+            first.kind() == kinds::COMMAND_INVOKATION_OPERATOR && unit::text(&first, source) == "."
+        }) || command_name(node, source)
+            .is_some_and(|name| matches!(super::canonical(&name), "import-module" | "ipmo"));
+        // `$h | % Add e $b` calls a method of each item.
+        self.changes |= calls_members(node, source);
+    }
+
+    /// A member, an item or a call.
+    fn access(&mut self, node: Node<'_>, set: bool) {
+        // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
+        // change what it is called on, and a member or item set
+        // changes a table or list another variable may hold.
+        self.changes |= node.kind() == kinds::INVOKATION_EXPRESSION || set;
+        if let Some(object) = node.named_child(0) {
+            let object = unwrap_parens(object);
+            if object.kind() == kinds::VARIABLE {
+                self.reached
+                    .insert(normal(unit::text(&object, self.source)));
+            }
+        }
+    }
+
+    /// Whether every splat binds only the parameters its table holds: the
+    /// line sets it once, before the splat, to a table it writes out, that
+    /// nothing changes in place, no command is given and no code the
+    /// guard does not read may reach, and none of them stores into a
+    /// variable.
+    fn splats_bind_tables(&self) -> bool {
+        let tables: HashMap<&str, &Value> = self
+            .candidates
+            .iter()
+            .map(|(name, value)| (name.as_str(), value))
+            .collect();
+        self.splats.iter().all(|splat| {
+            let name = &splat.name;
+            !splat.scoped
+                && !self.unread
+                && !self.given.contains(name)
+                && self.sets.get(name) == Some(&1)
+                && !self.changes
+                && !self.reached.contains(name)
+                && tables.get(name.as_str()).is_some_and(|value| {
+                    splat.at >= value.after
+                        && value.table.as_ref().is_some_and(|table| {
+                            table.iter().all(|(key, _)| {
+                                let key = key.to_ascii_lowercase();
+                                !STORE_ALIASES.contains(&key.as_str())
+                                    && !STORES.iter().any(|full| full.starts_with(&key))
+                            })
+                        })
+                })
+        })
+    }
+
+    /// The variables the line sets once, to a value it shows.
+    fn finish(mut self) -> Variables {
+        let mut variables = Variables {
+            session: closure(std::mem::take(&mut self.seeds), &self.from),
+            ..Variables::default()
+        };
+        self.all &= self.splats_bind_tables();
+        if !self.all {
+            return variables;
+        }
+        for (name, value) in self.candidates {
+            if self.sets.get(&name) != Some(&1) || AUTOMATIC.contains(&name.as_str()) {
+                continue;
+            }
+            if value.collection && (self.changes || self.reached.contains(&name)) {
+                continue;
+            }
+            if value.held == Held::Block
+                && self
+                    .last_use
+                    .get(&name)
+                    .is_some_and(|at| *at >= value.after)
+            {
+                variables.used_blocks.insert(value.assignment);
+            }
+            variables.known.insert(name, value);
+        }
+        variables
+    }
+}
+
 impl Variables {
     /// Read the variables the line under `root` sets.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
         if !source
@@ -85,188 +346,9 @@ impl Variables {
         {
             return Self::default();
         }
-        let mut sets: HashMap<String, usize> = HashMap::new();
-        // The last place each variable is used, read or set.
-        let mut last_use: HashMap<String, usize> = HashMap::new();
-        let mut candidates: Vec<(String, Value)> = Vec::new();
-        // What may reach the session: the variables set from it for certain,
-        // and for each variable, the ones the line sets from it.
-        let mut seeds: Vec<String> = Vec::new();
-        let mut from: HashMap<String, Vec<String>> = HashMap::new();
-        // The variables whose members, items or methods the line reaches, and
-        // whether anything on the line may change a table or a list in place.
-        let mut reached: HashSet<String> = HashSet::new();
-        let mut changes = false;
-        // Each splat, by name, with where it is and whether it names a scope.
-        let mut splats: Vec<(String, usize, bool)> = Vec::new();
-        // The variables the line reads other than by a splat (`f $p`), which
-        // a command given one may change, and whether it runs code that may
-        // set its variables where the guard does not read it (`. ./x.ps1`,
-        // `Import-Module`).
-        let mut given: HashSet<String> = HashSet::new();
-        let mut unread = false;
-        // The stages of pipelines after the first, which their input goes to.
-        let mut piped: HashSet<usize> = HashSet::new();
-        let top = top_level(root);
-        let mut all = true;
-        // Each node with whether it is on the left of an assignment or
-        // declares a parameter.
-        let mut stack: Vec<(Node<'_>, bool)> = vec![(root, false)];
-        while let Some((node, set)) = stack.pop() {
-            let set = set
-                || matches!(
-                    node.kind(),
-                    kinds::LEFT_ASSIGNMENT_EXPRESSION | kinds::SCRIPT_PARAMETER
-                );
-            match node.kind() {
-                kinds::VARIABLE => {
-                    let text = unit::text(&node, source);
-                    // A splat may hold `-OutVariable sb`, unless it is a
-                    // table the line writes out (see below).
-                    if text.starts_with('@') {
-                        splats.push((normal(text), node.start_byte(), text.contains(':')));
-                    } else if !set {
-                        given.insert(normal(text));
-                    }
-                    let name = normal(text);
-                    if set {
-                        *sets.entry(name.clone()).or_default() += 1;
-                    }
-                    let at = last_use.entry(name).or_default();
-                    *at = (*at).max(node.start_byte());
-                }
-                kinds::FOREACH_STATEMENT => {
-                    let mut cursor = node.walk();
-                    for child in node.named_children(&mut cursor) {
-                        if child.kind() == kinds::VARIABLE {
-                            *sets.entry(normal(unit::text(&child, source))).or_default() += 2;
-                        }
-                    }
-                }
-                kinds::ASSIGNMENT_EXPRESSION => {
-                    if let Some((name, value)) = candidate(node, source, &top) {
-                        candidates.push((name, value));
-                    }
-                    if let (Some(name), Some(value)) =
-                        (single(node, source), node.child_by_field_name("value"))
-                    {
-                        let (direct, names) = session_parts(value, source);
-                        if direct {
-                            seeds.push(name.clone());
-                        }
-                        for other in names {
-                            from.entry(other).or_default().push(name.clone());
-                        }
-                    }
-                }
-                kinds::PIPELINE_CHAIN => {
-                    let mut cursor = node.walk();
-                    piped.extend(
-                        node.named_children(&mut cursor)
-                            .skip(1)
-                            .map(|stage| stage.id()),
-                    );
-                }
-                kinds::COMMAND => {
-                    all &= !sets_variables(node, source, piped.contains(&node.id()));
-                    unread |= node.child(0).is_some_and(|first| {
-                        first.kind() == kinds::COMMAND_INVOKATION_OPERATOR
-                            && unit::text(&first, source) == "."
-                    }) || command_name(node, source).is_some_and(|name| {
-                        matches!(super::canonical(&name), "import-module" | "ipmo")
-                    });
-                    // `$h | % Add e $b` calls a method of each item.
-                    changes |= calls_members(node, source);
-                }
-                // `data sb { … }` sets `$sb`; a trap may run before an
-                // assignment the line makes ahead of it.
-                kinds::DATA_STATEMENT | kinds::TRAP_STATEMENT => all = false,
-                kinds::TYPE_SPEC => {
-                    let spec = unit::text(&node, source).to_ascii_lowercase();
-                    all &= spec != "ref" && !spec.contains("psreference");
-                }
-                kinds::MEMBER_NAME => {
-                    all &= blocks::called(node, source).is_some_and(|name| {
-                        !(VARIABLE_MEMBERS.contains(&name.as_str()) || (set && name == "value"))
-                    });
-                }
-                kinds::GENERIC_TOKEN | kinds::STRING_LITERAL => {
-                    // A path on the `Variable:` or `Alias:` drive, and a
-                    // member `ForEach-Object` is given by name.
-                    let text = unit::text(&node, source).to_ascii_lowercase();
-                    let bare = blocks::bare(&text);
-                    all &= !text.contains("variable:")
-                        && !text.contains("alias:")
-                        && !VARIABLE_MEMBERS.contains(&bare.as_str())
-                        && bare != "value";
-                }
-                kinds::MEMBER_ACCESS | kinds::ELEMENT_ACCESS | kinds::INVOKATION_EXPRESSION => {
-                    // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
-                    // change what it is called on, and a member or item set
-                    // changes a table or list another variable may hold.
-                    changes |= node.kind() == kinds::INVOKATION_EXPRESSION || set;
-                    if let Some(object) = node.named_child(0) {
-                        let object = unwrap_parens(object);
-                        if object.kind() == kinds::VARIABLE {
-                            reached.insert(normal(unit::text(&object, source)));
-                        }
-                    }
-                }
-                _ => {}
-            }
-            let mut cursor = node.walk();
-            for child in node.children(&mut cursor) {
-                stack.push((child, set));
-            }
-        }
-        let mut variables = Self {
-            session: closure(seeds, &from),
-            ..Self::default()
-        };
-        // A splat binds only the parameters its table holds when the line
-        // sets it once, before the splat, to a table it writes out, that
-        // nothing changes in place, no command is given and no code the
-        // guard does not read may reach, and none of them stores into a
-        // variable.
-        let tables: HashMap<&str, &Value> = candidates
-            .iter()
-            .map(|(name, value)| (name.as_str(), value))
-            .collect();
-        all &= splats.iter().all(|(name, at, scoped)| {
-            !scoped
-                && !unread
-                && !given.contains(name)
-                && sets.get(name) == Some(&1)
-                && !changes
-                && !reached.contains(name)
-                && tables.get(name.as_str()).is_some_and(|value| {
-                    *at >= value.after
-                        && value.table.as_ref().is_some_and(|table| {
-                            table.iter().all(|(key, _)| {
-                                let key = key.to_ascii_lowercase();
-                                !STORE_ALIASES.contains(&key.as_str())
-                                    && !STORES.iter().any(|full| full.starts_with(&key))
-                            })
-                        })
-                })
-        });
-        if !all {
-            return variables;
-        }
-        for (name, value) in candidates {
-            if sets.get(&name) != Some(&1) || AUTOMATIC.contains(&name.as_str()) {
-                continue;
-            }
-            if value.collection && (changes || reached.contains(&name)) {
-                continue;
-            }
-            if value.held == Held::Block && last_use.get(&name).is_some_and(|at| *at >= value.after)
-            {
-                variables.used_blocks.insert(value.assignment);
-            }
-            variables.known.insert(name, value);
-        }
-        variables
+        let mut scan = Scan::new(root, source);
+        scan.run(root);
+        scan.finish()
     }
 
     /// What the variable `node` is (however the grammar wraps it) holds
