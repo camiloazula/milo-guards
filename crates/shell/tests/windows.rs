@@ -10,7 +10,7 @@
 //!
 //! The lines and their answers are in `tests/cases/windows.cases`; the time
 //! the shells and interpreters a cmd line starts take is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 
@@ -30,7 +30,7 @@ fn every_case_holds() {
 fn cmd_commands_read_again_are_not_safe() {
     // Each is read again as a statement of its own, holding the rest of the
     // line, and the line still deletes `C:\`. Their time is in
-    // `tests/timing.rs`.
+    // `tests/timing/`.
     for line in &cmd_commands_read_again() {
         assert!(
             !classify(line, Shell::Cmd, &windows()).is_safe(),
@@ -43,7 +43,7 @@ fn cmd_commands_read_again_are_not_safe() {
 #[test]
 fn cmd_texts_nested_before_a_line_read_two_ways_still_find_what_it_deletes() {
     // Each is read again inside the line, and read the way the line is read,
-    // not both ways each time. Their time is in `tests/timing.rs`.
+    // not both ways each time. Their time is in `tests/timing/`.
     for (what, line) in &cmd_nested_before_two_ways() {
         let assessment = classify(line, Shell::Cmd, &windows());
         assert!(
@@ -60,7 +60,7 @@ fn cmd_texts_nested_before_a_line_read_two_ways_still_find_what_it_deletes() {
 fn chains_of_cmd_lines_a_caret_and_line_break_join_still_find_what_follows() {
     // A chain of lines that hold only a label, a comment or a `rem` is read
     // once, and the line after it is found. Their time is in
-    // `tests/timing.rs`.
+    // `tests/timing/`.
     for (what, line) in CMD_CHAINS.into_iter().chain([CMD_JOINED_LINES]) {
         let assessment = classify(&line(4 * 1024), Shell::Cmd, &windows());
         assert!(
@@ -77,7 +77,7 @@ fn chains_of_cmd_lines_a_caret_and_line_break_join_still_find_what_follows() {
 fn commands_of_a_name_the_line_sets_many_times_are_unreadable_or_unknown() {
     // Every command may run any of the targets the line sets its name to, so
     // the readings are bounded, and past the bound the line is unreadable.
-    // Their time is in `tests/timing.rs`.
+    // Their time is in `tests/timing/`.
     for (head, unit, risky) in &names_set_many_times() {
         if !risky {
             continue;

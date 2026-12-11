@@ -4,7 +4,7 @@
 //! same path with its `..` applied by spelling is `<cwd>/etc/hosts`. `effect`
 //! keeps judging by spelling, as before: those lines and their answers are in
 //! `tests/cases/paths_links.cases`. The plain lists (operands, patterns,
-//! walks) are in `paths.rs`.
+//! walks) are in `paths/`.
 
 mod common;
 
@@ -212,7 +212,7 @@ fn the_dotdot_of_every_way_of_reading_is_kept() {
 #[test]
 fn applying_the_dotdot_of_each_listed_path_by_spelling_is_the_old_answer() {
     // What the list held before the `..` were kept, which is also the place
-    // `effect` judges: the same rows as `tests/paths.rs`, folded.
+    // `effect` judges: the same rows as `tests/paths/`, folded.
     let paths = posix();
     for (line, old) in [
         ("cat ./src/../a.txt", "/home/me/work/repo/a.txt"),

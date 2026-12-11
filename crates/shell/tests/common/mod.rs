@@ -1,7 +1,7 @@
 //! What the tables share: the directories commands run with, a check that
 //! names every row that came out wrong at once (and one that a row breaks one
 //! rule and not another), the makers of the paths a
-//! reads-only line lists, the checks `tests/timing.rs` holds the times it
+//! reads-only line lists, the checks `tests/timing/` holds the times it
 //! takes to (it alone reads the clock), (in [`cases`]) the runner of the case
 //! files in `tests/cases`, (in [`inline`]) the builder of nested inline code,
 //! and (in [`lines`]) the long lines both a test of an answer and a timed
@@ -464,7 +464,7 @@ pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<Str
 /// does not fail it. The longer line taking less than half the time of the
 /// shorter fails too: the guard stops reading at a count between the two
 /// sizes, and two sizes cannot show how it grows below that, so the shape is
-/// held to [`assert_within`] instead. `assert_linear` in `tests/timing.rs`
+/// held to [`assert_within`] instead. `assert_linear` in `tests/timing/`
 /// gives it the time `classify` takes.
 pub fn assert_linear_by(
     what: &str,

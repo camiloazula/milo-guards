@@ -7,7 +7,7 @@
 //! The lines and their answers are in `tests/cases/inline.cases`; here are
 //! the path a finding names, the code nested past the limit, and long code
 //! whose parse the reader stops. The time long code takes is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 

@@ -6428,7 +6428,7 @@ and a line of such pieces to the budget's bounds in all.
 a key can be read through the shell, so the two guards give the same answer
 for the same file: `cat <path>` is `read_secret` exactly when the file guard
 calls a read of `<path>` one, in the place's own words (`reads your SSH keys`,
-`reads the system's password hashes`). `crates/guards/tests/agree.rs` holds
+`reads the system's password hashes`). `crates/guards/tests/agree/` holds
 them to it: it takes every path the file guard's case files name, on a POSIX
 machine, a Mac and a Windows one, and runs it through `cat` (POSIX),
 `Get-Content` (PowerShell) and `type` (cmd).
@@ -10367,7 +10367,7 @@ cases of `send_secret`, and `tests/cases/named_secrets.cases` those of the
 secrets a caller names: a read, a send, a pattern, a folder, both canonical
 spellings, PowerShell and cmd, a write, a path both protected and secret, and
 the same lines with none named. The front door's
-`crates/guards/tests/agree.rs` holds the shell and the file guard to one
+`crates/guards/tests/agree/` holds the shell and the file guard to one
 answer (see [Reading a key](#reading-a-key)), on the file guard's machines
 that name a secret too.
 
@@ -10378,7 +10378,7 @@ of logins, and `tests/cases/reach_windows.cases` the same for PowerShell and
 cmd; the plain readers of the plain workspace are in `tests/cases/effect.cases`,
 and core's `reaches_secret` has its own in
 `crates/core/tests/cases/reaches_secret.cases`.
-`tests/paths.rs` has the rows of `effect_paths`, in POSIX, PowerShell and cmd, and
+`tests/paths/` has the rows of `effect_paths`, in POSIX, PowerShell and cmd, and
 one that checks every way of reading against a table of links playing the disk,
 the way the docs tell a caller to;
 `tests/paths_links.rs` has the rows of the `..` the list keeps (a link before a

@@ -12,7 +12,7 @@
 //! `tests/cases/stop_processes_windows.cases`; here are the listings nested
 //! deep and every form of a `-match` pattern, made from a list of patterns.
 //! The time long patterns, pipelines and listings take is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 

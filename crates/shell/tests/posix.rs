@@ -113,7 +113,7 @@ fn a_shell_is_known_by_its_program() {
 #[test]
 fn find_expressions_that_reach_git_are_not_safe() {
     // Each deletes `.git/HEAD` below the folder searched, however long its
-    // expression. Their time is in `tests/timing.rs`.
+    // expression. Their time is in `tests/timing/`.
     for (what, line) in FIND_EXPRESSIONS {
         assert!(
             !milo_guards_shell::classify(&line(64 * 1024), Shell::Posix, &posix()).is_safe(),

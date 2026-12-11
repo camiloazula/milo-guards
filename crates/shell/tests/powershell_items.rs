@@ -13,7 +13,7 @@
 //! The lines and their answers are in `tests/cases/powershell_items.cases`;
 //! here are a list of thousands of paths, a long hidden listing, and long
 //! lists and pipelines of the item cmdlets. Their time is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 
@@ -42,7 +42,7 @@ fn clear_item_judges_the_last_path_of_a_long_list() {
 #[test]
 fn a_long_hidden_listing_is_not_read_as_safe() {
     // Far over the `MAX_HIDDEN_MATCHES` pairs the hidden match reads (the
-    // time is in `timing.rs`).
+    // time is in `timing/`).
     for line in long_hidden_listings() {
         let rules = rules(&line, Shell::PowerShell, &windows());
         assert!(!rules.is_empty(), "a long hidden listing is read as safe");

@@ -32,18 +32,9 @@ use milo_guards::code::Language;
 /// machine; see the module's documentation for why it is small.
 const ROUNDS: usize = 300;
 
-/// A small deterministic generator, so a failure names its round.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(self.0 >> 33).unwrap_or_default()
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 /// Pieces of the syntax the guards read, put into a case's text at random:
 /// quotes, brackets and operators of the shells and of Python and

@@ -12,7 +12,7 @@
 //!
 //! The lines and their answers are in `tests/cases/write_then_run.cases`;
 //! here are the script a finding names and the lines made of many names or
-//! patterns. The time long lines take is in `tests/timing.rs`.
+//! patterns. The time long lines take is in `tests/timing/`.
 
 mod common;
 

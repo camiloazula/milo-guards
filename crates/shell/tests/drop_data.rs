@@ -10,7 +10,7 @@
 //! The lines and their answers are in `tests/cases/drop_data.cases`; here are
 //! the target a prompt can show, a `printf` made to print far more than the
 //! line, and lines too large or too deep to read. Their time is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 
@@ -53,7 +53,7 @@ fn a_group_too_large_to_read_is_unknown() {
         &[(&format!("{{ {echoes}}} | psql"), Rule::Unknown)],
     );
     // Many clients after a big group are not read over and over (the time
-    // is in `timing.rs`).
+    // is in `timing/`).
     let line = clients_after_a_big_group();
     assert!(line.len() < 64 * 1024, "{}", line.len());
     let rules = rules(&line, Shell::Posix, &posix());

@@ -4,7 +4,7 @@
 //! unreadable.
 //!
 //! The lines and their answers are in `tests/cases/cmd_comments.cases`; the
-//! time long lines with the `'VBS` marker take is in `tests/timing.rs`.
+//! time long lines with the `'VBS` marker take is in `tests/timing/`.
 
 mod common;
 

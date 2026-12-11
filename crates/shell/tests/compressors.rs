@@ -5,7 +5,7 @@
 //! lines inside the workspace stay safe.
 //!
 //! The lines and their answers are in `tests/cases/compressors.cases`; the
-//! time of many files and options is in `tests/timing.rs`.
+//! time of many files and options is in `tests/timing/`.
 
 mod common;
 

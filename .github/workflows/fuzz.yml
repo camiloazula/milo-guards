@@ -40,7 +40,7 @@ env:
   RUSTUP_TOOLCHAIN: "1.99.1"
 
 jobs:
-  # `crates/guards/tests/ci_jobs.rs` checks the job runs `just fuzz` alone,
+  # `crates/guards/tests/ci_jobs/` checks the job runs `just fuzz` alone,
   # once for each target of `tools/fuzz/Cargo.toml`, and keeps what it
   # found only when it fails.
   fuzz:

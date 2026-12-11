@@ -11,22 +11,9 @@
 use milo_guards_code::testing;
 use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
-/// A small generator of the same numbers on every machine.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> u64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        self.0 >> 33
-    }
-
-    fn below(&mut self, n: usize) -> usize {
-        usize::try_from(self.next()).unwrap_or(0) % n
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 /// The pieces code is made of: each head that once blinded a reading of
 /// the text, and the bytes around strings, comments and brackets.

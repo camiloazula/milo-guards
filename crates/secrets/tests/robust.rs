@@ -88,23 +88,9 @@ const PIECES: [&str; 74] = [
     "😀",
 ];
 
-/// A small deterministic generator, so a failure names its seed.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize
-    }
-
-    /// A number below `limit`.
-    fn below(&mut self, limit: u32) -> u32 {
-        u32::try_from(self.next() % usize::try_from(limit).unwrap_or(1)).unwrap_or(0)
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 /// What every answer must hold: spans on boundaries, in order, apart, and one
 /// finding for each.
@@ -161,9 +147,9 @@ fn random_characters_never_panic() {
             .filter_map(|_| {
                 // Mostly ASCII, with any character now and then.
                 let code = if random.next().is_multiple_of(4) {
-                    random.below(0x11_0000)
+                    below(&mut random, 0x11_0000)
                 } else {
-                    random.below(0x80)
+                    below(&mut random, 0x80)
                 };
                 char::from_u32(code)
             })
@@ -224,4 +210,9 @@ fn every_hostile_text_is_answered_in_order() {
     for name in HOSTILE {
         check_answer_spans_only(&hostile(name, 128 << 10));
     }
+}
+
+/// A number below `limit`.
+fn below(random: &mut Lcg, limit: u32) -> u32 {
+    u32::try_from(random.below(usize::try_from(limit).unwrap_or(1))).unwrap_or(0)
 }

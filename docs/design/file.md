@@ -109,7 +109,7 @@ The cases are in `tests/cases/named_secrets.cases`.
 
 The shell guard gives the same answer for the same file: `cat <path>` is its
 `read_secret` exactly when a read of `<path>` is this guard's. A test in the
-front door (`crates/guards/tests/agree.rs`) holds them to it on every path of
+front door (`crates/guards/tests/agree/`) holds them to it on every path of
 this guard's case files; see [Shell](shell.md#reading-a-key).
 
 ### Writing
