@@ -1,0 +1,146 @@
+//! A word as a path in the home directory it may be.
+
+use super::fetchers::{before_file, is_variable_option, Via};
+use crate::detect::Checker;
+use crate::unit::{Arg, Unit};
+use crate::Shell;
+use std::borrow::Cow;
+
+impl Checker<'_> {
+    /// `arg` as the path in the home directory it may be, when it is a name
+    /// below a folder only known when it runs and that path is a key or a
+    /// credential (see [`crate::path::below_unknown_folder`]): the folder is
+    /// any folder, the home directory or one that holds it or sits below it
+    /// among them. What stands before the file in the word, an option's name
+    /// and `=` and what curl puts before the name of a file in a value (see
+    /// [`Via`]), stays. Nothing when the word names no file, as a value of a
+    /// curl option that reads none does not.
+    pub(crate) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
+        let (prefix, value) = before_file(arg, via, shell)?;
+        // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
+        // option of curl's is read as the program reads it, not as a file of
+        // its own: the file it names is the option's, not an operand.
+        if prefix.is_empty()
+            && matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text) if text.starts_with('-'))
+        {
+            return None;
+        }
+        let windows = shell != Shell::Posix || self.split.on_windows();
+        let (homes, partly): (Vec<String>, Vec<String>) =
+            crate::path::below_unknown_folder(&value, shell, windows)
+                .into_iter()
+                .partition(|home| !home.contains(crate::posix::OPAQUE));
+        // A field whose file is a name only partly known, in a folder of the
+        // home directory that holds keys (`f=@$X/.ssh/id_$U`), is a name in
+        // that folder, as the read rule reads it (see [`Self::home_places`]):
+        // the word is that path, with its name as written, which names a
+        // file in that folder.
+        if matches!(via, Via::Plain) {
+            if let Some(home) = self.partly_homed(arg, &partly, shell, hidden) {
+                return Some(Arg::Known(format!("{prefix}{home}")));
+            }
+        }
+        let home = homes
+            .iter()
+            .find(|home| {
+                let home = Arg::Known((*home).clone());
+                self.resolver.secret(None, &home, shell, hidden).is_some()
+            })
+            .cloned()
+            // Or one the system keeps, below the root of its disk or a folder
+            // on the way to it: a POSIX word is read as that path, as the
+            // name it ends in would otherwise be read from the folder the
+            // line is in (`cat "$X"/etc/shadow`).
+            .or_else(|| {
+                homes
+                    .iter()
+                    .find_map(|home| self.resolver.system_secret_rooted(home, shell))
+            })?;
+        Some(Arg::Known(format!("{prefix}{home}")))
+    }
+
+    /// The first of `partly`, the paths in the home directory `arg` may be
+    /// whose name is only partly known (see [`Self::homed`]), that is a name
+    /// in a folder holding keys or credentials, with each expansion in it as
+    /// `arg` spells it (`~/.ssh/id_$U`).
+    fn partly_homed(
+        &self,
+        arg: &Arg,
+        partly: &[String],
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<String> {
+        let Arg::Template { text, source, .. } = arg else {
+            return None;
+        };
+        partly.iter().find_map(|home| {
+            let at = home.find(crate::posix::OPAQUE)?;
+            let end = home[..at].rfind(['/', '\\'])?;
+            let folder = Arg::Known(home[..=end].to_string());
+            self.resolver.secret(None, &folder, shell, hidden)?;
+            let (top, tail) = (home.get(..2)?, home.get(2..)?);
+            let written = crate::effect::operands::as_written(tail, text, source);
+            // A tail the word does not spell as it is (one `..` took a name
+            // off) cannot be told apart from the word: it is not read.
+            (written != source.as_ref()).then(|| format!("{top}{written}"))
+        })
+    }
+
+    /// The paths in the home directory `arg` may be a name below (see
+    /// [`Self::homed`]), a name only partly known in them read as the folder
+    /// it is a name in, whatever the rest is.
+    pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
+        crate::path::below_unknown_folder(arg, shell, windows)
+            .into_iter()
+            .filter_map(|home| match home.find(crate::posix::OPAQUE) {
+                None => Some(Arg::Known(home)),
+                Some(at) => home
+                    .get(..at)
+                    .and_then(|known| known.rfind(['/', '\\']).map(|end| &known[..=end]))
+                    .map(|folder| Arg::Known(folder.to_string())),
+            })
+            .collect()
+    }
+
+    /// `unit` with each word that is a key below a folder only known when it
+    /// runs as the path in the home directory it may be (see [`Self::homed`]).
+    pub(crate) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+        let curl = unit.key().as_deref() == Some("curl");
+        let homes: Vec<Option<Arg>> = unit
+            .args
+            .iter()
+            .enumerate()
+            .map(|(at, arg)| {
+                // The value of curl's `--variable` is `name@file`, given as
+                // the next word or after `=`: the name stays, as the file it
+                // reads is read from the value.
+                let after = at
+                    .checked_sub(1)
+                    .and_then(|before| unit.args.get(before))
+                    .and_then(Arg::known)
+                    .is_some_and(is_variable_option);
+                let joined = matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text)
+                    if text.split_once('=').is_some_and(|(option, _)| is_variable_option(option)));
+                let via = match (curl, after, joined) {
+                    (true, true, _) => Via::Curl(Some('u')),
+                    (true, false, true) => Via::Curl(None),
+                    _ => Via::Read,
+                };
+                self.homed(arg, unit.shell, unit.hidden, via)
+            })
+            .collect();
+        if homes.iter().all(Option::is_none) {
+            return Cow::Borrowed(unit);
+        }
+        let args = unit
+            .args
+            .iter()
+            .zip(homes)
+            .map(|(arg, home)| home.unwrap_or_else(|| arg.clone()))
+            .collect();
+        Cow::Owned(Unit {
+            args,
+            ..Unit::clone(unit)
+        })
+    }
+}

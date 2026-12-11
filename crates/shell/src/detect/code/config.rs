@@ -1,0 +1,630 @@
+//! The config git is given, by `-c`, a file, the variables it reads and `git config`: which
+//! settings run a command.
+
+use crate::detect::Checker;
+use crate::launch::{git_long, Unread};
+use crate::path::within;
+use crate::unit::{
+    self, may_split, operands, unknown_start, Arg, Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
+    GIT_TEMPLATE_DIR,
+};
+use crate::{Rule, Shell};
+use std::collections::BTreeMap;
+
+impl Checker<'_> {
+    /// The config `git clone -c` (`--config`, also `--config=…`, and any start
+    /// of its name, see [`git_long`]) gives the new repository, read as
+    /// `git -c` is: one whose value git runs is `unknown`, "runs a command
+    /// through git config", and one only known when it runs is unless its key
+    /// is one git only records.
+    pub(super) fn clone_config(&mut self, rest: &[Arg], shell: Shell) {
+        let mut iter = rest.iter();
+        while let Some(arg) = iter.next() {
+            let Some(text) = arg.known() else {
+                // `--config=$VALUE` and `-c$VALUE`: the value is only known
+                // when it runs, as the next word's is.
+                let joined = unit::unknown_joined(arg, |name| git_long(name, "config"))
+                    .or_else(|| unit::unknown_attached(arg, |c| c == 'c', "obju"));
+                if let Some(value) = joined {
+                    self.unread_config(&value, shell);
+                }
+                continue;
+            };
+            if text == "--" {
+                break;
+            }
+            // `--config` is any start of it git takes (`--con`, `--conf`).
+            let value = if text == "-c" || (git_long(text, "config") && !text.contains('=')) {
+                iter.next().cloned()
+            } else {
+                text.split_once('=')
+                    .filter(|(name, _)| git_long(name, "config"))
+                    .map(|(_, value)| value)
+                    .or_else(|| text.strip_prefix("-c").filter(|value| !value.is_empty()))
+                    .map(|value| Arg::Known(value.to_string()))
+            };
+            let Some(value) = value else { continue };
+            match value.known() {
+                Some(config) if config_executes(config) => {
+                    self.add(Rule::Unknown, "runs a command through git config", None);
+                }
+                Some(_) => {}
+                None => self.unread_config(&value, shell),
+            }
+        }
+    }
+
+    /// The folder `git clone` or `git init` copies into the new repository,
+    /// its hooks with it: git runs them at the end of a clone and at a later
+    /// commit. It is the `--template` the line gives, else the
+    /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
+    /// (the last one) and of git's environment config (each value it may
+    /// hold, see [`environment_config`]); clone's own `-c` is read after the
+    /// copy, so it is no template. A variable holds any value the line may
+    /// have given it (see [`template_variable`]), and, when none is sure, may
+    /// be unset, so the config is read too. A folder in a workspace is the
+    /// workspace's own, as a script there is; one outside, or only known when
+    /// it runs, is `unknown`. None, written as an empty value, copies
+    /// nothing.
+    pub(super) fn template_hooks(
+        &mut self,
+        unit: &Unit,
+        (sub, repository): (&str, Option<&Arg>),
+        rest: &[Arg],
+        (given, environment): (&[&str], &[&str]),
+    ) {
+        let mut found: Vec<(Arg, Option<&Arg>)> = Vec::new();
+        if let Some(option) = template_option(rest) {
+            found.push(option);
+        } else {
+            let variable = template_variable(unit);
+            found.extend(
+                variable
+                    .values
+                    .iter()
+                    .map(|&value| (value.clone(), Some(value))),
+            );
+            if variable.past {
+                found.push((Arg::Unknown(GIT_TEMPLATE_DIR.to_string()), None));
+            }
+            if variable.unset {
+                let given = given
+                    .iter()
+                    .rev()
+                    .find_map(|config| template_config(config));
+                let environment = environment
+                    .iter()
+                    .filter_map(|config| template_config(config));
+                found.extend(
+                    given
+                        .into_iter()
+                        .chain(environment)
+                        .map(|value| (Arg::Known(value.to_string()), None)),
+                );
+            }
+        }
+        // A relative folder is from where `git -C` moves it to.
+        let moved = repository.map(|folder| within(unit.dir.as_deref(), folder, unit.shell));
+        let outside = found.iter().find(|(value, _)| match value {
+            Arg::Known(text) if text.is_empty() => false,
+            Arg::Known(_) => self
+                .resolver
+                .workspace_of(moved.as_ref().or(unit.dir.as_deref()), value, unit.shell)
+                .is_none(),
+            _ => true,
+        });
+        if let Some(&(_, target)) = outside {
+            let said = if sub == "clone" {
+                "runs a command through a template's hooks"
+            } else {
+                "installs a template's hooks"
+            };
+            self.add(Rule::Unknown, said, target);
+        }
+    }
+
+    /// The file of config the line points git at, or the folder it looks
+    /// for one in, is config the guard does not read, which can run a
+    /// command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
+    /// `core.hooksPath`). A relative path is never the workspace's: git
+    /// moves to the repository `-C`, `--git-dir`, `GIT_DIR` or an operand
+    /// names (`git-upload-pack /tmp/x`, `git fetch /tmp/x`), or to the top
+    /// folder of the work tree, and reads it from there.
+    pub(super) fn git_config_files(&mut self, unit: &Unit) {
+        if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
+            self.add(Rule::Unknown, GIT_CONFIG_FILE, Some(&file));
+        }
+    }
+
+    /// The files `git -c include.path=…` (`includeIf.<condition>.path`, in any
+    /// case, also given through the environment) reads config from: git reads
+    /// a file outside the workspace as it reads its own config, which can
+    /// run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
+    /// path is no place the line shows, as for the files of config the line
+    /// points git at (see [`Self::git_config_files`]).
+    pub(super) fn git_config_includes(&mut self, unit: &Unit, configs: &[&str]) {
+        let outside = configs.iter().any(|config| {
+            let Some((key, file)) = config.split_once('=') else {
+                return false;
+            };
+            let key = key.trim().to_ascii_lowercase();
+            let includes = key == "include.path"
+                || key
+                    .strip_prefix("includeif.")
+                    .is_some_and(|rest| rest.len() > PATH_KEY.len() && rest.ends_with(PATH_KEY));
+            includes
+                && !self.git_value_ours(
+                    unit,
+                    unit.shell,
+                    "GIT_CONFIG_GLOBAL",
+                    &Arg::Known(file.to_string()),
+                )
+        });
+        if outside {
+            self.add(Rule::Unknown, GIT_CONFIG_FILE, None);
+        }
+    }
+
+    /// A config setting only known when it runs: `unknown`, unless what is
+    /// written of it names a key whose value git never runs.
+    fn unread_config(&mut self, value: &Arg, shell: Shell) {
+        let setting = Unread {
+            arg: value,
+            prefix: "",
+        };
+        if !harmless_setting(&setting, shell) {
+            self.add(
+                Rule::Unknown,
+                "gives git config only known when it runs",
+                Some(value),
+            );
+        }
+    }
+}
+
+/// Whether a git config `key=value` makes git run a command: an alias body
+/// starting `!`, or a key whose value git executes.
+pub(super) fn config_executes(config: &str) -> bool {
+    let Some((key, value)) = config.split_once('=') else {
+        return false;
+    };
+    let key = key.trim().to_ascii_lowercase();
+    if let Some(alias) = key.strip_prefix("alias.") {
+        return !alias.is_empty() && value.trim_start().starts_with('!');
+    }
+    EXEC_CONFIG_KEYS.contains(&key.as_str())
+}
+
+/// What a `git config KEY VALUE` (or `git config set KEY VALUE`, git 2.46)
+/// is when it sets a key whose value git runs: an alias that runs a command,
+/// or a program git calls. The other subcommands, the options that read,
+/// and a key alone only read. An argument only known when it runs keeps its
+/// place: a key so is any key, and a value so is judged by its key, as the
+/// known form is for a key git runs the value of, and as `-c` is for any
+/// other (see [`harmless_key`]). An option only known when it runs may be
+/// one that reads, and is read as none.
+pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
+    let reads = rest.iter().filter_map(Arg::known).any(|text| {
+        matches!(
+            text,
+            "--get"
+                | "--get-all"
+                | "--get-regexp"
+                | "--get-urlmatch"
+                | "--list"
+                | "-l"
+                | "--unset"
+                | "--unset-all"
+                | "--remove-section"
+                | "--rename-section"
+                | "--edit"
+                | "-e"
+        )
+    });
+    if reads {
+        return None;
+    }
+    let operands = operands(rest, &["--file", "-f", "--blob", "--type", "--default"]);
+    let mut words = operands.into_iter();
+    let first = words.next()?;
+    let (key, value) = match first.known() {
+        Some("set") => (words.next()?, words.next()),
+        Some("get" | "unset" | "list" | "edit" | "rename-section" | "remove-section") => {
+            return None;
+        }
+        _ => (first, words.next()),
+    };
+    const UNREAD: (Rule, &str) = (Rule::Unknown, "sets git config only known when it runs");
+    const ALIAS: (Rule, &str) = (Rule::Unknown, "sets a git alias that runs a command");
+    const PROGRAM: (Rule, &str) = (Rule::SystemSettings, "sets git config that runs a program");
+    let Some(written) = key.known() else {
+        // A key alone is read, unless it splits into a key and a value.
+        return (value.is_some() || may_split(key, shell)).then_some(UNREAD);
+    };
+    let value = value?;
+    let lower = written.trim().to_ascii_lowercase();
+    let alias = lower
+        .strip_prefix("alias.")
+        .is_some_and(|name| !name.is_empty());
+    if let Some(text) = value.known() {
+        return config_executes(&format!("{written}={text}")).then_some(if alias {
+            ALIAS
+        } else {
+            PROGRAM
+        });
+    }
+    if alias {
+        // A body sure to start with something other than `!` is a git
+        // command.
+        let start = (!may_split(value, shell))
+            .then(|| unknown_start(value, shell))
+            .flatten();
+        let git_command = start.is_some_and(|start| {
+            let start = start.trim_start();
+            !start.is_empty() && !start.starts_with('!')
+        });
+        return (!git_command).then_some(ALIAS);
+    }
+    if EXEC_CONFIG_KEYS.contains(&lower.as_str()) {
+        return Some(PROGRAM);
+    }
+    (may_split(value, shell) || !harmless_key(&lower)).then_some(UNREAD)
+}
+
+/// The config the line gives git through the variables it reads as its own
+/// `-c` (see [`crate::unit::git_config_variable`]), each variable read as
+/// every value the line may have given it where git runs.
+pub(super) struct Environment {
+    /// The `key=value` settings, as `-c` takes them: one for each value a
+    /// variable may hold, the alternatives of a branch among them.
+    pub(super) configs: Vec<String>,
+    /// A value only known when it runs, or one the guard does not read,
+    /// that may set any key: `GIT_CONFIG_PARAMETERS`, a `GIT_CONFIG_COUNT`
+    /// or `GIT_CONFIG_KEY_<n>`, a `GIT_CONFIG_VALUE_<n>` of a key that is
+    /// not sure to be harmless, the variable itself for a pair the line
+    /// does not set, or the line's more values than are read one by one
+    /// ([`MOST_PAIRS`]).
+    pub(super) unread: Option<Arg>,
+}
+
+/// The most `GIT_CONFIG_KEY_<n>` pairs read, and the most values of one
+/// variable read; a count above it, or more of either, may set any key.
+const MOST_PAIRS: usize = 64;
+
+/// The values the line may have given one of the variables git takes config
+/// from, the newest first, back to the newest the line surely gives.
+#[derive(Default)]
+pub(super) struct Held<'a> {
+    pub(super) values: Vec<&'a Arg>,
+    /// Whether one of them is sure, so no older value is read.
+    sure: bool,
+    /// Whether there are more than [`MOST_PAIRS`] to read.
+    past: bool,
+}
+
+/// Read what the line sets of the variables git takes config from, for the
+/// git `unit` runs: `GIT_CONFIG_PARAMETERS` as git writes it for `-c`, and
+/// the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs below
+/// `GIT_CONFIG_COUNT`, or every pair the line sets when it sets no count,
+/// which may then be in the environment. Each variable holds any value the
+/// line may have given it, as `GIT_SSH_COMMAND` does (a value in a branch, a
+/// subshell, after `||` or a command's own does not hide the one before
+/// it): every count it may hold, and for each pair every key with every
+/// value, at most [`MOST_PAIRS`] pairs. A pair whose key the line does not
+/// give may be any key the environment holds.
+pub(super) fn environment_config(unit: &Unit) -> Environment {
+    let mut found = Environment {
+        configs: Vec::new(),
+        unread: None,
+    };
+    // One walk of the line's values, as every variable is read from it.
+    let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
+    for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
+        let held = held.entry(name.as_str()).or_default();
+        if held.sure || held.past {
+            continue;
+        }
+        if held.values.len() == MOST_PAIRS {
+            held.past = true;
+            continue;
+        }
+        if !held.values.contains(&value) {
+            held.values.push(value);
+        }
+        held.sure = sure;
+    }
+    let unread = |found: &mut Environment, arg: &Arg| {
+        if found.unread.is_none() {
+            found.unread = Some(arg.clone());
+        }
+    };
+    let past = held.iter().find(|(_, held)| held.past);
+    if let Some((name, _)) = past {
+        unread(&mut found, &Arg::Unknown((*name).to_string()));
+    }
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
+    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
+        match value.known().and_then(parameters) {
+            Some(configs) => found.configs.extend(configs),
+            None => unread(&mut found, value),
+        }
+    }
+    let mut indices: Vec<usize> = Vec::new();
+    if let Some(counts) = values(GIT_CONFIG_COUNT) {
+        let mut most = 0;
+        for count in counts {
+            match count.known().and_then(pair_count) {
+                Some(count) if count <= MOST_PAIRS => most = most.max(count),
+                _ => unread(&mut found, count),
+            }
+        }
+        indices.extend(0..most);
+    } else {
+        indices = held
+            .keys()
+            .filter_map(|name| {
+                name.strip_prefix("GIT_CONFIG_KEY_")
+                    .or_else(|| name.strip_prefix("GIT_CONFIG_VALUE_"))
+            })
+            .filter_map(|index| index.parse().ok())
+            .collect();
+        indices.sort_unstable();
+        indices.dedup();
+        if indices.len() > MOST_PAIRS {
+            let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
+            unread(&mut found, &named);
+            indices.clear();
+        }
+    }
+    // Each key may go with each value; none the line gives is the key or
+    // value the environment holds.
+    let alternatives = |name: &str| -> Vec<Option<&Arg>> {
+        values(name).map_or_else(
+            || vec![None],
+            |values| values.iter().map(|&v| Some(v)).collect(),
+        )
+    };
+    let mut pairs = 0;
+    'indices: for index in indices {
+        let key_name = format!("GIT_CONFIG_KEY_{index}");
+        let value_name = format!("GIT_CONFIG_VALUE_{index}");
+        let (keys, values) = (alternatives(&key_name), alternatives(&value_name));
+        for &key in &keys {
+            for &value in &values {
+                if pairs == MOST_PAIRS {
+                    let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
+                    unread(&mut found, &named);
+                    break 'indices;
+                }
+                pairs += 1;
+                let Some(written) = key.and_then(Arg::known) else {
+                    let named = Arg::Unknown(key_name.clone());
+                    unread(&mut found, key.or(value).unwrap_or(&named));
+                    continue;
+                };
+                match value.and_then(Arg::known) {
+                    Some(text) => found.configs.push(format!("{written}={text}")),
+                    None if harmless_key(&written.trim().to_ascii_lowercase()) => {}
+                    None => {
+                        let named = Arg::Unknown(value_name.clone());
+                        unread(&mut found, value.unwrap_or(&named));
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// What the line gives `GIT_TEMPLATE_DIR` where git runs.
+struct TemplateVariable<'a> {
+    /// Each value the line may have given it, the newest first, back to the
+    /// newest the line surely gives (a value in a branch, a subshell, after
+    /// `||`, or a command's own, does not hide the one before it).
+    pub(super) values: Vec<&'a Arg>,
+    /// Whether no value is sure, so the variable may be unset.
+    unset: bool,
+    /// Whether there are more values than are read one by one: any may be it.
+    past: bool,
+}
+
+/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init`
+/// of `unit`, as `GIT_SSH_COMMAND`'s are read: every one the line may have
+/// given, and one that surely follows hides those before it. At most
+/// [`MOST_PAIRS`] are read.
+fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
+    let mut found = TemplateVariable {
+        values: Vec::new(),
+        unset: true,
+        past: false,
+    };
+    for (_, value, sure) in unit
+        .argument_variables
+        .newest_sure_first()
+        .filter(|(name, _, _)| *name == GIT_TEMPLATE_DIR)
+    {
+        if found.values.len() == MOST_PAIRS {
+            found.past = true;
+            break;
+        }
+        if !found.values.contains(&value) {
+            found.values.push(value);
+        }
+        if sure {
+            found.unset = false;
+            break;
+        }
+    }
+    found
+}
+
+/// The value of the last `--template` (any prefix of it, `--templ=`) a `git
+/// clone` or `git init` is given, with the word that gives it: joined with
+/// `=`, or the word after. An empty value is no template.
+fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
+    let mut found = None;
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let Some(text) = arg.known() else {
+            // `--template=$DIR`: the value is only known when it runs.
+            if let Some(value) = unit::unknown_joined(arg, |name| git_long(name, "template")) {
+                found = Some((value, Some(arg)));
+            }
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if !git_long(text, "template") {
+            continue;
+        }
+        match text.split_once('=') {
+            Some((_, value)) => found = Some((Arg::Known(value.to_string()), Some(arg))),
+            None => {
+                if let Some(value) = words.next() {
+                    found = Some((value.clone(), Some(value)));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The value of an `init.templateDir` setting, as `-c` takes it
+/// (`key=value`, the key in any case).
+fn template_config(config: &str) -> Option<&str> {
+    let (key, value) = config.split_once('=')?;
+    key.trim()
+        .eq_ignore_ascii_case("init.templatedir")
+        .then_some(value)
+}
+
+/// How many pairs `GIT_CONFIG_COUNT` says git reads: a number in decimal,
+/// and none for an empty value. `None` for one git refuses.
+fn pair_count(text: &str) -> Option<usize> {
+    if text.is_empty() {
+        return Some(0);
+    }
+    if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// The settings `GIT_CONFIG_PARAMETERS` holds, as git writes them: each a
+/// single-quoted `'key=value'`, or `'key'='value'`, set apart by spaces, a
+/// quote inside written `'\''` (and `!` as `'\!'`). `None` for text git
+/// would not read so, which the guard does not read either.
+fn parameters(text: &str) -> Option<Vec<String>> {
+    let mut configs = Vec::new();
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
+        if rest.is_empty() {
+            return Some(configs);
+        }
+        let (key, after) = quoted(rest)?;
+        rest = after;
+        match rest.strip_prefix('=') {
+            Some(after) => {
+                let (value, after) = quoted(after)?;
+                configs.push(format!("{key}={value}"));
+                rest = after;
+            }
+            None => configs.push(key),
+        }
+        if !rest.is_empty() && !rest.starts_with(|c: char| c.is_ascii_whitespace()) {
+            return None;
+        }
+    }
+}
+
+/// One single-quoted word at the start of `text`, as git's `sq_dequote`
+/// reads it, and what follows it.
+fn quoted(text: &str) -> Option<(String, &str)> {
+    let mut rest = text.strip_prefix('\'')?;
+    let mut word = String::new();
+    loop {
+        let end = rest.find('\'')?;
+        word.push_str(&rest[..end]);
+        rest = &rest[end + 1..];
+        match rest.as_bytes() {
+            [b'\\', quote @ (b'\'' | b'!'), b'\'', ..] => {
+                word.push(char::from(*quote));
+                rest = &rest[3..];
+            }
+            _ => return Some((word, rest)),
+        }
+    }
+}
+
+/// Whether a setting whose value is only known when it runs is sure to set
+/// a key whose value git never runs, reads a file from or takes a command
+/// from (see [`harmless_key`]): the key is written out in full before the
+/// `=`, as in `-c "user.name=$NAME"` or `--config-env user.email=EMAIL`,
+/// and the word stays one word when it runs: one that splits (`-c
+/// user.name=$NAME`, cmd's `%NAME%`) may hand git more of its own options
+/// (`-c alias.st=!cmd`), or another subcommand.
+pub(super) fn harmless_setting(setting: &Unread<'_>, shell: Shell) -> bool {
+    if may_split(setting.arg, shell) {
+        return false;
+    }
+    let start = match setting.arg.known() {
+        Some(text) => Some(text.to_string()),
+        None => unknown_start(setting.arg, shell),
+    };
+    start
+        .as_deref()
+        .and_then(|start| start.strip_prefix(setting.prefix))
+        .and_then(|start| start.split_once('='))
+        .is_some_and(|(key, _)| harmless_key(&key.to_ascii_lowercase()))
+}
+
+/// Whether `key`, in lower case, is one whose value git only records or
+/// shows ([`HARMLESS_KEYS`], [`HARMLESS_SECTIONS`]).
+fn harmless_key(key: &str) -> bool {
+    HARMLESS_KEYS.contains(&key)
+        || HARMLESS_SECTIONS.iter().any(|section| {
+            key.strip_prefix(section)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|name| !name.is_empty())
+        })
+}
+
+/// git config keys whose value is a name or an address git only records:
+/// it never runs it, reads a file from it or takes a command from it.
+const HARMLESS_KEYS: [&str; 6] = [
+    "user.name",
+    "user.email",
+    "author.name",
+    "author.email",
+    "committer.name",
+    "committer.email",
+];
+
+/// git config sections every key of which is a colour or a hint shown or
+/// not.
+const HARMLESS_SECTIONS: [&str; 2] = ["color", "advice"];
+
+/// The end of the key of a git config setting that names a file (`.path`, in
+/// lower case), as `includeIf.<condition>.path` ends.
+const PATH_KEY: &str = ".path";
+
+/// Why git config from a file, or a folder git looks for one in, that is not
+/// the workspace's is code the guard does not read.
+const GIT_CONFIG_FILE: &str = "takes git config from a file the guard does not read";
+
+/// git config keys whose value git runs as a command.
+const EXEC_CONFIG_KEYS: [&str; 11] = [
+    "core.pager",
+    "core.editor",
+    "core.sshcommand",
+    "core.fsmonitor",
+    "core.hookspath",
+    "core.askpass",
+    "sequence.editor",
+    "diff.external",
+    "credential.helper",
+    "gpg.program",
+    "uploadpack.packobjectshook",
+];

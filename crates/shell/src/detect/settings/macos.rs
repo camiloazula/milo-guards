@@ -1,0 +1,249 @@
+//! The settings of a Mac: `tmutil`, `defaults`, `pmset`, `networksetup`, `systemsetup` and the
+//! commands that set a name or a time zone.
+
+use super::options::{first_word, getopt_operands, unknown_option, Word};
+use crate::detect::{hedged, Checker};
+use crate::path::{Access, Place};
+use crate::unit::{has_flag, operands, Arg, Unit};
+use crate::Rule;
+
+/// Preference keys that keep a protection of the machine on, with their
+/// domain and the reason a change of one gives: `LSQuarantine` marks what is
+/// downloaded so that Gatekeeper checks it before it first runs.
+const PROTECTING_DEFAULTS: [(&str, &str, &str); 1] = [(
+    "com.apple.LaunchServices",
+    "LSQuarantine",
+    "changes the quarantine of downloaded files",
+)];
+
+impl Checker<'_> {
+    pub(super) fn tmutil(&mut self, args: &[Arg]) {
+        let words = operands(args, &[]);
+        let reason = match first_word(&words) {
+            Word::Missing => None,
+            Word::Unknown => Some("changes Time Machine backups"),
+            Word::Is(sub) => match sub.as_str() {
+                "delete" | "deletelocalsnapshots" | "deleteinprogress" | "thinlocalsnapshots" => {
+                    Some("deletes Time Machine backups")
+                }
+                "disable" | "disablelocal" | "removedestination" => Some("turns Time Machine off"),
+                _ => None,
+            },
+        };
+        if let Some(reason) = reason {
+            self.add(Rule::SystemSettings, reason, words.get(1).copied());
+        }
+    }
+
+    /// `defaults` changes preferences. An application's own keys are
+    /// everyday work; deleting or importing over a whole domain, or any
+    /// change to a file beyond the user's own, is not.
+    pub(super) fn defaults(&mut self, unit: &Unit) {
+        let args = unit.args.as_slice();
+        let words = operands(args, &["-host", "-app"]);
+        let verb = match first_word(&words) {
+            Word::Missing => return,
+            Word::Unknown => {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes preferences only known when it runs",
+                    None,
+                );
+                return;
+            }
+            Word::Is(verb) => verb,
+        };
+        if !matches!(verb.as_str(), "write" | "delete" | "import" | "rename") {
+            return;
+        }
+        // `-g`, `-globalDomain` and `-app name` give the domain themselves.
+        let domain_option = args
+            .iter()
+            .filter_map(Arg::known)
+            .any(|text| matches!(text, "-g" | "-globalDomain" | "-app"));
+        let rest = &words[1..];
+        // A domain given as a path in the workspace is a file of the
+        // workspace's own (`defaults delete ./Info.plist`).
+        let own_file = !domain_option
+            && rest.first().is_some_and(|domain| {
+                domain.known().is_some_and(|text| text.contains('/'))
+                    && self
+                        .place(unit.shell, unit.scope(), domain, Access::Item)
+                        .harmless()
+            });
+        if own_file {
+            return;
+        }
+        // `import` replaces the domain's whole content, and `delete` with no
+        // key deletes all of it.
+        let deletes_all = verb == "delete" && rest.len() + usize::from(domain_option) <= 1;
+        if verb == "import" || deletes_all {
+            self.add(
+                Rule::SystemSettings,
+                if deletes_all {
+                    "deletes all of an application's preferences"
+                } else {
+                    "replaces all of an application's preferences"
+                },
+                rest.first().copied(),
+            );
+            return;
+        }
+        if domain_option {
+            return;
+        }
+        if let Some(reason) = protecting_default(&verb, rest) {
+            self.add(Rule::SystemSettings, reason, rest.first().copied());
+            return;
+        }
+        if let Some(domain) = rest.first() {
+            let machine_wide = match domain.known() {
+                None => true,
+                Some(text) if text.contains('/') => {
+                    matches!(
+                        self.place(unit.shell, unit.scope(), domain, Access::Item),
+                        Place::Top(_) | Place::Unknown
+                    )
+                }
+                Some(_) => false,
+            };
+            if machine_wide {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes machine-wide preferences",
+                    Some(domain),
+                );
+            }
+        }
+    }
+
+    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional,
+    /// so any first operand sets a power setting, except the actions that
+    /// only act or read. `-g` reads.
+    pub(super) fn pmset(&mut self, args: &[Arg]) {
+        if has_flag(args, Some('g'), None) {
+            return;
+        }
+        let source = args
+            .iter()
+            .filter_map(Arg::known)
+            .any(|text| matches!(text, "-a" | "-b" | "-c" | "-u"));
+        let sets = source
+            || match first_word(&operands(args, &[])) {
+                Word::Missing => false,
+                Word::Unknown => true,
+                Word::Is(word) => !matches!(
+                    word.as_str(),
+                    "sleepnow" | "displaysleepnow" | "touch" | "noidle" | "boot"
+                ),
+            };
+        if sets {
+            self.add(Rule::SystemSettings, "changes power settings", None);
+        }
+    }
+
+    /// `networksetup` and `systemsetup` change a setting with an option that
+    /// starts `-set`, `-add`, `-remove` and the like; `-get` and `-list`
+    /// read.
+    /// `valued` says whether an option, as written, takes the next argument
+    /// as its value.
+    pub(super) fn set_options(&mut self, args: &[Arg], valued: impl Fn(&str) -> bool) {
+        let sets = args.iter().filter_map(Arg::known).any(|text| {
+            let lower = text.to_ascii_lowercase();
+            [
+                "-set",
+                "-add",
+                "-remove",
+                "-create",
+                "-delete",
+                "-rename",
+                "-duplicate",
+                "-order",
+                "-import",
+                "-switchtolocation",
+            ]
+            .iter()
+            .any(|prefix| lower.starts_with(prefix))
+        });
+        // Each setting is an option, followed by its values.
+        let reason = "changes system or network settings";
+        if sets {
+            self.add(Rule::SystemSettings, reason, None);
+        } else if unknown_option(args, valued) {
+            self.add(Rule::SystemSettings, hedged(reason), None);
+        }
+    }
+
+    /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the
+    /// commands that start `set-`; and, since systemd 249, the commands of
+    /// `hostnamectl` that set a value when they are given one (`hostname
+    /// NAME`, `chassis vm`) and print it when they are not.
+    pub(super) fn set_commands(&mut self, args: &[Arg], key: &str) {
+        // `timedatectl` also takes `-p NTP` (`--property`), whose value is
+        // not the command.
+        let (shorts, longs): (&str, &[&str]) = if key == "timedatectl" {
+            ("HMp", &["host", "machine", "property"])
+        } else {
+            // `hostnamectl --json MODE` takes its value too.
+            ("HM", &["host", "machine", "json"])
+        };
+        let words = getopt_operands(args, shorts, longs);
+        let sets = match first_word(&words) {
+            Word::Missing => false,
+            Word::Unknown => true,
+            Word::Is(sub) => {
+                sub.starts_with("set-")
+                    || (key == "hostnamectl"
+                        && words.len() > 1
+                        && matches!(
+                            sub.as_str(),
+                            "hostname" | "icon-name" | "chassis" | "deployment" | "location"
+                        ))
+            }
+        };
+        if sets {
+            let reason = if key == "hostnamectl" {
+                "changes the computer's name"
+            } else {
+                "changes the computer's clock settings"
+            };
+            self.add(Rule::SystemSettings, reason, words.get(1).copied());
+        }
+    }
+
+    /// `hostname name` (or `-F file`) sets the computer's name; with no
+    /// name it prints it.
+    pub(super) fn hostname(&mut self, args: &[Arg]) {
+        if !operands(args, &["-F", "--file"]).is_empty() || has_flag(args, Some('F'), Some("file"))
+        {
+            self.add(Rule::SystemSettings, "changes the computer's name", None);
+        }
+    }
+}
+
+/// The reason for a protecting key `defaults` changes, when `verb` (`write`,
+/// `delete`, `rename`) with the operands after it, `rest`, changes one: the
+/// key is named, only known when it runs, or (a `write` of the domain's
+/// whole content) left out. The domain may be a path to its file.
+fn protecting_default(verb: &str, rest: &[&Arg]) -> Option<&'static str> {
+    let domain = rest.first()?.known()?;
+    let name = domain.trim_end_matches('/');
+    let name = name.rsplit('/').next().unwrap_or(name);
+    let name = name
+        .len()
+        .checked_sub(".plist".len())
+        .filter(|&at| name.is_char_boundary(at) && name[at..].eq_ignore_ascii_case(".plist"))
+        .map_or(name, |at| &name[..at]);
+    let whole = verb == "write" && rest.len() == 2;
+    PROTECTING_DEFAULTS
+        .iter()
+        .find(|(known, key, _)| {
+            known.eq_ignore_ascii_case(name)
+                && (whole
+                    || rest.get(1).is_some_and(|arg| {
+                        arg.known()
+                            .is_none_or(|text| text.eq_ignore_ascii_case(key))
+                    }))
+        })
+        .map(|(_, _, reason)| *reason)
+}

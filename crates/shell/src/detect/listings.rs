@@ -241,7 +241,14 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     }
     let extra = hidden_matches(&places, &patterns, recurses);
     let whole = unit.key()?.as_str() != "get-item";
-    let mut found = found_by(places, filtered, recurses, whole);
+    let mut found = found_by(
+        places,
+        Found {
+            filtered,
+            recurses,
+            whole,
+        },
+    );
     found.extend(extra);
     Some(found)
 }
@@ -272,12 +279,25 @@ pub(super) fn passes_on(
     }
 }
 
+/// How a listing hands on what it finds, as [`path::listed`] reads it.
+#[derive(Clone, Copy)]
+struct Found {
+    /// The listing is narrowed to files inside its folders (a filter or
+    /// `-Exclude`).
+    filtered: bool,
+    /// The listing goes through every folder below the ones it is given.
+    recurses: bool,
+    /// The listing hands on everything in a folder, the folder itself too:
+    /// not `Get-Item`, which hands on the item as itself.
+    whole: bool,
+}
+
 /// What a listing of `places` finds, as paths the resolver reads.
-fn found_by(places: Vec<Arg>, filtered: bool, recurses: bool, whole: bool) -> Vec<Arg> {
+fn found_by(places: Vec<Arg>, found: Found) -> Vec<Arg> {
     places
         .into_iter()
         .flat_map(|place| match place {
-            Arg::Known(text) => path::listed(&text, filtered, recurses, whole)
+            Arg::Known(text) => path::listed(&text, found.filtered, found.recurses, found.whole)
                 .into_iter()
                 .map(Arg::Known)
                 .collect(),

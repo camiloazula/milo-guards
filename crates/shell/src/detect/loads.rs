@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use super::runs::{PathKind, TempFolders};
 use super::{Checker, MOST_OPTION_VALUES};
 use crate::launch::{is_node, loads_ruby_libraries, options, Options};
 use crate::said::Said;
@@ -464,7 +465,13 @@ impl Checker<'_> {
             }
             match value.known() {
                 Some(text) if !has_shell_syntax(text) => {
-                    self.runs_outside(unit, value, false, LOADS_OUTSIDE, false);
+                    self.runs_outside(
+                        unit,
+                        value,
+                        TempFolders::Refused,
+                        LOADS_OUTSIDE,
+                        PathKind::File,
+                    );
                 }
                 _ => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
             }
@@ -539,7 +546,7 @@ impl Checker<'_> {
                         continue;
                     }
                     let path = Arg::Known(path.to_string());
-                    self.runs_outside(unit, &path, false, why, true);
+                    self.runs_outside(unit, &path, TempFolders::Refused, why, PathKind::Folder);
                 }
             }
         }
@@ -591,7 +598,17 @@ impl Checker<'_> {
             };
             for part in parts.into_iter().filter(|part| !part.is_empty()) {
                 let part = Arg::Known(part.to_string());
-                self.runs_outside(unit, &part, false, LOADS_OUTSIDE, *kind != Load::File);
+                self.runs_outside(
+                    unit,
+                    &part,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    if *kind == Load::File {
+                        PathKind::File
+                    } else {
+                        PathKind::Folder
+                    },
+                );
             }
         }
     }

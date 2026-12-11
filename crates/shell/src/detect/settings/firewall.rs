@@ -2,7 +2,8 @@
 //! ruleset loaded from a file or from the program's input, which replaces
 //! the rules, and a rule that lets everything in.
 
-use super::{getopt_operands, has_long, is_option, nft_commands, short_options, Given, NftWord};
+use super::filters::{nft_commands, NftWord};
+use super::options::{getopt_operands, has_long, is_option, short_options, Given};
 use crate::detect::data::feeding;
 use crate::detect::Checker;
 use crate::launch::is_stdin;

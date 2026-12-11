@@ -9,11 +9,18 @@
 //! destination of `cp`, and the archives as written, judged as any file
 //! written.
 
-use super::{long_option, rar_written, readable, unknown_long, Archiving, Unpack, ABSOLUTE};
+use super::packers::rar_written;
+use super::tar::unknown_long;
+use super::zip::readable;
+use super::{long_option, Archiving, Unpack, ABSOLUTE};
 use crate::launch::{is_python, options, own_args};
 use crate::path::within;
 use crate::unit::{could_be, may_split, unknown_start, Arg};
 use crate::Shell;
+
+mod atool;
+
+use atool::atool;
 
 /// Where the archiver `key` writes: the folder it unpacks into, if it
 /// does, and the archives it writes.
@@ -518,158 +525,6 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
         return None;
     }
     Some(Unpack::filling(folders))
-}
-
-/// What atool is asked to do. `aunpack` (`atool -x`, `--extract`) unpacks
-/// into the folder `-X` (`--extract-to`) names, or the working directory;
-/// `apack` (`atool -a`, `--add`) writes the archive its first operand
-/// names; `arepack` (`atool -r`, `--repack`) writes the archive its second
-/// operand names, or with `-e` (`--each`) each archive it is given again,
-/// beside itself in the format `-F` names, judged by the name as written;
-/// `--save-outdir` writes the file it names; `-S` (`--simulate`)
-/// writes nothing. A word only known when it runs may be a mode of
-/// `atool`, which may write any operand, and one that may be `-X` names a
-/// folder only known when it runs.
-/// atool reads its options with Perl's `Getopt::Long`, which takes any
-/// unique prefix of a long name (`--extract-t`, `--ad`, `--rep`, `--sav`): the
-/// options that make it write are read from a prefix, and those that make
-/// it write less (`--simulate`, `--list`) only from the whole name.
-fn atool(key: &str, args: &[Arg], shell: Shell) -> Archiving {
-    // The letters that take a value, which ends the bundle.
-    const VALUES: &str = "XFOoV";
-    const LONG_VALUES: [&str; 5] = ["format", "format-option", "option", "config", "verbosity"];
-    let mut extract = key == "aunpack";
-    let mut add = key == "apack";
-    let mut repack = key == "arepack";
-    let mut each = false;
-    let mut other_mode = false;
-    let mut simulate = false;
-    let mut unknown = false;
-    let mut folders = Vec::new();
-    let mut maybe = Vec::new();
-    let mut written = Vec::new();
-    let mut operands = Vec::new();
-    let mut iter = args.iter().peekable();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else {
-            unknown |= arg.is_unknown();
-            let start = unknown_start(arg, shell);
-            let option = start.as_deref().is_some_and(|start| start.starts_with('-'));
-            if may_split(arg, shell) {
-                maybe.push(Arg::Unknown(arg.text().to_string()));
-            } else if start
-                .as_deref()
-                .is_none_or(|start| option && could_be(start, Some('X'), Some("extract-to")))
-            {
-                // It may be `-X`, which takes the word after it.
-                maybe.extend(
-                    iter.peek()
-                        .filter(|next| !next.known().is_some_and(|t| t.starts_with('-')))
-                        .map(|next| (*next).clone()),
-                );
-            }
-            if !option {
-                operands.push(arg.clone());
-            }
-            continue;
-        };
-        if text == "--" {
-            operands.extend(iter.by_ref().cloned());
-            break;
-        }
-        if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
-                None => (long, None),
-            };
-            let mut value = || attached.clone().or_else(|| iter.next().cloned());
-            // `--extract-` and longer is `--extract-to`; a shorter prefix is
-            // `--extract`, or one Getopt::Long refuses as ambiguous.
-            if long_option(name, "extract-to", "extract-".len()) {
-                extract = true;
-                folders.extend(value());
-            } else if long_option(name, "extract", 1) {
-                extract = true;
-            } else if long_option(name, "add", 1) {
-                add = true;
-            } else if long_option(name, "repack", 1) {
-                repack = true;
-            } else if long_option(name, "each", 2) {
-                each = true;
-            } else if long_option(name, "save-outdir", 2) {
-                written.extend(value());
-            } else if matches!(name, "list" | "cat" | "diff") {
-                other_mode = true;
-            } else if name == "simulate" {
-                simulate = true;
-            } else if attached.is_none() && LONG_VALUES.contains(&name) {
-                value();
-            }
-            continue;
-        }
-        let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.is_empty()) else {
-            operands.push(arg.clone());
-            continue;
-        };
-        for (at, letter) in letters.char_indices() {
-            if VALUES.contains(letter) {
-                let rest = &letters[at + letter.len_utf8()..];
-                let value = if rest.is_empty() {
-                    iter.next().cloned()
-                } else {
-                    Some(Arg::Known(rest.to_string()))
-                };
-                if letter == 'X' {
-                    extract = true;
-                    folders.extend(value);
-                }
-                break;
-            }
-            match letter {
-                'x' => extract = true,
-                'a' => add = true,
-                'r' => repack = true,
-                'e' => each = true,
-                'l' | 'c' | 'd' => other_mode = true,
-                'S' => simulate = true,
-                _ => {}
-            }
-        }
-    }
-    if simulate {
-        return Archiving::default();
-    }
-    // `atool` with no mode read but a word only known when it runs may
-    // unpack, or add.
-    let mode_unknown = key == "atool" && unknown && !extract && !add && !repack && !other_mode;
-    if add {
-        written.extend(operands.first().cloned());
-    }
-    // `arepack old.tgz new.zip` writes `new.zip`; `arepack -e -F zip a.tgz`
-    // writes `a.zip`, beside `a.tgz`, and one operand alone is read so too.
-    if repack {
-        let skip = usize::from(!each && operands.len() > 1);
-        written.extend(operands.iter().skip(skip).cloned());
-    }
-    // A mode only known when it runs may add to the first operand, or
-    // repack into any.
-    if mode_unknown {
-        written.extend(operands.iter().cloned());
-    }
-    let unpack = (extract || mode_unknown).then(|| {
-        if folders.is_empty() {
-            folders.push(here());
-        }
-        folders.extend(maybe);
-        Unpack::filling(folders)
-    });
-    Archiving {
-        unpack,
-        written,
-        may_write: mode_unknown,
-        may_unpack: mode_unknown,
-        ..Archiving::default()
-    }
 }
 
 /// What `jar` is asked to do. `x` (`-x`, `--extract`) unpacks into the
