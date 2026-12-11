@@ -42,7 +42,17 @@ impl Checker<'_> {
                     .resolver
                     .named_secret(None, &home, shell)
                     .map(|_| words),
-                _ => None,
+                Place::Inside
+                | Place::Temp { .. }
+                | Place::Null
+                | Place::Session(_)
+                | Place::Workspace { .. }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Registry
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown => None,
             };
             if let Some(words) = words {
                 self.add(Rule::Overwrite, format!("writes to {words}"), Some(&home));

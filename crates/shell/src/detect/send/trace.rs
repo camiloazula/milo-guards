@@ -150,7 +150,7 @@ impl Checker<'_> {
             }
         }
         while let Some(key) = work.pop() {
-            let Some(words) = written.get(&key).map(|hit| hit.words) else {
+            let Some(words) = written.get(&key).map(|hit| hit.words.clone()) else {
                 continue;
             };
             for copy in from.get(key.as_str()).into_iter().flatten() {
@@ -158,7 +158,7 @@ impl Checker<'_> {
                     written.insert(
                         copy.to.clone(),
                         Hit {
-                            words,
+                            words: words.clone(),
                             target: copy.target.clone(),
                             from: None,
                         },
@@ -477,7 +477,7 @@ impl Checker<'_> {
                 found.push((
                     key,
                     Hit {
-                        words: hit.words,
+                        words: hit.words.clone(),
                         target: file.to_string(),
                         from: None,
                     },

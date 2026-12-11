@@ -1,5 +1,7 @@
 //! The work a path's walks through mounts and links spend.
 
+use std::borrow::Cow;
+
 use super::{Flavour, Follow, Holding, Resolver, Spelling, Touch, Writes};
 use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
@@ -75,7 +77,7 @@ impl Resolver {
         paths: &Paths,
         spellings: &[&str],
         flavour: Flavour,
-    ) -> (Vec<usize>, Vec<Option<&'static str>>) {
+    ) -> (Vec<usize>, Vec<Option<Cow<'static, str>>>) {
         let resolver = Self::new(paths);
         let mut work = Vec::new();
         let mut picks = Vec::new();

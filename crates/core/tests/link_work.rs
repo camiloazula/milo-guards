@@ -14,6 +14,8 @@
 //! Each bound is held to the number written here, so a bound that is
 //! removed, or made ten times larger, fails.
 
+use std::borrow::Cow;
+
 use milo_guards_core::testing::{
     link_work, picks_work_of_each, posix, work_of_each, MOST_BUILD, MOST_HOPS, MOST_LINKS,
     MOST_PARTS, MOST_ROUNDS, MOST_TARGET, MOST_WORK, PART_BYTES,
@@ -47,7 +49,7 @@ fn place(paths: &Paths, path: &str) -> Place {
     Resolver::new(paths).place(Spelling::Plain(path), Flavour::Posix)
 }
 
-const KEY: Place = Place::Sensitive("your SSH keys", Sensitivity::Secret);
+const KEY: Place = Place::Sensitive(Cow::Borrowed("your SSH keys"), Sensitivity::Secret);
 
 /// `count` links in the workspace, none of them on the paths below.
 fn many_links(count: usize) -> Paths {
@@ -533,10 +535,10 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     // A chain a round can carry up to the workspace, link by link, holds
     // the key; one longer than the rounds holds a place only known when it
     // runs, never nothing.
-    assert_eq!(holder(&holding_chain(ROUNDS)), Some("your SSH keys"));
+    assert_eq!(holder(&holding_chain(ROUNDS)), Some("your SSH keys".into()));
     assert_eq!(
         holder(&holding_chain(ROUNDS + 3)),
-        Some("a path only known when it runs")
+        Some("a path only known when it runs".into())
     );
 }
 
@@ -576,8 +578,8 @@ fn a_pattern_through_a_link_spends_the_work_of_each_reading() {
         [
             None,
             None,
-            Some("the Windows account database"),
-            Some("the Windows account database")
+            Some("the Windows account database".into()),
+            Some("the Windows account database".into())
         ]
     );
 }

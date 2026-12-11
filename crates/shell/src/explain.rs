@@ -231,8 +231,7 @@ fn redirects(
                 write.hidden,
                 resolver,
                 Landing::Written,
-            )
-            .map(str::to_string),
+            ),
             dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
         })
@@ -257,20 +256,20 @@ fn resolved(
     hidden: bool,
     resolver: &ShellResolver,
     landing: Landing,
-) -> Option<&'static str> {
+) -> Option<String> {
     arg.known()?;
     let place = match landing {
         Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
         Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
     };
-    Some(place.words())
+    Some(place.words().to_string())
 }
 
 /// Where each word lands, by the folder it runs from, its shell, whether its
 /// wildcards match hidden names, and its text. The folder is the whole
 /// [`Arg`], not its text: `cd '$Y'` and `cd $Y` spell the same text, but one
 /// is a folder the text names and the other one only known when it runs.
-type Placed<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<&'static str>>;
+type Placed<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
 
 fn of_unit<'a>(
     unit: &'a Unit,
@@ -305,24 +304,21 @@ fn of_unit<'a>(
                     Arg::Input => ArgKind::Input,
                     Arg::Null => ArgKind::Unknown,
                 },
-                resolved: arg
-                    .known()
-                    .filter(|_| !option)
-                    .and_then(|text| {
-                        *placed
-                            .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
-                            .or_insert_with(|| {
-                                resolved(
-                                    arg,
-                                    unit.dir.as_deref(),
-                                    unit.shell,
-                                    unit.standing.hidden,
-                                    resolver,
-                                    Landing::Argument,
-                                )
-                            })
-                    })
-                    .map(str::to_string),
+                resolved: arg.known().filter(|_| !option).and_then(|text| {
+                    placed
+                        .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
+                        .or_insert_with(|| {
+                            resolved(
+                                arg,
+                                unit.dir.as_deref(),
+                                unit.shell,
+                                unit.standing.hidden,
+                                resolver,
+                                Landing::Argument,
+                            )
+                        })
+                        .clone()
+                }),
             })
             .collect(),
         wrappers: unit.wrappers.clone(),

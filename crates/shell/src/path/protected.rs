@@ -1,5 +1,7 @@
 //! The startup files and the protected folders a path may hold.
 
+use std::borrow::Cow;
+
 use milo_guards_core::Spelling;
 
 use super::{brace_list, device, flavour, in_temp, start, within, ShellResolver, Start};
@@ -29,7 +31,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
         replaces: Replaces,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let text = arg.known()?;
         self.startup_of(text, self.reading(text, shell), hidden, replaces)
     }
@@ -40,7 +42,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
         replaces: Replaces,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if brace_list(text)
             || device(text, shell).is_some()
             || self.made_drive(text, shell).is_some()
@@ -88,14 +90,14 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let shell = self.reading_of(dir, arg, shell);
         self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
     }
 
     /// The words of a protected path a program that changes files in a folder
     /// only known when it runs can reach (see `ShellResolver::any_protected`).
-    pub(crate) fn any_protected(&self) -> Option<&'static str> {
+    pub(crate) fn any_protected(&self) -> Option<Cow<'static, str>> {
         self.core.any_protected()
     }
 
@@ -137,7 +139,7 @@ impl ShellResolver {
         text: &str,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         self.holds_protected_picked(text, self.reading(text, shell), hidden, None)
     }
 
@@ -149,7 +151,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
         picks: Option<&dyn Fn(&str) -> bool>,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if brace_list(text)
             || device(text, shell).is_some()
             || self.made_drive(text, shell).is_some()

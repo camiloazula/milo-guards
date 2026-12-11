@@ -552,7 +552,18 @@ impl Checker<'_> {
     ) {
         let protected = |place: Place| match place {
             Place::Protected(words) => Some(words),
-            _ => None,
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => None,
         };
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).

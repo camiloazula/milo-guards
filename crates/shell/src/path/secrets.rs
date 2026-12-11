@@ -1,6 +1,8 @@
 //! Whether a path reaches a secret: a named file, a system file or one a
 //! pick may find.
 
+use std::borrow::Cow;
+
 use milo_guards_core::spelling::glob;
 use milo_guards_core::{Place, Sensitivity, Spelling};
 
@@ -25,7 +27,7 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         // A share of a server only known when it runs may be this machine's
         // disk (see `share_on_unknown_server`): on a Windows machine, the
         // path after it is read as that drive's.
@@ -99,7 +101,7 @@ impl ShellResolver {
         }
         match place {
             Place::Sensitive(words, Sensitivity::Secret) => return Some(words),
-            Place::Disk => return Some("a disk, and every key on it"),
+            Place::Disk => return Some(Cow::Borrowed("a disk, and every key on it")),
             // A path the caller named both protected and secret is
             // protected to core; a read of it reads the secret.
             Place::Protected(_) => {
@@ -107,7 +109,17 @@ impl ShellResolver {
                     return Some(words);
                 }
             }
-            _ => {}
+            Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History)
+            | Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Registry
+            | Place::Outside
+            | Place::Unknown => {}
         }
         self.picks(text, shell, hidden).or_else(|| {
             // What the kernel serves is not in the workspace, a temporary
@@ -132,7 +144,7 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if !self.named {
             return None;
         }
@@ -149,7 +161,7 @@ impl ShellResolver {
         text: &str,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         self.named_secret_of(text, shell).or_else(|| {
             glob::has_wildcard(text)
                 .then(|| {
@@ -173,7 +185,7 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if !self.named || dir?.known().is_some() || brace_list(arg.known()?) {
             return None;
         }
@@ -196,7 +208,7 @@ impl ShellResolver {
         &self,
         home: &str,
         shell: Shell,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         self.system_secret_named(home, shell)
             .map(|(_, words)| words)
     }
@@ -221,7 +233,7 @@ impl ShellResolver {
         &self,
         home: &str,
         shell: Shell,
-    ) -> Option<(String, &'static str)> {
+    ) -> Option<(String, Cow<'static, str>)> {
         let windows = shell != Shell::Posix;
         let separators: &[char] = if windows { &['/', '\\'] } else { &['/'] };
         let names: Vec<&str> = home
@@ -269,14 +281,18 @@ impl ShellResolver {
         &self,
         home: &Arg,
         shell: Shell,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         self.system_secret_below_unknown_folder(home.known()?, shell)
     }
 
     /// The words core has for the system secret at `parts` from the root of
     /// the disk, on this machine: `None` when the machine keeps no such secret
     /// there (the Windows ones on a POSIX machine).
-    pub(super) fn system_secret_words(&self, parts: &[&str], shell: Shell) -> Option<&'static str> {
+    pub(super) fn system_secret_words(
+        &self,
+        parts: &[&str],
+        shell: Shell,
+    ) -> Option<Cow<'static, str>> {
         let (separator, drives): (char, &[&str]) = if shell == Shell::Posix {
             ('/', &[""])
         } else {
@@ -298,12 +314,12 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let shell = self.reading_of(dir, arg, shell);
         self.picks(within(dir, arg, shell).known()?, shell, hidden)
     }
 
-    pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<&'static str> {
+    pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
         let shell = self.reading(text, shell);
         if !self.named
             || brace_list(text)
@@ -336,7 +352,12 @@ impl ShellResolver {
 
     /// The key or credential a pattern can pick (`~/.s*/id_rsa`): see
     /// [`milo_guards_core::Resolver::picks_secret`].
-    pub(super) fn picks(&self, text: &str, shell: Shell, hidden: bool) -> Option<&'static str> {
+    pub(super) fn picks(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<Cow<'static, str>> {
         let shell = self.reading(text, shell);
         if !glob::has_wildcard(text) || brace_list(text) {
             return None;

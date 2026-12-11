@@ -456,7 +456,7 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
             &target,
             unit.standing.hidden,
         );
-        context.land(unit.shell, None, &at, place, Manner::default());
+        context.land(unit.shell, None, &at, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
             Kind::Unknown
         } else {

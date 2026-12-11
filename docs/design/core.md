@@ -81,9 +81,10 @@ file or a folder (`kind`, a `ProtectedKind`): a plain struct
 `{ path, words, kind }`, built with `Protected::file(path, words)` or
 `Protected::folder(path, words)`. The caller knows which it protects, and that
 costs the guard no I/O; only a folder has something below its name, which is
-what a pattern is read by (below). `words` is
-`&'static str`, as in `Place::Sensitive`, and follows the verb of a reason
-(`the agent's settings`: "deletes the agent's settings"). A guard never names
+what a pattern is read by (below). `words` is a `Cow<'static, str>`, built
+from a `&'static str` or a `String` alike (`impl Into<Cow<'static, str>>`), so
+a caller with words read from its own config leaks nothing. It follows the verb
+of a reason (`the agent's settings`: "deletes the agent's settings"). A guard never names
 its caller, so the caller passes in the files it gates with, and neither core
 nor any guard knows what they are.
 
@@ -166,7 +167,7 @@ does touching it mean? The answer is a **`Place`**.
 | `Session(words)` | What lives only as long as the shell session: PowerShell's `Env:` and `Variable:` drives, the session's environment and variables. |
 | `Workspace { exact }` | A workspace folder itself, or a folder holding one. |
 | `Home { exact }` | The home directory itself, or a folder holding it. |
-| `Top(words)` | The root of a disk, a system folder, or a top-level folder. |
+| `Top(kind)` | The root of a disk, a system folder, or a top-level folder; `kind` is a `TopKind` (`DiskRoot`, `System`, `TopLevel`), whose `words()` are the words of a reason. |
 | `Sensitive(words, kind)` | Keys, credentials, shell startup files, the repository's history, and the secrets the caller names in `Paths::secrets` (with `Secret` and the caller's words); `kind` is a `Sensitivity`. |
 | `Protected(words)` | A path the caller named in `Paths::protected`, in the caller's words. |
 | `Disk` | A disk device. |
@@ -180,8 +181,12 @@ environment and variables. `Protected` is never
 harmless. `words()` gives the place in
 the words of a reason, so a rule can say `deletes {words}`.
 
-`Place` is `#[non_exhaustive]`: a place may be added, so a `match` on it needs
-a fallback arm. A fallback should treat the new place as not harmless.
+`Place` is exhaustive, like `Sensitivity`: a place added later must break each
+caller's `match` at compile time, so the caller decides what it means rather
+than a fallback arm reading it as harmless. It is `Clone`, `Eq` and `Hash` but
+not `Copy`: `Sensitive` and `Protected` carry the caller's words as a
+`Cow<'static, str>`, so a caller that must keep one clones it. `into_words()`
+gives the words owned, the caller's own as it gave them.
 
 **`Sensitivity`** says what touching a `Sensitive` place means, so a guard can
 tell reading a key from reading a startup file without matching on the words:
@@ -192,7 +197,7 @@ tell reading a key from reading a startup file without matching on the words:
 | `Startup` | A file that runs, or sets how something runs, later: shell startup files, git's settings, the PowerShell profile, what Windows, macOS and a desktop start at login, and a workspace's own files that a tool runs on its own. | Harmless. | Plants a command. |
 | `History` | The repository's history: a workspace's own `.git`. | The agent's everyday work. | Loses work. |
 
-`Sensitivity` is exhaustive, unlike `Place`: what a read of each kind means is
+`Sensitivity` is exhaustive too: what a read of each kind means is
 a guard's policy, so a kind added later must break each guard's `match` at
 compile time instead of falling into a fallback arm that reads it as harmless.
 

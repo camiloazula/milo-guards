@@ -97,7 +97,7 @@ struct Target {
 /// What a folder holds through the links at or below it, for a tool that
 /// follows the links it meets: the most serious place one of them lands on,
 /// and whether what it lands on, read all the way down, reaches a key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) place: Place,
     pub(crate) reaches: bool,
@@ -107,18 +107,20 @@ impl Held {
     /// The more serious of the two: by the place, then by whether it
     /// reaches a key, then by the words, so the answer is the same in any
     /// order.
-    pub(super) fn max(self, other: Self) -> Self {
-        let rank = |held: &Self| (Severity::of(held.place), held.reaches, held.place.words());
-        if rank(&other) > rank(&self) {
-            other
+    pub(super) fn max(&self, other: &Self) -> Self {
+        fn rank(held: &Held) -> (Severity, bool, &str) {
+            (Severity::of(&held.place), held.reaches, held.place.words())
+        }
+        if rank(other) > rank(self) {
+            other.clone()
         } else {
-            self
+            self.clone()
         }
     }
 
     /// Whether it says anything: a link that lands on a harmless place that
     /// reaches no key holds nothing.
-    fn matters(self) -> bool {
+    fn matters(&self) -> bool {
         self.reaches || !self.place.harmless()
     }
 }

@@ -5,11 +5,9 @@ use super::archives::archive;
 use super::cloud_uploads::aws_file;
 use super::copies::{candidates, list_file};
 use super::tables::{ENCRYPTED, HISTORIES, NAMES_ONLY};
-use super::{
-    Hit, DOTENV, ENVIRONMENT, ENVRC, GPG, HISTORY, HOME, LOST, ROOT, TEMPLATES, WORKSPACE,
-};
+use super::{Hit, DOTENV, ENVIRONMENT, ENVRC, GPG, HISTORY, HOME, LOST, TEMPLATES, WORKSPACE};
 use crate::detect::Checker;
-use crate::path::{Access, Place};
+use crate::path::{Access, Place, TopKind};
 use crate::unit::{has_flag, operands, referenced, Arg, Unit};
 use crate::Shell;
 use milo_guards_core::spelling::glob;
@@ -80,14 +78,14 @@ impl Checker<'_> {
         }
         if dumps_environment(unit, &key) {
             return Some(Hit {
-                words: ENVIRONMENT,
+                words: Cow::Borrowed(ENVIRONMENT),
                 target: key,
                 from: None,
             });
         }
         if let Some(target) = exports_secret_keys(unit, &key) {
             return Some(Hit {
-                words: GPG,
+                words: Cow::Borrowed(GPG),
                 target,
                 from: None,
             });
@@ -311,11 +309,22 @@ impl Checker<'_> {
     /// one core knows, or one the caller named. A path under a folder the
     /// caller protects is `Protected` to core, which hides the key it is, so
     /// core's own words for it are asked for apart (`named_secret`).
-    fn secret_place(&self, unit: &Unit, arg: &Arg) -> Option<&'static str> {
+    fn secret_place(&self, unit: &Unit, arg: &Arg) -> Option<Cow<'static, str>> {
         match self.place(unit.shell, unit.scope(), arg, Access::Item) {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Protected(_) => self.resolver.named_secret(None, arg, unit.shell),
-            _ => None,
+            Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History)
+            | Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => None,
         }
     }
 
@@ -419,7 +428,7 @@ impl Checker<'_> {
     /// secret. A link through more links than any system follows, a link the
     /// caller could not read, or one past the work a line may spend, is only
     /// known when it runs.
-    fn named_by_caller(&self, unit: &Unit, arg: &Arg, letter: bool) -> Option<&'static str> {
+    fn named_by_caller(&self, unit: &Unit, arg: &Arg, letter: bool) -> Option<Cow<'static, str>> {
         let named = self
             .resolver
             .named_secret(unit.dir.as_deref(), arg, unit.shell)
@@ -436,7 +445,7 @@ impl Checker<'_> {
                     .flatten()
             });
         if named.is_none() && !letter && self.resolver.lost(unit.dir.as_deref(), arg, unit.shell) {
-            return Some(LOST);
+            return Some(Cow::Borrowed(LOST));
         }
         named
     }
@@ -446,7 +455,7 @@ impl Checker<'_> {
     fn words_of_place(&self, unit: &Unit, arg: &Arg, text: &str, lookup: Lookup) -> PlaceWords {
         let Lookup { home, glob } = lookup;
         if is_environ(text) {
-            return PlaceWords::Secret(ENVIRONMENT);
+            return PlaceWords::Secret(Cow::Borrowed(ENVIRONMENT));
         }
         if let Some(words) = secret_name(
             text,
@@ -456,7 +465,7 @@ impl Checker<'_> {
                 glob,
             },
         ) {
-            return PlaceWords::Secret(words);
+            return PlaceWords::Secret(Cow::Borrowed(words));
         }
         if public_key(text) {
             return PlaceWords::Public;
@@ -464,8 +473,8 @@ impl Checker<'_> {
         let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
         let words = match place {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-            Place::Home { .. } if home => Some(HOME),
-            Place::Top(ROOT) if home => Some(HOME),
+            Place::Home { .. } if home => Some(Cow::Borrowed(HOME)),
+            Place::Top(TopKind::DiskRoot) if home => Some(Cow::Borrowed(HOME)),
             _ => self.words_of_pattern(
                 unit,
                 arg,
@@ -483,7 +492,12 @@ impl Checker<'_> {
     /// its place says (`curl -d @.*/.*/.ssh/id_rsa`). From a folder only known
     /// when it runs, a name may be one in the home directory, which that folder
     /// may be.
-    fn words_of_pattern(&self, unit: &Unit, arg: &Arg, is_pattern: bool) -> Option<&'static str> {
+    fn words_of_pattern(
+        &self,
+        unit: &Unit,
+        arg: &Arg,
+        is_pattern: bool,
+    ) -> Option<Cow<'static, str>> {
         let windows = unit.shell != Shell::Posix || self.split.on_windows();
         is_pattern
             .then(|| {
@@ -525,7 +539,7 @@ impl Checker<'_> {
 
     /// What a folder copied whole holds when the tool follows the links it
     /// meets (`scp -r`, `rsync -L`): what the links below it land on.
-    fn words_by_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<&'static str> {
+    fn words_by_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<Cow<'static, str>> {
         let follows = home
             && self.follows.get().unwrap_or_else(|| {
                 unit.key()
@@ -542,14 +556,14 @@ impl Checker<'_> {
         unit: &Unit,
         arg: &Arg,
         written: &HashMap<String, Hit>,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if written.is_empty() {
             return None;
         }
         let key = self
             .resolver
             .file_key(unit.dir.as_deref(), arg, unit.shell)?;
-        written.get(&key).map(|hit| hit.words)
+        written.get(&key).map(|hit| hit.words.clone())
     }
 
     /// A folder that holds the workspace, which may hold an `.env` file.
@@ -560,7 +574,7 @@ impl Checker<'_> {
             Place::Workspace { .. }
         )
         .then(|| Hit {
-            words: WORKSPACE,
+            words: Cow::Borrowed(WORKSPACE),
             target: text.to_string(),
             from: self.ident_of(arg),
         })
@@ -712,7 +726,7 @@ fn secret_name(text: &str, shell: Shell, matching: Matching) -> Option<&'static 
 /// What a word's text and place say of the secret it names.
 enum PlaceWords {
     /// A secret, told in these words.
-    Secret(&'static str),
+    Secret(Cow<'static, str>),
     /// A public key, which no rule keeps.
     Public,
     /// No secret.

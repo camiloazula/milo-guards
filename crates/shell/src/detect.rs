@@ -7,6 +7,7 @@ use crate::said::Said;
 use crate::startup;
 use milo_guards_core::spelling::glob;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -818,20 +819,30 @@ impl Checker<'_> {
     /// is under or holds. Only where the folder's own place is the agent's,
     /// the workspace or a temporary folder itself included: a place that is
     /// already risky keeps its own words.
-    fn protected_in(&self, shell: Shell, scope: Scope<'_>, folder: &Arg) -> Option<&'static str> {
+    fn protected_in(
+        &self,
+        shell: Shell,
+        scope: Scope<'_>,
+        folder: &Arg,
+    ) -> Option<Cow<'static, str>> {
         match self.place(shell, scope, folder, Access::Item) {
             Place::Protected(words) => Some(words),
-            place
-                if place.harmless()
-                    || matches!(
-                        place,
-                        Place::Workspace { exact: true } | Place::Temp { exact: true }
-                    ) =>
-            {
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { exact: true } => {
                 self.resolver
                     .holds_protected(scope.dir, folder, shell, scope.hidden)
             }
-            _ => None,
+            Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => None,
         }
     }
 
@@ -863,7 +874,7 @@ impl Checker<'_> {
         scope: Scope<'_>,
         arg: &Arg,
         replaces: Replaces,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         self.resolver.startup(
             &path::within(scope.dir, arg, shell),
             shell,

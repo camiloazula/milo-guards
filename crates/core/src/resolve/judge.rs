@@ -1,11 +1,13 @@
 //! Judging one location: which place it is, from the home, the protected paths and the system.
 
+use std::borrow::Cow;
+
 use super::matching::{named_matches, pattern_matches, same_fold};
 use super::severity::Severity;
 use super::windows::{drive, share_root, short_git, unc};
 use super::{above, below, Flavour, Holding, Loc, Resolver, Root, Spelling};
 use crate::spelling::glob::Dotglob;
-use crate::{Place, Sensitivity};
+use crate::{Place, Sensitivity, TopKind};
 
 impl Resolver {
     /// Where the drive mounts are read for `path`: on a POSIX machine every
@@ -79,11 +81,11 @@ impl Resolver {
 
     /// The caller's words for the secret it named that `loc` (read as
     /// [`Loc::other_spelling`] spells it too) is, or is under.
-    pub(super) fn named_at(&self, loc: &Loc) -> Option<&'static str> {
+    pub(super) fn named_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.secrets
             .iter()
             .find(|(secret, ..)| below(loc, secret))
-            .map(|(_, words, _)| *words)
+            .map(|(_, words, _)| words.clone())
     }
 
     /// Where a path lands. A protected path, or one under it, is `Protected`
@@ -95,7 +97,7 @@ impl Resolver {
     /// its own place and words.
     pub(super) fn judge(&self, loc: &Loc, flavour: Flavour, holding: Holding) -> Place {
         if loc.parts.is_empty() {
-            return Place::Top("the root of the disk");
+            return Place::Top(TopKind::DiskRoot);
         }
         // The home directory, or a folder holding it. A name that is the
         // home directory's without case (a Mac's file system ignores it too)
@@ -103,7 +105,7 @@ impl Resolver {
         let stripped = loc.stripped();
         let strip = stripped.as_ref().unwrap_or(loc);
         if strip.parts.is_empty() {
-            return Place::Top("the root of the disk");
+            return Place::Top(TopKind::DiskRoot);
         }
         if above(strip, &self.home) {
             return Place::Home {
@@ -117,7 +119,7 @@ impl Resolver {
             };
         }
         if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| below(strip, file)) {
-            return Place::Protected(words);
+            return Place::Protected(words.clone());
         }
         // A secret the caller named wins over the workspace, a temporary
         // folder and the places core knows, as a protected path does.
@@ -128,15 +130,15 @@ impl Resolver {
         if holding.is_judged() && place.harmless() {
             if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| above(strip, file))
             {
-                return Place::Protected(words);
+                return Place::Protected(words.clone());
             }
         }
         // A folder that is, or holds, a mount's folder holds each drive in
         // it: what is in it, read or sent whole, is what is on the drives.
         // The workspace too: a folder of it may be a drive.
-        let drive = Place::Top("the root of the disk");
+        let drive = Place::Top(TopKind::DiskRoot);
         if holding.is_judged()
-            && (Severity::of(drive) >= Severity::of(place)
+            && (Severity::of(&drive) >= Severity::of(&place)
                 || matches!(place, Place::Workspace { .. }))
             && self.landing
             && (matches!(loc.root, Root::Unix) || loc.root.same(&self.cwd.root))
@@ -164,7 +166,10 @@ impl Resolver {
                 let history =
                     same_fold(first, ".git") || (flavour == Flavour::Windows && short_git(first));
                 if history {
-                    return Place::Sensitive("the repository's history", Sensitivity::History);
+                    return Place::Sensitive(
+                        "the repository's history".into(),
+                        Sensitivity::History,
+                    );
                 }
                 // A workspace that holds a key's folder (the home directory
                 // is the workspace) does not make the key the agent's; one
@@ -186,10 +191,10 @@ impl Resolver {
             };
         }
         if self.system.iter().any(|folder| folder.holds(loc)) {
-            return Place::Top("a system folder");
+            return Place::Top(TopKind::System);
         }
         if loc.parts.len() == 1 {
-            return Place::Top("a top-level folder");
+            return Place::Top(TopKind::TopLevel);
         }
         Place::Outside
     }

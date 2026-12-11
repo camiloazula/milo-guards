@@ -13,7 +13,10 @@ fn a_path_lands_in_each_place_it_can_be_read_as() {
     assert_eq!(places("src/x", Flavour::Posix), [Place::Inside]);
     assert_eq!(
         places("/home/me/.ssh/id_rsa", Flavour::Posix),
-        [Place::Sensitive("your SSH keys", Sensitivity::Secret)]
+        [Place::Sensitive(
+            "your SSH keys".into(),
+            Sensitivity::Secret
+        )]
     );
     // Past `/dev/fd` a path is where it is spelled and where only the
     // system knows.

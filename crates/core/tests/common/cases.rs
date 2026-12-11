@@ -327,8 +327,8 @@ pub struct Named {
     pub folder: bool,
     /// The path.
     pub path: PathBuf,
-    /// What a reason calls it, kept for the run as the API takes it.
-    pub words: &'static str,
+    /// What a reason calls it.
+    pub words: String,
 }
 
 /// The fields of a `paths` line that name a path.
@@ -424,7 +424,7 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
             secret,
             folder,
             path,
-            words: Box::leak(words.into_boxed_str()),
+            words,
         });
     }
     for (link, target) in links {

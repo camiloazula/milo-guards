@@ -6,6 +6,33 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`: `Place` is exhaustive (it was `#[non_exhaustive]`), so
+  a `match` on it must name every variant, as one on `Sensitivity` already
+  does; the guards' own fallback arms that read a new place as harmless are
+  gone. A caller whose `match` on a `Place` ends in `_ =>` still builds, and
+  should list the variants instead.
+- `milo-guards-core`: `Place::Top` holds a new `TopKind` (`DiskRoot`,
+  `System`, `TopLevel`) in place of its words, so a caller that matched
+  `Place::Top("the root of the disk")` matches `Place::Top(TopKind::DiskRoot)`
+  and reads the words with `TopKind::words()`; the wording can change without
+  changing any match.
+- `milo-guards-core`: the words of a `Protected` and a `Secret` are a
+  `Cow<'static, str>`, so a caller that reads them from its own config no
+  longer leaks them to get a `&'static str`. `Protected::file`, `folder` and
+  the `Secret` ones take `impl Into<Cow<'static, str>>`, so a `&'static str`
+  call still builds; a caller that reads the `words` field gets a `Cow`
+  (compare it with `&*words`, or `.as_ref()`). `Place::Sensitive` and
+  `Place::Protected` carry the same `Cow`, so `Place` is no longer `Copy`
+  (it stays `Clone`, `Debug`, `PartialEq`, `Eq` and now `Hash`): clone a
+  place where a copy is kept, and write `Place::Protected("words".into())`
+  where one is built. `Place::harmless` and `Place::words` take `&self`, and
+  `words` returns a `&str` that lives as long as the place. `Place::into_words`
+  is new, giving the words owned. Every `Resolver` method that answers with
+  the caller's words (`named_protected`, `named_secret`,
+  `named_secret_in_unknown_folder`, `any_protected`, `holds_protected`,
+  `startup`, `picks_secret`, `linked_holder` and the other such ones)
+  returns `Option<Cow<'static, str>>` in place of `Option<&'static str>`: add
+  `.as_deref()` to read it as a `&str`.
 - `milo-guards-code`: a new `perl` feature, on by default, and a new
   `Language::Perl` variant ([#305](https://github.com/camiloazula/milo-guards/issues/305)),
   with the grammar `ts-parser-perl` 2.1 (the maintained one of the

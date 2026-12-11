@@ -193,7 +193,7 @@ fn kind_of(record: &format::Record, windows_kinds: &[&str]) -> Option<(String, b
 /// position (in, beyond or holding the workspace or the home directory, a
 /// top-level or system folder, a disk's root, a temporary folder).
 fn telling(reason: &str) -> bool {
-    use milo_guards_core::Place;
+    use milo_guards_core::{Place, TopKind};
     let plain = [
         Place::Inside,
         Place::Temp { exact: true },
@@ -203,9 +203,9 @@ fn telling(reason: &str) -> bool {
         Place::Workspace { exact: false },
         Place::Home { exact: true },
         Place::Home { exact: false },
-        Place::Top("a top-level folder"),
-        Place::Top("a system folder"),
-        Place::Top("the root of the disk"),
+        Place::Top(TopKind::TopLevel),
+        Place::Top(TopKind::System),
+        Place::Top(TopKind::DiskRoot),
         Place::Disk,
         Place::Outside,
         Place::Unknown,

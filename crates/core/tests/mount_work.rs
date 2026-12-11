@@ -9,13 +9,15 @@
 //! The bound is held to the number written here, so a bound that is
 //! removed, or made ten times larger, fails.
 
+use std::borrow::Cow;
+
 use milo_guards_core::testing::{mount_work, posix, MOST_WORK};
-use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
 
 /// The most work one resolver spends on mounts, as written here.
 const WORK: usize = 1_048_576;
 
-const KEY: Place = Place::Sensitive("your SSH keys", Sensitivity::Secret);
+const KEY: Place = Place::Sensitive(Cow::Borrowed("your SSH keys"), Sensitivity::Secret);
 
 /// WSL's mount, and `count` more, none of them on the paths below but the
 /// first.
@@ -81,12 +83,12 @@ fn past_the_budget_a_pattern_stops_and_is_never_placed_inside() {
         posix().with_drive_mounts((0..2_000).map(|at| format!("/home/me/work/repo/m/{at}")));
     let pattern = format!("m/{}x", "**/".repeat(600));
     let (work, place) = mount_work(&paths, &pattern, Flavour::Posix);
-    assert_eq!(place, Place::Top("the root of the disk"));
+    assert_eq!(place, Place::Top(TopKind::DiskRoot));
     assert!(work <= WORK && work > WORK - 1_000, "{work}");
     // With a tenth of the stars, the budget is not reached.
     let pattern = format!("m/{}x", "**/".repeat(60));
     let (work, place) = mount_work(&paths, &pattern, Flavour::Posix);
-    assert_eq!(place, Place::Top("the root of the disk"));
+    assert_eq!(place, Place::Top(TopKind::DiskRoot));
     assert!(work < WORK / 2, "{work}");
     // Without the mounts, the pattern is the workspace's.
     let (_, place) = mount_work(&posix(), &pattern, Flavour::Posix);

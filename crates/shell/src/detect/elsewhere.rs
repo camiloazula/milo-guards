@@ -201,7 +201,7 @@ impl Checker<'_> {
         let own = match place {
             Place::Temp { exact: false } => plain_temporary(path),
             Place::Workspace { exact: true } => true,
-            place => place.harmless(),
+            ref place => place.harmless(),
         };
         (!own).then_some(place)
     }
@@ -221,7 +221,17 @@ impl Checker<'_> {
         match self.place(unit.shell, unit.scope(), &source, Access::Content) {
             Place::Disk => Some("is given a disk of this machine"),
             Place::Unknown => Some("is given a device only known when it runs"),
-            _ => None,
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Outside => None,
         }
     }
 

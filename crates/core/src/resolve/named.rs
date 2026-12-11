@@ -1,5 +1,7 @@
 //! The protected and secret names a path spells, by the name alone.
 
+use std::borrow::Cow;
+
 use super::device::device;
 use super::matching::named_matches;
 use super::windows::windows_name;
@@ -13,8 +15,8 @@ impl Resolver {
     /// a folder only known when it runs can reach: any of them, so the
     /// first's. `None` when no path is protected.
     #[must_use]
-    pub fn any_protected(&self) -> Option<&'static str> {
-        self.protected.first().map(|(_, words, _)| *words)
+    pub fn any_protected(&self) -> Option<Cow<'static, str>> {
+        self.protected.first().map(|(_, words, _)| words.clone())
     }
 
     /// The caller's words for a protected path that `path`, read literally
@@ -31,11 +33,15 @@ impl Resolver {
     ///     .with_protected([Protected::file("/home/me/work/app/app/[id]/x.json", "the routes")]);
     /// let resolver = Resolver::new(&paths);
     /// let at = |path| resolver.named_protected(Spelling::Plain(path), Flavour::Posix);
-    /// assert_eq!(at("app/[id]/x.json"), Some("the routes"));
+    /// assert_eq!(at("app/[id]/x.json").as_deref(), Some("the routes"));
     /// assert_eq!(at("app/i/x.json"), None);
     /// ```
     #[must_use]
-    pub fn named_protected(&self, path: Spelling<'_>, flavour: Flavour) -> Option<&'static str> {
+    pub fn named_protected(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+    ) -> Option<Cow<'static, str>> {
         if self.protected.is_empty() {
             return None;
         }
@@ -43,7 +49,7 @@ impl Resolver {
             self.protected
                 .iter()
                 .find(|(protected, ..)| below(loc, protected))
-                .map(|(_, words, _)| *words)
+                .map(|(_, words, _)| words.clone())
         })
     }
 
@@ -75,7 +81,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if self.secrets.is_empty() {
             return None;
         }
@@ -114,15 +120,15 @@ impl Resolver {
     ///     .with_secrets([Secret::file("/home/me/work/app/.env", "the project's environment file")]);
     /// let resolver = Resolver::new(&paths);
     /// let env = Spelling::Plain(".env");
-    /// assert_eq!(resolver.place(env, Flavour::Posix), Place::Protected("the agent's settings"));
+    /// assert_eq!(resolver.place(env, Flavour::Posix), Place::Protected("the agent's settings".into()));
     /// assert_eq!(
-    ///     resolver.named_secret(env, Flavour::Posix),
+    ///     resolver.named_secret(env, Flavour::Posix).as_deref(),
     ///     Some("the project's environment file")
     /// );
     /// assert_eq!(resolver.named_secret(Spelling::Plain("src/main.rs"), Flavour::Posix), None);
     /// ```
     #[must_use]
-    pub fn named_secret(&self, path: Spelling<'_>, flavour: Flavour) -> Option<&'static str> {
+    pub fn named_secret(&self, path: Spelling<'_>, flavour: Flavour) -> Option<Cow<'static, str>> {
         self.named_literally(path, flavour)
             .or_else(|| self.protected_secret(path, flavour))
     }
@@ -134,7 +140,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if self.protected.is_empty() {
             return None;
         }
@@ -146,7 +152,19 @@ impl Resolver {
             }
             match self.judge_plain(loc, strip, flavour) {
                 Place::Sensitive(words, Sensitivity::Secret) => Some(words),
-                _ => None,
+                Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History)
+                | Place::Inside
+                | Place::Temp { .. }
+                | Place::Null
+                | Place::Session(_)
+                | Place::Workspace { .. }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Protected(_)
+                | Place::Registry
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown => None,
             }
         })
     }
@@ -172,8 +190,8 @@ impl Resolver {
     ///     .with_secrets([Secret::file("/home/me/work/repo/deploy/token.json", "the deploy token")]);
     /// let resolver = Resolver::new(&paths);
     /// let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, false);
-    /// assert_eq!(named("token.json"), Some("the deploy token"));
-    /// assert_eq!(named("deploy/tok*"), Some("the deploy token"));
+    /// assert_eq!(named("token.json").as_deref(), Some("the deploy token"));
+    /// assert_eq!(named("deploy/tok*").as_deref(), Some("the deploy token"));
     /// assert_eq!(named("deploy/other.json"), None);
     /// ```
     #[must_use]
@@ -182,7 +200,7 @@ impl Resolver {
         rest: &str,
         flavour: Flavour,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         if self.secrets.is_empty()
             || rest.is_empty()
@@ -224,7 +242,7 @@ impl Resolver {
             };
             (1..=names.len().min(entry.parts.len()))
                 .any(|k| (k == names.len() || *is_folder) && spells(k))
-                .then_some(*words)
+                .then_some(words.clone())
         })
     }
 }

@@ -24,14 +24,14 @@
 //! the file system or the environment.
 //!
 //! ```
-//! use milo_guards_core::{Flavour, Paths, Place, Resolver, Spelling};
+//! use milo_guards_core::{Flavour, Paths, Place, Resolver, Spelling, TopKind};
 //!
 //! let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
 //! let resolver = Resolver::new(&paths);
 //! let place = |path| resolver.place(Spelling::Plain(path), Flavour::Posix);
 //! assert_eq!(place("src/../target"), Place::Inside);
 //! assert_eq!(place("/home/me"), Place::Home { exact: true });
-//! assert_eq!(place("/etc/hosts"), Place::Top("a system folder"));
+//! assert_eq!(place("/etc/hosts"), Place::Top(TopKind::System));
 //! ```
 
 mod canonical;
@@ -47,7 +47,7 @@ mod verdict;
 pub use paths::{
     Link, Links, Paths, Protected, ProtectedKind, Secret, MOST_LINKS, MOST_LINK_PARTS,
 };
-pub use place::{Place, Sensitivity};
+pub use place::{Place, Sensitivity, TopKind};
 pub use resolve::{Flavour, Resolver, Spelling};
 pub use verdict::{Assessment, Finding, RuleName};
 

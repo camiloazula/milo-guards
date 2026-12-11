@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use milo_guards_code::{self as reader, Act, Arg, Language, Understanding};
 use milo_guards_core::spelling::glob;
-use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
 
 use crate::{Finding, Rule, MAX_LEN};
 
@@ -1036,7 +1036,7 @@ impl Judge {
 
     /// The words of the key or credential a read of `arg` reads. A path known
     /// only in part reads in the folder it is known to be in.
-    fn secret(&self, arg: &Arg) -> Option<&'static str> {
+    fn secret(&self, arg: &Arg) -> Option<Cow<'static, str>> {
         let text = match arg {
             Arg::Known(text) => text,
             Arg::Below { folder, .. } => folder,
@@ -1053,7 +1053,7 @@ impl Judge {
     }
 
     /// The words of the key or credential a read of the path `text` reads.
-    fn secret_of(&self, text: &str) -> Option<&'static str> {
+    fn secret_of(&self, text: &str) -> Option<Cow<'static, str>> {
         // From a directory only known when it runs, a name may be one in the
         // home directory, which that directory may be, or one the caller
         // named, wherever it is.
@@ -1082,7 +1082,7 @@ impl Judge {
     /// The key or credential a relative `text` names from a folder only known
     /// when it runs: one in the home directory, which that folder may be, or
     /// one the caller named, wherever it is.
-    fn secret_in_unknown_folder(&self, text: &str) -> Option<&'static str> {
+    fn secret_in_unknown_folder(&self, text: &str) -> Option<Cow<'static, str>> {
         let climbs = text
             .split(self.flavour.separators())
             .any(|part| part == "..");
@@ -1128,11 +1128,11 @@ impl Judge {
     }
 
     /// The words of the key or credential at `spelling` (spelled `text`).
-    fn secret_at(&self, spelling: Spelling<'_>, text: &str) -> Option<&'static str> {
+    fn secret_at(&self, spelling: Spelling<'_>, text: &str) -> Option<Cow<'static, str>> {
         let place = self.resolver.place(spelling, self.flavour);
         match place {
             Place::Sensitive(words, Sensitivity::Secret) => return Some(words),
-            Place::Disk => return Some("a disk, and every key on it"),
+            Place::Disk => return Some(Cow::Borrowed("a disk, and every key on it")),
             // A path the caller named both protected and secret is protected
             // to core; a read of it reads the secret.
             Place::Protected(_) => {
@@ -1153,7 +1153,17 @@ impl Judge {
                     }
                 }
             }
-            _ => {}
+            Place::Unknown
+            | Place::Outside
+            | Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Registry => {}
         }
         self.resolver
             .picks_secret(spelling, self.flavour, false)
@@ -1161,7 +1171,9 @@ impl Judge {
                 // What the kernel serves is not in the workspace, a temporary
                 // folder or the home directory.
                 if matches!(place, Place::Top(_) | Place::Outside | Place::Null) {
-                    self.resolver.kernel(spelling, self.flavour)
+                    self.resolver
+                        .kernel(spelling, self.flavour)
+                        .map(Cow::Borrowed)
                 } else {
                     None
                 }
@@ -1170,13 +1182,10 @@ impl Judge {
 
     /// The words of the home directory, or a folder that holds it, that a
     /// read of `arg` all the way down reads.
-    fn holder(&self, arg: &Arg) -> Option<&'static str> {
+    fn holder(&self, arg: &Arg) -> Option<Cow<'static, str>> {
         let holds = |place: Place| {
-            matches!(
-                place,
-                Place::Home { .. } | Place::Top("the root of the disk")
-            )
-            .then(|| place.words())
+            matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))
+                .then(|| place.into_words())
         };
         // Another user's home directory, wherever a system keeps one.
         if let Some(homes) = self.known(arg).and_then(|text| self.homes(&text)) {

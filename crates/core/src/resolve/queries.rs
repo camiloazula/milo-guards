@@ -1,12 +1,14 @@
 //! Yes-or-no questions about a path: links, shares, own names and the most serious place.
 
+use std::borrow::Cow;
+
 use super::device::{device, network};
 use super::land::Held;
 use super::severity::Severity;
 use super::windows::{disk_share, known_when_run, share_of};
 use super::{Flavour, Loc, Resolver, Root, Spelling};
 use crate::spelling::glob::Dotglob;
-use crate::{Place, Sensitivity};
+use crate::{Place, Sensitivity, TopKind};
 
 impl Resolver {
     /// Whether some place `path` may land cannot be told: it goes through
@@ -147,7 +149,7 @@ impl Resolver {
     #[must_use]
     pub fn most_serious_beyond(places: impl IntoIterator<Item = Place>) -> Place {
         places.into_iter().fold(Place::Outside, |best, place| {
-            if Severity::of(place) > Severity::of(best) {
+            if Severity::of(&place) > Severity::of(&best) {
                 place
             } else {
                 best
@@ -180,7 +182,7 @@ impl Resolver {
     // any release.
     #[doc(hidden)]
     #[must_use]
-    pub fn linked_holder(&self, path: Spelling<'_>, flavour: Flavour) -> Option<&'static str> {
+    pub fn linked_holder(&self, path: Spelling<'_>, flavour: Flavour) -> Option<Cow<'static, str>> {
         let links = self.links.as_ref()?.tree();
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -193,25 +195,28 @@ impl Resolver {
         // the folder a link is in.
         for cut in self.cuts(path, text, flavour) {
             let Some(cut) = cut else {
-                return Some(Place::Unknown.words());
+                return Some(Cow::Borrowed(crate::place::UNKNOWN_WORDS));
             };
             if cut.lent {
                 continue;
             }
             if let Some(held) = links.held(&cut.loc, &self.budget) {
-                found = Some(found.map_or(held, |known| known.max(held)));
+                found = Some(match &found {
+                    Some(known) => known.max(&held),
+                    None => held,
+                });
             }
         }
         let held = found?;
         let serious = matches!(
-            held.place,
+            &held.place,
             Place::Sensitive(_, Sensitivity::Secret)
                 | Place::Protected(_)
                 | Place::Home { .. }
-                | Place::Top("the root of the disk")
+                | Place::Top(TopKind::DiskRoot)
                 | Place::Disk
                 | Place::Unknown
         );
-        (serious || held.reaches).then(|| held.place.words())
+        (serious || held.reaches).then(|| held.place.into_words())
     }
 }

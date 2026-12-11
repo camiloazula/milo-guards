@@ -3,7 +3,7 @@
 use super::*;
 use crate::resolve::matching::pattern_matches;
 use crate::spelling::glob;
-use crate::{testing, Paths, Place, Protected, ProtectedKind};
+use crate::{testing, Paths, Place, Protected, ProtectedKind, TopKind};
 
 const SETTINGS: &str = "the agent's settings";
 
@@ -29,19 +29,19 @@ fn kinds(paths: Paths, files: &[&str], folders: &[&str]) -> Paths {
 #[test]
 fn a_protected_path_and_everything_under_it_is_protected() {
     let paths = gated(testing::posix(), &["/home/me/.agent"]);
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        ("/home/me/.agent", protected),
-        ("/home/me/.agent/config.yaml", protected),
-        ("/home/me/.agent/a/../rules", protected),
-        ("/home/me/.agent/*", protected),
-        ("/home/me/.agent/*.yaml", protected),
-        ("/home/me/.agent/", protected),
-        ("/home/me/.agent/.", protected),
-        ("/home/me/x/../.agent", protected),
+        ("/home/me/.agent", protected.clone()),
+        ("/home/me/.agent/config.yaml", protected.clone()),
+        ("/home/me/.agent/a/../rules", protected.clone()),
+        ("/home/me/.agent/*", protected.clone()),
+        ("/home/me/.agent/*.yaml", protected.clone()),
+        ("/home/me/.agent/", protected.clone()),
+        ("/home/me/.agent/.", protected.clone()),
+        ("/home/me/x/../.agent", protected.clone()),
         // Names compare without case on every host.
-        ("/home/me/.AGENT", protected),
-        ("/home/me/.Agent/Rules", protected),
+        ("/home/me/.AGENT", protected.clone()),
+        ("/home/me/.Agent/Rules", protected.clone()),
         // The home directory is a home directory, and keeps its words.
         ("/home/me", Place::Home { exact: true }),
         ("/home", Place::Home { exact: false }),
@@ -66,15 +66,15 @@ fn a_protected_path_wins_over_the_workspace_and_a_temporary_folder() {
         testing::posix(),
         &["/home/me/work/repo/.agent", "/tmp/state"],
     );
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        (".agent", protected),
-        (".agent/rules", protected),
-        (".AGENT/rules", protected),
-        ("/home/me/work/repo/.agent/rules", protected),
+        (".agent", protected.clone()),
+        (".agent/rules", protected.clone()),
+        (".AGENT/rules", protected.clone()),
+        ("/home/me/work/repo/.agent/rules", protected.clone()),
         ("src/main.rs", Place::Inside),
         (".agentrc", Place::Inside),
-        ("/tmp/state/x", protected),
+        ("/tmp/state/x", protected.clone()),
         ("/tmp/other", Place::Temp { exact: false }),
     ] {
         assert_eq!(at(&paths, path, POSIX), place, "{path}");
@@ -94,13 +94,13 @@ fn a_folder_holding_a_protected_path_is_protected_when_it_would_be_harmless() {
         &["/home/me/work/repo/conf/app/x.yaml"],
         &[],
     );
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        ("conf", protected),
-        ("conf/app", protected),
-        ("conf/app/x.yaml", protected),
-        ("./conf/../conf/app", protected),
-        ("CONF", protected),
+        ("conf", protected.clone()),
+        ("conf/app", protected.clone()),
+        ("conf/app/x.yaml", protected.clone()),
+        ("./conf/../conf/app", protected.clone()),
+        ("CONF", protected.clone()),
         // Not holding it.
         ("conf/other.txt", Place::Inside),
         ("conf/app/y.yaml", Place::Inside),
@@ -111,7 +111,7 @@ fn a_folder_holding_a_protected_path_is_protected_when_it_would_be_harmless() {
         ("/home/me/work/repo", Place::Workspace { exact: true }),
         ("/home/me/work", Place::Workspace { exact: false }),
         ("/home/me", Place::Home { exact: true }),
-        ("/", Place::Top("the root of the disk")),
+        ("/", Place::Top(TopKind::DiskRoot)),
     ] {
         assert_eq!(at(&paths, path, POSIX), place, "{path}");
     }
@@ -142,32 +142,32 @@ fn a_pattern_that_picks_a_protected_path_or_its_folder_is_protected() {
         ],
         &["/home/me/work/repo/.agent"],
     );
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        ("set*", protected),
-        ("S*", protected),
-        ("*.yaml", protected),
-        ("settings.y?ml", protected),
-        ("[s]ettings.yaml", protected),
-        ("/home/me/work/repo/s*", protected),
-        ("src/*/../../set*", protected),
-        (".a*", protected),
-        (".agent/*", protected),
+        ("set*", protected.clone()),
+        ("S*", protected.clone()),
+        ("*.yaml", protected.clone()),
+        ("settings.y?ml", protected.clone()),
+        ("[s]ettings.yaml", protected.clone()),
+        ("/home/me/work/repo/s*", protected.clone()),
+        ("src/*/../../set*", protected.clone()),
+        (".a*", protected.clone()),
+        (".agent/*", protected.clone()),
         // A protected file has nothing below it.
         ("set*/x", Place::Inside),
         ("**/y.yaml", Place::Inside),
         ("**/*.rs", Place::Inside),
         ("**/conf/*/y*", Place::Inside),
         // A pattern that picks the folder holding one.
-        ("c*", protected),
-        ("conf/a*", protected),
-        ("conf/a*/x.yaml", protected),
-        ("*/*/*.yaml", protected),
-        ("*/*/x.y*", protected),
-        ("**/x.yaml", protected),
-        ("conf/**", protected),
-        ("conf/**/x.yaml", protected),
-        ("**/**/x.yaml", protected),
+        ("c*", protected.clone()),
+        ("conf/a*", protected.clone()),
+        ("conf/a*/x.yaml", protected.clone()),
+        ("*/*/*.yaml", protected.clone()),
+        ("*/*/x.y*", protected.clone()),
+        ("**/x.yaml", protected.clone()),
+        ("conf/**", protected.clone()),
+        ("conf/**/x.yaml", protected.clone()),
+        ("**/**/x.yaml", protected.clone()),
         // What the pattern cannot pick stays the agent's own.
         ("*.log", Place::Inside),
         ("src/*.rs", Place::Inside),
@@ -190,10 +190,10 @@ fn a_pattern_that_picks_a_protected_path_or_its_folder_is_protected() {
     // A pattern in a temporary folder.
     let temp = gated(testing::posix(), &["/tmp/state/x"]);
     for (path, place) in [
-        ("/tmp/state/*", protected),
-        ("/tmp/state/x*", protected),
-        ("/tmp/*/x", protected),
-        ("/tmp/s*", protected),
+        ("/tmp/state/*", protected.clone()),
+        ("/tmp/state/x*", protected.clone()),
+        ("/tmp/*/x", protected.clone()),
+        ("/tmp/s*", protected.clone()),
         ("/tmp/state/y*", Place::Temp { exact: false }),
         ("/tmp/*.log", Place::Temp { exact: false }),
         ("/tmp/*", Place::Temp { exact: true }),
@@ -211,24 +211,24 @@ fn a_pattern_that_picks_a_protected_path_or_its_folder_is_protected() {
 
 #[test]
 fn only_a_protected_folder_has_something_below_a_pattern_part() {
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     let file = kinds(
         testing::posix(),
         &["/home/me/work/repo/conf/app/x.yaml"],
         &[],
     );
     for (path, place) in [
-        ("**/x.yaml", protected),
-        ("**/x.*", protected),
-        ("conf/**", protected),
-        ("conf/*/x.yaml", protected),
-        ("conf", protected),
-        ("conf/app/x.yaml", protected),
+        ("**/x.yaml", protected.clone()),
+        ("**/x.*", protected.clone()),
+        ("conf/**", protected.clone()),
+        ("conf/*/x.yaml", protected.clone()),
+        ("conf", protected.clone()),
+        ("conf/app/x.yaml", protected.clone()),
         ("**/y.yaml", Place::Inside),
         ("**/*.rs", Place::Inside),
         ("**/*.pyc", Place::Inside),
         ("*/*/x.yaml/z", Place::Inside),
-        ("conf/app/x.yaml/*", protected),
+        ("conf/app/x.yaml/*", protected.clone()),
     ] {
         assert_eq!(at(&file, path, POSIX), place, "{path}");
     }
@@ -243,13 +243,13 @@ fn only_a_protected_folder_has_something_below_a_pattern_part() {
 #[test]
 fn globstar_stars_can_take_the_protected_name_itself() {
     let paths = gated(testing::posix(), &["/home/me/work/repo/cfg"]);
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        ("**/rules", protected),
-        ("**/*.yaml", protected),
-        ("**/*.rs", protected),
-        ("**/cfg", protected),
-        ("**/cfg/x", protected),
+        ("**/rules", protected.clone()),
+        ("**/*.yaml", protected.clone()),
+        ("**/*.rs", protected.clone()),
+        ("**/cfg", protected.clone()),
+        ("**/cfg/x", protected.clone()),
         ("src/**/x", Place::Inside),
         // A star part does not take a hidden name.
         ("**", Place::Workspace { exact: true }),
@@ -269,14 +269,14 @@ fn a_windows_protected_path_compares_without_case() {
         testing::windows(),
         &[r"C:\Users\me\.agent", r"C:\Users\me\dev\repo\.agent"],
     );
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        (r"C:\Users\me\.agent", protected),
-        (r"c:\users\ME\.AGENT\config.yaml", protected),
-        (r"C:/Users/me/.agent/config.yaml", protected),
-        (r"C:\Users\me\.agent.\config.yaml", protected),
-        (r"C:\Users\me\.agent\*", protected),
-        (r".agent\rules", protected),
+        (r"C:\Users\me\.agent", protected.clone()),
+        (r"c:\users\ME\.AGENT\config.yaml", protected.clone()),
+        (r"C:/Users/me/.agent/config.yaml", protected.clone()),
+        (r"C:\Users\me\.agent.\config.yaml", protected.clone()),
+        (r"C:\Users\me\.agent\*", protected.clone()),
+        (r".agent\rules", protected.clone()),
         (r"src\main.rs", Place::Inside),
         (r"C:\Users\me\.agents", Place::Outside),
         (r"C:\Users\me", Place::Home { exact: true }),
@@ -304,7 +304,7 @@ fn a_protected_path_compares_without_case_on_a_mac_too() {
     ] {
         assert_eq!(
             at(&paths, path, POSIX),
-            Place::Protected(SETTINGS),
+            Place::Protected(SETTINGS.into()),
             "{path}"
         );
     }
@@ -317,17 +317,17 @@ fn a_windows_short_name_is_the_protected_name() {
         &[r"C:\Users\me\dev\repo\conf\settings.yaml"],
         &[r"C:\Users\me\dev\repo\.agent"],
     );
-    let protected = Place::Protected(SETTINGS);
+    let protected = Place::Protected(SETTINGS.into());
     for (path, place) in [
-        (r"AGENT~1\rules", protected),
-        (r"agent~1", protected),
-        (r"AGENT~2\rules", protected),
-        (r"AG1B2C~1\rules", protected),
-        (r"AGENT~*\rules", protected),
-        (r"conf\SETTIN~1.YAM", protected),
+        (r"AGENT~1\rules", protected.clone()),
+        (r"agent~1", protected.clone()),
+        (r"AGENT~2\rules", protected.clone()),
+        (r"AG1B2C~1\rules", protected.clone()),
+        (r"AGENT~*\rules", protected.clone()),
+        (r"conf\SETTIN~1.YAM", protected.clone()),
         (r"conf\SETTIN~1.YAML", Place::Inside),
         (r"conf\SETTIN~1", Place::Inside),
-        (r"conf\settin~1.yam", protected),
+        (r"conf\settin~1.yam", protected.clone()),
         (r"conf\SETTIN~*", protected),
         // Another name's short form is another name.
         (r"AGEN~1\rules", Place::Inside),
@@ -367,8 +367,14 @@ fn protected_paths_are_added_by_each_call() {
     let paths = paths
         .with_protected([Protected::folder("/home/me/.a", "one")])
         .with_protected([Protected::folder("/home/me/.b", "two")]);
-    assert_eq!(at(&paths, "/home/me/.a/x", POSIX), Place::Protected("one"));
-    assert_eq!(at(&paths, "/home/me/.b/x", POSIX), Place::Protected("two"));
+    assert_eq!(
+        at(&paths, "/home/me/.a/x", POSIX),
+        Place::Protected("one".into())
+    );
+    assert_eq!(
+        at(&paths, "/home/me/.b/x", POSIX),
+        Place::Protected("two".into())
+    );
 }
 
 #[test]

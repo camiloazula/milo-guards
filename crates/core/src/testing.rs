@@ -74,7 +74,7 @@ pub fn picks_work_of_each(
     paths: &Paths,
     spellings: &[&str],
     flavour: Flavour,
-) -> (Vec<usize>, Vec<Option<&'static str>>) {
+) -> (Vec<usize>, Vec<Option<std::borrow::Cow<'static, str>>>) {
     Resolver::picks_work_of_each(paths, spellings, flavour)
 }
 

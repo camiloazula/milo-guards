@@ -7,12 +7,13 @@
 //! provider paths (`HKLM:\Software`, `FileSystem::C:\x`), PowerShell's
 //! `$null`, brace lists, and a `cd` that moved the line.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use milo_guards_core::spelling::glob;
 use milo_guards_core::{Flavour, Paths, Spelling};
 
-pub(crate) use milo_guards_core::Place;
+pub(crate) use milo_guards_core::{Place, TopKind};
 
 use crate::unit::Arg;
 use crate::Shell;
@@ -634,7 +635,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
         links: Links,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let shell = self.reading_of(dir, arg, shell);
         // A plain name holds no home directory, named secrets or not.
         if dir.is_none()
@@ -646,11 +647,8 @@ impl ShellResolver {
         let arg = within(dir, arg, shell);
         let text = arg.known()?;
         let holds = |place: Place| {
-            matches!(
-                place,
-                Place::Home { .. } | Place::Top("the root of the disk")
-            )
-            .then(|| place.words())
+            matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))
+                .then(|| place.into_words())
         };
         if let Some(words) = holds(self.place_of(text, shell, hidden, Hold::Whole)) {
             return Some(words);
@@ -687,7 +685,7 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if self.linked == Linked::None {
             return None;
         }
@@ -695,7 +693,7 @@ impl ShellResolver {
         self.linked_of(arg.known()?, shell)
     }
 
-    fn linked_of(&self, text: &str, shell: Shell) -> Option<&'static str> {
+    fn linked_of(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
         if self.linked == Linked::None || brace_list(text) {
             return None;
         }
@@ -712,7 +710,7 @@ impl ShellResolver {
 
     /// What the kernel serves that `text` names, in a POSIX shell: see
     /// [`milo_guards_core::Resolver::kernel`].
-    fn kernel(&self, text: &str, shell: Shell) -> Option<&'static str> {
+    fn kernel(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
         if shell != Shell::Posix || brace_list(text) {
             return None;
         }
@@ -721,7 +719,9 @@ impl ShellResolver {
             Start::Home(rest) => Spelling::Home(rest),
             _ => return None,
         };
-        self.core.kernel(spelling, Flavour::Posix)
+        self.core
+            .kernel(spelling, Flavour::Posix)
+            .map(Cow::Borrowed)
     }
 }
 

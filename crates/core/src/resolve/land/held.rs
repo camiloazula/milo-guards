@@ -113,11 +113,11 @@ impl Tree {
                     place: resolver.judge(loc, flavour, Holding::Judged),
                     reaches: resolver.reaches_at(loc, &[], flavour, Dotglob::On, Depth::Deep),
                 },
-                None => unknown,
+                None => unknown.clone(),
             };
             links.push((node, own, landed.clone()));
         }
-        let mut held: Vec<Held> = links.iter().map(|(_, own, _)| *own).collect();
+        let mut held: Vec<Held> = links.iter().map(|(_, own, _)| own.clone()).collect();
         let mut settled = false;
         for _ in 0..MOST_ROUNDS {
             self.gather(&links, &held);
@@ -127,8 +127,8 @@ impl Tree {
                     let below = landed
                         .as_ref()
                         .and_then(|loc| self.node_of(loc, mounts, budget))
-                        .and_then(|node| self.nodes[node as usize].held);
-                    below.map_or(*own, |below| own.max(below))
+                        .and_then(|node| self.nodes[node as usize].held.as_ref());
+                    below.map_or_else(|| own.clone(), |below| own.max(below))
                 })
                 .collect();
             if next == held {
@@ -156,16 +156,20 @@ impl Tree {
         for ((node, _, _), each) in links.iter().zip(held) {
             if each.matters() {
                 let node = &mut self.nodes[*node as usize];
-                node.held = Some(node.held.map_or(*each, |known| known.max(*each)));
+                node.held = Some(
+                    node.held
+                        .as_ref()
+                        .map_or_else(|| each.clone(), |known| known.max(each)),
+                );
             }
         }
         // Children always come after their parents in `nodes`, so one pass
         // from the end carries each up.
         for at in (0..self.nodes.len()).rev() {
-            let mut held = self.nodes[at].held;
+            let mut held = self.nodes[at].held.clone();
             for &(_, child) in &self.nodes[at].children {
-                if let Some(below) = self.nodes[child as usize].held {
-                    held = Some(held.map_or(below, |known| known.max(below)));
+                if let Some(below) = &self.nodes[child as usize].held {
+                    held = Some(held.map_or_else(|| below.clone(), |known| known.max(below)));
                 }
             }
             self.nodes[at].held = held;
@@ -190,7 +194,7 @@ impl Tree {
             });
         }
         let node = self.node_of(loc, &Mounts::default(), budget)?;
-        self.nodes[node as usize].held
+        self.nodes[node as usize].held.clone()
     }
 
     /// Whether a link's name holds a wildcard character.
