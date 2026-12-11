@@ -545,7 +545,7 @@ fn every_case_of_the_code_reader_is_judged() {
     // The reader's own cases, each in its own language and in the other, on
     // each machine: none panics, an answer is the same twice, and code is
     // safe only where the reader reads it whole. The agreement with the
-    // shell guard is the front door's (`crates/guards/tests/agree_code.rs`).
+    // shell guard is the front door's (`crates/guards/tests/agree_code/`).
     let cases = reader_cases();
     assert!(
         cases.len() > 200,

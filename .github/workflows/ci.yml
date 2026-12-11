@@ -86,7 +86,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
 
       # Every recipe of `just verify` but `timing`, in its order
-      # (`crates/guards/tests/ci_jobs.rs` checks it).
+      # (`crates/guards/tests/ci_jobs/` checks it).
       - run: just format-check lint coverage doc-test doc no-inline deny
         timeout-minutes: 50
 
@@ -164,7 +164,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
 
       # just runs a recipe's lines with `sh`, on Windows too: the runner has
-      # Git for Windows' `sh` on its PATH (`crates/guards/tests/ci_jobs.rs`
+      # Git for Windows' `sh` on its PATH (`crates/guards/tests/ci_jobs/`
       # checks the job runs this recipe alone).
       - run: just test
         timeout-minutes: 45
@@ -212,7 +212,7 @@ jobs:
 
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
 
-      # `crates/guards/tests/ci_jobs.rs` checks the job runs this recipe
+      # `crates/guards/tests/ci_jobs/` checks the job runs this recipe
       # alone.
       - run: just oldest-rust
         timeout-minutes: 45
@@ -271,7 +271,7 @@ jobs:
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
 
       # The report says which shell it compared against, at which version
-      # (`crates/guards/tests/ci_jobs.rs` checks the job runs this alone).
+      # (`crates/guards/tests/ci_jobs/` checks the job runs this alone).
       - run: just grammars --require bash --entries
         timeout-minutes: 30
 
@@ -316,7 +316,7 @@ jobs:
 
       - uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
 
-      # `crates/guards/tests/ci_jobs.rs` checks the job runs this recipe
+      # `crates/guards/tests/ci_jobs/` checks the job runs this recipe
       # alone.
       - run: just semver
         timeout-minutes: 20

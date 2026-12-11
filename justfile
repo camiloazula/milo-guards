@@ -9,7 +9,7 @@
 # use these crates.
 
 # The oldest Rust the crates support: `rust-version` in Cargo.toml, which
-# names it, and `crates/guards/tests/toolchain.rs` keeps this the same.
+# names it, and `crates/guards/tests/toolchain/` keeps this the same.
 oldest_rust := "1.90"
 
 # Plain `just` lists the available recipes.
@@ -161,7 +161,7 @@ no-inline:
 # Metadata only, no build. The fuzz tool's lockfile is read too: its
 # harness (`libfuzzer-sys` and what it builds on) is in no build of the
 # workspace, and every other package of it is the workspace's
-# (`crates/guards/tests/contract.rs`).
+# (`crates/guards/tests/contract/`).
 # Dependency gates (deny.toml): bans, licences and sources, of the workspace and the fuzz tool.
 deny:
     cargo deny check bans licenses sources
@@ -180,7 +180,7 @@ advisories:
 # commit empties it again, since its version then says the bump
 # (CONTRIBUTING.md, Releasing). It is not the bump the next release makes:
 # an addition makes it a minor one too, and leaves this empty.
-# `crates/guards/tests/ci_jobs.rs` holds it to one of the two, and empty
+# `crates/guards/tests/ci_jobs/` holds it to one of the two, and empty
 # when the Unreleased section is. That check is one-sided, and accepted so:
 # `minor` set beside entries that break nothing passes it, and keeps the
 # semver job green for the rest of the cycle.
