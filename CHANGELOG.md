@@ -548,6 +548,12 @@ a caller is here, what it changes inside a guard is in the commits.
   (`su -ctrue -c 'rm -rf ~'` is `delete`). `podman exec -iu USER -l CMD`
   starts the command at `CMD`, not at `USER`. No other answer moved.
 
+- `milo-guards-shell` and `milo-guards-code` build again with any set of
+  their features. Since the 0.4.0 file splits, the shell crate failed to
+  compile without the internal `__testing` feature (an import of a type
+  only that feature defines), and the code crate failed with Perl on and
+  Ruby off; a few re-exports only the test kit reads warned elsewhere.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

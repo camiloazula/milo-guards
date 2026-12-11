@@ -2,6 +2,7 @@
 //! unit, and the state it keeps of folders, bodies and repeats.
 
 use super::locations::Dir;
+#[cfg(feature = "__testing")]
 use super::parse::Parsed;
 use crate::located::Placing;
 use crate::startup::Startup;
