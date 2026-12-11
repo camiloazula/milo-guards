@@ -151,7 +151,8 @@ impl Split {
             if self.bodies > 0 {
                 self.write_in_body.push(self.writes.len());
             }
-            let valued = also && self.readings.valued_other && self.elsewhere.contains(&dir);
+            let valued =
+                also && self.readings.valued_other && self.locations.elsewhere.contains(&dir);
             self.writes.push(Write {
                 shell,
                 target: target.clone(),
@@ -168,7 +169,7 @@ impl Split {
         // and one from the folder a unit started in only when that was
         // certain.
         let unsure = match &self.opens_from {
-            OpensFrom::Line => !self.elsewhere.is_empty(),
+            OpensFrom::Line => !self.locations.elsewhere.is_empty(),
             OpensFrom::Start(start) => start.unsure,
             OpensFrom::Both(..) | OpensFrom::Among(_) => true,
         };
@@ -176,7 +177,7 @@ impl Split {
             self.unsure_writes.push(Write {
                 shell,
                 target,
-                dir: self.dir.clone(),
+                dir: self.locations.dir.clone(),
                 hidden,
                 place,
                 spot,

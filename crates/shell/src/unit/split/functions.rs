@@ -22,10 +22,10 @@ impl Split {
             // the background, a subshell, a substitution, a pipeline stage
             // or a script in a process of its own.
             replaces: self.branches == 0 && self.repeats == 0 && self.apart == 0,
-            dir: self.dir.clone(),
-            moves: self.moves,
+            dir: self.locations.dir.clone(),
+            moves: self.cds.in_shell,
             first: self.units.len(),
-            unsure: self.maybe_moved || self.repeats > 0,
+            unsure: self.locations.maybe_moved || self.repeats > 0,
             opens,
             here: self.opens_here(),
         }
@@ -129,7 +129,7 @@ impl Split {
         // background or behind a wrapper may or may not reach the line; the
         // walk reads it as moving, and the call is placed from the folder
         // of the definition and from where the walk's line is.
-        let moves = self.moves != moves_before
+        let moves = self.cds.in_shell != moves_before
             || self.units.get(first..).into_iter().flatten().any(|unit| {
                 self.names.calling(unit).into_iter().any(|index| {
                     self.reaching
@@ -155,7 +155,7 @@ impl Split {
             self.reaching.push(Reaching {
                 name,
                 dir,
-                moved: self.moved,
+                moved: self.cds.all,
                 unsure,
                 moves,
                 opens,
@@ -172,7 +172,7 @@ impl Split {
     /// nothing has moved the line since, no earlier call moved it, and the
     /// line was surely there when it was defined.
     pub(super) fn note_call(&mut self, unit: &Unit) {
-        let (moved, repeats) = (self.moved, self.repeats);
+        let (moved, repeats) = (self.cds.all, self.repeats);
         let mut unsure = Vec::new();
         let at = self.units.len();
         for index in self.names.note(unit, at) {
@@ -211,7 +211,7 @@ impl Split {
     /// is called in a loop or a function body is called again after any `cd`
     /// that comes later in it.
     pub(crate) fn settle_functions(&mut self) {
-        let moved = self.moved;
+        let moved = self.cds.all;
         let mut unsure = Vec::new();
         for function in &mut self.reaching {
             if function.opens && function.looped && !function.flagged && function.moved != moved {

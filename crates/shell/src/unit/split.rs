@@ -17,6 +17,7 @@ use crate::{dotglob, extended, startup, Finding, Rule, Shell};
 
 mod assignments;
 mod bodies;
+mod cds;
 mod chain;
 mod cmd_state;
 mod code;
@@ -25,6 +26,7 @@ mod flow;
 mod folders;
 mod functions;
 mod kept;
+mod locations;
 mod notes;
 mod opens;
 mod options;
@@ -40,9 +42,11 @@ mod rerun;
 mod stacks;
 mod zsh_repeat;
 
+pub(crate) use cds::Cds;
 pub(crate) use chain::{Chain, Link, List};
 pub(crate) use cmd_state::CmdState;
 pub(crate) use kept::Kept;
+pub(crate) use locations::Locations;
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use output::{Binding, Importing, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
@@ -115,87 +119,15 @@ pub(crate) struct Split {
     /// The stage of an outer pipeline that a pipeline runs in, when it runs
     /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
     pub(crate) parents: HashMap<usize, Stage>,
-    /// Where the `cd`s read so far moved to.
-    pub(super) dir: Dir,
-    /// Whether `dir` is a place the line moved to that may hold code (see
-    /// [`holds_code`]) or is only known when it runs, kept as the `cd`s are
-    /// read so the folder's whole name is not read again after each one.
-    pub(super) dir_code: bool,
+    /// Where the line is: the folder the `cd`s read so far moved it to, and the
+    /// others it may be in.
+    pub(crate) locations: Locations,
     /// Where the redirects being read open their files from (see
     /// [`OpensFrom`]).
     pub(super) opens_from: OpensFrom,
-    /// For each range of units [`Self::starts_in`] has read, the index of the
-    /// unit in it that moves the line, if one does: a command with many
-    /// redirects asks for its range once for each, and the answers must not
-    /// read the command's units again, whatever runs in between.
-    pub(super) starts: HashMap<(usize, usize), Option<usize>>,
-    /// The same for the folders of the functions a range of units calls that
-    /// move the line (see [`Self::function_starts`]).
-    pub(super) called: HashMap<(usize, usize), Vec<Dir>>,
-    /// Whether a `cd` read so far may not have moved the line: it sits in a
-    /// branch, a loop, a function body, a pipeline stage or the background,
-    /// or is the left side of `||`. Where the next `cd` starts is then not
-    /// certain.
-    pub(super) maybe_moved: bool,
-    /// The other folders the line may be in now, besides [`Self::dir`]:
-    /// where it was before each `cd` that may not have run (in a branch,
-    /// after `&&` or `||` or on the left of `||`, in a loop or a function
-    /// body, in a pipeline stage or behind a wrapper, but not in an `if
-    /// true` body), each moved on by every `cd` read since (a list of `&&`
-    /// keeps the folders it may have stopped in until it ends, see
-    /// [`Chain::stops`]). A later command's paths and redirects are judged
-    /// from each of them as well (see [`Unit::others`]), and a run of a file
-    /// the line wrote from each (see [`Unit::elsewhere`]): a file written
-    /// before such a `cd` and run after it may be the one the line runs. At
-    /// most [`MAX_ELSEWHERE`]; past that, one folder only known when it
-    /// runs.
-    pub(super) elsewhere: Vec<Dir>,
-    /// The folders the line is still in when a plain `cd` failed: one that
-    /// is not in a branch, a loop, a function body, a pipeline stage or
-    /// behind a wrapper (those are [`Self::elsewhere`]'s). A `cd` to a
-    /// folder that is not there prints an error and the shell (POSIX, cmd,
-    /// PowerShell) runs the next command where it was, so a later command's
-    /// paths and redirects are judged from each of these as well (see
-    /// [`Unit::others`]), and a file written before it and run after it may
-    /// be the one the line runs (see [`Unit::stayed`]). Each is moved on by
-    /// every `cd` read since; a command on the right side of `&&` after the
-    /// `cd` runs only when it ran, so the list keeps them until it ends (see
-    /// [`Chain::stayed`]). A `cd` that only steps up (`cd ..`) goes back
-    /// through a folder the line came through and is taken as run. At most
-    /// [`MAX_ELSEWHERE`]; past that, each file written so far is judged by
-    /// its name (see [`Self::written_by_name`]), none are kept, and the line
-    /// is [`Self::adrift`].
-    pub(super) stayed: Vec<Dir>,
-    /// The shell of the last unit the walk added, whose spelling of a folder
-    /// [`Self::distinct`] folds; `None` before the first.
-    pub(super) fold_shell: Option<Shell>,
-    /// Whether the folders a plain `cd` that failed may have left the line
-    /// in were once more than [`MAX_ELSEWHERE`]: from then on a later
-    /// command's paths are also judged from a folder only known when it
-    /// runs (see [`Unit::others`]), which stands for every folder such a
-    /// `cd` may leave the line in, so none is kept (see [`Self::set_stayed`]).
-    pub(super) adrift: bool,
-    /// How many of `writes`, and of `units`, have been judged by their name
-    /// when the folders in [`Self::stayed`] were too many.
-    pub(super) named_writes: usize,
-    pub(super) named_units: usize,
-    /// The folders the last unit added to [`Self::stayed`], when it is a
-    /// plain `cd`: the right side of `&&` after it runs only when it ran.
-    pub(super) last_stayed: Vec<Dir>,
     /// What the walk knows of a PowerShell line: its location stacks, aliases,
     /// default parameter values and drives.
     pub(crate) powershell: PowerShellState,
-    /// The units that move the line from a folder that is not certain (see
-    /// [`Self::maybe_moved`]; a loop or a function body runs again from where
-    /// its last `cd` went), by their place in `units`.
-    pub(super) unsure_starts: HashSet<usize>,
-    /// The units that move the line from a folder that may hold code (see
-    /// [`Self::dir_code`]), by their place in `units`: what the shell expands
-    /// for one before it runs is read from there (see [`Self::enter_start`]).
-    pub(super) code_starts: HashSet<usize>,
-    /// For each [`Self::enter_start`] not yet put back, where the command it
-    /// read from moved the line to; `None` for one that does not move it.
-    pub(super) aways: Vec<Option<Moved>>,
     /// What the walk knows of cmd: the drive it is on and whether command
     /// extensions are on.
     pub(crate) cmd: CmdState,
@@ -343,8 +275,6 @@ pub(crate) struct Split {
     pub(crate) startup: Rc<Vec<Startup>>,
     /// Whether the line has set more `BASH_ENV` files than it reads.
     pub(super) startup_over: bool,
-    /// What the line does to `PWD` (see [`Pwd`]).
-    pub(super) pwd: Pwd,
     /// How deep the line is inside a loop or a function body, whose
     /// commands run again with other values.
     pub(crate) repeats: usize,
@@ -428,28 +358,11 @@ pub(crate) struct Split {
     pub(super) in_body: Vec<usize>,
     pub(super) write_in_body: Vec<usize>,
     pub(super) read_in_body: Vec<usize>,
-    /// How many `cd`s this shell has run so far: a later one means an action
-    /// that runs later may run from somewhere else. A subshell or a script
-    /// in a process of its own gives the count back as it was, as it does
-    /// the directory.
-    pub(super) moves: usize,
-    /// How many `cd`s the walk has read in all, in a subshell or not, which
-    /// nothing gives back: how an action that runs later tells it holds one.
-    pub(super) moved: usize,
-    /// For each of those `cd`s, in order, where it is among the units: the
-    /// `cd`'s own unit, or the first unit read after it, or, in a loop, where
-    /// the outermost loop or body around it begins, since what the loop runs
-    /// before it runs again after it (see [`Self::uncalled_since`]).
-    pub(super) moved_at: Vec<usize>,
+    /// The `cd`s the walk has read, and where each is among the units.
+    pub(crate) cds: Cds,
     /// Whether the line has an action that runs later (see [`Self::later`]),
     /// kept once those are settled.
     pub(super) ever_later: bool,
-    /// How many of them go to a folder that is not a whole path the line
-    /// writes out (`cd sub`, `cd ..`, `cd -`, `cd "$d"`, a folder a location
-    /// stack gives back): one that goes to where it starts from. A loop
-    /// whose `cd`s all go to a whole path (`cd /srv/app`) starts each pass
-    /// in a folder its first pass may end in (see [`Split::end_body`]).
-    pub(super) relative_moves: usize,
     /// The actions that run later in this shell (a `trap`'s script).
     pub(super) later: Vec<Later>,
     /// The values of the variables Ruby loads code through that each loop
@@ -465,13 +378,6 @@ pub(crate) struct Split {
     /// The loops and function bodies that may run again from a folder only
     /// known when it runs (see [`Split::settle_bodies`]).
     pub(super) reruns: Vec<Body>,
-    /// Every folder the line may be in when it ends (see
-    /// [`Split::note_end`]): where zsh runs a `TRAPEXIT` function.
-    pub(super) end: Vec<Dir>,
-    /// Where the line was before each folder a wrapper started its program
-    /// in (see [`Self::start_in`]), to put it back once that program is
-    /// read.
-    pub(super) folders: Vec<Place>,
     /// How much nested script text has been read, in bytes (and one for
     /// each script), and how much of the line has been read again (see
     /// [`read_again`]): a line that makes the same script be read again and
@@ -598,13 +504,13 @@ impl Split {
 
     /// The folder the `cd`s read so far moved the line to.
     pub(crate) fn directory(&self) -> Dir {
-        self.dir.clone()
+        self.locations.dir.clone()
     }
 
     /// Whether the line makes the shell keep the physical path (`cd -P`,
     /// `set -P`), which follows a link before it applies a `..`.
     pub(crate) fn physical(&self) -> bool {
-        self.pwd.physical
+        self.locations.pwd.physical
     }
 
     /// Whether the line runs on Windows (see [`Split::windows`]).
@@ -654,13 +560,13 @@ impl Split {
         if unit.place.0.is_none() && self.placing.is_some() {
             unit.place = self.placed_here();
         }
-        self.fold_shell = Some(unit.shell);
-        unit.dir.clone_from(&self.dir);
-        unit.elsewhere.clone_from(&self.elsewhere);
-        unit.stayed.clone_from(&self.stayed);
-        unit.adrift = self.adrift;
+        self.locations.fold_shell = Some(unit.shell);
+        unit.dir.clone_from(&self.locations.dir);
+        unit.elsewhere.clone_from(&self.locations.elsewhere);
+        unit.stayed.clone_from(&self.locations.stayed);
+        unit.adrift = self.locations.adrift;
         unit.argument_variables = self.argument_variables.clone();
-        self.last_stayed.clear();
+        self.locations.last_stayed.clear();
         unit.hidden = self.hidden();
         unit.repeated = self.repeats > 0;
         self.note_call(&unit);
@@ -701,7 +607,7 @@ impl Split {
             self.in_body.push(self.units.len());
         }
         if unit.shell == Shell::Posix && makes_physical(&unit) {
-            self.pwd.physical = true;
+            self.locations.pwd.physical = true;
         }
         if unit.shell == Shell::PowerShell && unit.key().as_deref() == Some("new-psdrive") {
             self.powershell.psdrive = true;
@@ -734,8 +640,8 @@ impl Split {
             // A `cd` in a loop or a function body starts from where the
             // last pass left the line; one after a `cd` that may not have
             // moved it starts from a place that is not certain either.
-            if self.repeats > 0 || self.maybe_moved {
-                self.unsure_starts.insert(self.units.len());
+            if self.repeats > 0 || self.locations.maybe_moved {
+                self.cds.unsure_starts.insert(self.units.len());
             }
             // Whether this one moved the line is not certain when it may not
             // have run, or runs in a process of its own: a pipeline stage,
@@ -746,7 +652,7 @@ impl Split {
                 || unit.stage.is_some()
                 || !unit.wrappers.is_empty()
             {
-                self.maybe_moved = true;
+                self.locations.maybe_moved = true;
                 // An `if true` body surely runs, so its `cd` does not leave
                 // the line where it was; nor does a stage of a PowerShell
                 // pipeline (each of its commands is one), which runs in the
@@ -763,7 +669,7 @@ impl Split {
         // command as written left it too, which is not a `cd` that failed.
         if moved.is_some() {
             let forced = self.readings.valued && !unsure;
-            let alone = self.elsewhere.is_empty() && !self.adrift;
+            let alone = self.locations.elsewhere.is_empty() && !self.locations.adrift;
             self.readings.valued_other = forced && (alone || self.readings.valued_other);
             unsure |= forced;
         }
@@ -786,17 +692,16 @@ impl Split {
         } else {
             None
         };
-        if moved.is_some() && self.dir_code {
-            self.code_starts.insert(self.units.len());
+        if moved.is_some() && self.locations.dir_code {
+            self.cds.code_starts.insert(self.units.len());
         }
         if let (Some(_), Some(saved)) = (&moved, back) {
-            self.moves += 1;
-            self.moved += 1;
+            self.cds.count();
             self.note_moved();
-            self.relative_moves += 1;
-            self.dir = saved.dir;
-            self.dir_code = saved.dir_code;
-            self.pwd.unplain |= self.dir_code;
+            self.cds.relative += 1;
+            self.locations.dir = saved.dir;
+            self.locations.dir_code = saved.dir_code;
+            self.locations.pwd.unplain |= self.locations.dir_code;
             self.set_elsewhere(saved.elsewhere);
             self.set_stayed(saved.stayed);
         } else if let Some(target) = moved {

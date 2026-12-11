@@ -17,7 +17,7 @@ impl Split {
             Some(std::mem::take(&mut self.chain))
         };
         List {
-            moves: self.moves,
+            moves: self.cds.in_shell,
             places: self.places(),
             outer,
         }
@@ -46,10 +46,10 @@ impl Split {
     /// `cd` just before it that failed is when it runs (see
     /// [`Self::stayed`]).
     pub(crate) fn list_or(&mut self, list: &List) {
-        self.last_stayed.clear();
+        self.locations.last_stayed.clear();
         self.chain.or = true;
-        if self.moves != list.moves {
-            self.maybe_moved = true;
+        if self.cds.in_shell != list.moves {
+            self.locations.maybe_moved = true;
             self.chain.stops.extend(list.places.iter().cloned());
         }
         self.add_stops();
@@ -64,15 +64,15 @@ impl Split {
     /// the left side may have failed, which only the right side reads;
     /// [`Self::exited`] puts it back when that side ends.
     pub(crate) fn exits_after(&self) -> Exit {
-        let mut stayed = self.stayed.clone();
-        stayed.retain(|folder| !self.last_stayed.contains(folder));
+        let mut stayed = self.locations.stayed.clone();
+        stayed.retain(|folder| !self.locations.last_stayed.contains(folder));
         Exit {
-            dir: self.dir.clone(),
-            dir_code: self.dir_code,
+            dir: self.locations.dir.clone(),
+            dir_code: self.locations.dir_code,
             drive: self.cmd.current,
             drive_guess: self.cmd.guess,
-            maybe_moved: self.maybe_moved,
-            elsewhere: self.elsewhere.clone(),
+            maybe_moved: self.locations.maybe_moved,
+            elsewhere: self.locations.elsewhere.clone(),
             stayed,
         }
     }
@@ -82,14 +82,14 @@ impl Split {
     /// The `cd`s read since still count as read (see [`Self::moves`]), which
     /// only makes a later action less certain of where it runs.
     pub(crate) fn exited(&mut self, exit: Exit) {
-        self.dir = exit.dir;
-        self.dir_code = exit.dir_code;
+        self.locations.dir = exit.dir;
+        self.locations.dir_code = exit.dir_code;
         self.cmd.current = exit.drive;
         self.cmd.guess = exit.drive_guess;
-        self.maybe_moved = exit.maybe_moved;
-        self.elsewhere = exit.elsewhere;
-        self.stayed = exit.stayed;
-        self.last_stayed.clear();
+        self.locations.maybe_moved = exit.maybe_moved;
+        self.locations.elsewhere = exit.elsewhere;
+        self.locations.stayed = exit.stayed;
+        self.locations.last_stayed.clear();
         self.chain.stops.clear();
         self.chain.stayed.clear();
     }
@@ -101,7 +101,7 @@ impl Split {
     /// judged from the folders that `cd` may have stayed in too (see
     /// [`Self::link_start`]).
     pub(crate) fn statement(&mut self) {
-        self.last_stayed.clear();
+        self.locations.last_stayed.clear();
     }
 
     /// Begin a right side of `&&` or `||` in a list; [`Self::link_end`] ends
@@ -110,16 +110,18 @@ impl Split {
     /// stayed in when it failed are left for after the list (see
     /// [`Chain::stayed`]).
     pub(crate) fn link_start(&mut self) -> Link {
-        let held = std::mem::take(&mut self.last_stayed);
+        let held = std::mem::take(&mut self.locations.last_stayed);
         let after_cd = !held.is_empty();
         if after_cd {
-            self.stayed.retain(|folder| !held.contains(folder));
+            self.locations
+                .stayed
+                .retain(|folder| !held.contains(folder));
             self.chain.stayed.extend(held);
         }
         self.branches += 1;
         self.links += 1;
         Link {
-            moves: self.moves,
+            moves: self.cds.in_shell,
             places: self.places(),
             after_cd,
         }
@@ -137,8 +139,8 @@ impl Split {
     pub(crate) fn link_end(&mut self, list: &List, link: Link) {
         self.branches -= 1;
         self.links -= 1;
-        if self.moves != link.moves {
-            self.maybe_moved = true;
+        if self.cds.in_shell != link.moves {
+            self.locations.maybe_moved = true;
             if !link.after_cd {
                 self.chain.stops.extend(link.places);
             }
@@ -154,13 +156,13 @@ impl Split {
     fn add_stops(&mut self) {
         let stops = std::mem::take(&mut self.chain.stops);
         if !stops.is_empty() {
-            let mut folders = std::mem::take(&mut self.elsewhere);
+            let mut folders = std::mem::take(&mut self.locations.elsewhere);
             folders.extend(stops);
             self.set_elsewhere(folders);
         }
         let stayed = std::mem::take(&mut self.chain.stayed);
         if !stayed.is_empty() {
-            let mut folders = std::mem::take(&mut self.stayed);
+            let mut folders = std::mem::take(&mut self.locations.stayed);
             folders.extend(stayed);
             self.set_stayed(folders);
         }
@@ -171,13 +173,13 @@ impl Split {
     /// gives the count back, as it does the directory, so a `cd` in one has
     /// not moved the line.
     pub(crate) fn moves_so_far(&self) -> usize {
-        self.moves
+        self.cds.in_shell
     }
 
     /// How many `cd`s the walk has read, in a subshell or not, for
     /// [`Self::opens_before`].
     pub(crate) fn moved_so_far(&self) -> usize {
-        self.moved
+        self.cds.all
     }
 
     /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).

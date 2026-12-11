@@ -23,7 +23,7 @@ impl Split {
             reads: self.reads.len(),
             findings: self.findings.len(),
             importing: self.importing.len(),
-            moved: self.moved,
+            moved: self.cds.all,
             location_steps: self.powershell.stack_steps,
             variables: self.argument_variables.len(),
         }
@@ -34,21 +34,21 @@ impl Split {
     /// walk, which the deepest nesting recurses through.
     #[inline(never)]
     pub(crate) fn begin_body(&mut self) {
-        let places = std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        let places = std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
             .cloned()
             .collect();
         self.bodies_began.push(BodyStart {
             units: self.units.len(),
             writes: self.writes.len(),
             reads: self.reads.len(),
-            moves: self.moves,
-            moved: self.moved,
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             redirects: None,
             places,
-            adrift: self.adrift,
-            relative_moves: self.relative_moves,
+            adrift: self.locations.adrift,
+            relative_moves: self.cds.relative,
             variables: self.argument_variables.len(),
         });
     }
@@ -278,7 +278,7 @@ impl Split {
             self.loop_values
                 .push((start.units..self.units.len(), values));
         }
-        if self.moves != start.moves {
+        if self.cds.in_shell != start.moves {
             let (new, from, lost) = self.ends_elsewhere(&start);
             if new {
                 // A pass that starts in a folder the first may end in ends
@@ -287,7 +287,7 @@ impl Split {
                 // further (`cd sub` goes to `sub/sub`).
                 body.again = lost
                     || from.len() >= MAX_ELSEWHERE
-                    || self.relative_moves != start.relative_moves;
+                    || self.cds.relative != start.relative_moves;
                 body.from = from;
                 self.reruns.push(body);
             }
@@ -305,12 +305,12 @@ impl Split {
             .iter()
             .map(|place| folder_key(place.as_deref(), folds))
             .collect();
-        let lost = self.adrift && !start.adrift;
+        let lost = self.locations.adrift && !start.adrift;
         let (mut new, mut unknown) = (lost, lost);
         let mut from = Vec::new();
-        for place in std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        for place in std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
         {
             if !began.contains(&folder_key(place.as_deref(), folds)) {
                 new = true;
@@ -411,7 +411,7 @@ impl Split {
     fn place_calls(&mut self) {
         // (A trap function's folders are where the line ends: see
         // [`Self::note_end`].)
-        let moved = self.moved;
+        let moved = self.cds.all;
         let calls_end = self
             .function_runs
             .iter()
@@ -448,7 +448,7 @@ impl Split {
                 }
             }
         }
-        let end = std::mem::take(&mut self.end);
+        let end = std::mem::take(&mut self.locations.at_end);
         let mut bodies = Vec::with_capacity(runs.len());
         for run in &runs {
             let mut from = called.get(run.name.as_str()).cloned().unwrap_or_default();
@@ -476,7 +476,7 @@ impl Split {
         } else {
             self.units.len()
         };
-        self.moved_at.push(at);
+        self.cds.places.push(at);
     }
 
     /// Whether the body of `run` cannot run after any `cd` read since it
@@ -502,7 +502,7 @@ impl Split {
         let Some(calls_end) = calls_end else {
             return false;
         };
-        let Some(&cd) = self.moved_at.get(run.moved) else {
+        let Some(&cd) = self.cds.places.get(run.moved) else {
             return false;
         };
         cd >= run.body.units.end
@@ -605,9 +605,9 @@ impl Split {
     /// the walk puts it back where it began: every folder it may be in then
     /// (see [`Self::end`]).
     pub(crate) fn note_end(&mut self) {
-        self.end = std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        self.locations.at_end = std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
             .cloned()
             .collect();
     }
@@ -620,11 +620,11 @@ impl Split {
     /// rest of the line is read from somewhere unknown.
     pub(crate) fn end_later(&mut self, began: Began, inherited: bool) {
         self.ever_later = true;
-        if self.moved != began.moved {
-            self.dir = Some(Rc::new(Arg::Unknown(
+        if self.cds.all != began.moved {
+            self.locations.dir = Some(Rc::new(Arg::Unknown(
                 "where the action moves to".to_string(),
             )));
-            self.dir_code = true;
+            self.locations.dir_code = true;
         }
         // A location stack the action saves on or takes from is changed
         // whenever it runs.
@@ -636,8 +636,8 @@ impl Split {
             writes: began.writes..self.writes.len(),
             reads: began.reads..self.reads.len(),
             importing: began.importing..self.importing.len(),
-            moves: self.moves,
-            moved: self.moved,
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             inherited,
             own: self.ruby_values_since(began.variables),
             after: self.argument_variables.len(),
@@ -662,7 +662,7 @@ impl Split {
             if later.inherited && !later.own.is_empty() {
                 grants.push((later.units.end..self.units.len(), later.own.clone()));
             }
-            if later.moved_since(self.moves, self.moved) {
+            if later.moved_since(self.cds.in_shell, self.cds.all) {
                 self.move_later(&later);
             }
         }
@@ -708,8 +708,8 @@ impl Split {
             writes: began.writes..self.writes.len(),
             reads: began.reads..self.reads.len(),
             importing: began.importing..self.importing.len(),
-            moves: self.moves,
-            moved: self.moved,
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             inherited: false,
             own: Vec::new(),
             after: self.argument_variables.len(),

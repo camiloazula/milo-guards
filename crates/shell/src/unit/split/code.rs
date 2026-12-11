@@ -169,7 +169,7 @@ impl Split {
     pub(crate) fn imports(&mut self, code: &str) {
         let place = self.placed_here();
         self.importing.push(Importing {
-            dir: self.dir.clone(),
+            dir: self.locations.dir.clone(),
             repeated: self.repeats > 0,
             finding: Self::unread_finding(code),
             place,
@@ -194,7 +194,7 @@ impl Split {
         }
         let place = self.placed_here();
         self.importing.push(Importing {
-            dir: self.dir.clone(),
+            dir: self.locations.dir.clone(),
             repeated: self.repeats > 0,
             finding: Self::unread_finding(code),
             place,
@@ -216,7 +216,7 @@ impl Split {
         shell: Shell,
         windows_only: bool,
     ) {
-        let dir = self.moved_to(self.dir.as_deref(), folder, shell);
+        let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
         let place = self.placed_here();
         self.importing.push(Importing {
             dir: Some(Rc::new(dir)),
@@ -281,7 +281,7 @@ impl Split {
     /// line moves its folder anywhere, before it or after it, in a loop, a
     /// function, a wrapper or a script it runs.
     pub(crate) fn settle_ruby_pwd(&mut self) {
-        if self.moved > 0 || self.elsewhere_starts > 0 {
+        if self.cds.all > 0 || self.elsewhere_starts > 0 {
             if let Some(value) = self.ruby_pwd.take() {
                 self.problem(
                     Rule::Unknown,
@@ -295,6 +295,6 @@ impl Split {
     /// Whether the line moves to another folder anywhere: `cd`, `pushd`,
     /// `popd`.
     pub(crate) fn ever_moves(&self) -> bool {
-        self.moved > 0
+        self.cds.all > 0
     }
 }
