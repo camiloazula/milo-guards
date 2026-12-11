@@ -432,7 +432,7 @@ fn a_pattern_part_picks_the_same_names_however_it_is_matched() {
                 for hidden in [false, true] {
                     for windows in [false, true] {
                         assert_eq!(
-                            pattern_matches(part, name, flavour, hidden, windows),
+                            pattern_matches(part, name, flavour, hidden.into(), windows),
                             by_tokens(part, name, flavour, hidden, windows),
                             "{part:?} {name:?} {flavour:?} hidden {hidden} windows {windows}"
                         );

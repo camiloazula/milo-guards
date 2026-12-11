@@ -2,6 +2,7 @@
 
 use super::matching::{can_match_cmd, matches, matches_by, matches_case};
 use super::tokens::{tokens, Token};
+use super::{Case, Dotglob};
 use crate::Flavour;
 
 /// The hidden names the path model protects inside a workspace.
@@ -116,7 +117,7 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
             && (names
                 .clone()
                 .any(|name| matches(pattern, name, flavour, true))
-                || can_match_shape(pattern, flavour, &hex_shapes(false), false));
+                || can_match_shape(pattern, flavour, &hex_shapes(false), Case::Sensitive));
     }
     can_match_cmd(
         pattern,
@@ -131,8 +132,9 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
 #[must_use]
 pub fn can_match_git_entry_ignoring_case(pattern: &str) -> bool {
     !pattern.is_empty()
-        && (git_names().any(|name| matches_case(pattern, name, Flavour::Posix, true, true))
-            || can_match_shape(pattern, Flavour::Posix, &hex_shapes(false), true))
+        && (git_names()
+            .any(|name| matches_case(pattern, name, Flavour::Posix, Dotglob::On, Case::Folded))
+            || can_match_shape(pattern, Flavour::Posix, &hex_shapes(false), Case::Folded))
 }
 
 /// The names [`can_match_git_entry`] tries: `.git`'s top-level entries, and
@@ -202,16 +204,20 @@ pub(super) fn can_match_shape(
     pattern: &str,
     flavour: Flavour,
     shapes: &[NameShape],
-    fold: bool,
+    case: Case,
 ) -> bool {
-    let fold = fold || flavour == Flavour::Windows;
-    let readings: &[bool] = if fold { &[false] } else { &[false, true] };
+    let case = case.on(flavour);
+    let readings: &[bool] = if case.is_folded() {
+        &[false]
+    } else {
+        &[false, true]
+    };
     readings.iter().any(|&zsh| {
         let tokens = tokens(pattern, flavour, zsh);
         let optional = vec![false; tokens.len()];
         shapes.iter().any(|shape| {
             matches_by(&tokens, &optional, shape.len(), &|at, token| {
-                shape[at].iter().any(|c| token.takes(*c, fold))
+                shape[at].iter().any(|c| token.takes(*c, case))
             })
         })
     })
@@ -329,7 +335,7 @@ pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
                 let (asked, taken_by) = &mut takes[at];
                 let new = allowed & !*asked;
                 *asked |= new;
-                *taken_by |= bits(new, |c| token.takes(c, true));
+                *taken_by |= bits(new, |c| token.takes(c, Case::Folded));
                 if *taken_by & allowed != 0 {
                     go(at + 1, next);
                 }

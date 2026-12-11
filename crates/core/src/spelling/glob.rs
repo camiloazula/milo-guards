@@ -7,6 +7,79 @@
 
 use crate::Flavour;
 
+/// Whether a wildcard can match a name's leading dot: `dotglob` in bash,
+/// and always so in PowerShell and cmd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dotglob {
+    /// A wildcard matches a leading dot.
+    On,
+    /// Only a literal `.` at the start of the pattern matches a leading dot.
+    Off,
+}
+
+impl From<bool> for Dotglob {
+    fn from(hidden: bool) -> Self {
+        if hidden {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Dotglob {
+    /// This rule, or the one that is on in Windows, where a wildcard always
+    /// matches a leading dot.
+    pub(crate) fn on(self, flavour: Flavour) -> Self {
+        if flavour == Flavour::Windows {
+            Self::On
+        } else {
+            self
+        }
+    }
+
+    /// Whether a wildcard can match a leading dot.
+    pub(crate) fn is_on(self) -> bool {
+        self == Self::On
+    }
+}
+
+/// Whether names compare with their case or without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Case {
+    /// `a` and `A` are different names.
+    Sensitive,
+    /// `a` and `A` are the same name.
+    Folded,
+}
+
+impl From<bool> for Case {
+    fn from(fold: bool) -> Self {
+        if fold {
+            Self::Folded
+        } else {
+            Self::Sensitive
+        }
+    }
+}
+
+impl Case {
+    /// This case rule, or the folded one on Windows, where names always
+    /// compare without case.
+    pub(crate) fn on(self, flavour: Flavour) -> Self {
+        if flavour == Flavour::Windows {
+            Self::Folded
+        } else {
+            self
+        }
+    }
+
+    /// Whether names compare without case.
+    pub(crate) fn is_folded(self) -> bool {
+        self == Self::Folded
+    }
+}
+
 /// The characters that make a path part a pattern.
 pub(crate) const WILDCARDS: [char; 3] = ['*', '?', '['];
 

@@ -4,6 +4,7 @@ use super::matching::{climbing, is_globstar, named_matches, pattern_matches, pic
 use super::tables::SENSITIVE;
 use super::windows::known_when_run;
 use super::{above, respell, Flavour, Loc, Resolver, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, Shape};
 use crate::{Place, Sensitivity};
 
@@ -31,6 +32,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<&'static str> {
+        let hidden = Dotglob::from(hidden);
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
         self.picks_one(path, flavour, hidden).or_else(|| {
@@ -49,7 +51,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
     ) -> Option<&'static str> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -91,12 +93,12 @@ impl Resolver {
         loc: &Loc,
         tail: &[String],
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
     ) -> Option<&'static str> {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        let hidden = hidden || flavour == Flavour::Windows;
+        let hidden = hidden.on(flavour);
         let windows = folder.windows();
         // A user's name in another home directory: any part picks it.
         const USER: &str = "\u{0}user";
@@ -219,7 +221,7 @@ impl Resolver {
         text: &str,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
     ) -> Place {
         if matches!(place, Place::Inside | Place::Workspace { .. }) {
             match glob::shape(text, flavour) {
@@ -232,10 +234,10 @@ impl Resolver {
                     // A PowerShell or cmd wildcard directly in the workspace
                     // folder can match the dot name `.git`, and reach what is
                     // in it; deeper down no `.git` is the model's to protect.
-                    let hidden = hidden || flavour == Flavour::Windows;
+                    let hidden = hidden.on(flavour);
                     let reaches = tail.is_some_and(|tail| {
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                        glob::reaches_git(&tail, flavour, hidden)
+                        glob::reaches_git(&tail, flavour, hidden.is_on())
                     });
                     if reaches {
                         return Place::Sensitive(HIDDEN, Sensitivity::History);

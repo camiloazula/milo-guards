@@ -4,6 +4,7 @@ use super::device::device;
 use super::matching::{climbing, picks};
 use super::windows::known_when_run;
 use super::{above, below, respell, Flavour, Loc, Resolver, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
@@ -48,6 +49,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<&'static str> {
+        let hidden = Dotglob::from(hidden);
         self.holds_where(path, flavour, hidden, None)
     }
 
@@ -65,6 +67,7 @@ impl Resolver {
         hidden: bool,
         acts_on: &dyn Fn(&str) -> bool,
     ) -> Option<&'static str> {
+        let hidden = Dotglob::from(hidden);
         self.holds_where(path, flavour, hidden, Some(acts_on))
     }
 
@@ -72,7 +75,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<&'static str> {
         // A part that can match `..` is read as `.` and `..` too (see
@@ -88,7 +91,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<&'static str> {
         if self.protected.is_empty()
@@ -102,7 +105,7 @@ impl Resolver {
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
             return None;
         }
-        let hidden = hidden || flavour == Flavour::Windows;
+        let hidden = hidden.on(flavour);
         // Each place the path lands, and for a pattern each drive in a mount
         // it can pick.
         self.cuts(path, text, flavour)
@@ -128,7 +131,7 @@ impl Resolver {
         loc: &Loc,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<&'static str> {
         let stripped = loc.stripped();

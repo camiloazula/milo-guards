@@ -2,6 +2,7 @@
 
 use super::git::NameShape;
 use super::tokens::{cases, tokens, tokens_in, Token};
+use super::{Case, Dotglob};
 use crate::Flavour;
 
 /// Whether the cmd pattern `pattern` (or, without its trailing dots and
@@ -24,7 +25,7 @@ pub(super) fn can_match_cmd<'a>(
             .any(|name| matches_cmd(&tokens, &optional, name))
             || shapes.iter().any(|shape| {
                 matches_by(&tokens, &optional, shape.len(), &|at, token| {
-                    shape[at].iter().any(|c| token.takes(*c, true))
+                    shape[at].iter().any(|c| token.takes(*c, Case::Folded))
                 })
             })
     })
@@ -71,7 +72,7 @@ pub(super) fn cmd_tokens(pattern: &str, dos: bool) -> (Vec<Token>, Vec<bool>) {
 pub(super) fn matches_cmd(tokens: &[Token], optional: &[bool], name: &str) -> bool {
     let name: Vec<char> = name.chars().collect();
     matches_by(tokens, optional, name.len(), &|at, token| {
-        token.takes(name[at], true)
+        token.takes(name[at], Case::Folded)
     })
 }
 
@@ -190,14 +191,14 @@ pub(super) fn settle(
 /// a literal `.`.
 #[must_use]
 pub fn matches(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
-    matches_case(pattern, name, flavour, hidden, false)
+    matches_case(pattern, name, flavour, hidden.into(), Case::Sensitive)
 }
 
 /// As [`matches()`], with names compared without case on POSIX too when
 /// `fold` (`find -iname`, `-ipath`).
 #[must_use]
 pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
-    matches_case(pattern, name, flavour, hidden, true)
+    matches_case(pattern, name, flavour, hidden.into(), Case::Folded)
 }
 
 /// As [`matches()`] on POSIX, for a name that may be stored in other cases:
@@ -210,14 +211,15 @@ pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden
 #[must_use]
 pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     if flavour == Flavour::Windows {
-        return matches_case(pattern, name, flavour, hidden, true);
+        return matches_case(pattern, name, flavour, hidden.into(), Case::Folded);
     }
     let name: Vec<char> = name.chars().collect();
     [false, true].iter().any(|&zsh| {
         let tokens = tokens(pattern, flavour, zsh);
-        matches_tokens(&tokens, &name, hidden, |token, c| {
+        matches_tokens(&tokens, &name, hidden.into(), |token, c| {
             let (lower, upper) = cases(c);
-            token.takes(c, false) || token.takes(lower, false) || token.takes(upper, false)
+            let takes = |c: char| token.takes(c, Case::Sensitive);
+            takes(c) || takes(lower) || takes(upper)
         })
     })
 }
@@ -228,18 +230,22 @@ pub(super) fn matches_case(
     pattern: &str,
     name: &str,
     flavour: Flavour,
-    hidden: bool,
-    fold: bool,
+    dotglob: Dotglob,
+    case: Case,
 ) -> bool {
-    let fold = fold || flavour == Flavour::Windows;
+    let case = case.on(flavour);
     // `[.x.]` and `[=x=]` are elements in bash and plain members in zsh, and
     // a pattern on POSIX may be read by either: it matches when either
     // reading of it does.
     let name: Vec<char> = name.chars().collect();
-    let readings: &[bool] = if fold { &[false] } else { &[false, true] };
+    let readings: &[bool] = if case.is_folded() {
+        &[false]
+    } else {
+        &[false, true]
+    };
     readings.iter().any(|&zsh| {
         let tokens = tokens(pattern, flavour, zsh);
-        matches_tokens(&tokens, &name, hidden, |token, c| token.takes(c, fold))
+        matches_tokens(&tokens, &name, dotglob, |token, c| token.takes(c, case))
     })
 }
 
@@ -248,10 +254,13 @@ pub(super) fn matches_case(
 pub(super) fn matches_tokens(
     tokens: &[Token],
     name: &[char],
-    hidden: bool,
+    dotglob: Dotglob,
     takes: impl Fn(&Token, char) -> bool,
 ) -> bool {
-    if !hidden && name.first() == Some(&'.') && tokens.first() != Some(&Token::Literal('.')) {
+    if !dotglob.is_on()
+        && name.first() == Some(&'.')
+        && tokens.first() != Some(&Token::Literal('.'))
+    {
         return false;
     }
     let (mut at, mut on) = (0, 0);

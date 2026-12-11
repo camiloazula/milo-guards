@@ -3,7 +3,8 @@
 use super::matching::{named_matches, pattern_matches, same_fold};
 use super::severity::Severity;
 use super::windows::{drive, share_root, short_git, unc};
-use super::{above, below, Flavour, Loc, Resolver, Root, Spelling};
+use super::{above, below, Flavour, Holding, Loc, Resolver, Root, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
@@ -68,7 +69,7 @@ impl Resolver {
     /// How a pattern part is matched against a protected or a named path's
     /// name: as [`named_matches`] where one may be a pattern spelled out, and
     /// as [`pattern_matches`] otherwise, which gives the same answer.
-    pub(super) fn matcher(&self) -> fn(&str, &str, Flavour, bool, bool) -> bool {
+    pub(super) fn matcher(&self) -> fn(&str, &str, Flavour, Dotglob, bool) -> bool {
         if self.wild_names {
             named_matches
         } else {
@@ -92,7 +93,7 @@ impl Resolver {
     /// too when the path holds a protected one (`holding`), so a delete of
     /// the folder is a delete of it; a verdict that is already risky keeps
     /// its own place and words.
-    pub(super) fn judge(&self, loc: &Loc, flavour: Flavour, holding: bool) -> Place {
+    pub(super) fn judge(&self, loc: &Loc, flavour: Flavour, holding: Holding) -> Place {
         if loc.parts.is_empty() {
             return Place::Top("the root of the disk");
         }
@@ -124,7 +125,7 @@ impl Resolver {
             return Place::Sensitive(words, Sensitivity::Secret);
         }
         let place = self.judge_plain(loc, strip, flavour);
-        if holding && place.harmless() {
+        if holding.is_judged() && place.harmless() {
             if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| above(strip, file))
             {
                 return Place::Protected(words);
@@ -134,7 +135,7 @@ impl Resolver {
         // it: what is in it, read or sent whole, is what is on the drives.
         // The workspace too: a folder of it may be a drive.
         let drive = Place::Top("the root of the disk");
-        if holding
+        if holding.is_judged()
             && (Severity::of(drive) >= Severity::of(place)
                 || matches!(place, Place::Workspace { .. }))
             && self.landing

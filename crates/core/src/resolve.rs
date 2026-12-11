@@ -351,6 +351,66 @@ enum Writes {
     Below,
 }
 
+/// Whether a harmless folder that holds a protected path is judged as that
+/// path (a read of the folder, a delete of it), or only a path the protected
+/// one is under is (a write into the folder).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holding {
+    /// The folder is judged as the protected path it holds.
+    Judged,
+    /// The folder is judged by where it is.
+    Ignored,
+}
+
+impl Holding {
+    fn is_judged(self) -> bool {
+        self == Self::Judged
+    }
+}
+
+/// Whether a path that ends at a link is read through it, or is the link
+/// itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Follow {
+    /// Read through the link: a read, a write.
+    Through,
+    /// The link itself: a delete, a move.
+    Link,
+}
+
+/// How much of what a path names is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Depth {
+    /// Everything below it too (a recursive search, a listing of every name).
+    Deep,
+    /// Only what the path names: a folder is not opened.
+    Shallow,
+}
+
+impl From<bool> for Depth {
+    fn from(deep: bool) -> Self {
+        if deep {
+            Self::Deep
+        } else {
+            Self::Shallow
+        }
+    }
+}
+
+impl Depth {
+    fn is_deep(self) -> bool {
+        self == Self::Deep
+    }
+}
+
+/// How a path is touched, for judging it.
+#[derive(Debug, Clone, Copy)]
+struct Touch {
+    holding: Holding,
+    writes: Writes,
+    follow: Follow,
+}
+
 /// A workspace folder, and whether it is itself inside something sensitive
 /// (a workspace in `~/.docker/x`), where the folder's own paths stay the
 /// agent's.

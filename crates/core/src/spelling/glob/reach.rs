@@ -1,12 +1,12 @@
 //! Whether a pattern over a whole path can reach what `.git` holds.
 
-use super::catch_all;
 use super::git::{
     git_names, hex_shapes, matches_short_git, NameShape, GIT_ENTRIES, GIT_FOLDER_NAME, HEX,
     PROTECTED,
 };
 use super::matching::{matches, run_at};
 use super::tokens::{tokens, Token};
+use super::{catch_all, Case};
 use crate::resolve::windows_name;
 use crate::Flavour;
 
@@ -40,7 +40,7 @@ pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
     let names = GitPaths::new();
     readings(pattern)
         .iter()
-        .any(|&zsh| PatternReading::of(pattern, zsh, fold).reaches_git_entry(&git, &names))
+        .any(|&zsh| PatternReading::of(pattern, zsh, fold.into()).reaches_git_entry(&git, &names))
 }
 
 /// The path of a repository's `.git` as a search spells it.
@@ -87,18 +87,18 @@ struct PatternReading {
     table: Vec<[bool; TABLE_SIZE]>,
     /// Whether each token takes any hex digit.
     hex: Vec<bool>,
-    fold: bool,
+    case: Case,
 }
 
 impl PatternReading {
-    fn of(pattern: &str, zsh: bool, fold: bool) -> Self {
+    fn of(pattern: &str, zsh: bool, case: Case) -> Self {
         let tokens = tokens(pattern, Flavour::Posix, zsh);
         let table = tokens
             .iter()
             .map(|token| {
                 let mut row = [false; TABLE_SIZE];
                 for (code, slot) in (0_u8..).zip(row.iter_mut()) {
-                    *slot = token.takes(char::from(code), fold);
+                    *slot = token.takes(char::from(code), case);
                 }
                 row
             })
@@ -106,14 +106,14 @@ impl PatternReading {
         let hex_slot: Vec<char> = HEX.chars().collect();
         let hex = tokens
             .iter()
-            .map(|token| hex_slot.iter().any(|c| token.takes(*c, fold)))
+            .map(|token| hex_slot.iter().any(|c| token.takes(*c, case)))
             .collect();
         Self {
             optional: vec![false; tokens.len()],
             tokens,
             table,
             hex,
-            fold,
+            case,
         }
     }
 
@@ -121,7 +121,7 @@ impl PatternReading {
     fn takes(&self, c: char, at: usize) -> bool {
         match usize::try_from(u32::from(c)) {
             Ok(code) if code < TABLE_SIZE => self.table[at][code],
-            _ => self.tokens[at].takes(c, self.fold),
+            _ => self.tokens[at].takes(c, self.case),
         }
     }
 
@@ -152,7 +152,7 @@ impl PatternReading {
                     &self.tokens,
                     &self.optional,
                     &before,
-                    self.fold,
+                    self.case,
                     &|c, at| self.takes(c, at),
                 ) {
                     return true;
@@ -227,7 +227,7 @@ pub(super) fn spells_git_and_goes_on(
     tokens: &[Token],
     optional: &[bool],
     before: &[bool],
-    fold: bool,
+    case: Case,
     takes: &impl Fn(char, usize) -> bool,
 ) -> bool {
     let name: Vec<char> = GIT_FOLDER_NAME.chars().collect();
@@ -236,7 +236,7 @@ pub(super) fn spells_git_and_goes_on(
         let plain = tokens.get(from..from + name.len()).is_some_and(|run| {
             run.iter()
                 .zip(&name)
-                .all(|(token, c)| matches!(token, Token::Literal(_)) && token.takes(*c, fold))
+                .all(|(token, c)| matches!(token, Token::Literal(_)) && token.takes(*c, case))
         });
         if plain {
             spelled[from + name.len()] = true;

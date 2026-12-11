@@ -5,6 +5,7 @@ use super::matching::named_matches;
 use super::windows::windows_name;
 use super::windows::{drive, known_when_run, without_stream};
 use super::{below, respell, Flavour, Loc, Resolver, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
@@ -182,6 +183,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<&'static str> {
+        let hidden = Dotglob::from(hidden);
         if self.secrets.is_empty()
             || rest.is_empty()
             || rest.starts_with(flavour.separators())
@@ -210,7 +212,7 @@ impl Resolver {
         if names.is_empty() {
             return None;
         }
-        let hidden = hidden || flavour == Flavour::Windows;
+        let hidden = hidden.on(flavour);
         self.secrets.iter().find_map(|(entry, words, is_folder)| {
             let windows = entry.windows();
             let spells = |k: usize| {

@@ -3,7 +3,8 @@
 use super::walk::{find, landed_root};
 use super::{Held, Target, Tree, MOST_ROUNDS};
 use crate::resolve::mount::{Budget, Mounts};
-use crate::resolve::{Loc, Resolver};
+use crate::resolve::{Depth, Holding, Loc, Resolver};
+use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
 
 impl Tree {
@@ -109,8 +110,8 @@ impl Tree {
             };
             let own = match landed {
                 Some(loc) => Held {
-                    place: resolver.judge(loc, flavour, true),
-                    reaches: resolver.reaches_at(loc, &[], flavour, true, true),
+                    place: resolver.judge(loc, flavour, Holding::Judged),
+                    reaches: resolver.reaches_at(loc, &[], flavour, Dotglob::On, Depth::Deep),
                 },
                 None => unknown,
             };

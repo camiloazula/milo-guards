@@ -2,7 +2,8 @@
 
 use super::matching::{picks, same_name};
 use super::windows::known_when_run;
-use super::{above, below, Cut, Flavour, Loc, Resolver, Root, Spelling};
+use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
@@ -31,6 +32,8 @@ impl Resolver {
         hidden: bool,
         deep: bool,
     ) -> bool {
+        let hidden = Dotglob::from(hidden);
+        let depth = Depth::from(deep);
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
@@ -42,24 +45,24 @@ impl Resolver {
                 return true;
             };
             let tail = cut.tail.clone().unwrap_or_default();
-            if self.reaches_at(&cut.loc, &tail, flavour, hidden, deep) {
+            if self.reaches_at(&cut.loc, &tail, flavour, hidden, depth) {
                 return true;
             }
             // A folder read all the way down that holds a mount's folder reads
             // each drive in it.
-            if deep && cut.tail.is_none() && self.holds_drives(&cut.loc, path, flavour) {
+            if depth.is_deep() && cut.tail.is_none() && self.holds_drives(&cut.loc, path, flavour) {
                 let drives = self
                     .letters
                     .iter()
                     .map(|&letter| Loc::at(Root::Drive(letter)));
                 if drives
                     .into_iter()
-                    .any(|drive| self.reaches_at(&drive, &[], flavour, hidden, true))
+                    .any(|drive| self.reaches_at(&drive, &[], flavour, hidden, Depth::Deep))
                 {
                     return true;
                 }
             }
-            self.picked_reaches(path, &cut, flavour, hidden, deep)
+            self.picked_reaches(path, &cut, flavour, hidden, depth)
         })
     }
 
@@ -81,8 +84,8 @@ impl Resolver {
         path: Spelling<'_>,
         cut: &Cut,
         flavour: Flavour,
-        hidden: bool,
-        deep: bool,
+        hidden: Dotglob,
+        deep: Depth,
     ) -> bool {
         self.picked(path, cut, flavour, hidden)
             .into_iter()
@@ -106,8 +109,8 @@ impl Resolver {
         loc: &Loc,
         tail: &[String],
         flavour: Flavour,
-        hidden: bool,
-        deep: bool,
+        hidden: Dotglob,
+        deep: Depth,
     ) -> bool {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
@@ -127,19 +130,20 @@ impl Resolver {
         if secrets().any(|(entry, from, _)| below(from, entry)) {
             return true;
         }
-        let holds_homes = deep && self.holds_homes(folder);
+        let holds_homes = deep.is_deep() && self.holds_homes(folder);
         if tail.is_empty() {
-            return holds_homes || (deep && secrets().any(|(entry, from, _)| above(from, entry)));
+            return holds_homes
+                || (deep.is_deep() && secrets().any(|(entry, from, _)| above(from, entry)));
         }
         let windows = folder.windows();
-        let hidden = hidden || flavour == Flavour::Windows;
+        let hidden = hidden.on(flavour);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         holds_homes
             || secrets().any(|(entry, from, is_folder)| {
                 above(from, entry) && {
                     let names = &entry.parts[from.parts.len()..];
                     let matches = self.matcher();
-                    picks(&tail, names, !deep, is_folder, &|part, name| {
+                    picks(&tail, names, !deep.is_deep(), is_folder, &|part, name| {
                         matches(part, name, flavour, hidden, windows)
                     })
                 }
@@ -187,9 +191,9 @@ impl Resolver {
         folder: &Loc,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: bool,
+        hidden: Dotglob,
         place: Place,
-        holding: bool,
+        holding: Holding,
     ) -> Option<&'static str> {
         let tail = tail?;
         if matches!(
@@ -203,8 +207,8 @@ impl Resolver {
         ) {
             return None;
         }
-        let hidden = hidden || flavour == Flavour::Windows;
-        let folders = holding && place.harmless();
+        let hidden = hidden.on(flavour);
+        let folders = holding.is_judged() && place.harmless();
         self.protected.iter().find_map(|(path, words, is_folder)| {
             if !above(folder, path) {
                 return None;

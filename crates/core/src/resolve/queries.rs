@@ -5,6 +5,7 @@ use super::land::Held;
 use super::severity::Severity;
 use super::windows::{disk_share, known_when_run, share_of};
 use super::{Flavour, Loc, Resolver, Root, Spelling};
+use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
@@ -33,7 +34,7 @@ impl Resolver {
         self.cuts(path, text, flavour).iter().any(|cut| match cut {
             None => true,
             Some(cut) => self
-                .picked(path, cut, flavour, true)
+                .picked(path, cut, flavour, Dotglob::On)
                 .iter()
                 .any(Option::is_none),
         })

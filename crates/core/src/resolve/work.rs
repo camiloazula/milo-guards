@@ -1,6 +1,7 @@
 //! The work a path's walks through mounts and links spend.
 
-use super::{Flavour, Resolver, Spelling, Writes};
+use super::{Flavour, Follow, Holding, Resolver, Spelling, Touch, Writes};
+use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
 use std::sync::Arc;
 
@@ -37,7 +38,16 @@ impl Resolver {
         };
         let before = resolver.budget.left();
         let readings = resolver
-            .readings(path, flavour, false, true, Writes::No, true)
+            .readings(
+                path,
+                flavour,
+                Dotglob::Off,
+                Touch {
+                    holding: Holding::Judged,
+                    writes: Writes::No,
+                    follow: Follow::Through,
+                },
+            )
             .len();
         (before - resolver.budget.left(), readings, kept)
     }

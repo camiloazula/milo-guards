@@ -1,5 +1,6 @@
 //! A pattern part read into tokens: literals, wildcards and classes.
 
+use super::Case;
 use crate::Flavour;
 
 /// One step of a pattern part.
@@ -100,7 +101,8 @@ pub(super) fn cases(c: char) -> (char, char) {
 
 impl Token {
     /// Whether the token (not a `*`) takes the one character `c`.
-    pub(super) fn takes(&self, c: char, fold: bool) -> bool {
+    pub(super) fn takes(&self, c: char, case: Case) -> bool {
+        let fold = case.is_folded();
         // The cases of `c`, worked out once and not for each member.
         let (lower, upper) = cases(c);
         let same = |a: char| {
