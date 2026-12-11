@@ -1,7 +1,7 @@
 //! Judging one location: which place it is, from the home, the protected paths and the system.
 
 use super::matching::{named_matches, pattern_matches, same_fold};
-use super::severity::severity;
+use super::severity::Severity;
 use super::windows::{drive, share_root, short_git, unc};
 use super::{above, below, Flavour, Loc, Resolver, Root, Spelling};
 use crate::{Place, Sensitivity};
@@ -135,7 +135,8 @@ impl Resolver {
         // The workspace too: a folder of it may be a drive.
         let drive = Place::Top("the root of the disk");
         if holding
-            && (severity(drive) >= severity(place) || matches!(place, Place::Workspace { .. }))
+            && (Severity::of(drive) >= Severity::of(place)
+                || matches!(place, Place::Workspace { .. }))
             && self.landing
             && (matches!(loc.root, Root::Unix) || loc.root.same(&self.cwd.root))
             && self.tree.holds_mount(loc, &self.budget)

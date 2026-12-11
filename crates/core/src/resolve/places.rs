@@ -5,7 +5,7 @@ use super::device::{device, parts};
 use super::land::Landed;
 use super::matching::{climbing, pattern_matches};
 use super::mount::Picked;
-use super::severity::severity;
+use super::severity::Severity;
 use super::startup::{runs_on_its_own, STARTUP_WORDS};
 use super::windows::{
     disk_share, known_when_run, share_disk, share_drive, share_of, without_stream,
@@ -148,8 +148,10 @@ impl Resolver {
         let drive = Place::Top("the root of the disk");
         for reading in readings {
             words = words.or(reading.1);
-            if severity(reading.0) > severity(best.0)
-                || (self.landing && reading.0 == drive && severity(reading.0) == severity(best.0))
+            if Severity::of(reading.0) > Severity::of(best.0)
+                || (self.landing
+                    && reading.0 == drive
+                    && Severity::of(reading.0) == Severity::of(best.0))
             {
                 best = reading;
             }

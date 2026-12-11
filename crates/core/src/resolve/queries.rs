@@ -2,7 +2,7 @@
 
 use super::device::{device, network};
 use super::land::Held;
-use super::severity::severity;
+use super::severity::Severity;
 use super::windows::{disk_share, known_when_run, share_of};
 use super::{Flavour, Loc, Resolver, Root, Spelling};
 use crate::{Place, Sensitivity};
@@ -146,7 +146,7 @@ impl Resolver {
     #[must_use]
     pub fn most_serious_beyond(places: impl IntoIterator<Item = Place>) -> Place {
         places.into_iter().fold(Place::Outside, |best, place| {
-            if severity(place) > severity(best) {
+            if Severity::of(place) > Severity::of(best) {
                 place
             } else {
                 best

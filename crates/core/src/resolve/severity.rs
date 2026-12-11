@@ -1,19 +1,40 @@
-//! How serious a place is, for choosing among the readings of a pattern.
+//! How serious a place is to touch, for choosing among the readings of a
+//! pattern.
 
 use crate::{Place, Sensitivity};
 
-/// How serious a place is to touch, for choosing among the readings of a
-/// pattern: the agent's own, beyond it, a system folder, the home directory
-/// or what holds the workspace, history or a startup file, a caller's own
-/// path, a key.
-pub(super) fn severity(place: Place) -> u8 {
-    match place {
-        Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => 0,
-        Place::Outside | Place::Unknown | Place::Registry => 1,
-        Place::Top(_) => 2,
-        Place::Workspace { .. } | Place::Home { .. } => 3,
-        Place::Protected(_) => 5,
-        Place::Sensitive(_, Sensitivity::Secret) | Place::Disk => 6,
-        _ => 4,
+/// How serious a place is to touch, from the least to the most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Severity {
+    /// The agent's own: the workspace's inside, a temporary file, a null
+    /// device, a session's.
+    Own,
+    /// Beyond the agent's own, or not known.
+    Beyond,
+    /// A system folder.
+    System,
+    /// The home directory, or what holds the workspace.
+    HomeOrWorkspace,
+    /// A sensitive place that is no key: history or a startup file, or one
+    /// of a kind added later.
+    Sensitive,
+    /// A path the caller protects.
+    Protected,
+    /// A key, or the disk itself.
+    Secret,
+}
+
+impl Severity {
+    /// How serious `place` is to touch.
+    pub(super) fn of(place: Place) -> Self {
+        match place {
+            Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => Self::Own,
+            Place::Outside | Place::Unknown | Place::Registry => Self::Beyond,
+            Place::Top(_) => Self::System,
+            Place::Workspace { .. } | Place::Home { .. } => Self::HomeOrWorkspace,
+            Place::Protected(_) => Self::Protected,
+            Place::Sensitive(_, Sensitivity::Secret) | Place::Disk => Self::Secret,
+            _ => Self::Sensitive,
+        }
     }
 }

@@ -20,7 +20,7 @@ mod walk;
 
 use std::path::PathBuf;
 
-use super::severity::severity;
+use super::severity::Severity;
 use super::{Loc, Root};
 use crate::{Paths, Place, Protected, Secret};
 
@@ -106,7 +106,7 @@ impl Held {
     /// reaches a key, then by the words, so the answer is the same in any
     /// order.
     pub(super) fn max(self, other: Self) -> Self {
-        let rank = |held: &Self| (severity(held.place), held.reaches, held.place.words());
+        let rank = |held: &Self| (Severity::of(held.place), held.reaches, held.place.words());
         if rank(&other) > rank(&self) {
             other
         } else {
