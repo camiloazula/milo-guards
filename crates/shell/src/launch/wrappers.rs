@@ -41,8 +41,8 @@ use runner_values::{
 };
 pub(crate) use runner_values::{DELETERS, RUNNERS};
 pub(crate) use runners::rvm_in;
+pub(super) use runners::{listed_subcommand, runner, runner_in};
 use runners::{locate, pnpm_word};
-pub(super) use runners::{runner, runner_in, subcommand};
 pub(super) use spawners::{arg_file, tmux, xargs};
 pub(crate) use windows::powershell_file;
 pub(super) use windows::{cmd, powershell, standard_input, start, start_process};

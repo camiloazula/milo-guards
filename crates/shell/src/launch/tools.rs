@@ -8,8 +8,8 @@
 
 use super::wrappers::{folder_option, getopt, running, Getopt};
 use super::{
-    after_assignments, after_getopt, after_options, after_options_by, getopt_value, getopt_word,
-    join, runs, shell_word, shell_words, subcommand, Launch, Word,
+    after_assignments, after_getopt, after_options, after_options_by, getopt_subcommand,
+    getopt_value, getopt_word, join, runs, shell_word, shell_words, Launch, Word,
 };
 use crate::located::Source;
 use crate::unit::{Arg, Unit};

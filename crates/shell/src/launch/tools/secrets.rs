@@ -2,7 +2,7 @@
 //! `aws-vault`, `doppler`, `infisical`, `op`, `direnv` and `dotenv`.
 
 use super::{
-    after_getopt, after_known, cobra_option, getopt_value, runs, subcommand, unknown_before,
+    after_getopt, after_known, cobra_option, getopt_subcommand, getopt_value, runs, unknown_before,
     unknown_subcommand, Launch, UNKNOWN_OPTION,
 };
 use crate::located::Source;
@@ -29,7 +29,7 @@ pub(super) const AWS_VAULT_LONG: &[&str] = &[
 /// `aws-vault exec PROFILE [--] cmd…` runs the command with the profile's
 /// credentials; with no command it starts a shell.
 pub(crate) fn aws_vault(args: &[Arg]) -> Launch {
-    let Some(from) = subcommand(args, "exec", AWS_VAULT_SHORT, AWS_VAULT_LONG) else {
+    let Some(from) = getopt_subcommand(args, "exec", AWS_VAULT_SHORT, AWS_VAULT_LONG) else {
         return Launch::Itself;
     };
     let Some(profile) =
@@ -163,7 +163,7 @@ pub(crate) fn secrets_run(key: &str, unit: &Unit) -> Launch {
         "infisical" => (INFISICAL_SHORT, INFISICAL_LONG, true),
         _ => ("", OP_LONG, false),
     };
-    let Some(from) = subcommand(args, "run", short, long) else {
+    let Some(from) = getopt_subcommand(args, "run", short, long) else {
         return Launch::Itself;
     };
     let own = &args[from..];

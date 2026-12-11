@@ -3,12 +3,12 @@
 
 use super::{
     after_getopt, after_options, after_options_by, aliases, archiver, aria2c, bun, bwrap, cmd,
-    command_after, coproc, deno, emulated, env, expression_script, faketime, folder_option, fzf,
-    getopt, git, in_folder, interpreter, interpreters, is_interpreter, is_shell, is_stdin, join,
-    launchers, man_commands, mapfile, named, nix, opens_group, option_value, packages, parallel,
-    powershell, proot, rsh, runner, runs, shell, sourced, split_filter, start, start_process,
-    strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Launch, Operands,
-    SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
+    command_after, coproc, deno, emulated, env, expression_script, faketime, first_option_value,
+    folder_option, fzf, getopt, git, in_folder, interpreter, interpreters, is_interpreter,
+    is_shell, is_stdin, join, launchers, man_commands, mapfile, named, nix, opens_group, packages,
+    parallel, powershell, proot, rsh, runner, runs, shell, sourced, split_filter, start,
+    start_process, strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Launch,
+    Operands, SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
 };
 use crate::located::Source;
 use crate::unit::{has_flag, Arg, Reads, Unit};
@@ -249,7 +249,7 @@ fn script_options(call: &Call<'_>) -> Option<Launch> {
         "rsync" if call.not_cmd() => script(rsh(args)),
         // zsh's `emulate MODE -c ARG` runs ARG in that mode.
         "emulate" if call.not_cmd() => script(emulated(args)),
-        "su" => script(option_value(args, "-c", "--command")),
+        "su" => script(first_option_value(args, "-c", "--command")),
         _ => return None,
     })
 }

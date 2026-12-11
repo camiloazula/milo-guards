@@ -2,7 +2,7 @@
 //! or an operand: `aria2c`, `install --strip-program`, `mapfile`, `faketime`,
 //! `bwrap`, `proot`, `man` and `fzf`.
 
-use super::{after_options, after_options_by, option_value, runs, started_in, Launch, Word};
+use super::{after_options, after_options_by, first_option_value, runs, started_in, Launch, Word};
 use crate::located::Source;
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
@@ -400,7 +400,7 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     if binds {
         return Launch::Opaque("runs the commands its key bindings name");
     }
-    option_value(args, "--preview", "--preview").map_or(Launch::Itself, |preview| {
+    first_option_value(args, "--preview", "--preview").map_or(Launch::Itself, |preview| {
         Launch::Script(Shell::Posix, preview, Source::NONE)
     })
 }

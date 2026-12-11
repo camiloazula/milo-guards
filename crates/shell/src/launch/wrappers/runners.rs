@@ -113,7 +113,7 @@ pub(super) fn locate(
         // A listed runner's options may also take a word its table misses
         // (see [`subcommand`]); npm's and pnpm's are read by their parsers.
         let at = if let Opts::List(values) = opts {
-            subcommand(rest, values, words)?
+            listed_subcommand(rest, values, words)?
         } else {
             let at = opts.after(rest)?;
             if !rest[at].known().is_some_and(|text| words.contains(&text)) {
@@ -130,13 +130,13 @@ pub(super) fn locate(
     Some((from, program))
 }
 
-/// Where the subcommand among `words` stands in `args`, past the options
+/// The index of the subcommand among `words` in `args`, past the options
 /// `values` lists as taking the next word. An option the table does not
 /// list may take the word after it or not, so when the word after the
 /// options is no subcommand but one is where such an option takes a word
 /// (`micromamba --log-level info run`), that one is: the reading that runs
 /// a command is the one judged. `None` when neither reading finds one.
-pub(crate) fn subcommand(args: &[Arg], values: &[&str], words: &[&str]) -> Option<usize> {
+pub(crate) fn listed_subcommand(args: &[Arg], values: &[&str], words: &[&str]) -> Option<usize> {
     let names = |at: &usize| args[*at].known().is_some_and(|text| words.contains(&text));
     let at = after_options(args, values)?;
     if names(&at) {

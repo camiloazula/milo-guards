@@ -180,9 +180,16 @@ pub(crate) fn getopt_value(
     None
 }
 
-/// The index after the subcommand `word`, the first word after the options
-/// of the program (read as [`after_getopt`] reads them).
-pub(crate) fn subcommand(args: &[Arg], word: &str, short: &str, long: &[&str]) -> Option<usize> {
+/// The index after the subcommand `word`, when it is the first word after the
+/// options of the program (read as [`after_getopt`] reads them): `None` when
+/// that word is another one, or there is none. See [`listed_subcommand`] for a
+/// subcommand among several, with the options a table lists.
+pub(crate) fn getopt_subcommand(
+    args: &[Arg],
+    word: &str,
+    short: &str,
+    long: &[&str],
+) -> Option<usize> {
     let at = after_getopt(args, short, long)?;
     (args.get(at)?.known()? == word).then_some(at + 1)
 }
@@ -221,8 +228,13 @@ pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     }
 }
 
-/// The value of `short` or `--long` (also `--long=value`).
-pub(crate) fn option_value(args: &[Arg], short: &str, long: &str) -> Option<Arg> {
+/// The value of the first `short` or `--long` among `args`: the word after
+/// it, or what follows the `=` of `--long=value`.
+///
+/// It reads every word, so it does not stop at a `--` or at the program the
+/// options come before, and it does not read a short option in a bundle
+/// (`-qc CMD`) or joined to its value (`-cCMD`). [`getopt_value`] reads those.
+pub(crate) fn first_option_value(args: &[Arg], short: &str, long: &str) -> Option<Arg> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
