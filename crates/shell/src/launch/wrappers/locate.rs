@@ -11,10 +11,6 @@ use crate::Shell;
 /// Where the program a runner `key` starts is among `args`: the first word
 /// past the runner's own options and subcommand, and that program, when
 /// the runner names one.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
     match key {
         "npx" => Some((0, Opts::Npx.after(args))),
@@ -25,157 +21,33 @@ pub(super) fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)>
         "npm" => locate(args, &[(Opts::Npm, &["exec", "exe", "x"])], Opts::Npm),
         // `pnpx` and `pnx` are `pnpm dlx`.
         "pnpx" | "pnx" => Some((0, Opts::Pnpm.after(args))),
-        // `recursive`, `multi` and `m` are pnpm's own spellings of `-r`, so
-        // `pnpm recursive exec` is `pnpm -r exec`.
-        "pnpm" => locate(
-            args,
-            &[
-                (Opts::Pnpm, &PNPM_RECURSIVE),
-                (Opts::Pnpm, &["dlx", "exec"]),
-            ],
-            Opts::Pnpm,
-        )
-        .or_else(|| locate(args, &[(Opts::Pnpm, &["dlx", "exec"])], Opts::Pnpm))
-        .or_else(|| pnpm_direct(args)),
-        "yarn" => locate(
-            args,
-            &[(Opts::List(YARN_VALUES), &["dlx", "exec"])],
-            Opts::List(YARN_VALUES),
-        )
-        .or_else(|| direct(args, Opts::List(YARN_VALUES)))
-        // `yarn cdk` is short for `yarn run cdk`, which runs the script or
-        // the program of the project by that name.
-        .or_else(|| {
-            locate(
-                args,
-                &[(Opts::List(YARN_VALUES), &["run"])],
-                Opts::List(YARN_VALUES),
-            )
-            .filter(|(_, program)| program.is_some_and(|at| yarn_program(args, at)))
-        }),
-        // `x` after bun's options, which may take a value (`bun --cwd DIR
-        // x`), or as the first word with no dash, as bun finds its
-        // subcommand (`bun -F x echo` runs `bunx echo`).
-        "bun" => locate(
-            args,
-            &[(Opts::List(&BUN_VALUES), &["x"])],
-            Opts::List(&BUN_X_VALUES),
-        )
-        .or_else(|| {
-            locate(
-                args,
-                &[(Opts::List(&[]), &["x"])],
-                Opts::List(&BUN_X_VALUES),
-            )
-        }),
+        "pnpm" => pnpm_located(args),
+        "yarn" => yarn_located(args),
+        "bun" => bun_located(args),
         "deno" => locate(
             args,
             &[(Opts::List(&DENO_VALUES), &["x"])],
             Opts::List(&DENO_X_VALUES),
         ),
-        "uv" => locate(
-            args,
-            &[
-                (Opts::List(UV_VALUES), &["tool"]),
-                (Opts::List(&[]), &["run"]),
-            ],
-            Opts::List(UV_VALUES),
-        )
-        .or_else(|| uv_run(args)),
+        "uv" => uv_located(args),
         "pipx" => locate(
             args,
             &[(Opts::List(&[]), &["run"])],
             Opts::List(PIPX_VALUES),
         ),
-        // `hatch run CMD` and `hatch env run [--] CMD`, past the matrix
-        // variables in front of the command (`+py=3.12`).
-        "hatch" => {
-            let values = packages::run_values(key).unwrap_or_default();
-            locate(args, &[(Opts::List(values), &["run"])], Opts::List(values))
-                .or_else(|| {
-                    locate(
-                        args,
-                        &[(Opts::List(values), &["env"]), (Opts::List(&[]), &["run"])],
-                        Opts::List(values),
-                    )
-                })
-                .map(|(from, program)| {
-                    (
-                        from,
-                        program.and_then(|at| packages::past_selectors(args, at)),
-                    )
-                })
-        }
-        // `pixi run CMD`, and `pixi exec CMD`, which installs the packages
-        // its `-s` names (or the command's) and runs the command, as `uvx`
-        // does.
-        "pixi" => {
-            let values = packages::run_values(key).unwrap_or_default();
-            locate(args, &[(Opts::List(values), &["run"])], Opts::List(values)).or_else(|| {
-                locate(
-                    args,
-                    &[(Opts::List(values), &["exec"])],
-                    Opts::List(PIXI_EXEC_VALUES),
-                )
-            })
-        }
-        // `bundle exec CMD` runs CMD with the gems of the bundle set up (its
-        // `RUBYOPT`, its `PATH`).
-        // `bundle exec CMD` (`bundler` too), past the version RubyGems lets
-        // a gem's program be started at (`bundle _2.4.0_ exec`).
-        "bundle" | "bundler" => {
-            let values = packages::run_values(key).unwrap_or_default();
-            let skip = usize::from(args.first().and_then(Arg::known).is_some_and(|word| {
-                word.len() > 2 && word.starts_with('_') && word.ends_with('_')
-            }));
-            locate(
-                &args[skip..],
-                &[(Opts::List(values), &["exec", "exe", "ex", "e"])],
-                Opts::List(values),
-            )
-            .map(|(from, program)| (from + skip, program.map(|at| at + skip)))
-        }
+        "hatch" => hatch_located(args),
+        "pixi" => pixi_located(args),
+        "bundle" | "bundler" => bundle_located(key, args),
         // `rbenv exec CMD` runs CMD with the Ruby it picks on `PATH`.
         "rbenv" => locate(args, &[(Opts::List(&[]), &["exec"])], Opts::List(&[])),
-        // `asdf exec CMD`, and `asdf env PLUGIN CMD`, which runs CMD with the
-        // plugin's environment.
-        "asdf" => locate(args, &[(Opts::List(&[]), &["exec"])], Opts::List(&[])).or_else(|| {
-            let at = args.iter().position(|arg| arg.known() == Some("env"))? + 2;
-            Some((at, Some(at).filter(|at| *at < args.len())))
-        }),
+        "asdf" => asdf_located(args),
         // `rvm-exec 3.3 CMD`.
-        "rvm-exec" => {
-            let at = after_options(args, &[])? + 1;
-            Some((at, Some(at).filter(|at| *at < args.len())))
-        }
-        // `rvm 3.3 do CMD` and `rvm all exec CMD` run CMD with the Ruby they
-        // pick, and `chruby-exec 3.3 -- CMD` does the same.
-        // `rvm 3.3 ruby ARGS` runs the ruby of the version, as itself.
-        "rvm" => args
-            .iter()
-            .position(|arg| match arg.known() {
-                Some("do" | "exec") => true,
-                // Not the word of an rvm command (`rvm install ruby`):
-                // `rvm 3.3 ruby x.rb`, `rvm 3.3 rake test`, `rvm 3.3 gem
-                // install x` run the program with the Ruby of the version.
-                Some("ruby" | "rake" | "gem" | "irb" | "rails" | "bundle" | "bundler") => !args
-                    .first()
-                    .and_then(Arg::known)
-                    .is_some_and(|first| RVM_COMMANDS.contains(&first)),
-                _ => false,
-            })
-            .map(|at| {
-                let start = if matches!(args[at].known(), Some("do" | "exec")) {
-                    at + 1
-                } else {
-                    at
-                };
-                (start, Some(start).filter(|at| *at < args.len()))
-            }),
+        "rvm-exec" => Some(starts_at(args, after_options(args, &[])? + 1)),
+        "rvm" => rvm_located(args),
         "chruby-exec" => args
             .iter()
             .position(|arg| arg.known() == Some("--"))
-            .map(|at| (at + 1, Some(at + 1).filter(|at| *at < args.len()))),
+            .map(|at| starts_at(args, at + 1)),
         // `gem exec PROGRAM`, which installs the gem first when it is not, as
         // `npx` does.
         "gem" => locate(
@@ -183,23 +55,184 @@ pub(super) fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)>
             &[(Opts::List(GEM_EXEC_VALUES), &["exec", "exe", "ex"])],
             Opts::List(GEM_EXEC_VALUES),
         ),
-        // `mise exec TOOLS -- CMD`: the command is the one after `--`.
-        "mise" => locate(
-            args,
-            &[(Opts::List(MISE_VALUES), &["exec", "x"])],
-            Opts::List(&[]),
-        )
-        .map(|(from, _)| {
-            let program = args[from..]
-                .iter()
-                .position(|arg| arg.known() == Some("--"))
-                .map(|at| from + at + 1)
-                .filter(|at| *at < args.len());
-            (from, program)
-        }),
+        "mise" => mise_located(args),
         key => packages::run_values(key)
             .and_then(|values| locate(args, &[(Opts::List(values), &["run"])], Opts::List(values))),
     }
+}
+
+/// The program of a runner whose command starts at `at` in `args`: none
+/// when `at` is past the last argument.
+fn starts_at(args: &[Arg], at: usize) -> (usize, Option<usize>) {
+    (at, Some(at).filter(|at| *at < args.len()))
+}
+
+/// Where the program of `pnpm` is. `recursive`, `multi` and `m` are pnpm's
+/// own spellings of `-r`, so `pnpm recursive exec` is `pnpm -r exec`.
+fn pnpm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    locate(
+        args,
+        &[
+            (Opts::Pnpm, &PNPM_RECURSIVE),
+            (Opts::Pnpm, &["dlx", "exec"]),
+        ],
+        Opts::Pnpm,
+    )
+    .or_else(|| locate(args, &[(Opts::Pnpm, &["dlx", "exec"])], Opts::Pnpm))
+    .or_else(|| pnpm_direct(args))
+}
+
+/// Where the program of `yarn` is: after `dlx` or `exec`, direct, or after
+/// `run`.
+fn yarn_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    locate(
+        args,
+        &[(Opts::List(YARN_VALUES), &["dlx", "exec"])],
+        Opts::List(YARN_VALUES),
+    )
+    .or_else(|| direct(args, Opts::List(YARN_VALUES)))
+    // `yarn cdk` is short for `yarn run cdk`, which runs the script or the
+    // program of the project by that name.
+    .or_else(|| {
+        locate(
+            args,
+            &[(Opts::List(YARN_VALUES), &["run"])],
+            Opts::List(YARN_VALUES),
+        )
+        .filter(|(_, program)| program.is_some_and(|at| yarn_program(args, at)))
+    })
+}
+
+/// Where the program of `bun x` is: `x` after bun's options, which may take
+/// a value (`bun --cwd DIR x`), or as the first word with no dash, as bun
+/// finds its subcommand (`bun -F x echo` runs `bunx echo`).
+fn bun_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    locate(
+        args,
+        &[(Opts::List(&BUN_VALUES), &["x"])],
+        Opts::List(&BUN_X_VALUES),
+    )
+    .or_else(|| {
+        locate(
+            args,
+            &[(Opts::List(&[]), &["x"])],
+            Opts::List(&BUN_X_VALUES),
+        )
+    })
+}
+
+/// Where the program of `uv tool run` and `uv run` is.
+fn uv_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    locate(
+        args,
+        &[
+            (Opts::List(UV_VALUES), &["tool"]),
+            (Opts::List(&[]), &["run"]),
+        ],
+        Opts::List(UV_VALUES),
+    )
+    .or_else(|| uv_run(args))
+}
+
+/// Where the program of `hatch run CMD` and `hatch env run [--] CMD` is,
+/// past the matrix variables in front of the command (`+py=3.12`).
+fn hatch_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    let values = packages::run_values("hatch").unwrap_or_default();
+    locate(args, &[(Opts::List(values), &["run"])], Opts::List(values))
+        .or_else(|| {
+            locate(
+                args,
+                &[(Opts::List(values), &["env"]), (Opts::List(&[]), &["run"])],
+                Opts::List(values),
+            )
+        })
+        .map(|(from, program)| {
+            (
+                from,
+                program.and_then(|at| packages::past_selectors(args, at)),
+            )
+        })
+}
+
+/// Where the program of `pixi run CMD` and `pixi exec CMD` is. The second
+/// installs the packages its `-s` names (or the command's) and runs the
+/// command, as `uvx` does.
+fn pixi_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    let values = packages::run_values("pixi").unwrap_or_default();
+    locate(args, &[(Opts::List(values), &["run"])], Opts::List(values)).or_else(|| {
+        locate(
+            args,
+            &[(Opts::List(values), &["exec"])],
+            Opts::List(PIXI_EXEC_VALUES),
+        )
+    })
+}
+
+/// Where the program of `bundle exec CMD` (`bundler` too) is. It runs CMD
+/// with the gems of the bundle set up (its `RUBYOPT`, its `PATH`), past the
+/// version `RubyGems` lets a gem's program be started at (`bundle _2.4.0_
+/// exec`).
+fn bundle_located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    let values = packages::run_values(key).unwrap_or_default();
+    let skip = usize::from(
+        args.first()
+            .and_then(Arg::known)
+            .is_some_and(|word| word.len() > 2 && word.starts_with('_') && word.ends_with('_')),
+    );
+    locate(
+        &args[skip..],
+        &[(Opts::List(values), &["exec", "exe", "ex", "e"])],
+        Opts::List(values),
+    )
+    .map(|(from, program)| (from + skip, program.map(|at| at + skip)))
+}
+
+/// Where the program of `asdf exec CMD`, and of `asdf env PLUGIN CMD`, is.
+/// The second runs CMD with the plugin's environment.
+fn asdf_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    locate(args, &[(Opts::List(&[]), &["exec"])], Opts::List(&[])).or_else(|| {
+        let at = args.iter().position(|arg| arg.known() == Some("env"))? + 2;
+        Some(starts_at(args, at))
+    })
+}
+
+/// Where the program of `rvm 3.3 do CMD` and `rvm all exec CMD` is: they run
+/// CMD with the Ruby they pick, and `chruby-exec 3.3 -- CMD` does the same.
+/// `rvm 3.3 ruby ARGS` runs the ruby of the version, as itself.
+fn rvm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    let at = args.iter().position(|arg| match arg.known() {
+        Some("do" | "exec") => true,
+        // Not the word of an rvm command (`rvm install ruby`): `rvm 3.3 ruby
+        // x.rb`, `rvm 3.3 rake test`, `rvm 3.3 gem install x` run the
+        // program with the Ruby of the version.
+        Some("ruby" | "rake" | "gem" | "irb" | "rails" | "bundle" | "bundler") => !args
+            .first()
+            .and_then(Arg::known)
+            .is_some_and(|first| RVM_COMMANDS.contains(&first)),
+        _ => false,
+    })?;
+    let start = if matches!(args[at].known(), Some("do" | "exec")) {
+        at + 1
+    } else {
+        at
+    };
+    Some(starts_at(args, start))
+}
+
+/// Where the program of `mise exec TOOLS -- CMD` is: the command is the one
+/// after `--`.
+fn mise_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
+    let (from, _) = locate(
+        args,
+        &[(Opts::List(MISE_VALUES), &["exec", "x"])],
+        Opts::List(&[]),
+    )?;
+    let program = args[from..]
+        .iter()
+        .position(|arg| arg.known() == Some("--"))
+        .map(|at| from + at + 1)
+        .filter(|at| *at < args.len());
+    Some((from, program))
 }
 
 /// The table of options a runner whose own options are listed reads in
