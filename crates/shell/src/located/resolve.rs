@@ -1,0 +1,295 @@
+//! Resolving a finding to the places in the line it covers.
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use super::{Here, Kind, Placing};
+use crate::unit::Split;
+use crate::{Finding, Reading};
+
+/// An argument of the split, by its place: the program or an argument of
+/// a unit, or the file of a redirect. [`crate::detect`] tells which one a
+/// rule was handed by where it is in memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Owned {
+    Arg {
+        unit: usize,
+        at: usize,
+    },
+    Program(usize),
+    Write(usize),
+    Read(usize),
+    /// A file redirected onto units, by its place in `Split::redirects`.
+    Redirect(usize),
+}
+
+/// What the rule that made a finding judged, when it was a word of the
+/// line: the argument it was handed, or the one it was judging by what it
+/// expands to (`{/etc,/usr}`, a pattern, a variable's values) when the
+/// target is one of those values, which the argument's word holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ident {
+    Is(Owned),
+    Holds(Owned),
+    /// The finding is about what the unit at this place in `Split::units`
+    /// does and what the unit it was found in does together (a secret one
+    /// reads and the other sends): it holds both.
+    Spans(usize),
+}
+
+/// Where a finding of the line came from, for its range when no word of it
+/// is what it judged: the step of [`crate::detect`] that found it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// What splitting found, by its place in [`Split::findings`].
+    Line(usize),
+    /// What the unit at this place in [`Split::units`] found.
+    Unit(usize),
+    /// What the read through `<` at this place in [`Split::reads`] found.
+    Read(usize),
+    /// What the write at this place in [`Split::writes`] found.
+    Write(usize),
+    /// Inline code not read whole, at this place in [`Split::unread`].
+    Unread(usize),
+    /// Inline Python that imports, at this place in [`Split::importing`].
+    Importing(usize),
+    /// What a unit's step said of the whole line.
+    Whole,
+}
+
+/// What part of the line a [`Located`](crate::Located) range covers.
+///
+/// `#[non_exhaustive]`: a finer kind may be added, so a caller's `match`
+/// needs a fallback arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Covers {
+    /// The finding's target as the line writes it: the very word the rule
+    /// judged (an operand, a flag, a program, a redirect's file), with its
+    /// quotes, escapes, tilde, braces or variable, so reading that word as
+    /// the guard reads one word gives the target; or the part of the line,
+    /// as written, the guard handed on as the target.
+    Target,
+    /// A part of the line that holds what the finding is about, where no
+    /// word of it is known to be what the rule judged: the word that holds
+    /// a nested script whose words are not the line's bytes one for one,
+    /// the word of inline code, or the command the finding was found in. A
+    /// finding with no target and one whose target has no word of its own
+    /// are both `Part`.
+    Part,
+    /// The whole line: the finding is about no one part of it (it cannot
+    /// be read, it is too long, or it is empty).
+    Line,
+}
+
+/// The range of `finding`, whose rule judged `ident` when it judged a word
+/// of the line, and which was found at `here`, and what it covers.
+pub(super) fn resolve(
+    line: &str,
+    reading: &Reading,
+    placing: &Placing,
+    finding: &Finding,
+    ident: Option<Ident>,
+    (here, held): (Option<&Here>, &[Option<Range<usize>>]),
+) -> (Range<usize>, Covers) {
+    let split = &reading.split;
+    let spots = &placing.spots;
+    let target = finding.target.as_deref();
+    // The word the rule judged, while it is in step with what it read.
+    let (owned, is) = match ident {
+        Some(Ident::Is(owned)) => (Some(owned), true),
+        Some(Ident::Holds(owned)) => (Some(owned), false),
+        Some(Ident::Spans(other)) => {
+            if let (Some(other), Some(here)) = (unit_here(split, held, other), here) {
+                let range =
+                    other.range.start.min(here.range.start)..other.range.end.max(here.range.end);
+                return (range, Covers::Part);
+            }
+            (None, false)
+        }
+        None => (None, false),
+    };
+    let spot = owned.and_then(|owned| {
+        let (spot, text) = match owned {
+            Owned::Arg { unit, at } => {
+                let unit = split.units.get(unit)?;
+                return unit.words.0.as_deref()?.of(&unit.args, at, spots);
+            }
+            Owned::Program(unit) => {
+                let unit = split.units.get(unit)?;
+                (unit.words.0.as_deref()?.program?, unit.program.text())
+            }
+            Owned::Write(at) => {
+                let write = split.writes.get(at)?;
+                (write.spot?, write.target.text())
+            }
+            Owned::Read(at) => {
+                let read = split.reads.get(at)?;
+                (read.spot?, read.target.text())
+            }
+            Owned::Redirect(at) => {
+                let redirect = split.redirects.get(at)?;
+                (redirect.spot?, redirect.target.text())
+            }
+        };
+        (spots.get(spot)?.reading == text).then_some(spot)
+    });
+    if let (Some(spot), Some(target)) = (spot.and_then(|at| spots.get(at)), target) {
+        // The word itself, when it is the target as written; else the word
+        // that holds it.
+        let covers = if is && spot.whole && spot.reading == target {
+            Covers::Target
+        } else {
+            Covers::Part
+        };
+        return (spot.range.clone(), covers);
+    }
+    let Some(here) = here else {
+        return (0..line.len(), Covers::Line);
+    };
+    if let (Some((range, whole)), Some(_)) = (&here.at, target) {
+        let covers = if *whole { Covers::Target } else { Covers::Part };
+        return (range.clone(), covers);
+    }
+    match here.kind {
+        Kind::Line => (0..line.len(), Covers::Line),
+        Kind::Part => (here.range.clone(), Covers::Part),
+    }
+}
+
+/// Each finding of `reading`, with its range in `line`.
+pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
+    counted(line, reading).0
+}
+
+/// [`locate`], and the steps it and the walk took (see [`Placing::work`]),
+/// which `tests/robust.rs` holds to a bound through the `__testing` feature.
+pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
+    let found = &reading.judged.found;
+    let Some(placing) = reading.split.placing.as_deref() else {
+        let whole = found
+            .iter()
+            .map(|finding| crate::Located {
+                finding: finding.clone(),
+                range: 0..line.len(),
+                covers: Covers::Line,
+            })
+            .collect();
+        return (whole, 0);
+    };
+    let split = &reading.split;
+    let origins = &reading.judged.origins;
+    let idents = &reading.judged.idents;
+    let (held, swept) = held(split.units.len(), &placing.holds);
+    let located = found
+        .iter()
+        .enumerate()
+        .map(|(at, finding)| {
+            let unit;
+            let here: Option<&Here> = match origins.get(at).copied() {
+                Some(Origin::Line(at)) => placing.findings.get(at).map(Rc::as_ref),
+                Some(Origin::Unit(at)) => {
+                    unit = unit_here(split, &held, at);
+                    unit.as_ref()
+                }
+                Some(Origin::Read(at)) => {
+                    split.reads.get(at).and_then(|read| read.place.0.as_deref())
+                }
+                Some(Origin::Write(at)) => split
+                    .writes
+                    .get(at)
+                    .and_then(|write| write.place.0.as_deref()),
+                Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
+                Some(Origin::Importing(at)) => split
+                    .importing
+                    .get(at)
+                    .and_then(|code| code.place.0.as_deref()),
+                Some(Origin::Whole) | None => None,
+            };
+            let ident = idents.get(finding).copied().flatten();
+            let (range, covers) = resolve(line, reading, placing, finding, ident, (here, &held));
+            crate::Located {
+                finding: finding.clone(),
+                range: within_line(line, range),
+                covers,
+            }
+        })
+        .collect();
+    (located, placing.work + swept + found.len())
+}
+
+/// Where the unit at `at` is: its own place, and the redirects it holds
+/// (see [`held`]).
+pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
+    let place = split.units.get(at)?.place.0.as_deref()?;
+    Some(match held.get(at).cloned().flatten() {
+        Some(redirect) => Here {
+            range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),
+            kind: Kind::Part,
+            at: None,
+        },
+        None => Here {
+            range: place.range.clone(),
+            kind: place.kind,
+            at: place.at.clone(),
+        },
+    })
+}
+
+/// For each of the `units` of the split, the part of the line that holds
+/// every redirect it holds (see [`Split::hold_redirect`]), and the steps
+/// that took: one sweep over the units, with the runs that hold each kept
+/// by where their parts start and end, so a unit inside a thousand groups
+/// costs no more than one.
+pub(super) fn held(
+    units: usize,
+    holds: &[(Range<usize>, Range<usize>)],
+) -> (Vec<Option<Range<usize>>>, usize) {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    if holds.is_empty() {
+        return (Vec::new(), 0);
+    }
+    let mut order: Vec<&(Range<usize>, Range<usize>)> = holds.iter().collect();
+    order.sort_by_key(|(run, _)| run.start);
+    let mut starts = BinaryHeap::new();
+    let mut ends = BinaryHeap::new();
+    let mut next = order.iter().peekable();
+    let mut held = Vec::with_capacity(units);
+    for unit in 0..units {
+        while let Some((run, here)) = next.next_if(|(run, _)| run.start <= unit) {
+            starts.push(Reverse((here.start, run.end)));
+            ends.push((here.end, run.end));
+        }
+        while starts.peek().is_some_and(|Reverse((_, end))| *end <= unit) {
+            starts.pop();
+        }
+        while ends.peek().is_some_and(|(_, end)| *end <= unit) {
+            ends.pop();
+        }
+        held.push(match (starts.peek(), ends.peek()) {
+            (Some(Reverse((start, _))), Some((end, _))) => Some(*start..*end),
+            _ => None,
+        });
+    }
+    let sorted = holds
+        .len()
+        .checked_ilog2()
+        .map_or(0, |log| log as usize + 1);
+    (held, units + holds.len() * (4 + sorted))
+}
+
+/// `range` held inside `line` and on its character boundaries, wider where
+/// it is not: a range the walk works out is on them, and this keeps a
+/// slip from ever making a caller's slice panic.
+pub(super) fn within_line(line: &str, range: Range<usize>) -> Range<usize> {
+    let mut start = range.start.min(line.len());
+    let mut end = range.end.clamp(start, line.len());
+    while !line.is_char_boundary(start) {
+        start -= 1;
+    }
+    while !line.is_char_boundary(end) {
+        end += 1;
+    }
+    start..end
+}
