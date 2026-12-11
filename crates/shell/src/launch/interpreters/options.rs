@@ -431,119 +431,199 @@ impl Options {
 
 /// Read the options of the interpreter `key`, its own arguments (see
 /// [`own_args`]), up to the script, the module, or the code it is given.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
-    let (code_short, code_long) = code_options(key);
-    let valued = valued_options(key);
-    let table = table(key);
-    let node = is_node(key);
-    let mut found = Options::default();
-    // Whether the word before is a long option the table does not know.
-    let mut unknown_before = false;
-    let mut at = 0;
-    while let Some(arg) = args.get(at) {
-        let Some(text) = arg.known() else {
-            found.script = Some(at);
+    let mut reading = Reading::new(key, args);
+    while let Some(arg) = args.get(reading.at) {
+        if reading.word(arg) == Step::Stop {
             break;
+        }
+    }
+    reading.found
+}
+
+/// Whether the options go on after a word.
+#[derive(PartialEq)]
+enum Step {
+    Next,
+    Stop,
+}
+
+/// The options of an interpreter being read, one word at a time.
+struct Reading<'a> {
+    key: &'a str,
+    args: &'a [Arg],
+    /// The interpreter's own table of the options that take a value.
+    table: Table,
+    /// The letters and the names of the options that give code, which end
+    /// the options.
+    code_short: &'static [char],
+    code_long: &'static [&'static str],
+    /// The letters of the short options that take a value.
+    valued: &'static [char],
+    node: bool,
+    found: Options,
+    /// Whether the word before is a long option the table does not know.
+    unknown_before: bool,
+    /// Where the word being read is.
+    at: usize,
+}
+
+impl<'a> Reading<'a> {
+    fn new(key: &'a str, args: &'a [Arg]) -> Self {
+        let (code_short, code_long) = code_options(key);
+        Self {
+            key,
+            args,
+            table: table(key),
+            code_short,
+            code_long,
+            valued: valued_options(key),
+            node: is_node(key),
+            found: Options::default(),
+            unknown_before: false,
+            at: 0,
+        }
+    }
+
+    /// Read the word `arg`, at `self.at`, and move on to the next.
+    fn word(&mut self, arg: &Arg) -> Step {
+        let Some(text) = arg.known() else {
+            self.found.script = Some(self.at);
+            return Step::Stop;
         };
         if text == "--" {
-            found.script = (at + 1 < args.len()).then_some(at + 1);
-            break;
+            self.found.script = self.script_after();
+            return Step::Stop;
         }
-        if text == "-" || code_long.contains(&text) {
-            break;
+        if text == "-" || self.code_long.contains(&text) {
+            return Step::Stop;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            // Node reads an underscore in an option's name as a hyphen.
-            let name = if node {
-                name.replace('_', "-")
-            } else {
-                name.to_string()
-            };
-            if code_long
-                .iter()
-                .any(|code| code.get(2..) == Some(name.as_str()))
-            {
-                break;
-            }
-            unknown_before = false;
-            // The option `name` is, as written or by a shorter start of it.
-            let named = |names: &[&str]| {
-                names.iter().any(|known| {
-                    *known == name
-                        || (table.abbreviated && !name.is_empty() && known.starts_with(&name))
-                })
-            };
-            if table
-                .harmless_long
-                .is_some_and(|harmless| !harmless.contains(&name.as_str()))
-            {
-                found.runs_code = true;
-                return found;
-            }
-            if node && name == "interactive" {
-                found.interactive = true;
-            } else if value.is_none() && named(table.long_lists) {
-                // Every word after it that is not an option is its value; a
-                // word only known when it runs may be an option, and stands
-                // where the script is.
-                while args
-                    .get(at + 1)
-                    .and_then(Arg::known)
-                    .is_some_and(|next| !next.starts_with('-'))
-                {
-                    at += 1;
-                }
-            } else if value.is_none() && named(table.long_values) {
-                if node && preloads(&name) {
-                    found.preloads.extend(args.get(at + 1).cloned());
-                }
-                if loads_ruby_libraries(key) && name == "require" {
-                    found.requires.extend(args.get(at + 1).cloned());
-                    found.loads = true;
-                }
-                if key == "php" && name == "define" {
-                    if let Some(next) = args.get(at + 1) {
-                        found.php_setting(next);
-                    }
-                }
-                if key == "php" && name == "file" {
-                    found.script = (at + 1 < args.len()).then_some(at + 1);
-                    break;
-                }
-                at += 1;
-            } else if let (true, Some(value)) = (node && preloads(&name), value) {
-                found.preloads.push(Arg::Known(value.to_string()));
-            } else if let (true, Some(value)) =
-                (loads_ruby_libraries(key) && name == "require", value)
-            {
-                found.requires.push(Arg::Known(value.to_string()));
-                found.loads = true;
-            } else if let (true, Some(value)) = (key == "php" && name == "define", value) {
-                found.php_setting(&Arg::Known(value.to_string()));
-            } else {
-                unknown_before = value.is_none() && !table.strict;
-            }
-            at += 1;
-            continue;
+            return self.long_option(long);
         }
-        if table.short_words.contains(&text) {
-            unknown_before = false;
-            at += 2;
-            continue;
+        if self.table.short_words.contains(&text) {
+            self.unknown_before = false;
+            self.at += 2;
+            return Step::Next;
         }
         let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) else {
-            found.script = Some(at);
-            found.unsure = unknown_before;
-            break;
+            self.found.script = Some(self.at);
+            self.found.unsure = self.unknown_before;
+            return Step::Stop;
         };
-        unknown_before = false;
+        self.unknown_before = false;
+        self.short_bundle(bundle)
+    }
+
+    /// The word after the one being read, when there is one.
+    fn script_after(&self) -> Option<usize> {
+        (self.at + 1 < self.args.len()).then_some(self.at + 1)
+    }
+
+    /// Whether the option `name`, written as it is or by a shorter start of
+    /// it, is one of `names`.
+    fn named(&self, name: &str, names: &[&str]) -> bool {
+        names.iter().any(|known| {
+            *known == name
+                || (self.table.abbreviated && !name.is_empty() && known.starts_with(name))
+        })
+    }
+
+    /// Read the long option `long`, the word without its `--`.
+    fn long_option(&mut self, long: &str) -> Step {
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        // Node reads an underscore in an option's name as a hyphen.
+        let name = if self.node {
+            name.replace('_', "-")
+        } else {
+            name.to_string()
+        };
+        if self
+            .code_long
+            .iter()
+            .any(|code| code.get(2..) == Some(name.as_str()))
+        {
+            return Step::Stop;
+        }
+        self.unknown_before = false;
+        if self
+            .table
+            .harmless_long
+            .is_some_and(|harmless| !harmless.contains(&name.as_str()))
+        {
+            self.found.runs_code = true;
+            return Step::Stop;
+        }
+        if self.node && name == "interactive" {
+            self.found.interactive = true;
+        } else if value.is_none() && self.named(&name, self.table.long_lists) {
+            self.skip_list();
+        } else if value.is_none() && self.named(&name, self.table.long_values) {
+            if self.long_value(&name) == Step::Stop {
+                return Step::Stop;
+            }
+        } else if let Some(value) = value.filter(|_| self.node && preloads(&name)) {
+            self.found.preloads.push(Arg::Known(value.to_string()));
+        } else if let Some(value) = value.filter(|_| self.requires(&name)) {
+            self.found.requires.push(Arg::Known(value.to_string()));
+            self.found.loads = true;
+        } else if let Some(value) = value.filter(|_| self.key == "php" && name == "define") {
+            self.found.php_setting(&Arg::Known(value.to_string()));
+        } else {
+            self.unknown_before = value.is_none() && !self.table.strict;
+        }
+        self.at += 1;
+        Step::Next
+    }
+
+    /// Whether the long option `name` is ruby's `--require`.
+    fn requires(&self, name: &str) -> bool {
+        loads_ruby_libraries(self.key) && name == "require"
+    }
+
+    /// Skip the words a long option that takes a list owns: every word after
+    /// it that is not an option. A word only known when it runs may be an
+    /// option, and stands where the script is.
+    fn skip_list(&mut self) {
+        while self
+            .args
+            .get(self.at + 1)
+            .and_then(Arg::known)
+            .is_some_and(|next| !next.starts_with('-'))
+        {
+            self.at += 1;
+        }
+    }
+
+    /// Read the long option `name`, which takes the next word as its value,
+    /// and skip that word. `Stop` for php's `--file`, whose value is the
+    /// script.
+    fn long_value(&mut self, name: &str) -> Step {
+        let next = self.args.get(self.at + 1);
+        if self.node && preloads(name) {
+            self.found.preloads.extend(next.cloned());
+        }
+        if self.requires(name) {
+            self.found.requires.extend(next.cloned());
+            self.found.loads = true;
+        }
+        if self.key == "php" && name == "define" {
+            if let Some(next) = next {
+                self.found.php_setting(next);
+            }
+        }
+        if self.key == "php" && name == "file" {
+            self.found.script = self.script_after();
+            return Step::Stop;
+        }
+        self.at += 1;
+        Step::Next
+    }
+
+    /// Read the letters of the bundle of short options `bundle` (`-xec`).
+    fn short_bundle(&mut self, bundle: &str) -> Step {
         let mut skip = 0;
         let mut next = 0;
         for (index, letter) in bundle.char_indices() {
@@ -553,74 +633,93 @@ pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
             let rest = &bundle[index + letter.len_utf8()..];
             // Ruby's `-0`, `-T`, `-W` and `-K` take digits, a level or a
             // character, and the bundle goes on.
-            if is_ruby(key) {
+            if is_ruby(self.key) {
                 if let Some(taken) = ruby_tail(letter, rest) {
                     next = index + letter.len_utf8() + taken;
                     continue;
                 }
             }
-            if code_short.contains(&letter) {
-                return found;
+            if self.code_short.contains(&letter) {
+                return Step::Stop;
             }
-            if is_ruby(key) {
-                match letter {
-                    'S' => found.searches = true,
-                    // `JRuby`'s `-Xname=value` is an option of its own; one
-                    // with no name is not placed: it may move the folder.
-                    // `TruffleRuby`'s is not known to be one or the other,
-                    // so no `-X` of it is placed.
-                    'X' if is_jruby(key) => {
-                        if rest.is_empty() || key.starts_with("truffleruby") {
-                            found.loads = true;
-                            found
-                                .dirs
-                                .push(Arg::Unknown(format!("where {key} moves to")));
-                        }
-                    }
-                    'r' | 'I' | 'C' | 'X' | 'x' | 'i' => found.loads = true,
-                    _ => {}
-                }
-                if letter == 'x' && !rest.is_empty() {
-                    found.dirs.push(Arg::Known(rest.to_string()));
-                }
+            if is_ruby(self.key) {
+                self.ruby_letter(letter, rest);
             }
-            if table.interactive == Some(letter) {
-                found.interactive = true;
+            if self.table.interactive == Some(letter) {
+                self.found.interactive = true;
             }
-            if table.names_script == Some(letter) {
-                if rest.is_empty() {
-                    let next = (at + 1 < args.len()).then_some(at + 1);
-                    if letter == 'm' {
-                        found.module = next.map(|next| (args[next].clone(), next + 1));
-                    } else {
-                        found.script = next;
-                    }
-                } else if letter == 'm' {
-                    found.module = Some((Arg::Known(rest.to_string()), at + 1));
-                } else {
-                    found.script = Some(at);
-                }
-                return found;
+            if self.table.names_script == Some(letter) {
+                self.names_script(letter, rest);
+                return Step::Stop;
             }
-            if valued.contains(&letter) {
-                let value = if rest.is_empty() {
-                    skip = 1;
-                    args.get(at + 1).cloned()
-                } else {
-                    Some(Arg::Known(rest.to_string()))
-                };
-                if let Some(value) = value {
-                    found.short_value(key, letter, value);
-                }
+            if self.valued.contains(&letter) {
+                skip = self.valued_letter(letter, rest);
                 break;
             }
-            if table.attached.contains(&letter) {
+            if self.table.attached.contains(&letter) {
                 break;
             }
         }
-        at += 1 + skip;
+        self.at += 1 + skip;
+        Step::Next
     }
-    found
+
+    /// Note what the ruby option `letter`, followed by `rest` in its word,
+    /// loads or moves.
+    fn ruby_letter(&mut self, letter: char, rest: &str) {
+        let found = &mut self.found;
+        match letter {
+            'S' => found.searches = true,
+            // `JRuby`'s `-Xname=value` is an option of its own; one with no
+            // name is not placed: it may move the folder. `TruffleRuby`'s is
+            // not known to be one or the other, so no `-X` of it is placed.
+            'X' if is_jruby(self.key) => {
+                if rest.is_empty() || self.key.starts_with("truffleruby") {
+                    found.loads = true;
+                    found
+                        .dirs
+                        .push(Arg::Unknown(format!("where {} moves to", self.key)));
+                }
+            }
+            'r' | 'I' | 'C' | 'X' | 'x' | 'i' => found.loads = true,
+            _ => {}
+        }
+        if letter == 'x' && !rest.is_empty() {
+            found.dirs.push(Arg::Known(rest.to_string()));
+        }
+    }
+
+    /// Read the short option `letter` that names the script (or, for python's
+    /// `-m`, the module), followed by `rest` in its word.
+    fn names_script(&mut self, letter: char, rest: &str) {
+        let at = self.at;
+        if rest.is_empty() {
+            let next = self.script_after();
+            if letter == 'm' {
+                self.found.module = next.map(|next| (self.args[next].clone(), next + 1));
+            } else {
+                self.found.script = next;
+            }
+        } else if letter == 'm' {
+            self.found.module = Some((Arg::Known(rest.to_string()), at + 1));
+        } else {
+            self.found.script = Some(at);
+        }
+    }
+
+    /// Read the short option `letter` that takes a value, followed by `rest`
+    /// in its word, or else the next word. How many words it skipped.
+    fn valued_letter(&mut self, letter: char, rest: &str) -> usize {
+        let (value, skip) = if rest.is_empty() {
+            (self.args.get(self.at + 1).cloned(), 1)
+        } else {
+            (Some(Arg::Known(rest.to_string())), 0)
+        };
+        if let Some(value) = value {
+            self.found.short_value(self.key, letter, value);
+        }
+        skip
+    }
 }
 
 /// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word
