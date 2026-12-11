@@ -30,7 +30,6 @@ pub(super) fn statement(tokens: &[Token], scope: Scope) -> Reading {
             reading.merge(found);
         }
         let Token::Word(word) = token else { continue };
-        let before = at.checked_sub(1).and_then(|i| tokens.get(i));
         if word == "WHEN" {
             when = Some(at);
         }
@@ -40,17 +39,7 @@ pub(super) fn statement(tokens: &[Token], scope: Scope) -> Reading {
                 reading.destroys = true;
             }
             "DELETE" | "UPDATE" => {
-                let part = matches!(before, Some(Token::Symbol(',')))
-                    || matches!(before, Some(Token::Word(w)) if NOT_A_VERB_AFTER.contains(&w.as_str()))
-                    || is_clause(tokens, at)
-                    || (merge && is_word(before, "THEN") && in_matched_clause(tokens, when));
-                if !part
-                    && !picked
-                        .get_or_insert_with(|| wheres(tokens))
-                        .get(at)
-                        .copied()
-                        .unwrap_or_default()
-                {
+                if is_unfiltered_write(tokens, at, merge, when, &mut picked) {
                     reading.destroys = true;
                 }
             }
@@ -82,57 +71,93 @@ pub(super) fn statement(tokens: &[Token], scope: Scope) -> Reading {
     // The body of a function or procedure is run by every call of it:
     // `CREATE FUNCTION f() … AS $$ DELETE FROM t $$`, and `AS '…'`.
     if is_word(Some(first), "CREATE") && creates_routine(tokens) {
-        for (at, token) in tokens.iter().enumerate() {
-            match token {
-                Token::Dollar(body) => reading.merge(read_sql(
+        routine_bodies(tokens, scope, &mut reading);
+    }
+    statement_acts(tokens, scope, &mut reading);
+    // `DO $$ … $$` and `DO '…'` run the statements in the string.
+    if is_word(Some(first), "DO") {
+        do_bodies(tokens, scope, &mut reading);
+    }
+    reading
+}
+
+/// Whether the `DELETE` or `UPDATE` at `at` is a statement of its own with no
+/// `WHERE`, not part of a clause or of a `MERGE`.
+///
+/// `picked` is the `WHERE`s of the statement, worked out once, for the first
+/// verb that needs it.
+fn is_unfiltered_write(
+    tokens: &[Token],
+    at: usize,
+    merge: bool,
+    when: Option<usize>,
+    picked: &mut Option<Vec<bool>>,
+) -> bool {
+    let before = at.checked_sub(1).and_then(|i| tokens.get(i));
+    let part = matches!(before, Some(Token::Symbol(',')))
+        || matches!(before, Some(Token::Word(w)) if NOT_A_VERB_AFTER.contains(&w.as_str()))
+        || is_clause(tokens, at)
+        || (merge && is_word(before, "THEN") && in_matched_clause(tokens, when));
+    !part
+        && !picked
+            .get_or_insert_with(|| wheres(tokens))
+            .get(at)
+            .copied()
+            .unwrap_or_default()
+}
+
+/// Reads the body of the function or procedure a `CREATE` makes, which every
+/// call of it runs.
+fn routine_bodies(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Dollar(body) => reading.merge(read_sql(
+                body,
+                Scope {
+                    dialect: Dialect::Postgres,
+                    holes: false,
+                    ..scope.within(true)
+                },
+            )),
+            Token::Quoted(quote) if quote.string => match body_prefix(tokens, at) {
+                Some(Prefix::Plain) => reading.merge(read_string(quote, scope.within(true))),
+                // A `U&'…'` string spells a character as `\0065`, or
+                // with the escape its `UESCAPE` names.
+                Some(Prefix::Unicode)
+                    if quote.body.contains('\\') || is_word(tokens.get(at + 1), "UESCAPE") =>
+                {
+                    reading.unreadable = true;
+                }
+                Some(Prefix::Unicode) => {
+                    reading.merge(read_string(quote, scope.within(true)));
+                }
+                None => {}
+            },
+            _ => {}
+        }
+    }
+}
+
+/// Reads the statements in the string a `DO` runs.
+fn do_bodies(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+    for token in tokens {
+        match token {
+            Token::Dollar(body) => {
+                reading.merge(read_sql(
                     body,
                     Scope {
                         dialect: Dialect::Postgres,
                         holes: false,
                         ..scope.within(true)
                     },
-                )),
-                Token::Quoted(quote) if quote.string => match body_prefix(tokens, at) {
-                    Some(Prefix::Plain) => reading.merge(read_string(quote, scope.within(true))),
-                    // A `U&'…'` string spells a character as `\0065`, or
-                    // with the escape its `UESCAPE` names.
-                    Some(Prefix::Unicode)
-                        if quote.body.contains('\\') || is_word(tokens.get(at + 1), "UESCAPE") =>
-                    {
-                        reading.unreadable = true;
-                    }
-                    Some(Prefix::Unicode) => {
-                        reading.merge(read_string(quote, scope.within(true)));
-                    }
-                    None => {}
-                },
-                _ => {}
+                ));
             }
+            Token::Quoted(quote) if quote.string && scope.dialect == Dialect::Postgres => {
+                reading.merge(read_string(quote, scope.within(true)));
+            }
+            _ => {}
         }
     }
-    statement_acts(tokens, scope, &mut reading);
-    // `DO $$ … $$` and `DO '…'` run the statements in the string.
-    if is_word(Some(first), "DO") {
-        for token in tokens {
-            match token {
-                Token::Dollar(body) => {
-                    reading.merge(read_sql(
-                        body,
-                        Scope {
-                            dialect: Dialect::Postgres,
-                            holes: false,
-                            ..scope.within(true)
-                        },
-                    ));
-                }
-                Token::Quoted(quote) if quote.string && scope.dialect == Dialect::Postgres => {
-                    reading.merge(read_string(quote, scope.within(true)));
-                }
-                _ => {}
-            }
-        }
-    }
-    reading
 }
 
 /// The token after the first `word` outside parentheses in `tokens`, from
@@ -163,20 +188,13 @@ fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize
 /// does not spell out (`E'…'`, `U&'…'`, an expression) is only known when it
 /// runs.
 fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
-    let write = |reading: &mut Reading, token: Option<&Token>, folder: bool| match token {
-        // A backslash in a string that escapes is not the name it spells.
-        Some(Token::Quoted(quote))
-            if !has_hole(&quote.body, scope.holes)
-                && (!quote.escapes || !quote.body.contains('\\')) =>
-        {
-            reading.write(Written {
-                name: quote.body.clone(),
-                folder,
-                database: false,
-            });
-        }
-        _ => reading.unreadable = true,
-    };
+    verb_acts(tokens, scope, reading);
+    call_acts(tokens, scope, reading);
+}
+
+/// What the first words of a statement do: `COPY`, `INSTALL`, `CAPTURE`,
+/// `VACUUM` and `EXPORT`.
+fn verb_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
     let first = tokens.first();
     // `COPY t TO 'FILE'`; `TO STDOUT` is the client's output, and `TO
     // PROGRAM` runs a program (see [`statement`]). `DuckDB`'s `COPY FROM
@@ -185,7 +203,7 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
     if is_word(first, "COPY") && !between_databases {
         if let Some((_, target)) = after_word(tokens, 1, "TO") {
             if !matches!(target, Token::Word(w) if w == "STDOUT" || w == "PROGRAM") {
-                write(reading, Some(target), false);
+                write_name(scope, reading, Some(target), false);
             }
         }
     }
@@ -204,13 +222,13 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
         match tokens.get(1) {
             None | Some(Token::Symbol(';')) => {}
             Some(Token::Word(w)) if w == "OFF" => {}
-            target => write(reading, target, false),
+            target => write_name(scope, reading, target, false),
         }
     }
     // `VACUUM INTO 'FILE'` writes a copy of the database.
     if is_word(first, "VACUUM") {
         if let Some((_, target)) = after_word(tokens, 1, "INTO") {
-            write(reading, Some(target), false);
+            write_name(scope, reading, Some(target), false);
         }
     }
     // `DuckDB`'s `EXPORT DATABASE ['db' TO] 'DIR'` writes a folder.
@@ -219,8 +237,12 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
             Some((_, target)) => Some(target),
             None => tokens.get(2),
         };
-        write(reading, target, true);
+        write_name(scope, reading, target, true);
     }
+}
+
+/// What the functions and clauses anywhere in a statement do.
+fn call_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
     let shell_functions = matches!(scope.dialect, Dialect::Sqlite | Dialect::DuckDb);
     // Where each `(` closes, worked out once for the first call that needs
     // it: a statement of many calls is read in linear time.
@@ -242,9 +264,11 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
             // `SELECT … INTO OUTFILE 'FILE'`, and `INTO DUMPFILE`.
             "INTO" if matches!(tokens.get(at + 1), Some(Token::Word(w)) if matches!(w.as_str(), "OUTFILE" | "DUMPFILE")) =>
             {
-                write(reading, tokens.get(at + 2), false);
+                write_name(scope, reading, tokens.get(at + 2), false);
             }
-            "WRITEFILE" if shell_functions && called => write(reading, tokens.get(at + 2), false),
+            "WRITEFILE" if shell_functions && called => {
+                write_name(scope, reading, tokens.get(at + 2), false)
+            }
             // The server's `lo_export(OID, 'FILE')` writes the file where the
             // server runs, as `COPY … TO 'FILE'` does: its last argument.
             "LO_EXPORT" if scope.dialect == Dialect::Postgres && called => {
@@ -259,7 +283,7 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
                             .is_some_and(|comma| tokens.get(comma) == Some(&Token::Symbol(',')))
                     })
                     .and_then(|close| tokens.get(close - 1));
-                write(reading, file, false);
+                write_name(scope, reading, file, false);
             }
             "LOAD_EXTENSION" if shell_functions && called => reading.program = true,
             // `edit(TEXT, EDITOR)` runs the editor as a command line; with no
@@ -281,6 +305,25 @@ fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
             }
             _ => {}
         }
+    }
+}
+
+/// Notes the file or folder `token` names as written, or that the name is
+/// not readable.
+fn write_name(scope: Scope, reading: &mut Reading, token: Option<&Token>, folder: bool) {
+    match token {
+        // A backslash in a string that escapes is not the name it spells.
+        Some(Token::Quoted(quote))
+            if !has_hole(&quote.body, scope.holes)
+                && (!quote.escapes || !quote.body.contains('\\')) =>
+        {
+            reading.write(Written {
+                name: quote.body.clone(),
+                folder,
+                database: false,
+            });
+        }
+        _ => reading.unreadable = true,
     }
 }
 
