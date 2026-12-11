@@ -204,6 +204,26 @@ fn command_program(text: &str) -> Option<String> {
     }
 }
 
+/// Whether code in a temporary folder is the line's own, which a script
+/// run from outside the workspace is not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TempFolders {
+    /// A path in a temporary folder is not flagged.
+    Allowed,
+    /// A path in a temporary folder is flagged like any other outside path.
+    Refused,
+}
+
+/// What the path a script is run or loaded from names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PathKind {
+    /// A file.
+    File,
+    /// A folder given as an argument is one of the workspace, not one that
+    /// holds it (`..`).
+    Folder,
+}
+
 impl Checker<'_> {
     /// A shell or interpreter that runs a script the same line writes, so
     /// what it does is not in the line. PowerShell runs a file by `-File`
@@ -234,7 +254,13 @@ impl Checker<'_> {
                 if dir.known().is_none() {
                     self.add(Rule::Unknown, LOADS_OUTSIDE, Some(&dir));
                 } else {
-                    self.runs_outside(unit, &dir, true, LOADS_OUTSIDE, true);
+                    self.runs_outside(
+                        unit,
+                        &dir,
+                        TempFolders::Allowed,
+                        LOADS_OUTSIDE,
+                        PathKind::Folder,
+                    );
                 }
                 landed = Some(dir);
             }
@@ -242,14 +268,26 @@ impl Checker<'_> {
         // The configuration file `gem` reads first is read as `GEMRC` is.
         if crate::launch::is_gem(key) {
             for file in crate::launch::gem_config_files(&unit.args) {
-                self.runs_outside(unit, &file, false, LOADS_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &file,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
         }
         // The files, folders and libraries rake's options name.
         if let Some(args) = crate::launch::rake_arguments(key, &unit.args) {
             let read = crate::launch::rake_options(args);
             for path in read.paths {
-                self.runs_outside(unit, &path, false, LOADS_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &path,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
             // `-g` (`--system`) loads the rakefiles of `~/.rake`.
             if read.system {
@@ -278,29 +316,59 @@ impl Checker<'_> {
                     None => vec![list],
                 };
                 for part in parts {
-                    self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
+                    self.runs_outside(
+                        unit,
+                        &part,
+                        TempFolders::Refused,
+                        LOADS_OUTSIDE,
+                        PathKind::Folder,
+                    );
                 }
             }
         }
         // `rvm in DIR do CMD` reads the `.rvmrc` of DIR, which is a script.
         if key == "rvm" {
             if let Some(dir) = crate::launch::rvm_in(&unit.args) {
-                self.runs_outside(unit, &dir, false, LOADS_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &dir,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
         }
         // A gem given by its file is unpacked and its extensions built, and
         // a Ruby's definition file is a script.
         if crate::launch::is_gem(key) {
             for file in crate::launch::gem_local_files(&unit.args) {
-                self.runs_outside(unit, &file, false, LOADS_OUTSIDE, false);
+                self.runs_outside(
+                    unit,
+                    &file,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::File,
+                );
             }
         }
         if let Some(definition) = crate::launch::rbenv_definition(key, &unit.args) {
-            self.runs_outside(unit, &definition, false, SCRIPT_OUTSIDE, false);
+            self.runs_outside(
+                unit,
+                &definition,
+                TempFolders::Refused,
+                SCRIPT_OUTSIDE,
+                PathKind::File,
+            );
         }
         // The file `rails new --rc` reads its options from.
         if let Some(file) = crate::launch::rails_rc(key, &unit.args) {
-            self.runs_outside(unit, &file, false, LOADS_OUTSIDE, false);
+            self.runs_outside(
+                unit,
+                &file,
+                TempFolders::Refused,
+                LOADS_OUTSIDE,
+                PathKind::File,
+            );
         }
         // The libraries, load paths and files of rspec's and rubocop's
         // options, and the spec files rspec runs, are code the guard does not
@@ -314,7 +382,13 @@ impl Checker<'_> {
             for library in read.libraries {
                 // A library by name is one of the installed ones.
                 if library.known().is_none_or(ruby_path) {
-                    self.runs_outside(unit, &library, false, LOADS_OUTSIDE, true);
+                    self.runs_outside(
+                        unit,
+                        &library,
+                        TempFolders::Refused,
+                        LOADS_OUTSIDE,
+                        PathKind::Folder,
+                    );
                 }
             }
             for list in read.paths {
@@ -327,17 +401,35 @@ impl Checker<'_> {
                     None => vec![list],
                 };
                 for part in parts {
-                    self.runs_outside(unit, &part, false, LOADS_OUTSIDE, true);
+                    self.runs_outside(
+                        unit,
+                        &part,
+                        TempFolders::Refused,
+                        LOADS_OUTSIDE,
+                        PathKind::Folder,
+                    );
                 }
             }
             for place in read.places {
-                self.runs_outside(unit, &place, false, LOADS_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &place,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
             // A folder that holds the workspace (`..`) is one of its own
             // projects' as far as the tool goes: it reads the configuration
             // and the specs of the folders it walks.
             for file in read.files {
-                self.runs_outside(unit, &file, true, SCRIPT_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &file,
+                    TempFolders::Allowed,
+                    SCRIPT_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
         }
         let (files, why): (Vec<Arg>, &str) = match key {
@@ -386,7 +478,7 @@ impl Checker<'_> {
                     self.extension_then_run(unit, file);
                 }
                 if self.found.len() == before {
-                    self.runs_outside(unit, file, true, why, false);
+                    self.runs_outside(unit, file, TempFolders::Allowed, why, PathKind::File);
                 }
             }
             return;
@@ -412,7 +504,13 @@ impl Checker<'_> {
                     Some(_) => path::within(moved.as_ref(), &module, unit.shell),
                     None => module,
                 };
-                self.runs_outside(unit, &module, false, LOADS_OUTSIDE, true);
+                self.runs_outside(
+                    unit,
+                    &module,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::Folder,
+                );
             }
         }
         for script in script_operands(key, &unit.args, unit.shell) {
@@ -444,7 +542,13 @@ impl Checker<'_> {
             // `source` and `.` run the file in the shell itself, so a file
             // outside the workspace is judged as `bash FILE` judges it.
             if self.found.len() == before {
-                self.runs_outside(unit, script, true, SCRIPT_OUTSIDE, false);
+                self.runs_outside(
+                    unit,
+                    script,
+                    TempFolders::Allowed,
+                    SCRIPT_OUTSIDE,
+                    PathKind::File,
+                );
             }
         }
     }
@@ -529,7 +633,14 @@ impl Checker<'_> {
                         dir,
                         hidden: unit.hidden,
                     };
-                    self.runs_outside_from(unit, scope, file, true, SCRIPT_OUTSIDE, false);
+                    self.runs_outside_from(
+                        unit,
+                        scope,
+                        file,
+                        TempFolders::Allowed,
+                        SCRIPT_OUTSIDE,
+                        PathKind::File,
+                    );
                 }
                 if self.found.len() != before {
                     break;
@@ -544,16 +655,16 @@ impl Checker<'_> {
     /// script file in the workspace is, and the guard does not read it. A
     /// path only known when it runs is said so elsewhere. A library a Ruby
     /// is told to load first (`ruby -r /tmp/x`) is code the line does not
-    /// show wherever it is, a temporary folder too (`temp_ok` is false).
+    /// show wherever it is, a temporary folder too (`temp` is `Refused`).
     pub(super) fn runs_outside(
         &mut self,
         unit: &Unit,
         script: &Arg,
-        temp_ok: bool,
+        temp: TempFolders,
         why: &'static str,
-        folder: bool,
+        kind: PathKind,
     ) {
-        self.runs_outside_from(unit, unit.scope(), script, temp_ok, why, folder);
+        self.runs_outside_from(unit, unit.scope(), script, temp, why, kind);
     }
 
     /// [`Self::runs_outside`], for a path read from the folder `scope` says
@@ -564,10 +675,11 @@ impl Checker<'_> {
         unit: &Unit,
         scope: Scope<'_>,
         script: &Arg,
-        temp_ok: bool,
+        temp: TempFolders,
         why: &'static str,
-        folder: bool,
+        kind: PathKind,
     ) {
+        let temp_ok = temp == TempFolders::Allowed;
         // An init script is judged as the program it is.
         if script.known().is_some_and(settings::is_init_script) {
             return;
@@ -581,7 +693,7 @@ impl Checker<'_> {
                 | Place::Workspace { exact: true }
                 | Place::Null
                 | Place::Sensitive(_, milo_guards_core::Sensitivity::History)
-        ) || (!folder && matches!(place, Place::Workspace { .. }))
+        ) || (kind == PathKind::File && matches!(place, Place::Workspace { .. }))
             || (temp_ok && matches!(place, Place::Temp { .. } | Place::Unknown));
         // A script read from the line's input is what the rules of the
         // input judge (`runs commands read from its input`, a download piped
@@ -634,7 +746,13 @@ impl Checker<'_> {
         // A script run by its path from outside the workspace is judged as
         // `powershell -File` judges it.
         if by_path && self.found.len() == before && runs_as_script(unit, program) {
-            self.runs_outside(unit, &unit.program, true, SCRIPT_OUTSIDE, false);
+            self.runs_outside(
+                unit,
+                &unit.program,
+                TempFolders::Allowed,
+                SCRIPT_OUTSIDE,
+                PathKind::File,
+            );
         }
     }
 
