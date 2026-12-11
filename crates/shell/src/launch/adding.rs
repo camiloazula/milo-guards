@@ -31,52 +31,10 @@ pub(super) fn add_launched(
     let mut given = given;
     for used in 0..wrappers {
         let left = wrappers - used;
-        // What the unit does besides what it runs is noted once, when it is
-        // first read: not again for each way it reads.
-        let first_reading = given.is_none();
-        if first_reading && expand_alias(split, &mut unit, depth, left) {
-            return;
-        }
-        // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
-        if unit.args.iter().any(dotglob::assigns_hiding) {
-            split.scope_hidden(true);
-        }
-        let Some((named, key)) = named_program(split, unit) else {
+        let Some((read, key, launched)) = read_program(split, unit, depth, left, &mut given) else {
             return;
         };
-        unit = named;
-        // `ruby -C DIR x.rb` runs the script in another folder.
-        if first_reading && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
-            split.starts_elsewhere();
-        }
-        if skips_spelled_reading(split, &unit, &key) {
-            return;
-        }
-        settle_program(split, &mut unit, &key);
-        let input = fed(&unit) || split.inherits_input > 0;
-        if first_reading {
-            note_beside_the_program(split, &unit, &key, depth);
-        }
-        // `repeat 3; do rm -rf build; done`: the `do` the walk read as the
-        // list of the `repeat` before it runs the command after it.
-        if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
-            given = Some(command_after(
-                Operands::of(&unit, split.dialect == Some("fish")),
-                0,
-                true,
-            ));
-        }
-        if first_reading && gives_fish_too_many_commands(split, &unit, &key) {
-            split.push(unit);
-            return;
-        }
-        let launched = next_launch(split, &unit, &key, input, given.take());
-        note_launched(split, &unit, &key);
-        if reads_unread_variable(split, &unit, &key, &launched) {
-            split.push(unit);
-            return;
-        }
-        note_assignments(split, &unit, &key, &launched);
+        unit = read;
         let elsewhere = matches!(launched, Launch::Elsewhere(..));
         match launched {
             // The wrapper starts what it runs in a folder of its own, and
@@ -173,6 +131,63 @@ pub(super) fn add_launched(
         Rule::Unreadable,
         "wraps a program in too many others to read",
     );
+}
+
+/// What the program of `unit` runs, when `unit` is read one more time:
+/// `unit` with the key of its program, and what that program launches. The
+/// notes the program calls for are made on the way. `None` when the unit is
+/// added here, as it is, or is not read at all.
+fn read_program(
+    split: &mut Split,
+    mut unit: Unit,
+    depth: usize,
+    left: usize,
+    given: &mut Option<Launch>,
+) -> Option<(Unit, String, Launch)> {
+    // What the unit does besides what it runs is noted once, when it is first
+    // read: not again for each way it reads.
+    let first_reading = given.is_none();
+    if first_reading && expand_alias(split, &mut unit, depth, left) {
+        return None;
+    }
+    // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
+    if unit.args.iter().any(dotglob::assigns_hiding) {
+        split.scope_hidden(true);
+    }
+    let (mut unit, key) = named_program(split, unit)?;
+    // `ruby -C DIR x.rb` runs the script in another folder.
+    if first_reading && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
+        split.starts_elsewhere();
+    }
+    if skips_spelled_reading(split, &unit, &key) {
+        return None;
+    }
+    settle_program(split, &mut unit, &key);
+    let input = fed(&unit) || split.inherits_input > 0;
+    if first_reading {
+        note_beside_the_program(split, &unit, &key, depth);
+    }
+    // `repeat 3; do rm -rf build; done`: the `do` the walk read as the list
+    // of the `repeat` before it runs the command after it.
+    if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
+        *given = Some(command_after(
+            Operands::of(&unit, split.dialect == Some("fish")),
+            0,
+            true,
+        ));
+    }
+    if first_reading && gives_fish_too_many_commands(split, &unit, &key) {
+        split.push(unit);
+        return None;
+    }
+    let launched = next_launch(split, &unit, &key, input, given.take());
+    note_launched(split, &unit, &key);
+    if reads_unread_variable(split, &unit, &key, &launched) {
+        split.push(unit);
+        return None;
+    }
+    note_assignments(split, &unit, &key, &launched);
+    Some((unit, key, launched))
 }
 
 /// Add `unit` with a finding about its program, which cannot be read as it
