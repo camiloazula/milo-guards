@@ -233,15 +233,9 @@ impl Checker<'_> {
         );
     }
 
-    /// Sending a secret: an upload that names a file, a copy to another
-    /// machine, a program that sends what it is piped or redirected, and a
-    /// sender handed one by a substitution.
-    pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
-        if !self.flow.active {
-            return;
-        }
-        // What the line's flow comes to is the line's, whichever unit says
-        // it first.
+    /// Say what the line's flow comes to when it gave up: it is the line's,
+    /// whichever unit says it first.
+    fn say_flow_limits(&mut self) {
         if self.flow.unfollowed {
             self.flow.unfollowed = false;
             self.add_whole(
@@ -253,6 +247,16 @@ impl Checker<'_> {
             self.flow.unlisted = false;
             self.add_whole(Rule::Unreadable, "names too many paths to read");
         }
+    }
+
+    /// Sending a secret: an upload that names a file, a copy to another
+    /// machine, a program that sends what it is piped or redirected, and a
+    /// sender handed one by a substitution.
+    pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
+        if !self.flow.active {
+            return;
+        }
+        self.say_flow_limits();
         // A call of a function or an alias sends what it is given when its
         // body sends. (A use of an alias with words of its own is followed
         // by the command it runs, the alias's last command with the words

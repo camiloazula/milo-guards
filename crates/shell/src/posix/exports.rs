@@ -129,6 +129,18 @@ impl Walker<'_> {
     /// The word `word`, written as `source`, that an `export` or the like
     /// is given: see [`Self::exported_options`].
     fn exported_word(&mut self, word: &Arg, source: &str) {
+        if self.exported_argument_variable(word, source) {
+            return;
+        }
+        if self.exported_assignment(word, source) {
+            return;
+        }
+        self.exported_environment(word, source);
+    }
+
+    /// Whether the word `word`, written as `source`, is a bare name of a
+    /// variable a program reads as arguments, which is noted.
+    fn exported_argument_variable(&mut self, word: &Arg, source: &str) -> bool {
         // The grammar reads a bare name as a variable, not a word.
         if let Some(name) = Some(word.known().unwrap_or(source))
             .filter(|name| !name.contains('=') && unit::read_as_arguments(name))
@@ -143,8 +155,14 @@ impl Walker<'_> {
                 self.split
                     .note_argument_variable(name.to_string(), Arg::Unknown(source.to_string()));
             }
-            return;
+            return true;
         }
+        false
+    }
+
+    /// Note the assignment the word `word`, written as `source`, makes when it
+    /// has a `=`, and whether that is all it does.
+    fn exported_assignment(&mut self, word: &Arg, source: &str) -> bool {
         // The name is the word the shell makes of it, quotes and escapes
         // off (`"npm_config_call"=x`); one only known when it runs may be
         // any variable.
@@ -174,7 +192,7 @@ impl Walker<'_> {
                     "exports a variable only known when it runs",
                     Some(source),
                 );
-                return;
+                return true;
             }
             // What an attribute of the variable may make of the value is one
             // more it may hold, next to the value as written.
@@ -183,10 +201,15 @@ impl Walker<'_> {
             for value in self.split.attributed(&name, value, source) {
                 done = self.exported_value(&name, appends, value, source);
             }
-            if done {
-                return;
-            }
+            return done;
         }
+        false
+    }
+
+    /// Note what the word `word`, written as `source`, hands the programs the
+    /// line starts in their environment, when it is not an assignment of a
+    /// variable that is read in full.
+    fn exported_environment(&mut self, word: &Arg, source: &str) {
         match word.known() {
             Some(text) => {
                 if let Some(value) = text.strip_prefix("NODE_OPTIONS=") {

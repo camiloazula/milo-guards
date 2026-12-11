@@ -227,6 +227,40 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
     outer
 }
 
+/// The script `script` the program `key` runs, as it is read, and the text it
+/// was written as when that is not what is read.
+///
+/// A `trap` action in double quotes is expanded when the trap is set and its
+/// result read as code when it runs, as `eval "…"` does: whatever an
+/// expansion holds becomes code. The text around the expansions is still
+/// read. A script written as an ANSI-C word (`bash -c $'…'`) is the text it
+/// decodes to, where the line is read in a shell that has them (`posix`).
+fn script_to_read(
+    split: &mut Split,
+    key: &str,
+    script: Arg,
+    posix: bool,
+) -> (Arg, Option<Box<str>>) {
+    match script {
+        Arg::Template {
+            text,
+            source: written,
+            ..
+        } if key == "trap" => {
+            split.problem(
+                Rule::Unknown,
+                "runs a script only known when it runs",
+                Some(&written),
+            );
+            (Arg::Known(text), Some(written))
+        }
+        other => match crate::brace::ansi_word(&other) {
+            Some(text) if posix && split.ansi_c_words() => (Arg::Known(text), None),
+            _ => (other, None),
+        },
+    }
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -269,32 +303,7 @@ pub(super) fn add_script(
     let posix = unit.shell == Shell::Posix;
     let shell_at = split.output.units.len();
     split.push(unit);
-    // A `trap` action in double quotes is expanded when the trap
-    // is set and its result read as code when it runs, as
-    // `eval "…"` does: whatever an expansion holds becomes code.
-    // The text around the expansions is still read.
-    let mut source = None;
-    let script = match script {
-        Arg::Template {
-            text,
-            source: written,
-            ..
-        } if key == "trap" => {
-            split.problem(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                Some(&written),
-            );
-            source = Some(written);
-            Arg::Known(text)
-        }
-        // A script written as an ANSI-C word (`bash -c $'…'`) is the text
-        // it decodes to, where the line is read in a shell that has them.
-        other => match crate::brace::ansi_word(&other) {
-            Some(text) if posix && split.ansi_c_words() => Arg::Known(text),
-            _ => other,
-        },
-    };
+    let (script, source) = script_to_read(split, key, script, posix);
     match script {
         Arg::Known(text) => {
             // A script in a process of its own sets its options
