@@ -322,11 +322,15 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
 /// ([`RUN_EITHER`]) is read both ways, so each place the options may go on
 /// from is read once.
 fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
-    let mut given = Vec::new();
-    // Where the options are read from, and whether `--rootfs` came before.
-    let mut ahead = vec![(0, false)];
+    let mut walk = MountWalk {
+        unit,
+        options,
+        given: Vec::new(),
+        // Where the options are read from, and whether `--rootfs` came before.
+        ahead: vec![(0, false)],
+    };
     let mut seen = HashSet::new();
-    while let Some((mut at, mut rootfs)) = ahead.pop() {
+    while let Some((mut at, mut rootfs)) = walk.ahead.pop() {
         while seen.insert((at, rootfs)) {
             let Some(arg) = options.get(at) else { break };
             // The option the word is, as it is written. A word only known when
@@ -345,106 +349,141 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
                 // One that starts as an option and is not read as one may be
                 // any.
                 if rootfs {
-                    given.push(Given::Rootfs(arg.clone()));
+                    walk.given.push(Given::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
                     || starts_as_option(arg, unit.shell)
                 {
-                    given.push(Given::Unread(arg.clone()));
+                    walk.given.push(Given::Unread(arg.clone()));
                 }
                 break;
             };
             if text == "--" {
                 // The word after it is the image.
                 if let (true, Some(image)) = (rootfs, options.get(at + 1)) {
-                    given.push(Given::Rootfs(image.clone()));
+                    walk.given.push(Given::Rootfs(image.clone()));
                 }
                 break;
             }
             if text.len() < 2 || !text.starts_with('-') {
                 if rootfs {
-                    given.push(Given::Rootfs(arg.clone()));
+                    walk.given.push(Given::Rootfs(arg.clone()));
                 }
                 break;
             }
-            if let Some(long) = text.strip_prefix("--") {
-                let (name, attached) = long
-                    .split_once('=')
-                    .map_or((long, None), |(name, value)| (name, Some(value)));
-                // Its name is not all written, or it takes no value written
-                // with it: any option.
-                if kept && (attached.is_none() || !name.chars().all(is_name_char)) {
-                    given.push(Given::Unread(arg.clone()));
-                    break;
-                }
-                // A boolean is on unless it is given `false`.
-                let on = attached.is_none_or(|value| !value.eq_ignore_ascii_case("false"));
-                match (name, attached) {
-                    ("rootfs", _) => rootfs = rootfs || on,
-                    ("use-api-socket", _) if on => {
-                        given.push(Given::Volume(Arg::Known(API_SOCKET.to_string())));
-                    }
-                    ("privileged", _) if on => {
-                        given.push(Given::Reach(
-                            "has every privilege of this machine",
-                            arg.clone(),
-                        ));
-                    }
-                    _ => {}
-                }
-                if attached.is_none() && RUN_FLAGS.contains(&name) {
-                    at += 1;
-                    continue;
-                }
-                if attached.is_none() && RUN_EITHER.contains(&name) {
-                    ahead.push((at + 1, rootfs));
-                }
-                let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
-                match (name, value) {
-                    ("volume", Some(value)) => given.push(Given::Volume(value)),
-                    ("mount", Some(value)) => given.push(Given::Mount(value)),
-                    ("device", Some(value)) => given.push(Given::Device(value)),
-                    (name, Some(value)) => {
-                        if let Some(words) = reach(name, &value) {
-                            given.push(Given::Reach(words, value));
-                        }
-                    }
-                    _ => {}
-                }
-                at += used;
-                continue;
+            let next = match text.strip_prefix("--") {
+                Some(long) => walk.long_option(at, &mut rootfs, arg, kept, long),
+                None => walk.bundle(at, arg, kept, &text[1..]),
+            };
+            match next {
+                Some(next) => at = next,
+                None => break,
             }
-            let bundle = &text[1..];
-            let mut used = 1;
-            let mut unread = false;
-            for (index, letter) in bundle.char_indices() {
-                if !RUN_VALUED.contains(letter) {
-                    // What a letter is when the word runs is not written
-                    // past a quote or an expansion: it may be any option.
-                    if kept && !letter.is_ascii_alphanumeric() {
-                        given.push(Given::Unread(arg.clone()));
-                        unread = true;
-                        break;
-                    }
-                    continue;
-                }
-                // The rest of the cluster is the value, after one `=` (`-v=/:/h`
-                // is `/:/h`); at its end, the next word.
-                let rest = &bundle[index + letter.len_utf8()..];
-                let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
-                let (value, words) = value_of(unit, options, at, attached.map(str::to_string));
-                used = words;
-                if let (true, Some(value)) = (letter == 'v', value) {
-                    given.push(Given::Volume(value));
-                }
-                break;
-            }
-            if unread {
-                break;
-            }
-            at += used;
         }
     }
-    given
+    walk.given
+}
+
+/// What `given_mounts` has read, and the places it has still to read from.
+struct MountWalk<'a> {
+    unit: &'a Unit,
+    options: &'a [Arg],
+    given: Vec<Given>,
+    ahead: Vec<(usize, bool)>,
+}
+
+impl MountWalk<'_> {
+    /// Reads the long option `long` (its `--` taken off) of the word `arg` at
+    /// `at`, and gives where the next option stands, or none when the options
+    /// are read to their end.
+    fn long_option(
+        &mut self,
+        at: usize,
+        rootfs: &mut bool,
+        arg: &Arg,
+        kept: bool,
+        long: &str,
+    ) -> Option<usize> {
+        let (unit, options) = (self.unit, self.options);
+        let (name, attached) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        // Its name is not all written, or it takes no value written
+        // with it: any option.
+        if kept && (attached.is_none() || !name.chars().all(is_name_char)) {
+            self.given.push(Given::Unread(arg.clone()));
+            return None;
+        }
+        // A boolean is on unless it is given `false`.
+        let on = attached.is_none_or(|value| !value.eq_ignore_ascii_case("false"));
+        match (name, attached) {
+            ("rootfs", _) => *rootfs = *rootfs || on,
+            ("use-api-socket", _) if on => {
+                self.given
+                    .push(Given::Volume(Arg::Known(API_SOCKET.to_string())));
+            }
+            ("privileged", _) if on => {
+                self.given.push(Given::Reach(
+                    "has every privilege of this machine",
+                    arg.clone(),
+                ));
+            }
+            _ => {}
+        }
+        if attached.is_none() && RUN_FLAGS.contains(&name) {
+            return Some(at + 1);
+        }
+        if attached.is_none() && RUN_EITHER.contains(&name) {
+            self.ahead.push((at + 1, *rootfs));
+        }
+        let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
+        match (name, value) {
+            ("volume", Some(value)) => self.given.push(Given::Volume(value)),
+            ("mount", Some(value)) => self.given.push(Given::Mount(value)),
+            ("device", Some(value)) => self.given.push(Given::Device(value)),
+            (name, Some(value)) => {
+                if let Some(words) = reach(name, &value) {
+                    self.given.push(Given::Reach(words, value));
+                }
+            }
+            _ => {}
+        }
+        Some(at + used)
+    }
+
+    /// Reads the bundle of short options `bundle` (its `-` taken off) of the word
+    /// `arg` at `at`, and gives where the next option stands, or none when the
+    /// options are read to their end.
+    fn bundle(&mut self, at: usize, arg: &Arg, kept: bool, bundle: &str) -> Option<usize> {
+        let (unit, options) = (self.unit, self.options);
+        let mut used = 1;
+        let mut unread = false;
+        for (index, letter) in bundle.char_indices() {
+            if !RUN_VALUED.contains(letter) {
+                // What a letter is when the word runs is not written
+                // past a quote or an expansion: it may be any option.
+                if kept && !letter.is_ascii_alphanumeric() {
+                    self.given.push(Given::Unread(arg.clone()));
+                    unread = true;
+                    break;
+                }
+                continue;
+            }
+            // The rest of the cluster is the value, after one `=` (`-v=/:/h`
+            // is `/:/h`); at its end, the next word.
+            let rest = &bundle[index + letter.len_utf8()..];
+            let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
+            let (value, words) = value_of(unit, options, at, attached.map(str::to_string));
+            used = words;
+            if let (true, Some(value)) = (letter == 'v', value) {
+                self.given.push(Given::Volume(value));
+            }
+            break;
+        }
+        if unread {
+            return None;
+        }
+        Some(at + used)
+    }
 }
 
 /// What an option of `run` with the value it is given makes the container
