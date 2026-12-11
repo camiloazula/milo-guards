@@ -130,6 +130,56 @@ impl Tokenizer<'_> {
         self.at = end;
     }
 
+    /// A pair of backticks around a variable the shell fills in.
+    fn backtick_hole(&mut self) -> Option<()> {
+        let rest = self.chars.get(self.at + 1..)?;
+        self.at += 1 + rest.iter().position(|c| *c == '`')? + 1;
+        self.tokens.push(Token::Hole);
+        Some(())
+    }
+
+    /// A `%name%` that cmd fills in, or a lone `%`.
+    fn percent_hole(&mut self) {
+        if let Some(end) = hole_end(&self.chars, self.at) {
+            self.at = end;
+            self.tokens.push(Token::Hole);
+        } else {
+            self.tokens.push(Token::Symbol('%'));
+            self.at += 1;
+        }
+    }
+
+    /// The `\P` (`pager`) or `\T` (`tee`) command of `mysql`, kept under its
+    /// long name.
+    fn pager_or_tee(&mut self, pager: bool) {
+        let (text, end) = line(&self.chars, self.at);
+        let rest = text.get(2..).unwrap_or_default();
+        let name = if pager { "pager" } else { "tee" };
+        self.tokens.push(Token::Meta(format!("{name}{rest}")));
+        self.at = semicolon_or(&self.chars, self.at, end);
+    }
+
+    /// A command of `mysql` that takes the rest of the line (`system`,
+    /// `pager`, `tee`).
+    fn mysql_command_line(&mut self) {
+        let (meta, end) = line(&self.chars, self.at);
+        self.tokens.push(Token::Meta(meta));
+        self.at = semicolon_or(&self.chars, self.at, end);
+    }
+
+    /// A command of `sqlcmd` at the start of a line, or the symbol `c` when
+    /// the line is no command.
+    fn sqlcmd_line(&mut self, c: char) {
+        let (text, end) = line(&self.chars, self.at);
+        if let Some(meta) = sqlcmd_command(&text) {
+            self.tokens.push(Token::Meta(meta));
+            self.at = end;
+        } else {
+            self.tokens.push(Token::Symbol(c));
+            self.at += 1;
+        }
+    }
+
     /// Read the token that starts at `c`, the character at `at`.
     fn step(&mut self, c: char) -> Option<()> {
         let next = self.following();
@@ -162,11 +212,7 @@ impl Tokenizer<'_> {
                 self.running -= 1;
                 self.at += 2;
             }
-            '`' if self.holes => {
-                let rest = self.chars.get(at + 1..)?;
-                self.at += 1 + rest.iter().position(|c| *c == '`')? + 1;
-                self.tokens.push(Token::Hole);
-            }
+            '`' if self.holes => self.backtick_hole()?,
             '\'' | '"' => self.string(c)?,
             '`' if dialect.backticks() => {
                 let end = quoted(&self.chars, at, false)?;
@@ -180,15 +226,7 @@ impl Tokenizer<'_> {
                     .push(Token::Quoted(quote_of(&self.chars, at, end, false)));
                 self.at = end;
             }
-            '%' if self.holes => {
-                if let Some(end) = hole_end(&self.chars, at) {
-                    self.at = end;
-                    self.tokens.push(Token::Hole);
-                } else {
-                    self.tokens.push(Token::Symbol('%'));
-                    self.at += 1;
-                }
-            }
+            '%' if self.holes => self.percent_hole(),
             // A variable the client fills in, where a statement starts: `psql`'s
             // `:name`, `:'name'` and `:"name"`, and `sqlcmd`'s `$(name)`. What it
             // holds is not on the line.
@@ -218,11 +256,7 @@ impl Tokenizer<'_> {
             }
             // `\P` is `pager` and `\T` is `tee`, named so for the reader.
             '\\' if dialect == Dialect::MySql && matches!(next, Some('P' | 'T')) => {
-                let (text, end) = line(&self.chars, at);
-                let rest = text.get(2..).unwrap_or_default();
-                let name = if next == Some('P') { "pager" } else { "tee" };
-                self.tokens.push(Token::Meta(format!("{name}{rest}")));
-                self.at = semicolon_or(&self.chars, at, end);
+                self.pager_or_tee(next == Some('P'));
             }
             // `mysql`'s `system`, `pager` and `tee` where a statement starts.
             c if dialect == Dialect::MySql
@@ -230,22 +264,13 @@ impl Tokenizer<'_> {
                 && is_word_char(c)
                 && mysql_command(&self.chars, at) =>
             {
-                let (meta, end) = line(&self.chars, at);
-                self.tokens.push(Token::Meta(meta));
-                self.at = semicolon_or(&self.chars, at, end);
+                self.mysql_command_line();
             }
             // `sqlcmd`'s commands at the start of a line: `!!` (and `:!!`)
             // runs the rest of the line in the system's shell, `:out`,
             // `:error` and `:perftrace` send what follows to a file.
             '!' | ':' if dialect == Dialect::SqlServer && at_line_start(&self.chars, at) => {
-                let (text, end) = line(&self.chars, at);
-                if let Some(meta) = sqlcmd_command(&text) {
-                    self.tokens.push(Token::Meta(meta));
-                    self.at = end;
-                } else {
-                    self.tokens.push(Token::Symbol(c));
-                    self.at += 1;
-                }
+                self.sqlcmd_line(c);
             }
             '.' if dialect.dot_commands()
                 && starts_statement
