@@ -13,7 +13,6 @@ use super::{
 use crate::located::Source;
 use crate::unit::{has_flag, Arg, Reads, Unit};
 use crate::{unit, Shell};
-use std::rc::Rc;
 
 /// What a wrapper hands the program it runs, besides its arguments.
 pub(super) enum Hands {
@@ -74,40 +73,16 @@ pub(super) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Uni
     }
     wrappers.push(key);
     Unit {
-        shell,
-        program,
-        args,
         lookalikes,
         plain_time,
-        bare_exec: false,
         wrappers,
-        stage,
-        reads: Reads::Nothing,
         stdin,
-        dir: None,
-        elsewhere: Vec::new(),
-        stayed: Vec::new(),
-        adrift: false,
-        rerun: Rc::default(),
-        hidden: false,
         startup,
-        repeated: false,
-        downloaded: false,
-        relocates: false,
-        called: false,
-        followed: false,
-        autocd: false,
-        aliased: false,
-        listings: Vec::new(),
-        unread_item: false,
-        listed: Vec::new(),
-        joined: Vec::new(),
-        argument_variables: unit::Noted::default(),
         depth,
         names,
         place,
         words,
-        spelled: false,
+        ..Unit::new(shell, program, args, stage)
     }
 }
 
