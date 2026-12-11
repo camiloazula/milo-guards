@@ -42,8 +42,9 @@ pub(crate) use split::{Binding, Exit, Importing, Link, List, Place, Split};
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
     manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
-    ruby_loader, written_from_pwd, Attributes, Noted, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
-    GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS, SETTINGS_VARIABLES, VERSION_MANAGER,
+    ruby_loader, written_from_pwd, Attributes, Noted, VariablesMark, GIT_CONFIG_COUNT,
+    GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
+    SETTINGS_VARIABLES, VERSION_MANAGER,
 };
 use walk::referenced_in;
 pub(crate) use walk::{

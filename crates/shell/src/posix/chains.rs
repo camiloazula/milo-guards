@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use super::lists::{first_named, negates};
+use super::lists::{first_named, is_negated};
 use super::Walker;
 use crate::unit::Arg;
 use crate::{dotglob, unit};
@@ -168,7 +168,7 @@ impl Walker<'_> {
                 break known;
             }
             if at.kind() != "list" {
-                break negates(at);
+                break is_negated(at);
             }
             spine.push(at);
             match first_named(at) {
@@ -184,7 +184,7 @@ impl Walker<'_> {
                     .filter(|child| child.kind() != "comment")
                     .skip(1)
                     .collect();
-                found = rest.into_iter().any(negates);
+                found = rest.into_iter().any(is_negated);
             }
             self.negations.insert(list.id(), found);
         }

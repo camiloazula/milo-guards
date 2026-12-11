@@ -114,7 +114,7 @@ fn redirected_last(node: Node<'_>) -> bool {
 /// Whether `node` holds a negated command anywhere (`! cd a`, `{ ! cd a; }`,
 /// `cd a && ! cd b`): it succeeds when what it negates fails, so a `cd` in it
 /// may have failed while `node` succeeded.
-pub(super) fn negates(node: Node<'_>) -> bool {
+pub(super) fn is_negated(node: Node<'_>) -> bool {
     let mut cursor = node.walk();
     loop {
         if cursor.node().kind() == "negated_command" {

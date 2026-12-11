@@ -803,6 +803,7 @@ fn without_streams(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::names::{extension, last_name};
     use super::*;
 
     #[test]

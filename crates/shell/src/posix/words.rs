@@ -20,6 +20,26 @@ pub(super) struct Alt {
     pub(super) spots: Vec<Option<usize>>,
 }
 
+/// Where a word ends, and how many nodes after its first are part of it.
+pub(super) struct WordEnd {
+    /// Where the word ends.
+    pub(super) end: usize,
+    /// How many of the nodes after its first the word takes in.
+    pub(super) joined: usize,
+}
+
+/// The arguments of a command read with its brace words spelled out, each
+/// with the word it is in the line and whether it only reads as an
+/// assignment.
+pub(super) struct SpelledArguments {
+    /// The arguments.
+    pub(super) args: Vec<Arg>,
+    /// The word of each, in step with `args`.
+    pub(super) spots: Vec<Option<usize>>,
+    /// Whether each only reads as an assignment.
+    pub(super) looks: Vec<bool>,
+}
+
 /// The arguments of a command with its brace words spelled out: `args` as
 /// the line writes them (`words`, in step with them when the line is read
 /// for its ranges), with each of `alts` in place of the arguments it spells
@@ -32,7 +52,7 @@ pub(super) fn spelled_arguments(
     before_lost: usize,
     alts: &[Alt],
     lost_alts: &[Option<Alt>],
-) -> (Vec<Arg>, Vec<Option<usize>>, Vec<bool>) {
+) -> SpelledArguments {
     let (mut spelled, mut spots) = (Vec::new(), Vec::new());
     // Which of `spelled` only read as assignments. The words a brace word is
     // spelled out as all do: the shell takes its words off before it
@@ -63,7 +83,11 @@ pub(super) fn spelled_arguments(
         spots.push(words.get(at).copied().flatten());
         spelled_looks.push(looks.get(at).copied().unwrap_or(false));
     }
-    (spelled, spots, spelled_looks)
+    SpelledArguments {
+        args: spelled,
+        spots,
+        looks: spelled_looks,
+    }
 }
 
 /// The text a here-document feeds, from the lines of its body as written.
@@ -335,7 +359,7 @@ impl Walker<'_> {
     /// that is not closed, the nodes that touch it are the rest of it (the
     /// grammar cuts a word that has a substitution in backticks inside a
     /// list, or an escape after its `{`).
-    pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> (usize, usize) {
+    pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> WordEnd {
         let mut open = bare_balance(self.source.get(start..end).unwrap_or_default());
         let (mut end, mut joined) = (end, 0);
         while open > 0 {
@@ -346,7 +370,7 @@ impl Walker<'_> {
             end = next.end_byte();
             joined += 1;
         }
-        (end, joined)
+        WordEnd { end, joined }
     }
 
     /// The reading of the argument at `node` as the words the shell makes
@@ -361,11 +385,11 @@ impl Walker<'_> {
         after: &[Node<'_>],
         at: usize,
     ) -> (usize, Option<Alt>) {
-        let (cut, cut_end) = cut_chain(node, self.source);
-        let (end, joined) = self.word_end(
+        let chain = cut_chain(node, self.source);
+        let WordEnd { end, joined } = self.word_end(
             node.start_byte(),
-            cut_end,
-            after.get(cut..).unwrap_or_default(),
+            chain.end,
+            after.get(chain.joined..).unwrap_or_default(),
         );
         let count = 1 + joined;
         let zsh = self.zsh_reading(node).is_some();
@@ -456,7 +480,7 @@ impl Walker<'_> {
     /// anything in it is. A piece that does not start with a variable's name
     /// makes the whole word only known when it runs.
     fn cut_arg(&self, node: Node<'_>) -> Arg {
-        let (_, end) = cut_chain(node, self.source);
+        let end = cut_chain(node, self.source).end;
         let source = self.source.get(node.start_byte()..end).unwrap_or_default();
         let mut template = String::new();
         let mut runs = false;

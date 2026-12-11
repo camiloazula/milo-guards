@@ -8,13 +8,15 @@ use crate::unit::{self, Arg, Defining, OpensFrom, Split, Stage};
 use crate::Rule;
 
 use self::assignments::{
-    assigned, bare_word, environment, printf_value, printf_variable, reassigns, CHAINS, STATEMENTS,
+    assigned_names, bare_word, environment, printf_value, printf_variable, reassigns, CHAINS,
+    STATEMENTS,
 };
 use self::cuts::dropped_dashes;
 use self::join::{join_continuations, Joined};
 use self::lists::redirected_list;
 use self::redirects::{Lost, Redirected};
 
+mod arguments;
 mod assignments;
 mod chains;
 mod command;
@@ -26,7 +28,9 @@ mod failing_redirects;
 mod fork_bomb;
 mod join;
 mod lists;
+mod redirected;
 mod redirects;
+mod scope;
 mod values;
 mod words;
 
@@ -104,13 +108,13 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     };
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
-    let (names, looped, unread) = assigned(tree.root_node(), text, |node| walker.note_value(node));
+    let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
     walker.noted();
-    walker.split.declares_unread |= unread;
-    for name in names {
+    walker.split.declares_unread |= assigned.unread;
+    for name in assigned.names {
         walker.split.reassign(&name);
     }
-    for name in looped {
+    for name in assigned.looped {
         walker.split.loop_variable(&name);
     }
     if walker.split.kept.on {
@@ -530,9 +534,9 @@ impl Walker<'_> {
         // When a redirect may fail the shell does not run the body, so what
         // it gives a variable is not surely what the variable holds.
         let fails = self.redirects_may_fail(node);
-        self.split.failing += usize::from(fails);
-        self.redirected(node, stage, level);
-        self.split.failing -= usize::from(fails);
+        self.with_failing(usize::from(fails), |walker| {
+            walker.redirected(node, stage, level);
+        });
         self.split.leave_command();
         self.redirected = outer;
         self.lost = outer_lost;

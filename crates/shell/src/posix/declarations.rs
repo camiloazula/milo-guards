@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use super::assignments::{
-    declaration_effects, declaration_fails, declared_name, plain_name, Declared,
+    declaration_fails, declared_name, effects_of_declaration, plain_name, Declared,
 };
 use super::Walker;
 use crate::brace::Spelled;
@@ -56,14 +56,14 @@ impl Walker<'_> {
         // What an attribute does to a value counts for the assignments of
         // the declaration that gives it, and what comes after.
         self.declares(&effects, true);
-        self.split.failing += usize::from(fails);
-        self.declaration_read(node, stage, level);
-        self.split.failing -= usize::from(fails);
+        self.with_failing(usize::from(fails), |walker| {
+            walker.declaration_read(node, stage, level);
+        });
         self.declares(&effects, false);
     }
 
     /// What the declaration `node` does to the variables it names (see
-    /// [`declaration_effects`]).
+    /// [`effects_of_declaration`]).
     pub(super) fn declaration_effects(&self, node: Node<'_>) -> Declared {
         let Some(keyword) = node.child(0).filter(|keyword| !keyword.is_named()) else {
             return Declared::default();
@@ -76,7 +76,7 @@ impl Walker<'_> {
                 _ => self.arg(child),
             })
             .collect();
-        declaration_effects(unit::text(&keyword, self.source), &words)
+        effects_of_declaration(unit::text(&keyword, self.source), &words)
     }
 
     /// Note what a declaration does to the variables it names: `before` it

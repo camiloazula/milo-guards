@@ -62,16 +62,29 @@ pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     .then_some(next)
 }
 
+/// The word a node starts, as far as the grammar cut it at `$` (see
+/// [`cut_after`]).
+pub(super) struct CutChain {
+    /// How many nodes after the first are the rest of the word.
+    pub(super) joined: usize,
+    /// Where the whole word ends.
+    pub(super) end: usize,
+}
+
 /// How many nodes after `node` are the rest of the word it starts (see
 /// [`cut_after`]), and where the word ends.
-pub(super) fn cut_chain(node: Node<'_>, source: &str) -> (usize, usize) {
-    let (mut joined, mut end, mut at) = (0, node.end_byte(), node);
+pub(super) fn cut_chain(node: Node<'_>, source: &str) -> CutChain {
+    let mut chain = CutChain {
+        joined: 0,
+        end: node.end_byte(),
+    };
+    let mut at = node;
     while let Some(next) = cut_after(at, source) {
-        joined += 1;
-        end = next.end_byte();
+        chain.joined += 1;
+        chain.end = next.end_byte();
         at = next;
     }
-    (joined, end)
+    chain
 }
 
 /// Whether `node` is a piece the grammar cut off a word, the one after it.

@@ -7,16 +7,27 @@ use tree_sitter::Node;
 use crate::startup;
 use crate::unit::{self, Arg, Attributes, Split};
 
+/// The variables a walk of the line finds set.
+pub(super) struct AssignedNames {
+    /// Every variable the line sets anywhere.
+    pub(super) names: Vec<String>,
+    /// The ones a `for` loop or a `read` sets.
+    pub(super) looped: Vec<String>,
+    /// Whether a declaration sets a variable by a name only known when it
+    /// runs.
+    pub(super) unread: bool,
+}
+
 /// The variables the line sets anywhere (assignments, also after `export`
 /// or `local`, `for` variables, `unset` and `read`), and among them the ones
 /// a `for` loop or a `read` sets: each of those holds one item of what the
 /// loop walks or the input it reads. One walk of the tree finds both, and
 /// hands each node to `also` on the way.
-pub(super) fn assigned<'t>(
+pub(super) fn assigned_names<'t>(
     root: Node<'t>,
     source: &str,
     mut also: impl FnMut(Node<'t>),
-) -> (Vec<String>, Vec<String>, bool) {
+) -> AssignedNames {
     let mut names = Vec::new();
     let mut looped = Vec::new();
     let mut unread = false;
@@ -34,7 +45,7 @@ pub(super) fn assigned<'t>(
             // which an assignment to `r` sets.
             "declaration_command" => {
                 names.extend(named_by_reference(node, source));
-                unread |= declared(node, source, &mut names);
+                unread |= declared_names(node, source, &mut names);
             }
             "unset_command" => {
                 let mut cursor = node.walk();
@@ -44,14 +55,18 @@ pub(super) fn assigned<'t>(
                 );
             }
             _ => {
-                names.extend(set_by_builtin(node, source));
+                names.extend(names_set_by_builtin(node, source));
                 let found = loop_variables(node, source);
                 names.extend(found.iter().cloned());
                 looped.extend(found);
             }
         }
     });
-    (names, looped, unread)
+    AssignedNames {
+        names,
+        looped,
+        unread,
+    }
 }
 
 /// Read the words of a declaration (`export`, `declare` and the like) that
@@ -61,7 +76,7 @@ pub(super) fn assigned<'t>(
 /// any (`export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
 /// `export "$v=./bin"`), which the result says. An option and a plain name
 /// alone (`export PATH`) set nothing.
-pub(super) fn declared(node: Node<'_>, source: &str, names: &mut Vec<String>) -> bool {
+pub(super) fn declared_names(node: Node<'_>, source: &str, names: &mut Vec<String>) -> bool {
     let plain = |name: &str| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
             && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -218,7 +233,7 @@ pub(super) fn plain_name(name: &str) -> Option<String> {
 
 /// What the declaration `program` (one of [`DECLARERS`]) given `words`
 /// does to the variables it names (see [`Declared`]).
-pub(super) fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
+pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
     let mut flags = String::new();
     let mut unflags = String::new();
     // A word only known when it runs, before the names, may be an option or
@@ -551,7 +566,7 @@ pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
 /// The variables a builtin that is not an assignment sets: `printf -v
 /// NAME`, the array of `mapfile` and `readarray`, and the variable of
 /// `getopts`. Any word that is not an option may be one.
-pub(super) fn set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
+pub(super) fn names_set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
     if node.kind() != "command" {
         return Vec::new();
     }

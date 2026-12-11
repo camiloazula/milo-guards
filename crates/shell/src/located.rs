@@ -248,7 +248,10 @@ impl Map {
 
 #[cfg(test)]
 mod tests {
+    use super::resolve::{held as held_of, within_line};
+    use super::words::Words;
     use super::*;
+    use crate::unit::Arg;
 
     #[test]
     fn a_map_places_kept_bytes_exactly_and_edited_ones_whole() {
@@ -325,10 +328,10 @@ mod tests {
         // Units 0..4; a group of 1..3 at 10..20, one of 1..2 inside it at
         // 12..15, and a run 2..4 that crosses the first at 18..30.
         let holds = [(1..2, 12..15), (1..3, 10..20), (2..4, 18..30)];
-        let (held, work) = held(5, &holds);
+        let (held, work) = held_of(5, &holds);
         assert_eq!(held, [None, Some(10..20), Some(10..30), Some(18..30), None]);
         assert!(work >= 5 + holds.len());
-        assert_eq!(super::held(3, &[]), (Vec::new(), 0));
+        assert_eq!(held_of(3, &[]), (Vec::new(), 0));
     }
 
     #[test]
