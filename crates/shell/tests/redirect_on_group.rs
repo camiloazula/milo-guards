@@ -13,7 +13,7 @@
 //!
 //! The lines and their answers are in `tests/cases/redirect_on_group.cases`;
 //! here are the paths a group lists and the lines made of many definitions
-//! and calls. The time those take is in `tests/timing.rs`.
+//! and calls. The time those take is in `tests/timing/`.
 
 mod common;
 
@@ -140,7 +140,7 @@ fn a_redirect_on_calls_to_many_functions_from_other_folders_is_unknown() {
 #[test]
 fn many_functions_that_move_the_line_and_many_calls_are_not_read_as_safe() {
     // Neither line reads every function, or every earlier unit, again for
-    // each call (the time is in `timing.rs`).
+    // each call (the time is in `timing/`).
     for line in many_functions_that_move_the_line() {
         assert!(line.len() < 64 * 1024, "{}", line.len());
         let rules = common::rules(&line, Shell::Posix, &posix());

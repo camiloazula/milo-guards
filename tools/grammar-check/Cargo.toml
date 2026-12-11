@@ -16,7 +16,7 @@ publish = false
 default-run = "grammar-check"
 
 # Its own workspace, so cargo reads it apart from the one around it, with its
-# own `Cargo.lock`. `crates/guards/tests/contract.rs` holds every package
+# own `Cargo.lock`. `crates/guards/tests/contract/` holds every package
 # that lock names to the version the workspace's `Cargo.lock` holds it at,
 # so it builds what the gates build and `just advisories` audits, and its
 # lints below to the workspace's, word for word.

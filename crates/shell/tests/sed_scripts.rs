@@ -4,7 +4,7 @@
 //! split cleanly.
 //!
 //! The lines and their answers are in `tests/cases/sed_scripts.cases`. A long
-//! script is read in time that grows with its length: see `tests/timing.rs`.
+//! script is read in time that grows with its length: see `tests/timing/`.
 
 mod common;
 

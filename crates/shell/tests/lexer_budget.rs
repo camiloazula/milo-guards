@@ -89,6 +89,10 @@ fn read(answer: &Assessment) -> (Vec<Rule>, &str) {
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn lines_cmd_reads_in_quadratic_time_are_held_to_the_budget_of_what_its_lexer_reads() {
     use Rule::{Overwrite, Unknown, Unreadable};
     // Below the budget the grammar reads each line whole, with an error in

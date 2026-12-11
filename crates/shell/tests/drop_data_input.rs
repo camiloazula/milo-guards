@@ -8,7 +8,7 @@
 //!
 //! The lines and their answers are in `tests/cases/drop_data_input.cases`;
 //! here are the stages that say too much and SQL nested in SQL. The time of
-//! many clients on one line is in `tests/timing.rs`.
+//! many clients on one line is in `tests/timing/`.
 
 mod common;
 
@@ -24,7 +24,7 @@ fn every_case_holds() {
 #[test]
 fn a_stage_that_says_too_much_is_not_read() {
     // Five printfs of 63 KB each are more than a stage may say: unknown, and
-    // not printed in full for each client (the time is in `timing.rs`).
+    // not printed in full for each client (the time is in `timing/`).
     check(
         Shell::Posix,
         &posix(),
@@ -49,6 +49,6 @@ fn sql_in_sql_is_read_a_few_levels_deep() {
     let line = format!("sqlcmd -Q \"{text}\"");
     check(Shell::Posix, &posix(), &[], &[(&line, Rule::Unknown)]);
     // A long chain of nested `DO` strings is read without going deep (and
-    // quickly: `timing.rs`).
+    // quickly: `timing/`).
     assert!(!classify(&nested_do_strings(), Shell::Posix, &posix()).is_safe());
 }

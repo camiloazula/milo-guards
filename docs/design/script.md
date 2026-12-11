@@ -447,7 +447,7 @@ the length limit and on a POSIX and a Windows machine, and code inside code
 four deep, to the one budget of its readings, never safe; the unit tests of `src/judge.rs` hold the depth and
 the nested budget and the quoting.
 
-The front door's `crates/guards/tests/agree_code.rs` holds this guard and the
+The front door's `crates/guards/tests/agree_code/` holds this guard and the
 shell guard to one answer for the same code, judged as `judge(language,
 code)` and as `classify("python3 -c '<code>'")` or `node -e`: every `python`,
 `python2` and `javascript` case of the code reader's case files and every

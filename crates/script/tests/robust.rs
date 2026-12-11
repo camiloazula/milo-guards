@@ -206,18 +206,9 @@ const PERL: [&str; 44] = [
     "é",
 ];
 
-/// A small deterministic generator, so a failure names its seed.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 fn noise(random: &mut Lcg, pieces: &[&str]) -> String {
     let length = random.next() % 24;
@@ -554,7 +545,7 @@ fn every_case_of_the_code_reader_is_judged() {
     // The reader's own cases, each in its own language and in the other, on
     // each machine: none panics, an answer is the same twice, and code is
     // safe only where the reader reads it whole. The agreement with the
-    // shell guard is the front door's (`crates/guards/tests/agree_code.rs`).
+    // shell guard is the front door's (`crates/guards/tests/agree_code/`).
     let cases = reader_cases();
     assert!(
         cases.len() > 200,

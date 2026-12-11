@@ -1,4 +1,4 @@
-//! What the random-line tests of `robust.rs`, `limits.rs` and `timing.rs`
+//! What the random-line tests of `robust/`, `limits.rs` and `timing/`
 //! share: a seeded generator, the pieces of syntax they join, and the shells.
 
 #![allow(dead_code, unreachable_pub)]
@@ -6,18 +6,9 @@
 use milo_guards_core::testing::{posix, windows};
 use milo_guards_shell::Shell;
 
-/// A small deterministic generator, so a failure names its seed.
-pub struct Lcg(pub u64);
-
-impl Lcg {
-    pub fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize
-    }
-}
+#[path = "../../../core/tests/common/lcg.rs"]
+mod lcg;
+pub use lcg::Lcg;
 
 /// More syntax than `PIECES`: quotes and substitutions left open, here-
 /// documents with no end, here-strings, control and Unicode edge characters,
@@ -133,7 +124,7 @@ pub fn lossy(line: &str, random: &mut Lcg) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The wide noise `robust.rs` judges and `timing.rs` times: 4,500 lines of
+/// The wide noise `robust/` judges and `timing/` times: 4,500 lines of
 /// up to 32 of [`WIDE_PIECES`], joined with or without spaces, a third of
 /// them cut or with stray bytes joined on ([`lossy`]).
 pub fn wide_lines() -> Vec<String> {

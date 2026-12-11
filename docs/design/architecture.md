@@ -128,8 +128,8 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
 A guard that needs another guard's answer is not a guard. The caller asks both
 and combines the answers, because deciding what to do with them is the
 caller's job. Where two guards must give one answer, the front door tests it:
-`crates/guards/tests/agree.rs` runs every path of the file guard's case files
-through the shell guard, and `crates/guards/tests/agree_code.rs` every piece
+`crates/guards/tests/agree/` runs every path of the file guard's case files
+through the shell guard, and `crates/guards/tests/agree_code/` every piece
 of code of the code reader's and the shell guard's inline case files, and
 code it makes, through the script guard and the shell guard (`python3 -c`,
 `node -e`), comparing the whole answers; neither guard knows of the other.
@@ -138,7 +138,7 @@ the command line of a program the code starts, for the machine's shell, for
 the caller to ask the shell guard about and add what it finds
 (`crates/guards/tests/script_targets.rs`); the code stays `unknown`.
 
-`crates/guards/tests/contract.rs` reads every `Cargo.toml` and fails when a
+`crates/guards/tests/contract/` reads every `Cargo.toml` and fails when a
 guard depends on another guard, or when core depends on anything. It reads
 `package = "..."` and `path = "..."` values too, and the root manifest's
 `[workspace.dependencies]`, so a renamed dependency, a path dependency or a

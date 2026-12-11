@@ -12,7 +12,7 @@
 //! The lines and their answers are in `tests/cases/shell_variables.cases`;
 //! here are the bounds past which a value is only known when it runs. The
 //! time the lines made of many assignments or reads take is in
-//! `tests/timing.rs`.
+//! `tests/timing/`.
 
 mod common;
 

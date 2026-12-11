@@ -12,7 +12,7 @@
 //!
 //! The lines and their answers are in `tests/cases/posix_wildcards.cases`;
 //! the time a long run of class openers takes, and a write into a long
-//! pattern, is in `tests/timing.rs`.
+//! pattern, is in `tests/timing/`.
 
 mod common;
 

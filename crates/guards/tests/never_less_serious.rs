@@ -389,79 +389,74 @@ fn every_finding_of_every_case_stays_with_links_named() {
     );
 }
 
-/// A small deterministic generator, so a failure names its seed.
-struct Lcg(u64);
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(self.0 >> 33).unwrap_or_default()
-    }
-}
+/// The pieces a generated POSIX path is made of.
+const POSIX_PIECES: [&str; 32] = [
+    "~",
+    "/",
+    "..",
+    ".",
+    "keys",
+    "a",
+    "u",
+    "up",
+    "x",
+    "p/lnk",
+    "current",
+    "[x]",
+    "/etc",
+    "/home/me/work",
+    "c",
+    "C",
+    "d",
+    "Users",
+    "me",
+    "Windows",
+    "Temp",
+    ".ssh",
+    "id_rsa",
+    ".git",
+    "config",
+    "*",
+    "?",
+    "[cd]",
+    "**",
+    "/mnt/c",
+    "/c",
+    "/home/me/work/repo/c",
+];
+
+/// The pieces a generated Windows path is made of.
+const WINDOWS_PIECES: [&str; 22] = [
+    "~",
+    "C:",
+    "..",
+    "keys",
+    "j",
+    "s",
+    "dev",
+    "/",
+    "c",
+    "d",
+    "cygdrive",
+    "mnt",
+    "Users",
+    "me",
+    ".ssh",
+    "id_rsa",
+    ".git",
+    "*",
+    "?",
+    r"C:\Users\me",
+    "/c",
+    "/cygdrive/c",
+];
 
 #[test]
 fn every_finding_of_generated_paths_stays_with_hostile_links() {
-    const POSIX_PIECES: [&str; 32] = [
-        "~",
-        "/",
-        "..",
-        ".",
-        "keys",
-        "a",
-        "u",
-        "up",
-        "x",
-        "p/lnk",
-        "current",
-        "[x]",
-        "/etc",
-        "/home/me/work",
-        "c",
-        "C",
-        "d",
-        "Users",
-        "me",
-        "Windows",
-        "Temp",
-        ".ssh",
-        "id_rsa",
-        ".git",
-        "config",
-        "*",
-        "?",
-        "[cd]",
-        "**",
-        "/mnt/c",
-        "/c",
-        "/home/me/work/repo/c",
-    ];
-    const WINDOWS_PIECES: [&str; 22] = [
-        "~",
-        "C:",
-        "..",
-        "keys",
-        "j",
-        "s",
-        "dev",
-        "/",
-        "c",
-        "d",
-        "cygdrive",
-        "mnt",
-        "Users",
-        "me",
-        ".ssh",
-        "id_rsa",
-        ".git",
-        "*",
-        "?",
-        r"C:\Users\me",
-        "/c",
-        "/cygdrive/c",
-    ];
     let mut wrong = Vec::new();
     let mut compared = 0_usize;
     let mut random = Lcg(306);

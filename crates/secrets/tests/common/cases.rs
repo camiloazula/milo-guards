@@ -28,8 +28,8 @@
 
 #[path = "../../../core/tests/common/cases.rs"]
 pub mod format;
-
-use std::collections::HashSet;
+#[path = "../../../core/tests/common/guard_runner.rs"]
+mod runner;
 
 use format::Record;
 use format::Word;
@@ -118,28 +118,12 @@ impl Expect {
 /// a line that is refused and a case that is wrong fail the test, each named
 /// by its file and line.
 pub fn check(name: &str) {
-    let cases = load(name);
-    let wrong: Vec<String> = cases.iter().flat_map(wrong).collect();
-    assert!(
-        wrong.is_empty(),
-        "{} of {} cases wrong:\n{}",
-        wrong.len(),
-        cases.len(),
-        wrong.join("\n")
-    );
+    runner::check_cases(name, cases, wrong);
 }
 
 /// The cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
-    let read = format::read(name).and_then(|records| cases(&records));
-    let refused = read.as_ref().err().cloned().unwrap_or_default();
-    assert!(
-        refused.is_empty(),
-        "{} lines refused:\n{}",
-        refused.len(),
-        refused.join("\n")
-    );
-    read.unwrap_or_default()
+    runner::load_cases(name, cases)
 }
 
 /// The cases of `source`, the text of the file `file`, or every refusal.
@@ -285,59 +269,17 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
 
 /// The answer of a case's words.
 fn case(words: &[Word]) -> Result<Expect, Vec<String>> {
-    let mut expect = Expect::default();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut refused = Vec::new();
-    for word in words {
-        let (name, value) = match word {
-            Word::Bare(name) => (name.as_str(), None),
-            Word::Field(name, value) => (name.as_str(), Some(value.as_str())),
-        };
-        if !seen.insert(name) {
-            refused.push(format!("`{name}` twice"));
-            continue;
-        }
-        if let Err(why) = add(&mut expect, name, value) {
-            refused.push(why);
-        }
-    }
-    if refused.is_empty() {
-        if let Err(why) = whole(&expect) {
-            refused.push(why);
-        }
-    }
-    if refused.is_empty() {
-        Ok(expect)
-    } else {
-        Err(refused)
-    }
+    runner::answer_of(words, add, whole)
 }
 
 /// `expect` with the word `name` (and its `value`) added.
 fn add(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,
-        ("finds", Some(value)) => {
-            expect.finds = list(value)?
-                .iter()
-                .map(|group| group.split('/').map(rule).collect())
-                .collect::<Result<_, _>>()?;
-        }
-        ("rules", Some(value)) => {
-            expect.rules = Some(
-                list(value)?
-                    .into_iter()
-                    .map(rule)
-                    .collect::<Result<_, _>>()?,
-            );
-        }
-        ("first", Some(value)) => expect.first = Some(rule(value)?),
-        ("lacks", Some(value)) => {
-            expect.lacks = list(value)?
-                .into_iter()
-                .map(rule)
-                .collect::<Result<_, _>>()?;
-        }
+        ("finds", Some(value)) => expect.finds = runner::rule_groups(&Rule::ALL, value)?,
+        ("rules", Some(value)) => expect.rules = Some(runner::rules(&Rule::ALL, value)?),
+        ("first", Some(value)) => expect.first = Some(runner::rule(&Rule::ALL, value)?),
+        ("lacks", Some(value)) => expect.lacks = runner::rules(&Rule::ALL, value)?,
         ("reason", Some(value)) => expect.reason = Some(value.to_string()),
         ("target", Some(value)) => expect.target = Some(value.to_string()),
         ("span", Some(value)) => expect.span = Some(value.to_string()),
@@ -351,23 +293,6 @@ fn add(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), Strin
         (other, Some(_)) => return Err(format!("an unknown field `{other}`")),
     }
     Ok(())
-}
-
-/// The comma-separated items of `value`, none of them empty.
-fn list(value: &str) -> Result<Vec<&str>, String> {
-    let items: Vec<&str> = value.split(',').collect();
-    if items.iter().any(|item| item.is_empty()) {
-        return Err(format!("an empty item in `{value}`"));
-    }
-    Ok(items)
-}
-
-/// The rule of a wire name.
-fn rule(name: &str) -> Result<Rule, String> {
-    Rule::ALL
-        .into_iter()
-        .find(|rule| rule.name() == name)
-        .ok_or_else(|| format!("an unknown rule `{name}`"))
 }
 
 /// Whether the answer's fields make one answer.
@@ -388,7 +313,7 @@ fn whole(expect: &Expect) -> Result<(), String> {
                 .to_string(),
         );
     }
-    let one = expect.first.is_some() || (expect.finds.len() == 1 && expect.finds[0].len() == 1);
+    let one = runner::names_one_rule(expect.first, &expect.finds);
     if expect.reason.is_some() && !one {
         return Err("`reason` takes `first`, or `finds` of one rule".to_string());
     }

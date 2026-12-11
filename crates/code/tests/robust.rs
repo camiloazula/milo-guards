@@ -275,18 +275,9 @@ const PERL_PUNCTUATION: [&str; 10] = [
     "<<", "<<A", "<<~", "q(", "qq{", "s/", "m/", "tr/", "@{[", "<$",
 ];
 
-/// A small deterministic generator, so a failure names its seed.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 fn noise(random: &mut Lcg, pieces: &[&str]) -> String {
     let length = random.next() % 24;

@@ -29,7 +29,7 @@ without `inline`) and runs every test but the timing ones with it (`cargo
 pinned Rust. To run
 `just oldest-rust` locally, install that Rust once, with no component:
 `rustup toolchain install 1.90 --profile minimal`.
-`crates/guards/tests/toolchain.rs` holds each copy of it to `rust-version`:
+`crates/guards/tests/toolchain/` holds each copy of it to `rust-version`:
 `oldest_rust`, the job's `RUSTUP_TOOLCHAIN` and `toolchain:` input, the
 README and this page; it fails when the job is gone, when another job
 overrides the pinned Rust, and when `rust-version` is above the pin.
@@ -129,7 +129,7 @@ required check: once it has passed on `main` steadily, its check,
 Until then nothing keeps a red run from merging or from being released
 (the release workflow builds with the pinned Rust only), so a release runs
 `just oldest-rust` by hand ([Releasing](#releasing)).
-`crates/guards/tests/ci_jobs.rs` holds each job to its recipes: `verify` to
+`crates/guards/tests/ci_jobs/` holds each job to its recipes: `verify` to
 every recipe of `just verify` but `timing`, `timing` to `just timing`,
 `test` to `just test` alone, on those two systems, `oldest-rust` to
 `just oldest-rust` alone, on Linux, `grammars` to `just grammars
@@ -374,7 +374,7 @@ it: it is not published, so no caller compiles it with an older Rust. Its
 `rust-version` and `edition` are the workspace's (`contract.rs` holds them),
 so clippy's `incompatible_msrv` holds its code, tests included, to the
 oldest Rust as it holds the crates'. Its `Cargo.lock` is its own, and
-`crates/guards/tests/contract.rs` holds every package in it to `Cargo.lock`,
+`crates/guards/tests/contract/` holds every package in it to `Cargo.lock`,
 at the same version and from the same source, and the recipe builds it
 `--locked`, so it builds what the gates build and `just advisories` audits; after a change to `Cargo.lock` (a new
 dependency, an update, a release's version bump), bring it in step with
@@ -456,7 +456,7 @@ the inputs and the log, as an artifact of the run, `found-<target>`, for
 three days; nothing of it is in the job's log. Anyone who can read the
 repository can download an artifact: a maintainer downloads it, reports what
 it holds as [SECURITY.md](SECURITY.md) says, and deletes it from the run.
-`crates/guards/tests/ci_jobs.rs` holds the job to `just fuzz` alone, for
+`crates/guards/tests/ci_jobs/` holds the job to `just fuzz` alone, for
 every target `tools/fuzz/Cargo.toml` names, with its one `if:` on that last
 step, and `toolchain.rs` holds the nightly it installs to the one
 `tools/fuzz/rust-toolchain.toml` names, by its date.
