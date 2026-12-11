@@ -252,6 +252,35 @@ impl Checker<'_> {
                 }
             }
         }
+        if self.secret_in_homes(scope, arg, written, windows) {
+            return;
+        }
+        let name = super::named_in_unknown_folder(arg);
+        let arg = name.as_ref().unwrap_or(arg);
+        if self.secret_in_candidates(scope, arg, written, reach) {
+            return;
+        }
+        // A name that only partly is known, below a folder that holds keys,
+        // is a name in the folder it starts in, whatever the rest is.
+        if let Some(folder) = partial_folder(arg, scope.shell).filter(|_| !reach.recursive) {
+            if let Some(words) = self
+                .resolver
+                .secret(scope.dir, &folder, scope.shell, scope.hidden)
+            {
+                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+            }
+        }
+    }
+
+    /// Reports a secret the word names below a folder only known when it runs,
+    /// which may be the home directory or the root of the disk. Whether it did.
+    fn secret_in_homes(
+        &mut self,
+        scope: &Scope<'_>,
+        arg: &Arg,
+        written: &Arg,
+        windows: bool,
+    ) -> bool {
         let option = matches!(arg, Arg::Template { text, .. } if text.starts_with('-'));
         let homes = if option {
             Vec::new()
@@ -261,7 +290,7 @@ impl Checker<'_> {
         for home in homes {
             if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
-                return;
+                return true;
             }
             // Or one the system keeps, below the root of its disk or a folder
             // on the way to it (`$env:FOO\System32\config\SAM`).
@@ -271,11 +300,21 @@ impl Checker<'_> {
             });
             if let Some(words) = system {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
-                return;
+                return true;
             }
         }
-        let name = super::named_in_unknown_folder(arg);
-        let arg = name.as_ref().unwrap_or(arg);
+        false
+    }
+
+    /// Reports a secret one of the paths the word may be reads, or a folder it
+    /// reads all the way down that holds one. Whether it did.
+    fn secret_in_candidates(
+        &mut self,
+        scope: &Scope<'_>,
+        arg: &Arg,
+        written: &Arg,
+        reach: Reach,
+    ) -> bool {
         // Most words are one path as written.
         let spelled;
         let each: &[Arg] = if one_path(arg, scope.shell) {
@@ -301,7 +340,7 @@ impl Checker<'_> {
                 .secret(scope.dir, candidate, scope.shell, scope.hidden);
             if let Some(words) = words {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
-                return;
+                return true;
             }
             // Through more links than any system follows, a link the caller
             // could not read, or past the work a line may spend: the read is
@@ -312,7 +351,7 @@ impl Checker<'_> {
                     "reads a path only known when it runs".to_string(),
                     Some(written),
                 );
-                return;
+                return true;
             }
             // A folder read all the way down holds what is in it: the home
             // directory, a folder holding it, the root of the disk.
@@ -336,20 +375,11 @@ impl Checker<'_> {
                         format!("reads {words}, and the keys in it"),
                         Some(written),
                     );
-                    return;
+                    return true;
                 }
             }
         }
-        // A name that only partly is known, below a folder that holds keys,
-        // is a name in the folder it starts in, whatever the rest is.
-        if let Some(folder) = partial_folder(arg, scope.shell).filter(|_| !reach.recursive) {
-            if let Some(words) = self
-                .resolver
-                .secret(scope.dir, &folder, scope.shell, scope.hidden)
-            {
-                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
-            }
-        }
+        false
     }
 
     /// What the stage before `unit` hands it: the places a listing found,
