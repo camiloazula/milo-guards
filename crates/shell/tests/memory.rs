@@ -20,6 +20,10 @@
 //! each such line a caller may be handed takes memory with the square of its
 //! length. The folder is shared by the commands now and the line takes about
 //! 17 MB; `src/unit.rs`'s own tests count the copies in every build.
+//! `explain` still wrote the folder into each command's explanation, and
+//! its tree printed it for each: 420 MB, and 687 MB with the tree's 269 MB of
+//! text. The commands share one text of the folder now, the tree writes it
+//! once, and both take about 19 MB.
 //!
 //! Inline code of thousands of `chdir`s took 200 MB (Python and Node; Ruby
 //! 64 MB, which is at the bound below, so that row does not tell the old read
@@ -50,7 +54,7 @@ use common::lines::{
     many_chdirs, operator_run, operator_run_is_code, CHDIR_SHAPES, OPERATOR_HOLDERS, OPERATOR_RUNS,
 };
 use milo_guards_core::Paths;
-use milo_guards_shell::{classify, Shell};
+use milo_guards_shell::{classify, explain, Shell};
 
 /// The most memory, in kilobytes, the readings may bring the process to.
 const MOST_KB: usize = 256 * 1000;
@@ -67,6 +71,14 @@ fn peak_kb(status: &str) -> Option<usize> {
 /// The peak, in kilobytes, of the memory the process holds while a thread of
 /// 1 MiB (as a caller's may be) reads `line`, or `before` where the system
 /// does not say.
+fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
+    peak_of(line, paths, before, |line, paths| {
+        let _ = classify(line, Shell::Posix, paths);
+    })
+}
+
+/// The peak, in kilobytes, of the memory the process holds while a thread of
+/// 1 MiB runs `read` on `line`, or `before` where the system does not say.
 #[allow(
     clippy::disallowed_types,
     reason = "the readings run on a thread of 1 MiB, as a caller's may"
@@ -75,7 +87,7 @@ fn peak_kb(status: &str) -> Option<usize> {
     clippy::unwrap_used,
     reason = "a test helper: a thread that cannot start or panics fails the test"
 )]
-fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
+fn peak_of(line: String, paths: &Paths, before: usize, read: fn(&str, &Paths)) -> usize {
     // The tests run in parallel and the peak is the process's: one reading
     // at a time, from its reset to its read, so no row holds another's.
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -87,9 +99,7 @@ fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
     let paths = paths.clone();
     std::thread::Builder::new()
         .stack_size(1 << 20)
-        .spawn(move || {
-            let _ = classify(&line, Shell::Posix, &paths);
-        })
+        .spawn(move || read(&line, &paths))
         .unwrap()
         .join()
         .unwrap();
@@ -215,13 +225,24 @@ fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
             unit.repeat((64 * 1024 - enter.len()) / unit.len())
         );
         let at = format!("{what}, {} bytes", line.len());
-        let peak = peak_reading(line, &paths, before);
+        let peak = peak_reading(line.clone(), &paths, before);
         println!(
             "memory: {:5.1}% {peak} kB of {MOST_KB_FOLDER} kB: {at}",
             f64::from(u32::try_from(peak).unwrap_or(u32::MAX)) * 100.0
                 / f64::from(u32::try_from(MOST_KB_FOLDER).unwrap_or(u32::MAX))
         );
         assert!(peak <= MOST_KB_FOLDER, "{at}: peak {peak} kB");
+        // `explain`, and the tree it prints, hold the folder once too: they
+        // took 420 MB and 687 MB (269 MB of text) when each unit held a copy.
+        let peak = peak_of(line, &paths, before, |line, paths| {
+            let _ = explain(line, Shell::Posix, paths).to_string();
+        });
+        println!(
+            "memory: {:5.1}% {peak} kB of {MOST_KB_FOLDER} kB: explain and its tree, {at}",
+            f64::from(u32::try_from(peak).unwrap_or(u32::MAX)) * 100.0
+                / f64::from(u32::try_from(MOST_KB_FOLDER).unwrap_or(u32::MAX))
+        );
+        assert!(peak <= MOST_KB_FOLDER, "explain, {at}: peak {peak} kB");
     }
 }
 
