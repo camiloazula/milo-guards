@@ -118,15 +118,11 @@ impl Zip {
 /// may end it (it may start with `-` or be `@`), so the list is closed
 /// after it. The value of an option that may split into words when it runs
 /// is a member too (see [`may_split`]).
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn zip(args: &[Arg], shell: Shell) -> Zip {
     let unread = may_be_option(args, shell, |start| {
         could_be(start, Some('m'), Some("move"))
     });
-    let mut recurses = if may_be_option(args, shell, |start| {
+    let recurses = if may_be_option(args, shell, |start| {
         could_be(start, Some('R'), Some("recurse-patterns"))
     }) {
         Recursion::Every
@@ -137,88 +133,162 @@ pub(super) fn zip(args: &[Arg], shell: Shell) -> Zip {
     } else {
         Recursion::None
     };
-    let mut moves = false;
-    let mut split = Vec::new();
-    let mut from_input = false;
-    // `-u`, `-f` or `-FS`: the archive's own entries, with no names given.
-    let mut listed = false;
-    let mut positional = Vec::new();
-    let mut included = Vec::new();
-    let mut commands = Vec::new();
-    let mut outputs = Vec::new();
-    let mut shows = false;
-    let mut list = None;
-    let mut options_done = false;
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let option = arg
-            .known()
-            .filter(|text| !options_done && text.starts_with('-') && text.len() > 1);
-        let Some(text) = option else {
-            // A lone `@` ends a list and is no operand.
-            if list.is_some() && arg.known() == Some("@") {
-                list = None;
-                continue;
+    let mut reader = ZipReader::new(args, shell, recurses);
+    reader.read();
+    reader.finish(unread)
+}
+
+/// How an option letter of `zip` takes its value.
+#[derive(Default)]
+struct Takes {
+    /// The value stands in the next argument.
+    separate: bool,
+    /// The value is the rest of this argument.
+    inside: bool,
+}
+
+/// Where the names `zip` works on come from, besides its operands.
+#[derive(Default)]
+struct Sources {
+    /// `-@` (`--names-stdin`): the names are read from its input.
+    from_input: bool,
+    /// `-u`, `-f` or `-FS`: the archive's own entries, with no names given.
+    listed: bool,
+    /// `-sf` (`--show-files`): it only shows what an archive holds.
+    shows: bool,
+}
+
+/// The state of reading the arguments of `zip`.
+struct ZipReader<'a> {
+    shell: Shell,
+    args: std::slice::Iter<'a, Arg>,
+    recurses: Recursion,
+    moves: bool,
+    /// The values of the options that may split into words when it runs.
+    split: Vec<Arg>,
+    sources: Sources,
+    positional: Vec<Arg>,
+    included: Vec<Arg>,
+    commands: Vec<Arg>,
+    outputs: Vec<Arg>,
+    list: Option<ZipList>,
+    options_done: bool,
+}
+
+impl<'a> ZipReader<'a> {
+    fn new(args: &'a [Arg], shell: Shell, recurses: Recursion) -> Self {
+        Self {
+            shell,
+            args: args.iter(),
+            recurses,
+            moves: false,
+            split: Vec::new(),
+            sources: Sources::default(),
+            positional: Vec::new(),
+            included: Vec::new(),
+            commands: Vec::new(),
+            outputs: Vec::new(),
+            list: None,
+            options_done: false,
+        }
+    }
+
+    /// Read every argument, an option or an operand.
+    fn read(&mut self) {
+        while let Some(arg) = self.args.next() {
+            let option = arg
+                .known()
+                .filter(|text| !self.options_done && text.starts_with('-') && text.len() > 1);
+            match option {
+                Some(text) => self.option(text),
+                None => self.operand(arg),
             }
-            match list {
-                Some(ZipList::Exclude) => {}
-                Some(ZipList::Include) => included.push(arg.clone()),
-                None => positional.push(arg.clone()),
-            }
-            // An argument only known when it runs may start with `-` or be
-            // a lone `@`, which end the list: the names after it are
-            // operands again.
-            if list.is_some() && may_be_switch(arg) {
-                list = None;
-            }
-            continue;
-        };
-        list = None;
+        }
+    }
+
+    /// An argument that is no option: an operand, or a name in a list.
+    fn operand(&mut self, arg: &Arg) {
+        // A lone `@` ends a list and is no operand.
+        if self.list.is_some() && arg.known() == Some("@") {
+            self.list = None;
+            return;
+        }
+        match self.list {
+            Some(ZipList::Exclude) => {}
+            Some(ZipList::Include) => self.included.push(arg.clone()),
+            None => self.positional.push(arg.clone()),
+        }
+        // An argument only known when it runs may start with `-` or be
+        // a lone `@`, which end the list: the names after it are
+        // operands again.
+        if self.list.is_some() && may_be_switch(arg) {
+            self.list = None;
+        }
+    }
+
+    /// An option, long or a bundle of short ones, or the `--` that ends them.
+    fn option(&mut self, text: &str) {
+        self.list = None;
         if text == "--" {
-            options_done = true;
-            continue;
+            self.options_done = true;
+        } else if let Some(long) = text.strip_prefix("--") {
+            self.long_option(long);
+        } else {
+            self.short_options(&text[1..]);
         }
-        if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(value)),
-                None => (long, None),
-            };
-            let is = |full: &str| long_option(name, full, 3);
-            if is("move") {
-                moves = true;
-            } else if is("recurse-patterns") {
-                recurses = Recursion::Every;
-            } else if is("recurse-paths") {
-                recurses = recurses.max(Recursion::Patterns);
-            } else if is("names-stdin") {
-                from_input = true;
-            } else if is("update") || is("freshen") || is("filesync") {
-                listed = true;
-            } else if is("exclude") {
-                // `--exclude=pat` is the one pattern; a list starts only
-                // when nothing is attached.
-                list = attached.is_none().then_some(ZipList::Exclude);
-            } else if is("include") {
-                list = attached.is_none().then_some(ZipList::Include);
-            } else if is("unzip-command") {
-                commands.extend(match attached {
-                    Some(command) => Some(Arg::Known(command.to_string())),
-                    None => iter.next().cloned(),
-                });
-            } else if is("output-file") {
-                outputs.extend(match attached {
-                    Some(archive) => Some(Arg::Known(archive.to_string())),
-                    None => iter.next().cloned(),
-                });
-            } else if is("show-files") {
-                shows = true;
-            } else if attached.is_none() && ZIP_LONG_VALUES.iter().any(|full| is(full)) {
-                split.extend(iter.next().filter(|value| may_split(value, shell)).cloned());
-            }
-            continue;
+    }
+
+    /// The next argument, taken as the value of an option.
+    fn value(&mut self, attached: Option<&str>) -> Option<Arg> {
+        match attached {
+            Some(value) => Some(Arg::Known(value.to_string())),
+            None => self.args.next().cloned(),
         }
-        let letters = &text[1..];
-        shows |= letters == "sf";
+    }
+
+    /// A long option, `long` without its dashes.
+    fn long_option(&mut self, long: &str) {
+        let (name, attached) = match long.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (long, None),
+        };
+        let is = |full: &str| long_option(name, full, 3);
+        if is("move") {
+            self.moves = true;
+        } else if is("recurse-patterns") {
+            self.recurses = Recursion::Every;
+        } else if is("recurse-paths") {
+            self.recurses = self.recurses.max(Recursion::Patterns);
+        } else if is("names-stdin") {
+            self.sources.from_input = true;
+        } else if is("update") || is("freshen") || is("filesync") {
+            self.sources.listed = true;
+        } else if is("exclude") {
+            // `--exclude=pat` is the one pattern; a list starts only
+            // when nothing is attached.
+            self.list = attached.is_none().then_some(ZipList::Exclude);
+        } else if is("include") {
+            self.list = attached.is_none().then_some(ZipList::Include);
+        } else if is("unzip-command") {
+            let command = self.value(attached);
+            self.commands.extend(command);
+        } else if is("output-file") {
+            let archive = self.value(attached);
+            self.outputs.extend(archive);
+        } else if is("show-files") {
+            self.sources.shows = true;
+        } else if attached.is_none() && ZIP_LONG_VALUES.iter().any(|full| is(full)) {
+            let value = self
+                .args
+                .next()
+                .filter(|value| may_split(value, self.shell));
+            self.split.extend(value.cloned());
+        }
+    }
+
+    /// A bundle of short options, `letters` without its dash.
+    fn short_options(&mut self, letters: &str) {
+        self.sources.shows |= letters == "sf";
         let mut before = None;
         for (at, letter) in letters.char_indices() {
             let rest = &letters[at + letter.len_utf8()..];
@@ -233,102 +303,136 @@ pub(super) fn zip(args: &[Arg], shell: Shell) -> Zip {
             if flag {
                 continue;
             }
-            // A value stands in the next argument when nothing follows the
-            // option's name, and is the rest of this one when something does;
-            // either way it ends the bundle.
-            let mut separate = false;
-            let mut inside = false;
-            match letter {
-                'm' => moves = true,
-                'R' => recurses = Recursion::Every,
-                'r' => recurses = recurses.max(Recursion::Patterns),
-                '@' => from_input = true,
-                'u' | 'f' => listed = true,
-                'S' if after_f => listed = true,
-                // Bare, they open a list; with something after the letter
-                // (`-xpat`, `-x=pat`) that is the one value, and it ends the
-                // bundle.
-                'x' | 'i' => {
-                    list = rest.is_empty().then_some(if letter == 'x' {
-                        ZipList::Exclude
-                    } else {
-                        ZipList::Include
-                    });
-                    inside = !rest.is_empty();
-                }
-                'b' | 'O' | 'P' | 'Z' => separate = rest.is_empty(),
-                // `-t date` and `-tt date`.
-                't' => separate = rest.is_empty() || rest == "t",
-                // `-TT command`, `-TTcommand` and `-TT=command`: the
-                // command that tests the archive.
-                'T' => {
-                    separate = rest == "T";
-                    inside = rest.starts_with('T') && !separate;
-                    if inside {
-                        let command = &rest[1..];
-                        let command = command.strip_prefix('=').unwrap_or(command);
-                        commands.push(Arg::Known(command.to_string()));
-                    }
-                }
-                // `-s size` and `-s100m` (`-sf` and its kin are flags).
-                's' => {
-                    separate = rest.is_empty();
-                    inside = rest.starts_with(|c: char| c.is_ascii_digit());
-                }
-                // `-n suffixes` and `-n.mp3` (`-nw` is a flag).
-                'n' => {
-                    separate = rest.is_empty();
-                    inside = !rest.is_empty() && !rest.starts_with('w');
-                }
-                // `-UN warn`, `-UN=warn` and `-UNwarn`: the Unicode option,
-                // whose value is a word that ends in a letter that is an
-                // option of its own.
-                'U' => {
-                    if let Some(after) = rest.strip_prefix('N') {
-                        separate = after.is_empty();
-                        inside = !after.is_empty();
-                    }
-                }
-                // `-ds size` and `-ds10m`, `-lf file` and `-lfout`.
-                'd' | 'l' => {
-                    let name = if letter == 'd' { 's' } else { 'f' };
-                    if let Some(after) = rest.strip_prefix(name) {
-                        separate = after.is_empty();
-                        inside = !after.is_empty();
-                    }
-                }
-                _ => {}
-            }
-            if separate {
-                let value = iter.next();
-                split.extend(value.filter(|value| may_split(value, shell)).cloned());
+            let takes = self.letter(letter, rest, after_f);
+            if takes.separate {
+                let value = self.args.next();
+                self.split
+                    .extend(value.filter(|value| may_split(value, self.shell)).cloned());
                 match letter {
-                    'T' => commands.extend(value.cloned()),
-                    'O' => outputs.extend(value.cloned()),
+                    'T' => self.commands.extend(value.cloned()),
+                    'O' => self.outputs.extend(value.cloned()),
                     _ => {}
                 }
             } else if letter == 'O' {
-                outputs.push(Arg::Known(rest.to_string()));
+                self.outputs.push(Arg::Known(rest.to_string()));
             }
-            if separate || inside || matches!(letter, 'b' | 'O' | 'P' | 'Z' | 't') {
+            if takes.separate || takes.inside || matches!(letter, 'b' | 'O' | 'P' | 'Z' | 't') {
                 break;
             }
         }
     }
-    // The archive it writes is its first operand, unless it only shows one.
-    let mut written: Vec<Arg> = positional.first().cloned().into_iter().collect();
-    written.extend(outputs);
-    if shows {
-        written.clear();
+
+    /// What one option letter does, with `rest` the bundle after it and
+    /// `after_f` whether `F` came before it, and how it takes a value. A
+    /// value stands in the next argument when nothing follows the option's
+    /// name, and is the rest of this one when something does; either way it
+    /// ends the bundle.
+    fn letter(&mut self, letter: char, rest: &str, after_f: bool) -> Takes {
+        let mut takes = Takes::default();
+        match letter {
+            'm' => self.moves = true,
+            'R' => self.recurses = Recursion::Every,
+            'r' => self.recurses = self.recurses.max(Recursion::Patterns),
+            '@' => self.sources.from_input = true,
+            'u' | 'f' => self.sources.listed = true,
+            'S' if after_f => self.sources.listed = true,
+            // Bare, they open a list; with something after the letter
+            // (`-xpat`, `-x=pat`) that is the one value, and it ends the
+            // bundle.
+            'x' | 'i' => {
+                self.list = rest.is_empty().then_some(if letter == 'x' {
+                    ZipList::Exclude
+                } else {
+                    ZipList::Include
+                });
+                takes.inside = !rest.is_empty();
+            }
+            'b' | 'O' | 'P' | 'Z' => takes.separate = rest.is_empty(),
+            // `-t date` and `-tt date`.
+            't' => takes.separate = rest.is_empty() || rest == "t",
+            // `-TT command`, `-TTcommand` and `-TT=command`: the
+            // command that tests the archive.
+            'T' => {
+                takes.separate = rest == "T";
+                takes.inside = rest.starts_with('T') && !takes.separate;
+                if takes.inside {
+                    let command = &rest[1..];
+                    let command = command.strip_prefix('=').unwrap_or(command);
+                    self.commands.push(Arg::Known(command.to_string()));
+                }
+            }
+            // `-s size` and `-s100m` (`-sf` and its kin are flags).
+            's' => {
+                takes.separate = rest.is_empty();
+                takes.inside = rest.starts_with(|c: char| c.is_ascii_digit());
+            }
+            // `-n suffixes` and `-n.mp3` (`-nw` is a flag).
+            'n' => {
+                takes.separate = rest.is_empty();
+                takes.inside = !rest.is_empty() && !rest.starts_with('w');
+            }
+            // `-UN warn`, `-UN=warn` and `-UNwarn`: the Unicode option,
+            // whose value is a word that ends in a letter that is an
+            // option of its own.
+            'U' => {
+                if let Some(after) = rest.strip_prefix('N') {
+                    takes.separate = after.is_empty();
+                    takes.inside = !after.is_empty();
+                }
+            }
+            // `-ds size` and `-ds10m`, `-lf file` and `-lfout`.
+            'd' | 'l' => {
+                let name = if letter == 'd' { 's' } else { 'f' };
+                if let Some(after) = rest.strip_prefix(name) {
+                    takes.separate = after.is_empty();
+                    takes.inside = !after.is_empty();
+                }
+            }
+            _ => {}
+        }
+        takes
     }
-    // The first operand is the archive, unless it is not known which it is.
-    let skip = usize::from(
-        positional
-            .first()
-            .is_some_and(|first| first.known().is_some()),
-    );
-    let operands: Vec<Arg> = positional.split_off(skip.min(positional.len()));
-    let mut members = if operands.is_empty() {
+
+    /// What the arguments came to: the archive written, and the members.
+    fn finish(mut self, unread: bool) -> Zip {
+        // The archive it writes is its first operand, unless it only shows
+        // one.
+        let mut written: Vec<Arg> = self.positional.first().cloned().into_iter().collect();
+        written.extend(self.outputs);
+        if self.sources.shows {
+            written.clear();
+        }
+        // The first operand is the archive, unless it is not known which it
+        // is.
+        let skip = usize::from(
+            self.positional
+                .first()
+                .is_some_and(|first| first.known().is_some()),
+        );
+        let operands: Vec<Arg> = self.positional.split_off(skip.min(self.positional.len()));
+        let mut members = members_of(operands, self.included, self.shell);
+        if members.is_empty() && self.sources.listed && !self.sources.from_input {
+            members.push(Arg::Known("*".to_string()));
+        }
+        if self.sources.from_input {
+            members.push(Arg::Unknown("<names read from input>".to_string()));
+        }
+        members.extend(self.split);
+        Zip {
+            moves: self.moves,
+            unread,
+            members,
+            recurses: self.recurses,
+            commands: self.commands,
+            written,
+        }
+    }
+}
+
+/// The files `zip` adds: the `operands`, or what the patterns of `-i`
+/// pick under each.
+fn members_of(operands: Vec<Arg>, included: Vec<Arg>, shell: Shell) -> Vec<Arg> {
+    if operands.is_empty() {
         included
     } else if included.is_empty() || !pairs_fit(&operands, &included) {
         // Past the bound each operand stands for all it holds, which is no
@@ -344,21 +448,6 @@ pub(super) fn zip(args: &[Arg], shell: Shell) -> Zip {
                     .map(move |pattern| within(Some(operand), pattern, shell))
             })
             .collect()
-    };
-    if members.is_empty() && listed && !from_input {
-        members.push(Arg::Known("*".to_string()));
-    }
-    if from_input {
-        members.push(Arg::Unknown("<names read from input>".to_string()));
-    }
-    members.extend(split);
-    Zip {
-        moves,
-        unread,
-        members,
-        recurses,
-        commands,
-        written,
     }
 }
 
