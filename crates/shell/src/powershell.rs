@@ -13,6 +13,7 @@ mod blocks;
 mod commands;
 mod defaults;
 mod dotnet;
+mod elements;
 mod jobs;
 mod listings;
 mod locations;
