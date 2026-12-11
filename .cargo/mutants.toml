@@ -36,7 +36,7 @@ exclude_re = [
     # which adds no folder only known when it runs and refuses one past
     # `MAX_ELSEWHERE` known folders, so with `<=` the one more call it lets
     # through adds nothing, and no input differs.
-    '^crates/shell/src/unit\.rs:\d+:\d+: replace < with <= in Split::place_calls$',
+    '^crates/shell/src/unit/split/bodies\.rs:\d+:\d+: replace < with <= in Split::place_calls$',
     # The shell guard's `Openers::too_deep` counts a `}` off the open `${`
     # (POSIX) and `{` (PowerShell) in every shell but cmd:
     # `Some(b'}') if shell != Shell::Cmd`. With the guard made `true`, a `}`

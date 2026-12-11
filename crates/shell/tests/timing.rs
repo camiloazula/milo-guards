@@ -1117,13 +1117,13 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     let _serial = serial();
     // Each took from half a second to over a minute in a release build: the
     // grammar went back over the rest of the line at every token (stopped
-    // by the budget of what its lexer reads, `MAX_LEXED` in `unit.rs`), a
+    // by the budget of what its lexer reads, `MAX_LEXED` in `unit/limits.rs`), a
     // pipeline ending in an error (counted, `MAX_PIPES` in `tangled.rs`,
     // also behind a shift in arithmetic and through compound commands),
     // the readings of `Copy-Item` and `Move-Item` taken pair by pair (now
     // once for each spelling), each path of `New-Item` joined with each item
     // of a list given to its `-Name` (one name, the list joined), a folder one deeper at each `cd` read again
-    // for every path (`MAX_DIR_LEN` in `unit.rs`, which folds a round trip
+    // for every path (`MAX_DIR_LEN` in `unit/limits.rs`, which folds a round trip
     // down and back up), PowerShell's children asked one by one for the
     // next, and a long word read back to its start at each `(` (`qualifier`
     // in `posix.rs`). Brackets left open, where the grammar recovers from an
@@ -1138,12 +1138,12 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // each other folder a `cd` that may have failed or not run may have left
     // the line in, which made the `cd` rows two to three times slower until a
     // `cd ..` back from one after `&&` added none and every folder only known
-    // when it runs counted as one (`MAX_ELSEWHERE` in `unit.rs`). Noise the
+    // when it runs counted as one (`MAX_ELSEWHERE` in `unit/limits.rs`). Noise the
     // POSIX and PowerShell grammars recover from at every token (`${a}`,
     // `1 2 ` or `$a[0]` repeated, `{` ten deep then closed) took a second at
     // the length limit, a few tens of microseconds for each recovery, while
     // it read no more text than a plain line: the recoveries are counted
-    // from the grammar's log (`MAX_RECOVERIES` in `unit.rs`). A `cp` of
+    // from the grammar's log (`MAX_RECOVERIES` in `unit/limits.rs`). A `cp` of
     // thousands of names into a folder thousands of bytes long placed each
     // name with the whole folder, for every time it was given: each name is
     // now placed once, and the bytes placed are counted (`MAX_LANDING_BYTES`
@@ -1151,7 +1151,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // (`copied_by` in `detect/send.rs`). The log the recoveries are counted
     // from makes the lines that read the same 30 to 70 per cent slower (a
     // parse first runs without it for a line's first steps, `MAX_QUIET` in
-    // `unit.rs`, which a line of a few kilobytes fits, so a longer line
+    // `unit/limits.rs`, which a line of a few kilobytes fits, so a longer line
     // still pays for it): the slowest, a `cd` back up in PowerShell or a
     // runner that starts another, take up to 190 ms at the length limit in
     // an optimized build, which a fixed bound of 250 ms left no room for on
@@ -1653,7 +1653,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
         ),
         // Whether a unit read so far renames a builtin, asked at each `||`
         // that ends the shell, read every unit: half a second at the length
-        // limit (`Split::renames_builtins` in `unit.rs`).
+        // limit (`Split::renames_builtins` in `unit/split/flags.rs`).
         (
             Shell::Posix,
             Grows,

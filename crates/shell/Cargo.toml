@@ -34,7 +34,7 @@ ruby = ["inline", "milo-guards-code/ruby"]
 # `inline` on, every Perl line is `unknown` and the Perl grammar is not built.
 perl = ["inline", "milo-guards-code/perl"]
 # What only the guard's own tests read: the count of bytes its grammars'
-# lexers are handed for a line (`MAX_LEXED` in `src/unit.rs`), how the
+# lexers are handed for a line (`MAX_LEXED` in `src/unit/limits.rs`), how the
 # grammar read a line itself (`testing::grammar`, which the repository's
 # `tools/grammar-check` holds against the real shells), and the work the
 # reader of its inline code did (the reader's own `__testing` feature). Its
