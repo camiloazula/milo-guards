@@ -6,7 +6,8 @@
 //! service out of what starts at boot is a disable of it, whatever the
 //! service ([`Checker::disable_service`]).
 
-use super::{first_word, getopt_walk, has_long, literal_start, short_options, Given, Word};
+use super::literal_start;
+use super::options::{first_word, getopt_walk, has_long, short_options, Given, Word};
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
