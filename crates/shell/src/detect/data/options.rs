@@ -8,6 +8,15 @@ use super::reader::{Dialect, Program, Reading};
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
+/// What `statements` has read so far and the words it has yet to read.
+struct Walk<'a> {
+    given: Given,
+    iter: std::slice::Iter<'a, Arg>,
+    /// Whether an option's value may be missing when the next word starts
+    /// with `-`.
+    loose: bool,
+}
+
 /// The text of a statement, and whether it has expansions in it: what is known
 /// of a value, not the source of one that is only known when it runs. A
 /// template with an escaped `$` or backtick in it is not known: the reader
@@ -199,17 +208,17 @@ impl Client {
     /// The statements the command line gives, from the options that carry
     /// one, and the files of statements it names.
     pub(super) fn statements(&self, args: &[Arg]) -> Given {
-        let mut given = Given::default();
-        let found = &mut given.statements;
-        let files = &mut given.files;
-        let loose = matches!(self.loose, Loose::Every);
-        let mut iter = args.iter();
+        let mut walk = Walk {
+            given: Given::default(),
+            iter: args.iter(),
+            loose: matches!(self.loose, Loose::Every),
+        };
         let mut ended = false;
-        while let Some(arg) = iter.next() {
+        while let Some(arg) = walk.iter.next() {
             let Some((text, holes)) = view(arg) else {
                 // What `xargs` hands on is an operand only known when it runs.
                 if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
-                    found.push(arg.clone());
+                    walk.given.statements.push(arg.clone());
                 }
                 continue;
             };
@@ -217,60 +226,20 @@ impl Client {
             // PowerShell `"--execute=… `$x $t"` that is no template) may
             // carry any statement.
             if matches!(arg, Arg::Unknown(_)) && !ended && quoted_option(text, self.slash) {
-                found.push(arg.clone());
+                walk.given.statements.push(arg.clone());
                 continue;
             }
-            // An operand that is a script the client runs.
-            let script = |text: &str| {
-                let lower = text.to_ascii_lowercase();
-                self.operands == Operands::Scripts
-                    && [".js", ".mjs", ".cjs"]
-                        .iter()
-                        .any(|end| lower.ends_with(end))
-            };
             if ended || text == "--" {
                 if ended && self.operands == Operands::Statements {
-                    found.push(arg.clone());
-                } else if ended && script(text) {
-                    files.push(arg.clone());
+                    walk.given.statements.push(arg.clone());
+                } else if ended && self.is_script(text) {
+                    walk.given.files.push(arg.clone());
                 }
                 ended = true;
                 continue;
             }
             if let Some(name) = text.strip_prefix("--") {
-                let (name, value) = match name.split_once('=') {
-                    Some((name, value)) => (name, Some(value)),
-                    None => (name, None),
-                };
-                let long = self.long_option(name);
-                given.exits |= long == Long::Statement
-                    && self
-                        .resolve(name)
-                        .is_some_and(|option| self.long_exits.contains(&option));
-                if let Some(value) = value {
-                    match long {
-                        Long::Statement => found.push(carry(value, holes, arg)),
-                        Long::File => files.push(carry(value, holes, arg)),
-                        Long::Output => given.outputs.push(carry(value, holes, arg)),
-                        Long::Program => given.programs.push(Some(carry(value, holes, arg))),
-                        Long::Value | Long::Loose | Long::Flag => {}
-                    }
-                } else if long == Long::Program {
-                    given.programs.push(None);
-                } else if long == Long::Statement {
-                    self.statement_value(&mut iter, found);
-                } else if long == Long::File {
-                    files.extend(Self::value(&mut iter, loose).cloned());
-                } else if long == Long::Output {
-                    given.outputs.extend(Self::value(&mut iter, loose).cloned());
-                } else if long == Long::Value
-                    || (long == Long::Loose && self.operands != Operands::Statements)
-                {
-                    Self::value(&mut iter, long == Long::Loose);
-                }
-                // An optional value is left where it is read as an operand
-                // too: `clickhouse-client --password 'DROP TABLE t'` may run
-                // the statement.
+                self.long_option_of(&mut walk, name, holes, arg);
                 continue;
             }
             let rest = match text.strip_prefix('-') {
@@ -278,63 +247,128 @@ impl Client {
                 None if self.slash => match text.strip_prefix('/') {
                     Some(rest) if rest.len() == 1 => rest,
                     _ => {
-                        if script(text) {
-                            files.push(arg.clone());
+                        if self.is_script(text) {
+                            walk.given.files.push(arg.clone());
                         }
                         continue;
                     }
                 },
                 None if self.operands == Operands::Statements => {
-                    found.push(arg.clone());
+                    walk.given.statements.push(arg.clone());
                     continue;
                 }
                 None => {
-                    if script(text) {
-                        files.push(arg.clone());
+                    if self.is_script(text) {
+                        walk.given.files.push(arg.clone());
                     }
                     continue;
                 }
             };
-            for (at, letter) in rest.char_indices() {
-                let after = rest.get(at + letter.len_utf8()..).unwrap_or_default();
-                if self.short_optional.contains(letter) {
-                    break;
+            self.short_options_of(&mut walk, rest, holes, arg);
+        }
+        walk.given
+    }
+
+    /// Whether an operand is a script the client runs.
+    fn is_script(&self, text: &str) -> bool {
+        let lower = text.to_ascii_lowercase();
+        self.operands == Operands::Scripts
+            && [".js", ".mjs", ".cjs"]
+                .iter()
+                .any(|end| lower.ends_with(end))
+    }
+
+    /// Reads one long option (`name` is what follows its `--`) and the value
+    /// it takes, from its own word or the next.
+    fn long_option_of(&self, walk: &mut Walk<'_>, name: &str, holes: bool, arg: &Arg) {
+        let (name, value) = match name.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (name, None),
+        };
+        let long = self.long_option(name);
+        walk.given.exits |= long == Long::Statement
+            && self
+                .resolve(name)
+                .is_some_and(|option| self.long_exits.contains(&option));
+        let loose = walk.loose;
+        let given = &mut walk.given;
+        if let Some(value) = value {
+            match long {
+                Long::Statement => given.statements.push(carry(value, holes, arg)),
+                Long::File => given.files.push(carry(value, holes, arg)),
+                Long::Output => given.outputs.push(carry(value, holes, arg)),
+                Long::Program => given.programs.push(Some(carry(value, holes, arg))),
+                Long::Value | Long::Loose | Long::Flag => {}
+            }
+        } else if long == Long::Program {
+            given.programs.push(None);
+        } else if long == Long::Statement {
+            self.statement_value(&mut walk.iter, &mut given.statements);
+        } else if long == Long::File {
+            given
+                .files
+                .extend(Self::value(&mut walk.iter, loose).cloned());
+        } else if long == Long::Output {
+            given
+                .outputs
+                .extend(Self::value(&mut walk.iter, loose).cloned());
+        } else if long == Long::Value
+            || (long == Long::Loose && self.operands != Operands::Statements)
+        {
+            Self::value(&mut walk.iter, long == Long::Loose);
+        }
+        // An optional value is left where it is read as an operand
+        // too: `clickhouse-client --password 'DROP TABLE t'` may run
+        // the statement.
+    }
+
+    /// Reads the letters of a bundle of short options (`rest` is what follows
+    /// the `-`) up to the first one that takes a value.
+    fn short_options_of(&self, walk: &mut Walk<'_>, rest: &str, holes: bool, arg: &Arg) {
+        let loose = walk.loose;
+        let given = &mut walk.given;
+        for (at, letter) in rest.char_indices() {
+            let after = rest.get(at + letter.len_utf8()..).unwrap_or_default();
+            if self.short_optional.contains(letter) {
+                break;
+            }
+            if self.short_file.contains(letter) {
+                if after.is_empty() {
+                    given
+                        .files
+                        .extend(Self::value(&mut walk.iter, loose).cloned());
+                } else {
+                    given.files.push(carry(after, holes, arg));
                 }
-                if self.short_file.contains(letter) {
+                break;
+            }
+            if self.short_output.contains(letter) {
+                if after.is_empty() {
+                    given
+                        .outputs
+                        .extend(Self::value(&mut walk.iter, loose).cloned());
+                } else {
+                    given.outputs.push(carry(after, holes, arg));
+                }
+                break;
+            }
+            if self.short_values.contains(letter) || self.short_statement.contains(letter) {
+                if self.short_statement.contains(letter) {
+                    given.exits |= self.short_exits.contains(letter);
                     if after.is_empty() {
-                        files.extend(Self::value(&mut iter, loose).cloned());
+                        self.statement_value(&mut walk.iter, &mut given.statements);
                     } else {
-                        files.push(carry(after, holes, arg));
+                        given.statements.push(carry(after, holes, arg));
                     }
-                    break;
+                } else if after.is_empty() {
+                    Self::value(&mut walk.iter, loose);
                 }
-                if self.short_output.contains(letter) {
-                    if after.is_empty() {
-                        given.outputs.extend(Self::value(&mut iter, loose).cloned());
-                    } else {
-                        given.outputs.push(carry(after, holes, arg));
-                    }
-                    break;
-                }
-                if self.short_values.contains(letter) || self.short_statement.contains(letter) {
-                    if self.short_statement.contains(letter) {
-                        given.exits |= self.short_exits.contains(letter);
-                        if after.is_empty() {
-                            self.statement_value(&mut iter, found);
-                        } else {
-                            found.push(carry(after, holes, arg));
-                        }
-                    } else if after.is_empty() {
-                        Self::value(&mut iter, loose);
-                    }
-                    break;
-                }
-                if !self.bundles {
-                    break;
-                }
+                break;
+            }
+            if !self.bundles {
+                break;
             }
         }
-        given
     }
 }
 
