@@ -20,10 +20,6 @@ impl Tree {
     /// placed where it lands (a link named below another one is placed
     /// through it, whichever way it is named and in whatever order), kept
     /// under both of its spellings.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn new(paths: &Paths) -> (Self, Vec<Loc>) {
         let home = Loc::absolute(&paths.home.to_string_lossy()).firm();
         let mac = is_mac(&home);
