@@ -1,0 +1,309 @@
+//! The places a path names, and how a spelling is read into one.
+
+use milo_guards_core::{Flavour, Place, Spelling};
+
+use super::{
+    brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
+    user_homes, within, Access, Hold, PlacedKey, Reading, ShellResolver, Start, FOUND,
+    LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
+};
+use crate::unit::Arg;
+use crate::Shell;
+
+impl ShellResolver {
+    /// Where `arg` lands when `shell` runs it from `dir`, where an earlier
+    /// `cd` moved; `hidden` says a wildcard in it may match a leading dot
+    /// (`dotglob`). A device is the same in any folder, so it is read as
+    /// written, before `arg` is joined to `dir`; in PowerShell only where
+    /// that holds (see [`Access`]).
+    pub(crate) fn place(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        access: Access,
+    ) -> Place {
+        self.locate(dir, arg, shell, hidden, access, Reading::Holding)
+    }
+
+    /// As [`place`](Self::place), for what a search finds (see [`FOUND`])
+    /// when `picks` says which names of file it may act on: a protected file
+    /// whose name it never acts on is not among what it finds (see
+    /// [`milo_guards_core::Resolver::holds_protected_picked`]).
+    pub(crate) fn place_picked(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        picks: &dyn Fn(&str) -> bool,
+    ) -> Place {
+        self.locate(
+            dir,
+            arg,
+            shell,
+            hidden,
+            Access::Item,
+            Reading::Picked(picks),
+        )
+    }
+
+    /// As [`place`](Self::place), for a path something is written into: a
+    /// folder that only holds a protected path is not a write of it.
+    pub(crate) fn place_into(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        access: Access,
+    ) -> Place {
+        self.locate(dir, arg, shell, hidden, access, Reading::Into)
+    }
+
+    /// As [`place`](Self::place), for what acts on the name itself (`rm`,
+    /// `unlink`, `mv`): a path that ends at a link the caller named is the
+    /// link, unless a trailing separator says to go through it.
+    pub(crate) fn place_name(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        access: Access,
+    ) -> Place {
+        let through = arg.known().is_some_and(|text| text.ends_with(['/', '\\']));
+        let reading = if through {
+            Reading::Holding
+        } else {
+            Reading::Name
+        };
+        self.locate(dir, arg, shell, hidden, access, reading)
+    }
+
+    /// Where `arg` lands, a path already joined to where the line runs: a
+    /// bare device name is read as written, as it is with no `cd` before it.
+    pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
+        self.locate(None, arg, shell, hidden, Access::Item, Reading::Holding)
+    }
+
+    /// Where `arg` lands, read as `reading` says.
+    pub(super) fn locate(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        access: Access,
+        reading: Reading<'_>,
+    ) -> Place {
+        if matches!(arg, Arg::Null) {
+            return Place::Null;
+        }
+        let shell = self.reading_of(dir, arg, shell);
+        // On a drive the line makes, a device name is an item's name there.
+        let made = dir
+            .and_then(Arg::known)
+            .is_some_and(|dir| self.made_drive(dir, shell).is_some());
+        if let Some(device) = arg
+            .known()
+            .filter(|_| !made && device_in_any_folder(dir, shell, access))
+            .and_then(|text| device(text, shell))
+        {
+            return device;
+        }
+        let arg = &within(dir, arg, shell);
+        match arg.known() {
+            Some(text) => {
+                let (holding, picks) = match reading {
+                    Reading::Into => (Hold::Into, None),
+                    Reading::Holding => (Hold::Whole, None),
+                    Reading::Picked(picks) => (Hold::Whole, Some(picks)),
+                    Reading::Name => (Hold::Name, None),
+                };
+                self.place_found(text, shell, hidden, holding, picks)
+            }
+            None => Place::Unknown,
+        }
+    }
+}
+
+impl ShellResolver {
+    pub(super) fn place_of(&self, text: &str, shell: Shell, hidden: bool, holding: Hold) -> Place {
+        self.place_found(text, shell, hidden, holding, None)
+    }
+
+    /// As [`Self::place_of`], with `picks` as for
+    /// [`place_picked`](Self::place_picked).
+    pub(super) fn place_found(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+        holding: Hold,
+        picks: Option<&dyn Fn(&str) -> bool>,
+    ) -> Place {
+        // A folder a search or a listing hands on whole is the folder, and
+        // everything it holds, a protected path among them.
+        if let Some(folder) = marked_folder(text, WHOLE) {
+            return match self.place_spelled(folder, shell, hidden, holding) {
+                place
+                    if place.harmless()
+                        || matches!(
+                            place,
+                            Place::Workspace { exact: true } | Place::Temp { exact: true }
+                        ) =>
+                {
+                    self.holds_protected_of(folder, shell, hidden)
+                        .map_or(place, Place::Protected)
+                }
+                place => place,
+            };
+        }
+        let place = self.place_spelled(text, shell, hidden, holding);
+        // What a search or a filtered listing finds in a folder may be any
+        // entry below it, a protected one among them.
+        match marked_folder(text, FOUND) {
+            Some(folder) if place.harmless() => self
+                .holds_protected_picked(folder, shell, hidden, picks)
+                .map_or(place, Place::Protected),
+            _ => place,
+        }
+    }
+
+    /// Where `text` lands, kept for the line: the drives the line makes are
+    /// known before any path is placed, so a spelling lands at one place for
+    /// the whole line. A pattern is matched against every protected and
+    /// secret path, a tenth of a millisecond, so PowerShell's `sc *a x;.\b;`
+    /// repeated to the length limit placed `*a` thousands of times, half a
+    /// second.
+    pub(super) fn place_spelled(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+        holding: Hold,
+    ) -> Place {
+        let shell = self.reading(text, shell);
+        if text.len() > LONGEST_PLACED {
+            return self.place_spelled_now(text, shell, hidden, holding);
+        }
+        let key = PlacedKey {
+            text: text.to_string(),
+            shell,
+            hidden,
+            holding,
+        };
+        if let Some(place) = self.placed.borrow().get(&key) {
+            return *place;
+        }
+        let place = self.place_spelled_now(text, shell, hidden, holding);
+        let mut placed = self.placed.borrow_mut();
+        if placed.len() < MOST_PLACED {
+            placed.insert(key, place);
+        }
+        place
+    }
+
+    pub(super) fn place_spelled_now(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+        holding: Hold,
+    ) -> Place {
+        let place_core = |spelling: Spelling<'_>, flavour: Flavour| match holding {
+            Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
+            Hold::Into => self.core.place_into(spelling, flavour, hidden),
+            Hold::Name => self.core.place_name(spelling, flavour, hidden),
+        };
+        // A brace list (`{~,x}`, `x{,/../..}`) expands to paths its spelling
+        // does not show, so it is checked before the text is taken for a
+        // device.
+        if brace_list(text) {
+            // A link the caller named may be named with braces (`{a,b}`),
+            // and a quoted word is that name: where it lands is a place too.
+            if self.wild_links() && matches!(start(text, shell), Start::Plain) {
+                let place = place_core(Spelling::Plain(text), flavour(shell));
+                if !place.harmless() {
+                    return place;
+                }
+            }
+            return Place::Unknown;
+        }
+        if let Some(device) = device(text, shell) {
+            return device;
+        }
+        if let Some(place) = self.made_drive(text, shell) {
+            return place;
+        }
+        // `Microsoft.PowerShell.Core\FileSystem::C:\x`: a provider-qualified
+        // path is the provider's own path.
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier
+                    .rsplit('\\')
+                    .next()
+                    .unwrap_or(qualifier)
+                    .to_ascii_lowercase();
+                return match provider.as_str() {
+                    "filesystem" => self.place_of(rest, shell, hidden, holding),
+                    "registry" => Place::Registry,
+                    other => session(other).unwrap_or(Place::Outside),
+                };
+            }
+        }
+        let flavour = flavour(shell);
+        match start(text, shell) {
+            Start::Plain => place_core(Spelling::Plain(text), flavour),
+            Start::Home(rest) => place_core(Spelling::Home(rest), flavour),
+            Start::Temp(rest) => place_core(Spelling::Home(&in_temp(rest)), flavour),
+            Start::Provider(name, _) if REGISTRY.contains(&name.as_str()) => Place::Registry,
+            // `Env:` and `Variable:` are the session's own; `Alias:` and
+            // `Function:` change what a later command runs, and any other
+            // provider's items are beyond the workspace.
+            Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
+            // cmd keeps a working directory for every drive and the line
+            // never shows where each is, so `C:x` is a place only known when
+            // it runs, whichever drive the line is on. Read from the line's
+            // own folder it may land somewhere that matters (`C:..\..\.ssh`):
+            // then that is what it is judged as.
+            Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
+                .on_cwd_drive(letter, rest)
+                .map(|rest| place_core(Spelling::Plain(rest), flavour))
+                .filter(|place| !place.harmless())
+                .unwrap_or(Place::Unknown),
+            Start::DriveRelative(letter, rest) => match self.on_cwd_drive(letter, rest) {
+                Some(rest) => place_core(Spelling::Plain(rest), flavour),
+                None => Place::Outside,
+            },
+            // The caller's own home directory, spelled with its name (`~me`),
+            // is `~`. Another user's, in a POSIX shell, is a folder of the
+            // user that no spelling says, wherever the system keeps it: it
+            // is read as each place it may be, and lands where the most
+            // serious of them does, never as a path of the workspace, which
+            // the home of another user is not.
+            Start::Unknown => {
+                if let Some(rest) = self.own_home(text, shell) {
+                    return place_core(Spelling::Home(rest), flavour);
+                }
+                let windows = self.windows_machine();
+                let homes_flavour = if windows {
+                    Flavour::Windows
+                } else {
+                    Flavour::Posix
+                };
+                user_homes(text, windows)
+                    .filter(|_| shell == Shell::Posix)
+                    .map_or(Place::Unknown, |homes| {
+                        milo_guards_core::Resolver::most_serious_beyond(
+                            homes
+                                .iter()
+                                .map(|home| place_core(Spelling::Plain(home), homes_flavour)),
+                        )
+                    })
+            }
+        }
+    }
+}

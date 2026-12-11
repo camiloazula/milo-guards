@@ -17,213 +17,247 @@ use std::borrow::Cow;
 /// on its line. A backtick keeps the character after it as it is, a comment
 /// is left as written, and so is the text after `--%` up to a pipe or the
 /// end of the line, which PowerShell hands on as it is.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn ascii(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);
     }
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::with_capacity(text.len());
-    // The strings and subexpressions the scan is in: a `$( … )` in a
-    // double-quoted string is code again, up to its closing parenthesis.
-    let mut nest: Vec<Within> = Vec::new();
-    let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        match nest.last_mut() {
-            Some(within @ (Within::Double | Within::Here)) => {
-                let here = matches!(within, Within::Here);
-                match c {
-                    '`' => {
-                        out.push(c);
-                        out.extend(chars.get(at + 1));
-                        at += 2;
-                    }
-                    // A here-string ends at a quote and `@` at the start of
-                    // a line; any other quote in it is text.
-                    '\n' if here
-                        && chars.get(at + 1).copied().is_some_and(is_double)
-                        && chars.get(at + 2) == Some(&'@') =>
-                    {
-                        out.push_str("\n\"@");
-                        nest.pop();
-                        at += 3;
-                    }
-                    c if !here
-                        && is_double(c)
-                        && chars.get(at + 1).copied().is_some_and(is_double) =>
-                    {
-                        out.push_str("\"\"");
-                        at += 2;
-                    }
-                    c if !here && is_double(c) => {
-                        out.push('"');
-                        nest.pop();
-                        at += 1;
-                    }
-                    '$' if chars.get(at + 1) == Some(&'(') => {
-                        out.push_str("$(");
-                        nest.push(Within::Code(1));
-                        at += 2;
-                    }
-                    _ => {
-                        out.push(c);
-                        at += 1;
-                    }
-                }
-            }
-            code => {
-                let previous = out.chars().next_back();
-                match c {
-                    '`' => {
-                        out.push(c);
-                        out.extend(chars.get(at + 1));
-                        at += 2;
-                    }
-                    '(' => {
-                        if let Some(Within::Code(open)) = code {
-                            *open += 1;
-                        }
-                        out.push(c);
-                        at += 1;
-                    }
-                    ')' => {
-                        if let Some(Within::Code(open)) = code {
-                            *open -= 1;
-                            if *open == 0 {
-                                nest.pop();
-                            }
-                        }
-                        out.push(c);
-                        at += 1;
-                    }
-                    // `--%` hands the rest of the line, up to a pipe, to the
-                    // program as it is written: a typographic quote there is
-                    // no quote to it, nor to `cmd`.
-                    c if (c == '-' || is_dash(c))
-                        && previous.is_none_or(starts_word)
-                        && chars
-                            .get(at + 1)
-                            .copied()
-                            .is_some_and(|c| c == '-' || is_dash(c))
-                        && chars.get(at + 2) == Some(&'%') =>
-                    {
-                        out.push_str("--%");
-                        let end = (at + 3..chars.len())
-                            .find(|&i| matches!(chars[i], '|' | '\n'))
-                            .unwrap_or(chars.len());
-                        out.extend(&chars[at + 3..end]);
-                        at = end;
-                    }
-                    // A here-string opens at the start of a word, with
-                    // nothing but white space after it on its line;
-                    // anywhere else the `@` is text and the quote opens a
-                    // string (`me@"host"`).
-                    '@' if chars.get(at + 1).copied().is_some_and(is_quote)
-                        && previous
-                            .is_none_or(|previous| starts_word(previous) || previous == '=') =>
-                    {
-                        let Some(body) = header(&chars, at + 2) else {
-                            out.push('@');
-                            at += 1;
-                            continue;
-                        };
-                        let double = is_double(chars[at + 1]);
-                        out.push('@');
-                        out.push(if double { '"' } else { '\'' });
-                        out.extend(chars[at + 2..body].iter().map(|&c| {
-                            if c.is_ascii() {
-                                c
-                            } else {
-                                ' '
-                            }
-                        }));
-                        at = body;
-                        if double {
-                            // Its body is read as a double-quoted string's:
-                            // a `$( … )` in it is code.
-                            nest.push(Within::Here);
-                            continue;
-                        }
-                        // `…\n'@`: the closing quote is the one before the
-                        // `@`; the body is the text it holds.
-                        let end = (at..chars.len()).find(|&i| {
-                            chars[i] == '\n'
-                                && chars.get(i + 1).copied().is_some_and(is_single)
-                                && chars.get(i + 2) == Some(&'@')
-                        });
-                        if let Some(end) = end {
-                            out.extend(&chars[at..=end]);
-                            out.push_str("'@");
-                            at = end + 3;
-                        } else {
-                            out.extend(&chars[at..]);
-                            at = chars.len();
-                        }
-                    }
-                    c if is_single(c) => {
-                        out.push('\'');
-                        at += 1;
-                        // A single-quoted string: a quote of its kind twice
-                        // is one, once it closes the string.
-                        while let Some(&inner) = chars.get(at) {
-                            if is_single(inner) {
-                                if chars.get(at + 1).copied().is_some_and(is_single) {
-                                    out.push_str("''");
-                                    at += 2;
-                                    continue;
-                                }
-                                out.push('\'');
-                                at += 1;
-                                break;
-                            }
-                            out.push(inner);
-                            at += 1;
-                        }
-                    }
-                    c if is_double(c) => {
-                        out.push('"');
-                        nest.push(Within::Double);
-                        at += 1;
-                    }
-                    '<' if chars.get(at + 1) == Some(&'#') => {
-                        // A block comment runs to `#>`.
-                        let end = (at + 2..chars.len().saturating_sub(1))
-                            .find(|&i| chars[i] == '#' && chars[i + 1] == '>')
-                            .map_or(chars.len(), |end| end + 2);
-                        out.extend(&chars[at..end]);
-                        at = end;
-                    }
-                    '#' if previous.is_none_or(starts_word) => {
-                        // A line comment runs to the end of the line.
-                        let end = (at..chars.len())
-                            .find(|&i| chars[i] == '\n')
-                            .unwrap_or(chars.len());
-                        out.extend(&chars[at..end]);
-                        at = end;
-                    }
-                    c if !c.is_ascii() && c.is_whitespace() => {
-                        out.push(' ');
-                        at += 1;
-                    }
-                    c if is_dash(c) && previous.is_none_or(starts_word) => {
-                        out.push('-');
-                        at += 1;
-                    }
-                    _ => {
-                        out.push(c);
-                        at += 1;
-                    }
-                }
-            }
+    let mut writer = Writer {
+        chars: text.chars().collect(),
+        out: String::with_capacity(text.len()),
+        nest: Vec::new(),
+        at: 0,
+    };
+    while let Some(&c) = writer.chars.get(writer.at) {
+        match writer.nest.last() {
+            Some(Within::Double) => writer.string(c, false),
+            Some(Within::Here) => writer.string(c, true),
+            _ => writer.code(c),
         }
     }
-    if out == text {
+    if writer.out == text {
         Cow::Borrowed(text)
     } else {
-        Cow::Owned(out)
+        Cow::Owned(writer.out)
+    }
+}
+
+/// The state of the scan [`ascii`] makes, with a method per kind of text.
+struct Writer {
+    chars: Vec<char>,
+    out: String,
+    /// The strings and subexpressions the scan is in: a `$( … )` in a
+    /// double-quoted string is code again, up to its closing parenthesis.
+    nest: Vec<Within>,
+    /// Where the scan stands in `chars`.
+    at: usize,
+}
+
+impl Writer {
+    fn char_at(&self, at: usize) -> Option<char> {
+        self.chars.get(at).copied()
+    }
+
+    /// Write `c` as it is and read on.
+    fn keep(&mut self, c: char) {
+        self.out.push(c);
+        self.at += 1;
+    }
+
+    /// A backtick and the character after it, as they are.
+    fn escaped(&mut self, c: char) {
+        self.out.push(c);
+        self.out.extend(self.chars.get(self.at + 1));
+        self.at += 2;
+    }
+
+    /// A character in a double-quoted string or here-string.
+    fn string(&mut self, c: char, here: bool) {
+        let at = self.at;
+        match c {
+            '`' => self.escaped(c),
+            // A here-string ends at a quote and `@` at the start of
+            // a line; any other quote in it is text.
+            '\n' if here
+                && self.char_at(at + 1).is_some_and(is_double)
+                && self.char_at(at + 2) == Some('@') =>
+            {
+                self.out.push_str("\n\"@");
+                self.nest.pop();
+                self.at += 3;
+            }
+            c if !here && is_double(c) && self.char_at(at + 1).is_some_and(is_double) => {
+                self.out.push_str("\"\"");
+                self.at += 2;
+            }
+            c if !here && is_double(c) => {
+                self.out.push('"');
+                self.nest.pop();
+                self.at += 1;
+            }
+            '$' if self.char_at(at + 1) == Some('(') => {
+                self.out.push_str("$(");
+                self.nest.push(Within::Code(1));
+                self.at += 2;
+            }
+            _ => self.keep(c),
+        }
+    }
+
+    /// A character of code, or of a `$( … )` in a string.
+    fn code(&mut self, c: char) {
+        let at = self.at;
+        let previous = self.out.chars().next_back();
+        match c {
+            '`' => self.escaped(c),
+            '(' => {
+                if let Some(Within::Code(open)) = self.nest.last_mut() {
+                    *open += 1;
+                }
+                self.keep(c);
+            }
+            ')' => {
+                if let Some(Within::Code(open)) = self.nest.last_mut() {
+                    *open -= 1;
+                    if *open == 0 {
+                        self.nest.pop();
+                    }
+                }
+                self.keep(c);
+            }
+            // `--%` hands the rest of the line, up to a pipe, to the
+            // program as it is written: a typographic quote there is
+            // no quote to it, nor to `cmd`.
+            c if (c == '-' || is_dash(c))
+                && previous.is_none_or(starts_word)
+                && self.char_at(at + 1).is_some_and(|c| c == '-' || is_dash(c))
+                && self.char_at(at + 2) == Some('%') =>
+            {
+                self.verbatim_rest();
+            }
+            // A here-string opens at the start of a word, with
+            // nothing but white space after it on its line;
+            // anywhere else the `@` is text and the quote opens a
+            // string (`me@"host"`).
+            '@' if self.char_at(at + 1).is_some_and(is_quote)
+                && previous.is_none_or(|previous| starts_word(previous) || previous == '=') =>
+            {
+                self.here_string();
+            }
+            c if is_single(c) => self.single_string(),
+            c if is_double(c) => {
+                self.out.push('"');
+                self.nest.push(Within::Double);
+                self.at += 1;
+            }
+            '<' if self.char_at(at + 1) == Some('#') => {
+                // A block comment runs to `#>`.
+                let chars = &self.chars;
+                let end = (at + 2..chars.len().saturating_sub(1))
+                    .find(|&i| chars[i] == '#' && chars[i + 1] == '>')
+                    .map_or(chars.len(), |end| end + 2);
+                self.copy_to(end);
+            }
+            '#' if previous.is_none_or(starts_word) => {
+                // A line comment runs to the end of the line.
+                let chars = &self.chars;
+                let end = (at..chars.len())
+                    .find(|&i| chars[i] == '\n')
+                    .unwrap_or(chars.len());
+                self.copy_to(end);
+            }
+            c if !c.is_ascii() && c.is_whitespace() => {
+                self.out.push(' ');
+                self.at += 1;
+            }
+            c if is_dash(c) && previous.is_none_or(starts_word) => {
+                self.out.push('-');
+                self.at += 1;
+            }
+            _ => self.keep(c),
+        }
+    }
+
+    /// Write the text from here to `end` as it is, and read on from there.
+    fn copy_to(&mut self, end: usize) {
+        self.out.extend(&self.chars[self.at..end]);
+        self.at = end;
+    }
+
+    /// The `--%` at the position and what follows it up to a pipe or the end
+    /// of the line, as they are.
+    fn verbatim_rest(&mut self) {
+        let at = self.at;
+        self.out.push_str("--%");
+        let end = (at + 3..self.chars.len())
+            .find(|&i| matches!(self.chars[i], '|' | '\n'))
+            .unwrap_or(self.chars.len());
+        self.out.extend(&self.chars[at + 3..end]);
+        self.at = end;
+    }
+
+    /// A here-string whose marker (`@'` or `@"`) is at the position, if its
+    /// line holds nothing else; otherwise the `@` alone.
+    fn here_string(&mut self) {
+        let at = self.at;
+        let Some(body) = header(&self.chars, at + 2) else {
+            self.keep('@');
+            return;
+        };
+        let double = is_double(self.chars[at + 1]);
+        self.out.push('@');
+        self.out.push(if double { '"' } else { '\'' });
+        self.out.extend(self.chars[at + 2..body].iter().map(
+            |&c| {
+                if c.is_ascii() {
+                    c
+                } else {
+                    ' '
+                }
+            },
+        ));
+        self.at = body;
+        if double {
+            // Its body is read as a double-quoted string's:
+            // a `$( … )` in it is code.
+            self.nest.push(Within::Here);
+            return;
+        }
+        // `…\n'@`: the closing quote is the one before the
+        // `@`; the body is the text it holds.
+        let chars = &self.chars;
+        let end = (body..chars.len()).find(|&i| {
+            chars[i] == '\n'
+                && chars.get(i + 1).copied().is_some_and(is_single)
+                && chars.get(i + 2) == Some(&'@')
+        });
+        if let Some(end) = end {
+            self.out.extend(&self.chars[body..=end]);
+            self.out.push_str("'@");
+            self.at = end + 3;
+        } else {
+            self.out.extend(&self.chars[body..]);
+            self.at = self.chars.len();
+        }
+    }
+
+    /// A single-quoted string: a quote of its kind twice is one, once it
+    /// closes the string.
+    fn single_string(&mut self) {
+        self.out.push('\'');
+        self.at += 1;
+        while let Some(inner) = self.char_at(self.at) {
+            if is_single(inner) {
+                if self.char_at(self.at + 1).is_some_and(is_single) {
+                    self.out.push_str("''");
+                    self.at += 2;
+                    continue;
+                }
+                self.out.push('\'');
+                self.at += 1;
+                break;
+            }
+            self.keep(inner);
+        }
     }
 }
 

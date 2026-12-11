@@ -1,0 +1,255 @@
+//! How a wrapper program (`env`, `nice`, `sudo`) and a program with options
+//! is judged by what it runs.
+
+use super::operands::dashed;
+
+use super::Kind;
+use crate::unit::{has_flag, Arg};
+
+/// What the options of a wrapper do, `own` being the arguments before the
+/// program it runs. A wrapper is let through by [`WRAPPERS`] only when
+/// every option it is given is one of these: an option the guard does not
+/// know could do anything (`sudo -e` edits a file, `env -P` changes where
+/// programs are found), and `time -o FILE` writes one.
+pub(crate) fn wrapper(key: &str, own: &[Arg]) -> Kind {
+    let none = Options::default();
+    let spec = match key {
+        "sudo" | "doas" | "gsudo" | "pkexec" => Options {
+            flags: "nHSk",
+            valued: "ug",
+            longs: &["non-interactive", "set-home", "stdin", "reset-timestamp"],
+            valued_longs: &["user", "group"],
+            ..none
+        },
+        // Assignments are bare words, and are recorded as variables set.
+        // `-C` and `--chdir` move the program to another folder, which
+        // `classify` follows and this does not: they are not read, so the
+        // line is `Unknown`.
+        "env" => Options {
+            flags: "i0",
+            valued: "u",
+            longs: &["ignore-environment", "null"],
+            valued_longs: &["unset"],
+            ..none
+        },
+        "nice" => Options {
+            flags: "0123456789",
+            valued: "n",
+            valued_longs: &["adjustment"],
+            ..none
+        },
+        "ionice" => Options {
+            flags: "t",
+            valued: "cn",
+            longs: &["ignore"],
+            valued_longs: &["class", "classdata"],
+            ..none
+        },
+        // GNU and BSD `time` write their report to a file with `-o`, and
+        // so does GNU's as Homebrew names it.
+        "time" | "gtime" => Options {
+            flags: "pvla",
+            valued: "f",
+            writes: "o",
+            longs: &["portability", "verbose", "append"],
+            valued_longs: &["format"],
+            write_longs: &["output"],
+        },
+        "timeout" | "gtimeout" => Options {
+            flags: "v",
+            valued: "sk",
+            longs: &["preserve-status", "foreground", "verbose"],
+            valued_longs: &["signal", "kill-after"],
+            ..none
+        },
+        "stdbuf" => Options {
+            valued: "ioe",
+            valued_longs: &["input", "output", "error"],
+            ..none
+        },
+        "xargs" => Options {
+            flags: "0rtxpo",
+            valued: "nPLsdEeRSIJil",
+            longs: &[
+                "null",
+                "no-run-if-empty",
+                "verbose",
+                "exit",
+                "open-tty",
+                "interactive",
+                "show-limits",
+            ],
+            valued_longs: &[
+                "max-args",
+                "max-procs",
+                "max-lines",
+                "max-chars",
+                "delimiter",
+                "eof",
+                "replace",
+                "process-slot-var",
+            ],
+            ..none
+        },
+        "command" => Options { flags: "p", ..none },
+        _ => return Kind::Reads,
+    };
+    options(own, &spec)
+}
+
+/// The options of a wrapper: short letters that stand alone, that take a
+/// value, and that write; long names the same. A value follows an option
+/// as the rest of its bundle (`-n5`), after `=`, or as the next argument.
+#[derive(Default)]
+pub(super) struct Options {
+    pub(super) flags: &'static str,
+    pub(super) valued: &'static str,
+    pub(super) writes: &'static str,
+    pub(super) longs: &'static [&'static str],
+    pub(super) valued_longs: &'static [&'static str],
+    pub(super) write_longs: &'static [&'static str],
+}
+
+/// `Changes` when a writing option is given, `Unknown` when one the spec
+/// does not name is, or one known only when it runs.
+pub(super) fn options(own: &[Arg], spec: &Options) -> Kind {
+    let (mut changes, mut unknown) = (false, false);
+    let mut iter = own.iter();
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else {
+            unknown = true;
+            continue;
+        };
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, value) = long
+                .split_once('=')
+                .map_or((long, false), |(name, _)| (name, true));
+            if spec.write_longs.contains(&name) {
+                changes = true;
+                if !value {
+                    unknown |= iter.next().is_some_and(dashed);
+                }
+            } else if spec.valued_longs.contains(&name) {
+                if !value {
+                    unknown |= iter.next().is_some_and(dashed);
+                }
+            } else if !spec.longs.contains(&name) {
+                unknown = true;
+            }
+        } else if let Some(bundle) = text.strip_prefix('-') {
+            for (at, letter) in bundle.char_indices() {
+                let value = at + letter.len_utf8() < bundle.len();
+                if spec.writes.contains(letter) {
+                    changes = true;
+                } else if !spec.valued.contains(letter) && !spec.flags.contains(letter) {
+                    unknown = true;
+                    break;
+                }
+                if spec.writes.contains(letter) || spec.valued.contains(letter) {
+                    if !value {
+                        unknown |= iter.next().is_some_and(dashed);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    if changes {
+        Kind::Changes
+    } else if unknown {
+        Kind::Unknown
+    } else {
+        Kind::Reads
+    }
+}
+
+/// The long options of a program that takes any unambiguous prefix of one
+/// (GNU `sort`, `file` and `less` do): one counts as reading only when it is
+/// exactly one of `reads`; a prefix of a writing option is a write, and
+/// anything else is not known, a prefix of a program-running one included.
+/// Names compare without case, as `less` does.
+pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Kind {
+    let (mut changes, mut unknown) = (false, false);
+    for text in args.iter().filter_map(Arg::known) {
+        if text == "--" {
+            break;
+        }
+        let Some(long) = text.strip_prefix("--") else {
+            continue;
+        };
+        let name = long.split('=').next().unwrap_or_default();
+        let lower = name.to_ascii_lowercase();
+        let prefix_of = |full: &&str| !lower.is_empty() && full.starts_with(&lower);
+        if reads.contains(&name) {
+        } else if writes.iter().any(prefix_of) {
+            changes = true;
+        } else {
+            // Any other option, a program-running one (`--compress-program`)
+            // by prefix included, is not one the guard has named.
+            unknown = true;
+        }
+    }
+    if changes {
+        Kind::Changes
+    } else if unknown {
+        Kind::Unknown
+    } else {
+        Kind::Reads
+    }
+}
+
+/// Both the long options by prefix and the short ones for a program.
+pub(super) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> Kind {
+    let short = shorts
+        .iter()
+        .any(|&letter| has_flag(args, Some(letter), None));
+    let long = abbreviated(args, reads, writes);
+    if short || long == Kind::Changes {
+        Kind::Changes
+    } else if long == Kind::Unknown {
+        Kind::Unknown
+    } else {
+        Kind::Reads
+    }
+}
+
+/// Programs that change the machine whatever their flags: the files, the
+/// processes, the system.
+pub(super) const WRITERS: [&str; 29] = [
+    "rm", "rmdir", "unlink", "shred", "mkdir", "touch", "mv", "cp", "ln", "install", "chmod",
+    "chown", "chgrp", "tee", "dd", "truncate", "mkfifo", "mktemp", "patch", "kill", "pkill",
+    "killall", "shutdown", "reboot", "rimraf", "del", "del-cli", "premove", "rmrf",
+];
+
+/// Package managers and build tools: they write whatever subcommand they
+/// are given.
+pub(super) const TOOLS: [&str; 33] = [
+    "cargo", "rustc", "rustup", "npm", "npx", "yarn", "pnpm", "bun", "pip", "pip3", "pipx", "uv",
+    "poetry", "gem", "bundle", "go", "make", "cmake", "ninja", "gradle", "mvn", "brew", "apt",
+    "apt-get", "dpkg", "dnf", "yum", "pacman", "winget", "choco", "scoop", "msbuild", "dotnet",
+];
+
+/// A flag as [`has_flag`] takes it: a short letter, a long name, or both.
+pub(super) type Flag = (Option<char>, Option<&'static str>);
+
+pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
+    flags
+        .iter()
+        .any(|&(short, long)| has_flag(args, short, long))
+}
+
+/// A reader some of whose flags write or run something. An argument known
+/// only when it runs is judged with the places the program opens (see
+/// [`operands`]), where it is not a value or a pattern.
+pub(super) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> Kind {
+    if given(args, writes) {
+        Kind::Changes
+    } else if given(args, runs) {
+        Kind::Unknown
+    } else {
+        Kind::Reads
+    }
+}

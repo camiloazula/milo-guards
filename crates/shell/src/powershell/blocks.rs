@@ -2,430 +2,23 @@
 //! the walk; one that comes from anywhere else (`$b`, `(Get-Block)`,
 //! `[scriptblock]::Create($code)`) is code the guard does not read.
 
+use std::iter::Peekable;
+
 use tree_sitter::Node;
 
+use crate::powershell::kinds;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
 
-/// How a cmdlet takes the script block it runs by position.
-#[derive(Clone, Copy)]
-enum Positional {
-    /// One block among the arguments no parameter takes: the others may be
-    /// a computer or a name.
-    One,
-    /// Every argument after the first may be one more block
-    /// (`ForEach-Object { begin } { process } { end }`); a plain word is a
-    /// member name.
-    Every,
-    /// Only the first argument no parameter takes can be a block; a plain
-    /// word there is another parameter's value (`Where-Object Name -eq x`).
-    First,
-}
+mod hooks;
+mod tables;
 
-/// A cmdlet that runs a script block it is given.
-struct Cmdlet {
-    name: &'static str,
-    /// The parameters that take a script block; a prefix names one.
-    blocks: &'static [&'static str],
-    /// The other parameters that take a value, so the value is not
-    /// mistaken for a block given by position.
-    values: &'static [&'static str],
-    positional: Option<Positional>,
-    /// The parameters a block can also be given by position, in the order
-    /// their positions run, each with the names that bind it (`-Command` is
-    /// an alias of `-ScriptBlock`). A positional argument takes the first
-    /// of them no name has bound, so `Start-Job -ScriptBlock { … } $init`
-    /// hands `$init` to `-InitializationScript`. Empty: the block is the
-    /// only one by position.
-    slots: &'static [&'static [&'static str]],
-    /// Whether one block parameter is all there is to give a block to: a
-    /// splat (`@p`) beside a block written out cannot add another.
-    lone: bool,
-    /// The parameters that give the cmdlet what to run, or do, in place of a
-    /// block (`-FilePath`, `-MemberName`). Given none of them, no block and no
-    /// argument, it takes its block from `$PSDefaultParameterValues`, or
-    /// fails. `None`: it runs without a block (`Set-PSBreakpoint`).
-    instead: Option<&'static [&'static str]>,
-}
-
-/// The cmdlets whose script blocks the guard reads. The ones that register
-/// an event action are read with the events (`Register-ObjectEvent` and the
-/// like), each for its own parameter order.
-const CMDLETS: [Cmdlet; 13] = [
-    Cmdlet {
-        name: "invoke-command",
-        blocks: &["scriptblock", "command"],
-        values: &[
-            "computername",
-            "session",
-            "argumentlist",
-            "credential",
-            "port",
-            "configurationname",
-            "filepath",
-            "throttlelimit",
-            "jobname",
-            "sessionoption",
-            "authentication",
-            "inputobject",
-            "hostname",
-            "username",
-            "keyfilepath",
-            "vmname",
-            "containerid",
-            "applicationname",
-            "connectionuri",
-            "certificatethumbprint",
-        ],
-        positional: Some(Positional::One),
-        slots: &[],
-        lone: true,
-        instead: Some(&["filepath"]),
-    },
-    Cmdlet {
-        name: "foreach-object",
-        blocks: &["process", "begin", "end", "parallel", "remainingscripts"],
-        values: &[
-            "membername",
-            "argumentlist",
-            "inputobject",
-            "throttlelimit",
-            "timeoutseconds",
-        ],
-        positional: Some(Positional::Every),
-        slots: &[],
-        lone: false,
-        instead: Some(&["membername"]),
-    },
-    Cmdlet {
-        name: "start-job",
-        blocks: &["scriptblock", "command", "initializationscript"],
-        values: &[
-            "name",
-            "argumentlist",
-            "credential",
-            "workingdirectory",
-            "filepath",
-            "inputobject",
-            "psversion",
-            "authentication",
-            "definitionname",
-            "definitionpath",
-            "type",
-            "literalpath",
-        ],
-        positional: Some(Positional::One),
-        slots: &[&["scriptblock", "command"], &["initializationscript"]],
-        lone: false,
-        instead: Some(&[
-            "filepath",
-            "literalpath",
-            "definitionname",
-            "definitionpath",
-        ]),
-    },
-    Cmdlet {
-        name: "start-threadjob",
-        blocks: &["scriptblock", "initializationscript"],
-        values: &[
-            "name",
-            "filepath",
-            "argumentlist",
-            "inputobject",
-            "throttlelimit",
-            "streaminghost",
-            "psversion",
-        ],
-        positional: Some(Positional::One),
-        slots: &[&["scriptblock"]],
-        lone: false,
-        instead: Some(&["filepath"]),
-    },
-    Cmdlet {
-        name: "register-scheduledjob",
-        blocks: &["scriptblock", "initializationscript"],
-        values: &[
-            "name",
-            "filepath",
-            "argumentlist",
-            "credential",
-            "trigger",
-            "scheduledjoboption",
-            "maxresultcount",
-            "runevery",
-        ],
-        positional: Some(Positional::One),
-        // The name comes first, then the block.
-        slots: &[&["name"], &["scriptblock"]],
-        lone: false,
-        instead: Some(&["filepath"]),
-    },
-    Cmdlet {
-        name: "set-psbreakpoint",
-        blocks: &["action"],
-        values: &[
-            "script", "line", "column", "command", "variable", "mode", "runspace",
-        ],
-        positional: None,
-        slots: &[],
-        lone: true,
-        instead: None,
-    },
-    Cmdlet {
-        name: "new-module",
-        blocks: &["scriptblock"],
-        values: &["name", "function", "cmdlet", "argumentlist"],
-        positional: Some(Positional::One),
-        slots: &[],
-        lone: true,
-        instead: Some(&[]),
-    },
-    Cmdlet {
-        name: "measure-command",
-        blocks: &["expression"],
-        values: &["inputobject"],
-        positional: Some(Positional::One),
-        slots: &[],
-        lone: true,
-        instead: Some(&[]),
-    },
-    // The filter runs on every item: `-FilterScript` is the first parameter
-    // by position, and a word there is the `-Property` of the comparison form.
-    Cmdlet {
-        name: "where-object",
-        blocks: &["filterscript"],
-        values: &["inputobject", "property", "value"],
-        positional: Some(Positional::First),
-        slots: &[],
-        lone: true,
-        instead: Some(&["property"]),
-    },
-    // `-Expression` is the second parameter by position, after `-Name`. The
-    // `-Command` it can be given instead runs a command by name, which the
-    // guard does not read either.
-    Cmdlet {
-        name: "trace-command",
-        blocks: &["expression", "command"],
-        values: &[
-            "name",
-            "argumentlist",
-            "filepath",
-            "option",
-            "listeneroption",
-            "inputobject",
-        ],
-        positional: Some(Positional::One),
-        slots: &[&["name"], &["expression", "command"]],
-        lone: false,
-        instead: Some(&[]),
-    },
-    // The completer runs whenever the command's arguments are completed.
-    Cmdlet {
-        name: "register-argumentcompleter",
-        blocks: &["scriptblock"],
-        values: &["commandname", "parametername"],
-        positional: None,
-        slots: &[],
-        lone: true,
-        instead: Some(&[]),
-    },
-    // The handler runs when its key is pressed; the key comes first by
-    // position, then the block.
-    Cmdlet {
-        name: "set-psreadlinekeyhandler",
-        blocks: &["scriptblock"],
-        values: &[
-            "chord",
-            "key",
-            "function",
-            "briefdescription",
-            "description",
-            "vimode",
-        ],
-        positional: Some(Positional::One),
-        slots: &[&["chord", "key"], &["scriptblock"]],
-        lone: true,
-        instead: Some(&["function"]),
-    },
-    Cmdlet {
-        name: "use-transaction",
-        blocks: &["transactedscript"],
-        values: &[],
-        positional: Some(Positional::One),
-        slots: &[],
-        lone: true,
-        instead: Some(&[]),
-    },
-];
-
-/// A cmdlet that takes a property it reads from each item, which may be a
-/// script block or a table that holds one (a calculated property,
-/// `@{n='x';e={ … }}`), and runs it on each item.
-struct Properties {
-    names: &'static [&'static str],
-    /// The parameters that take such a property; a prefix names one.
-    properties: &'static [&'static str],
-    /// The other parameters that take a value.
-    values: &'static [&'static str],
-    /// Whether the property is also given by position, first: any other
-    /// argument by position is a value of another parameter, or no
-    /// parameter's, which the cmdlet fails on.
-    positional: bool,
-}
-
-/// The cmdlets that run a block given as a property.
-const PROPERTIES: [Properties; 11] = [
-    Properties {
-        names: &["sort-object", "sort"],
-        properties: &["property"],
-        values: &["top", "bottom", "culture", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["group-object", "group"],
-        properties: &["property"],
-        values: &["culture", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["select-object", "select"],
-        properties: &["property"],
-        values: &[
-            "first",
-            "last",
-            "skip",
-            "skiplast",
-            "index",
-            "skipindex",
-            "excludeproperty",
-            "expandproperty",
-            "inputobject",
-        ],
-        positional: true,
-    },
-    Properties {
-        names: &["format-table", "ft"],
-        properties: &["property", "groupby"],
-        values: &["view", "expand", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["format-list", "fl"],
-        properties: &["property", "groupby"],
-        values: &["view", "expand", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["format-wide", "fw"],
-        properties: &["property", "groupby"],
-        values: &["view", "expand", "column", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["format-custom", "fc"],
-        properties: &["property", "groupby"],
-        values: &["view", "expand", "depth", "inputobject"],
-        positional: true,
-    },
-    Properties {
-        names: &["measure-object", "measure"],
-        properties: &["property"],
-        values: &["inputobject"],
-        positional: true,
-    },
-    // The objects come first by position; the property only by name.
-    Properties {
-        names: &["compare-object", "compare", "diff"],
-        properties: &["property"],
-        values: &[
-            "referenceobject",
-            "differenceobject",
-            "syncwindow",
-            "culture",
-        ],
-        positional: false,
-    },
-    Properties {
-        names: &["convertto-html"],
-        properties: &["property"],
-        values: &[
-            "head",
-            "title",
-            "body",
-            "cssuri",
-            "as",
-            "precontent",
-            "postcontent",
-            "charset",
-            "meta",
-            "inputobject",
-        ],
-        positional: true,
-    },
-    Properties {
-        names: &["join-string"],
-        properties: &["property"],
-        values: &[
-            "separator",
-            "outputprefix",
-            "outputsuffix",
-            "formatstring",
-            "inputobject",
-        ],
-        positional: true,
-    },
-];
-
-/// The member types `Add-Member` and `Update-TypeData` add that run no
-/// script of their own; any other (`ScriptMethod`, `ScriptProperty`, a number
-/// or a value only known when it runs) may run its value as a block.
-const PLAIN_MEMBERS: [&str; 8] = [
-    "noteproperty",
-    "aliasproperty",
-    "codeproperty",
-    "codemethod",
-    "propertyset",
-    "memberset",
-    "property",
-    "method",
-];
-
-/// The parameters every cmdlet here takes a value for, and which are never a
-/// block: the common parameters with their aliases, and `-Args`, the alias of
-/// `-ArgumentList`. A prefix names one.
-pub(super) const SHARED_VALUES: [&str; 21] = [
-    "erroraction",
-    "ea",
-    "errorvariable",
-    "ev",
-    "outvariable",
-    "ov",
-    "outbuffer",
-    "ob",
-    "pipelinevariable",
-    "pv",
-    "warningaction",
-    "wa",
-    "warningvariable",
-    "wv",
-    "informationaction",
-    "infa",
-    "informationvariable",
-    "iv",
-    "progressaction",
-    "proga",
-    "args",
-];
-
-/// The properties of `$ExecutionContext.InvokeCommand` that hold a block
-/// PowerShell runs when a command is looked up or is not found, or when the
-/// location changes. Each has a `set_` method that does the same.
-pub(super) const HOOKS: [&str; 4] = [
-    "commandnotfoundaction",
-    "precommandlookupaction",
-    "postcommandlookupaction",
-    "locationchangedaction",
-];
+pub(super) use self::hooks::{
+    any_argument, assigned_member, assigned_target, called, first_argument, first_string, hook,
+    hook_call, hook_link, plain_text, sets_hook,
+};
+use self::tables::{Cmdlet, Positional, Properties, CMDLETS, PLAIN_MEMBERS, PROPERTIES};
+pub(super) use self::tables::{HOOKS, SHARED_VALUES, WRAPPERS};
 
 /// What the grammar says of an argument, beside its value: the walk flattens
 /// a comma list into one argument each, and a block or a splat is told by
@@ -457,30 +50,6 @@ struct Item<'a> {
     arg: &'a Arg,
     shape: Shape,
 }
-
-/// The nodes the grammar wraps an expression in, each holding one thing when
-/// nothing is applied to it.
-pub(super) const WRAPPERS: [&str; 19] = [
-    "pipeline",
-    "pipeline_chain",
-    "logical_expression",
-    "bitwise_expression",
-    "comparison_expression",
-    "additive_expression",
-    "multiplicative_expression",
-    "format_expression",
-    "range_expression",
-    "array_literal_expression",
-    "unary_expression",
-    "argument_expression",
-    "logical_argument_expression",
-    "bitwise_argument_expression",
-    "comparison_argument_expression",
-    "additive_argument_expression",
-    "multiplicative_argument_expression",
-    "format_argument_expression",
-    "range_argument_expression",
-];
 
 /// Whether an expression (an assigned value, a method's argument) is a script
 /// block written out, however many nodes the grammar wraps it in.
@@ -517,10 +86,6 @@ fn names(name: &str, fulls: &[&str]) -> bool {
 /// and so is what a splat may hold. True when it is a `ForEach-Object` that
 /// calls a method which stops a process on each item (`% Kill`), which the
 /// caller judges as the `Stop-Process` it stands for.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn check(
     split: &mut Split,
     key: &str,
@@ -549,168 +114,227 @@ pub(super) fn check(
         .zip(shapes)
         .map(|(arg, shape)| Item { arg, shape: *shape })
         .collect();
-    let mut unread = false;
-    // A script file only known when it runs (`-FilePath $f`).
-    let mut file_unread = false;
-    let mut named = false;
-    let mut written_out = false;
-    let mut bound = Vec::new();
-    let mut positional = Vec::new();
-    // What `ForEach-Object` is given as a member name by `-MemberName`, and
-    // the arguments it is given for the member by `-ArgumentList`.
-    let mut members: Vec<&Arg> = Vec::new();
-    let mut arguments: Vec<&Item<'_>> = Vec::new();
-    let mut iter = items.iter().peekable();
-    while let Some(item) = iter.next() {
-        if item.shape.splat {
-            continue;
-        }
-        let Some(name) = parameter(item.arg) else {
-            positional.push(item);
-            continue;
-        };
-        let colon = item.arg.known().is_some_and(|text| text.ends_with(':'));
-        if names(&name, cmdlet.blocks) {
-            named = true;
-            bound.push(name);
-            if let Some(value) = iter.next() {
-                unread |= !value.shape.block;
-                written_out |= value.shape.block;
-                // A list of blocks (`-Process { 1 }, { 2 }`) is all blocks.
-                while let Some(more) = iter.next_if(|next| next.shape.joined) {
-                    unread |= !more.shape.block;
-                }
-            }
-        } else if colon
-            || ((names(&name, cmdlet.values) || names(&name, &SHARED_VALUES))
-                && iter
-                    .peek()
-                    .is_some_and(|next| parameter(next.arg).is_none()))
-        {
-            // A parameter written with a colon (`-Confirm:$false`) takes the
-            // argument after it, whatever its name.
-            let for_each = key == "foreach-object";
-            let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
-            // A parameter that holds a place by position (`-Name`) leaves
-            // the next place to the arguments that follow.
-            bound.push(name.clone());
-            if let Some(value) = iter.next() {
-                if matches!(
-                    key,
-                    "invoke-command" | "start-job" | "start-threadjob" | "register-scheduledjob"
-                ) && names(&name, &["filepath", "literalpath"])
-                    && value.arg.known().is_none()
-                {
-                    file_unread = true;
-                }
-                if for_each && names(&name, &["membername"]) {
-                    members.push(value.arg);
-                }
-                if list {
-                    arguments.push(value);
-                }
-            }
-            // A list belongs to the parameter: `-ArgumentList $x, $y`.
-            while let Some(more) = iter.next_if(|next| next.shape.joined) {
-                if list {
-                    arguments.push(more);
-                }
-            }
-        }
-    }
-    let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
-    written_out |= positional.iter().any(|item| item.shape.block);
+    let mut given = Given::read(key, cmdlet, &items);
+    given.written_out |= given.positional.iter().any(|item| item.shape.block);
     // `ForEach-Object` calls a member when it is given `-MemberName` or a
     // word first (a string never converts to a block): what comes after is
     // the member's arguments, not blocks.
-    let first_word = positional
+    let first_word = given
+        .positional
         .first()
         .filter(|item| !item.shape.block && item.arg.known().is_some())
         .copied();
-    let member_call = key == "foreach-object" && (!members.is_empty() || first_word.is_some());
-    unread |= match cmdlet.positional {
-        Some(Positional::Every) if member_call => false,
-        Some(Positional::Every) => positional.iter().any(loose),
-        Some(Positional::One) if !cmdlet.slots.is_empty() => {
-            let free = cmdlet.slots.iter().enumerate().filter(|(_, slot)| {
-                !bound
-                    .iter()
-                    .any(|name| slot.iter().any(|full| full.starts_with(name.as_str())))
-            });
-            positional.iter().zip(free).any(|(item, (index, slot))| {
-                // A place for a name (`Register-ScheduledJob`'s) holds no block.
-                if !slot.iter().any(|full| cmdlet.blocks.contains(full)) {
-                    false
-                } else if index == 0 {
-                    loose(item)
-                } else {
-                    !item.shape.block
-                }
-            })
-        }
-        Some(Positional::One) => {
-            !named
-                && !positional.iter().any(|item| item.shape.block)
-                && positional.iter().any(loose)
-        }
-        Some(Positional::First) => {
-            let property = items
-                .iter()
-                .filter_map(|item| parameter(item.arg))
-                .any(|name| names(&name, &["property"]));
-            !named && !property && positional.first().is_some_and(loose)
-        }
-        None => false,
-    };
+    let member_call =
+        key == "foreach-object" && (!given.members.is_empty() || first_word.is_some());
+    given.unread |= given.positional_unread(cmdlet, &items, member_call);
     if member_call {
-        if members.is_empty() {
-            if let Some(word) = first_word {
-                members.push(word.arg);
-                arguments.extend(positional.iter().skip(1));
-            }
-        } else {
-            arguments.extend(positional.iter());
-        }
-        stops = member_names(split, &members, &arguments, command, depth);
+        given.take_member_call(first_word);
+        stops = member_names(split, &given.members, &given.arguments, command, depth);
     }
     // A splat holds parameters the line does not write out: a block, or one
     // more than the one written. The cmdlets that run one block only are
     // safe beside a block written out.
-    if items.iter().any(|item| item.shape.splat) && !(cmdlet.lone && written_out) {
-        unread = true;
-    }
-    if unread {
-        split.problem(
-            Rule::Unknown,
-            "runs a script block only known when it runs",
-            Some(command),
-        );
-    }
-    // Given no block, no argument where one goes and nothing in its place,
-    // the block can only come from `$PSDefaultParameterValues`, set anywhere
-    // in the session.
     let splat = items.iter().any(|item| item.shape.splat);
-    if let Some(instead) = cmdlet.instead {
-        if !named
-            && !splat
-            && positional.is_empty()
-            && !bound.iter().any(|name| names(name, instead))
-        {
+    if splat && !(cmdlet.lone && given.written_out) {
+        given.unread = true;
+    }
+    given.report(split, cmdlet, splat, command);
+    stops
+}
+
+/// What the arguments of a cmdlet that runs script blocks give it.
+#[derive(Default)]
+struct Given<'i, 'a> {
+    /// Something that may be a block only known when it runs.
+    unread: bool,
+    /// A script file only known when it runs (`-FilePath $f`).
+    file_unread: bool,
+    /// A block written out is among the arguments.
+    written_out: bool,
+    /// How many parameters that take a block were named.
+    named_blocks: usize,
+    /// The names of the parameters that hold a place by name.
+    bound: Vec<String>,
+    positional: Vec<&'i Item<'a>>,
+    /// What `ForEach-Object` is given as a member name by `-MemberName`.
+    members: Vec<&'a Arg>,
+    /// The arguments it is given for the member by `-ArgumentList`.
+    arguments: Vec<&'i Item<'a>>,
+}
+
+impl<'i, 'a> Given<'i, 'a> {
+    /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
+    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [Item<'a>]) -> Self {
+        let mut given = Self::default();
+        let mut iter = items.iter().peekable();
+        while let Some(item) = iter.next() {
+            if item.shape.splat {
+                continue;
+            }
+            let Some(name) = parameter(item.arg) else {
+                given.positional.push(item);
+                continue;
+            };
+            let colon = item.arg.known().is_some_and(|text| text.ends_with(':'));
+            if names(&name, cmdlet.blocks) {
+                given.block_parameter(name, &mut iter);
+            } else if colon
+                || ((names(&name, cmdlet.values) || names(&name, &SHARED_VALUES))
+                    && iter
+                        .peek()
+                        .is_some_and(|next| parameter(next.arg).is_none()))
+            {
+                given.value_parameter(key, name, &mut iter);
+            }
+        }
+        given
+    }
+
+    /// A parameter that takes a block, and its value.
+    fn block_parameter(
+        &mut self,
+        name: String,
+        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+    ) {
+        self.named_blocks += 1;
+        self.bound.push(name);
+        if let Some(value) = iter.next() {
+            self.unread |= !value.shape.block;
+            self.written_out |= value.shape.block;
+            // A list of blocks (`-Process { 1 }, { 2 }`) is all blocks.
+            while let Some(more) = iter.next_if(|next| next.shape.joined) {
+                self.unread |= !more.shape.block;
+            }
+        }
+    }
+
+    /// A parameter that takes a value that is not a block, and its value.
+    ///
+    /// A parameter written with a colon (`-Confirm:$false`) takes the
+    /// argument after it, whatever its name.
+    fn value_parameter(
+        &mut self,
+        key: &str,
+        name: String,
+        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+    ) {
+        let for_each = key == "foreach-object";
+        let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
+        let member = for_each && names(&name, &["membername"]);
+        let file = matches!(
+            key,
+            "invoke-command" | "start-job" | "start-threadjob" | "register-scheduledjob"
+        ) && names(&name, &["filepath", "literalpath"]);
+        // A parameter that holds a place by position (`-Name`) leaves
+        // the next place to the arguments that follow.
+        self.bound.push(name);
+        if let Some(value) = iter.next() {
+            if file && value.arg.known().is_none() {
+                self.file_unread = true;
+            }
+            if member {
+                self.members.push(value.arg);
+            }
+            if list {
+                self.arguments.push(value);
+            }
+        }
+        // A list belongs to the parameter: `-ArgumentList $x, $y`.
+        while let Some(more) = iter.next_if(|next| next.shape.joined) {
+            if list {
+                self.arguments.push(more);
+            }
+        }
+    }
+
+    /// Whether the arguments by position may hold a block only known when it
+    /// runs, as the cmdlet takes them.
+    fn positional_unread(&self, cmdlet: &Cmdlet, items: &[Item<'_>], member_call: bool) -> bool {
+        let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
+        let positional = &self.positional;
+        match cmdlet.positional {
+            Some(Positional::Every) if member_call => false,
+            Some(Positional::Every) => positional.iter().any(loose),
+            Some(Positional::One) if !cmdlet.slots.is_empty() => {
+                let free = cmdlet.slots.iter().enumerate().filter(|(_, slot)| {
+                    !self
+                        .bound
+                        .iter()
+                        .any(|name| slot.iter().any(|full| full.starts_with(name.as_str())))
+                });
+                positional.iter().zip(free).any(|(item, (index, slot))| {
+                    // A place for a name (`Register-ScheduledJob`'s) holds no block.
+                    if !slot.iter().any(|full| cmdlet.blocks.contains(full)) {
+                        false
+                    } else if index == 0 {
+                        loose(item)
+                    } else {
+                        !item.shape.block
+                    }
+                })
+            }
+            Some(Positional::One) => {
+                self.named_blocks == 0
+                    && !positional.iter().any(|item| item.shape.block)
+                    && positional.iter().any(loose)
+            }
+            Some(Positional::First) => {
+                let property = items
+                    .iter()
+                    .filter_map(|item| parameter(item.arg))
+                    .any(|name| names(&name, &["property"]));
+                self.named_blocks == 0 && !property && positional.first().is_some_and(loose)
+            }
+            None => false,
+        }
+    }
+
+    /// The member a `ForEach-Object` calls, and its arguments: the first
+    /// word and the rest by position, or what `-MemberName` left.
+    fn take_member_call(&mut self, first_word: Option<&'i Item<'a>>) {
+        if self.members.is_empty() {
+            if let Some(word) = first_word {
+                self.members.push(word.arg);
+                self.arguments.extend(self.positional.iter().skip(1));
+            }
+        } else {
+            self.arguments.extend(self.positional.iter());
+        }
+    }
+
+    /// Say what the arguments leave unknown.
+    fn report(&self, split: &mut Split, cmdlet: &Cmdlet, splat: bool, command: &str) {
+        if self.unread {
             split.problem(
                 Rule::Unknown,
-                "runs a script block only a default parameter value gives",
+                "runs a script block only known when it runs",
+                Some(command),
+            );
+        }
+        // Given no block, no argument where one goes and nothing in its
+        // place, the block can only come from `$PSDefaultParameterValues`,
+        // set anywhere in the session.
+        if let Some(instead) = cmdlet.instead {
+            if self.named_blocks == 0
+                && !splat
+                && self.positional.is_empty()
+                && !self.bound.iter().any(|name| names(name, instead))
+            {
+                split.problem(
+                    Rule::Unknown,
+                    "runs a script block only a default parameter value gives",
+                    Some(command),
+                );
+            }
+        }
+        if self.file_unread {
+            split.problem(
+                Rule::Unknown,
+                "runs a script only known when it runs",
                 Some(command),
             );
         }
     }
-    if file_unread {
-        split.problem(
-            Rule::Unknown,
-            "runs a script only known when it runs",
-            Some(command),
-        );
-    }
-    stops
 }
 
 /// A property given to `Sort-Object`, `Select-Object` and the like, by name
@@ -774,7 +398,7 @@ fn properties(
 /// The rest of a list an argument starts: the arguments the walk joins to it
 /// (`Name, Length`), and the one after a word the grammar reads with its
 /// comma (`Name, @{e=$b}`, where `Name,` is one word).
-fn rest_of_list<'a, I>(iter: &mut std::iter::Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
+fn rest_of_list<'a, I>(iter: &mut Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
 where
     I: Iterator<Item = (&'a Arg, &'a Shape)>,
 {
@@ -801,63 +425,130 @@ where
 /// type only known when it runs, a splat, and `Update-TypeData -TypeData`
 /// (objects that may hold script members) are unknown.
 fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], command: &str) {
-    let add = key == "add-member";
-    // Given by name: the member type (`None` when only known when it runs),
-    // and whether it was given at all.
-    let mut member_type: Option<Option<String>> = None;
-    let mut note = false;
-    let mut unread = false;
-    let mut values: Vec<&Shape> = Vec::new();
-    let mut bound: Vec<&str> = Vec::new();
-    let mut positional: Vec<(&Arg, &Shape)> = Vec::new();
-    let others: &[&str] = if add {
-        &["name", "typename", "inputobject"]
-    } else {
-        &[
-            "typename",
-            "membername",
-            "typeconverter",
-            "typeadapter",
-            "defaultdisplayproperty",
-            "defaultdisplaypropertyset",
-            "defaultkeypropertyset",
-            "serializationmethod",
-            "serializationdepth",
-            "targettypeforserialization",
-            "inheritpropertyserializationset",
-            "stringserializationsource",
-            "propertyserializationset",
-            "appendpath",
-            "prependpath",
-        ]
-    };
-    let mut iter = args.iter().zip(shapes).peekable();
-    while let Some((arg, shape)) = iter.next() {
-        if shape.splat {
-            unread = true;
-            continue;
-        }
-        let Some(name) = parameter(arg) else {
-            positional.push((arg, shape));
-            continue;
+    let mut members = Members::read(key == "add-member", args, shapes);
+    members.by_position();
+    if members.unread || (members.is_script() && members.values.iter().any(|value| !value.block)) {
+        split.problem(
+            Rule::Unknown,
+            "adds a script member only known when it runs",
+            Some(command),
+        );
+    }
+}
+
+/// The parameters of `Add-Member` that take a value the guard does not read.
+const ADD_MEMBER_OTHERS: [&str; 3] = ["name", "typename", "inputobject"];
+
+/// The parameters of `Update-TypeData` that take a value the guard does not
+/// read.
+const UPDATE_TYPEDATA_OTHERS: [&str; 15] = [
+    "typename",
+    "membername",
+    "typeconverter",
+    "typeadapter",
+    "defaultdisplayproperty",
+    "defaultdisplaypropertyset",
+    "defaultkeypropertyset",
+    "serializationmethod",
+    "serializationdepth",
+    "targettypeforserialization",
+    "inheritpropertyserializationset",
+    "stringserializationsource",
+    "propertyserializationset",
+    "appendpath",
+    "prependpath",
+];
+
+/// The type of a member an argument gives.
+enum MemberType {
+    /// Only known when the line runs.
+    OnlyKnownWhenRun,
+    /// A name, in lower case.
+    Named(String),
+}
+
+impl MemberType {
+    fn of(arg: &Arg) -> Self {
+        arg.known().map_or(Self::OnlyKnownWhenRun, |text| {
+            Self::Named(text.to_ascii_lowercase())
+        })
+    }
+}
+
+/// What the arguments of `Add-Member` or `Update-TypeData` give a member.
+struct Members<'a> {
+    /// Whether the cmdlet is `Add-Member`, not `Update-TypeData`.
+    add: bool,
+    /// The member type, when one was given.
+    member_type: Option<MemberType>,
+    note: bool,
+    unread: bool,
+    values: Vec<&'a Shape>,
+    bound: Vec<&'static str>,
+    positional: Vec<(&'a Arg, &'a Shape)>,
+}
+
+impl<'a> Members<'a> {
+    /// Sort the arguments into what they name and what they leave to their
+    /// position.
+    fn read(add: bool, args: &'a [Arg], shapes: &'a [Shape]) -> Self {
+        let mut members = Self {
+            add,
+            member_type: None,
+            note: false,
+            unread: false,
+            values: Vec::new(),
+            bound: Vec::new(),
+            positional: Vec::new(),
         };
-        if names(&name, &["membertype"]) || name == "type" {
-            bound.push("membertype");
-            if let Some((value, _)) = iter.next() {
-                member_type = Some(value.known().map(str::to_ascii_lowercase));
+        let others: &[&str] = if add {
+            &ADD_MEMBER_OTHERS
+        } else {
+            &UPDATE_TYPEDATA_OTHERS
+        };
+        let mut iter = args.iter().zip(shapes).peekable();
+        while let Some((arg, shape)) = iter.next() {
+            if shape.splat {
+                members.unread = true;
+                continue;
             }
-        } else if names(&name, &["value", "secondvalue"]) {
-            bound.push(if names(&name, &["value"]) {
+            let Some(name) = parameter(arg) else {
+                members.positional.push((arg, shape));
+                continue;
+            };
+            if !members.named(&name, others, &mut iter) {
+                continue;
+            }
+            while iter.next_if(|(_, next)| next.joined).is_some() {}
+        }
+        members
+    }
+
+    /// Take the parameter `name` and its value, and say whether it is one the
+    /// cmdlet knows.
+    fn named(
+        &mut self,
+        name: &str,
+        others: &[&str],
+        iter: &mut Peekable<impl Iterator<Item = (&'a Arg, &'a Shape)>>,
+    ) -> bool {
+        if names(name, &["membertype"]) || name == "type" {
+            self.bound.push("membertype");
+            if let Some((value, _)) = iter.next() {
+                self.member_type = Some(MemberType::of(value));
+            }
+        } else if names(name, &["value", "secondvalue"]) {
+            self.bound.push(if names(name, &["value"]) {
                 "value"
             } else {
                 "secondvalue"
             });
             if let Some((_, value)) = iter.next() {
-                values.push(value);
+                self.values.push(value);
             }
-        } else if add
+        } else if self.add
             && names(
-                &name,
+                name,
                 &[
                     "notepropertyname",
                     "notepropertyvalue",
@@ -865,14 +556,14 @@ fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], 
                 ],
             )
         {
-            note = true;
+            self.note = true;
             iter.next();
-        } else if !add && names(&name, &["typedata"]) {
-            unread = true;
+        } else if !self.add && names(name, &["typedata"]) {
+            self.unread = true;
             iter.next();
-        } else if names(&name, others) || names(&name, &SHARED_VALUES) {
-            if names(&name, &["name"]) {
-                bound.push("name");
+        } else if names(name, others) || names(name, &SHARED_VALUES) {
+            if names(name, &["name"]) {
+                self.bound.push("name");
             }
             if iter
                 .peek()
@@ -881,35 +572,38 @@ fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], 
                 iter.next();
             }
         } else {
-            continue;
+            return false;
         }
-        while iter.next_if(|(_, next)| next.joined).is_some() {}
+        true
     }
-    // `Add-Member` takes its type, name, value and second value by position,
-    // in that order, past the ones given by name.
-    if add && !note {
+
+    /// `Add-Member` takes its type, name, value and second value by
+    /// position, in that order, past the ones given by name.
+    fn by_position(&mut self) {
+        if !self.add || self.note {
+            return;
+        }
         let slots = ["membertype", "name", "value", "secondvalue"]
             .into_iter()
-            .filter(|slot| !bound.contains(slot));
-        for ((arg, shape), slot) in positional.iter().zip(slots) {
+            .filter(|slot| !self.bound.contains(slot));
+        for ((arg, shape), slot) in self.positional.iter().zip(slots) {
             match slot {
-                "membertype" => member_type = Some(arg.known().map(str::to_ascii_lowercase)),
-                "value" | "secondvalue" => values.push(shape),
+                "membertype" => {
+                    self.member_type = Some(MemberType::of(arg));
+                }
+                "value" | "secondvalue" => self.values.push(shape),
                 _ => {}
             }
         }
     }
-    let script = match &member_type {
-        None => false,
-        Some(None) => true,
-        Some(Some(kind)) => !PLAIN_MEMBERS.contains(&kind.as_str()),
-    };
-    if unread || (script && values.iter().any(|value| !value.block)) {
-        split.problem(
-            Rule::Unknown,
-            "adds a script member only known when it runs",
-            Some(command),
-        );
+
+    /// Whether the member type is one that runs its value as a script.
+    fn is_script(&self) -> bool {
+        match &self.member_type {
+            None => false,
+            Some(MemberType::OnlyKnownWhenRun) => true,
+            Some(MemberType::Named(kind)) => !PLAIN_MEMBERS.contains(&kind.as_str()),
+        }
     }
 }
 
@@ -1083,11 +777,11 @@ pub(super) fn plain_default(key: Node<'_>, source: &str) -> bool {
 /// The item an assignment to an item sets (`$x['key'] = …`): its index.
 pub(super) fn assigned_key(left: Node<'_>) -> Option<Node<'_>> {
     let mut left = left;
-    if left.kind() == "left_assignment_expression" {
+    if left.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         left = left.named_child(0)?;
     }
     let left = unwrap(left);
-    if left.kind() != "element_access" {
+    if left.kind() != kinds::ELEMENT_ACCESS {
         return None;
     }
     left.named_child(1)
@@ -1096,215 +790,4 @@ pub(super) fn assigned_key(left: Node<'_>) -> Option<Node<'_>> {
 /// A member name without the quotes it was written in, in lower case.
 pub(super) fn bare(name: &str) -> String {
     name.trim_matches(['\'', '"']).to_ascii_lowercase()
-}
-
-/// The method a call names, in lower case, when the name is written out: a
-/// plain name, or a string with nothing in it that is only known when it runs
-/// (a quoted name, or one with a backtick escape in double quotes). `None`
-/// for a variable, an expression, a block or an expandable string with a `$`
-/// part in it.
-pub(super) fn called(member: Node<'_>, source: &str) -> Option<String> {
-    let name = member.named_child(0)?;
-    match name.kind() {
-        "simple_name" => Some(bare(unit::text(&name, source))),
-        _ => plain_text(name, source),
-    }
-}
-
-/// The text a string literal holds, in lower case, when nothing in it is only
-/// known when it runs: single-quoted, or double-quoted with no `$` part.
-pub(super) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
-    if node.kind() != "string_literal" {
-        return None;
-    }
-    let text = unit::text(&node, source);
-    let quote = text.chars().next()?;
-    let inner = text.get(1..text.len().checked_sub(1)?)?;
-    let plain = match node.named_child(0) {
-        Some(part) if part.kind() == "verbatim_string_characters" => quote == '\'',
-        Some(part) if part.kind() == "expandable_string_literal" => {
-            quote == '"' && part.named_child_count() == 0
-        }
-        _ => false,
-    };
-    plain.then(|| {
-        let inner = if quote == '"' {
-            super::unescape(inner)
-        } else {
-            inner.to_string()
-        };
-        inner.to_ascii_lowercase()
-    })
-}
-
-/// The name of the property or method a member access or call ends in, as
-/// written (`CommandNotFoundAction`, `"CommandNotFoundAction"`), in lower
-/// case.
-fn member(node: Node<'_>, source: &str) -> Option<String> {
-    let mut cursor = node.walk();
-    let name = node
-        .named_children(&mut cursor)
-        .filter(|child| child.kind() == "member_name")
-        .last()?;
-    Some(bare(unit::text(&name, source)))
-}
-
-/// `$ExecutionContext.InvokeCommand.CommandNotFoundAction = $b`: a hook that
-/// runs for every command, a block the guard reads only when it is written
-/// out.
-pub(super) fn hook(split: &mut Split, node: Node<'_>, source: &str) {
-    let Some(right) = node.child_by_field_name("value") else {
-        return;
-    };
-    if assigned_member(node, source).is_some_and(|name| HOOKS.contains(&name.as_str()))
-        && !written(right)
-    {
-        split.problem(
-            Rule::Unknown,
-            "sets a hook that runs a script block only known when it runs",
-            Some(unit::text(&node, source)),
-        );
-    }
-}
-
-/// The property an assignment sets (`$x.CommandNotFoundAction = …`,
-/// `[Environment]::CurrentDirectory = …`), in lower case; `None` when it sets
-/// a variable.
-pub(super) fn assigned_member(node: Node<'_>, source: &str) -> Option<String> {
-    let mut left = node.named_child(0)?;
-    // The grammar wraps the target in a chain of one-child nodes.
-    while left.kind() != "member_access" && left.named_child_count() == 1 {
-        left = left.named_child(0)?;
-    }
-    if left.kind() != "member_access" {
-        return None;
-    }
-    member(left, source)
-}
-
-/// Whether a method call sets a hook (`$ExecutionContext.InvokeCommand
-/// .set_PreCommandLookupAction({ … })`), whose block runs later.
-pub(super) fn sets_hook(node: Node<'_>, source: &str) -> bool {
-    let mut cursor = node.walk();
-    let member = node
-        .named_children(&mut cursor)
-        .find(|child| child.kind() == "member_name");
-    member
-        .and_then(|member| called(member, source))
-        .and_then(|method| {
-            method
-                .strip_prefix("set_")
-                .map(|property| HOOKS.contains(&property))
-        })
-        .unwrap_or(false)
-}
-
-/// `$ExecutionContext.InvokeCommand.set_CommandNotFoundAction($b)`: the same
-/// hook set by its method; `method` is the name called and `children` the
-/// parts of the call.
-pub(super) fn hook_call(
-    split: &mut Split,
-    method: &str,
-    children: &[Node<'_>],
-    node: Node<'_>,
-    source: &str,
-) {
-    let Some(property) = method.strip_prefix("set_") else {
-        return;
-    };
-    if !HOOKS.contains(&property) {
-        return;
-    }
-    if !first_argument(children).is_some_and(written) {
-        split.problem(
-            Rule::Unknown,
-            "sets a hook that runs a script block only known when it runs",
-            Some(unit::text(&node, source)),
-        );
-    }
-}
-
-/// The first argument a method call is given; `children` are the call's
-/// parts.
-pub(super) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
-    let list = children
-        .iter()
-        .find(|child| child.kind() == "argument_list")?;
-    list.named_child(0)?.named_child(0)
-}
-
-/// The string a method call is given first, when it is written out as one
-/// (`Create('…')`); `children` are the call's parts.
-pub(super) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
-    let mut node = first_argument(children)?;
-    loop {
-        if node.kind() == "string_literal" {
-            return Some(node);
-        }
-        if node.named_child_count() != 1 {
-            return None;
-        }
-        node = node.named_child(0)?;
-    }
-}
-
-/// One link of a chain of members, items and calls, `node`, unwrapped:
-/// whether it names a hook as text itself (see `Walker::names_hook` in
-/// `powershell.rs`), and the object it is reached from, the next link, when
-/// the chain goes on.
-pub(super) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option<Node<'tree>>) {
-    match node.kind() {
-        "element_access" | "invokation_expression" => {
-            let mut cursor = node.walk();
-            let named = node.named_children(&mut cursor).skip(1).any(|part| {
-                let parts = if part.kind() == "argument_list" {
-                    part.named_child(0).map_or(Vec::new(), |list| {
-                        let mut cursor = list.walk();
-                        list.named_children(&mut cursor).collect()
-                    })
-                } else {
-                    vec![part]
-                };
-                parts.into_iter().any(|part| hook_text(part, source))
-            });
-            if named {
-                return (true, None);
-            }
-        }
-        "member_access" | "parenthesized_expression" => {}
-        _ => return (false, None),
-    }
-    (false, node.named_child(0).map(unwrap))
-}
-
-/// Whether an expression is text that names a hook (`'CommandNotFoundAction'`).
-fn hook_text(node: Node<'_>, source: &str) -> bool {
-    let node = unwrap(node);
-    node.kind() == "string_literal" && HOOKS.contains(&bare(unit::text(&node, source)).as_str())
-}
-
-/// Whether any argument a method call is given is `test`; `children` are the
-/// call's parts.
-pub(super) fn any_argument(children: &[Node<'_>], test: impl Fn(Node<'_>) -> bool) -> bool {
-    let Some(list) = children
-        .iter()
-        .find(|child| child.kind() == "argument_list")
-        .and_then(|list| list.named_child(0))
-    else {
-        return false;
-    };
-    let mut cursor = list.walk();
-    let any = list.named_children(&mut cursor).any(test);
-    any
-}
-
-/// The member an assignment sets (`$x.y = …`, `$x[0] = …`), however the
-/// grammar wraps it; `None` when it sets a variable.
-pub(super) fn assigned_target(node: Node<'_>) -> Option<Node<'_>> {
-    let mut left = node.named_child(0)?;
-    if left.kind() == "left_assignment_expression" {
-        left = left.named_child(0)?;
-    }
-    let left = unwrap(left);
-    matches!(left.kind(), "member_access" | "element_access").then_some(left)
 }

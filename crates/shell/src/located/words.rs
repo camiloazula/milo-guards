@@ -1,0 +1,211 @@
+//! The words of a unit, where each is in the line, and the sources a
+//! launched script comes from.
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use super::Map;
+use crate::unit::Arg;
+
+/// A word the walk read for a program, an argument or a redirect's file.
+#[derive(Debug, Clone)]
+pub(crate) struct Spot {
+    /// Where the word is in the line: the word as written, or, when the text
+    /// it is in is placed only as a whole there, the part that holds it.
+    pub(crate) range: Range<usize>,
+    /// Whether `range` is the word as written, so reading it as the guard
+    /// does gives `reading`: its two ends land where they are, it is one
+    /// word (not a word that holds several the guard read apart), and its
+    /// text was read in full by its grammar.
+    pub(crate) whole: bool,
+    /// Where `reading` starts in the line when the word's value is its own
+    /// bytes there (a plain word, or one in quotes with no escape in it),
+    /// byte for byte; a script read from it then lands byte for byte too.
+    pub(crate) value: Option<usize>,
+    /// What the guard read the word as: its value, or its source text when
+    /// that is only known when it runs (see [`Arg::text`]).
+    pub(crate) reading: String,
+}
+
+/// The words a unit was read from, by their place in [`Placing::spots`]:
+/// its program's, and each argument's, in step with [`Unit::args`]
+/// (`crate::unit::Unit`). The walk that reads a command sets them; taking a
+/// wrapper off keeps the words of what is left (see
+/// [`crate::launch`]'s `inner`). Any other change to the arguments leaves
+/// them out of step, or the argument no longer reads as its word, and then
+/// the word is not taken for it (see [`Words::of`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Words {
+    pub(crate) program: Option<usize>,
+    pub(crate) args: Vec<Option<usize>>,
+}
+
+/// A value that takes no part in what the thing that holds it is: any two are
+/// equal. A unit holds where it was read from, and a launch the arguments a
+/// script was made of, and two the same but for those are the same, so the
+/// walk, which compares them, reads the line the same way whether or not it
+/// keeps them.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Uncompared<T>(pub(crate) T);
+
+impl<T> PartialEq for Uncompared<T> {
+    /// Always equal: the value is no part of what is compared.
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// [`Words`], on a unit. It takes no part in what the unit is (see
+/// [`Placed`]).
+pub(crate) type Worded = Uncompared<Option<Rc<Words>>>;
+
+impl Worded {
+    /// The words of what is left of a unit when its first `start` arguments
+    /// come off and the one at `start` is the program: the unit a wrapper
+    /// runs.
+    pub(crate) fn after(&self, start: usize) -> Self {
+        Self(self.0.as_deref().map(|words| {
+            Rc::new(Words {
+                program: words.args.get(start).copied().flatten(),
+                args: words.args.get(start + 1..).unwrap_or_default().to_vec(),
+            })
+        }))
+    }
+}
+
+impl Worded {
+    /// One more argument at the end, with no word of its own.
+    pub(crate) fn push(&mut self, word: Option<usize>) {
+        if let Some(words) = self.0.as_mut() {
+            Rc::make_mut(words).args.push(word);
+        }
+    }
+
+    /// The words of a unit read from `program` and `args`.
+    pub(crate) fn new(program: Option<usize>, args: Vec<Option<usize>>) -> Self {
+        Self(Some(Rc::new(Words { program, args })))
+    }
+}
+
+impl Words {
+    /// The spot of the argument at `at` of a unit whose arguments are
+    /// `args`, when the unit's words are in step with them and the word
+    /// still reads as the argument.
+    pub(super) fn of(&self, args: &[Arg], at: usize, spots: &[Spot]) -> Option<usize> {
+        if self.args.len() != args.len() {
+            return None;
+        }
+        let spot = (*self.args.get(at)?)?;
+        (spots.get(spot)?.reading == args.get(at)?.text()).then_some(spot)
+    }
+}
+
+/// What a part of the line a unit, a redirect or a finding was read in is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// The line itself, no command of it.
+    Line,
+    /// A command, or the text of a script that holds it.
+    Part,
+}
+
+/// The part of the line something was read in.
+#[derive(Debug, Clone)]
+pub(crate) struct Here {
+    pub(crate) range: Range<usize>,
+    pub(crate) kind: Kind,
+    /// For a finding of the split, where its target is when the target is a
+    /// part of the text being read (`Some(text)` of the source a grammar
+    /// read), by where it is in memory: the range, and whether it is the
+    /// line's bytes there.
+    pub(crate) at: Option<(Range<usize>, bool)>,
+}
+
+/// Where a unit or a redirect was read, when the line is read for its
+/// ranges. It takes no part in what the unit is: two units the same but for
+/// where they are written are the same, so the walk, which compares units,
+/// reads the line the same way whether or not it keeps them.
+pub(crate) type Placed = Uncompared<Option<Rc<Here>>>;
+
+/// A text the walk is reading, and where it is in the line.
+#[derive(Debug)]
+pub(super) struct Text {
+    /// Where its bytes are in memory, to tell a part of it handed back as a
+    /// script of its own (cmd's `set X=1 && del y`) or as a finding's
+    /// target: an address compared, never read.
+    pub(super) at: usize,
+    pub(super) len: usize,
+    pub(super) map: Map,
+    /// Whether its grammar could not read it in full: where a word of it
+    /// ends is then the grammar's guess, so none is taken for the word as
+    /// written.
+    pub(super) broken: bool,
+}
+
+/// Which arguments of the unit that runs it a script or a piece of code was
+/// made of, as the launcher that made it says (see `crate::launch`): one
+/// argument, from where in its value the script starts (the whole value, or
+/// what follows `--eval=`), or a run of arguments joined by a space
+/// (`eval rm -rf ~`). Told by where the arguments are in memory, never by
+/// what they read as. It takes no part in what a launch is.
+pub(crate) type Source = Uncompared<Option<Cut>>;
+
+/// How a script is cut out of the arguments of the unit that runs it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Cut {
+    Arg { at: usize, offset: usize },
+    Join { first: usize, count: usize },
+}
+
+/// Where `arg` is in memory.
+pub(super) fn address(arg: &Arg) -> usize {
+    std::ptr::from_ref(arg) as usize
+}
+
+impl Source {
+    /// A script made of no argument it can be told by.
+    pub(crate) const NONE: Self = Self(None);
+
+    /// The script is the value of `arg`, an argument of the unit.
+    pub(crate) fn arg(arg: &Arg) -> Self {
+        Self(Some(Cut::Arg {
+            at: address(arg),
+            offset: 0,
+        }))
+    }
+
+    /// The script is `part`, a part of the value of `arg` (what follows
+    /// `--eval=`), by where it is in memory; none when it is not one.
+    pub(crate) fn part(arg: &Arg, part: &str) -> Self {
+        let Some(value) = arg.known() else {
+            return Self::NONE;
+        };
+        let offset = (part.as_ptr() as usize).checked_sub(value.as_ptr() as usize);
+        match offset.filter(|offset| offset + part.len() <= value.len()) {
+            Some(offset) => Self(Some(Cut::Arg {
+                at: address(arg),
+                offset,
+            })),
+            None => Self::NONE,
+        }
+    }
+
+    /// The script is `args`, arguments of the unit, joined by a space.
+    pub(crate) fn joined(args: &[Arg]) -> Self {
+        match args.first() {
+            Some(first) => Self(Some(Cut::Join {
+                first: address(first),
+                count: args.len(),
+            })),
+            None => Self::NONE,
+        }
+    }
+
+    /// Where in `args` the argument at `at` in memory is.
+    pub(super) fn index(at: usize, args: &[Arg]) -> Option<usize> {
+        let start = address(args.first()?);
+        let offset = at.checked_sub(start)?;
+        let size = size_of::<Arg>();
+        (offset.is_multiple_of(size) && offset / size < args.len()).then_some(offset / size)
+    }
+}

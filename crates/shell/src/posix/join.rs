@@ -29,10 +29,7 @@ fn qualifier_char(c: char) -> bool {
 /// those operators; it is asked only once `rest` is a qualifier, and kept as
 /// the text grows (see [`Word`]), so a line of many `(` in one long word is
 /// not read back to its start at each.
-pub(super) fn qualifier(
-    word: impl FnOnce() -> (Option<char>, bool),
-    rest: &[char],
-) -> Option<usize> {
+pub(super) fn qualifier(word: impl FnOnce() -> WordEnding, rest: &[char]) -> Option<usize> {
     // The body is qualifier characters only, so the scan for its `)` stops
     // at the first other one.
     let end = rest.iter().position(|c| !qualifier_char(*c))?;
@@ -43,9 +40,19 @@ pub(super) fn qualifier(
     if rest[end] != ')' || !ends || !body.contains(&'D') {
         return None;
     }
-    let (last, operators) = word();
-    last.filter(|c| !c.is_whitespace() && !"$<>=(;&|{}`!+@)".contains(*c))?;
-    (!operators).then_some(end + 1)
+    let ending = word();
+    ending
+        .last
+        .filter(|c| !c.is_whitespace() && !"$<>=(;&|{}`!+@)".contains(*c))?;
+    (!ending.operators).then_some(end + 1)
+}
+
+/// How the last word of a text ends, as [`qualifier`] needs it.
+pub(super) struct WordEnding {
+    /// Its last character.
+    last: Option<char>,
+    /// Whether it holds `^` or `#`, or a `~` that does not start it.
+    operators: bool,
 }
 
 /// The last word of a text that only grows, the part after its last space,
@@ -63,7 +70,7 @@ struct Word {
 }
 
 impl Word {
-    fn of(&mut self, text: &str) -> (Option<char>, bool) {
+    fn of(&mut self, text: &str) -> WordEnding {
         for c in text.get(self.seen..).unwrap_or_default().chars() {
             if c.is_whitespace() {
                 *self = Self {
@@ -77,7 +84,10 @@ impl Word {
             }
         }
         self.seen = text.len();
-        (self.last.filter(|_| self.started), self.operators)
+        WordEnding {
+            last: self.last.filter(|_| self.started),
+            operators: self.operators,
+        }
     }
 }
 
@@ -98,329 +108,539 @@ impl Word {
 /// given back as the offset in the new text where it was, the end of its
 /// word, for [`Walker::qualified`]. `keep` says what it took out is kept
 /// too ([`Joined::cuts`]), for the ranges of the line's findings.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn join_continuations(text: &str, keep: bool) -> Joined {
-    let chars: Vec<char> = text.chars().collect();
-    let mut marks = Vec::new();
-    // What was taken out, as where in `joined` and which characters of
-    // `text` (see [`Joined::cuts`]).
-    let mut cuts: Vec<(usize, Range<usize>)> = Vec::new();
-    // Whether a body has a line only near its delimiter (see
-    // [`near_delimiter`]).
-    let mut near = false;
-    // Whether quotes or a substitution never close: a shell refuses such
-    // text, so the scan has misread it, and what follows was not joined.
-    let mut open = false;
-    let mut joined = String::with_capacity(text.len());
-    // The cuts of the bodies of here-documents, as they are read.
-    let mut all = Vec::new();
-    let (mut single, mut double) = (false, false);
-    // Whether the open single quotes are `$'…'`, where a backslash escapes the
-    // next character, so `\'` does not end them.
-    let mut ansi = false;
-    // The `$(…)`, `$((…))`, `((…))` and backticks open at this point, each
-    // with whether it sits in double quotes: inside one the quoting starts
-    // afresh, so a here-document in `"$(psql <<'EOF' …)"` is a here-document.
-    let mut subs: Vec<(Sub, bool)> = Vec::new();
-    // Here-documents opened on the current line, read from the next one:
-    // each delimiter, whether `<<-` lets it be indented with tabs, and
-    // whether the word had a quote or a backslash (a body fed as it is).
-    let mut bodies: Vec<(String, bool, bool)> = Vec::new();
-    // The last word of `joined` (see [`qualifier`]).
-    let mut word = Word::default();
-    let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        at += 1;
-        if single {
-            joined.push(c);
-            if ansi && c == '\\' {
-                if let Some(&next) = chars.get(at) {
-                    joined.push(next);
-                    at += 1;
-                }
-            } else {
-                single = c != '\'';
-            }
-            continue;
+    Joiner::new(text, keep).join()
+}
+
+/// How the scan of a line is quoted at a point.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quote {
+    /// Not in quotes.
+    None,
+    /// In double quotes.
+    Double,
+    /// In single quotes, which `$'…'` (`ansi`) lets a backslash escape the
+    /// next character in, so `\'` does not end them.
+    Single { ansi: bool },
+}
+
+/// An open `$(…)`, `$((…))`, `((…))`, `${…}` or backtick in the scan.
+#[derive(Clone, Copy)]
+struct Open {
+    sub: Sub,
+    /// Whether it sits in double quotes: inside one the quoting starts
+    /// afresh, so a here-document in `"$(psql <<'EOF' …)"` is a here-document.
+    in_double: bool,
+}
+
+/// A here-document opened on the current line, whose body starts on the next
+/// one.
+struct PendingHeredoc {
+    delimiter: String,
+    /// Whether `<<-` lets the delimiter be indented with tabs.
+    strip_tabs: bool,
+    /// Whether the word had a quote or a backslash (a body fed as it is).
+    quoted: bool,
+}
+
+/// The word that ends a here-document, as the line writes it.
+struct HeredocWord {
+    text: String,
+    /// Whether it had a quote or a backslash.
+    quoted: bool,
+}
+
+/// One line of a here-document's body, read to its line break.
+struct BodyLine {
+    text: String,
+    /// Where in `text` each backslash-newline was taken out: the pieces of
+    /// the physical lines.
+    joins: Vec<usize>,
+}
+
+impl BodyLine {
+    /// The pieces of the physical lines the line is made of.
+    fn pieces(&self) -> Vec<&str> {
+        let mut start = 0;
+        let mut pieces = Vec::new();
+        for cut in self.joins.iter().copied().chain([self.text.len()]) {
+            pieces.push(self.text.get(start..cut).unwrap_or_default());
+            start = cut;
         }
-        let in_brace = matches!(subs.last(), Some((Sub::Brace, _)));
-        // zsh's `(D)` glob qualifier at the end of a word.
-        if c == '(' && !double {
-            let rest = chars.get(at..).unwrap_or_default();
-            if let Some(length) = qualifier(|| word.of(&joined), rest) {
-                if keep {
-                    cuts.push((joined.len(), at - 1..at + length));
-                }
-                at += length;
-                marks.push(joined.len());
+        pieces
+    }
+}
+
+/// The scan that joins a line's backslash-newlines (see
+/// [`join_continuations`]).
+struct Joiner {
+    chars: Vec<char>,
+    /// Whether what is taken out is kept too ([`Joined::cuts`]).
+    keep: bool,
+    /// Where in `chars` the scan is.
+    at: usize,
+    joined: String,
+    /// Where a `(D)` glob qualifier was taken out.
+    marks: Vec<usize>,
+    /// What was taken out, as where in `joined` and which characters of the
+    /// text (see [`Joined::cuts`]).
+    cuts: Vec<(usize, Range<usize>)>,
+    /// The cuts of the bodies of here-documents, as they are read.
+    body_cuts: Vec<(usize, Range<usize>)>,
+    /// Whether a body has a line only near its delimiter (see
+    /// [`near_delimiter`]).
+    near: bool,
+    /// Whether quotes or a substitution never close: a shell refuses such
+    /// text, so the scan has misread it, and what follows was not joined.
+    open: bool,
+    quote: Quote,
+    /// The substitutions open at this point.
+    subs: Vec<Open>,
+    /// Here-documents opened on the current line, read from the next one.
+    pending: Vec<PendingHeredoc>,
+    /// The last word of `joined` (see [`qualifier`]).
+    last_word: Word,
+}
+
+impl Joiner {
+    fn new(text: &str, keep: bool) -> Self {
+        Self {
+            chars: text.chars().collect(),
+            keep,
+            at: 0,
+            joined: String::with_capacity(text.len()),
+            marks: Vec::new(),
+            cuts: Vec::new(),
+            body_cuts: Vec::new(),
+            near: false,
+            open: false,
+            quote: Quote::None,
+            subs: Vec::new(),
+            pending: Vec::new(),
+            last_word: Word::default(),
+        }
+    }
+
+    fn join(mut self) -> Joined {
+        while let Some(&c) = self.chars.get(self.at) {
+            self.at += 1;
+            if let Quote::Single { ansi } = self.quote {
+                self.single_quoted(c, ansi);
                 continue;
             }
+            // zsh's `(D)` glob qualifier at the end of a word.
+            if c == '(' && self.quote != Quote::Double && self.glob_qualifier() {
+                continue;
+            }
+            self.step(c);
         }
+        self.open |= self.quote != Quote::None || !self.subs.is_empty();
+        self.cuts.extend(self.body_cuts);
+        self.cuts.sort_by_key(|(at, _)| *at);
+        Joined {
+            text: self.joined,
+            marks: self.marks,
+            near: self.near,
+            open: self.open,
+            cuts: self.cuts,
+        }
+    }
+
+    /// Whether the character `offset` after the next is `c`.
+    fn next_is(&self, offset: usize, c: char) -> bool {
+        self.chars.get(self.at + offset) == Some(&c)
+    }
+
+    /// Whether the scan is in a `${…}`, where a parenthesis is text.
+    fn in_brace(&self) -> bool {
+        matches!(
+            self.subs.last(),
+            Some(Open {
+                sub: Sub::Brace,
+                ..
+            })
+        )
+    }
+
+    /// Whether the scan is in arithmetic.
+    fn in_arithmetic(&self) -> bool {
+        matches!(
+            self.subs.last(),
+            Some(Open {
+                sub: Sub::Arith(_),
+                ..
+            })
+        )
+    }
+
+    /// Open `sub` at the current quoting.
+    fn open_sub(&mut self, sub: Sub) {
+        self.subs.push(Open {
+            sub,
+            in_double: self.quote == Quote::Double,
+        });
+    }
+
+    /// `c`, a character in single quotes: copied, and the quotes end at the
+    /// next `'` (a backslash escapes the next character in `$'…'`).
+    fn single_quoted(&mut self, c: char, ansi: bool) {
+        self.joined.push(c);
+        if ansi && c == '\\' {
+            if let Some(&next) = self.chars.get(self.at) {
+                self.joined.push(next);
+                self.at += 1;
+            }
+        } else if c == '\'' {
+            self.quote = Quote::None;
+        }
+    }
+
+    /// A `(D)` glob qualifier that starts after the `(` just read: take it
+    /// out, and say whether there was one.
+    fn glob_qualifier(&mut self) -> bool {
+        let rest = self.chars.get(self.at..).unwrap_or_default();
+        let last_word = &mut self.last_word;
+        let joined = &self.joined;
+        let Some(length) = qualifier(|| last_word.of(joined), rest) else {
+            return false;
+        };
+        if self.keep {
+            self.cuts
+                .push((self.joined.len(), self.at - 1..self.at + length));
+        }
+        self.at += length;
+        self.marks.push(self.joined.len());
+        true
+    }
+
+    /// Read `c`, a character outside single quotes.
+    fn step(&mut self, c: char) {
+        let in_brace = self.in_brace();
+        let in_double = self.quote == Quote::Double;
         match c {
-            '\\' => match chars.get(at) {
-                Some('\n') => {
-                    if keep {
-                        cuts.push((joined.len(), at - 1..at + 1));
-                    }
-                    at += 1;
-                }
-                Some(&next) => {
-                    joined.push(c);
-                    joined.push(next);
-                    at += 1;
-                }
-                None => joined.push(c),
-            },
-            '\'' if !double => {
-                single = true;
-                ansi = ansi_quote(&joined);
-                joined.push(c);
+            '\\' => self.backslash(),
+            '\'' if !in_double => {
+                self.quote = Quote::Single {
+                    ansi: ansi_quote(&self.joined),
+                };
+                self.joined.push(c);
             }
             '"' => {
-                double = !double;
-                joined.push(c);
+                self.quote = if in_double {
+                    Quote::None
+                } else {
+                    Quote::Double
+                };
+                self.joined.push(c);
             }
             // Arithmetic, `$((…))`: a `<<` in it is a shift.
-            '$' if chars.get(at) == Some(&'(') && chars.get(at + 1) == Some(&'(') => {
-                joined.push_str("$((");
-                at += 2;
-                subs.push((Sub::Arith(2), double));
-                double = false;
+            '$' if self.next_is(0, '(') && self.next_is(1, '(') => {
+                self.joined.push_str("$((");
+                self.at += 2;
+                self.open_sub(Sub::Arith(2));
+                self.quote = Quote::None;
             }
             // A substitution: outside the quotes of the line around it.
-            '$' if chars.get(at) == Some(&'(') => {
-                joined.push_str("$(");
-                at += 1;
-                subs.push((Sub::Paren(1), double));
-                double = false;
+            '$' if self.next_is(0, '(') => {
+                self.joined.push_str("$(");
+                self.at += 1;
+                self.open_sub(Sub::Paren(1));
+                self.quote = Quote::None;
             }
             // A `${…}`: a parenthesis in it (`${x/(/y}`, `${x%(*}`) is text,
             // not the end of the substitution around it. The quotes in it
             // are the ones of the word around it, so it ends at a `}` in the
             // same state.
-            '$' if chars.get(at) == Some(&'{') => {
-                joined.push_str("${");
-                at += 1;
-                subs.push((Sub::Brace, double));
+            '$' if self.next_is(0, '{') => {
+                self.joined.push_str("${");
+                self.at += 1;
+                self.open_sub(Sub::Brace);
             }
-            '}' if matches!(subs.last(), Some((Sub::Brace, outer)) if *outer == double) => {
-                joined.push(c);
-                subs.pop();
+            '}' if matches!(self.subs.last(), Some(open) if matches!(open.sub, Sub::Brace) && open.in_double == in_double) =>
+            {
+                self.joined.push(c);
+                self.subs.pop();
             }
             // Arithmetic, `((…))`, unless already in some.
-            '(' if !double
-                && !in_brace
-                && chars.get(at) == Some(&'(')
-                && !matches!(subs.last(), Some((Sub::Arith(_), _))) =>
-            {
-                joined.push_str("((");
-                at += 1;
-                subs.push((Sub::Arith(2), double));
+            '(' if !in_double && !in_brace && self.next_is(0, '(') && !self.in_arithmetic() => {
+                self.joined.push_str("((");
+                self.at += 1;
+                self.open_sub(Sub::Arith(2));
             }
-            '`' => {
-                joined.push(c);
-                if let Some(&(Sub::Backtick, outer)) = subs.last() {
-                    subs.pop();
-                    double = outer;
-                } else {
-                    subs.push((Sub::Backtick, double));
-                    double = false;
-                }
-            }
-            '(' if !double && !in_brace => {
-                if let Some((Sub::Paren(depth) | Sub::Arith(depth), _)) = subs.last_mut() {
+            '`' => self.backtick(c),
+            '(' if !in_double && !in_brace => {
+                if let Some(Open {
+                    sub: Sub::Paren(depth) | Sub::Arith(depth),
+                    ..
+                }) = self.subs.last_mut()
+                {
                     *depth += 1;
                 }
-                joined.push(c);
+                self.joined.push(c);
             }
-            ')' if !double && !in_brace => {
-                joined.push(c);
-                if let Some((Sub::Paren(depth) | Sub::Arith(depth), outer)) = subs.last_mut() {
-                    *depth = depth.saturating_sub(1);
-                    if *depth == 0 {
-                        double = *outer;
-                        subs.pop();
-                    }
-                }
-            }
-            '#' if !double
-                && !in_brace
-                && joined
-                    .chars()
-                    .last()
-                    .is_none_or(|before| before.is_whitespace() || ";&|()<>".contains(before)) =>
-            {
-                joined.push(c);
-                while let Some(&next) = chars.get(at).filter(|next| **next != '\n') {
-                    joined.push(next);
-                    at += 1;
-                }
-            }
+            ')' if !in_double && !in_brace => self.close_paren(c),
+            '#' if !in_double && !in_brace && self.starts_comment() => self.comment(c),
             // A `<<` in arithmetic is a shift (`$((1<<2))`), but the shell
             // reads `$((cat <<EOF` and the like as a subshell with a
             // here-document: a word and the end of the line after it could be
             // either, and is not guessed at.
-            '<' if !double
-                && !in_brace
-                && chars.get(at) == Some(&'<')
-                && matches!(subs.last(), Some((Sub::Arith(_), _))) =>
-            {
-                near |= ends_like_heredoc_start(chars.get(at + 1..).unwrap_or_default());
-                joined.push(c);
+            '<' if !in_double && !in_brace && self.next_is(0, '<') && self.in_arithmetic() => {
+                self.near |=
+                    ends_like_heredoc_start(self.chars.get(self.at + 1..).unwrap_or_default());
+                self.joined.push(c);
             }
             // `<<WORD` (not `<<<`): a here-document whose body starts on
             // the next line.
-            '<' if !double
+            '<' if !in_double
                 && !in_brace
-                && chars.get(at) == Some(&'<')
-                && chars.get(at + 1) != Some(&'<')
-                && at.checked_sub(2).and_then(|before| chars.get(before)) != Some(&'<') =>
+                && self.next_is(0, '<')
+                && !self.next_is(1, '<')
+                && self
+                    .at
+                    .checked_sub(2)
+                    .and_then(|before| self.chars.get(before))
+                    != Some(&'<') =>
             {
-                joined.push_str("<<");
-                at += 1;
-                let tabs = chars.get(at) == Some(&'-');
-                if tabs {
-                    joined.push('-');
-                    at += 1;
-                }
-                while let Some(&space) = chars.get(at).filter(|c| **c == ' ' || **c == '\t') {
-                    joined.push(space);
-                    at += 1;
-                }
-                // The word: a quoted part is read through its closing quote
-                // (`<<'E;F'` is `E;F`), the rest stops at a space or an
-                // operator.
-                let mut word = String::new();
-                let mut quoted = false;
-                while let Some(&next) = chars.get(at) {
-                    if next.is_whitespace() || ";&|<>()".contains(next) {
-                        break;
-                    }
-                    joined.push(next);
-                    at += 1;
-                    quoted |= matches!(next, '\\' | '\'' | '"');
-                    match next {
-                        '\\' => {
-                            if let Some(&escaped) = chars.get(at).filter(|c| **c != '\n') {
-                                joined.push(escaped);
-                                word.push(escaped);
-                                at += 1;
-                            }
-                        }
-                        '\'' | '"' => {
-                            let mut closed = false;
-                            while let Some(&inner) = chars.get(at) {
-                                joined.push(inner);
-                                at += 1;
-                                if inner == next {
-                                    closed = true;
-                                    break;
-                                }
-                                if inner == '\\' && next == '"' {
-                                    if let Some(&escaped) = chars.get(at) {
-                                        joined.push(escaped);
-                                        word.push(escaped);
-                                        at += 1;
-                                    }
-                                    continue;
-                                }
-                                word.push(inner);
-                            }
-                            // A quote that never closes is not a word the
-                            // shell would take.
-                            open |= !closed;
-                        }
-                        _ => word.push(next),
-                    }
-                }
-                if !word.is_empty() {
-                    bodies.push((word, tabs, quoted));
-                }
+                self.heredoc_start();
             }
-            '\n' if !double && !bodies.is_empty() => {
-                joined.push('\n');
-                for (delimiter, tabs, quoted) in std::mem::take(&mut bodies) {
-                    while at < chars.len() {
-                        let mut line = String::new();
-                        // Where in `line` each backslash-newline was taken
-                        // out: the pieces of the physical lines.
-                        let mut cuts: Vec<usize> = Vec::new();
-                        // The same, for the line's [`Joined::cuts`].
-                        let mut taken = Vec::new();
-                        while let Some(&c) = chars.get(at).filter(|c| **c != '\n') {
-                            at += 1;
-                            if c != '\\' || quoted {
-                                line.push(c);
-                            } else if let Some(&next) = chars.get(at) {
-                                // An unquoted body: a backslash-newline is
-                                // joined, any other escape (`\\`) is kept
-                                // whole, so `\\<newline>` is not one. The
-                                // tabs of the line that goes on stay, also
-                                // with `<<-`: shells keep them.
-                                at += 1;
-                                if next == '\n' {
-                                    cuts.push(line.len());
-                                    if keep {
-                                        taken.push((joined.len() + line.len(), at - 2..at));
-                                    }
-                                } else {
-                                    line.push(c);
-                                    line.push(next);
-                                }
-                            } else {
-                                line.push(c);
-                            }
-                        }
-                        joined.push_str(&line);
-                        all.extend(taken);
-                        if at < chars.len() {
-                            joined.push('\n');
-                            at += 1;
-                        }
-                        let content = if tabs {
-                            line.trim_start_matches('\t')
-                        } else {
-                            line.as_str()
-                        };
-                        // A line that took in a backslash-newline: bash, sh
-                        // and zsh join it before they compare it with the
-                        // delimiter, dash and ksh do not (and then end the
-                        // body at a piece that is the delimiter). If the
-                        // joined line or any piece is, or is near, the
-                        // delimiter, the shells disagree on where the body
-                        // ends, so the line is refused.
-                        if !cuts.is_empty() {
-                            let mut start = 0;
-                            let mut pieces = Vec::new();
-                            for cut in cuts.iter().copied().chain([line.len()]) {
-                                pieces.push(line.get(start..cut).unwrap_or_default());
-                                start = cut;
-                            }
-                            near |= near_delimiter(content, &delimiter)
-                                || pieces.iter().any(|piece| near_delimiter(piece, &delimiter));
-                        }
-                        if content == delimiter {
-                            break;
-                        }
-                        near |= near_delimiter(content, &delimiter);
-                    }
-                }
-            }
-            _ => joined.push(c),
+            '\n' if !in_double && !self.pending.is_empty() => self.heredoc_bodies(),
+            _ => self.joined.push(c),
         }
     }
-    open |= single || double || !subs.is_empty();
-    cuts.extend(all);
-    cuts.sort_by_key(|(at, _)| *at);
-    Joined {
-        text: joined,
-        marks,
-        near,
-        open,
-        cuts,
+
+    /// A backslash: with a line break after it, both are taken out.
+    fn backslash(&mut self) {
+        match self.chars.get(self.at) {
+            Some('\n') => {
+                if self.keep {
+                    self.cuts
+                        .push((self.joined.len(), self.at - 1..self.at + 1));
+                }
+                self.at += 1;
+            }
+            Some(&next) => {
+                self.joined.push('\\');
+                self.joined.push(next);
+                self.at += 1;
+            }
+            None => self.joined.push('\\'),
+        }
+    }
+
+    /// A backtick, which opens a substitution or closes the one open.
+    fn backtick(&mut self, c: char) {
+        self.joined.push(c);
+        if let Some(&Open {
+            sub: Sub::Backtick,
+            in_double,
+        }) = self.subs.last()
+        {
+            self.subs.pop();
+            self.quote = if in_double {
+                Quote::Double
+            } else {
+                Quote::None
+            };
+        } else {
+            self.open_sub(Sub::Backtick);
+            self.quote = Quote::None;
+        }
+    }
+
+    /// A `)`, which ends the substitution open when its parentheses are
+    /// all closed.
+    fn close_paren(&mut self, c: char) {
+        self.joined.push(c);
+        if let Some(Open {
+            sub: Sub::Paren(depth) | Sub::Arith(depth),
+            in_double,
+        }) = self.subs.last_mut()
+        {
+            *depth = depth.saturating_sub(1);
+            if *depth == 0 {
+                let outer = *in_double;
+                self.quote = if outer { Quote::Double } else { Quote::None };
+                self.subs.pop();
+            }
+        }
+    }
+
+    /// Whether a `#` here starts a comment: it starts a word.
+    fn starts_comment(&self) -> bool {
+        self.joined
+            .chars()
+            .last()
+            .is_none_or(|before| before.is_whitespace() || ";&|()<>".contains(before))
+    }
+
+    /// A comment, which is copied to the end of its line.
+    fn comment(&mut self, c: char) {
+        self.joined.push(c);
+        while let Some(&next) = self.chars.get(self.at).filter(|next| **next != '\n') {
+            self.joined.push(next);
+            self.at += 1;
+        }
+    }
+
+    /// `<<WORD`: copy the operator and its word, and note the here-document
+    /// whose body starts on the next line.
+    fn heredoc_start(&mut self) {
+        self.joined.push_str("<<");
+        self.at += 1;
+        let strip_tabs = self.chars.get(self.at) == Some(&'-');
+        if strip_tabs {
+            self.joined.push('-');
+            self.at += 1;
+        }
+        while let Some(&space) = self
+            .chars
+            .get(self.at)
+            .filter(|c| **c == ' ' || **c == '\t')
+        {
+            self.joined.push(space);
+            self.at += 1;
+        }
+        let word = self.heredoc_word();
+        if !word.text.is_empty() {
+            self.pending.push(PendingHeredoc {
+                delimiter: word.text,
+                strip_tabs,
+                quoted: word.quoted,
+            });
+        }
+    }
+
+    /// The word after `<<`: a quoted part is read through its closing quote
+    /// (`<<'E;F'` is `E;F`), the rest stops at a space or an operator.
+    fn heredoc_word(&mut self) -> HeredocWord {
+        let mut word = HeredocWord {
+            text: String::new(),
+            quoted: false,
+        };
+        while let Some(&next) = self.chars.get(self.at) {
+            if next.is_whitespace() || ";&|<>()".contains(next) {
+                break;
+            }
+            self.joined.push(next);
+            self.at += 1;
+            word.quoted |= matches!(next, '\\' | '\'' | '"');
+            match next {
+                '\\' => {
+                    if let Some(&escaped) = self.chars.get(self.at).filter(|c| **c != '\n') {
+                        self.joined.push(escaped);
+                        word.text.push(escaped);
+                        self.at += 1;
+                    }
+                }
+                '\'' | '"' => {
+                    let closed = self.quoted_part(next, &mut word.text);
+                    // A quote that never closes is not a word the shell would
+                    // take.
+                    self.open |= !closed;
+                }
+                _ => word.text.push(next),
+            }
+        }
+        word
+    }
+
+    /// The part of a here-document's word in `quote`, copied into `text`:
+    /// whether the quote closes.
+    fn quoted_part(&mut self, quote: char, text: &mut String) -> bool {
+        while let Some(&inner) = self.chars.get(self.at) {
+            self.joined.push(inner);
+            self.at += 1;
+            if inner == quote {
+                return true;
+            }
+            if inner == '\\' && quote == '"' {
+                if let Some(&escaped) = self.chars.get(self.at) {
+                    self.joined.push(escaped);
+                    text.push(escaped);
+                    self.at += 1;
+                }
+                continue;
+            }
+            text.push(inner);
+        }
+        false
+    }
+
+    /// A line break that starts the bodies of the here-documents opened on
+    /// the line: each is copied as it is, to its delimiter.
+    fn heredoc_bodies(&mut self) {
+        self.joined.push('\n');
+        for heredoc in std::mem::take(&mut self.pending) {
+            while self.at < self.chars.len() {
+                if self.heredoc_line(&heredoc) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// One line of the body of `heredoc`: whether it is the delimiter.
+    fn heredoc_line(&mut self, heredoc: &PendingHeredoc) -> bool {
+        let line = self.body_line(heredoc.quoted);
+        self.joined.push_str(&line.text);
+        if self.at < self.chars.len() {
+            self.joined.push('\n');
+            self.at += 1;
+        }
+        let content = if heredoc.strip_tabs {
+            line.text.trim_start_matches('\t')
+        } else {
+            line.text.as_str()
+        };
+        // A line that took in a backslash-newline: bash, sh and zsh join it
+        // before they compare it with the delimiter, dash and ksh do not
+        // (and then end the body at a piece that is the delimiter). If the
+        // joined line or any piece is, or is near, the delimiter, the shells
+        // disagree on where the body ends, so the line is refused.
+        if !line.joins.is_empty() {
+            self.near |= near_delimiter(content, &heredoc.delimiter)
+                || line
+                    .pieces()
+                    .iter()
+                    .any(|piece| near_delimiter(piece, &heredoc.delimiter));
+        }
+        if content == heredoc.delimiter {
+            return true;
+        }
+        self.near |= near_delimiter(content, &heredoc.delimiter);
+        false
+    }
+
+    /// A line of a body, to its line break. With `quoted` it is copied as it
+    /// is. Otherwise a backslash-newline is joined, any other escape (`\\`)
+    /// is kept whole, so `\\<newline>` is not one. The tabs of the line that
+    /// goes on stay, also with `<<-`: shells keep them.
+    fn body_line(&mut self, quoted: bool) -> BodyLine {
+        let mut line = BodyLine {
+            text: String::new(),
+            joins: Vec::new(),
+        };
+        while let Some(&c) = self.chars.get(self.at).filter(|c| **c != '\n') {
+            self.at += 1;
+            if c != '\\' || quoted {
+                line.text.push(c);
+            } else if let Some(&next) = self.chars.get(self.at) {
+                self.at += 1;
+                if next == '\n' {
+                    line.joins.push(line.text.len());
+                    if self.keep {
+                        self.body_cuts
+                            .push((self.joined.len() + line.text.len(), self.at - 2..self.at));
+                    }
+                } else {
+                    line.text.push(c);
+                    line.text.push(next);
+                }
+            } else {
+                line.text.push(c);
+            }
+        }
+        line
     }
 }
 

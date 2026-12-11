@@ -5,6 +5,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::{variable_name, variables, Walker};
+use crate::powershell::kinds;
 use crate::said::Said;
 use crate::startup;
 use crate::unit::{self, Arg, Stage, Unit};
@@ -109,7 +110,7 @@ pub(super) fn process_by_id(text: &str) -> Option<String> {
 fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
     let Some(list) = children
         .iter()
-        .find(|child| child.kind() == "argument_list")
+        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
         .and_then(|list| list.named_child(0))
     else {
         return Vec::new();
@@ -181,6 +182,23 @@ pub(super) fn dotnet_rule(
     })
 }
 
+/// Whether a type touches the file system, registry or network: only then is
+/// a generic method (`Copy`, `Open`, `Replace`) a file write, not a string or
+/// list method.
+fn file_like(object: &str) -> bool {
+    [
+        "file",
+        "directory",
+        "io.",
+        "path",
+        "registrykey",
+        "webclient",
+        "stream",
+    ]
+    .iter()
+    .any(|kind| object.contains(kind))
+}
+
 impl Walker<'_> {
     /// Whether `node` opens a network stream: it calls `GetStream()`
     /// somewhere (`$tcp.GetStream()`, `[Net.Security.SslStream]::new(
@@ -189,10 +207,10 @@ impl Walker<'_> {
     pub(super) fn opens_stream(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node_until(node, |inner| {
-            if found || (inner.id() != node.id() && inner.kind() == "assignment_expression") {
+            if found || (inner.id() != node.id() && inner.kind() == kinds::ASSIGNMENT_EXPRESSION) {
                 return false;
             }
-            if inner.kind() == "member_name" {
+            if inner.kind() == kinds::MEMBER_NAME {
                 found = unit::text(&inner, self.source).eq_ignore_ascii_case("getstream");
             }
             !found
@@ -203,7 +221,7 @@ impl Walker<'_> {
     /// Whether the object of a method call is a network stream: one opened
     /// in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
-        if object.kind() == "variable" {
+        if object.kind() == kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
                 .is_some_and(|name| self.streams.contains(&name));
         }
@@ -235,7 +253,7 @@ impl Walker<'_> {
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let unit = |program: &str, args: Vec<Arg>| {
@@ -252,7 +270,7 @@ impl Walker<'_> {
         // The type a static method is called on (`[IO.File]`), as written.
         let type_name = children
             .first()
-            .filter(|object| object.kind() == "type_literal")
+            .filter(|object| object.kind() == kinds::TYPE_LITERAL)
             .map(|object| {
                 unit::text(object, self.source)
                     .trim_matches(['[', ']'])
@@ -349,7 +367,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), "::" | "."))
+            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
             .map(|child| child.kind());
         let arguments = self.call_arguments(children);
         let targets: Vec<Arg> = match operator {
@@ -359,7 +377,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         for target in targets {
@@ -395,7 +413,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), "::" | "."))
+            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
             .map(|child| child.kind());
         let arguments = argument_nodes(children);
         // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
@@ -417,7 +435,7 @@ impl Walker<'_> {
                 let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
                     return false;
                 };
-                let literal = object.kind() == "type_literal";
+                let literal = object.kind() == kinds::TYPE_LITERAL;
                 if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
                     return false;
                 }
@@ -433,7 +451,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let push = |walker: &mut Self, program: &str, args: Vec<Arg>| {
@@ -468,14 +486,14 @@ impl Walker<'_> {
     /// `[IO.Compression.ZipArchiveMode]::Read`.
     fn reads_only(&self, mode: Node<'_>) -> bool {
         let mode = blocks::unwrap(mode);
-        if mode.kind() == "member_access" {
+        if mode.kind() == kinds::MEMBER_ACCESS {
             let mut cursor = mode.walk();
             let parts: Vec<Node<'_>> = mode.named_children(&mut cursor).collect();
             return match parts.as_slice() {
                 [object, member] => {
-                    object.kind() == "type_literal"
+                    object.kind() == kinds::TYPE_LITERAL
                         && names_type(*object, self.source, "system.io.compression.ziparchivemode")
-                        && member.kind() == "member_name"
+                        && member.kind() == kinds::MEMBER_NAME
                         && unit::text(member, self.source).eq_ignore_ascii_case("read")
                 }
                 _ => false,
@@ -495,7 +513,10 @@ impl Walker<'_> {
     pub(super) fn dotnet(&mut self, node: Node<'_>, stage: Option<Stage>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-        let Some(member) = children.iter().find(|child| child.kind() == "member_name") else {
+        let Some(member) = children
+            .iter()
+            .find(|child| child.kind() == kinds::MEMBER_NAME)
+        else {
             return false;
         };
         // A name only known when it runs (`.$m(…)`, `."Invoke$x"(…)`,
@@ -512,6 +533,48 @@ impl Walker<'_> {
         let sends = self.secret_call(&method, &children, stage);
         self.unpack_call(node, &method, &children, stage);
         let archived = self.archive_call(node, &method, &children, stage);
+        self.unread_members(node, &method, &children);
+        let object = children
+            .first()
+            .map(|object| unit::text(object, self.source).to_ascii_lowercase())
+            .unwrap_or_default();
+        blocks::hook_call(self.split, &method, &children, node, self.source);
+        if self.location_call(&method, &object, node, &children) {
+            return sends;
+        }
+        // A method that stops a process, called on it (`.Kill()`). The
+        // array's `.ForEach('Kill')` is a line the grammar does not read.
+        if blocks::stops_process(&method) {
+            self.stop_call(node, &children);
+            return sends;
+        }
+        // Code built from text, or run from it: the guard reads the text
+        // when it is written out, and the call is risky wherever it points.
+        if matches!(
+            method.as_str(),
+            "newscriptblock" | "invokescript" | "expandstring"
+        ) || (method == "create"
+            && (object.contains("scriptblock") || self.unknown_type(node, &children)))
+        {
+            self.built_code_call(node, &children);
+            return sends;
+        }
+        if method == "setenvironmentvariable" {
+            self.set_environment_call(node, &children);
+        }
+        if let Some((rule, reason)) =
+            dotnet_rule(&method, &object, file_like(&object)).filter(|_| !archived)
+        {
+            self.split
+                .problem(rule, reason, Some(unit::text(&node, self.source)));
+        }
+        sends
+    }
+
+    /// Say what a call reaches that is only known when it runs: a member of
+    /// the session, a hook named as text, or a block `.Where` or `.ForEach`
+    /// is given.
+    fn unread_members(&mut self, node: Node<'_>, method: &str, children: &[Node<'_>]) {
         // A member of the session reached by a way the guard cannot name
         // (`$ExecutionContext.InvokeCommand.psobject.…`) may be a hook or a
         // method that runs code.
@@ -530,7 +593,7 @@ impl Walker<'_> {
         if children
             .first()
             .is_some_and(|object| self.names_hook(*object))
-            && !blocks::any_argument(&children, blocks::written)
+            && !blocks::any_argument(children, blocks::written)
         {
             self.split.problem(
                 Rule::Unknown,
@@ -539,8 +602,8 @@ impl Walker<'_> {
             );
         }
         // `.Where($b)` and `.ForEach($b)` run a block on each item.
-        if matches!(method.as_str(), "where" | "foreach")
-            && blocks::first_argument(&children)
+        if matches!(method, "where" | "foreach")
+            && blocks::first_argument(children)
                 .is_some_and(|first| !self.variables.inert(first, self.source))
         {
             self.split.problem(
@@ -549,109 +612,75 @@ impl Walker<'_> {
                 Some(unit::text(&node, self.source)),
             );
         }
-        let object = children
-            .first()
-            .map(|object| unit::text(object, self.source).to_ascii_lowercase())
-            .unwrap_or_default();
-        // `$t::Create(…)`: a type only known when it runs may be
-        // `[scriptblock]`.
+    }
+
+    /// `$t::Create(…)`: whether the type is only known when it runs, and may
+    /// be `[scriptblock]`.
+    fn unknown_type(&self, node: Node<'_>, children: &[Node<'_>]) -> bool {
         let mut cursor = node.walk();
-        let unknown_type = node.children(&mut cursor).any(|child| child.kind() == "::")
+        node.children(&mut cursor)
+            .any(|child| child.kind() == kinds::DOUBLE_COLON)
             && children
                 .first()
-                .is_some_and(|object| blocks::unwrap(*object).kind() != "type_literal");
-        // A type that touches the file system, registry or network: only
-        // then is a generic method (`Copy`, `Open`, `Replace`) a file write,
-        // not a string or list method.
-        let file_like = [
-            "file",
-            "directory",
-            "io.",
-            "path",
-            "registrykey",
-            "webclient",
-            "stream",
-        ]
-        .iter()
-        .any(|kind| object.contains(kind));
-        blocks::hook_call(self.split, &method, &children, node, self.source);
-        if self.location_call(&method, &object, node, &children) {
-            return sends;
-        }
-        // A method that stops a process, called on it (`.Kill()`). The
-        // array's `.ForEach('Kill')` is a line the grammar does not read.
-        if blocks::stops_process(&method) {
-            self.stop_call(node, &children);
-            return sends;
-        }
-        // Code built from text, or run from it: the guard reads the text
-        // when it is written out, and the call is risky wherever it points.
-        if matches!(
-            method.as_str(),
-            "newscriptblock" | "invokescript" | "expandstring"
-        ) || (method == "create" && (object.contains("scriptblock") || unknown_type))
+                .is_some_and(|object| blocks::unwrap(*object).kind() != kinds::TYPE_LITERAL)
+    }
+
+    /// A call that builds code from text or runs it: its text is read when
+    /// it is written out.
+    fn built_code_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
+        self.split.problem(
+            Rule::Unknown,
+            "builds or runs code the guard does not read",
+            Some(unit::text(&node, self.source)),
+        );
+        // Code built from a download runs what it downloads.
+        if children
+            .iter()
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .is_some_and(|list| self.downloads(*list))
         {
             self.split.problem(
-                Rule::Unknown,
-                "builds or runs code the guard does not read",
+                Rule::RunDownloaded,
+                Said::downloaded_script(),
                 Some(unit::text(&node, self.source)),
             );
-            // Code built from a download runs what it downloads.
-            if children
-                .iter()
-                .find(|child| child.kind() == "argument_list")
-                .is_some_and(|list| self.downloads(*list))
-            {
-                self.split.problem(
-                    Rule::RunDownloaded,
-                    Said::downloaded_script(),
-                    Some(unit::text(&node, self.source)),
-                );
-            }
-            if let Some(Arg::Known(code)) = blocks::first_string(&children).map(|n| self.string(n))
-            {
-                unit::script(self.split, &code, Shell::PowerShell, self.depth + 1);
-            }
-            return sends;
         }
-        // `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)`: a name
-        // terraform reads as arguments, or one only known when it runs, set
-        // to a value the guard does not read.
-        if method == "setenvironmentvariable" {
-            let named = blocks::first_string(&children).map(|name| self.string(name));
-            if let Some(Arg::Known(name)) = &named {
-                let value = Arg::Unknown(unit::text(&node, self.source).to_string());
-                if name.eq_ignore_ascii_case("NODE_OPTIONS") {
-                    self.split.node_options.push(value.clone());
-                }
-                startup::environment(self.split, Some(name), value.clone(), self.depth);
-                let sure = self.split.sure();
-                self.split.zip_env.set(name, &value, true, sure);
-            } else {
-                // A name only known when it runs may be `BASH_ENV`.
-                startup::environment(
-                    self.split,
-                    None,
-                    Arg::Unknown(unit::text(&node, self.source).to_string()),
-                    self.depth,
-                );
-            }
-            let name = match named {
-                Some(Arg::Known(name)) => unit::argument_variable(&name),
-                _ => Some("TF_CLI_ARGS".to_string()),
-            };
-            if let Some(name) = name {
-                self.split.note_argument_variable(
-                    name,
-                    Arg::Unknown(unit::text(&node, self.source).to_string()),
-                );
-            }
+        if let Some(Arg::Known(code)) = blocks::first_string(children).map(|n| self.string(n)) {
+            unit::script(self.split, &code, Shell::PowerShell, self.depth + 1);
         }
-        if let Some((rule, reason)) = dotnet_rule(&method, &object, file_like).filter(|_| !archived)
-        {
-            self.split
-                .problem(rule, reason, Some(unit::text(&node, self.source)));
+    }
+
+    /// `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)`: a name
+    /// terraform reads as arguments, or one only known when it runs, set to
+    /// a value the guard does not read.
+    fn set_environment_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
+        let named = blocks::first_string(children).map(|name| self.string(name));
+        if let Some(Arg::Known(name)) = &named {
+            let value = Arg::Unknown(unit::text(&node, self.source).to_string());
+            if name.eq_ignore_ascii_case("NODE_OPTIONS") {
+                self.split.node_options.push(value.clone());
+            }
+            startup::environment(self.split, Some(name), value.clone(), self.depth);
+            let sure = self.split.sure();
+            self.split.zip_env.set(name, &value, true, sure);
+        } else {
+            // A name only known when it runs may be `BASH_ENV`.
+            startup::environment(
+                self.split,
+                None,
+                Arg::Unknown(unit::text(&node, self.source).to_string()),
+                self.depth,
+            );
         }
-        sends
+        let name = match named {
+            Some(Arg::Known(name)) => unit::argument_variable(&name),
+            _ => Some("TF_CLI_ARGS".to_string()),
+        };
+        if let Some(name) = name {
+            self.split.note_argument_variable(
+                name,
+                Arg::Unknown(unit::text(&node, self.source).to_string()),
+            );
+        }
     }
 }

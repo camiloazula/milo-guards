@@ -5,7 +5,7 @@
 use tree_sitter::Node;
 
 use super::assignments::{
-    behind_builtins, declaration_effects, declaration_fails, declared_name, option_variables,
+    behind_builtins, declaration_fails, declared_name, effects_of_declaration, option_variables,
     printf_option_unknown, printf_value, printf_variable, zparseopts_arrays,
 };
 use super::cuts::cut_chain;
@@ -14,6 +14,7 @@ use super::Walker;
 use crate::dotglob;
 use crate::extended;
 use crate::launch::{self, ShellFamily};
+use crate::posix::kinds;
 use crate::startup;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
@@ -45,7 +46,7 @@ impl Walker<'_> {
             return false;
         }
         let values: Vec<Arg> = match assignment.child_by_field_name("value") {
-            Some(value) if value.kind() == "array" => {
+            Some(value) if value.kind() == kinds::ARRAY => {
                 let mut cursor = value.walk();
                 value
                     .named_children(&mut cursor)
@@ -426,7 +427,7 @@ impl Walker<'_> {
         if self.split.placing.is_some() {
             if let Some(value) = assignment.child_by_field_name("value") {
                 let arg = self.arg(value);
-                let (_, end) = cut_chain(value, self.source);
+                let end = cut_chain(value, self.source).end;
                 self.spot(value.start_byte()..end, &arg, true);
             }
         }
@@ -554,13 +555,13 @@ impl Walker<'_> {
             // command with a prefix assignment (`A=1 export X=y`) or a
             // builtin in front (`command export X=y`) is not one.
             let fails = name.is_none_or(|name| declaration_fails(name, &args[at..]));
-            let effects = declaration_effects(name.unwrap_or("local"), &args[at..]);
+            let effects = effects_of_declaration(name.unwrap_or("local"), &args[at..]);
             self.declares(&effects, true);
-            self.split.failing += usize::from(fails);
-            for word in &args[at..] {
-                self.exported_word(word, word.text());
-            }
-            self.split.failing -= usize::from(fails);
+            self.with_failing(usize::from(fails), |walker| {
+                for word in &args[at..] {
+                    walker.exported_word(word, word.text());
+                }
+            });
             self.declares(&effects, false);
         }
     }
@@ -694,9 +695,9 @@ impl Walker<'_> {
         // The file a shell runs first is read where it is set (see
         // [`startup::read_into`]).
         if !startup::named_file(name) {
-            self.split.branches += usize::from(element);
-            self.split.note_variable(name, value, false, self.depth);
-            self.split.branches -= usize::from(element);
+            self.with_branches(usize::from(element), |walker| {
+                walker.split.note_variable(name, value, false, walker.depth);
+            });
         }
     }
 

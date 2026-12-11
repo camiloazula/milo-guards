@@ -55,6 +55,32 @@ pub(super) struct Resolved {
     pub(super) function: bool,
 }
 
+/// A name the line sets, what it stands for, and the key of the command it
+/// stands for, worked out when it is set.
+#[derive(Debug)]
+struct Named {
+    /// In lower case: PowerShell's names ignore case.
+    name: String,
+    stands: Stands,
+    key: Option<String>,
+}
+
+/// A name a command or an assignment of the line sets, found before the
+/// line is judged.
+pub(super) struct Setting {
+    /// `None` when the name is only known when it runs.
+    pub(super) name: Option<String>,
+    pub(super) stands: Stands,
+    /// The text of the command or assignment that sets it.
+    pub(super) text: String,
+}
+
+impl Setting {
+    pub(super) fn new(name: Option<String>, stands: Stands, text: String) -> Self {
+        Self { name, stands, text }
+    }
+}
+
 /// The aliases and functions a line sets, read from the whole line before
 /// its commands are judged (see [`super::Walker::define`]), so a command
 /// written before the name is set (in a function body, a loop, a trap) is
@@ -64,7 +90,7 @@ pub(crate) struct Aliases {
     /// Each name (in lower case: PowerShell's names ignore case) with what it
     /// stands for, each pair once, and the key of the command it stands for,
     /// worked out when it is set.
-    set: Vec<(String, Stands, Option<String>)>,
+    set: Vec<Named>,
     /// What each name a command was named by resolves to, worked out once and
     /// forgotten when the line sets one more name, so a command costs one
     /// lookup however many targets its name has.
@@ -87,7 +113,7 @@ impl Aliases {
         if self
             .set
             .iter()
-            .any(|(set, was, _)| *set == name && *was == stands)
+            .any(|set| set.name == name && set.stands == stands)
         {
             return Set::Again;
         }
@@ -101,7 +127,7 @@ impl Aliases {
             Stands::Command(command) => Some(unit::key(command, Shell::PowerShell)),
             Stands::Unknown | Stands::Function => None,
         };
-        self.set.push((name, stands, key));
+        self.set.push(Named { name, stands, key });
         self.resolved.clear();
         Set::Noted
     }
@@ -122,7 +148,7 @@ impl Aliases {
         let mut next = 0;
         while let Some(from) = seen.get(next).cloned() {
             next += 1;
-            for (_, stands, key) in self.set.iter().filter(|(set, _, _)| *set == from) {
+            for Named { stands, key, .. } in self.set.iter().filter(|set| set.name == from) {
                 match stands {
                     Stands::Command(command) => {
                         if let Some(key) = key.as_ref().filter(|key| !keys.contains(key)) {

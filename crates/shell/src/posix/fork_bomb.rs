@@ -18,6 +18,7 @@ use tree_sitter::Node;
 
 use super::Walker;
 use crate::launch::{self, Launch};
+use crate::posix::kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -184,7 +185,7 @@ impl Walker<'_> {
         let mut stack = vec![(body, outer)];
         let mut cursor = body.walk();
         while let Some((node, scope)) = stack.pop() {
-            if node.kind() == "command" {
+            if node.kind() == kinds::COMMAND {
                 match self.called(node, index) {
                     Some(Called::Function { to, forks, args }) => {
                         calls.push(self.placed(&scope, from, to, forks, &args, varies));
@@ -201,11 +202,13 @@ impl Walker<'_> {
             let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
             let inner = Inner::of(node, &children, varies, self.source);
             for (at, child) in children.iter().enumerate() {
-                if !child.is_named() || child.kind() == "function_definition" {
+                if !child.is_named() || child.kind() == kinds::FUNCTION_DEFINITION {
                     continue;
                 }
                 let mut scope = inner.scope(&scope, node, *child);
-                scope.forks |= children.get(at + 1).is_some_and(|next| next.kind() == "&");
+                scope.forks |= children
+                    .get(at + 1)
+                    .is_some_and(|next| next.kind() == kinds::AMPERSAND);
                 stack.push((*child, scope));
             }
         }
@@ -404,7 +407,7 @@ impl Inner {
             over: None,
         };
         match node.kind() {
-            "if_statement" => {
+            kinds::IF_STATEMENT => {
                 let condition: Vec<Node<'_>> = node
                     .children_by_field_name("condition", &mut cursor)
                     .collect();
@@ -413,18 +416,18 @@ impl Inner {
             }
             // A `while` or `until` loop may run its body and its condition
             // again and again, whatever the condition reads.
-            "while_statement" | "c_style_for_statement" => inner.many = true,
+            kinds::WHILE_STATEMENT | kinds::C_STYLE_FOR_STATEMENT => inner.many = true,
             // The commands before `then` are the condition of an `elif`.
-            "elif_clause" => {
+            kinds::ELIF_CLAUSE => {
                 let then = children
                     .iter()
-                    .position(|child| child.kind() == "then")
+                    .position(|child| child.kind() == kinds::THEN)
                     .unwrap_or(children.len());
                 let condition = children.get(..then).unwrap_or_default();
                 inner.varies = reads(condition);
                 inner.condition = condition.iter().map(Node::id).collect();
             }
-            "case_statement" => {
+            kinds::CASE_STATEMENT => {
                 let value: Vec<Node<'_>> =
                     node.children_by_field_name("value", &mut cursor).collect();
                 inner.varies = reads(&value);
@@ -435,12 +438,14 @@ impl Inner {
             // `select` until the user stops it. A word known only when it
             // runs, or the arguments (`for x; do`, `for x in "$@"`), give as
             // many names as they hold.
-            "for_statement" => {
+            kinds::FOR_STATEMENT => {
                 let values: Vec<Node<'_>> =
                     node.children_by_field_name("value", &mut cursor).collect();
                 inner.many = values.len() >= 2
                     || values.iter().any(|value| brace_list(*value, source))
-                    || children.first().is_some_and(|word| word.kind() == "select");
+                    || children
+                        .first()
+                        .is_some_and(|word| word.kind() == kinds::SELECT);
                 if !inner.many && (values.is_empty() || reads(&values)) {
                     let variable = node
                         .child_by_field_name("variable")
@@ -453,7 +458,7 @@ impl Inner {
                 inner.condition = values.iter().map(Node::id).collect();
             }
             // The right side of `&&` and `||` runs on what the left gave.
-            "list" => {
+            kinds::LIST => {
                 let named: Vec<Node<'_>> =
                     children.iter().filter(|c| c.is_named()).copied().collect();
                 let left = named
@@ -472,14 +477,16 @@ impl Inner {
         let mut scope = outer.clone();
         match node.kind() {
             // Each stage of a pipeline of two or more runs as a process.
-            "pipeline" => scope.forks |= node.named_child_count() > 1,
-            "subshell" | "command_substitution" | "process_substitution" => scope.forks = true,
-            "list" | "if_statement" | "elif_clause" | "case_statement" => {
+            kinds::PIPELINE => scope.forks |= node.named_child_count() > 1,
+            kinds::SUBSHELL | kinds::COMMAND_SUBSTITUTION | kinds::PROCESS_SUBSTITUTION => {
+                scope.forks = true;
+            }
+            kinds::LIST | kinds::IF_STATEMENT | kinds::ELIF_CLAUSE | kinds::CASE_STATEMENT => {
                 if !self.condition.contains(&child.id()) {
                     scope.conditional |= self.varies;
                 }
             }
-            "for_statement" => {
+            kinds::FOR_STATEMENT => {
                 if !self.condition.contains(&child.id()) {
                     scope.many |= self.many;
                     if let Some((variable, over_arguments)) = &self.over {
@@ -487,7 +494,7 @@ impl Inner {
                     }
                 }
             }
-            "while_statement" | "c_style_for_statement" => scope.many |= self.many,
+            kinds::WHILE_STATEMENT | kinds::C_STYLE_FOR_STATEMENT => scope.many |= self.many,
             _ => {}
         }
         scope
@@ -521,13 +528,13 @@ fn enter(outer: Option<&Rc<Loop>>, variable: &str, over_arguments: bool) -> Rc<L
 fn brace_list(value: Node<'_>, source: &str) -> bool {
     let mut found = false;
     unit::for_each_node(value, |node| match node.kind() {
-        "brace_expression" => found = true,
-        "concatenation" => {
+        kinds::BRACE_EXPRESSION => found = true,
+        kinds::CONCATENATION => {
             let mut cursor = node.walk();
             let mut open = false;
             let mut comma = false;
             for part in node.named_children(&mut cursor) {
-                if part.kind() != "word" {
+                if part.kind() != kinds::WORD {
                     continue;
                 }
                 let word = unit::text(&part, source);
@@ -550,7 +557,7 @@ fn brace_list(value: Node<'_>, source: &str) -> bool {
 fn arguments(value: Node<'_>, source: &str) -> bool {
     let mut found = false;
     unit::for_each_node(value, |node| {
-        found |= node.kind() == "special_variable_name"
+        found |= node.kind() == kinds::SPECIAL_VARIABLE_NAME
             && matches!(unit::text(&node, source), "@" | "*");
     });
     found
@@ -561,7 +568,7 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
     let mut read = HashSet::new();
     for arg in args {
         unit::for_each_node(*arg, |node| {
-            if node.kind() == "variable_name" {
+            if node.kind() == kinds::VARIABLE_NAME {
                 read.insert(unit::text(&node, source));
             }
         });
@@ -574,7 +581,7 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
 fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
     let mut found = Vec::new();
     unit::for_each_node(root, |node| {
-        if node.kind() == "function_definition" {
+        if node.kind() == kinds::FUNCTION_DEFINITION {
             if let (Some(name), Some(body)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("body"),
@@ -597,8 +604,11 @@ fn varying(root: Node<'_>, source: &str) -> HashSet<usize> {
         if done {
             let own = matches!(
                 node.kind(),
-                "simple_expansion" | "expansion" | "command_substitution" | "process_substitution"
-            ) || (node.kind() == "word"
+                kinds::SIMPLE_EXPANSION
+                    | kinds::EXPANSION
+                    | kinds::COMMAND_SUBSTITUTION
+                    | kinds::PROCESS_SUBSTITUTION
+            ) || (node.kind() == kinds::WORD
                 && unit::text(&node, source).contains(['*', '?', '[']));
             if own
                 || node

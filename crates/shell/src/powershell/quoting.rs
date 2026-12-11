@@ -6,6 +6,8 @@ use std::borrow::Cow;
 
 use tree_sitter::Node;
 
+use crate::powershell::kinds;
+
 /// `text` with each bare word that is a variable followed by a path
 /// (`$HOME\.ssh\id_rsa`, `$env:USERPROFILE/.aws`) put in double quotes, which
 /// is what PowerShell reads it as: an expandable string. The grammar reads
@@ -118,12 +120,12 @@ pub(super) fn quoted_arguments(tree: &tree_sitter::Tree, quoted: &[usize]) -> bo
     quoted.iter().step_by(2).all(|&at| {
         let at_quote = tree.root_node().descendant_for_byte_range(at, at);
         std::iter::successors(at_quote, Node::parent)
-            .find(|node| node.kind() == "string_literal")
+            .find(|node| node.kind() == kinds::STRING_LITERAL)
             .is_some_and(|string| {
                 [
-                    "unary_expression",
-                    "array_literal_expression",
-                    "command_elements",
+                    kinds::UNARY_EXPRESSION,
+                    kinds::ARRAY_LITERAL_EXPRESSION,
+                    kinds::COMMAND_ELEMENTS,
                 ]
                 .iter()
                 .try_fold(string, |below, kind| {

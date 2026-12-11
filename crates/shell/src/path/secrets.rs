@@ -1,0 +1,371 @@
+//! Whether a path reaches a secret: a named file, a system file or one a
+//! pick may find.
+
+use milo_guards_core::spelling::glob;
+use milo_guards_core::{Place, Sensitivity, Spelling};
+
+use super::{
+    brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
+    share_on_unknown_server, start, within, without_streams, Clear, Hold, ShellResolver, Start,
+    SYSTEM_SECRETS,
+};
+use crate::unit::Arg;
+use crate::Shell;
+
+impl ShellResolver {
+    /// What reading `arg`, written from `dir`, exposes when it is a key or a
+    /// credential: the words for it (`your SSH keys`). A place core marks as
+    /// holding one, a disk (its bytes hold every key on it) and, in a POSIX
+    /// shell, what the kernel serves (`/proc/self/environ`, `/dev/mem`): the
+    /// answers the file guard gives a read of the same path. `None` for
+    /// anything else, a path known only when it runs included.
+    pub(crate) fn secret(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        // A share of a server only known when it runs may be this machine's
+        // disk (see `share_on_unknown_server`): on a Windows machine, the
+        // path after it is read as that drive's.
+        if shell != Shell::Posix || self.cwd_drive.is_some() {
+            if let Some(path) = share_on_unknown_server(arg, shell) {
+                return self.secret(None, &path, shell, hidden);
+            }
+        }
+        let shell = self.reading_of(dir, arg, shell);
+        // Most words are a name in the workspace, which is no secret, unless
+        // the caller named one there: then it is only looked up among those.
+        if let Some(text) = arg
+            .known()
+            .filter(|text| dir.is_none() && plain_relative(text, shell))
+        {
+            match self.clear {
+                Clear::Yes => return None,
+                // A POSIX name is read so exactly as the full lookup reads
+                // it; a Windows one may end a part in a dot or a space, or
+                // name a stream, which only the full lookup reads for the
+                // file it names.
+                Clear::ButNamed if shell == Shell::Posix => {
+                    return self.named_plain(text, shell, hidden)
+                }
+                Clear::ButNamed | Clear::No => {}
+            }
+        }
+        // From a folder only known when it runs, a name may be one in the
+        // home directory, which that folder may be, or one the caller named,
+        // wherever it is.
+        let windows = shell != Shell::Posix || self.cwd_drive.is_some();
+        for home in in_unknown_folders(dir, arg, shell, windows) {
+            if let Some(words) = self.secret(None, &home, shell, hidden) {
+                return Some(words);
+            }
+            if let Some(words) = self.system_secret_from_unknown_folder(&home, shell) {
+                return Some(words);
+            }
+        }
+        if let Some(words) = self.named_from_unknown_folder(dir, arg, shell, hidden) {
+            return Some(words);
+        }
+        let owned;
+        let arg = if dir.is_some() {
+            owned = within(dir, arg, shell);
+            &owned
+        } else {
+            arg
+        };
+        let text = arg.known()?;
+        let mut place = self.place_of(text, shell, hidden, Hold::Whole);
+        // A path protected as it is spelled is the key core knows it to be
+        // before any stream is taken off it: `FileSystem::C:\Users\me\.ssh\id_rsa`
+        // and `C:..\..\.ssh\id_rsa` hold a `:` that is no stream's.
+        if matches!(place, Place::Protected(_)) {
+            if let Some(words) = self.named_secret_of(text, shell) {
+                return Some(words);
+            }
+        }
+        // A Windows name the spelling does not settle (a stream, a part with
+        // a trailing space) is read for the file it is a name of; PowerShell
+        // takes `id_rsa::$DATA` for a provider's path, which is outside.
+        let mut file = None;
+        if matches!(place, Place::Unknown | Place::Outside | Place::Protected(_))
+            && shell != Shell::Posix
+        {
+            if let Some(named) = without_streams(text) {
+                place = self.place_of(&named, shell, hidden, Hold::Whole);
+                file = Some(named);
+            }
+        }
+        match place {
+            Place::Sensitive(words, Sensitivity::Secret) => return Some(words),
+            Place::Disk => return Some("a disk, and every key on it"),
+            // A path the caller named both protected and secret is
+            // protected to core; a read of it reads the secret.
+            Place::Protected(_) => {
+                if let Some(words) = self.named_secret_of(file.as_deref().unwrap_or(text), shell) {
+                    return Some(words);
+                }
+            }
+            _ => {}
+        }
+        self.picks(text, shell, hidden).or_else(|| {
+            // What the kernel serves is not in the workspace, a temporary
+            // folder or the home directory, so it is only looked for in the
+            // places that are none of them (`/dev/fd/3` is the null device
+            // to core, a path in another case is outside).
+            if matches!(place, Place::Top(_) | Place::Outside | Place::Null) {
+                self.kernel(text, shell)
+            } else {
+                None
+            }
+        })
+    }
+
+    /// The caller's words for a secret it named that `arg`, written from
+    /// `dir`, is or is under, whatever its place is, read literally, a
+    /// wildcard being a character of the name (see
+    /// [`milo_guards_core::Resolver::named_secret`]). `None` for a path the
+    /// caller named no secret at and what is only known when it runs.
+    pub(crate) fn named_secret(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+    ) -> Option<&'static str> {
+        if !self.named {
+            return None;
+        }
+        let shell = self.reading_of(dir, arg, shell);
+        self.named_secret_of(within(dir, arg, shell).known()?, shell)
+    }
+
+    /// The secret the caller named that `text`, a plain relative path (see
+    /// [`plain_relative`]) from the working directory, is or can pick: the
+    /// one place such a path can find a secret where the workspace holds no
+    /// other.
+    pub(super) fn named_plain(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        self.named_secret_of(text, shell).or_else(|| {
+            glob::has_wildcard(text)
+                .then(|| {
+                    self.core
+                        .picks_secret(Spelling::Plain(text), flavour(shell), hidden)
+                })
+                .flatten()
+        })
+    }
+
+    /// The secret the caller named that `arg`, a relative path written from
+    /// `dir`, a folder only known when it runs, can name wherever that
+    /// folder is (see
+    /// [`milo_guards_core::Resolver::named_secret_in_unknown_folder`]):
+    /// after `cd "$(git rev-parse --show-toplevel)"`, `.env` may be the
+    /// workspace's `.env`. `None` when `dir` is known or where the line
+    /// began, and when no secret is named.
+    pub(crate) fn named_from_unknown_folder(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        if !self.named || dir?.known().is_some() || brace_list(arg.known()?) {
+            return None;
+        }
+        let text = arg.known()?;
+        self.core
+            .named_secret_in_unknown_folder(text, flavour(shell), hidden)
+    }
+
+    /// The key or credential the system keeps that `home`, a path in the home
+    /// directory (`~\Windows\System32\config\SAM`, from
+    /// [`below_unknown_folder`]), can name below the root of the disk or a
+    /// folder on the way to it, the folder being only known when it runs: the
+    /// names of `home` must start with the secret's own names from some such
+    /// folder down, all of them or two or more of the last (`System32\config\SAM`
+    /// for `C:\Windows`; one name, `config`, is every folder of that name).
+    /// The secrets are [`SYSTEM_SECRETS`], and the words are core's for the
+    /// place each is on this machine. A name is matched as a pattern may pick it
+    /// (without case in a Windows flavour), and Windows' trailing dots and spaces are dropped.
+    pub(crate) fn system_secret_below_unknown_folder(
+        &self,
+        home: &str,
+        shell: Shell,
+    ) -> Option<&'static str> {
+        self.system_secret_named(home, shell)
+            .map(|(_, words)| words)
+    }
+
+    /// The path from the root of the disk of the key or credential the system
+    /// keeps that `home` can name (see
+    /// [`Self::system_secret_below_unknown_folder`]): `/etc/shadow` for
+    /// `~/etc/shadow` and for `~/src/etc/shadow`, for a POSIX word, which is
+    /// read as that path (a name a line writes after a folder only known when
+    /// it runs is otherwise read as a name in the folder the line is in).
+    /// `None` in any other shell.
+    pub(crate) fn system_secret_rooted(&self, home: &str, shell: Shell) -> Option<String> {
+        if shell != Shell::Posix {
+            return None;
+        }
+        self.system_secret_named(home, shell).map(|(path, _)| path)
+    }
+
+    /// The path from the root of the disk and the words of the system secret
+    /// `home` can name (see [`Self::system_secret_below_unknown_folder`]).
+    pub(super) fn system_secret_named(
+        &self,
+        home: &str,
+        shell: Shell,
+    ) -> Option<(String, &'static str)> {
+        let windows = shell != Shell::Posix;
+        let separators: &[char] = if windows { &['/', '\\'] } else { &['/'] };
+        let names: Vec<&str> = home
+            .strip_prefix('~')?
+            .split(separators)
+            .map(|name| {
+                if windows {
+                    name.trim_end_matches(['.', ' '])
+                } else {
+                    name
+                }
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        let spells = |part: &&str, name: &&str| glob::matches(part, name, flavour(shell), true);
+        // A POSIX system keeps what is below `/etc` below `/private/etc` too.
+        let private = ["private"];
+        SYSTEM_SECRETS
+            .iter()
+            .flat_map(|secret| {
+                let spelled: Vec<&str> = secret.to_vec();
+                let under: Vec<&str> = private.iter().chain(secret.iter()).copied().collect();
+                [spelled, under]
+            })
+            .find_map(|secret| {
+                let starts = (0..secret.len())
+                    .filter(|from| *from == 0 || secret.len() - from >= 2)
+                    .any(|from| {
+                        let own = &secret[from..];
+                        names.len() >= own.len() && names.iter().zip(own).all(|(n, o)| spells(o, n))
+                    });
+                let words = starts
+                    .then(|| self.system_secret_words(&secret, shell))
+                    .flatten()?;
+                Some((format!("/{}", secret.join("/")), words))
+            })
+    }
+
+    /// The key or credential the system keeps that `home`, one of the paths
+    /// [`in_unknown_folders`] reads a name after a `cd` to a folder only known
+    /// when it runs as, can name (see
+    /// [`Self::system_secret_below_unknown_folder`]), the way a word that
+    /// spells the folder and then the name is read.
+    pub(crate) fn system_secret_from_unknown_folder(
+        &self,
+        home: &Arg,
+        shell: Shell,
+    ) -> Option<&'static str> {
+        self.system_secret_below_unknown_folder(home.known()?, shell)
+    }
+
+    /// The words core has for the system secret at `parts` from the root of
+    /// the disk, on this machine: `None` when the machine keeps no such secret
+    /// there (the Windows ones on a POSIX machine).
+    pub(super) fn system_secret_words(&self, parts: &[&str], shell: Shell) -> Option<&'static str> {
+        let (separator, drives): (char, &[&str]) = if shell == Shell::Posix {
+            ('/', &[""])
+        } else {
+            ('\\', &["", "C:"])
+        };
+        let path = format!("{separator}{}", parts.join(&separator.to_string()));
+        drives.iter().find_map(|drive| {
+            let spelled = Arg::Known(format!("{drive}{path}"));
+            self.secret(None, &spelled, shell, true)
+        })
+    }
+
+    /// The key or credential a pattern `arg`, written from `dir`, can pick
+    /// (see [`milo_guards_core::Resolver::picks_secret`]), a secret the
+    /// caller named among them: for a sender handed a pattern.
+    pub(crate) fn picks_secret(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        let shell = self.reading_of(dir, arg, shell);
+        self.picks(within(dir, arg, shell).known()?, shell, hidden)
+    }
+
+    pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<&'static str> {
+        let shell = self.reading(text, shell);
+        if !self.named
+            || brace_list(text)
+            || device(text, shell).is_some()
+            || self.made_drive(text, shell).is_some()
+        {
+            return None;
+        }
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
+                return provider
+                    .eq_ignore_ascii_case("filesystem")
+                    .then(|| self.named_secret_of(rest, shell))
+                    .flatten();
+            }
+        }
+        let flavour = flavour(shell);
+        let ask = |spelling| self.core.named_secret(spelling, flavour);
+        match start(text, shell) {
+            Start::Plain => ask(Spelling::Plain(text)),
+            Start::Home(rest) => ask(Spelling::Home(rest)),
+            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            Start::DriveRelative(letter, rest) => {
+                ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
+            }
+            Start::Provider(..) | Start::Unknown => None,
+        }
+    }
+
+    /// The key or credential a pattern can pick (`~/.s*/id_rsa`): see
+    /// [`milo_guards_core::Resolver::picks_secret`].
+    pub(super) fn picks(&self, text: &str, shell: Shell, hidden: bool) -> Option<&'static str> {
+        let shell = self.reading(text, shell);
+        if !glob::has_wildcard(text) || brace_list(text) {
+            return None;
+        }
+        let flavour = flavour(shell);
+        // `FileSystem::C:\x*` is the provider's own path.
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
+                return provider
+                    .eq_ignore_ascii_case("filesystem")
+                    .then(|| self.picks(rest, shell, hidden))
+                    .flatten();
+            }
+        }
+        if self.made_drive(text, shell).is_some() {
+            return None;
+        }
+        let temp;
+        let spelling = match start(text, shell) {
+            Start::Plain => Spelling::Plain(text),
+            Start::Home(rest) => Spelling::Home(rest),
+            Start::Temp(rest) => {
+                temp = in_temp(rest);
+                Spelling::Home(&temp)
+            }
+            Start::DriveRelative(letter, rest) => Spelling::Plain(self.on_cwd_drive(letter, rest)?),
+            Start::Provider(..) | Start::Unknown => return None,
+        };
+        self.core.picks_secret(spelling, flavour, hidden)
+    }
+}

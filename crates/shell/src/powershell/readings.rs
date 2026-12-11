@@ -5,17 +5,13 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::dotnet::process_by_id;
-use super::native;
+use super::elements::ElementReader;
 use super::params::Params;
-use super::redirects::{bare_redirect, Bare};
-use super::verbs::is_cmdlet;
-use super::words::{
-    attach_colon, attached_path, comma_item, comma_items, ends_in_dollar, joined_dollar,
-    only_child, unescape,
-};
+use super::words::{attach_colon, only_child};
 use super::{is_script_block, names_block, Walker, EVENTS};
 use crate::launch;
-use crate::unit::{self, Arg, Listing, Stage, Unit};
+use crate::powershell::kinds;
+use crate::unit::{self, Arg, Listing, Stage, Unit, VariablesMark};
 use crate::{Rule, Shell};
 
 /// How a value uses `$_` (see [`Walker::item_use`]).
@@ -74,10 +70,6 @@ impl Walker<'_> {
     /// The unit `node` runs when its program is `program`; its key. `first`
     /// is false for each reading after the first, which reads again only what
     /// the program changes.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn reading(
         &mut self,
         node: Node<'_>,
@@ -85,27 +77,9 @@ impl Walker<'_> {
         program: Arg,
         first: bool,
     ) -> Option<String> {
-        let mut args = Vec::new();
-        let mut shapes = Vec::new();
-        // Whether an argument is a download, as `iex (iwr url)` runs one.
-        let mut downloads = false;
-        let program_key = program
+        let key = program
             .known()
             .map(|program| unit::key(program, Shell::PowerShell));
-        // Whether the last word was a redirect operator alone (`1>`).
-        let mut file_next = false;
-        // A parameter that ends in a `$`, as its start, its end and the index
-        // of its argument: what comes right after it is the rest of its word.
-        let mut dangling: Option<(usize, usize, usize)> = None;
-        // Where the element before ends, when no separator follows it.
-        let mut last_end: Option<usize> = None;
-        // Whether the element before is an argument, not a parameter: a word
-        // that starts with a comma goes on its list.
-        let mut after_argument = false;
-        let native = !program_key.as_deref().is_some_and(is_cmdlet);
-        // Where a colon between two words with no space on either side ends:
-        // a native program is handed `${HOME}:/app` as one word.
-        let mut colon: Option<usize> = None;
         // The words of the program and of each argument, in step with
         // `args`, for the first reading of the name.
         let keep = first && self.split.placing.is_some();
@@ -113,251 +87,71 @@ impl Walker<'_> {
             .child_by_field_name("command_name")
             .filter(|_| keep)
             .and_then(|name| self.spot(name.byte_range(), &program, true));
-        let mut words: Vec<Option<usize>> = Vec::new();
-        if let Some(elements) = node.child_by_field_name("command_elements") {
-            let mut cursor = elements.walk();
-            for element in elements.named_children(&mut cursor) {
-                let before = args.len();
-                let glued = colon.take().is_some_and(|end| end == element.start_byte());
-                // Whether the element holds more than the word it is read as.
-                let mut apart = false;
-                'element: {
-                    // `--%` passes the rest verbatim, but only up to a `|`: the
-                    // grammar runs it to the end of the line, so what follows the
-                    // pipe is read again as the next command.
-                    let source = unit::text(&element, self.source);
-                    if let Some(verbatim) = source.strip_prefix("--%") {
-                        let (own, rest) = verbatim
-                            .split_once('|')
-                            .map_or((verbatim, None), |(own, rest)| (own, Some(rest)));
-                        // The words are handed on as written but for `%NAME%`,
-                        // which PowerShell puts the environment variable in, and
-                        // the program splits them by its own rules. `cmd` puts
-                        // the variables in itself, and is read so.
-                        let key = program_key.as_deref().unwrap_or_default();
-                        for word in native::words(key, &args, own) {
-                            args.push(if key == "cmd" {
-                                Arg::Known(word)
-                            } else {
-                                self.environment(&word)
-                            });
-                            shapes.push(blocks::Shape::default());
-                        }
-                        if let Some(rest) = rest.filter(|_| first) {
-                            unit::script(self.split, rest, Shell::PowerShell, self.depth + 1);
-                        }
-                        break 'element;
-                    }
-                    // A native program is not handed `$null` at all: the
-                    // arguments after it move up (`git $null push` is `git
-                    // push`). A cmdlet binds it, and a string that holds it is a
-                    // value.
-                    if native && self.is_null(element) {
-                        break 'element;
-                    }
-                    // A `1>` word and the file after it are a redirect, not
-                    // arguments (see `command_child`).
-                    // A parameter is not taken for the file (see `command_child`):
-                    // it stays an argument.
-                    if file_next && element.kind() == "command_parameter" {
-                        file_next = false;
-                    } else if file_next
-                        && !matches!(element.kind(), "command_argument_sep" | "comment")
-                    {
-                        file_next = false;
-                        break 'element;
-                    }
-                    if matches!(element.kind(), "generic_token" | "command_parameter") {
-                        if let Bare::Redirect { word, target } = bare_redirect(source) {
-                            if !word.is_empty() {
-                                args.push(Arg::Known(unescape(word)));
-                                shapes.push(blocks::Shape::default());
-                            }
-                            file_next = target.is_empty();
-                            apart = true;
-                            break 'element;
-                        }
-                    }
-                    downloads |= self.downloads(element);
-                    // `--execute=$(…)` and `--execute=${q}`: the grammar ends the
-                    // parameter at its `$`, and the rest of the word is the next
-                    // element. They are one word, which is only known when it
-                    // runs.
-                    if let Some((start, end, index)) = dangling.take() {
-                        if end == element.start_byte()
-                            && matches!(
-                                element.kind(),
-                                "parenthesized_expression" | "script_block_expression"
-                            )
-                        {
-                            let whole = self.source.get(start..element.end_byte());
-                            if let (Some(slot), Some(whole)) = (args.get_mut(index), whole) {
-                                *slot = joined_dollar(
-                                    whole,
-                                    end - start,
-                                    element.kind() == "parenthesized_expression",
-                                );
-                            }
-                            break 'element;
-                        }
-                    }
-                    if element.kind() == "command_parameter" && ends_in_dollar(source) {
-                        dangling = Some((element.start_byte(), element.end_byte(), args.len()));
-                    }
-                    match element.kind() {
-                        "command_argument_sep" => {
-                            let text = unit::text(&element, self.source);
-                            if text.contains(':') {
-                                attach_colon(&mut args);
-                                if native
-                                    && text == ":"
-                                    && after_argument
-                                    && last_end == Some(element.start_byte())
-                                {
-                                    colon = Some(element.end_byte());
-                                }
-                            }
-                        }
-                        "redirection" | "comment" => {}
-                        "array_literal_expression" => {
-                            let mut items = element.walk();
-                            for (index, item) in element.named_children(&mut items).enumerate() {
-                                self.push_element(
-                                    &mut args,
-                                    &mut shapes,
-                                    item,
-                                    program_key.as_deref(),
-                                    index > 0,
-                                );
-                            }
-                        }
-                        _ => {
-                            // `Name, @{e=$b}`: the grammar reads a word with the
-                            // comma after it, and what follows is the next item
-                            // of the same list.
-                            let joined = last_end
-                                .and_then(|end| self.source.get(end..element.start_byte()))
-                                .is_some_and(|between| between.trim() == ",");
-                            // `x ,~` and `,~`: a comma after a space is the
-                            // start of the grammar's next word, but it puts the
-                            // word on the list of the argument before, or starts
-                            // a list of one, and is not part of it.
-                            let item = source.trim_start_matches(',');
-                            let bare =
-                                matches!(element.kind(), "generic_token" | "command_parameter");
-                            if element.kind() == "generic_token" && item.len() < source.len() {
-                                args.push(comma_item(item, source));
-                                shapes.push(self.shape(element, after_argument));
-                            } else if let Some(items) = bare.then(|| comma_items(source)).flatten()
-                            {
-                                // `--post-file=.env,x`: the grammar reads the word
-                                // whole, but PowerShell ends a bare word at a
-                                // comma, and hands each item on as an argument.
-                                for (index, item) in items.into_iter().enumerate() {
-                                    let arg = attached_path(item, self.split)
-                                        .unwrap_or_else(|| comma_item(item, item));
-                                    shapes.push(if index == 0 {
-                                        self.shape(element, joined)
-                                    } else {
-                                        blocks::Shape {
-                                            joined: true,
-                                            plain: arg.known().is_some(),
-                                            ..blocks::Shape::default()
-                                        }
-                                    });
-                                    args.push(arg);
-                                }
-                            } else {
-                                self.push_element(
-                                    &mut args,
-                                    &mut shapes,
-                                    element,
-                                    program_key.as_deref(),
-                                    joined,
-                                );
-                            }
-                        }
-                    }
-                    if !matches!(element.kind(), "command_argument_sep" | "comment") {
-                        after_argument =
-                            !matches!(element.kind(), "command_parameter" | "redirection");
-                    }
-                    last_end =
-                        (element.kind() != "command_argument_sep").then(|| element.end_byte());
-                }
-                // `${HOME}:/app`: the word before, the colon and this one are
-                // one word, with the colon in it.
-                if glued && before > 0 && args.len() > before && shapes.len() == args.len() {
-                    let next = args.remove(before);
-                    shapes.remove(before);
-                    if let Some(word) = args.get_mut(before - 1) {
-                        *word = match (&*word, &next) {
-                            (Arg::Known(first), Arg::Known(second)) => {
-                                Arg::Known(format!("{first}:{second}"))
-                            }
-                            (first, second) => {
-                                Arg::Unknown(format!("{}:{}", first.text(), second.text()))
-                            }
-                        };
-                    }
-                }
-                // The words the element was read as, for the ranges of the
-                // line's findings: the element is one word when it was read
-                // as one argument.
-                if keep {
-                    let made = args.get(before..).unwrap_or_default().to_vec();
-                    let whole = made.len() == 1 && !apart;
-                    // An argument the element changed before it (`-Path:`)
-                    // is no longer its word's.
-                    words.resize(before, None);
-                    for arg in &made {
-                        words.push(self.spot(element.byte_range(), arg, whole));
-                    }
-                }
-            }
-        }
+        let mut reader = ElementReader::new(key.as_deref(), first);
+        let mut words = self.read_elements(node, keep, &mut reader);
         // `$PSDefaultParameterValues['Remove-Item:Path'] = '~'`: a parameter
         // the command does not name may come from a default value, a block
         // or a type file among them.
-        if let Some(key) = program_key.as_deref() {
-            self.give_defaults(key, &mut args, &mut shapes);
+        if let Some(key) = key.as_deref() {
+            self.give_defaults(key, &mut reader.args, &mut reader.shapes);
         }
         // Whether a `ForEach-Object` calls a method that stops a process on
         // each item (`% Kill`).
-        let mut stops = false;
-        if let Some(program) = program.known() {
-            let key = unit::key(program, Shell::PowerShell);
-            stops = blocks::check(
+        let stops = key.as_deref().is_some_and(|key| {
+            blocks::check(
                 self.split,
-                &key,
-                &args,
-                &shapes,
+                key,
+                &reader.args,
+                &reader.shapes,
                 unit::text(&node, self.source),
                 self.depth,
-            );
-        }
+            )
+        });
         // Inside a `ForEach-Object` block, a command takes its place in the
         // pipeline the block is a stage of.
         let stage = stage.or(self.item);
-        let mut unit = Unit::new(Shell::PowerShell, program, args, stage);
+        let mut unit = Unit::new(Shell::PowerShell, program, reader.args, stage);
         if keep {
             // The arguments a default value gives have no word of the line.
             words.resize(unit.args.len(), None);
             unit.words = crate::located::Worded::new(program_word, words);
         }
-        if shapes.len() == unit.args.len() {
-            unit.joined = shapes.iter().map(|shape| shape.joined).collect();
+        if reader.shapes.len() == unit.args.len() {
+            unit.joined = reader.shapes.iter().map(|shape| shape.joined).collect();
         }
-        let key = unit.key();
         unit.names = Some(self.command_variables(node, key.as_deref(), &unit.args));
         if let Some(key) = key.as_deref() {
             self.env_item(key, &unit.args);
         }
-        unit.downloaded = downloads && key.as_deref() == Some("invoke-expression");
+        unit.downloaded = reader.downloads && key.as_deref() == Some("invoke-expression");
+        self.note_how_it_runs(node, key.as_deref(), &reader.shapes, &mut unit);
+        let at = unit.stage;
+        let scope = self.add_unit(node, key.as_deref(), unit);
+        if let Some(scope) = scope {
+            self.split.leave_variables(&scope);
+        }
+        if stops {
+            // `ForEach-Object Kill` stops each process it is handed, as a
+            // `Stop-Process` that is given them does.
+            self.stop_unit(vec![Arg::Input], Vec::new(), Vec::new(), at);
+        }
+        key
+    }
+
+    /// Say how the command at `node`, a unit with `shapes` for its arguments
+    /// and the program `key`, is run: by an operator, by a name only known
+    /// when it runs, and what a `Stop-Process` is given.
+    fn note_how_it_runs(
+        &mut self,
+        node: Node<'_>,
+        key: Option<&str>,
+        shapes: &[blocks::Shape],
+        unit: &mut Unit,
+    ) {
         // `& x` and `. x` run the path `x` names.
         unit.called = node
             .child(0)
-            .is_some_and(|first| first.kind() == "command_invokation_operator");
+            .is_some_and(|first| first.kind() == kinds::COMMAND_INVOKATION_OPERATOR);
         // A block or a script run by a name only known when it runs (`& $b`)
         // may move the session; one written out (`& { … }`) is read.
         unit.relocates = key.is_none()
@@ -366,17 +160,29 @@ impl Walker<'_> {
                 .is_some_and(names_block);
         // The processes a `Stop-Process` is handed by a listing in its own
         // arguments: `-InputObject (Get-Process)`.
-        if key.as_deref() == Some("stop-process") {
+        if key == Some("stop-process") {
             if let Some(elements) = node.child_by_field_name("command_elements") {
                 unit.listings = self.listings(elements);
                 unit.unread_item = self.item.is_some() && self.unread_item(elements);
                 unit.listed = shapes.iter().map(|shape| shape.listing).collect();
             }
         }
+    }
+
+    /// Add `unit`, the command at `node` with the program `key`, and what a
+    /// `Start-Process` or an event action it holds does. The values a
+    /// `Start-Process` has in its table are the started program's only:
+    /// where they were noted from, for the caller to take off.
+    fn add_unit(
+        &mut self,
+        node: Node<'_>,
+        key: Option<&str>,
+        mut unit: Unit,
+    ) -> Option<VariablesMark> {
         // A block known only when it runs (`-Action $block`, an action given
         // by position or in a splat) is a script the guard cannot read, run
         // by the event.
-        if let Some(key) = key.as_deref().filter(|key| EVENTS.contains(key)) {
+        if let Some(key) = key.filter(|key| EVENTS.contains(key)) {
             if self.action_unread(node, key) {
                 self.split.problem(
                     Rule::Unknown,
@@ -385,15 +191,14 @@ impl Walker<'_> {
                 );
             }
         }
-        // The variables of its table are the started program's only.
-        let scope = (key.as_deref() == Some("start-process")).then(|| {
+        let scope = (key == Some("start-process")).then(|| {
             let scope = self.split.variables_mark();
             self.start_environment(node, &mut unit);
             scope
         });
         // `Start-Process -RedirectStandardOutput f` writes the program's
         // output to `f`, as a redirect does.
-        if key.as_deref() == Some("start-process") {
+        if key == Some("start-process") {
             let params = Params::start_process(&unit.args);
             let files: Vec<Arg> = params
                 .values(&["redirectstandardoutput", "redirectstandarderror"])
@@ -404,17 +209,8 @@ impl Walker<'_> {
                 self.split.write(Shell::PowerShell, file);
             }
         }
-        let at = unit.stage;
         launch::add(self.split, unit, self.depth);
-        if let Some(scope) = scope {
-            self.split.leave_variables(&scope);
-        }
-        if stops {
-            // `ForEach-Object Kill` stops each process it is handed, as a
-            // `Stop-Process` that is given them does.
-            self.stop_unit(vec![Arg::Input], Vec::new(), Vec::new(), at);
-        }
-        key
+        scope
     }
 
     /// Add the `Stop-Process` a method that stops a process stands for
@@ -450,7 +246,7 @@ impl Walker<'_> {
             return;
         };
         let text = unit::text(object, self.source);
-        if object.kind() == "variable" && self.is_item(text) {
+        if object.kind() == kinds::VARIABLE && self.is_item(text) {
             self.stop_unit(vec![Arg::Input], Vec::new(), Vec::new(), self.item);
         } else if self.holds.contains(&object.id()) {
             let listings = self.listings(node);
@@ -476,7 +272,7 @@ impl Walker<'_> {
     /// each argument, so the two stay in step: the element's own shape goes
     /// with the first argument, and any more it stands for (the three of a
     /// `Where-Object` name filter) are plain.
-    fn push_element(
+    pub(super) fn push_element(
         &self,
         args: &mut Vec<Arg>,
         shapes: &mut Vec<blocks::Shape>,
@@ -531,13 +327,13 @@ impl Walker<'_> {
         // strings is its items, as a comma list is.
         if program == Some("start-process") {
             let mut array = element;
-            while array.kind() == "unary_expression" && array.named_child_count() == 1 {
+            while array.kind() == kinds::UNARY_EXPRESSION && array.named_child_count() == 1 {
                 match array.named_child(0) {
                     Some(inner) => array = inner,
                     None => break,
                 }
             }
-            if array.kind() == "array_expression" {
+            if array.kind() == kinds::ARRAY_EXPRESSION {
                 if let Some(items) = self.literal_array(array) {
                     return items;
                 }
@@ -556,21 +352,21 @@ impl Walker<'_> {
                 return;
             }
             match node.kind() {
-                "string_literal" => items.push(self.expr(node)),
-                "statement_list"
-                | "pipeline"
-                | "pipeline_chain"
-                | "logical_expression"
-                | "bitwise_expression"
-                | "comparison_expression"
-                | "additive_expression"
-                | "multiplicative_expression"
-                | "format_expression"
-                | "range_expression"
-                | "array_literal_expression"
-                | "unary_expression"
-                | "verbatim_string_characters"
-                | "expandable_string_literal" => {}
+                kinds::STRING_LITERAL => items.push(self.expr(node)),
+                kinds::STATEMENT_LIST
+                | kinds::PIPELINE
+                | kinds::PIPELINE_CHAIN
+                | kinds::LOGICAL_EXPRESSION
+                | kinds::BITWISE_EXPRESSION
+                | kinds::COMPARISON_EXPRESSION
+                | kinds::ADDITIVE_EXPRESSION
+                | kinds::MULTIPLICATIVE_EXPRESSION
+                | kinds::FORMAT_EXPRESSION
+                | kinds::RANGE_EXPRESSION
+                | kinds::ARRAY_LITERAL_EXPRESSION
+                | kinds::UNARY_EXPRESSION
+                | kinds::VERBATIM_STRING_CHARACTERS
+                | kinds::EXPANDABLE_STRING_LITERAL => {}
                 _ => plain = false,
             }
         });
@@ -585,7 +381,8 @@ impl Walker<'_> {
     fn item_use(&self, node: Node<'_>) -> ItemUse {
         let mut holds = false;
         unit::for_each_node(node, |inner| {
-            holds |= inner.kind() == "variable" && self.is_item(unit::text(&inner, self.source));
+            holds |=
+                inner.kind() == kinds::VARIABLE && self.is_item(unit::text(&inner, self.source));
         });
         if !holds {
             return ItemUse::Absent;
@@ -595,24 +392,26 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             let next = match (node.kind(), children.as_slice()) {
-                ("variable", _) => {
+                (kinds::VARIABLE, _) => {
                     return if self.is_item(unit::text(&node, self.source)) {
                         ItemUse::Own
                     } else {
                         ItemUse::Other
                     };
                 }
-                ("member_access", [object, member]) => {
-                    let own = object.kind() == "variable"
+                (kinds::MEMBER_ACCESS, [object, member]) => {
+                    let own = object.kind() == kinds::VARIABLE
                         && self.is_item(unit::text(object, self.source))
-                        && member.kind() == "member_name"
+                        && member.kind() == kinds::MEMBER_NAME
                         && ["id", "name", "processname"]
                             .iter()
                             .any(|own| unit::text(member, self.source).eq_ignore_ascii_case(own));
                     return if own { ItemUse::Own } else { ItemUse::Other };
                 }
                 // `"$_"` and `"$($_.Id)"`: a string that is one expansion.
-                ("string_literal", [literal]) if literal.kind() == "expandable_string_literal" => {
+                (kinds::STRING_LITERAL, [literal])
+                    if literal.kind() == kinds::EXPANDABLE_STRING_LITERAL =>
+                {
                     match literal
                         .named_children(&mut literal.walk())
                         .collect::<Vec<_>>()
@@ -630,27 +429,31 @@ impl Walker<'_> {
                 // `[int]$_.Id`: a cast of the value, which the grammar holds
                 // in an operator's layer (`-not $_.Id` is one too, and not a
                 // cast).
-                ("expression_with_unary_operator", [cast]) if cast.kind() == "cast_expression" => {
+                (kinds::EXPRESSION_WITH_UNARY_OPERATOR, [cast])
+                    if cast.kind() == kinds::CAST_EXPRESSION =>
+                {
                     *cast
                 }
                 // `[int]$_.Id`: a cast of the value.
-                ("cast_expression", [kind, value]) if kind.kind() == "type_literal" => *value,
+                (kinds::CAST_EXPRESSION, [kind, value]) if kind.kind() == kinds::TYPE_LITERAL => {
+                    *value
+                }
                 (
-                    "parenthesized_expression"
-                    | "sub_expression"
-                    | "array_expression"
-                    | "statement_list"
-                    | "pipeline"
-                    | "pipeline_chain"
-                    | "unary_expression"
-                    | "array_literal_expression"
-                    | "logical_expression"
-                    | "bitwise_expression"
-                    | "comparison_expression"
-                    | "additive_expression"
-                    | "multiplicative_expression"
-                    | "format_expression"
-                    | "range_expression",
+                    kinds::PARENTHESIZED_EXPRESSION
+                    | kinds::SUB_EXPRESSION
+                    | kinds::ARRAY_EXPRESSION
+                    | kinds::STATEMENT_LIST
+                    | kinds::PIPELINE
+                    | kinds::PIPELINE_CHAIN
+                    | kinds::UNARY_EXPRESSION
+                    | kinds::ARRAY_LITERAL_EXPRESSION
+                    | kinds::LOGICAL_EXPRESSION
+                    | kinds::BITWISE_EXPRESSION
+                    | kinds::COMPARISON_EXPRESSION
+                    | kinds::ADDITIVE_EXPRESSION
+                    | kinds::MULTIPLICATIVE_EXPRESSION
+                    | kinds::FORMAT_EXPRESSION
+                    | kinds::RANGE_EXPRESSION,
                     [only],
                 ) => *only,
                 _ => return ItemUse::Other,
@@ -664,7 +467,7 @@ impl Walker<'_> {
     fn unread_item(&self, elements: Node<'_>) -> bool {
         let mut cursor = elements.walk();
         let other = elements.named_children(&mut cursor).any(|element| {
-            if element.kind() == "array_literal_expression" {
+            if element.kind() == kinds::ARRAY_LITERAL_EXPRESSION {
                 let mut items = element.walk();
                 let other = element
                     .named_children(&mut items)
@@ -685,17 +488,17 @@ impl Walker<'_> {
         // The block's one statement, through the grammar's layers.
         let mut node = block;
         for kind in [
-            "script_block_expression",
-            "script_block",
-            "script_block_body",
-            "statement_list",
+            kinds::SCRIPT_BLOCK_EXPRESSION,
+            kinds::SCRIPT_BLOCK,
+            kinds::SCRIPT_BLOCK_BODY,
+            kinds::STATEMENT_LIST,
         ] {
             while node.kind() != kind {
                 node = only_child(node)?;
             }
             node = only_child(node)?;
         }
-        while node.kind() != "comparison_expression" {
+        while node.kind() != kinds::COMPARISON_EXPRESSION {
             node = only_child(node)?;
         }
         let mut cursor = node.walk();
@@ -719,7 +522,7 @@ impl Walker<'_> {
             return None;
         }
         let mut member = *left;
-        while member.kind() != "member_access" {
+        while member.kind() != kinds::MEMBER_ACCESS {
             member = only_child(member)?;
         }
         let mut cursor = member.walk();
@@ -727,12 +530,12 @@ impl Walker<'_> {
         let [item, property] = parts.as_slice() else {
             return None;
         };
-        if item.kind() != "variable"
+        if item.kind() != kinds::VARIABLE
             || !matches!(
                 unit::text(item, self.source).to_ascii_lowercase().as_str(),
                 "$_" | "$psitem"
             )
-            || property.kind() != "member_name"
+            || property.kind() != kinds::MEMBER_NAME
         {
             return None;
         }
@@ -741,7 +544,7 @@ impl Walker<'_> {
             return None;
         }
         let mut value = *right;
-        while value.kind() != "string_literal" {
+        while value.kind() != kinds::STRING_LITERAL {
             value = only_child(value)?;
         }
         let Arg::Known(value) = self.expr(value) else {
@@ -764,13 +567,13 @@ impl Walker<'_> {
         let mut cursor = elements.walk();
         for element in elements.named_children(&mut cursor) {
             match element.kind() {
-                "command_argument_sep" => {
+                kinds::COMMAND_ARGUMENT_SEP => {
                     if unit::text(&element, self.source).contains(':') {
                         attach_colon(&mut args);
                     }
                 }
-                "redirection" | "comment" => {}
-                "array_literal_expression" => {
+                kinds::REDIRECTION | kinds::COMMENT => {}
+                kinds::ARRAY_LITERAL_EXPRESSION => {
                     let mut items = element.walk();
                     for item in element.named_children(&mut items) {
                         args.extend(self.element_args(item, program));

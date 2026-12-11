@@ -9,6 +9,8 @@ use super::cuts::{after_name, cut_after, cut_chain};
 use super::{bare_balance, Walker, OPAQUE};
 use crate::brace::{self, Made, Spelled};
 use crate::launch;
+use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg};
 
 /// A brace word spelled out: the arguments it is, instead of the `count`
@@ -18,6 +20,26 @@ pub(super) struct Alt {
     pub(super) count: usize,
     pub(super) args: Vec<Arg>,
     pub(super) spots: Vec<Option<usize>>,
+}
+
+/// Where a word ends, and how many nodes after its first are part of it.
+pub(super) struct WordEnd {
+    /// Where the word ends.
+    pub(super) end: usize,
+    /// How many of the nodes after its first the word takes in.
+    pub(super) joined: usize,
+}
+
+/// The arguments of a command read with its brace words spelled out, each
+/// with the word it is in the line and whether it only reads as an
+/// assignment.
+pub(super) struct SpelledArguments {
+    /// The arguments.
+    pub(super) args: Vec<Arg>,
+    /// The word of each, in step with `args`.
+    pub(super) spots: Vec<Option<usize>>,
+    /// Whether each only reads as an assignment.
+    pub(super) looks: Vec<bool>,
 }
 
 /// The arguments of a command with its brace words spelled out: `args` as
@@ -32,7 +54,7 @@ pub(super) fn spelled_arguments(
     before_lost: usize,
     alts: &[Alt],
     lost_alts: &[Option<Alt>],
-) -> (Vec<Arg>, Vec<Option<usize>>, Vec<bool>) {
+) -> SpelledArguments {
     let (mut spelled, mut spots) = (Vec::new(), Vec::new());
     // Which of `spelled` only read as assignments. The words a brace word is
     // spelled out as all do: the shell takes its words off before it
@@ -63,7 +85,11 @@ pub(super) fn spelled_arguments(
         spots.push(words.get(at).copied().flatten());
         spelled_looks.push(looks.get(at).copied().unwrap_or(false));
     }
-    (spelled, spots, spelled_looks)
+    SpelledArguments {
+        args: spelled,
+        spots,
+        looks: spelled_looks,
+    }
 }
 
 /// The text a here-document feeds, from the lines of its body as written.
@@ -123,25 +149,16 @@ pub(super) fn heredoc_fed(raw: &str, strips: bool, quoted: bool, runs: bool) -> 
 /// one (`${x:-$(…)}`, `$(( $(…) ))`): an expansion that runs a command.
 pub(super) fn runs_command(node: Node<'_>) -> bool {
     let mut runs = false;
-    unit::for_each_node(node, |inner| runs |= inner.kind() == "command_substitution");
+    unit::for_each_node(node, |inner| {
+        runs |= inner.kind() == kinds::COMMAND_SUBSTITUTION;
+    });
     runs
 }
 
 /// A bare word as the program receives it: a backslash keeps the next
 /// character (`\rm` is `rm`).
 fn unescape(word: &str) -> String {
-    let mut value = String::with_capacity(word.len());
-    let mut chars = word.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(next) = chars.next() {
-                value.push(next);
-            }
-        } else {
-            value.push(c);
-        }
-    }
-    value
+    source_text::unescape_with(word, '\\')
 }
 
 /// `value`, the word at `node`, as the path it names when the `~` it starts
@@ -189,7 +206,7 @@ pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Ar
 /// `~"/x"`, `~'/x'`, `~\/x`, `~a"b"/x`. Asked only of a word whose value
 /// starts with `~`: one from `$HOME` (`"$HOME"/x`) is the home directory.
 fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
-    let concatenated = node.kind() == "concatenation";
+    let concatenated = node.kind() == kinds::CONCATENATION;
     let first = if concatenated {
         node.named_child(0)
     } else {
@@ -200,7 +217,7 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
     };
     let text = unit::text(&first, source);
     match first.kind() {
-        "word" | "number" => {
+        kinds::WORD | kinds::NUMBER => {
             let prefix = text.split('/').next().unwrap_or(text);
             text.starts_with("\\~")
                 || prefix.contains('\\')
@@ -208,8 +225,8 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
                 // the quoted text.
                 || (concatenated && !text.contains('/') && node.named_child_count() > 1)
         }
-        "raw_string" | "ansi_c_string" => true,
-        "string" => text.starts_with("\"~") || text == "\"\"",
+        kinds::RAW_STRING | kinds::ANSI_C_STRING => true,
+        kinds::STRING => text.starts_with("\"~") || text == "\"\"",
         _ => false,
     }
 }
@@ -335,8 +352,8 @@ impl Walker<'_> {
     /// that is not closed, the nodes that touch it are the rest of it (the
     /// grammar cuts a word that has a substitution in backticks inside a
     /// list, or an escape after its `{`).
-    pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> (usize, usize) {
-        let mut open = bare_balance(self.source.get(start..end).unwrap_or_default());
+    pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> WordEnd {
+        let mut open = bare_balance(source_text::slice(self.source, start..end));
         let (mut end, mut joined) = (end, 0);
         while open > 0 {
             let Some(next) = after.get(joined).filter(|next| next.start_byte() == end) else {
@@ -346,7 +363,7 @@ impl Walker<'_> {
             end = next.end_byte();
             joined += 1;
         }
-        (end, joined)
+        WordEnd { end, joined }
     }
 
     /// The reading of the argument at `node` as the words the shell makes
@@ -361,11 +378,11 @@ impl Walker<'_> {
         after: &[Node<'_>],
         at: usize,
     ) -> (usize, Option<Alt>) {
-        let (cut, cut_end) = cut_chain(node, self.source);
-        let (end, joined) = self.word_end(
+        let chain = cut_chain(node, self.source);
+        let WordEnd { end, joined } = self.word_end(
             node.start_byte(),
-            cut_end,
-            after.get(cut..).unwrap_or_default(),
+            chain.end,
+            after.get(chain.joined..).unwrap_or_default(),
         );
         let count = 1 + joined;
         let zsh = self.zsh_reading(node).is_some();
@@ -402,7 +419,7 @@ impl Walker<'_> {
     ) -> Option<()> {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            "word" | "number" => {
+            kinds::WORD | kinds::NUMBER => {
                 let mut escaped = false;
                 for c in source.chars() {
                     if escaped {
@@ -415,12 +432,12 @@ impl Walker<'_> {
                     }
                 }
             }
-            "raw_string"
-            | "string"
-            | "simple_expansion"
-            | "expansion"
-            | "command_substitution"
-            | "arithmetic_expansion" => {
+            kinds::RAW_STRING
+            | kinds::STRING
+            | kinds::SIMPLE_EXPANSION
+            | kinds::EXPANSION
+            | kinds::COMMAND_SUBSTITUTION
+            | kinds::ARITHMETIC_EXPANSION => {
                 if let Arg::Known(text) = self.arg(node) {
                     chars.extend(text.chars().map(|c| (c, false)));
                 } else {
@@ -428,7 +445,7 @@ impl Walker<'_> {
                     *unknown = true;
                 }
             }
-            "concatenation" => {
+            kinds::CONCATENATION => {
                 let mut cursor = node.walk();
                 for part in node.children(&mut cursor) {
                     if !part.is_named() {
@@ -456,8 +473,8 @@ impl Walker<'_> {
     /// anything in it is. A piece that does not start with a variable's name
     /// makes the whole word only known when it runs.
     fn cut_arg(&self, node: Node<'_>) -> Arg {
-        let (_, end) = cut_chain(node, self.source);
-        let source = self.source.get(node.start_byte()..end).unwrap_or_default();
+        let end = cut_chain(node, self.source).end;
+        let source = source_text::slice(self.source, node.start_byte()..end);
         let mut template = String::new();
         let mut runs = false;
         let mut piece = Some(node);
@@ -495,7 +512,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            "word" | "number" => {
+            kinds::WORD | kinds::NUMBER => {
                 // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
                 if let Some(rest) = source
                     .strip_prefix("~+")
@@ -520,18 +537,18 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            "raw_string" => Arg::Known(
+            kinds::RAW_STRING => Arg::Known(
                 source
                     .strip_prefix('\'')
                     .and_then(|inner| inner.strip_suffix('\''))
                     .unwrap_or(source)
                     .to_string(),
             ),
-            "string" => self.string(node),
+            kinds::STRING => self.string(node),
             // `'rm -rf '"$d"`: known text and expansions side by side. A
             // value only when every part is; otherwise a template, which a
             // script can still be read from.
-            "concatenation" => {
+            kinds::CONCATENATION => {
                 let mut value = String::new();
                 let mut template = String::new();
                 let mut partial = false;
@@ -568,7 +585,9 @@ impl Walker<'_> {
                         Arg::Unknown(_) | Arg::Input | Arg::Null
                             if matches!(
                                 part.kind(),
-                                "simple_expansion" | "expansion" | "command_substitution"
+                                kinds::SIMPLE_EXPANSION
+                                    | kinds::EXPANSION
+                                    | kinds::COMMAND_SUBSTITUTION
                             ) =>
                         {
                             partial = true;
@@ -590,8 +609,8 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            "simple_expansion" | "expansion" => self.variable(source),
-            "command_name" => match node.named_child(0) {
+            kinds::SIMPLE_EXPANSION | kinds::EXPANSION => self.variable(source),
+            kinds::COMMAND_NAME => match node.named_child(0) {
                 Some(child) => self.arg(child),
                 None => Arg::Unknown(source.to_string()),
             },
@@ -616,17 +635,17 @@ impl Walker<'_> {
         let mut at = start;
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let gap = unescape_quoted(self.source.get(at..child.start_byte()).unwrap_or_default());
+            let gap = unescape_quoted(source_text::slice(self.source, at..child.start_byte()));
             value.push_str(&gap);
             template.push_str(&gap);
             let written = unit::text(&child, self.source);
             match child.kind() {
-                "string_content" => {
+                kinds::STRING_CONTENT => {
                     let text = unescape_quoted(written);
                     value.push_str(&text);
                     template.push_str(&text);
                 }
-                "simple_expansion" | "expansion" => match self.variable(written) {
+                kinds::SIMPLE_EXPANSION | kinds::EXPANSION => match self.variable(written) {
                     Arg::Known(text) => {
                         value.push_str(&text);
                         template.push_str(&text);
@@ -645,7 +664,7 @@ impl Walker<'_> {
             }
             at = child.end_byte();
         }
-        let rest = unescape_quoted(self.source.get(at..end).unwrap_or_default());
+        let rest = unescape_quoted(source_text::slice(self.source, at..end));
         value.push_str(&rest);
         template.push_str(&rest);
         if partial {

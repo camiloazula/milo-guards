@@ -8,6 +8,8 @@ use tree_sitter::Node;
 
 use super::{gap_has_escaped_blank, Walker};
 use crate::launch;
+use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -21,34 +23,37 @@ use crate::Rule;
 /// and after a name, the first argument.
 pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     let node = match node.kind() {
-        "command_name" => node.named_child(0)?,
-        "variable_assignment" => node.child_by_field_name("value")?,
-        "file_redirect" => {
+        kinds::COMMAND_NAME => node.named_child(0)?,
+        kinds::VARIABLE_ASSIGNMENT => node.child_by_field_name("value")?,
+        kinds::FILE_REDIRECT => {
             let mut cursor = node.walk();
             let last = node
                 .children_by_field_name("destination", &mut cursor)
                 .last();
             last?
         }
-        "herestring_redirect" => {
+        kinds::HERESTRING_REDIRECT => {
             let mut cursor = node.walk();
             let last = node.named_children(&mut cursor).last();
             last?
         }
         _ => node,
     };
-    if node.kind() != "concatenation" {
+    if node.kind() != kinds::CONCATENATION {
         return None;
     }
     let last = node.child(u32::try_from(node.child_count().checked_sub(1)?).ok()?)?;
-    if last.is_named() || last.kind() != "$" || last.end_byte() != node.end_byte() {
+    if last.is_named() || last.kind() != kinds::DOLLAR || last.end_byte() != node.end_byte() {
         return None;
     }
     let next = node.next_sibling().or_else(|| {
         let parent = node.parent()?;
         matches!(
             parent.kind(),
-            "variable_assignment" | "file_redirect" | "herestring_redirect" | "command_name"
+            kinds::VARIABLE_ASSIGNMENT
+                | kinds::FILE_REDIRECT
+                | kinds::HERESTRING_REDIRECT
+                | kinds::COMMAND_NAME
         )
         .then(|| parent.next_sibling())
         .flatten()
@@ -56,22 +61,35 @@ pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     (next.start_byte() == node.end_byte()
         && matches!(
             next.kind(),
-            "word" | "number" | "concatenation" | "command_name"
+            kinds::WORD | kinds::NUMBER | kinds::CONCATENATION | kinds::COMMAND_NAME
         )
         && after_name(unit::text(&next, source)).is_some())
     .then_some(next)
 }
 
+/// The word a node starts, as far as the grammar cut it at `$` (see
+/// [`cut_after`]).
+pub(super) struct CutChain {
+    /// How many nodes after the first are the rest of the word.
+    pub(super) joined: usize,
+    /// Where the whole word ends.
+    pub(super) end: usize,
+}
+
 /// How many nodes after `node` are the rest of the word it starts (see
 /// [`cut_after`]), and where the word ends.
-pub(super) fn cut_chain(node: Node<'_>, source: &str) -> (usize, usize) {
-    let (mut joined, mut end, mut at) = (0, node.end_byte(), node);
+pub(super) fn cut_chain(node: Node<'_>, source: &str) -> CutChain {
+    let mut chain = CutChain {
+        joined: 0,
+        end: node.end_byte(),
+    };
+    let mut at = node;
     while let Some(next) = cut_after(at, source) {
-        joined += 1;
-        end = next.end_byte();
+        chain.joined += 1;
+        chain.end = next.end_byte();
         at = next;
     }
-    (joined, end)
+    chain
 }
 
 /// Whether `node` is a piece the grammar cut off a word, the one after it.
@@ -159,7 +177,7 @@ pub(super) fn dropped_dashes(
         if let Some(from) = before.filter(|_| {
             matches!(
                 node.kind(),
-                "file_redirect" | "herestring_redirect" | "heredoc_redirect"
+                kinds::FILE_REDIRECT | kinds::HERESTRING_REDIRECT | kinds::HEREDOC_REDIRECT
             ) && source
                 .get(node.start_byte()..)
                 .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
@@ -221,15 +239,15 @@ fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>>
 pub(super) fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
     match redirect.kind() {
-        "file_redirect" => redirect
+        kinds::FILE_REDIRECT => redirect
             .children_by_field_name("destination", &mut cursor)
             .skip(1)
             .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source))
             .collect(),
-        "heredoc_redirect" => {
+        kinds::HEREDOC_REDIRECT => {
             let opened = redirect
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == "heredoc_start")
+                .find(|child| child.kind() == kinds::HEREDOC_START)
                 .map(|start| start.end_position().row);
             let mut cursor = redirect.walk();
             redirect
@@ -248,7 +266,12 @@ pub(super) fn names_by_pattern(name: Node<'_>, source: &str) -> bool {
     let start = name.start_byte();
     let mut plain = unit::text(&name, source).as_bytes().to_vec();
     unit::for_each_node(name, |part| {
-        if part.is_named() && !matches!(part.kind(), "command_name" | "concatenation" | "word") {
+        if part.is_named()
+            && !matches!(
+                part.kind(),
+                kinds::COMMAND_NAME | kinds::CONCATENATION | kinds::WORD
+            )
+        {
             let from = part.start_byte().saturating_sub(start);
             let to = part.end_byte().saturating_sub(start).min(plain.len());
             for byte in plain.get_mut(from..to).unwrap_or_default() {
@@ -393,7 +416,7 @@ impl Walker<'_> {
                 break None;
             };
             taken += 1;
-            let written = source.get(at.clone()).unwrap_or_default();
+            let written = source_text::slice(source, at.clone());
             if launch::is_assignment(written) {
                 unknown.push(written.to_string());
                 continue;

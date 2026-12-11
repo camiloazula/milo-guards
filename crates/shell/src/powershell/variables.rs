@@ -11,7 +11,20 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use super::blocks;
+use crate::powershell::kinds;
+use crate::source_text;
 use crate::unit;
+
+mod session;
+mod tables;
+
+use self::session::{
+    calls_members, closure, command_name, member_name, reads_session, session_parts, unwrap_parens,
+};
+use self::tables::{
+    AUTOMATIC, ITEM_SETTERS, MAX_DEPTH, MAX_SPLATTED, SESSION_MEMBERS, SETTERS, STORES,
+    STORE_ALIASES, VARIABLE_MEMBERS,
+};
 
 /// What a variable holds, when the line shows it for certain.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,310 +71,229 @@ pub(super) struct Variables {
     reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
 }
 
-/// The variables PowerShell sets itself, or that hold the session's state:
-/// what the line assigns to them may not be what they hold when used.
-const AUTOMATIC: [&str; 44] = [
-    "_",
-    "$",
-    "?",
-    "^",
-    "args",
-    "consolefilename",
-    "enabledexperimentalfeatures",
-    "error",
-    "event",
-    "eventargs",
-    "eventsubscriber",
-    "executioncontext",
-    "false",
-    "foreach",
-    "home",
-    "host",
-    "input",
-    "iscoreclr",
-    "islinux",
-    "ismacos",
-    "iswindows",
-    "lastexitcode",
-    "matches",
-    "myinvocation",
-    "nestedpromptlevel",
-    "null",
-    "pid",
-    "profile",
-    "psboundparameters",
-    "pscmdlet",
-    "pscommandpath",
-    "psculture",
-    "psdebugcontext",
-    "psdefaultparametervalues",
-    "pshome",
-    "psitem",
-    "psscriptroot",
-    "pssenderinfo",
-    "psuiculture",
-    "psversiontable",
-    "pwd",
-    "sender",
-    "shellid",
-    "this",
-];
+/// A splat the line makes: `@p`.
+struct Splat {
+    name: String,
+    /// Where it is.
+    at: usize,
+    /// Whether it names a scope.
+    scoped: bool,
+}
 
-/// The commands that set a variable by its name, or run text as code that
-/// may set one, or give a command another name (`Set-Alias x Set-Variable`):
-/// on a line with one, no variable is read.
-const SETTERS: [&str; 20] = [
-    "set-variable",
-    "set",
-    "sv",
-    "new-variable",
-    "nv",
-    "clear-variable",
-    "clv",
-    "remove-variable",
-    "rv",
-    "get-variable",
-    "gv",
-    "invoke-expression",
-    "set-alias",
-    "new-alias",
-    "import-alias",
-    "remove-alias",
-    "new-psdrive",
-    // `Tee-Object -Variable sb`, `tee -var sb`.
-    "tee-object",
-    // `-BindingVariable sb`.
-    "import-localizeddata",
-    // Changes a list it is given in place.
-    "update-list",
-];
+/// The state of the walk over a line that [`Variables::read`] makes, with a
+/// method per kind of node.
+struct Scan<'s> {
+    source: &'s str,
+    /// How many times each variable is set.
+    sets: HashMap<String, usize>,
+    /// The last place each variable is used, read or set.
+    last_use: HashMap<String, usize>,
+    candidates: Vec<(String, Value)>,
+    /// What may reach the session: the variables set from it for certain.
+    seeds: Vec<String>,
+    /// For each variable, the ones the line sets from it.
+    from: HashMap<String, Vec<String>>,
+    /// The variables whose members, items or methods the line reaches.
+    reached: HashSet<String>,
+    /// Whether anything on the line may change a table or a list in place.
+    changes: bool,
+    splats: Vec<Splat>,
+    /// The variables the line reads other than by a splat (`f $p`), which a
+    /// command given one may change.
+    given: HashSet<String>,
+    /// Whether the line runs code that may set its variables where the
+    /// guard does not read it (`. ./x.ps1`, `Import-Module`).
+    unread: bool,
+    /// The stages of pipelines after the first, which their input goes to.
+    piped: HashSet<usize>,
+    top: HashSet<usize>,
+    /// Whether nothing on the line may set a variable where the guard does
+    /// not see it.
+    all: bool,
+}
 
-/// The cmdlets that change an item or its content, on any drive: on the
-/// `Variable:` drive they set a variable (`Set-Item Variable:sb $x`,
-/// `Rename-Item Variable:x sb`). One whose path is not written out, or is
-/// piped to it, may name that drive.
-const ITEM_SETTERS: [&str; 7] = [
-    "set-item",
-    "new-item",
-    "rename-item",
-    "copy-item",
-    "move-item",
-    "set-content",
-    "add-content",
-];
-
-/// The members that set a variable by its name or reach the variables of a
-/// scope (`$ExecutionContext.SessionState.PSVariable.Set('sb', $x)`,
-/// `(Get-PSCallStack)[0].GetFrameVariables()`,
-/// `$Host.Runspace.SessionStateProxy.SetVariable('sb', $x)`), or set the
-/// value of what holds one (`(Get-Variable sb).set_Value($x)`, and by
-/// reflection `SetValue`): on a line that names one, no variable is read.
-/// So does a line that sets a member named `Value`.
-const VARIABLE_MEMBERS: [&str; 5] = [
-    "psvariable",
-    "getframevariables",
-    "setvariable",
-    "set_value",
-    "setvalue",
-];
-
-/// The members that lead to the state of the session from wherever they are
-/// reached (`$ExecutionContext.InvokeCommand`, `$PSCmdlet.SessionState`,
-/// `$Host.Runspace.SessionStateProxy`): its hooks, variables and commands.
-const SESSION_MEMBERS: [&str; 3] = ["invokecommand", "sessionstate", "sessionstateproxy"];
-
-/// The common parameters that store a command's output or errors in a
-/// variable they name (`-OutVariable sb`), with their aliases.
-const STORES: [&str; 5] = [
-    "outvariable",
-    "errorvariable",
-    "warningvariable",
-    "informationvariable",
-    "pipelinevariable",
-];
-const STORE_ALIASES: [&str; 5] = ["ov", "ev", "wv", "iv", "pv"];
-
-/// How deep a value is read for text and blocks: a table in a table in a
-/// list. A deeper one is only known when it runs.
-const MAX_DEPTH: usize = 16;
-
-/// How many entries a table written out may have for a splat of it to bind
-/// them (see [`table`]): a splat that binds parameters holds a handful, and
-/// a line that splats a big table many times must not bind each entry each
-/// time.
-const MAX_SPLATTED: usize = 16;
-
-impl Variables {
-    /// Read the variables the line under `root` sets.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
-    pub(super) fn read(root: Node<'_>, source: &str) -> Self {
-        // A line with no variable sets none.
-        if !source
-            .get(root.byte_range())
-            .unwrap_or_default()
-            .contains('$')
-        {
-            return Self::default();
+impl<'s> Scan<'s> {
+    fn new(root: Node<'_>, source: &'s str) -> Self {
+        Self {
+            source,
+            sets: HashMap::new(),
+            last_use: HashMap::new(),
+            candidates: Vec::new(),
+            seeds: Vec::new(),
+            from: HashMap::new(),
+            reached: HashSet::new(),
+            changes: false,
+            splats: Vec::new(),
+            given: HashSet::new(),
+            unread: false,
+            piped: HashSet::new(),
+            top: top_level(root),
+            all: true,
         }
-        let mut sets: HashMap<String, usize> = HashMap::new();
-        // The last place each variable is used, read or set.
-        let mut last_use: HashMap<String, usize> = HashMap::new();
-        let mut candidates: Vec<(String, Value)> = Vec::new();
-        // What may reach the session: the variables set from it for certain,
-        // and for each variable, the ones the line sets from it.
-        let mut seeds: Vec<String> = Vec::new();
-        let mut from: HashMap<String, Vec<String>> = HashMap::new();
-        // The variables whose members, items or methods the line reaches, and
-        // whether anything on the line may change a table or a list in place.
-        let mut reached: HashSet<String> = HashSet::new();
-        let mut changes = false;
-        // Each splat, by name, with where it is and whether it names a scope.
-        let mut splats: Vec<(String, usize, bool)> = Vec::new();
-        // The variables the line reads other than by a splat (`f $p`), which
-        // a command given one may change, and whether it runs code that may
-        // set its variables where the guard does not read it (`. ./x.ps1`,
-        // `Import-Module`).
-        let mut given: HashSet<String> = HashSet::new();
-        let mut unread = false;
-        // The stages of pipelines after the first, which their input goes to.
-        let mut piped: HashSet<usize> = HashSet::new();
-        let top = top_level(root);
-        let mut all = true;
-        // Each node with whether it is on the left of an assignment or
-        // declares a parameter.
+    }
+
+    /// Visit every node under `root`, with whether it is on the left of an
+    /// assignment or declares a parameter.
+    fn run(&mut self, root: Node<'_>) {
         let mut stack: Vec<(Node<'_>, bool)> = vec![(root, false)];
         while let Some((node, set)) = stack.pop() {
             let set = set
                 || matches!(
                     node.kind(),
-                    "left_assignment_expression" | "script_parameter"
+                    kinds::LEFT_ASSIGNMENT_EXPRESSION | kinds::SCRIPT_PARAMETER
                 );
-            match node.kind() {
-                "variable" => {
-                    let text = unit::text(&node, source);
-                    // A splat may hold `-OutVariable sb`, unless it is a
-                    // table the line writes out (see below).
-                    if text.starts_with('@') {
-                        splats.push((normal(text), node.start_byte(), text.contains(':')));
-                    } else if !set {
-                        given.insert(normal(text));
-                    }
-                    let name = normal(text);
-                    if set {
-                        *sets.entry(name.clone()).or_default() += 1;
-                    }
-                    let at = last_use.entry(name).or_default();
-                    *at = (*at).max(node.start_byte());
-                }
-                "foreach_statement" => {
-                    let mut cursor = node.walk();
-                    for child in node.named_children(&mut cursor) {
-                        if child.kind() == "variable" {
-                            *sets.entry(normal(unit::text(&child, source))).or_default() += 2;
-                        }
-                    }
-                }
-                "assignment_expression" => {
-                    if let Some((name, value)) = candidate(node, source, &top) {
-                        candidates.push((name, value));
-                    }
-                    if let (Some(name), Some(value)) =
-                        (single(node, source), node.child_by_field_name("value"))
-                    {
-                        let (direct, names) = session_parts(value, source);
-                        if direct {
-                            seeds.push(name.clone());
-                        }
-                        for other in names {
-                            from.entry(other).or_default().push(name.clone());
-                        }
-                    }
-                }
-                "pipeline_chain" => {
-                    let mut cursor = node.walk();
-                    piped.extend(
-                        node.named_children(&mut cursor)
-                            .skip(1)
-                            .map(|stage| stage.id()),
-                    );
-                }
-                "command" => {
-                    all &= !sets_variables(node, source, piped.contains(&node.id()));
-                    unread |= node.child(0).is_some_and(|first| {
-                        first.kind() == "command_invokation_operator"
-                            && unit::text(&first, source) == "."
-                    }) || command_name(node, source).is_some_and(|name| {
-                        matches!(super::canonical(&name), "import-module" | "ipmo")
-                    });
-                    // `$h | % Add e $b` calls a method of each item.
-                    changes |= calls_members(node, source);
-                }
-                // `data sb { … }` sets `$sb`; a trap may run before an
-                // assignment the line makes ahead of it.
-                "data_statement" | "trap_statement" => all = false,
-                "type_spec" => {
-                    let spec = unit::text(&node, source).to_ascii_lowercase();
-                    all &= spec != "ref" && !spec.contains("psreference");
-                }
-                "member_name" => {
-                    all &= blocks::called(node, source).is_some_and(|name| {
-                        !(VARIABLE_MEMBERS.contains(&name.as_str()) || (set && name == "value"))
-                    });
-                }
-                "generic_token" | "string_literal" => {
-                    // A path on the `Variable:` or `Alias:` drive, and a
-                    // member `ForEach-Object` is given by name.
-                    let text = unit::text(&node, source).to_ascii_lowercase();
-                    let bare = blocks::bare(&text);
-                    all &= !text.contains("variable:")
-                        && !text.contains("alias:")
-                        && !VARIABLE_MEMBERS.contains(&bare.as_str())
-                        && bare != "value";
-                }
-                "member_access" | "element_access" | "invokation_expression" => {
-                    // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
-                    // change what it is called on, and a member or item set
-                    // changes a table or list another variable may hold.
-                    changes |= node.kind() == "invokation_expression" || set;
-                    if let Some(object) = node.named_child(0) {
-                        let object = unwrap_parens(object);
-                        if object.kind() == "variable" {
-                            reached.insert(normal(unit::text(&object, source)));
-                        }
-                    }
-                }
-                _ => {}
-            }
+            self.node(node, set);
             let mut cursor = node.walk();
             for child in node.children(&mut cursor) {
                 stack.push((child, set));
             }
         }
-        let mut variables = Self {
-            session: closure(seeds, &from),
-            ..Self::default()
-        };
-        // A splat binds only the parameters its table holds when the line
-        // sets it once, before the splat, to a table it writes out, that
-        // nothing changes in place, no command is given and no code the
-        // guard does not read may reach, and none of them stores into a
-        // variable.
-        let tables: HashMap<&str, &Value> = candidates
+    }
+
+    fn node(&mut self, node: Node<'_>, set: bool) {
+        let source = self.source;
+        match node.kind() {
+            kinds::VARIABLE => self.variable(node, set),
+            kinds::FOREACH_STATEMENT => {
+                let mut cursor = node.walk();
+                for child in node.named_children(&mut cursor) {
+                    if child.kind() == kinds::VARIABLE {
+                        *self
+                            .sets
+                            .entry(normal(unit::text(&child, source)))
+                            .or_default() += 2;
+                    }
+                }
+            }
+            kinds::ASSIGNMENT_EXPRESSION => self.assignment(node),
+            kinds::PIPELINE_CHAIN => {
+                let mut cursor = node.walk();
+                self.piped.extend(
+                    node.named_children(&mut cursor)
+                        .skip(1)
+                        .map(|stage| stage.id()),
+                );
+            }
+            kinds::COMMAND => self.command(node),
+            // `data sb { … }` sets `$sb`; a trap may run before an
+            // assignment the line makes ahead of it.
+            kinds::DATA_STATEMENT | kinds::TRAP_STATEMENT => self.all = false,
+            kinds::TYPE_SPEC => {
+                let spec = unit::text(&node, source).to_ascii_lowercase();
+                self.all &= spec != "ref" && !spec.contains("psreference");
+            }
+            kinds::MEMBER_NAME => {
+                self.all &= blocks::called(node, source).is_some_and(|name| {
+                    !(VARIABLE_MEMBERS.contains(&name.as_str()) || (set && name == "value"))
+                });
+            }
+            kinds::GENERIC_TOKEN | kinds::STRING_LITERAL => {
+                // A path on the `Variable:` or `Alias:` drive, and a
+                // member `ForEach-Object` is given by name.
+                let text = unit::text(&node, source).to_ascii_lowercase();
+                let bare = blocks::bare(&text);
+                self.all &= !text.contains("variable:")
+                    && !text.contains("alias:")
+                    && !VARIABLE_MEMBERS.contains(&bare.as_str())
+                    && bare != "value";
+            }
+            kinds::MEMBER_ACCESS | kinds::ELEMENT_ACCESS | kinds::INVOKATION_EXPRESSION => {
+                self.access(node, set);
+            }
+            _ => {}
+        }
+    }
+
+    /// A use of a variable, read or set.
+    fn variable(&mut self, node: Node<'_>, set: bool) {
+        let text = unit::text(&node, self.source);
+        // A splat may hold `-OutVariable sb`, unless it is a
+        // table the line writes out (see below).
+        if text.starts_with('@') {
+            self.splats.push(Splat {
+                name: normal(text),
+                at: node.start_byte(),
+                scoped: text.contains(':'),
+            });
+        } else if !set {
+            self.given.insert(normal(text));
+        }
+        let name = normal(text);
+        if set {
+            *self.sets.entry(name.clone()).or_default() += 1;
+        }
+        let at = self.last_use.entry(name).or_default();
+        *at = (*at).max(node.start_byte());
+    }
+
+    /// An assignment: a variable the line may set once, and what it makes
+    /// reach the session.
+    fn assignment(&mut self, node: Node<'_>) {
+        let source = self.source;
+        if let Some((name, value)) = candidate(node, source, &self.top) {
+            self.candidates.push((name, value));
+        }
+        if let (Some(name), Some(value)) = (single(node, source), node.child_by_field_name("value"))
+        {
+            let (direct, names) = session_parts(value, source);
+            if direct {
+                self.seeds.push(name.clone());
+            }
+            for other in names {
+                self.from.entry(other).or_default().push(name.clone());
+            }
+        }
+    }
+
+    /// A command: whether it sets variables, or runs code the guard does
+    /// not read, or calls a method of each item.
+    fn command(&mut self, node: Node<'_>) {
+        let source = self.source;
+        self.all &= !sets_variables(node, source, self.piped.contains(&node.id()));
+        self.unread |= node.child(0).is_some_and(|first| {
+            first.kind() == kinds::COMMAND_INVOKATION_OPERATOR && unit::text(&first, source) == "."
+        }) || command_name(node, source)
+            .is_some_and(|name| matches!(super::canonical(&name), "import-module" | "ipmo"));
+        // `$h | % Add e $b` calls a method of each item.
+        self.changes |= calls_members(node, source);
+    }
+
+    /// A member, an item or a call.
+    fn access(&mut self, node: Node<'_>, set: bool) {
+        // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
+        // change what it is called on, and a member or item set
+        // changes a table or list another variable may hold.
+        self.changes |= node.kind() == kinds::INVOKATION_EXPRESSION || set;
+        if let Some(object) = node.named_child(0) {
+            let object = unwrap_parens(object);
+            if object.kind() == kinds::VARIABLE {
+                self.reached
+                    .insert(normal(unit::text(&object, self.source)));
+            }
+        }
+    }
+
+    /// Whether every splat binds only the parameters its table holds: the
+    /// line sets it once, before the splat, to a table it writes out, that
+    /// nothing changes in place, no command is given and no code the
+    /// guard does not read may reach, and none of them stores into a
+    /// variable.
+    fn splats_bind_tables(&self) -> bool {
+        let tables: HashMap<&str, &Value> = self
+            .candidates
             .iter()
             .map(|(name, value)| (name.as_str(), value))
             .collect();
-        all &= splats.iter().all(|(name, at, scoped)| {
-            !scoped
-                && !unread
-                && !given.contains(name)
-                && sets.get(name) == Some(&1)
-                && !changes
-                && !reached.contains(name)
+        self.splats.iter().all(|splat| {
+            let name = &splat.name;
+            !splat.scoped
+                && !self.unread
+                && !self.given.contains(name)
+                && self.sets.get(name) == Some(&1)
+                && !self.changes
+                && !self.reached.contains(name)
                 && tables.get(name.as_str()).is_some_and(|value| {
-                    *at >= value.after
+                    splat.at >= value.after
                         && value.table.as_ref().is_some_and(|table| {
                             table.iter().all(|(key, _)| {
                                 let key = key.to_ascii_lowercase();
@@ -370,18 +302,31 @@ impl Variables {
                             })
                         })
                 })
-        });
-        if !all {
+        })
+    }
+
+    /// The variables the line sets once, to a value it shows.
+    fn finish(mut self) -> Variables {
+        let mut variables = Variables {
+            session: closure(std::mem::take(&mut self.seeds), &self.from),
+            ..Variables::default()
+        };
+        self.all &= self.splats_bind_tables();
+        if !self.all {
             return variables;
         }
-        for (name, value) in candidates {
-            if sets.get(&name) != Some(&1) || AUTOMATIC.contains(&name.as_str()) {
+        for (name, value) in self.candidates {
+            if self.sets.get(&name) != Some(&1) || AUTOMATIC.contains(&name.as_str()) {
                 continue;
             }
-            if value.collection && (changes || reached.contains(&name)) {
+            if value.collection && (self.changes || self.reached.contains(&name)) {
                 continue;
             }
-            if value.held == Held::Block && last_use.get(&name).is_some_and(|at| *at >= value.after)
+            if value.held == Held::Block
+                && self
+                    .last_use
+                    .get(&name)
+                    .is_some_and(|at| *at >= value.after)
             {
                 variables.used_blocks.insert(value.assignment);
             }
@@ -389,12 +334,25 @@ impl Variables {
         }
         variables
     }
+}
+
+impl Variables {
+    /// Read the variables the line under `root` sets.
+    pub(super) fn read(root: Node<'_>, source: &str) -> Self {
+        // A line with no variable sets none.
+        if !source_text::slice(source, root.byte_range()).contains('$') {
+            return Self::default();
+        }
+        let mut scan = Scan::new(root, source);
+        scan.run(root);
+        scan.finish()
+    }
 
     /// What the variable `node` is (however the grammar wraps it) holds
     /// where it is used, when the line shows it.
     pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<Held> {
         let node = blocks::unwrap(node);
-        if node.kind() != "variable" {
+        if node.kind() != kinds::VARIABLE {
             return None;
         }
         let text = unit::text(&node, source);
@@ -413,7 +371,7 @@ impl Variables {
     pub(super) fn splat(&self, node: Node<'_>, source: &str) -> Option<&[(String, String)]> {
         let node = blocks::unwrap(node);
         let text = unit::text(&node, source);
-        if node.kind() != "variable" || !text.starts_with('@') || text.contains(':') {
+        if node.kind() != kinds::VARIABLE || !text.starts_with('@') || text.contains(':') {
             return None;
         }
         let value = self.known.get(&normal(text))?;
@@ -463,7 +421,7 @@ impl Variables {
                 }
                 passed.push((node.id(), obscure));
                 match node.kind() {
-                    "member_access" | "invokation_expression" => {
+                    kinds::MEMBER_ACCESS | kinds::INVOKATION_EXPRESSION => {
                         let name =
                             member_name(node).and_then(|member| blocks::called(member, source));
                         match name {
@@ -471,7 +429,7 @@ impl Variables {
                                 break 'found true;
                             }
                             Some(name)
-                                if node.kind() == "member_access"
+                                if node.kind() == kinds::MEMBER_ACCESS
                                     && !matches!(
                                         name.as_str(),
                                         "psobject" | "psbase" | "psadapted" | "psextended"
@@ -479,10 +437,10 @@ impl Variables {
                             _ => obscure = true,
                         }
                     }
-                    "element_access" => obscure = true,
-                    "parenthesized_expression" => {}
-                    "command" => break 'found obscure && reads_session(node, source),
-                    "variable" => {
+                    kinds::ELEMENT_ACCESS => obscure = true,
+                    kinds::PARENTHESIZED_EXPRESSION => {}
+                    kinds::COMMAND => break 'found obscure && reads_session(node, source),
+                    kinds::VARIABLE => {
                         let text = unit::text(&node, source);
                         let name = normal(text);
                         break 'found obscure
@@ -573,16 +531,16 @@ pub(super) fn root_link<'tree>(
     node: Node<'tree>,
     source: &str,
 ) -> Result<Node<'tree>, Option<String>> {
-    if node.kind() == "left_assignment_expression" {
+    if node.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         return node.named_child(0).ok_or(None);
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "member_access"
-        | "element_access"
-        | "invokation_expression"
-        | "parenthesized_expression" => node.named_child(0).ok_or(None),
-        "variable" => Err(Some(normal(unit::text(&node, source)))),
+        kinds::MEMBER_ACCESS
+        | kinds::ELEMENT_ACCESS
+        | kinds::INVOKATION_EXPRESSION
+        | kinds::PARENTHESIZED_EXPRESSION => node.named_child(0).ok_or(None),
+        kinds::VARIABLE => Err(Some(normal(unit::text(&node, source)))),
         _ => Err(None),
     }
 }
@@ -592,11 +550,11 @@ pub(super) fn root_link<'tree>(
 fn single(node: Node<'_>, source: &str) -> Option<String> {
     let left = node.named_child(0)?;
     let mut target = left;
-    if target.kind() == "left_assignment_expression" {
+    if target.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         target = target.named_child(0)?;
     }
     let target = blocks::unwrap(target);
-    (target.kind() == "variable").then(|| normal(unit::text(&target, source)))
+    (target.kind() == kinds::VARIABLE).then(|| normal(unit::text(&target, source)))
 }
 
 /// A variable the assignment `node` sets for certain: a plain `=` to a
@@ -612,7 +570,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     let mut cursor = node.walk();
     let operator = node
         .children(&mut cursor)
-        .find(|child| child.kind() == "assignement_operator")?;
+        .find(|child| child.kind() == kinds::ASSIGNEMENT_OPERATOR)?;
     if unit::text(&operator, source) != "=" {
         return None;
     }
@@ -627,7 +585,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     };
     let collection = matches!(
         blocks::unwrap(value).kind(),
-        "array_literal_expression" | "hash_literal_expression"
+        kinds::ARRAY_LITERAL_EXPRESSION | kinds::HASH_LITERAL_EXPRESSION
     );
     Some((
         name,
@@ -648,7 +606,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
 /// it binds stay few. `None` for anything else.
 fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let value = blocks::unwrap(value);
-    if value.kind() != "hash_literal_expression" {
+    if value.kind() != kinds::HASH_LITERAL_EXPRESSION {
         return None;
     }
     let Some(body) = value.named_child(0) else {
@@ -657,16 +615,16 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut cursor = body.walk();
     for entry in body.named_children(&mut cursor) {
-        if entry.kind() != "hash_entry" || entry.named_child_count() != 2 {
+        if entry.kind() != kinds::HASH_ENTRY || entry.named_child_count() != 2 {
             return None;
         }
         let key = entry.named_child(0)?;
         let key = blocks::unwrap(
             key.named_child(0)
-                .filter(|_| key.kind() == "key_expression")?,
+                .filter(|_| key.kind() == kinds::KEY_EXPRESSION)?,
         );
         let key = match key.kind() {
-            "simple_name" => unit::text(&key, source).to_string(),
+            kinds::SIMPLE_NAME => unit::text(&key, source).to_string(),
             _ => literal_text(key, source)?,
         };
         let named = key.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -693,7 +651,7 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
 /// inside.
 fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     let node = blocks::unwrap(node);
-    if node.kind() != "string_literal" {
+    if node.kind() != kinds::STRING_LITERAL {
         return None;
     }
     let text = unit::text(&node, source);
@@ -718,17 +676,17 @@ fn top_level(root: Node<'_>) -> HashSet<usize> {
     let mut top = HashSet::new();
     let mut cursor = root.walk();
     for statements in root.named_children(&mut cursor) {
-        if statements.kind() != "statement_list" {
+        if statements.kind() != kinds::STATEMENT_LIST {
             continue;
         }
         let mut cursor = statements.walk();
         for pipeline in statements.named_children(&mut cursor) {
-            if pipeline.kind() != "pipeline" || pipeline.named_child_count() != 1 {
+            if pipeline.kind() != kinds::PIPELINE || pipeline.named_child_count() != 1 {
                 continue;
             }
             if let Some(assignment) = pipeline
                 .named_child(0)
-                .filter(|only| only.kind() == "assignment_expression")
+                .filter(|only| only.kind() == kinds::ASSIGNMENT_EXPRESSION)
             {
                 top.insert(assignment.id());
             }
@@ -773,7 +731,7 @@ fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
     let mut cursor = elements.walk();
     let stores = elements
         .named_children(&mut cursor)
-        .filter(|element| element.kind() == "command_parameter")
+        .filter(|element| element.kind() == kinds::COMMAND_PARAMETER)
         .any(|element| {
             let name = unit::text(&element, source)
                 .trim_start_matches('-')
@@ -795,25 +753,25 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "string_literal"
-        | "integer_literal"
-        | "real_literal"
-        | "generic_token"
-        | "script_block_expression" => true,
-        "variable" => {
+        kinds::STRING_LITERAL
+        | kinds::INTEGER_LITERAL
+        | kinds::REAL_LITERAL
+        | kinds::GENERIC_TOKEN
+        | kinds::SCRIPT_BLOCK_EXPRESSION => true,
+        kinds::VARIABLE => {
             matches!(
                 normal(unit::text(&node, source)).as_str(),
                 "true" | "false" | "null"
             ) || variables.is_some_and(|variables| variables.held(node, source).is_some())
         }
-        "array_literal_expression" => {
+        kinds::ARRAY_LITERAL_EXPRESSION => {
             let mut cursor = node.walk();
             let all = node
                 .named_children(&mut cursor)
                 .all(|item| inert(item, source, variables, depth + 1));
             all
         }
-        "hash_literal_expression" => {
+        kinds::HASH_LITERAL_EXPRESSION => {
             let Some(body) = node.named_child(0) else {
                 // `@{}`
                 return true;
@@ -822,9 +780,9 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
             let all = body.named_children(&mut cursor).all(|entry| {
                 let mut cursor = entry.walk();
                 let value = entry.named_children(&mut cursor).last();
-                entry.kind() == "hash_entry"
+                entry.kind() == kinds::HASH_ENTRY
                     && value.is_some_and(|value| {
-                        value.kind() != "key_expression"
+                        value.kind() != kinds::KEY_EXPRESSION
                             && inert(value, source, variables, depth + 1)
                     })
             });
@@ -832,147 +790,6 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
         }
         _ => false,
     }
-}
-
-/// What an assigned value says of the session: whether it may reach it for
-/// certain (it names `$ExecutionContext`, a member that leads to the session
-/// or `Get-Variable`), and the other variables it names, which may hold
-/// what does. An assignment nested in it (`$a = $b = …`) is read on its own,
-/// and gives the variable it sets: the walk does not go into one, so a line
-/// is read once whatever its assignments.
-fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>) {
-    let mut direct = false;
-    let mut names = Vec::new();
-    unit::for_each_node_until(value, |node| match node.kind() {
-        "assignment_expression" => {
-            let mut cursor = node.walk();
-            let left = node
-                .named_children(&mut cursor)
-                .find(|child| child.kind() == "left_assignment_expression");
-            if let Some(left) = left {
-                unit::for_each_node(left, |inner| {
-                    if inner.kind() == "variable" {
-                        names.push(normal(unit::text(&inner, source)));
-                    }
-                });
-            }
-            false
-        }
-        "variable" => {
-            let text = unit::text(&node, source);
-            let name = normal(text);
-            if name == "executioncontext" {
-                direct = true;
-            } else if !text.contains(':') {
-                names.push(name);
-            }
-            false
-        }
-        "member_name" => {
-            direct |= blocks::called(node, source)
-                .is_some_and(|name| SESSION_MEMBERS.contains(&name.as_str()));
-            true
-        }
-        "command" => {
-            direct |= reads_session(node, source);
-            true
-        }
-        _ => true,
-    });
-    (direct, names)
-}
-
-/// The variables that may reach the session: `seeds`, and each the line
-/// sets from one of them (`from` maps a variable to the ones set from it).
-fn closure(seeds: Vec<String>, from: &HashMap<String, Vec<String>>) -> HashSet<String> {
-    let mut session: HashSet<String> = HashSet::new();
-    let mut queue = seeds;
-    while let Some(name) = queue.pop() {
-        if !session.insert(name.clone()) {
-            continue;
-        }
-        if let Some(next) = from.get(&name) {
-            queue.extend(next.iter().filter(|next| !session.contains(*next)).cloned());
-        }
-    }
-    session
-}
-
-/// Whether a command is `Get-Variable`, which may give the session's
-/// `$ExecutionContext` by name (`Get-Variable ExecutionContext -ValueOnly`,
-/// `gv Exec*`).
-fn reads_session(command: Node<'_>, source: &str) -> bool {
-    matches!(
-        command_name(command, source).as_deref(),
-        Some("get-variable" | "gv")
-    )
-}
-
-/// Whether a command is `ForEach-Object` given no script block, which calls a
-/// member of each item by its name (`$h | % Add e $b`) or runs a block only
-/// known when it runs.
-fn calls_members(command: Node<'_>, source: &str) -> bool {
-    if command_name(command, source)
-        .as_deref()
-        .map(super::canonical)
-        != Some("foreach-object")
-    {
-        return false;
-    }
-    let Some(elements) = command.child_by_field_name("command_elements") else {
-        return true;
-    };
-    let mut cursor = elements.walk();
-    let block = elements
-        .named_children(&mut cursor)
-        .any(|element| blocks::written(element));
-    !block
-}
-
-/// The name a command is run by, as PowerShell finds it: in lower case,
-/// without its quotes and escapes (`& 'Set-Variable'`), and without the
-/// module it is taken from (`Microsoft.PowerShell.Utility\Set-Variable`).
-/// `None` for a name only known when it runs (`& $c`, `& ('Set-' + 'Variable')`)
-/// and a block (`& { … }`).
-fn command_name(command: Node<'_>, source: &str) -> Option<String> {
-    let name = command.child_by_field_name("command_name")?;
-    let text = unit::text(&name, source)
-        .to_ascii_lowercase()
-        .replace(['`', '\'', '"'], "");
-    if text.contains(['$', '(', '{', '@']) {
-        return None;
-    }
-    Some(
-        text.rsplit(['\\', '/'])
-            .next()
-            .unwrap_or_default()
-            .to_string(),
-    )
-}
-
-/// The name of the member a member access or call ends in.
-fn member_name(node: Node<'_>) -> Option<Node<'_>> {
-    let mut cursor = node.walk();
-    let name = node
-        .named_children(&mut cursor)
-        .filter(|child| child.kind() == "member_name")
-        .last();
-    name
-}
-
-/// What an expression holds inside the brackets around it (`($h)`).
-fn unwrap_parens(node: Node<'_>) -> Node<'_> {
-    let mut node = blocks::unwrap(node);
-    for _ in 0..unit::MAX_TREE_DEPTH {
-        if node.kind() != "parenthesized_expression" {
-            break;
-        }
-        match node.named_child(0) {
-            Some(inner) => node = blocks::unwrap(inner),
-            None => break,
-        }
-    }
-    node
 }
 
 /// Whether an argument is written out: a word, a parameter, text with
@@ -983,18 +800,18 @@ fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "generic_token" | "command_parameter" | "command_argument_sep" => true,
+        kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER | kinds::COMMAND_ARGUMENT_SEP => true,
         // A splat is held to a table the line writes out once the line is
         // read (see [`Variables::read`]).
-        "variable" => unit::text(&node, source).starts_with('@'),
-        "string_literal" => match node.named_child(0) {
-            Some(part) if part.kind() == "verbatim_string_characters" => true,
-            Some(part) if part.kind() == "expandable_string_literal" => {
+        kinds::VARIABLE => unit::text(&node, source).starts_with('@'),
+        kinds::STRING_LITERAL => match node.named_child(0) {
+            Some(part) if part.kind() == kinds::VERBATIM_STRING_CHARACTERS => true,
+            Some(part) if part.kind() == kinds::EXPANDABLE_STRING_LITERAL => {
                 part.named_child_count() == 0
             }
             _ => false,
         },
-        "array_literal_expression" => {
+        kinds::ARRAY_LITERAL_EXPRESSION => {
             let mut cursor = node.walk();
             let all = node
                 .named_children(&mut cursor)

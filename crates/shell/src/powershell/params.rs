@@ -7,6 +7,7 @@ use tree_sitter::Node;
 use super::blocks;
 use super::words::attach_colon;
 use super::Walker;
+use crate::powershell::kinds;
 use crate::unit::{self, Arg};
 
 /// Switch parameters (they take no value) that the rules meet.
@@ -649,19 +650,19 @@ impl Walker<'_> {
         for element in elements.children(&mut cursor) {
             let source = unit::text(&element, self.source);
             match element.kind() {
-                "," => {
+                kinds::COMMA => {
                     comma = true;
                     continue;
                 }
-                "command_argument_sep" => {
+                kinds::COMMAND_ARGUMENT_SEP => {
                     if source.contains(':') {
                         attach_colon(&mut bound.args);
                     }
                     continue;
                 }
-                "redirection" | "comment" => continue,
+                kinds::REDIRECTION | kinds::COMMENT => continue,
                 _ if !element.is_named() => continue,
-                "command_parameter" if source == "--" && bound.end.is_none() => {
+                kinds::COMMAND_PARAMETER if source == "--" && bound.end.is_none() => {
                     bound.end = Some(bound.args.len());
                     comma = false;
                     after_parameter = false;
@@ -669,7 +670,7 @@ impl Walker<'_> {
                 }
                 _ => {}
             }
-            let items = if element.kind() == "array_literal_expression"
+            let items = if element.kind() == kinds::ARRAY_LITERAL_EXPRESSION
                 && element.named_child_count() > 1
             {
                 let mut items = element.walk();
@@ -680,7 +681,7 @@ impl Walker<'_> {
             } else {
                 vec![self.expr(element)]
             };
-            let parameter = element.kind() == "command_parameter";
+            let parameter = element.kind() == kinds::COMMAND_PARAMETER;
             let joins = comma && !after_parameter && !parameter;
             match (joins, bound.args.last_mut(), bound.lists.last_mut()) {
                 (true, Some(last), Some(list)) => {

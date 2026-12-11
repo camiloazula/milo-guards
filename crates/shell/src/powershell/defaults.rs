@@ -21,6 +21,7 @@ use tree_sitter::Node;
 
 use super::session::{session_drive, Session};
 use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
+use crate::powershell::kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -71,6 +72,69 @@ struct Entry {
     /// Whether the value is a script block written out, which the cmdlet
     /// takes as one (it is read where the value is set).
     block: bool,
+}
+
+/// The nodes of a tree that matter to the table, by kind.
+struct Found<'t> {
+    assignments: Vec<Node<'t>>,
+    calls: Vec<Node<'t>>,
+    uses: Vec<Node<'t>>,
+    commands: Vec<Node<'t>>,
+}
+
+impl<'t> Found<'t> {
+    fn of(root: Node<'t>) -> Self {
+        let mut found = Self {
+            assignments: Vec::new(),
+            calls: Vec::new(),
+            uses: Vec::new(),
+            commands: Vec::new(),
+        };
+        unit::for_each_node(root, |node| match node.kind() {
+            kinds::ASSIGNMENT_EXPRESSION => found.assignments.push(node),
+            kinds::VARIABLE => found.uses.push(node),
+            kinds::COMMAND => found.commands.push(node),
+            kinds::INVOKATION_EXPRESSION => found.calls.push(node),
+            _ => {}
+        });
+        found
+    }
+}
+
+/// The nodes that start at the table, and the uses of the variable read as
+/// an entry or the table set.
+struct Table<'t> {
+    starts: HashMap<usize, Node<'t>>,
+    read: HashSet<usize>,
+}
+
+impl Table<'_> {
+    /// Whether `node` starts at the table, and if it does, note the use as
+    /// read.
+    fn reaches(&mut self, node: Node<'_>) -> bool {
+        let found = self.starts.get(&node.id()).copied();
+        if let Some(variable) = found {
+            self.read.insert(variable.id());
+        }
+        found.is_some()
+    }
+}
+
+/// One key and value a line sets, before it is an [`Entry`].
+struct Pair<'t> {
+    /// The key, when the line writes it where it can be read.
+    key: Option<Node<'t>>,
+    value: Node<'t>,
+    /// Whether the value is set as it is, not made of what was there and
+    /// this (`+=`).
+    plain: bool,
+}
+
+/// What the line sets: the pairs, and whether it sets more it cannot read.
+#[derive(Default)]
+struct Sets<'t> {
+    pairs: Vec<Pair<'t>>,
+    unread: bool,
 }
 
 /// The default parameter values a line sets, read once before its commands
@@ -128,8 +192,12 @@ fn printed(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
         match parent.kind() {
-            "pipeline" | "pipeline_chain" if parent.named_child_count() == 1 => node = parent,
-            "statement_list" => return parent.parent().is_some_and(|top| top.parent().is_none()),
+            kinds::PIPELINE | kinds::PIPELINE_CHAIN if parent.named_child_count() == 1 => {
+                node = parent;
+            }
+            kinds::STATEMENT_LIST => {
+                return parent.parent().is_some_and(|top| top.parent().is_none())
+            }
             _ => return false,
         }
     }
@@ -141,38 +209,55 @@ fn printed(node: Node<'_>) -> bool {
 fn chain(kind: &str) -> bool {
     matches!(
         kind,
-        "left_assignment_expression"
-            | "member_access"
-            | "element_access"
-            | "invokation_expression"
-            | "parenthesized_expression"
+        kinds::LEFT_ASSIGNMENT_EXPRESSION
+            | kinds::MEMBER_ACCESS
+            | kinds::ELEMENT_ACCESS
+            | kinds::INVOKATION_EXPRESSION
+            | kinds::PARENTHESIZED_EXPRESSION
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
 impl Walker<'_> {
     /// Read the defaults the tree under `root` sets (see [`Defaults`]), and
     /// add them to the session's.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn read_defaults(&mut self, root: Node<'_>) {
-        let mut unread = false;
-        let mut assignments = Vec::new();
-        let mut calls = Vec::new();
-        let mut uses = Vec::new();
-        let mut commands = Vec::new();
-        unit::for_each_node(root, |node| match node.kind() {
-            "assignment_expression" => assignments.push(node),
-            "variable" => uses.push(node),
-            "command" => commands.push(node),
-            "invokation_expression" => calls.push(node),
-            _ => {}
-        });
-        // The variable each chain starts at, when it is this one: worked out
-        // from the variable up, once for each node, so that a long chain is
-        // not walked down again from each of its calls. A line that never
-        // uses the variable has no chain to walk.
+        let found = Found::of(root);
+        let mut table = Table {
+            starts: self.chain_starts(root, &found.uses),
+            read: HashSet::new(),
+        };
+        let mut sets = Sets::default();
+        for node in found.assignments {
+            self.assignment_sets(node, &mut table, &mut sets);
+        }
+        for node in found.calls {
+            self.call_sets(node, &mut table, &mut sets);
+        }
+        // The variable reached any other way may be the table, set under
+        // another name.
+        if found.uses.into_iter().any(|node| {
+            !table.read.contains(&node.id()) && variables::root_is(node, self.source, VARIABLE)
+        }) {
+            sets.unread = true;
+        }
+        for command in found.commands {
+            sets.unread |= self.reaches_table(command);
+        }
+        let mut unread = sets.unread;
+        let entries = self.entries(sets.pairs, &mut unread);
+        let defaults = &mut self.split.powershell_defaults;
+        defaults.entries.extend(entries);
+        defaults.unread |= unread;
+        // A cmdlet may then take a parameter the line does not write for it
+        // (`'Stop-EC2Instance:Terminate'`).
+        self.split.defaults |= unread;
+    }
+
+    /// The variable each chain of member accesses and calls starts at, when
+    /// it is the table: worked out from the variable up, once for each node,
+    /// so that a long chain is not walked down again from each of its calls.
+    /// A line that never uses the variable has no chain to walk.
+    fn chain_starts<'t>(&self, root: Node<'t>, uses: &[Node<'t>]) -> HashMap<usize, Node<'t>> {
         let mut starts: HashMap<usize, Node<'_>> = uses
             .iter()
             .filter(|node| variables::root_is(**node, self.source, VARIABLE))
@@ -196,158 +281,159 @@ impl Walker<'_> {
                 starts.insert(node.id(), start);
             }
         }
-        // The uses of the variable read as an entry or the table set.
-        let mut read = HashSet::new();
-        let mut start = |node: Node<'_>| {
-            let found = starts.get(&node.id()).copied();
-            if let Some(variable) = found {
-                read.insert(variable.id());
-            }
-            found.is_some()
+        starts
+    }
+
+    /// What an assignment to the table, or to an entry of it, sets.
+    fn assignment_sets<'t>(&self, node: Node<'t>, table: &mut Table<'t>, sets: &mut Sets<'t>) {
+        let Some(left) = node.named_child(0) else {
+            return;
         };
-        let mut pairs = Vec::new();
-        for node in assignments {
-            let Some(left) = node.named_child(0) else {
-                continue;
-            };
-            if !start(left) {
-                continue;
+        if !table.reaches(left) {
+            return;
+        }
+        let Some(value) = node.child_by_field_name("value") else {
+            sets.unread = true;
+            return;
+        };
+        // `+=` and the like make a value of what was there and this.
+        let plain = self
+            .source
+            .get(left.end_byte()..value.start_byte())
+            .is_some_and(|between| between.trim() == "=");
+        // `$PSDefaultParameterValues['Remove-Item:Path'] = '~'`
+        if let Some(key) = blocks::assigned_key(left) {
+            sets.pairs.push(Pair {
+                key: Some(key),
+                value,
+                plain,
+            });
+            return;
+        }
+        // `$PSDefaultParameterValues = @{ 'Remove-Item:Path' = '~' }`
+        let literal = blocks::unwrap(value);
+        if literal.kind() != kinds::HASH_LITERAL_EXPRESSION {
+            sets.unread = true;
+            return;
+        }
+        let Some(body) = literal.named_child(0) else {
+            return;
+        };
+        let mut cursor = body.walk();
+        for entry in body.named_children(&mut cursor) {
+            let mut cursor = entry.walk();
+            let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
+            let key = parts.first().and_then(|key| key.named_child(0));
+            let value = parts
+                .last()
+                .filter(|value| value.kind() != kinds::KEY_EXPRESSION);
+            match (entry.kind(), value) {
+                (kinds::HASH_ENTRY, Some(value)) => sets.pairs.push(Pair {
+                    key,
+                    value: *value,
+                    plain: true,
+                }),
+                _ => sets.unread = true,
             }
-            let Some(value) = node.child_by_field_name("value") else {
-                unread = true;
-                continue;
-            };
-            // `+=` and the like make a value of what was there and this.
-            let plain = self
-                .source
-                .get(left.end_byte()..value.start_byte())
-                .is_some_and(|between| between.trim() == "=");
-            // `$PSDefaultParameterValues['Remove-Item:Path'] = '~'`
-            if let Some(key) = blocks::assigned_key(left) {
-                pairs.push((Some(key), value, plain));
-                continue;
-            }
-            // `$PSDefaultParameterValues = @{ 'Remove-Item:Path' = '~' }`
-            let table = blocks::unwrap(value);
-            if table.kind() != "hash_literal_expression" {
-                unread = true;
-                continue;
-            }
-            let Some(body) = table.named_child(0) else {
-                continue;
-            };
-            let mut cursor = body.walk();
-            for entry in body.named_children(&mut cursor) {
-                let mut cursor = entry.walk();
-                let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
-                let key = parts.first().and_then(|key| key.named_child(0));
-                let value = parts
-                    .last()
-                    .filter(|value| value.kind() != "key_expression");
-                match (entry.kind(), value) {
-                    ("hash_entry", Some(value)) => pairs.push((key, *value, true)),
-                    _ => unread = true,
+        }
+    }
+
+    /// What a call on the table sets.
+    fn call_sets<'t>(&self, node: Node<'t>, table: &mut Table<'t>, sets: &mut Sets<'t>) {
+        let mut cursor = node.walk();
+        let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+        let Some(object) = children.first() else {
+            return;
+        };
+        if !table.reaches(*object) {
+            // A method given the variable's name as text may get or set
+            // it (`$ExecutionContext.SessionState.PSVariable.Set(…)`).
+            sets.unread |= self.names_table_in(&children);
+            return;
+        }
+        let method = children
+            .iter()
+            .find(|child| child.kind() == kinds::MEMBER_NAME)
+            .and_then(|member| blocks::called(*member, self.source));
+        match method.as_deref() {
+            // A method only known when it runs may add one.
+            None => sets.unread = true,
+            // `.Add(key, value)`, `.set_Item(key, value)`
+            Some("add" | "set_item") => {
+                let values = children
+                    .iter()
+                    .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+                    .and_then(|list| list.named_child(0));
+                let Some(values) = values else {
+                    return;
+                };
+                let mut cursor = values.walk();
+                let mut values = values.named_children(&mut cursor);
+                match (values.next(), values.next()) {
+                    (Some(key), Some(value)) => sets.pairs.push(Pair {
+                        key: Some(key),
+                        value,
+                        plain: true,
+                    }),
+                    _ => sets.unread = true,
                 }
             }
+            // `.Remove(key)`, `.Clear()` and the reads set none.
+            Some(_) => {}
         }
-        for node in calls {
-            let mut cursor = node.walk();
-            let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-            let Some(object) = children.first() else {
-                continue;
-            };
-            if !start(*object) {
-                // A method given the variable's name as text may get or set
-                // it (`$ExecutionContext.SessionState.PSVariable.Set(…)`).
-                unread |= self.names_table_in(&children);
-                continue;
-            }
-            let method = children
-                .iter()
-                .find(|child| child.kind() == "member_name")
-                .and_then(|member| blocks::called(*member, self.source));
-            match method.as_deref() {
-                // A method only known when it runs may add one.
-                None => unread = true,
-                // `.Add(key, value)`, `.set_Item(key, value)`
-                Some("add" | "set_item") => {
-                    let values = children
-                        .iter()
-                        .find(|child| child.kind() == "argument_list")
-                        .and_then(|list| list.named_child(0));
-                    let Some(values) = values else {
-                        continue;
-                    };
-                    let mut cursor = values.walk();
-                    let mut values = values.named_children(&mut cursor);
-                    match (values.next(), values.next()) {
-                        (Some(key), Some(value)) => pairs.push((Some(key), value, true)),
-                        _ => unread = true,
-                    }
-                }
-                // `.Remove(key)`, `.Clear()` and the reads set none.
-                Some(_) => {}
-            }
-        }
-        // The variable reached any other way may be the table, set under
-        // another name.
-        if uses.into_iter().any(|node| {
-            !read.contains(&node.id()) && variables::root_is(node, self.source, VARIABLE)
-        }) {
-            unread = true;
-        }
-        for command in commands {
-            unread |= self.reaches_table(command);
-        }
+    }
+
+    /// The entries the pairs make, as many as are read: `unread` is set when
+    /// there are more.
+    fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<Entry> {
         let mut entries = Vec::new();
         let had = self.split.powershell_defaults.entries.len();
-        for (key, value, plain) in pairs {
+        for pair in pairs {
             if had + entries.len() >= MOST {
-                unread = true;
+                *unread = true;
                 break;
             }
-            let block = plain && blocks::written(value);
-            let value = if plain {
-                self.default_value(value)
-            } else {
-                Arg::Unknown(unit::text(&value, self.source).to_string())
-            };
-            let key = key.and_then(|key| blocks::plain_text(blocks::unwrap(key), self.source));
-            let (cmdlet, parameter) = match key {
-                Some(key) => {
-                    // A key without a parameter (`Disabled`) gives none.
-                    let Some((cmdlet, parameter)) = key.split_once(':') else {
-                        continue;
-                    };
-                    let parameter = parameter.trim();
-                    let plain = !parameter.is_empty() && !parameter.contains(['*', '?', '[', ']']);
-                    (
-                        Some(cmdlet.trim().to_string()),
-                        plain.then(|| parameter.to_string()),
-                    )
-                }
-                None => (None, None),
-            };
-            entries.push(Entry {
-                cmdlet,
-                parameter,
-                value,
-                block,
-            });
+            entries.extend(self.entry(pair));
         }
-        let defaults = &mut self.split.powershell_defaults;
-        defaults.entries.extend(entries);
-        defaults.unread |= unread;
-        // A cmdlet may then take a parameter the line does not write for it
-        // (`'Stop-EC2Instance:Terminate'`).
-        self.split.defaults |= unread;
+        entries
+    }
+
+    /// The entry a pair makes: none for a key without a parameter
+    /// (`Disabled`), which gives none.
+    fn entry(&mut self, pair: Pair<'_>) -> Option<Entry> {
+        let Pair { key, value, plain } = pair;
+        let block = plain && blocks::written(value);
+        let value = if plain {
+            self.default_value(value)
+        } else {
+            Arg::Unknown(unit::text(&value, self.source).to_string())
+        };
+        let key = key.and_then(|key| blocks::plain_text(blocks::unwrap(key), self.source));
+        let (cmdlet, parameter) = match key {
+            Some(key) => {
+                let (cmdlet, parameter) = key.split_once(':')?;
+                let parameter = parameter.trim();
+                let plain = !parameter.is_empty() && !parameter.contains(['*', '?', '[', ']']);
+                (
+                    Some(cmdlet.trim().to_string()),
+                    plain.then(|| parameter.to_string()),
+                )
+            }
+            None => (None, None),
+        };
+        Some(Entry {
+            cmdlet,
+            parameter,
+            value,
+            block,
+        })
     }
 
     /// Whether any argument of a method call is text that names the table.
     fn names_table_in(&self, children: &[Node<'_>]) -> bool {
         let Some(list) = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .and_then(|list| list.named_child(0))
         else {
             return false;
@@ -389,9 +475,13 @@ impl Walker<'_> {
             .is_some_and(|elements| {
                 let mut cursor = elements.walk();
                 let found = elements.named_children(&mut cursor).any(|element| {
-                    let word = matches!(element.kind(), "generic_token" | "command_parameter");
+                    let word = matches!(
+                        element.kind(),
+                        kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER
+                    );
                     if !word
-                        && (element.kind() == "command_argument_sep" || blocks::written(element))
+                        && (element.kind() == kinds::COMMAND_ARGUMENT_SEP
+                            || blocks::written(element))
                     {
                         return false;
                     }
@@ -474,14 +564,14 @@ impl Walker<'_> {
     /// known when it runs.
     pub(super) fn environment_value(&self, node: Node<'_>) -> Arg {
         let mut value = node;
-        while value.kind() != "string_literal" && value.named_child_count() == 1 {
+        while value.kind() != kinds::STRING_LITERAL && value.named_child_count() == 1 {
             match value.named_child(0) {
                 Some(only) => value = only,
                 None => break,
             }
         }
         match self.expr(value) {
-            known @ Arg::Known(_) if value.kind() == "string_literal" => known,
+            known @ Arg::Known(_) if value.kind() == kinds::STRING_LITERAL => known,
             Arg::Null => Arg::Null,
             _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
         }

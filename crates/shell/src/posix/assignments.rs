@@ -4,19 +4,31 @@
 
 use tree_sitter::Node;
 
+use crate::posix::kinds;
 use crate::startup;
 use crate::unit::{self, Arg, Attributes, Split};
+
+/// The variables a walk of the line finds set.
+pub(super) struct AssignedNames {
+    /// Every variable the line sets anywhere.
+    pub(super) names: Vec<String>,
+    /// The ones a `for` loop or a `read` sets.
+    pub(super) looped: Vec<String>,
+    /// Whether a declaration sets a variable by a name only known when it
+    /// runs.
+    pub(super) unread: bool,
+}
 
 /// The variables the line sets anywhere (assignments, also after `export`
 /// or `local`, `for` variables, `unset` and `read`), and among them the ones
 /// a `for` loop or a `read` sets: each of those holds one item of what the
 /// loop walks or the input it reads. One walk of the tree finds both, and
 /// hands each node to `also` on the way.
-pub(super) fn assigned<'t>(
+pub(super) fn assigned_names<'t>(
     root: Node<'t>,
     source: &str,
     mut also: impl FnMut(Node<'t>),
-) -> (Vec<String>, Vec<String>, bool) {
+) -> AssignedNames {
     let mut names = Vec::new();
     let mut looped = Vec::new();
     let mut unread = false;
@@ -24,19 +36,21 @@ pub(super) fn assigned<'t>(
         also(node);
         match node.kind() {
             // `cdpath[1]=/` sets `cdpath`.
-            "variable_assignment" => names.extend(node.child_by_field_name("name").map(|name| {
-                let text = unit::text(&name, source);
-                text.split('[').next().unwrap_or(text).to_string()
-            })),
+            kinds::VARIABLE_ASSIGNMENT => {
+                names.extend(node.child_by_field_name("name").map(|name| {
+                    let text = unit::text(&name, source);
+                    text.split('[').next().unwrap_or(text).to_string()
+                }));
+            }
             // `: ${CDPATH:=/}` sets it when it is empty.
-            "expansion" => names.extend(default_set(unit::text(&node, source))),
+            kinds::EXPANSION => names.extend(default_set(unit::text(&node, source))),
             // `declare -n r=CDPATH` makes `r` a name for another variable,
             // which an assignment to `r` sets.
-            "declaration_command" => {
+            kinds::DECLARATION_COMMAND => {
                 names.extend(named_by_reference(node, source));
-                unread |= declared(node, source, &mut names);
+                unread |= declared_names(node, source, &mut names);
             }
-            "unset_command" => {
+            kinds::UNSET_COMMAND => {
                 let mut cursor = node.walk();
                 names.extend(
                     node.named_children(&mut cursor)
@@ -44,14 +58,18 @@ pub(super) fn assigned<'t>(
                 );
             }
             _ => {
-                names.extend(set_by_builtin(node, source));
+                names.extend(names_set_by_builtin(node, source));
                 let found = loop_variables(node, source);
                 names.extend(found.iter().cloned());
                 looped.extend(found);
             }
         }
     });
-    (names, looped, unread)
+    AssignedNames {
+        names,
+        looped,
+        unread,
+    }
 }
 
 /// Read the words of a declaration (`export`, `declare` and the like) that
@@ -61,7 +79,7 @@ pub(super) fn assigned<'t>(
 /// any (`export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
 /// `export "$v=./bin"`), which the result says. An option and a plain name
 /// alone (`export PATH`) set nothing.
-pub(super) fn declared(node: Node<'_>, source: &str, names: &mut Vec<String>) -> bool {
+pub(super) fn declared_names(node: Node<'_>, source: &str, names: &mut Vec<String>) -> bool {
     let plain = |name: &str| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
             && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -70,7 +88,7 @@ pub(super) fn declared(node: Node<'_>, source: &str, names: &mut Vec<String>) ->
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         let text = unit::text(&child, source);
-        if child.kind() == "variable_assignment" || text.starts_with(['-', '+']) {
+        if child.kind() == kinds::VARIABLE_ASSIGNMENT || text.starts_with(['-', '+']) {
             continue;
         }
         match text.split_once('=') {
@@ -103,7 +121,7 @@ fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
     let nameref = children.iter().any(|child| {
         let text = unit::text(child, source);
-        child.kind() != "variable_assignment"
+        child.kind() != kinds::VARIABLE_ASSIGNMENT
             && text.starts_with('-')
             && !text.starts_with("--")
             && text.contains('n')
@@ -114,7 +132,7 @@ fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     let mut names = vec!["CDPATH".to_string()];
     for child in children
         .iter()
-        .filter(|child| child.kind() == "variable_assignment")
+        .filter(|child| child.kind() == kinds::VARIABLE_ASSIGNMENT)
     {
         if let Some(value) = child.child_by_field_name("value") {
             let text = unit::text(&value, source).trim_matches(['"', '\'']);
@@ -218,7 +236,7 @@ pub(super) fn plain_name(name: &str) -> Option<String> {
 
 /// What the declaration `program` (one of [`DECLARERS`]) given `words`
 /// does to the variables it names (see [`Declared`]).
-pub(super) fn declaration_effects(program: &str, words: &[Arg]) -> Declared {
+pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
     let mut flags = String::new();
     let mut unflags = String::new();
     // A word only known when it runs, before the names, may be an option or
@@ -475,7 +493,7 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
 /// set `x`, as `(( x=1 ))` does. An operand that is an arithmetic expansion
 /// is read where it stands.
 pub(super) fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
-    node.kind() == "binary_expression"
+    node.kind() == kinds::BINARY_EXPRESSION
         && node
             .child_by_field_name("operator")
             .is_some_and(|operator| {
@@ -487,7 +505,7 @@ pub(super) fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
         && ["left", "right"].into_iter().any(|side| {
             node.child_by_field_name(side).is_some_and(|operand| {
                 let text = unit::text(&operand, source);
-                operand.kind() != "arithmetic_expansion"
+                operand.kind() != kinds::ARITHMETIC_EXPANSION
                     && (text.contains('=') || text.contains("++") || text.contains("--"))
             })
         })
@@ -551,8 +569,8 @@ pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
 /// The variables a builtin that is not an assignment sets: `printf -v
 /// NAME`, the array of `mapfile` and `readarray`, and the variable of
 /// `getopts`. Any word that is not an option may be one.
-pub(super) fn set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
-    if node.kind() != "command" {
+pub(super) fn names_set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
+    if node.kind() != kinds::COMMAND {
         return Vec::new();
     }
     let Some(name) = node.child_by_field_name("name") else {
@@ -596,12 +614,12 @@ pub(super) fn set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
 /// The variable of a `for` statement, or the names a `read` is given.
 fn loop_variables(node: Node<'_>, source: &str) -> Vec<String> {
     match node.kind() {
-        "for_statement" => node
+        kinds::FOR_STATEMENT => node
             .child_by_field_name("variable")
             .map(|name| unit::text(&name, source).to_string())
             .into_iter()
             .collect(),
-        "command"
+        kinds::COMMAND
             if node
                 .child_by_field_name("name")
                 .is_some_and(|name| unit::text(&name, source) == "read") =>
@@ -621,17 +639,17 @@ fn loop_variables(node: Node<'_>, source: &str) -> Vec<String> {
 /// `unset`, and the variable of a `for` loop, which is kept apart.
 pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     unit::for_each_node(root, |node| match node.kind() {
-        "variable_assignment" => {
+        kinds::VARIABLE_ASSIGNMENT => {
             if let Some(name) = node.child_by_field_name("name") {
                 split.set(unit::text(&name, source));
             }
         }
         // `export "PATH=."`: a quoted assignment is a string, not an
         // assignment node.
-        "declaration_command" => {
+        kinds::DECLARATION_COMMAND => {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                if child.kind() != "variable_assignment" {
+                if child.kind() != kinds::VARIABLE_ASSIGNMENT {
                     let text = unit::text(&child, source).trim_matches(['"', '\'']);
                     if let Some((name, _)) = text.split_once('=') {
                         split.set(name);
@@ -639,7 +657,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
                 }
             }
         }
-        "unset_command" => {
+        kinds::UNSET_COMMAND => {
             let mut cursor = node.walk();
             for name in node.named_children(&mut cursor) {
                 let name = unit::text(&name, source);
@@ -648,7 +666,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
                 }
             }
         }
-        "for_statement" => {
+        kinds::FOR_STATEMENT => {
             if let Some(name) = node.child_by_field_name("variable") {
                 split.kept_loop(unit::text(&name, source));
             }
@@ -666,15 +684,15 @@ pub(super) fn reassigns(body: Node<'_>, name: &str, source: &str) -> bool {
     unit::for_each_node(body, |node| {
         let text = unit::text(&node, source);
         found |= match node.kind() {
-            "function_definition" => true,
-            "variable_assignment" => node
+            kinds::FUNCTION_DEFINITION => true,
+            kinds::VARIABLE_ASSIGNMENT => node
                 .child_by_field_name("name")
                 .is_some_and(|assigned| unit::text(&assigned, source) == name),
-            "unset_command" => text.split_whitespace().any(|word| word == name),
-            "for_statement" => node
+            kinds::UNSET_COMMAND => text.split_whitespace().any(|word| word == name),
+            kinds::FOR_STATEMENT => node
                 .child_by_field_name("variable")
                 .is_some_and(|inner| unit::text(&inner, source) == name),
-            "binary_expression" => {
+            kinds::BINARY_EXPRESSION => {
                 node.child_by_field_name("left")
                     .is_some_and(|left| unit::text(&left, source) == name)
                     && node.children(&mut node.walk()).any(|part| {
@@ -685,13 +703,13 @@ pub(super) fn reassigns(body: Node<'_>, name: &str, source: &str) -> bool {
                         }
                     })
             }
-            "postfix_expression" | "unary_expression" => {
+            kinds::POSTFIX_EXPRESSION | kinds::UNARY_EXPRESSION => {
                 text.contains(name) && (text.contains("++") || text.contains("--"))
             }
-            "expansion" => text
+            kinds::EXPANSION => text
                 .strip_prefix(set.as_str())
                 .is_some_and(|rest| rest.starts_with(":=") || rest.starts_with('=')),
-            "declaration_command" => text.contains(name),
+            kinds::DECLARATION_COMMAND => text.contains(name),
             _ => false,
         };
     });
@@ -701,34 +719,34 @@ pub(super) fn reassigns(body: Node<'_>, name: &str, source: &str) -> bool {
 /// The nodes a chain of `&&`, `||` and `|` is made of, around the commands
 /// in it: zsh's short `repeat N cmd` repeats the chain `cmd` starts.
 pub(super) const CHAINS: [&str; 4] = [
-    "list",
-    "pipeline",
-    "negated_command",
-    "redirected_statement",
+    kinds::LIST,
+    kinds::PIPELINE,
+    kinds::NEGATED_COMMAND,
+    kinds::REDIRECTED_STATEMENT,
 ];
 
 /// The kinds of node that are a statement of their own: the right side of
 /// an `&&` after one runs when it succeeded, whatever a `cd` before it did
 /// (see [`Split::statement`]).
 pub(super) const STATEMENTS: [&str; 18] = [
-    "command",
-    "redirected_statement",
-    "variable_assignment",
-    "variable_assignments",
-    "declaration_command",
-    "unset_command",
-    "test_command",
-    "negated_command",
-    "list",
-    "pipeline",
-    "subshell",
-    "compound_statement",
-    "if_statement",
-    "case_statement",
-    "while_statement",
-    "for_statement",
-    "c_style_for_statement",
-    "function_definition",
+    kinds::COMMAND,
+    kinds::REDIRECTED_STATEMENT,
+    kinds::VARIABLE_ASSIGNMENT,
+    kinds::VARIABLE_ASSIGNMENTS,
+    kinds::DECLARATION_COMMAND,
+    kinds::UNSET_COMMAND,
+    kinds::TEST_COMMAND,
+    kinds::NEGATED_COMMAND,
+    kinds::LIST,
+    kinds::PIPELINE,
+    kinds::SUBSHELL,
+    kinds::COMPOUND_STATEMENT,
+    kinds::IF_STATEMENT,
+    kinds::CASE_STATEMENT,
+    kinds::WHILE_STATEMENT,
+    kinds::FOR_STATEMENT,
+    kinds::C_STYLE_FOR_STATEMENT,
+    kinds::FUNCTION_DEFINITION,
 ];
 
 /// Whether `name`, a command's name, is a bare `word`: `}`, the reserved
@@ -740,5 +758,5 @@ pub(super) fn bare_word(name: Node<'_>, source: &str, word: &str) -> bool {
     name.named_child_count() == 1
         && name
             .named_child(0)
-            .is_some_and(|child| child.kind() == "word" && unit::text(&child, source) == word)
+            .is_some_and(|child| child.kind() == kinds::WORD && unit::text(&child, source) == word)
 }

@@ -6,7 +6,7 @@
 //! answers; it reads what the guard keeps anyway.
 
 use crate::unit::Parsed;
-use crate::{assessed, Assessment, Paths, Reading, Shell};
+use crate::{assessed, Assessment, Paths, Purpose, Reading, Shell};
 
 /// How many times the bytes of text the grammars parse for a line their
 /// lexers may be handed, beside [`MAX_LEXED_BASE`], before the line is
@@ -85,7 +85,7 @@ impl Grammar {
 /// given is the first read's, the one every later read starts from.
 #[must_use]
 pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
-    match Reading::new(line, shell, paths, false, false)
+    match Reading::new(line, shell, paths, Purpose::Classify)
         .split
         .grammar()
     {
@@ -101,7 +101,7 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
 /// as a PowerShell line that makes a drive is, counts afresh each time).
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
-    let reading = Reading::new(line, shell, paths, false, false);
+    let reading = Reading::new(line, shell, paths, Purpose::Classify);
     let (handed, parsed) = reading.split.lexed();
     #[cfg(feature = "inline")]
     let reader = reading
@@ -137,7 +137,7 @@ pub struct Ranges {
 /// Read `line` as [`crate::locate`] does, and say the work it took.
 #[must_use]
 pub fn ranges(line: &str, shell: Shell, paths: &Paths) -> Ranges {
-    let reading = Reading::new(line, shell, paths, false, true);
+    let reading = Reading::new(line, shell, paths, Purpose::Locate);
     let (located, work) = crate::located::counted(line, &reading);
     let (_, parsed) = reading.split.lexed();
     Ranges {

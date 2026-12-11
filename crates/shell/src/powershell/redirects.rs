@@ -7,6 +7,7 @@ use tree_sitter::Node;
 
 use super::words::unescape;
 use super::{is_script_block, Walker};
+use crate::powershell::kinds;
 use crate::unit::{self, Arg, OpensFrom};
 use crate::{Rule, Shell};
 
@@ -142,22 +143,24 @@ impl Walker<'_> {
         // A parameter after a `1>` (`1> --hard`) may or may not be the file
         // it writes: the guard keeps it an argument and cannot place the
         // redirect.
-        if state.pending && kind == "command_parameter" {
+        if state.pending && kind == kinds::COMMAND_PARAMETER {
             state.pending = false;
             self.unclear_redirect(child);
         }
         // The file a `1>` is followed by.
-        let target = state.pending && !matches!(kind, "command_argument_sep" | "comment");
+        let target = state.pending && !matches!(kind, kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT);
         let bare = match kind {
-            "generic_token" | "command_parameter" if !target => bare_redirect(text),
+            kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER if !target => bare_redirect(text),
             // A name or a list that holds a `>` (`echo>f`, `x>a,b`).
             // Also after `&` or `.`, where the name is wrapped in a
             // `command_name_expr`.
-            "command_name" | "command_name_expr" if !target && text.contains('>') => Bare::Unclear,
-            "array_literal_expression" if !target => {
+            kinds::COMMAND_NAME | kinds::COMMAND_NAME_EXPR if !target && text.contains('>') => {
+                Bare::Unclear
+            }
+            kinds::ARRAY_LITERAL_EXPRESSION if !target => {
                 let mut arrow = false;
                 unit::for_each_node(child, |inner| {
-                    arrow |= inner.kind() == "generic_token"
+                    arrow |= inner.kind() == kinds::GENERIC_TOKEN
                         && unit::text(&inner, self.source).contains('>');
                 });
                 if arrow {
@@ -171,7 +174,7 @@ impl Walker<'_> {
         if bare == Bare::Unclear {
             self.unclear_redirect(child);
         }
-        if kind != "redirection" && !target && !matches!(bare, Bare::Redirect { .. }) {
+        if kind != kinds::REDIRECTION && !target && !matches!(bare, Bare::Redirect { .. }) {
             // A job's block is read once the rest of the command is.
             if let Some(blocks) = state.job.as_mut().filter(|_| is_script_block(child)) {
                 blocks.push(child.id());
@@ -249,11 +252,12 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let writes = children.iter().any(|child| {
-            child.kind() == "file_redirection_operator" && unit::text(child, self.source) != "<"
+            child.kind() == kinds::FILE_REDIRECTION_OPERATOR
+                && unit::text(child, self.source) != "<"
         });
         let Some(file) = children
             .iter()
-            .find(|child| child.kind() == "redirected_file_name")
+            .find(|child| child.kind() == kinds::REDIRECTED_FILE_NAME)
         else {
             return;
         };
@@ -263,14 +267,14 @@ impl Walker<'_> {
         let mut cursor = file.walk();
         let target = file
             .named_children(&mut cursor)
-            .find(|child| child.kind() != "command_argument_sep")
+            .find(|child| child.kind() != kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(
                 || Arg::Unknown(unit::text(file, self.source).to_string()),
                 |value| self.expr(value),
             );
         let range = file
             .named_children(&mut file.walk())
-            .find(|child| child.kind() != "command_argument_sep")
+            .find(|child| child.kind() != kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(|| file.byte_range(), |value| value.byte_range());
         let file = self.spot(range, &target, true);
         self.split.write_at(Shell::PowerShell, target, file);

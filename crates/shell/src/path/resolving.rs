@@ -1,0 +1,151 @@
+//! Resolving a path text against the working folder into the path it names.
+
+use std::path::PathBuf;
+
+use milo_guards_core::Spelling;
+
+use super::{
+    brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, ShellResolver,
+    Start,
+};
+use crate::unit::Arg;
+use crate::Shell;
+
+impl ShellResolver {
+    /// The absolute path `text` (already joined to where an earlier `cd`
+    /// moved) names, by its spelling: `~` and `..` applied, the working
+    /// directory in front of a relative one, nothing read from the disk. `None`
+    /// for what is not a place on a disk: a device, a PowerShell drive that is
+    /// not a disk (`HKLM:`, `Env:`), a path on another drive's own working
+    /// directory, and what cannot be spelled out (`~user`).
+    pub(crate) fn absolute(&self, text: &str, shell: Shell) -> Option<PathBuf> {
+        self.resolved(text, shell, Dots::Applied)
+    }
+
+    /// The absolute path the system opens for `text`: as [`absolute`](Self::absolute),
+    /// but every `..` stays where it was written, since the system applies it
+    /// after the link before it (core's `ShellResolver::opened`).
+    pub(crate) fn opened(&self, text: &str, shell: Shell) -> Option<PathBuf> {
+        self.resolved(text, shell, Dots::Kept)
+    }
+
+    pub(super) fn resolved(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
+        let shell = self.reading(text, shell);
+        if brace_list(text)
+            || device(text, shell).is_some()
+            || self.made_drive(text, shell).is_some()
+        {
+            return None;
+        }
+        let flavour = flavour(shell);
+        let make = |spelling| match dots {
+            Dots::Applied => self.core.absolute(spelling, flavour),
+            Dots::Kept => self.core.opened(spelling, flavour),
+        };
+        // `FileSystem::C:\x` is the provider's own path to `C:\x`.
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
+                return provider
+                    .eq_ignore_ascii_case("filesystem")
+                    .then(|| self.resolved(rest, shell, dots))
+                    .flatten();
+            }
+        }
+        match start(text, shell) {
+            Start::Plain => make(Spelling::Plain(text)),
+            Start::Home(rest) => make(Spelling::Home(rest)),
+            Start::Temp(rest) => make(Spelling::Home(&in_temp(rest))),
+            // cmd's working directory for that drive is not shown.
+            Start::DriveRelative(..) if shell == Shell::Cmd => None,
+            Start::DriveRelative(letter, rest) => self
+                .on_cwd_drive(letter, rest)
+                .and_then(|rest| make(Spelling::Plain(rest))),
+            Start::Provider(..) | Start::Unknown => None,
+        }
+    }
+
+    /// Whether `arg`, written from `dir`, is a file that cannot be placed:
+    /// not a device, and unknown by itself or by where `dir` moved to.
+    pub(crate) fn unplaced(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        let shell = self.reading_of(dir, arg, shell);
+        if is_device(arg, shell) {
+            return false;
+        }
+        within(dir, arg, shell).is_unknown()
+    }
+
+    /// Whether a link the caller names has a wildcard or a brace in its
+    /// name, so a word that spells one is that name.
+    pub(crate) fn wild_links(&self) -> bool {
+        self.linked == Linked::Wild
+    }
+
+    /// Whether `arg`, written from `dir`, goes on its way through more links
+    /// than any system follows, a link the caller could not read or the
+    /// guard could not place, or past the work a line may spend (see
+    /// [`milo_guards_core::Resolver::lost`]): a read of it is not one of a
+    /// place the line shows.
+    pub(crate) fn lost(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        if self.linked == Linked::None {
+            return false;
+        }
+        let arg = within(dir, arg, shell);
+        let Some(text) = arg.known() else {
+            return false;
+        };
+        if brace_list(text)
+            || device(text, shell).is_some()
+            || self.made_drive(text, shell).is_some()
+        {
+            return false;
+        }
+        let flavour = flavour(shell);
+        match start(text, shell) {
+            Start::Plain => self.core.lost(Spelling::Plain(text), flavour),
+            Start::Home(rest) => self.core.lost(Spelling::Home(rest), flavour),
+            Start::Temp(rest) => self.core.lost(Spelling::Home(&in_temp(rest)), flavour),
+            Start::DriveRelative(letter, rest) => self
+                .on_cwd_drive(letter, rest)
+                .is_some_and(|rest| self.core.lost(Spelling::Plain(rest), flavour)),
+            Start::Provider(..) | Start::Unknown => false,
+        }
+    }
+
+    /// Whether `arg`, written from `dir`, names a place on another machine:
+    /// a UNC path (`\\server\share`, `//server/share`,
+    /// `\\?\UNC\server\share`) in PowerShell or cmd. Reading it contacts
+    /// the server, which is offered the user's credentials.
+    ///
+    /// The spelling is read by core's `spelling::network`.
+    pub(crate) fn network(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        if shell == Shell::Posix {
+            return false;
+        }
+        let arg = within(dir, arg, shell);
+        let Some(mut text) = arg.known() else {
+            return false;
+        };
+        // `FileSystem::\\server\share`
+        if shell == Shell::PowerShell {
+            if let Some((provider, rest)) = text.split_once("::") {
+                let provider = provider.rsplit('\\').next().unwrap_or(provider);
+                if provider.eq_ignore_ascii_case("filesystem") {
+                    text = rest;
+                }
+            }
+        }
+        milo_guards_core::spelling::network(text, flavour(shell))
+            || (self.linked != Linked::None && self.lands_on_share(text, shell))
+    }
+
+    /// Whether a link the caller named takes `text` to another machine.
+    pub(super) fn lands_on_share(&self, text: &str, shell: Shell) -> bool {
+        let flavour = flavour(shell);
+        match start(text, shell) {
+            Start::Plain => self.core.lands_on_share(Spelling::Plain(text), flavour),
+            Start::Home(rest) => self.core.lands_on_share(Spelling::Home(rest), flavour),
+            _ => false,
+        }
+    }
+}
