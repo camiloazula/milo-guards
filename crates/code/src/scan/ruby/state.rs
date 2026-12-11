@@ -30,6 +30,23 @@ pub(super) struct Conditionals {
     pub(super) colon: bool,
 }
 
+/// A literal of the Ruby scan's stack: what ends it, what it reads and what
+/// it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Quote {
+    /// The byte that closes it.
+    pub(super) close: u8,
+    /// The byte that opens it again inside it (a `%` literal's paired
+    /// delimiter), or none.
+    pub(super) open: u8,
+    /// Whether it reads `#{…}`.
+    pub(super) interp: bool,
+    /// How deep it nests its delimiter.
+    pub(super) nest: usize,
+    /// What it is.
+    pub(super) kind: Lit,
+}
+
 /// What a frame of the Ruby scan's stack is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rb {
@@ -38,21 +55,27 @@ pub(super) enum Rb {
     /// A block a keyword opened, to its `end`, and whether the head of a
     /// loop is still open (a `do` there is the loop's own).
     Block { head: bool },
-    /// A literal: the byte that closes it, the one that opens it again
-    /// inside it (a `%` literal's paired delimiter, or none), whether it
-    /// reads `#{…}`, how deep it nests its delimiter, and what it is.
-    Text {
-        close: u8,
-        open: u8,
-        interp: bool,
-        nest: usize,
-        kind: Lit,
-    },
+    /// A literal.
+    Text(Quote),
     /// The code of a `#{…}` field.
     Field,
     /// The body of a heredoc (by its place among the heredocs), and
     /// whether the scan is at the start of one of its lines.
     Heredoc(usize, bool),
+}
+
+impl Quote {
+    /// A literal that closes at `close`, with the other fields at their
+    /// start: no delimiter that opens it again, and not nested.
+    pub(super) fn new(close: u8, interp: bool, kind: Lit) -> Self {
+        Self {
+            close,
+            open: 0,
+            interp,
+            nest: 0,
+            kind,
+        }
+    }
 }
 
 /// A heredoc the Ruby scan met: its word, whether its end may be indented
@@ -100,7 +123,7 @@ pub(super) struct RubyScan {
 
 impl RubyScan {
     pub(super) fn push(&mut self, frame: Rb) {
-        if matches!(frame, Rb::Text { .. }) {
+        if matches!(frame, Rb::Text(_)) {
             self.literals += 1;
             if self.literals > MAX_RUBY_LITERALS {
                 self.marks += 1;
@@ -114,7 +137,7 @@ impl RubyScan {
     pub(super) fn pop(&mut self) {
         if let Some(frame) = self.frames.pop() {
             self.levels -= 1;
-            if matches!(frame, Rb::Text { .. }) {
+            if matches!(frame, Rb::Text(_)) {
                 self.literals -= 1;
             }
         }
