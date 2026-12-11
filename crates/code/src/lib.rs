@@ -61,6 +61,7 @@ mod names;
 #[cfg(feature = "perl")]
 mod perl;
 mod python;
+mod reader;
 #[cfg(feature = "ruby")]
 mod ruby;
 mod scan;
@@ -80,6 +81,7 @@ pub(crate) use self::literals::{
     mode, writes,
 };
 pub use self::literals::{is_data_url, is_foreign_module};
+pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
 pub(crate) use self::words::argument_lists;
 pub use unit::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
@@ -192,6 +194,14 @@ impl Reading {
     }
 }
 
+/// What `ask` answers of `code`, and what its parse did, given a budget of
+/// its own.
+fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, unit::Spent) {
+    let budget = Budget::new(code.len());
+    let answer = ask(&budget);
+    (answer, budget.spent())
+}
+
 /// Read `code` in `language`: what it does to files and what it runs.
 ///
 /// What the reader finds is kept wherever the code comes from and however it
@@ -208,35 +218,14 @@ pub fn read(language: Language, code: &str) -> Reading {
 
 /// [`read`], and what its parses did.
 pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, unit::Spent) {
-    let budget = Budget::new(code.len());
-    let reading = budget.read(language, code);
-    (reading, budget.spent())
+    counted(code, |budget| budget.read(language, code))
 }
 
 impl Budget {
     /// [`read`] `code` in `language`, within what is left of this budget.
     #[must_use]
     pub fn read(&self, language: Language, code: &str) -> Reading {
-        let mut reading = match language {
-            Language::Python => python::read(code, self),
-            Language::JavaScript => javascript::read(code, self),
-            #[cfg(feature = "ruby")]
-            Language::Ruby => ruby::read(code, self),
-            #[cfg(not(feature = "ruby"))]
-            Language::Ruby => {
-                let mut reading = Reading::default();
-                reading.unread(code);
-                reading
-            }
-            #[cfg(feature = "perl")]
-            Language::Perl => perl::read(code, self),
-            #[cfg(not(feature = "perl"))]
-            Language::Perl => {
-                let mut reading = Reading::default();
-                reading.unread(code);
-                reading
-            }
-        };
+        let mut reading = reader(language).read(code, self);
         reading.acts = mark_environment(std::mem::take(&mut reading.acts));
         reading
     }
@@ -264,52 +253,19 @@ impl Budget {
     /// left of this budget.
     #[must_use]
     pub fn parses(&self, language: Language, code: &str) -> bool {
-        match language {
-            Language::Python => python::parses(code, self),
-            Language::JavaScript => javascript::parses(code, self),
-            #[cfg(feature = "ruby")]
-            Language::Ruby => ruby::parses(code, self),
-            #[cfg(not(feature = "ruby"))]
-            Language::Ruby => false,
-            #[cfg(feature = "perl")]
-            Language::Perl => perl::parses(code, self),
-            #[cfg(not(feature = "perl"))]
-            Language::Perl => false,
-        }
+        reader(language).parses(code, self)
     }
 
     /// [`gives_input`], within what is left of this budget.
     #[must_use]
     pub fn gives_input(&self, language: Language, code: &str) -> bool {
-        match language {
-            Language::Python => python::gives_input(code, self),
-            Language::JavaScript => javascript::gives_input(code, self),
-            #[cfg(feature = "ruby")]
-            Language::Ruby => ruby::gives_input(code, self),
-            #[cfg(not(feature = "ruby"))]
-            Language::Ruby => true,
-            #[cfg(feature = "perl")]
-            Language::Perl => perl::gives_input(code, self),
-            #[cfg(not(feature = "perl"))]
-            Language::Perl => true,
-        }
+        reader(language).gives_input(code, self)
     }
 
     /// [`gives_shell_a_list`], within what is left of this budget.
     #[must_use]
     pub fn gives_shell_a_list(&self, language: Language, code: &str) -> bool {
-        match language {
-            Language::Python => python::gives_shell_a_list(code, self),
-            Language::JavaScript => javascript::gives_shell_a_list(code, self),
-            #[cfg(feature = "ruby")]
-            Language::Ruby => ruby::gives_shell_a_list(code, self),
-            #[cfg(not(feature = "ruby"))]
-            Language::Ruby => true,
-            #[cfg(feature = "perl")]
-            Language::Perl => perl::gives_shell_a_list(code, self),
-            #[cfg(not(feature = "perl"))]
-            Language::Perl => true,
-        }
+        reader(language).gives_shell_a_list(code, self)
     }
 }
 
@@ -337,24 +293,12 @@ pub fn parses(language: Language, code: &str) -> bool {
 /// none, and is told by [`Budget`] being spent.
 #[must_use]
 pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
-    match language {
-        #[cfg(feature = "ruby")]
-        Language::Ruby => scan::ruby_refusal(code),
-        #[cfg(feature = "perl")]
-        Language::Perl => scan::perl_refusal(code),
-        Language::JavaScript => scan::javascript_refusal(code),
-        _ => {
-            let _ = code;
-            None
-        }
-    }
+    reader(language).refusal(code)
 }
 
 /// [`parses`], and what its parse did.
 pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, unit::Spent) {
-    let budget = Budget::new(code.len());
-    let answer = budget.parses(language, code);
-    (answer, budget.spent())
+    counted(code, |budget| budget.parses(language, code))
 }
 
 /// Whether `code` in `language` may hand a program it starts something to
@@ -374,9 +318,7 @@ pub fn gives_input(language: Language, code: &str) -> bool {
 
 /// [`gives_input`], and what its parse did.
 pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, unit::Spent) {
-    let budget = Budget::new(code.len());
-    let answer = budget.gives_input(language, code);
-    (answer, budget.spent())
+    counted(code, |budget| budget.gives_input(language, code))
 }
 
 /// Whether `code` in `language` may hand a shell a list of words. It answers
@@ -404,9 +346,7 @@ pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
 
 /// [`gives_shell_a_list`], and what its parse did.
 pub(crate) fn gives_shell_a_list_counted(language: Language, code: &str) -> (bool, unit::Spent) {
-    let budget = Budget::new(code.len());
-    let answer = budget.gives_shell_a_list(language, code);
-    (answer, budget.spent())
+    counted(code, |budget| budget.gives_shell_a_list(language, code))
 }
 
 /// Whether the code is read whole (see [`understand`]).
@@ -463,9 +403,7 @@ pub fn understand(language: Language, code: &str) -> Understanding {
 
 /// [`understand`], and what its parse did.
 pub(crate) fn understand_counted(language: Language, code: &str) -> (Understanding, unit::Spent) {
-    let budget = Budget::new(code.len());
-    let understood = budget.understand(language, code);
-    (understood, budget.spent())
+    counted(code, |budget| budget.understand(language, code))
 }
 
 /// Whether `code` that Python 2 runs is read whole: the same subset as
