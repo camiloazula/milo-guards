@@ -1,0 +1,657 @@
+//! The .NET calls a line makes (`[IO.File]::ReadAllText`, `WebClient`
+//! methods, archive and secret calls) and the rules each is judged by.
+
+use tree_sitter::Node;
+
+use super::blocks;
+use super::{variable_name, variables, Walker};
+use crate::said::Said;
+use crate::startup;
+use crate::unit::{self, Arg, Stage, Unit};
+use crate::{Rule, Shell};
+
+/// The .NET methods that read a file they are given by name: `[IO.File]`'s
+/// reads and opens.
+const READS_FILE: [&str; 11] = [
+    "readalltext",
+    "readalllines",
+    "readallbytes",
+    "readlines",
+    "openread",
+    "opentext",
+    "readalltextasync",
+    "readalllinesasync",
+    "readallbytesasync",
+    "readlinesasync",
+    "openreadasync",
+];
+
+/// The .NET methods that make a request of an address they are given:
+/// `Net.WebClient`'s downloads and opens, and `HttpClient`'s gets and
+/// deletes. The address can carry a secret (`https://x/?k=$k`).
+const REQUESTS: [&str; 22] = [
+    "downloadstring",
+    "downloadstringasync",
+    "downloadstringtaskasync",
+    "downloaddata",
+    "downloaddataasync",
+    "downloaddatataskasync",
+    "downloadfile",
+    "downloadfileasync",
+    "downloadfiletaskasync",
+    "openread",
+    "openreadasync",
+    "openreadtaskasync",
+    "openwrite",
+    "openwriteasync",
+    "openwritetaskasync",
+    "getasync",
+    "getstringasync",
+    "getbytearrayasync",
+    "getstreamasync",
+    "getfromjsonasync",
+    "deleteasync",
+    "deletefromjsonasync",
+];
+
+/// The methods that write what they are given to a stream: on a network
+/// stream (see [`Walker::is_stream`]), they send it.
+const WRITES: [&str; 5] = [
+    "write",
+    "writeasync",
+    "writebyte",
+    "writeline",
+    "writelineasync",
+];
+
+/// The .NET methods that upload a file they are given by name:
+/// `Net.WebClient`'s `UploadFile`.
+const UPLOADS_FILE: [&str; 3] = ["uploadfile", "uploadfileasync", "uploadfiletaskasync"];
+
+/// The .NET methods that send data they are given: `Net.WebClient`'s
+/// uploads, `HttpClient`'s posts, a socket's or a mail client's sends.
+const UPLOADS_DATA: [&str; 15] = [
+    "uploaddata",
+    "uploaddataasync",
+    "uploaddatataskasync",
+    "uploadstring",
+    "uploadstringasync",
+    "uploadstringtaskasync",
+    "uploadvalues",
+    "uploadvaluesasync",
+    "uploadvaluestaskasync",
+    "postasync",
+    "putasync",
+    "patchasync",
+    "sendasync",
+    "send",
+    "sendmailasync",
+];
+
+/// The id in `[System.Diagnostics.Process]::GetProcessById(1234)`, when the
+/// text is exactly that call (or the same with the namespace left out) and
+/// the id is written out in digits.
+pub(super) fn process_by_id(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let id = [
+        "[system.diagnostics.process]::getprocessbyid(",
+        "[diagnostics.process]::getprocessbyid(",
+        "[process]::getprocessbyid(",
+    ]
+    .iter()
+    .find_map(|call| lower.strip_prefix(call))?
+    .strip_suffix(')')?;
+    (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then(|| id.to_string())
+}
+
+/// The arguments of a method call, each unwrapped from the chain of one-child
+/// nodes the grammar wraps it in; `children` are the call's parts.
+fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
+    let Some(list) = children
+        .iter()
+        .find(|child| child.kind() == "argument_list")
+        .and_then(|list| list.named_child(0))
+    else {
+        return Vec::new();
+    };
+    let mut cursor = list.walk();
+    list.named_children(&mut cursor)
+        .map(|mut argument| {
+            while argument.kind().ends_with("argument_expression")
+                && argument.named_child_count() == 1
+            {
+                match argument.named_child(0) {
+                    Some(inner) => argument = inner,
+                    None => break,
+                }
+            }
+            argument
+        })
+        .collect()
+}
+
+/// Whether a type literal (`[IO.Compression.ZipFile]`) names the type whose
+/// full name, lower case, is `full`: the name written is all of it, or its
+/// end after a dot (`[ZipFile]` under `using namespace`), so neither
+/// `[Evil.MyZipFile]` nor `[Evil.ZipFile]` is `ZipFile`.
+fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
+    let written = unit::text(&literal, source)
+        .trim_matches(['[', ']'])
+        .trim()
+        .to_ascii_lowercase();
+    !written.is_empty()
+        && full
+            .strip_suffix(written.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+}
+
+/// What a .NET method does to files or the system, by its lower-case name:
+/// `object` is the lower-case text it is called on, and `file_like` whether
+/// that is a type that touches the file system, registry or network. Also what
+/// `ForEach-Object` calls when it is given the method's name.
+pub(super) fn dotnet_rule(
+    method: &str,
+    object: &str,
+    file_like: bool,
+) -> Option<(Rule, &'static str)> {
+    Some(match method {
+        "invoke" | "invokereturnasis" | "invokewithcontext" | "begininvoke" | "invokeasync" => {
+            (Rule::Unknown, "invokes code the guard does not read")
+        }
+        "delete" | "moveto" | "deletesubkey" | "deletesubkeytree" | "deletevalue" => {
+            (Rule::Delete, "calls .NET to delete or move files")
+        }
+        "move" if file_like => (Rule::Delete, "calls .NET to delete or move files"),
+        "writealltext" | "writeallbytes" | "writealllines" | "appendalltext" | "appendalllines"
+        | "createtext" | "appendtext" | "appendallbytes" | "downloadfile" => {
+            (Rule::Overwrite, "calls .NET to write files")
+        }
+        "copy" | "open" | "openwrite" | "create" | "createnew" | "opentext" | "replace"
+            if file_like =>
+        {
+            (Rule::Overwrite, "calls .NET to write or open files")
+        }
+        "setaccesscontrol" if file_like => (Rule::Permissions, "calls .NET to change permissions"),
+        "setenvironmentvariable" => (
+            Rule::SystemSettings,
+            "calls .NET to change environment variables",
+        ),
+        "start" if object.contains("process") => (Rule::Unknown, "calls .NET to start a program"),
+        _ => return None,
+    })
+}
+
+impl Walker<'_> {
+    /// Whether `node` opens a network stream: it calls `GetStream()`
+    /// somewhere (`$tcp.GetStream()`, `[Net.Security.SslStream]::new(
+    /// $tcp.GetStream())`), short of an assignment nested in it, which is
+    /// read on its own.
+    pub(super) fn opens_stream(&self, node: Node<'_>) -> bool {
+        let mut found = false;
+        unit::for_each_node_until(node, |inner| {
+            if found || (inner.id() != node.id() && inner.kind() == "assignment_expression") {
+                return false;
+            }
+            if inner.kind() == "member_name" {
+                found = unit::text(&inner, self.source).eq_ignore_ascii_case("getstream");
+            }
+            !found
+        });
+        found
+    }
+
+    /// Whether the object of a method call is a network stream: one opened
+    /// in it, or a variable set from one.
+    fn is_stream(&self, object: Node<'_>) -> bool {
+        if object.kind() == "variable" {
+            return variable_name(unit::text(&object, self.source))
+                .is_some_and(|name| self.streams.contains(&name));
+        }
+        self.opens_stream(object)
+    }
+
+    /// The arguments a method call is given, as the guard reads each;
+    /// `children` are the call's parts.
+    fn call_arguments(&self, children: &[Node<'_>]) -> Vec<Arg> {
+        argument_nodes(children)
+            .into_iter()
+            .map(|argument| self.expr(argument))
+            .collect()
+    }
+
+    /// A .NET call that reads a secret or sends what it is given: it is
+    /// judged as the cmdlet that does the same. A read of a file
+    /// (`[IO.File]::ReadAllText('.env')`, a reader or stream opened on it,
+    /// `[IO.StreamReader]::new('.env')`) is a `Get-Content` of it, a read of
+    /// the environment (`[Environment]::GetEnvironmentVariables()`) a
+    /// `Get-ChildItem env:`, an upload (`$wc.UploadFile(url, f)`,
+    /// `$wc.UploadString(url, $b)`, `$client.PostAsync(url, $content)`, a
+    /// `Write` on a network stream) an `Invoke-RestMethod` that posts each
+    /// argument, a file for `UploadFile` and a body for the others, and a
+    /// request (`$wc.DownloadString(url)`, `$client.GetAsync(url)`,
+    /// `[Net.WebRequest]::Create(url)`) an `Invoke-WebRequest` of its
+    /// arguments, whose address can carry a secret. Whether it sends is
+    /// returned: what its object and arguments run is then handed to it.
+    fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
+        let names = children
+            .iter()
+            .find(|child| child.kind() == "argument_list")
+            .map(|list| variables(*list, self.source))
+            .unwrap_or_default();
+        let unit = |program: &str, args: Vec<Arg>| {
+            let mut unit = Unit::new(
+                Shell::PowerShell,
+                Arg::Known(program.to_string()),
+                args,
+                stage,
+            );
+            unit.names = Some(names.clone());
+            unit
+        };
+        let known = |text: &str| Arg::Known(text.to_string());
+        // The type a static method is called on (`[IO.File]`), as written.
+        let type_name = children
+            .first()
+            .filter(|object| object.kind() == "type_literal")
+            .map(|object| {
+                unit::text(object, self.source)
+                    .trim_matches(['[', ']'])
+                    .to_ascii_lowercase()
+            })
+            .unwrap_or_default();
+        let opens_file = method == "new"
+            && ["streamreader", "filestream", "fileinfo"]
+                .iter()
+                .any(|kind| type_name.ends_with(kind));
+        let mut arguments = self.call_arguments(children);
+        let mut sends = false;
+        if READS_FILE.contains(&method) || opens_file {
+            if let Some(path) = arguments.first() {
+                self.split.push(unit("Get-Content", vec![path.clone()]));
+            }
+            // `$wc.OpenRead(url)` is also a request.
+            if !method.starts_with("openread") || type_name.ends_with("file") {
+                return false;
+            }
+        }
+        let requests = !arguments.is_empty()
+            && (REQUESTS.contains(&method)
+                || (matches!(method, "create" | "createhttp" | "createdefault")
+                    && type_name.ends_with("webrequest")));
+        let parameter = if UPLOADS_FILE.contains(&method) {
+            Some("-InFile")
+        } else if UPLOADS_DATA.contains(&method)
+            || (WRITES.contains(&method) && children.first().is_some_and(|o| self.is_stream(*o)))
+        {
+            Some("-Body")
+        } else {
+            None
+        };
+        match method {
+            // One variable is what `Get-ChildItem env:NAME` lists; a name
+            // only known when it runs may be any of them.
+            "getenvironmentvariables" | "getenvironmentvariable" => {
+                let name = arguments
+                    .first()
+                    .and_then(Arg::known)
+                    .filter(|_| method == "getenvironmentvariable");
+                let drive = format!("env:{}", name.unwrap_or_default());
+                self.split
+                    .push(unit("Get-ChildItem", vec![Arg::Known(drive)]));
+            }
+            _ if requests => {
+                self.split
+                    .push(unit("Invoke-WebRequest", std::mem::take(&mut arguments)));
+                sends = true;
+            }
+            _ => {
+                if let Some(parameter) = parameter {
+                    let mut args = vec![known("-Method"), known("Post")];
+                    for argument in arguments {
+                        args.push(known(parameter));
+                        args.push(argument);
+                    }
+                    self.split.push(unit("Invoke-RestMethod", args));
+                    sends = true;
+                }
+            }
+        }
+        sends
+    }
+
+    /// A .NET call that unpacks an archive into a folder
+    /// (`[IO.Compression.ZipFile]::ExtractToDirectory('x.zip', $HOME)`,
+    /// `[Formats.Tar.TarFile]::ExtractToDirectory(…)`,
+    /// `$zip.ExtractToDirectory(dir)`) is judged as `Expand-Archive` into that
+    /// folder, and one that unpacks an entry into a file
+    /// (`$entry.ExtractToFile(path)`,
+    /// `[IO.Compression.ZipFileExtensions]::ExtractToFile($e, path)`) as
+    /// `Out-File` of that file: the second argument of a static call (`::`),
+    /// which takes the archive or the entry first, and the first of one
+    /// called on it (`.`). The operator, not the object, tells them apart, as
+    /// a type may be held in a variable (`$t::ExtractToDirectory(…)`) or in
+    /// parentheses; when it cannot be read, both of the first two arguments
+    /// are judged.
+    fn unpack_call(
+        &mut self,
+        node: Node<'_>,
+        method: &str,
+        children: &[Node<'_>],
+        stage: Option<Stage>,
+    ) {
+        let (program, parameter) = match method {
+            "extracttodirectory" | "extracttodirectoryasync" => {
+                ("Expand-Archive", "-DestinationPath")
+            }
+            "extracttofile" | "extracttofileasync" => ("Out-File", "-FilePath"),
+            _ => return,
+        };
+        let mut cursor = node.walk();
+        let operator = node
+            .children(&mut cursor)
+            .find(|child| matches!(child.kind(), "::" | "."))
+            .map(|child| child.kind());
+        let arguments = self.call_arguments(children);
+        let targets: Vec<Arg> = match operator {
+            Some("::") => arguments.into_iter().skip(1).take(1).collect(),
+            Some(_) => arguments.into_iter().take(1).collect(),
+            None => arguments.into_iter().take(2).collect(),
+        };
+        let names = children
+            .iter()
+            .find(|child| child.kind() == "argument_list")
+            .map(|list| variables(*list, self.source))
+            .unwrap_or_default();
+        for target in targets {
+            let mut unit = Unit::new(
+                Shell::PowerShell,
+                Arg::Known(program.to_string()),
+                vec![Arg::Known(parameter.to_string()), target],
+                stage,
+            );
+            unit.names = Some(names.clone());
+            self.split.push(unit);
+        }
+    }
+
+    /// A .NET call that writes an archive is judged as `Compress-Archive`
+    /// to it: `CreateFromDirectory`
+    /// (`[IO.Compression.ZipFile]::CreateFromDirectory('src', 'x.zip')`,
+    /// `[Formats.Tar.TarFile]::CreateFromDirectory(…)`) reads the folder its
+    /// first argument names and writes its second, and `ZipFile.Open`
+    /// (`[IO.Compression.ZipFile]::Open('x.zip', 'Create')`, on that type or
+    /// one only known when it runs) its first, unless its mode is written
+    /// out as `Read` (`'Read'`, `0`, `[IO.Compression.ZipArchiveMode]::Read`).
+    /// `ZipFile.Open` also reads the archive in every mode, as `Get-Content`
+    /// of it. Whether the call is an `Open` of `ZipFile` written out, judged
+    /// so, is returned: it is then no other open of a file.
+    fn archive_call(
+        &mut self,
+        node: Node<'_>,
+        method: &str,
+        children: &[Node<'_>],
+        stage: Option<Stage>,
+    ) -> bool {
+        let mut cursor = node.walk();
+        let operator = node
+            .children(&mut cursor)
+            .find(|child| matches!(child.kind(), "::" | "."))
+            .map(|child| child.kind());
+        let arguments = argument_nodes(children);
+        // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
+        // type only known when it runs may be it, or another.
+        let mut judged = false;
+        // The folder it reads, if the line shows which argument it is.
+        let mut source = None;
+        // The archive `Open` reads, in every mode.
+        let mut read = None;
+        let targets: Vec<Node<'_>> = match method {
+            "createfromdirectory" | "createfromdirectoryasync" => match operator {
+                Some(_) => {
+                    source = arguments.first().copied();
+                    arguments.into_iter().skip(1).take(1).collect()
+                }
+                None => arguments.into_iter().take(2).collect(),
+            },
+            "open" | "openasync" if operator == Some("::") && !arguments.is_empty() => {
+                let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
+                    return false;
+                };
+                let literal = object.kind() == "type_literal";
+                if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
+                    return false;
+                }
+                judged = literal;
+                read = arguments.first().copied();
+                if arguments.get(1).is_some_and(|mode| self.reads_only(*mode)) {
+                    Vec::new()
+                } else {
+                    arguments.into_iter().take(1).collect()
+                }
+            }
+            _ => return false,
+        };
+        let names = children
+            .iter()
+            .find(|child| child.kind() == "argument_list")
+            .map(|list| variables(*list, self.source))
+            .unwrap_or_default();
+        let push = |walker: &mut Self, program: &str, args: Vec<Arg>| {
+            let mut unit = Unit::new(
+                Shell::PowerShell,
+                Arg::Known(program.to_string()),
+                args,
+                stage,
+            );
+            unit.names = Some(names.clone());
+            walker.split.push(unit);
+        };
+        if let Some(archive) = read {
+            let archive = self.expr(archive);
+            push(self, "Get-Content", vec![archive]);
+        }
+        for target in &targets {
+            let mut args = Vec::new();
+            if let Some(folder) = source {
+                args.push(Arg::Known("-Path".to_string()));
+                args.push(self.expr(folder));
+            }
+            args.push(Arg::Known("-DestinationPath".to_string()));
+            args.push(self.expr(*target));
+            push(self, "Compress-Archive", args);
+        }
+        judged
+    }
+
+    /// Whether `mode`, the mode given to `ZipFile.Open`, is written out as
+    /// `Read`: the text `'Read'` in any case, `0`, or
+    /// `[IO.Compression.ZipArchiveMode]::Read`.
+    fn reads_only(&self, mode: Node<'_>) -> bool {
+        let mode = blocks::unwrap(mode);
+        if mode.kind() == "member_access" {
+            let mut cursor = mode.walk();
+            let parts: Vec<Node<'_>> = mode.named_children(&mut cursor).collect();
+            return match parts.as_slice() {
+                [object, member] => {
+                    object.kind() == "type_literal"
+                        && names_type(*object, self.source, "system.io.compression.ziparchivemode")
+                        && member.kind() == "member_name"
+                        && unit::text(member, self.source).eq_ignore_ascii_case("read")
+                }
+                _ => false,
+            };
+        }
+        self.expr(mode)
+            .known()
+            .is_some_and(|text| text.trim().eq_ignore_ascii_case("read") || text.trim() == "0")
+    }
+
+    /// A .NET method call that changes files or the system
+    /// (`[IO.Directory]::Delete(…)`, `(Get-Item ~).Delete()`): its arguments
+    /// are expressions the guard does not resolve, so the call is risky
+    /// wherever it points. A call that reads a secret or sends is judged as
+    /// the cmdlet that does the same (see [`Self::secret_call`]), and whether
+    /// it sends is returned.
+    pub(super) fn dotnet(&mut self, node: Node<'_>, stage: Option<Stage>) -> bool {
+        let mut cursor = node.walk();
+        let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+        let Some(member) = children.iter().find(|child| child.kind() == "member_name") else {
+            return false;
+        };
+        // A name only known when it runs (`.$m(…)`, `."Invoke$x"(…)`,
+        // `.($m)(…)`) may be any method, `InvokeScript` and `Delete` among
+        // them: the call is risky wherever it points.
+        let Some(method) = blocks::called(*member, self.source) else {
+            self.split.problem(
+                Rule::Unknown,
+                "calls a method only known when it runs",
+                Some(unit::text(&node, self.source)),
+            );
+            return false;
+        };
+        let sends = self.secret_call(&method, &children, stage);
+        self.unpack_call(node, &method, &children, stage);
+        let archived = self.archive_call(node, &method, &children, stage);
+        // A member of the session reached by a way the guard cannot name
+        // (`$ExecutionContext.InvokeCommand.psobject.…`) may be a hook or a
+        // method that runs code.
+        if children
+            .first()
+            .is_some_and(|object| self.variables.reaches_session(*object, self.source))
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "calls a member of the session only known when it runs",
+                Some(unit::text(&node, self.source)),
+            );
+        }
+        // `$x.GetType().GetProperty('CommandNotFoundAction').SetValue($x, $b)`:
+        // a hook named as text, on any object.
+        if children
+            .first()
+            .is_some_and(|object| self.names_hook(*object))
+            && !blocks::any_argument(&children, blocks::written)
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "sets a hook that runs a script block only known when it runs",
+                Some(unit::text(&node, self.source)),
+            );
+        }
+        // `.Where($b)` and `.ForEach($b)` run a block on each item.
+        if matches!(method.as_str(), "where" | "foreach")
+            && blocks::first_argument(&children)
+                .is_some_and(|first| !self.variables.inert(first, self.source))
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "runs a script block only known when it runs",
+                Some(unit::text(&node, self.source)),
+            );
+        }
+        let object = children
+            .first()
+            .map(|object| unit::text(object, self.source).to_ascii_lowercase())
+            .unwrap_or_default();
+        // `$t::Create(…)`: a type only known when it runs may be
+        // `[scriptblock]`.
+        let mut cursor = node.walk();
+        let unknown_type = node.children(&mut cursor).any(|child| child.kind() == "::")
+            && children
+                .first()
+                .is_some_and(|object| blocks::unwrap(*object).kind() != "type_literal");
+        // A type that touches the file system, registry or network: only
+        // then is a generic method (`Copy`, `Open`, `Replace`) a file write,
+        // not a string or list method.
+        let file_like = [
+            "file",
+            "directory",
+            "io.",
+            "path",
+            "registrykey",
+            "webclient",
+            "stream",
+        ]
+        .iter()
+        .any(|kind| object.contains(kind));
+        blocks::hook_call(self.split, &method, &children, node, self.source);
+        if self.location_call(&method, &object, node, &children) {
+            return sends;
+        }
+        // A method that stops a process, called on it (`.Kill()`). The
+        // array's `.ForEach('Kill')` is a line the grammar does not read.
+        if blocks::stops_process(&method) {
+            self.stop_call(node, &children);
+            return sends;
+        }
+        // Code built from text, or run from it: the guard reads the text
+        // when it is written out, and the call is risky wherever it points.
+        if matches!(
+            method.as_str(),
+            "newscriptblock" | "invokescript" | "expandstring"
+        ) || (method == "create" && (object.contains("scriptblock") || unknown_type))
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "builds or runs code the guard does not read",
+                Some(unit::text(&node, self.source)),
+            );
+            // Code built from a download runs what it downloads.
+            if children
+                .iter()
+                .find(|child| child.kind() == "argument_list")
+                .is_some_and(|list| self.downloads(*list))
+            {
+                self.split.problem(
+                    Rule::RunDownloaded,
+                    Said::downloaded_script(),
+                    Some(unit::text(&node, self.source)),
+                );
+            }
+            if let Some(Arg::Known(code)) = blocks::first_string(&children).map(|n| self.string(n))
+            {
+                unit::script(self.split, &code, Shell::PowerShell, self.depth + 1);
+            }
+            return sends;
+        }
+        // `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)`: a name
+        // terraform reads as arguments, or one only known when it runs, set
+        // to a value the guard does not read.
+        if method == "setenvironmentvariable" {
+            let named = blocks::first_string(&children).map(|name| self.string(name));
+            if let Some(Arg::Known(name)) = &named {
+                let value = Arg::Unknown(unit::text(&node, self.source).to_string());
+                if name.eq_ignore_ascii_case("NODE_OPTIONS") {
+                    self.split.node_options.push(value.clone());
+                }
+                startup::environment(self.split, Some(name), value.clone(), self.depth);
+                let sure = self.split.sure();
+                self.split.zip_env.set(name, &value, true, sure);
+            } else {
+                // A name only known when it runs may be `BASH_ENV`.
+                startup::environment(
+                    self.split,
+                    None,
+                    Arg::Unknown(unit::text(&node, self.source).to_string()),
+                    self.depth,
+                );
+            }
+            let name = match named {
+                Some(Arg::Known(name)) => unit::argument_variable(&name),
+                _ => Some("TF_CLI_ARGS".to_string()),
+            };
+            if let Some(name) = name {
+                self.split.note_argument_variable(
+                    name,
+                    Arg::Unknown(unit::text(&node, self.source).to_string()),
+                );
+            }
+        }
+        if let Some((rule, reason)) = dotnet_rule(&method, &object, file_like).filter(|_| !archived)
+        {
+            self.split
+                .problem(rule, reason, Some(unit::text(&node, self.source)));
+        }
+        sends
+    }
+}
