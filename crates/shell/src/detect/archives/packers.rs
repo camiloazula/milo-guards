@@ -204,21 +204,13 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
         {
             // `-i!pattern`, `-ir!pattern`, `-ir0!pattern`, `-i@list`.
             included = true;
-            let rest = text[2..]
-                .trim_start_matches(|c: char| matches!(c, 'r' | 'R' | '-') || c.is_ascii_digit());
-            // `-ir!` looks for the name in every folder below, and `-ir0!`
-            // for a wildcard.
-            let own = text[2..].len() - rest.len();
-            let recursion = match text[2..2 + own].to_ascii_lowercase().as_str() {
-                "r" => Recursion::Every,
-                "r0" => Recursion::Patterns,
-                _ => Recursion::None,
-            };
-            if let Some(pattern) = rest.strip_prefix('!') {
-                recursive_members.push((Arg::Known(pattern.to_string()), recursion));
-                members.push(Arg::Known(pattern.to_string()));
-            } else if rest.starts_with('@') {
-                members.push(list());
+            match include_switch(text) {
+                Include::Pattern(pattern, recursion) => {
+                    recursive_members.push((Arg::Known(pattern.to_string()), recursion));
+                    members.push(Arg::Known(pattern.to_string()));
+                }
+                Include::List => members.push(list()),
+                Include::Nothing => {}
             }
         }
     }
@@ -231,24 +223,67 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
         members.push(Arg::Known("*".to_string()));
     }
     if (deletes || unread) && adds {
-        let mut git = git_reached(&members, recurses, shell, true);
-        for (pattern, recursion) in &recursive_members {
-            for found in git_reached(
-                std::slice::from_ref(pattern),
-                (*recursion).max(recurses),
-                shell,
-                true,
-            ) {
-                if !git.contains(&found) {
-                    git.push(found);
-                }
-            }
-        }
-        members.extend(git);
+        members.extend(git_members(&members, &recursive_members, recurses, shell));
         (members, !deletes)
     } else {
         (Vec::new(), false)
     }
+}
+
+/// What a `-i` switch of 7-Zip includes.
+enum Include<'a> {
+    /// `-i!pattern`, with how the name is looked for in the folders below.
+    Pattern(&'a str, Recursion),
+    /// `-i@list`: the names a file lists.
+    List,
+    Nothing,
+}
+
+/// Reads the `-i` switch `text`: `-i!pattern`, `-ir!pattern`, `-ir0!pattern`,
+/// `-i@list`.
+fn include_switch(text: &str) -> Include<'_> {
+    let rest =
+        text[2..].trim_start_matches(|c: char| matches!(c, 'r' | 'R' | '-') || c.is_ascii_digit());
+    // `-ir!` looks for the name in every folder below, and `-ir0!`
+    // for a wildcard.
+    let own = text[2..].len() - rest.len();
+    let recursion = match text[2..2 + own].to_ascii_lowercase().as_str() {
+        "r" => Recursion::Every,
+        "r0" => Recursion::Patterns,
+        _ => Recursion::None,
+    };
+    if let Some(pattern) = rest.strip_prefix('!') {
+        Include::Pattern(pattern, recursion)
+    } else if rest.starts_with('@') {
+        Include::List
+    } else {
+        Include::Nothing
+    }
+}
+
+/// The names a tracked-file listing adds to what 7-Zip packs: the files git
+/// reaches below the members, and below each `-i!` pattern as it is looked
+/// for.
+fn git_members(
+    members: &[Arg],
+    recursive_members: &[(Arg, Recursion)],
+    recurses: Recursion,
+    shell: Shell,
+) -> Vec<Arg> {
+    let mut git = git_reached(members, recurses, shell, true);
+    for (pattern, recursion) in recursive_members {
+        for found in git_reached(
+            std::slice::from_ref(pattern),
+            (*recursion).max(recurses),
+            shell,
+            true,
+        ) {
+            if !git.contains(&found) {
+                git.push(found);
+            }
+        }
+    }
+    git
 }
 
 /// The archive `rar` (and `WinRAR.exe`) writes with a command that makes,
