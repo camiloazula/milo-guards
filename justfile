@@ -27,13 +27,22 @@ _default:
 # Nor is `oldest-rust`, which needs a second Rust: CI runs it in a job of
 # its own. Nor is `semver`, which needs the network as advisories do and
 # has a job of its own, nor `mutants`, which is run by hand.
-# Every check: format, clippy, tests with coverage, timing tests, doctests, rustdoc, the shell guard without its inline reader, dependencies.
-verify: format-check lint coverage timing doc-test doc no-inline deny
+# Every check: format, clippy, every feature set, tests with coverage, timing tests, doctests, rustdoc, the shell guard without its inline reader, dependencies.
+verify: format-check lint features coverage timing doc-test doc no-inline deny
 
 # The `cargo lint` alias in .cargo/config.toml runs the same.
 # Clippy on the whole workspace, warnings denied.
 lint:
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+# Every crate builds with each of its feature sets, the default ones and none
+# of them included, so a feature-gated import cannot break a build a caller
+# makes (it did once). `--no-dev-deps`: a dev-dependency turns features on
+# that a caller's build does not have; `__testing` is internal. Needs cargo-hack
+# (`cargo install --locked cargo-hack@0.6.37`).
+# Every crate built with each of its feature sets.
+features:
+    cargo hack check --workspace --feature-powerset --no-dev-deps --exclude-features __testing --locked
 
 # Fail if anything isn't rustfmt-clean.
 format-check:

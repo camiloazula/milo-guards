@@ -69,6 +69,7 @@ while it fails. It runs, in order, over the whole workspace:
 |---|---|
 | `just format-check` | `cargo fmt --all --check` |
 | `just lint` | clippy, `--all-targets --all-features`, zero warnings (`cargo lint` runs the same) |
+| `just features` | every crate builds with each of its feature sets (`cargo hack check --workspace --feature-powerset --no-dev-deps`, without the internal `__testing`), so a feature-gated import cannot break the default build or any other combination |
 | `just coverage` | every unit and integration test, `--all-features --locked`, run once in an instrumented build, and line coverage against the floor in the `justfile` (`--fail-under-lines`); raise it as coverage lands, never lower it to pass |
 | `just timing` | the timing tests, and nothing else, in an optimized build: `cargo test --release --locked --all-features -p <crate> --test timing -- --show-output` for each crate with a `tests/timing.rs` (the shell guard, the secrets guard and the code reader). Every test that reads the clock is in one of those files, and no other test does; they compare against limits that describe an optimized build, so they are ignored in the instrumented and debug builds (`cfg(any(coverage, debug_assertions))`) and run here; the memory tests of the code reader and the shell guard (`tests/memory.rs`), which read no clock, are ignored in those builds too and read the peak memory of their process from `/proc` on Linux (they pass saying so elsewhere; a counting allocator would need `unsafe`); and the stack tests of the code reader, the script guard and the shell guard (`tests/stack.rs`), which read no clock and run in every build, again in the optimized one, where each reading runs on a thread of 1 MiB |
 | `just doc-test` | every doctest, README example included (`cargo test --doc --workspace --all-features --locked`), which coverage does not run |
@@ -293,12 +294,13 @@ part of the gate.
 This is a library and ships no binary, so there is no notices file here. The
 third-party notices travel with the binaries of the programs that use it.
 
-`just verify` needs two tools beyond Rust, and `just advisories` needs the
-second; `just semver` and `just mutants` need one each, at the version
+`just verify` needs three tools beyond Rust, and `just advisories` needs the
+third; `just semver` and `just mutants` need one each, at the version
 given here. Install them once:
 
 ```sh
 cargo install cargo-llvm-cov   # for just coverage
+cargo install --locked cargo-hack@0.6.37   # for just features
 cargo install cargo-deny       # for just deny and just advisories
 cargo install --locked cargo-semver-checks@0.51.0   # for just semver
 cargo install --locked cargo-mutants@27.1.0         # for just mutants
