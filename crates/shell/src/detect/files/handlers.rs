@@ -54,10 +54,8 @@ impl Checker<'_> {
     pub(super) fn find_deletes(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
-        let flagged = Flagged::of(
-            args.iter().any(|arg| arg.known() == Some("-delete")),
-            unread_option(args, shell) || find_unread_primary(args),
-        );
+        let flagged = Flagged::written(args.iter().any(|arg| arg.known() == Some("-delete")))
+            .or_unread(unread_option(args, shell) || find_unread_primary(args));
         // `-delete` removes a file or an empty folder, never what a
         // folder holds: a protected file whose name the search never
         // acts on is not among what it deletes.
@@ -275,10 +273,8 @@ impl Checker<'_> {
             .filter(|arg| !valued(arg, &ROBOCOPY_LOGS) && !valued(arg, &["save", "job"]))
             .collect();
         if let Some(destination) = operands.get(1) {
-            let flagged = Flagged::of(
-                has_switch(args, "mir") || has_switch(args, "purge"),
-                unread_option(args, shell),
-            );
+            let flagged = Flagged::written(has_switch(args, "mir") || has_switch(args, "purge"))
+                .or_unread(unread_option(args, shell));
             self.flagged(flagged, |checker| {
                 checker.delete(unit, &[destination], "deletes files in");
             });
@@ -333,13 +329,13 @@ impl Checker<'_> {
         }
         if operands.len() >= 2 {
             if let Some(destination) = operands.last().filter(|destination| !remote(destination)) {
-                let flagged = Flagged::of(
+                let flagged = Flagged::written(
                     args.iter()
                         .any(|arg| arg.known().is_some_and(|text| text.starts_with("--delete"))),
-                    may_be_option(args, shell, |start| {
-                        could_be(start, None, Some("delete")) || start.starts_with("--delete")
-                    }),
-                );
+                )
+                .or_unread(may_be_option(args, shell, |start| {
+                    could_be(start, None, Some("delete")) || start.starts_with("--delete")
+                }));
                 self.flagged(flagged, |checker| {
                     checker.delete(unit, &[destination], "deletes files in");
                 });

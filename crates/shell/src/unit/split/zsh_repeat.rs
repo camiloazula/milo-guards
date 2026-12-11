@@ -59,3 +59,16 @@ pub(crate) struct ZshRepeat {
     /// runs the command after it.
     pub(crate) do_next: bool,
 }
+
+/// What the body of a zsh `repeat` is, as the command after its count starts it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RepeatBody {
+    /// A group (`repeat 3 { … }`), which is also what `repeat 3` alone opens
+    /// when a group follows it.
+    Group,
+    /// A list after `do` (`repeat 3 do …; done`).
+    Do,
+    /// The command after the count and the chain of `&&`, `||` and `|` it
+    /// starts, which opens neither (`repeat 3 rm -rf build && cd /`).
+    Short,
+}

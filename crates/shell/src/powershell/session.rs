@@ -15,6 +15,7 @@ use crate::launch;
 use crate::powershell::kinds;
 use crate::startup;
 use crate::unit::{self, Arg, Split, Unit};
+use crate::zipopt::Names;
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -299,7 +300,7 @@ impl Walker<'_> {
                 self.split
                     .program_env
                     .zip_env
-                    .set(&name, &value, true, sure);
+                    .set(&name, &value, Names::Folded, sure);
             }
         }
     }
@@ -358,16 +359,23 @@ impl Walker<'_> {
             };
             let name = name.as_str();
             let value = Arg::Unknown(text.to_string());
-            self.env_name_unread(name, arg.known().is_none(), &value, true);
+            let spelled = if arg.known().is_none() {
+                Spelled::OnlyWhenRun
+            } else {
+                Spelled::Written
+            };
+            self.env_name_unread(name, spelled, &value, Shells::Started);
         }
     }
 
     /// A variable the guard does not read the value of is set to `value`
     /// (`Set-Item`, `New-Item`, a table of `Start-Process`): the name written
-    /// `name`, or only known when it runs (`unknown`, and any variable may be
+    /// `name`, or only known when it runs (`Spelled::OnlyWhenRun`, and any variable may be
     /// it), which may be a wildcard. The file a shell runs first
-    /// (`BASH_ENV`) is noted for every shell the line starts when `startup`.
-    fn env_name_unread(&mut self, name: &str, unknown: bool, value: &Arg, startup: bool) {
+    /// (`BASH_ENV`) is noted for every shell the line starts when `shells` is `Started`.
+    fn env_name_unread(&mut self, name: &str, spelled: Spelled, value: &Arg, shells: Shells) {
+        let unknown = spelled == Spelled::OnlyWhenRun;
+        let startup = shells == Shells::Started;
         let pattern = name.contains(['*', '?', '[']);
         let is = |special: &str| {
             unknown
@@ -412,7 +420,10 @@ impl Walker<'_> {
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
                 let sure = self.split.sure();
-                self.split.program_env.zip_env.set(zip, value, true, sure);
+                self.split
+                    .program_env
+                    .zip_env
+                    .set(zip, value, Names::Folded, sure);
             }
         }
     }
@@ -496,7 +507,7 @@ impl Walker<'_> {
                         .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
-                None => self.env_name_unread("", true, &value, false),
+                None => self.env_name_unread("", Spelled::OnlyWhenRun, &value, Shells::Left),
             }
             if let Some(entry) = startup::entry(self.split, name.as_deref(), value) {
                 if !startup::push(&mut unit.startup, entry.clone()) {
@@ -850,4 +861,22 @@ impl Walker<'_> {
         }
         true
     }
+}
+
+/// How the name of a variable is known.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spelled {
+    /// Written out in the line.
+    Written,
+    /// Only known when the line runs, so any variable may be it.
+    OnlyWhenRun,
+}
+
+/// Whether a variable noted is also one the shells the line starts read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shells {
+    /// The file a shell runs first is noted for every shell the line starts.
+    Started,
+    /// Only the variable itself is noted.
+    Left,
 }

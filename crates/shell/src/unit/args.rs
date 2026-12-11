@@ -558,14 +558,21 @@ pub(crate) enum Flagged {
 }
 
 impl Flagged {
-    /// `Written` when `written`, else `Unread` when `unread`.
-    pub(crate) fn of(written: bool, unread: bool) -> Self {
+    /// `Written` when `written`, else `Absent`.
+    pub(crate) fn written(written: bool) -> Self {
         if written {
             Self::Written
-        } else if unread {
-            Self::Unread
         } else {
             Self::Absent
+        }
+    }
+
+    /// This, or `Unread` when it is `Absent` and `unread`.
+    pub(crate) fn or_unread(self, unread: bool) -> Self {
+        if self == Self::Absent && unread {
+            Self::Unread
+        } else {
+            self
         }
     }
 }
@@ -579,10 +586,9 @@ pub(crate) fn flagged(
     short: Option<char>,
     long: Option<&str>,
 ) -> Flagged {
-    Flagged::of(
-        has_flag(args, short, long),
-        may_be_option(args, shell, |start| could_be(start, short, long)),
-    )
+    Flagged::written(has_flag(args, short, long)).or_unread(may_be_option(args, shell, |start| {
+        could_be(start, short, long)
+    }))
 }
 
 /// The arguments that are not POSIX-style options: everything after `--`,

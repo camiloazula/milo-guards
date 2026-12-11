@@ -9,6 +9,7 @@ use crate::{startup, Rule};
 
 mod adding;
 mod assignments;
+pub(crate) use assignments::Added;
 mod bodies;
 mod cds;
 mod chain;
@@ -63,7 +64,7 @@ pub(crate) use rerun::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
 pub(crate) use stacks::{LocationStacks, Saved, Stack};
 pub(crate) use variables::Variables;
 pub(crate) use work::Work;
-pub(crate) use zsh_repeat::{Repeating, Repeats, ZshRepeat};
+pub(crate) use zsh_repeat::{RepeatBody, Repeating, Repeats, ZshRepeat};
 
 /// Everything the walk learns of a line, unit by unit, and the state it keeps
 /// of folders, bodies and repeats, in groups of what belongs together.

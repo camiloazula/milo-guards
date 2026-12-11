@@ -7,6 +7,7 @@ use super::{
 };
 use crate::cmd::kinds;
 use crate::unit::Arg;
+use crate::zipopt::Names;
 use crate::{startup, unit};
 
 impl Walker<'_> {
@@ -236,7 +237,7 @@ impl Walker<'_> {
                 self.split
                     .program_env
                     .zip_env
-                    .set(written_name, &value, true, sure);
+                    .set(written_name, &value, Names::Folded, sure);
             }
         }
     }

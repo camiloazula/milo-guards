@@ -9,6 +9,7 @@ use tree_sitter::Node;
 use super::arguments::{Arguments, LostWords, ZshReading};
 use super::assignments::bare_word;
 use super::cuts::{cut_before, cut_chain, names_by_pattern};
+use super::exports::Assigned;
 use super::lists::{dashes_before_heredoc, plain};
 use super::scope::CommandScope;
 use super::words::{quoted_time, spelled_arguments};
@@ -387,9 +388,14 @@ impl Walker<'_> {
         let before_git = program.known().is_some_and(|name| {
             (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
         });
+        let assigned = if before_git {
+            Assigned::InFrontOfGit
+        } else {
+            Assigned::InFront
+        };
         for assignment in assignments {
             self.value_spot(*assignment);
-            self.node_options(*assignment, true, before_git);
+            self.node_options(*assignment, assigned);
         }
     }
 
@@ -398,7 +404,7 @@ impl Walker<'_> {
     fn add_outliving_values(&mut self, assignments: &[Node<'_>]) {
         self.with_failing(1, |walker| {
             for assignment in assignments {
-                walker.node_options(*assignment, false, false);
+                walker.node_options(*assignment, Assigned::Alone);
             }
         });
     }

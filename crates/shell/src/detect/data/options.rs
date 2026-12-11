@@ -6,7 +6,7 @@ use super::embedded::Embedded;
 use super::reader;
 use super::reader::{Dialect, Program, Reading};
 use crate::unit::{Arg, Unit};
-use crate::Shell;
+use crate::{Purpose, Shell};
 
 /// What `statements` has read so far and the words it has yet to read.
 struct Walk<'a> {
@@ -444,7 +444,9 @@ pub(super) fn given_programs(
 /// command line split by the POSIX grammar, or a program and its words.
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
-        Program::Line(line) => crate::unit::split(line, Shell::Posix, (None, None), false, false),
+        Program::Line(line) => {
+            crate::unit::split(line, Shell::Posix, (None, None), Purpose::Classify)
+        }
         Program::Words(words) => {
             let mut split = crate::unit::Split::default();
             if let Some((first, rest)) = words.split_first() {

@@ -339,8 +339,7 @@ impl Reading {
                 path::directory_drive(&paths.home.to_string_lossy()),
                 path::mounts_windows(paths),
             ),
-            effect,
-            purpose == Purpose::Locate,
+            purpose,
         );
         let mut resolver = path::ShellResolver::new(paths);
         resolver.made(&split.powershell.drives);

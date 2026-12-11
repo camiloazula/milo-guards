@@ -239,12 +239,9 @@ pub(super) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
     // `-x`, or `-c`.
     let mode_unknown = read.unknown && !read.other_mode && !read.extract;
     let removes = if read.pack || mode_unknown {
-        Flagged::of(
-            read.removes_files,
-            may_be_option(args, shell, |start| {
-                could_be(start, None, Some("remove-files"))
-            }),
-        )
+        Flagged::written(read.removes_files).or_unread(may_be_option(args, shell, |start| {
+            could_be(start, None, Some("remove-files"))
+        }))
     } else {
         Flagged::Absent
     };

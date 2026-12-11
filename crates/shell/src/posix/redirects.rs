@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::cuts::{cut_chain, is_descriptor, lost_in};
 use super::join::backtick_codes;
 use super::lists::last_simple;
-use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command};
+use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::kinds;
 use crate::source_text;
@@ -578,8 +578,15 @@ impl Walker<'_> {
                     .is_some_and(|operator| unit::text(&operator, self.source) == "<<-");
                 // Whether an expansion in the body runs a command, as the
                 // grammar reads it: a quoted delimiter expands nothing.
-                let runs = !quoted && lost.iter().copied().chain(body.copied()).any(runs_command);
-                Some(heredoc_fed(raw, strips, quoted, runs))
+                let delimiter = if quoted {
+                    Delimiter::Quoted
+                } else {
+                    Delimiter::Unquoted {
+                        runs: lost.iter().copied().chain(body.copied()).any(runs_command),
+                    }
+                };
+                let strips = if strips { Tabs::Stripped } else { Tabs::Kept };
+                Some(heredoc_fed(raw, strips, delimiter))
             }
             _ => None,
         }

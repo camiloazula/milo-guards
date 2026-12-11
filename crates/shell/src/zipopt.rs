@@ -24,6 +24,15 @@ const MAX_LEN: usize = 1024;
 /// leaves the options only known when it runs.
 const MAX_VALUES: usize = 8;
 
+/// How the names of variables are compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Names {
+    /// In the case written.
+    Exact,
+    /// In any case: cmd and PowerShell read the names of variables so.
+    Folded,
+}
+
 /// What `zip` reads in front of its own options, when the line sets them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ZipEnv {
@@ -77,12 +86,12 @@ impl ZipEnv {
     }
 
     /// Note `value` as what the variable `name` holds now, when it is
-    /// `ZIPOPT` or `ZIP` (in any case, when `fold`: cmd and PowerShell read
+    /// `ZIPOPT` or `ZIP` (in any case, when `names` is `Folded`: cmd and PowerShell read
     /// the names of variables so); whether it is one. A `sure` value takes
     /// the place of the ones before it; one the line may not give is one
     /// more.
-    pub(crate) fn set(&mut self, name: &str, value: &Arg, fold: bool, sure: bool) -> bool {
-        let Some(slot) = self.slot(name, fold) else {
+    pub(crate) fn set(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
+        let Some(slot) = self.slot(name, names) else {
             return false;
         };
         let value = match value {
@@ -101,8 +110,8 @@ impl ZipEnv {
     /// `ZIPOPT+=value`: `value` added to the end of each value the line
     /// gave the variable, which stay as they were when the append is not
     /// `sure` to run, or its whole value when the line gave none.
-    pub(crate) fn append(&mut self, name: &str, value: &Arg, fold: bool, sure: bool) -> bool {
-        let Some(slot) = self.slot(name, fold) else {
+    pub(crate) fn append(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
+        let Some(slot) = self.slot(name, names) else {
             return false;
         };
         let mut held = std::mem::take(slot);
@@ -149,7 +158,7 @@ impl ZipEnv {
     /// the line gave stay, and with none the value is only known when it
     /// runs (`read`, `printf -v`). Whether `name` is one of the variables.
     pub(crate) fn export(&mut self, name: &str, source: &str) -> bool {
-        let Some(slot) = self.slot(name, false) else {
+        let Some(slot) = self.slot(name, Names::Exact) else {
             return false;
         };
         if slot.is_empty() {
@@ -158,9 +167,9 @@ impl ZipEnv {
         true
     }
 
-    fn slot(&mut self, name: &str, fold: bool) -> Option<&mut Vec<Value>> {
+    fn slot(&mut self, name: &str, names: Names) -> Option<&mut Vec<Value>> {
         let is = |full: &str| {
-            if fold {
+            if names == Names::Folded {
                 name.eq_ignore_ascii_case(full)
             } else {
                 name == full

@@ -232,7 +232,7 @@ fn terminates(args: &[Arg]) -> (Flagged, bool) {
             _ => unread = true,
         }
     }
-    (Flagged::of(false, unread), named)
+    (Flagged::written(false).or_unread(unread), named)
 }
 
 /// Whether the unit's program, after its folder or module qualifier, has a

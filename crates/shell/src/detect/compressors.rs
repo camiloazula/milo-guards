@@ -756,11 +756,11 @@ impl Checker<'_> {
             return;
         }
         let removes = if kept {
-            Flagged::of(false, false)
+            Flagged::written(false).or_unread(false)
         } else if spec.removes {
-            Flagged::of(!run.keep, false)
+            Flagged::written(!run.keep).or_unread(false)
         } else {
-            Flagged::of(run.remove, run.maybe_remove)
+            Flagged::written(run.remove).or_unread(run.maybe_remove)
         };
         self.flagged(removes, |checker| {
             checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");

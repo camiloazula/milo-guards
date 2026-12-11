@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use crate::unit::{self, Arg, Defining, OpensFrom, Split, Stage};
+use crate::unit::{self, Arg, Defining, OpensFrom, RepeatBody, Split, Stage};
 use crate::Rule;
 
 use self::assignments::{
@@ -417,18 +417,18 @@ impl Walker<'_> {
             first = child;
         }
         if first.kind() == kinds::COMPOUND_STATEMENT {
-            let at = self.split.begin_repeat(false, false);
+            let at = self.split.begin_repeat(RepeatBody::Group);
             self.split.repeat_until(at, Some(first.id()));
         } else if first.kind() == kinds::COMMAND
             && first
                 .child_by_field_name("name")
                 .is_some_and(|name| bare_word(name, self.source, "do"))
         {
-            let at = self.split.begin_repeat(true, false);
+            let at = self.split.begin_repeat(RepeatBody::Do);
             self.split.repeat_until(at, None);
             self.split.zsh_repeat.do_next = true;
         } else {
-            let at = self.split.begin_repeat(false, true);
+            let at = self.split.begin_repeat(RepeatBody::Short);
             self.split.repeat_until(at, Some(node.id()));
         }
     }

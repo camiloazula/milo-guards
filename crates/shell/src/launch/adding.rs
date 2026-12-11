@@ -13,7 +13,8 @@ use super::{
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
-use crate::unit::{Arg, Reads, Split, Unit};
+use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
+use crate::zipopt::Names;
 use crate::{dotglob, inline, startup, unit, Rule, Shell};
 
 /// [`add_unit`], where at most `wrappers` more may come off and the first
@@ -499,7 +500,11 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // and `repeat 3` with its body the statement after it.
     if key == "repeat" && unit.shell == Shell::Posix {
         if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
-            split.begin_repeat(opens_do, false);
+            split.begin_repeat(if opens_do {
+                RepeatBody::Do
+            } else {
+                RepeatBody::Group
+            });
             split.zsh_repeat.open_groups += groups;
             return;
         }
@@ -666,10 +671,13 @@ pub(super) fn runs_after(
         // chain of `&&`, `||` and `|` the command after it starts.
         if key == "repeat" {
             let after = own.get(1).and_then(Arg::known);
-            split.begin_repeat(
-                after == Some("do"),
-                !after.is_some_and(|word| word == "do" || opens_group(word)),
-            );
+            split.begin_repeat(if after == Some("do") {
+                RepeatBody::Do
+            } else if after.is_some_and(opens_group) {
+                RepeatBody::Group
+            } else {
+                RepeatBody::Short
+            });
         }
         let program = if opens_group(&key) {
             key.matches('{').count()
@@ -698,7 +706,10 @@ pub(super) fn runs_after(
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.program_env.zip_env.set(name, &value, false, true);
+        split
+            .program_env
+            .zip_env
+            .set(name, &value, Names::Exact, true);
     }
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
@@ -766,7 +777,10 @@ pub(super) fn runs_from_input(
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.program_env.zip_env.set(name, &value, false, true);
+        split
+            .program_env
+            .zip_env
+            .set(name, &value, Names::Exact, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.

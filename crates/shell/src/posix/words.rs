@@ -103,17 +103,17 @@ pub(super) fn spelled_arguments(
 /// as an expansion). A body with both an escaped and an expanding `$` or
 /// backtick is known only when it runs: a template reads each `$` it holds as
 /// an expansion, and would take a character the client gets as it is for one.
-pub(super) fn heredoc_fed(raw: &str, strips: bool, quoted: bool, runs: bool) -> Arg {
-    let lines: String = if strips {
+pub(super) fn heredoc_fed(raw: &str, strips: Tabs, delimiter: Delimiter) -> Arg {
+    let lines: String = if strips == Tabs::Stripped {
         raw.split_inclusive('\n')
             .map(|line| line.trim_start_matches('\t'))
             .collect()
     } else {
         raw.to_string()
     };
-    if quoted {
+    let Delimiter::Unquoted { runs } = delimiter else {
         return Arg::Known(lines);
-    }
+    };
     let mut text = String::with_capacity(lines.len());
     let (mut escaped, mut expands) = (false, false);
     let mut chars = lines.chars().peekable();
@@ -143,6 +143,27 @@ pub(super) fn heredoc_fed(raw: &str, strips: bool, quoted: bool, runs: bool) -> 
         },
         (_, false) => Arg::Known(text),
     }
+}
+
+/// Whether a here-document's operator takes the tabs off its lines.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tabs {
+    /// `<<`: the lines stay as written.
+    Kept,
+    /// `<<-`: the tabs in front of each line go.
+    Stripped,
+}
+
+/// How a here-document's delimiter is written.
+#[derive(Clone, Copy)]
+pub(super) enum Delimiter {
+    /// Any part of it is quoted: the body is fed as it is.
+    Quoted,
+    /// Unquoted: the body is read as the inside of a double-quoted word.
+    Unquoted {
+        /// Whether an expansion in the body runs a command, as the grammar reads it.
+        runs: bool,
+    },
 }
 
 /// Whether `node` is a command substitution (`$(…)`, a backtick), or holds

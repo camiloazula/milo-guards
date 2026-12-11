@@ -16,7 +16,8 @@ use crate::extended;
 use crate::launch::{self, ShellFamily};
 use crate::posix::kinds;
 use crate::startup;
-use crate::unit::{self, Arg};
+use crate::unit::{self, Added, Arg};
+use crate::zipopt::Names;
 use crate::{Rule, Shell};
 
 impl Walker<'_> {
@@ -82,8 +83,12 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
-                let fish = self.split.reading_shell.family == Some(ShellFamily::Fish);
-                self.split.note_append(name, value, source, fish, sure);
+                let added = if self.split.reading_shell.family == Some(ShellFamily::Fish) {
+                    Added::Word
+                } else {
+                    Added::Text
+                };
+                self.split.note_append(name, value, source, added, sure);
             } else {
                 self.split
                     .note_argument_variable_as(name.to_string(), value, sure);
@@ -116,12 +121,12 @@ impl Walker<'_> {
             self.split
                 .program_env
                 .zip_env
-                .append(name, &value, false, sure);
+                .append(name, &value, Names::Exact, sure);
         } else {
             self.split
                 .program_env
                 .zip_env
-                .set(name, &value, false, sure);
+                .set(name, &value, Names::Exact, sure);
         }
         false
     }
@@ -254,7 +259,7 @@ impl Walker<'_> {
                     self.split.program_env.zip_env.set(
                         name,
                         &Arg::Unknown(source.to_string()),
-                        false,
+                        Names::Exact,
                         sure,
                     );
                 }
@@ -460,7 +465,7 @@ impl Walker<'_> {
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
-        self.node_options(node, false, false);
+        self.node_options(node, Assigned::Alone);
         // `BASH_ENV=f` on a line of its own, or after `export`, is the
         // file every shell started from here on runs.
         if let Some(file) = self.startup(node) {
@@ -487,7 +492,9 @@ impl Walker<'_> {
     /// values before it for that command; one in front of git itself
     /// (`before_git`) that is written from the folder the command runs in is
     /// that folder (see [`unit::from_pwd`]).
-    pub(super) fn node_options(&mut self, assignment: Node<'_>, scoped: bool, before_git: bool) {
+    pub(super) fn node_options(&mut self, assignment: Node<'_>, assigned: Assigned) {
+        let scoped = assigned != Assigned::Alone;
+        let before_git = assigned == Assigned::InFrontOfGit;
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -528,8 +535,12 @@ impl Walker<'_> {
                 let sure = !scoped && self.split.sure() && !locked;
                 if appends {
                     let source = unit::text(&assignment, self.source);
-                    let fish = self.split.reading_shell.family == Some(ShellFamily::Fish);
-                    self.split.note_append(name, value, source, fish, sure);
+                    let added = if self.split.reading_shell.family == Some(ShellFamily::Fish) {
+                        Added::Word
+                    } else {
+                        Added::Text
+                    };
+                    self.split.note_append(name, value, source, added, sure);
                 } else {
                     // A command's own value in front of git, written from the
                     // folder the command runs in, is that folder as an
@@ -572,12 +583,12 @@ impl Walker<'_> {
                     self.split
                         .program_env
                         .zip_env
-                        .append(name, &value, false, sure);
+                        .append(name, &value, Names::Exact, sure);
                 } else {
                     self.split
                         .program_env
                         .zip_env
-                        .set(name, &value, false, sure);
+                        .set(name, &value, Names::Exact, sure);
                 }
             }
         }
@@ -793,4 +804,15 @@ impl Walker<'_> {
         }
         startup::read(self.split, name, &value, self.depth, how)
     }
+}
+
+/// Where an assignment is written, for [`Walker::node_options`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Assigned {
+    /// On a line of its own, or one a special builtin makes outlive its command.
+    Alone,
+    /// In front of a command, as that command's own.
+    InFront,
+    /// In front of git itself, so a value written from the folder it runs in is that folder.
+    InFrontOfGit,
 }

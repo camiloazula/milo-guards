@@ -250,6 +250,24 @@ impl Checker<'_> {
         }
     }
 
+    /// Send a file named with a value that may be empty when it runs.
+    fn send_emptied(&mut self, unit: &Unit, key: &str) {
+        if let Some(emptied) = Self::emptied(unit) {
+            for file in uploads(&emptied, key) {
+                if let Some(hit) = self.secret(
+                    &emptied,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
+                    self.sent(&self.as_written(unit, hit));
+                }
+            }
+        }
+    }
+
     /// Sending a secret: an upload that names a file, a copy to another
     /// machine, a program that sends what it is piped or redirected, and a
     /// sender handed one by a substitution.
@@ -278,21 +296,7 @@ impl Checker<'_> {
             .filter(|binding| binding.units.contains(&at))
             .collect();
         let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
-        // A value inside a name of a file it sends may be empty when it runs.
-        if let Some(emptied) = Self::emptied(unit) {
-            for file in uploads(&emptied, key) {
-                if let Some(hit) = self.secret(
-                    &emptied,
-                    &file.arg,
-                    Lookup {
-                        home: false,
-                        glob: file.word,
-                    },
-                ) {
-                    self.sent(&self.as_written(unit, hit));
-                }
-            }
-        }
+        self.send_emptied(unit, key);
         for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
             for file in uploads(unit, key) {
                 if let Some(hit) = self.secret(

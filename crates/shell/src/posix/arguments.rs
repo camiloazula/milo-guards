@@ -51,7 +51,7 @@ pub(super) struct Arguments {
 }
 
 impl Arguments {
-    fn new(capacity: usize, qualified: bool, placing: bool) -> Self {
+    fn new(capacity: usize, qualified: bool) -> Self {
         Self {
             args: Vec::with_capacity(capacity),
             words: Vec::new(),
@@ -60,7 +60,7 @@ impl Arguments {
             lookalikes: Vec::new(),
             qualified,
             alt_until: 0,
-            placing,
+            placing: false,
         }
     }
 
@@ -90,7 +90,8 @@ impl Walker<'_> {
     /// shell reads it.
     pub(super) fn read_arguments(&mut self, nodes: Vec<Node<'_>>) -> Arguments {
         let qualified = nodes.iter().any(|arg| self.qualified(*arg));
-        let mut read = Arguments::new(nodes.len(), qualified, self.split.placing.is_some());
+        let mut read = Arguments::new(nodes.len(), qualified);
+        read.placing = self.split.placing.is_some();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash

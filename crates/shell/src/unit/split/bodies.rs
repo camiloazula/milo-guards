@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Began, Body, BodyStart, FunctionRun, Later, Read, Repeating, Repeats, Split};
+use super::{
+    Began, Body, BodyStart, FunctionRun, Later, Read, RepeatBody, Repeating, Repeats, Split,
+};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::locations::{add_folder, folder_key, same_folder, spread, Dir, AGAIN};
 use crate::unit::variables::RubyValue;
@@ -56,18 +58,18 @@ impl Split {
     /// Note that a zsh `repeat` starts here, whose body runs again and
     /// again: the command after its count, the group that command opens
     /// (`repeat 3 { … }`, `repeat 3 time { … }`) or the list after `do`
-    /// (`repeat 3 do …; done`, when `opens_do`). The grammar has no
+    /// (`repeat 3 do …; done`, when `body` is [`RepeatBody::Do`]). The grammar has no
     /// `repeat`, so it reads the `{` or `do` and the first command of the
     /// body as words of the one command, and the rest of the body as the
     /// commands after it, up to a `}` or `done` of their own. The body is
     /// read as a loop's (see [`Self::end_body`]) from here to where the walk
-    /// takes that `}` or `done` off. A `short` body, a command that opens
+    /// takes that `}` or `done` off. A [`RepeatBody::Short`] body, a command that opens
     /// neither (`repeat 3 rm -rf build && cd /`, `repeat 3 time { … } &&
     /// …`), is zsh's `repeat N` and a sublist: it ends with the chain of
     /// `&&`, `||` and `|` where the groups it opens close (see
     /// [`Self::end_repeats`]). Called before the groups the command opens
     /// are counted; gives where the body is among those open.
-    pub(crate) fn begin_repeat(&mut self, opens_do: bool, short: bool) -> usize {
+    pub(crate) fn begin_repeat(&mut self, body: RepeatBody) -> usize {
         self.depth.branches += 1;
         self.depth.bodies += 1;
         self.depth.repeats += 1;
@@ -76,10 +78,10 @@ impl Split {
             dos: self.zsh_repeat.open_dos,
             body: self.bodies.began.len(),
             read: false,
-            short,
+            short: body == RepeatBody::Short,
         });
         self.begin_body();
-        self.zsh_repeat.open_dos += usize::from(opens_do);
+        self.zsh_repeat.open_dos += usize::from(body == RepeatBody::Do);
         self.zsh_repeat.repeating.len() - 1
     }
 

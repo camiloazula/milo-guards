@@ -12,7 +12,7 @@ use super::split::{
 };
 use super::{Arg, Unit};
 use crate::located::Placing;
-use crate::{Rule, Shell};
+use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drive its working directory is on, the drive its
 /// home is on, and whether the caller names a root of Git Bash or Cygwin as a
@@ -24,30 +24,23 @@ pub(crate) fn split(
     command: &str,
     shell: Shell,
     (drive, home_drive): (Option<char>, Option<char>),
-    effect: bool,
-    places: bool,
+    purpose: Purpose,
 ) -> Split {
-    split_on(command, shell, (drive, home_drive, false), effect, places)
+    split_on(command, shell, (drive, home_drive, false), purpose)
 }
 
 /// Split `command`, started on the drive `drive` with home on `home_drive`;
-/// `effect` says it is also read for [`crate::effect`], and `places` that it
-/// keeps where each part of it is, for [`crate::locate`].
-pub(crate) fn split_on(
-    command: &str,
-    shell: Shell,
-    host: Host,
-    effect: bool,
-    places: bool,
-) -> Split {
+/// `purpose` says whether it is also read for [`crate::effect`], or keeps
+/// where each part of it is, for [`crate::locate`].
+pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
-    if places {
+    if purpose == Purpose::Locate {
         split.placing = Some(Box::new(Placing::new(command.len())));
     }
     start(&mut split, false, host);
     split.work.line_len = command.len();
     split.cmd.extensions_off = crate::cmd::extensions_off(command);
-    split.kept.on = effect;
+    split.kept.on = purpose == Purpose::Effect;
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts
     // a fresh `Split`, and this is what `testing::grammar` gives.

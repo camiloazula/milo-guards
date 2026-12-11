@@ -11,6 +11,7 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
+use crate::zipopt::Names;
 
 impl Split {
     /// Note a value of a variable Ruby's tools read for every program, when
@@ -160,7 +161,12 @@ impl Split {
                 _ => value,
             };
             for value in self.attributed(name, value, &source) {
-                if self.program_env.zip_env.set(name, &value, fold, sure) {
+                if self.program_env.zip_env.set(
+                    name,
+                    &value,
+                    if fold { Names::Folded } else { Names::Exact },
+                    sure,
+                ) {
                     continue;
                 }
                 if let Some(name) = &argument {
@@ -255,7 +261,9 @@ impl Split {
         for zip in ["ZIPOPT", "ZIP"] {
             if name.is_none_or(|name| name == zip) {
                 let value = Arg::Unknown(format!("unset {zip}"));
-                self.program_env.zip_env.set(zip, &value, false, sure);
+                self.program_env
+                    .zip_env
+                    .set(zip, &value, Names::Exact, sure);
             }
         }
     }
@@ -397,8 +405,9 @@ impl Split {
     /// of [`read_as_arguments`]: the text joins the end of each value the
     /// line gave the variable (so what the two make is read, not the text
     /// alone), and the value the line did not give is not known: an append
-    /// to the one path a variable holds is only known when it runs. A `list`
-    /// (fish's `set -a`) adds a word: the two are joined by a space.
+    /// to the one path a variable holds is only known when it runs. An `added`
+    /// of `Added::Word` (fish's `set -a`) adds a word: the two are joined by
+    /// a space.
     ///
     /// When the line does not surely give the variable a value before it (the
     /// ones it gave are in a branch, a subshell, a function body, after `||`,
@@ -413,9 +422,10 @@ impl Split {
         name: &str,
         appended: Arg,
         source: &str,
-        list: bool,
+        added: Added,
         sure: bool,
     ) {
+        let list = added == Added::Word;
         if names_one_path(name) {
             self.note_argument_variable_as(
                 name.to_string(),
@@ -500,4 +510,13 @@ impl Split {
     pub(crate) fn truncate_argument_variables(&mut self, len: usize) {
         self.program_env.argument_variables.truncate(len);
     }
+}
+
+/// What an append to a variable adds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Added {
+    /// Text on the end of the value.
+    Text,
+    /// A word of a fish list (`set -a`), joined by a space when exported.
+    Word,
 }
