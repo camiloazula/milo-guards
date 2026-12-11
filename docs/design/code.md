@@ -19,13 +19,23 @@ understood*.
 
 ## The API
 
-Two functions take a `Language` (`Python`, `JavaScript` or `Ruby`) and the
-text of the code. Ruby is read behind the crate's `ruby` feature, on by
+Two functions take a `Language` (`Python`, `JavaScript`, `Ruby` or `Perl`)
+and the text of the code. Ruby is read behind the crate's `ruby` feature, on by
 default, and its grammar is built only with it: without it, `Language::Ruby`
 is still there (a caller's `match` does not change with a feature) and no
 Ruby code is read: `read` gives an `Unread` alone, `understand` says
 `NotUnderstood`, `parses` says no, and `gives_input` and
-`gives_shell_a_list` say it may. Perl, PHP and Lua are later work, a
+`gives_shell_a_list` say it may. Perl is behind the `perl` feature the same
+way, on by default, with ts-parser-perl 2.1 (the maintained grammar of the
+tree-sitter-perl organisation; the older `tree-sitter-perl` crate is not used:
+its scanner writes a heredoc's word into a buffer of 1,000 bytes with no
+bound and calls the host's `isw*` functions throughout). Perl is parsed and
+not read yet: `read` gives an `Unread` alone, code that parses too, `understand`
+says `NotUnderstood`, `parses` says whether the grammar read it with no error
+(and, as with every grammar here, the grammar's recovery closes a
+parenthesis left open at the end of the code with a token of its own, so
+`print (` parses) and the shell does not hand Perl to the reader, so every
+Perl line stays `unknown`. PHP and Lua are later work, a
 language at a time, each with what `read` finds, the strict subset
 `understand` accepts, a scan of its own before the parse and a feature of
 its own.
@@ -781,6 +791,11 @@ scan only ever refuses code, which is then not parsed:
 | in Ruby, a heredoc's word (`<<~WORD`, `<<"WORD"`): its length, and whether it is ASCII; a quoted word a line's end cuts, an empty one | 64 bytes of ASCII (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps the length in a byte: a word longer than it holds fails an assertion that aborts the process, and a long one fills its state; it reads a word not in ASCII by its bytes and compares it by its characters, so it never finds the end (`x = <<"É"`), and the rest of the code is the heredoc's text, where Ruby runs it |
 | in Ruby, the heredocs a line starts, open at once | 8 (`MAX_HEREDOCS`): past it, not read | their words share the scanner's state with the literals |
 | in Ruby, a character past ASCII where the grammar's scanner may ask the host's C library about it: a space (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) in the words of a `%w`, `%W`, `%i` or `%I` literal and after a `\`, a `&` and a `*`; any character right after a `-`, after the flags of a regular expression (`/a/é`, `%r{a}é`), and after `#$`, `#$-`, `#@` and `#@@` in a literal that reads `#{…}` (a string, a symbol, a regular expression, a command string, a `%` literal, a heredoc's body); and a name that holds one and ends at a `:` (not `::`) or a `!` (not `!=`), a hash key `café: 1` or a call `café!`; a control U+001C to U+001F in a `%w` literal and after a `\`, `&` and `*` (JavaScript's code too); and every one after a place the scan is unsure of: a `:` after a name and a space with a `?` open (`a ? b :c`), a name given a literal or a heredoc after the colon of a conditional, a lone carriage return in or after a heredoc's start, a `%` literal's kind and delimiter right after a name, and the other places the scan is unsure of (see below) | any: not read, and `refusal` says why | tree-sitter-ruby's scanner asks `iswspace` in the words of a `%w` and after a `\`, a `&`, a `*` and a `**`, `iswdigit` after a `-`, `iswlower` after a regular expression, `iswalpha`, `iswalnum` and `iswdigit` after `#$` and `#@`, and `iswalpha`, `iswupper` and `iswalnum` at the start and through a word to see whether a `:` or a `!` ends it, and the libraries disagree (see JavaScript's above), so one code was read one way on one host and another way on the next; a character past ASCII in a string, a comment, a document, a heredoc's body, a `%` literal's text (but a space in a `%w`), or in a name that no `:` or `!` ends, is read as its ASCII twin is. A heredoc's word past ASCII (`<<~é`) is refused already, as one the scanner cuts to bytes |
+| in Perl, the openers left open at once (brackets), counted on the bytes alone so that no misreading lowers the count (see JavaScript's above) | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack and the reader's walk; the count is higher than the grammar's in real code, since a closer cancels an opener only with nothing between them that could start or end a string, a pattern or a comment |
+| in Perl, the bytes that may push a quote of the grammar's scanner: `'`, `"`, a backtick, `/`, `<`, and the words `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y` (whole words), counted on the whole text, strings, comments and pod included | 40 (`MAX_PERL_QUOTES`): past it, not read | the scanner's stack of quotes is held in the 1 KB the runtime gives its state, 16 bytes each, and past 43 it keeps the outer ones and reads the closers of the rest as theirs (`print qq{@{[ qq{@{[ …` nested 44 deep parses with an error). In the state of an error any `'`, `"`, backtick, `/` and `<` with a closer after it pushes one, so the bound is a count of the text, not of the nesting: the blunt first version, which a scan that reads where a string starts and ends will lift |
+| in Perl, the `<<` in all | 7: past it, not read | the scanner queues 8 heredocs and writes a ninth over the eighth, so the heredocs after it read as the eighth's body |
+| in Perl, a heredoc's word (`<<WORD`, `<<~WORD`, `<<\WORD`, `<<"WORD"`) in characters; a quoted word a line's end or the code's end cuts | 8 (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps a word's length and its first 8 characters and compares a body's line by them, so a longer word ends at a line that merely starts as it does; a quoted word with a line's end in it is one the grammar reads and Perl does not |
+| in Perl, a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) or a control U+001C to U+001F, anywhere in the code | any: not read, and `refusal` says why | the scanner asks `iswspace` (`scanner.c:1036`) of the character after a sigil or an arrow in a string, a pattern or a heredoc that interpolates (`"a@ b"`), and the libraries disagree (see JavaScript's above). It is the only call into the host's C library in ts-parser-perl 2.1.2; every other class of a character is read by its own tables (`tsp_unicode.h`). The scan does not tell a string from code, so it counts them everywhere |
 
 Python's grammar asks the C library nothing. The pass over JavaScript for a
 blank past ASCII (`scan/host.rs`) is one of its own over the text, with a
@@ -1053,6 +1068,32 @@ levels of the line and of the scripts above it (more is `unreadable`), as the
 reader's own 400 levels come on top of the walk of the line, which is what
 those figures hold.
 
+**Perl.** ts-parser-perl 2.1.2's `src/scanner.c` was read whole. Its calls into
+the host's C library: `iswspace` at `scanner.c:1036` and nothing else (it has
+no `isw*` or `is*` call elsewhere, and its headers call only `strlen`,
+`strcmp` and `memcmp`). Its fixed buffers are each written under a bound of
+their own (`word[16]` with `len < 15`, `word[8]` with `wlen < 7`, `nword[9]`
+with `nlen < 8`, `dw[10]` with `dl < 9`, `content[256]`, `after[256]` and
+`buf[256]` with `sizeof`, `rest[512]` with `TSP_CLOSER_WINDOW`, the
+heredoc queue of 8 with a replacement of the last slot, a heredoc's word of 8
+characters with a count past them), so none of them is reachable by a raw-text
+bound for a write past it. It has no `assert`, `abort` or `exit` of its own;
+the `assert`s of `tree_sitter/array.h` (an index past the size, `array_back`
+of an empty array) are the one thing in its reach, which is why the quotes are
+bounded below what its state holds. Its serialization is bounded to the
+runtime's 1,024 bytes (the quotes are cut to 43), and it deserializes what it
+serialized. Every loop of it takes a character of the text or reads to the
+end of a line or of the code, but for `get_column`, which the runtime
+answers by walking the line back to its start, asked at each `=` that
+may start pod (`$x = 1;` in lines of 8 bytes costs 200 times its length in
+bytes handed to the lexer, which the budget counts: code as dense with `=` as
+that is stopped, not read: 32 KiB of it is read, 64 KiB is not). No abort was found by 40,000 runs
+of random noise of quotes, openers and heredocs through the grammar, and none
+is claimed impossible. The scan of Perl (`scan/perl.rs`) counts on the
+bytes alone, so the pod text, `__END__` and what follows, and the strings
+are counted as code is: it only ever counts more than the scanner holds, and
+real code that holds more of them than the limits above is not read.
+
 Ruby's scanner is the one thing here that aborts: tree-sitter-ruby's keeps
 its state in a buffer of 1,024 bytes and a heredoc's word in 255, and fails
 an assertion, which ends the process, past them. A random noise of 3 KiB
@@ -1090,7 +1131,9 @@ understood); the valid literals the grammar reads two ways, dense and nested
 real code, and comment runs up to the measured limit to being read whole;
 and each question asked once its walk runs out to the cautious answer; and
 Ruby past what tree-sitter-ruby's scanner holds to not being read, and at it
-to being read whole. It
+to being read whole, and Perl past what ts-parser-perl's holds (and a blank the
+libraries class differently) the same way. The depth counted on the bytes of
+Perl is held against the grammar's own by `oracle.rs`. It
 reads the counts through the crate's `__testing` feature, which only its own
 tests turn on and which is not for callers. The shell guard's own cases
 (`crates/shell/tests/cases/inline.cases`, the `inline_*.cases` files beside

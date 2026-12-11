@@ -93,7 +93,7 @@ pub fn handed(language: Language, code: &str) -> String {
     match language {
         Language::Python => crate::python::translate_newlines(code),
         Language::JavaScript => crate::javascript::end_hashbang(code),
-        Language::Ruby => code.to_string(),
+        Language::Ruby | Language::Perl => code.to_string(),
     }
 }
 
@@ -105,6 +105,10 @@ fn scanned(language: Language, code: &str) -> crate::scan::Scanned {
         Language::Ruby => crate::scan::ruby(code),
         #[cfg(not(feature = "ruby"))]
         Language::Ruby => crate::scan::Scanned::default(),
+        #[cfg(feature = "perl")]
+        Language::Perl => crate::scan::perl(code),
+        #[cfg(not(feature = "perl"))]
+        Language::Perl => crate::scan::Scanned::default(),
     }
 }
 
@@ -246,6 +250,19 @@ pub fn stops(language: Language, code: &str) -> (bool, Work) {
 #[must_use]
 pub fn spent(budget: &crate::Budget) -> Work {
     budget.spent().into()
+}
+
+/// What the raw text of Perl `code` shows past what ts-parser-perl's scanner
+/// holds, read with no context (see the scan's `Raw`): the name of the
+/// first, if any.
+#[cfg(feature = "perl")]
+#[must_use]
+pub fn perl_raw(code: &str) -> Option<&'static str> {
+    crate::scan::perl_raw(code.as_bytes()).map(|raw| match raw {
+        crate::scan::PerlRaw::Quotes => "quotes",
+        crate::scan::PerlRaw::Heredocs => "heredocs",
+        crate::scan::PerlRaw::HeredocWord => "heredoc word",
+    })
 }
 
 /// What the raw text of Ruby `code` shows past what tree-sitter-ruby's

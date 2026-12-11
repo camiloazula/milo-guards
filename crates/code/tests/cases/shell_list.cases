@@ -26,3 +26,5 @@ ruby shell_list=yes | system(*cmd)
 ruby shell_list=yes | system('del',
 ruby shell_list=no | system('del x')
 ruby shell_list=no | system('ls', chdir: 'sub')
+# Perl is not read: it may hand a shell a list.
+perl shell_list=yes | print 1

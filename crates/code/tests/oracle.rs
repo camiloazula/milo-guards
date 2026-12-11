@@ -9,7 +9,7 @@
 //! count a crafted head could blind; this finds such a reading.
 
 use milo_guards_code::testing;
-use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
+use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
 /// A small generator of the same numbers on every machine.
 struct Lcg(u64);
@@ -178,6 +178,66 @@ const JAVASCRIPT: [&str; 79] = [
     "\u{3000}",
 ];
 
+/// The pieces Perl code is made of: the brackets, the quotes and quote-like
+/// operators with their delimiters, heredocs, pod, `__END__` and the sigils
+/// that open a block or a subscript, which the grammar's scanner reads by
+/// what comes before them.
+#[cfg(feature = "perl")]
+const PERL: [&str; 52] = [
+    "(",
+    ")",
+    "[",
+    "]",
+    "{",
+    "}",
+    "${",
+    "@{",
+    "$#{",
+    "@{[",
+    "->",
+    "->[",
+    "->{",
+    "'",
+    "\"",
+    "`",
+    "q(",
+    "qq{",
+    "qw[",
+    "qr/",
+    "s/a/b/",
+    "s{a}{b}",
+    "s{",
+    "m{",
+    "m/",
+    "tr/",
+    "y/",
+    "/",
+    "<<A\n",
+    "<<~'A'\n",
+    "A\n",
+    "=pod\n",
+    "=cut\n",
+    "__END__\n",
+    "# c\n",
+    "\n",
+    "\\",
+    "$x",
+    "@x",
+    "%h",
+    "$#a",
+    ";",
+    "x",
+    "a",
+    " ",
+    "<>",
+    "<$f>",
+    "\\\"",
+    "}}",
+    "{{",
+    ")]",
+    "\u{a0}",
+];
+
 /// Random code of `pieces` pieces of `alphabet`.
 fn made(random: &mut Lcg, alphabet: &[&str], pieces: usize) -> String {
     (0..pieces)
@@ -195,6 +255,10 @@ fn leaves(language: Language, text: &str) -> Vec<(String, String, bool, usize, u
         JavaScript => tree_sitter_javascript::LANGUAGE.into(),
         // Ruby's counts are its own scan's, held by its own tests.
         Ruby => return Vec::new(),
+        #[cfg(feature = "perl")]
+        Perl => ts_parser_perl::LANGUAGE.into(),
+        #[cfg(not(feature = "perl"))]
+        Perl => return Vec::new(),
     };
     let mut parser = tree_sitter::Parser::new();
     if parser.set_language(&grammar).is_err() {
@@ -324,7 +388,7 @@ fn truth(language: Language, text: &str) -> (usize, usize) {
                 })
                 .count()
         }
-        Ruby => 0,
+        Ruby | Perl => 0,
         JavaScript => code
             .windows(2)
             .filter(|pair| {
@@ -343,7 +407,11 @@ fn check(language: Language, seed: u64, cases: usize, pieces: usize) -> Vec<Stri
     let alphabet: &[&str] = match language {
         Python => &PYTHON,
         JavaScript => &JAVASCRIPT,
+        #[cfg(feature = "perl")]
+        Perl => &PERL,
         Ruby => return Vec::new(),
+        #[cfg(not(feature = "perl"))]
+        Perl => return Vec::new(),
     };
     let mut random = Lcg(seed);
     let mut fewer = Vec::new();
@@ -369,7 +437,7 @@ fn check(language: Language, seed: u64, cases: usize, pieces: usize) -> Vec<Stri
 fn the_counts_on_the_bytes_are_never_fewer_than_the_grammar_s() {
     // Each seed makes other code; the lengths are small, so the grammar's
     // tree is built for each in a few microseconds.
-    for language in [Python, JavaScript] {
+    for language in [Python, JavaScript, Perl] {
         for seed in [7, 21, 22, 23, 31, 32, 33] {
             let fewer = check(language, seed, 3_000, 40);
             assert!(fewer.is_empty(), "{}", fewer.join("\n"));

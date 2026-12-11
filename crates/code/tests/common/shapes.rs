@@ -11,7 +11,7 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-use milo_guards_code::Language::{self, JavaScript, Python, Ruby};
+use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
 /// `unit` repeated between `head` and `tail` to fill `size` bytes.
 pub fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
@@ -27,6 +27,7 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
     let sets: String = (0..7)
         .map(|i| match language {
             JavaScript => format!("var a{i} = '/p';\na{i} = '/q{big}';\n"),
+            Perl => format!("$a{i} = '/p';\n$a{i} = '/q{big}';\n"),
             _ => format!("a{i} = '/p'\na{i} = '/q{big}'\n"),
         })
         .collect();
@@ -47,6 +48,18 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
             "b0)\n",
             size,
         ),
+        Perl => {
+            let names = (0..7)
+                .map(|i| format!("$a{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            fit(
+                &format!("$b0 = '/x';\n{sets}system('rm', {names}, "),
+                "$b0, ",
+                "$b0);\n",
+                size,
+            )
+        }
         Python => fit(
             &format!("b0 = '/x'\n{sets}import subprocess\nsubprocess.run(['rm', {names}, "),
             "b0, ",

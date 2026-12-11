@@ -6,6 +6,20 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-code`: a new `perl` feature, on by default, and a new
+  `Language::Perl` variant ([#305](https://github.com/camiloazula/milo-guards/issues/305)),
+  with the grammar `ts-parser-perl` 2.1 (the maintained one of the
+  tree-sitter-perl organisation). A caller's exhaustive `match` on `Language`
+  must name it, so this is a minor bump. Perl is parsed and not read yet:
+  `read` gives an `Unread` alone, `understand` says not understood,
+  `parses` says whether the grammar read it with no error, and `refusal`
+  says why code the grammar's scanner cannot hold (more than 40 bytes that
+  may start a quote, more than 7 `<<`, a heredoc's word of more than 8
+  characters, a blank past ASCII that some C library reads as a space) is
+  not read. `milo-guards-script` judges Perl as `unknown` (not understood)
+  and `milo-guards-shell` still hands none to the reader: every Perl line
+  stays `unknown`. The shell, script and `milo-guards` crates thread the
+  `perl` feature as they do `ruby`. PHP and Lua are still `unknown`.
 - `milo-guards-code`: Ruby given inline that the grammar and the scan read
   differently in a few more forms is not read on any host, so the answer no
   longer differs between a C library that classes no character past ASCII and

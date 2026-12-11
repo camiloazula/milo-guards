@@ -134,6 +134,9 @@ pub(crate) fn code(key: &str, args: &[Arg]) -> Option<Code> {
         Language::JavaScript => script_code(args, launch::is_node(key)),
         Language::Ruby if launch::is_ruby(key) => ruby_code(args),
         Language::Ruby => None,
+        // The shell does not hand Perl to the reader: no key names it.
+        #[cfg(feature = "inline")]
+        Language::Perl => None,
     }?;
     Some(Code {
         plain: !never_whole(key) && is_plain(key, args),

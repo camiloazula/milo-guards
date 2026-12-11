@@ -58,6 +58,8 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 mod javascript;
+#[cfg(feature = "perl")]
+mod perl;
 mod python;
 #[cfg(feature = "ruby")]
 mod ruby;
@@ -82,6 +84,12 @@ pub enum Language {
     /// not read (an [`Act::Unread`] alone, not understood, not taken to
     /// parse).
     Ruby,
+    /// Perl, as `perl` 5 reads it. Read only with the crate's `perl` feature
+    /// (on by default): without it, Perl code is not read (an
+    /// [`Act::Unread`] alone, not understood, not taken to parse). With it,
+    /// it is parsed and still an [`Act::Unread`] alone: the reader finds no
+    /// act in Perl yet.
+    Perl,
 }
 
 /// What reading code found, in the order the code gives it.
@@ -267,6 +275,14 @@ impl Budget {
                 reading.unread(code);
                 reading
             }
+            #[cfg(feature = "perl")]
+            Language::Perl => perl::read(code, self),
+            #[cfg(not(feature = "perl"))]
+            Language::Perl => {
+                let mut reading = Reading::default();
+                reading.unread(code);
+                reading
+            }
         };
         reading.acts = mark_environment(std::mem::take(&mut reading.acts));
         reading
@@ -302,6 +318,10 @@ impl Budget {
             Language::Ruby => ruby::parses(code, self),
             #[cfg(not(feature = "ruby"))]
             Language::Ruby => false,
+            #[cfg(feature = "perl")]
+            Language::Perl => perl::parses(code, self),
+            #[cfg(not(feature = "perl"))]
+            Language::Perl => false,
         }
     }
 
@@ -315,6 +335,10 @@ impl Budget {
             Language::Ruby => ruby::gives_input(code, self),
             #[cfg(not(feature = "ruby"))]
             Language::Ruby => true,
+            #[cfg(feature = "perl")]
+            Language::Perl => perl::gives_input(code, self),
+            #[cfg(not(feature = "perl"))]
+            Language::Perl => true,
         }
     }
 
@@ -328,6 +352,10 @@ impl Budget {
             Language::Ruby => ruby::gives_shell_a_list(code, self),
             #[cfg(not(feature = "ruby"))]
             Language::Ruby => true,
+            #[cfg(feature = "perl")]
+            Language::Perl => perl::gives_shell_a_list(code, self),
+            #[cfg(not(feature = "perl"))]
+            Language::Perl => true,
         }
     }
 }
@@ -359,6 +387,8 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
     match language {
         #[cfg(feature = "ruby")]
         Language::Ruby => scan::ruby_refusal(code),
+        #[cfg(feature = "perl")]
+        Language::Perl => scan::perl_refusal(code),
         Language::JavaScript => scan::javascript_refusal(code),
         _ => {
             let _ = code;

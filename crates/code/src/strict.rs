@@ -52,6 +52,8 @@ pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Op
         Language::Ruby => ruby(code, budget).then_some(false),
         #[cfg(not(feature = "ruby"))]
         Language::Ruby => None,
+        // Perl is not read yet, so none of it is understood.
+        Language::Perl => None,
     }
 }
 

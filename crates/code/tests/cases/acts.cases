@@ -117,6 +117,12 @@ javascript acts="javascript c(.c(''.(X%'''\"';c(=, remove /home/me" | const m = 
 
 # Ruby deletes: `File.delete` and `File.unlink` of each path, `FileUtils`
 # of a path or a list, `Dir.rmdir`, a `Pathname`'s `rmtree`.
+# Perl is not read yet: an `unread` alone, whether it parses or not.
+perl acts="unread" | unlink('/home/me/x');
+perl acts="unread" | print 1
+perl acts="unread" |
+perl acts="unread" | my $x = ;
+perl acts="unread" | print "a\u{a0}b"
 ruby acts="remove a" | File.delete("a")
 ruby acts="remove a, remove /tmp/b" | File.unlink('a', '/tmp/b')
 ruby acts="unread, remove /home/me" | require 'fileutils'\nFileUtils.rm_rf('/home/me')

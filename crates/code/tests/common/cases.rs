@@ -4,7 +4,7 @@
 //!
 //! A case is `WHAT ANSWER... | CODE`:
 //!
-//! - `WHAT` is `python`, `javascript` or `ruby` (code in that language), `python2`
+//! - `WHAT` is `python`, `javascript`, `ruby` or `perl` (code in that language), `python2`
 //!   (Python code a Python 2 interpreter runs) or `module` (a module
 //!   specifier, as `import` and `require` are given);
 //! - the answer is one or more fields: `acts="..."` (the acts `read` finds,
@@ -36,7 +36,7 @@ pub mod format;
 use std::collections::{BTreeMap, HashSet};
 
 use format::{Record, Word};
-use milo_guards_code::Language::{JavaScript, Python, Ruby};
+use milo_guards_code::Language::{JavaScript, Perl, Python, Ruby};
 use milo_guards_code::{
     declares_other_encoding, gives_input, gives_shell_a_list, is_data_url, is_foreign_module,
     parses, read, understand, understand_python2, Budget, Understanding,
@@ -50,6 +50,8 @@ pub enum What {
     Python,
     JavaScript,
     Ruby,
+    /// Perl, which the reader parses and does not read yet.
+    Perl,
     Python2,
     Module,
 }
@@ -67,7 +69,7 @@ impl What {
                 "input",
                 "shell_list",
             ],
-            Self::JavaScript | Self::Ruby => &[
+            Self::JavaScript | Self::Ruby | Self::Perl => &[
                 "acts",
                 "understand",
                 "parses",
@@ -86,6 +88,7 @@ impl What {
             Self::Python => "python",
             Self::JavaScript => "javascript",
             Self::Ruby => "ruby",
+            Self::Perl => "perl",
             Self::Python2 => "python2",
             Self::Module => "module",
         }
@@ -131,23 +134,30 @@ pub fn answer(case: &Case, field: &str) -> String {
     let language = match case.what {
         What::JavaScript => JavaScript,
         What::Ruby => Ruby,
+        What::Perl => Perl,
         _ => Python,
     };
     match (case.what, field) {
-        (What::Python | What::JavaScript | What::Ruby, "acts") => shown(&read(language, code).acts),
-        (What::Python | What::JavaScript | What::Ruby, "understand") => {
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "acts") => {
+            shown(&read(language, code).acts)
+        }
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "understand") => {
             understanding(understand(language, code)).to_string()
         }
         (What::Python2, "understand") => understanding(understand_python2(code)).to_string(),
         (What::Python, "other_encoding") => yes(declares_other_encoding(code)),
-        (What::Python | What::JavaScript | What::Ruby, "parses") => yes(parses(language, code)),
-        (What::Python | What::JavaScript | What::Ruby, "stops") => {
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "parses") => {
+            yes(parses(language, code))
+        }
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "stops") => {
             let budget = Budget::new(code.len());
             let _ = budget.parses(language, code);
             yes(budget.is_spent())
         }
-        (What::Python | What::JavaScript | What::Ruby, "input") => yes(gives_input(language, code)),
-        (What::Python | What::JavaScript | What::Ruby, "shell_list") => {
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "input") => {
+            yes(gives_input(language, code))
+        }
+        (What::Python | What::JavaScript | What::Ruby | What::Perl, "shell_list") => {
             yes(gives_shell_a_list(language, code))
         }
         (What::Module, "data_url") => yes(is_data_url(code)),
@@ -263,6 +273,7 @@ fn case(words: &[Word]) -> Result<Answer, Vec<String>> {
             "python" => What::Python,
             "javascript" => What::JavaScript,
             "ruby" => What::Ruby,
+            "perl" => What::Perl,
             "python2" => What::Python2,
             "module" => What::Module,
             other => return Err(vec![format!("an unknown kind of code `{other}`")]),

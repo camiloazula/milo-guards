@@ -21,6 +21,9 @@ javascript rules=unreadable first=unreadable reason="does not parse" target="c(.
 javascript rules=unreadable | x;\nc(.c(''.(X%'''"';c(=
 javascript rules=unreadable | require('fs').rmSync('/home/me'); c(.c(''.(X%'''"';c(=
 javascript finds=unknown lacks=unreadable | eval("c(.c(''.(X%'''\\"';c(=")
+perl rules=unreadable first=unreadable reason="does not parse" | my $x = ;
+perl finds=unreadable reason="has a heredoc word the grammar cannot hold" | print <<"ABCDEFGHI";\nx\nABCDEFGHI
+perl finds=unreadable reason="holds a character that some systems read as a space" | print "a@\u{a0}b";
 ruby rules=unreadable first=unreadable reason="does not parse" target="def f(" | def f(
 ruby rules=unreadable lacks=delete | File.delete('/home/me')\nputs 'x
 # A heredoc whose word the grammar's scanner cannot hold is not read.
