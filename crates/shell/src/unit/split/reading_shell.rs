@@ -25,3 +25,14 @@ pub(crate) struct ReadingShell {
     /// `sh` is given (see [`crate::launch`]): `time` in it is the program.
     pub(crate) plain_reading: bool,
 }
+
+impl ReadingShell {
+    /// Put back what `outer` knew of the shell, after a script of another
+    /// shell is read. `plain_reading` is left as it is: it is taken by the
+    /// next script a `sh` reads, wherever that is, not by this one's end.
+    pub(crate) fn restore(&mut self, outer: Self) {
+        self.family = outer.family;
+        self.other = outer.other;
+        self.plain = outer.plain;
+    }
+}
