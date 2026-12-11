@@ -28,76 +28,26 @@ pub(super) fn archive(unit: &Unit, key: &str) -> Option<Archive> {
 /// long options (`--create --file=x.tgz`). Its value-taking letters take
 /// the next words in turn.
 fn tar_archive(args: &[Arg]) -> Option<Archive> {
-    const VALUED: &str = "fCbTXgKLNV";
-    let mut create = false;
-    let mut file: Option<String> = None;
-    let mut folder: Option<String> = None;
-    let mut members = Vec::new();
-    let mut excludes = Vec::new();
-    let mut whole = true;
-    let mut iter = args.iter().enumerate().peekable();
-    // A letter's value, from the rest of its bundle or the next word.
-    let mut pending: Vec<char> = Vec::new();
+    let mut reading = TarReading {
+        whole: true,
+        ..TarReading::default()
+    };
+    let mut iter = args.iter().enumerate();
     while let Some((at, arg)) = iter.next() {
         let Some(text) = arg.known() else {
-            if pending.is_empty() {
-                members.push(arg.clone());
+            if reading.pending.is_empty() {
+                reading.members.push(arg.clone());
             } else {
-                pending.remove(0);
+                reading.pending.remove(0);
             }
             continue;
         };
-        if let Some(letter) = (!pending.is_empty()).then(|| pending.remove(0)) {
-            match letter {
-                'f' => file = Some(text.to_string()),
-                'C' => folder = Some(text.to_string()),
-                _ => {}
-            }
+        if !reading.pending.is_empty() {
+            reading.take_pending(text);
             continue;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            let mut value = || match attached {
-                Some(value) => Some(value.to_string()),
-                None => iter
-                    .next()
-                    .and_then(|(_, arg)| arg.known())
-                    .map(str::to_string),
-            };
-            match name {
-                "create" => create = true,
-                "no-recursion" => whole = false,
-                "file" => file = value(),
-                "directory" => folder = value(),
-                "exclude" => excludes.extend(value()),
-                "files-from"
-                | "exclude-from"
-                | "owner"
-                | "group"
-                | "mode"
-                | "transform"
-                | "xform"
-                | "label"
-                | "format"
-                | "use-compress-program"
-                | "newer"
-                | "after-date"
-                | "suffix"
-                | "blocking-factor"
-                | "record-size"
-                | "volno-file"
-                | "info-script"
-                | "rsh-command"
-                | "tape-length"
-                | "add-file"
-                    if attached.is_none() =>
-                {
-                    iter.next();
-                }
-                _ => {}
-            }
+            reading.long_option(long, &mut iter);
             continue;
         }
         let bundle = match text.strip_prefix('-') {
@@ -108,42 +58,126 @@ fn tar_archive(args: &[Arg]) -> Option<Archive> {
             _ => None,
         };
         if let Some((bundle, dashed)) = bundle {
-            for (index, letter) in bundle.char_indices() {
-                if letter == 'c' {
-                    create = true;
-                }
-                if VALUED.contains(letter) {
-                    let rest = &bundle[index + 1..];
-                    if dashed && !rest.is_empty() {
-                        match letter {
-                            'f' => file = Some(rest.to_string()),
-                            'C' => folder = Some(rest.to_string()),
-                            _ => {}
-                        }
-                        break;
-                    }
-                    pending.push(letter);
-                    if dashed {
-                        break;
-                    }
-                }
-            }
+            reading.bundle(bundle, dashed);
             continue;
         }
-        let member = match &folder {
+        reading.member(text);
+    }
+    reading.create.then(|| Archive {
+        to: reading.file.into_iter().collect(),
+        members: reading.members,
+        whole: reading.whole,
+        leaves_out: leaves_out_secrets(&reading.excludes),
+    })
+}
+
+/// What `tar` has read of its command line.
+#[derive(Default)]
+struct TarReading {
+    create: bool,
+    file: Option<String>,
+    folder: Option<String>,
+    members: Vec<Arg>,
+    excludes: Vec<String>,
+    /// Whether it goes into the folders it is given (`--no-recursion` stops
+    /// it).
+    whole: bool,
+    /// The letters of a bundle whose value is the next word.
+    pending: Vec<char>,
+}
+
+impl TarReading {
+    /// Gives the next word to the first letter of a bundle that waits for one.
+    fn take_pending(&mut self, text: &str) {
+        match self.pending.remove(0) {
+            'f' => self.file = Some(text.to_string()),
+            'C' => self.folder = Some(text.to_string()),
+            _ => {}
+        }
+    }
+
+    /// Reads a long option, `long` being what follows its `--`.
+    fn long_option<'a>(&mut self, long: &str, iter: &mut impl Iterator<Item = (usize, &'a Arg)>) {
+        let (name, attached) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        let mut value = || match attached {
+            Some(value) => Some(value.to_string()),
+            None => iter
+                .next()
+                .and_then(|(_, arg)| arg.known())
+                .map(str::to_string),
+        };
+        match name {
+            "create" => self.create = true,
+            "no-recursion" => self.whole = false,
+            "file" => self.file = value(),
+            "directory" => self.folder = value(),
+            "exclude" => self.excludes.extend(value()),
+            "files-from"
+            | "exclude-from"
+            | "owner"
+            | "group"
+            | "mode"
+            | "transform"
+            | "xform"
+            | "label"
+            | "format"
+            | "use-compress-program"
+            | "newer"
+            | "after-date"
+            | "suffix"
+            | "blocking-factor"
+            | "record-size"
+            | "volno-file"
+            | "info-script"
+            | "rsh-command"
+            | "tape-length"
+            | "add-file"
+                if attached.is_none() =>
+            {
+                value();
+            }
+            _ => {}
+        }
+    }
+
+    /// Reads a bundle of letters, with a dash (`dashed`) or as the first word
+    /// without one.
+    fn bundle(&mut self, bundle: &str, dashed: bool) {
+        const VALUED: &str = "fCbTXgKLNV";
+        for (index, letter) in bundle.char_indices() {
+            if letter == 'c' {
+                self.create = true;
+            }
+            if VALUED.contains(letter) {
+                let rest = &bundle[index + 1..];
+                if dashed && !rest.is_empty() {
+                    match letter {
+                        'f' => self.file = Some(rest.to_string()),
+                        'C' => self.folder = Some(rest.to_string()),
+                        _ => {}
+                    }
+                    break;
+                }
+                self.pending.push(letter);
+                if dashed {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Reads a word that is a member, put below the folder `-C` names.
+    fn member(&mut self, text: &str) {
+        let member = match &self.folder {
             Some(folder) if !text.starts_with('/') => {
                 format!("{}/{text}", folder.trim_end_matches('/'))
             }
             _ => text.to_string(),
         };
-        members.push(Arg::Known(member));
+        self.members.push(Arg::Known(member));
     }
-    create.then(|| Archive {
-        to: file.into_iter().collect(),
-        members,
-        whole,
-        leaves_out: leaves_out_secrets(&excludes),
-    })
 }
 
 /// `zip`'s archive: its first operand (with `.zip` added when it has no
