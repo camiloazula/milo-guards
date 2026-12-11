@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use super::{Later, Locations, Place, Saved, Split, Stack};
+use super::{Later, LocationStacks, Place, Saved, Split, Stack};
 use crate::unit::args::is_switch;
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::locations::{
@@ -116,7 +116,7 @@ impl Split {
         self.last_stayed = added;
     }
 
-    /// Keep PowerShell's location stacks (see [`Locations`]) for `unit`,
+    /// Keep PowerShell's location stacks (see [`LocationStacks`]) for `unit`,
     /// which is about to be added: `Push-Location` saves where the line is,
     /// `Set-Location -StackName` picks the stack, and `Pop-Location` takes
     /// the last folder saved, which is returned when the line goes back to
@@ -126,8 +126,8 @@ impl Split {
     /// take a folder too.
     pub(super) fn location_step(&mut self, unit: &Unit, moves: bool) -> Option<Saved> {
         if unit.relocates || (moves && unit.key().as_deref() == Some("invoke-expression")) {
-            self.location_steps += 1;
-            self.locations.lost = true;
+            self.powershell.stack_steps += 1;
+            self.powershell.stacks.lost = true;
             return None;
         }
         let key = unit.key()?;
@@ -151,7 +151,7 @@ impl Split {
         if key == "set-location" && !named && !piped {
             return None;
         }
-        self.location_steps += 1;
+        self.powershell.stack_steps += 1;
         let certain = self.branches == self.taken
             && self.repeats == 0
             && self.bodies == 0
@@ -159,9 +159,9 @@ impl Split {
             && !piped
             && crate::powershell::location_binds(&unit.args, &key);
         if !certain {
-            self.locations.lost = true;
+            self.powershell.stacks.lost = true;
             if key == "set-location" {
-                self.locations.default = Stack::Unknown;
+                self.powershell.stacks.default = Stack::Unknown;
             }
             return None;
         }
@@ -173,7 +173,7 @@ impl Split {
                 _ => None,
             }
         } else {
-            match &self.locations.default {
+            match &self.powershell.stacks.default {
                 Stack::Session => Some("default".to_string()),
                 Stack::Named(name) => Some(name.clone()),
                 Stack::Unknown => None,
@@ -181,12 +181,12 @@ impl Split {
         };
         match key.as_str() {
             "set-location" => {
-                self.locations.default = name.map_or(Stack::Unknown, Stack::Named);
+                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
                 None
             }
             "push-location" => {
                 let Some(name) = name else {
-                    self.locations.lost = true;
+                    self.powershell.stacks.lost = true;
                     return None;
                 };
                 let saved = Saved {
@@ -195,22 +195,29 @@ impl Split {
                     elsewhere: self.elsewhere.clone(),
                     stayed: self.stayed.clone(),
                 };
-                match self.locations.stacks.iter_mut().find(|(n, _)| *n == name) {
+                match self
+                    .powershell
+                    .stacks
+                    .stacks
+                    .iter_mut()
+                    .find(|(n, _)| *n == name)
+                {
                     Some((_, stack)) => stack.push(saved),
-                    None => self.locations.stacks.push((name, vec![saved])),
+                    None => self.powershell.stacks.stacks.push((name, vec![saved])),
                 }
                 None
             }
             _ => {
                 let Some(name) = name else {
-                    self.locations.lost = true;
+                    self.powershell.stacks.lost = true;
                     return None;
                 };
-                if self.locations.lost {
+                if self.powershell.stacks.lost {
                     return None;
                 }
                 let stack = self
-                    .locations
+                    .powershell
+                    .stacks
                     .stacks
                     .iter_mut()
                     .find(|(n, _)| *n == name)
@@ -219,7 +226,7 @@ impl Split {
                 // before it: from here on no stack can be read.
                 let saved = stack.and_then(Vec::pop);
                 if saved.is_none() {
-                    self.locations.lost = true;
+                    self.powershell.stacks.lost = true;
                 }
                 saved
             }
@@ -230,20 +237,20 @@ impl Split {
     /// function or an alias that stands in for a location cmdlet does: no
     /// location stack can be read after it.
     pub(crate) fn lose_locations(&mut self) {
-        self.location_steps += 1;
-        self.locations.lost = true;
+        self.powershell.stack_steps += 1;
+        self.powershell.stacks.lost = true;
     }
 
     /// Start a runspace of its own (a thread job's, a `-Parallel` block's),
     /// whose location stacks are empty, and give back the line's, to put
     /// back with [`Self::restore_locations`] once it is read.
-    pub(crate) fn take_locations(&mut self) -> Locations {
-        std::mem::take(&mut self.locations)
+    pub(crate) fn take_locations(&mut self) -> LocationStacks {
+        std::mem::take(&mut self.powershell.stacks)
     }
 
     /// Put back the line's location stacks, from [`Self::take_locations`].
-    pub(crate) fn restore_locations(&mut self, locations: Locations) {
-        self.locations = locations;
+    pub(crate) fn restore_locations(&mut self, locations: LocationStacks) {
+        self.powershell.stacks = locations;
     }
 
     /// Where a `cd` to `target` takes the line from `from`.
@@ -251,7 +258,9 @@ impl Split {
         match crate::path::within(from, target, shell) {
             // Once the line makes a drive, a drive letter may name it: the
             // place is only known when it runs.
-            Arg::Known(text) if self.psdrive && crate::path::drive_of(&text).is_some() => {
+            Arg::Known(text)
+                if self.powershell.psdrive && crate::path::drive_of(&text).is_some() =>
+            {
                 Arg::Unknown(text)
             }
             // A folder spelt longer, or deeper, than any a system opens:
@@ -426,7 +435,7 @@ impl Split {
             .strip_prefix('~')
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
         {
-            Some(self.home_drive)
+            Some(self.cmd.home)
         } else {
             None
         };
@@ -444,8 +453,8 @@ impl Split {
             // Only the drive's own working directory is shown: nothing moves.
             Some(Some(_)) if text.len() == 2 => None,
             None => Some(target),
-            Some(there) if there.is_some() && there == self.drive => Some(target),
-            Some(_) if self.drive.is_some() && !self.drive_guess => None,
+            Some(there) if there.is_some() && there == self.cmd.current => Some(target),
+            Some(_) if self.cmd.current.is_some() && !self.cmd.guess => None,
             Some(_) => Some(Arg::Unknown(text.to_string())),
         }
     }
@@ -453,8 +462,8 @@ impl Split {
     /// The line is now on `to` (`None`: not known). It is surely there only
     /// when it surely was, and the move did not change the drive.
     pub(super) fn change_drive(&mut self, to: Option<char>) {
-        self.drive_guess = !(to.is_some() && to == self.drive && !self.drive_guess);
-        self.drive = to;
+        self.cmd.guess = !(to.is_some() && to == self.cmd.current && !self.cmd.guess);
+        self.cmd.current = to;
     }
 
     /// Start what is read next in `target`, as a process started there
@@ -599,14 +608,14 @@ impl Split {
         Place {
             dir: self.dir.clone(),
             dir_code: self.dir_code,
-            drive: self.drive,
-            drive_guess: self.drive_guess,
+            drive: self.cmd.current,
+            drive_guess: self.cmd.guess,
             moves: self.moves,
             later: self.later.len(),
             maybe_moved: self.maybe_moved,
             elsewhere: self.elsewhere.clone(),
             stayed: self.stayed.clone(),
-            locations: self.locations.clone(),
+            locations: self.powershell.stacks.clone(),
         }
     }
 
@@ -625,13 +634,13 @@ impl Split {
         }
         self.dir = place.dir;
         self.dir_code = place.dir_code;
-        self.drive = place.drive;
-        self.drive_guess = place.drive_guess;
+        self.cmd.current = place.drive;
+        self.cmd.guess = place.drive_guess;
         self.moves = place.moves;
         self.maybe_moved = place.maybe_moved;
         self.elsewhere = place.elsewhere;
         self.stayed = place.stayed;
-        self.locations = place.locations;
+        self.powershell.stacks = place.locations;
         self.last_stayed.clear();
     }
 }

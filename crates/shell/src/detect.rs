@@ -630,7 +630,7 @@ impl Checker<'_> {
         // in place of the POSIX rules; what one reading finds that another
         // found too is said once.
         if self.split.on_windows() || self.resolver.mounted() {
-            let views = crate::gitbash::views(unit, &self.split.slashed, self.resolver);
+            let views = crate::gitbash::views(unit, &self.split.platform.slashed, self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
                 for view in &views {

@@ -211,7 +211,7 @@ impl<'a> Judging<'a> {
         // written leads somewhere a reading with a value leads to as well is
         // not one a `cd` that failed left it in: what is found there is
         // said as it is.
-        let valued = self.split.valued_others.contains(&at);
+        let valued = self.split.readings.valued_others.contains(&at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()

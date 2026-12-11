@@ -1,7 +1,6 @@
 //! The walk of a line: `Split` holds everything it learns of the line, unit by
 //! unit, and the state it keeps of folders, bodies and repeats.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
@@ -12,7 +11,6 @@ use super::variables::{Attributes, Carried, NodeOptions, Noted, RubyValue};
 use super::walk::{Assigned, Flag, Hidden, Nested, Opening, OpensFrom, Reaching, Redirect};
 use super::{Arg, Names, Stage, Unit, Write};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
-use crate::launch::ShellFamily;
 use crate::located::Placing;
 use crate::startup::Startup;
 use crate::{dotglob, extended, startup, Finding, Rule, Shell};
@@ -20,6 +18,7 @@ use crate::{dotglob, extended, startup, Finding, Rule, Shell};
 mod assignments;
 mod bodies;
 mod chain;
+mod cmd_state;
 mod code;
 mod flags;
 mod flow;
@@ -30,18 +29,27 @@ mod notes;
 mod opens;
 mod output;
 mod places;
+mod platform;
+mod powershell;
 mod problems;
+mod reading_shell;
+mod readings;
 mod redirects;
 mod rerun;
 mod stacks;
 mod zsh_repeat;
 
 pub(crate) use chain::{Chain, Link, List};
+pub(crate) use cmd_state::CmdState;
 pub(crate) use kept::Kept;
 pub(crate) use output::{Binding, Importing, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
+pub(crate) use platform::Platform;
+pub(crate) use powershell::PowerShellState;
+pub(crate) use reading_shell::ReadingShell;
+pub(crate) use readings::Readings;
 pub(crate) use rerun::{Began, Body, BodyStart, FunctionRun, Later};
-pub(crate) use stacks::{Locations, Saved, Stack};
+pub(crate) use stacks::{LocationStacks, Saved, Stack};
 pub(crate) use zsh_repeat::{Repeating, Repeats};
 
 #[derive(Debug, Default)]
@@ -53,27 +61,8 @@ pub(crate) struct Split {
     /// The length of the line, which the work the reader of its inline code
     /// may do is made for.
     pub(crate) line_len: usize,
-    /// Whether the line runs on Windows: the working directory or the home is
-    /// on a drive.
-    pub(super) windows: bool,
-    /// Whether the caller names the root of Git Bash (`/`) or Cygwin
-    /// (`/cygdrive`) as a mount of the drives (see
-    /// [`crate::path::mounts_windows`]): only for the commands that run
-    /// Windows programs and add findings, never for how a word is read.
-    pub(super) mounted: bool,
-    /// Whether the line has a `start` that only a host that names the mount
-    /// reads as cmd's: without the mount it is a program the guard does not
-    /// know, so what the line does is only known when it runs.
-    pub(super) mounted_start: bool,
-    /// The words the line writes with one `/`, which Git Bash hands a Windows
-    /// program as a path (`/d` is `D:/`, `/etc` is a folder of Git) and
-    /// Cygwin as written: an option or a path (see [`crate::gitbash`]). Not
-    /// the words written `//`, which are options.
-    pub(crate) slashed: HashSet<String>,
-    /// Whether the line may start a cmd that has command extensions off
-    /// (`cmd /e:off`), where the variables cmd defines itself are not
-    /// defined.
-    pub(crate) extensions_off: bool,
+    /// What the caller and the line say of the machine the line runs on.
+    pub(crate) platform: Platform,
     /// The work the reader of the line's inline code may do, shared by
     /// every reading of it (made at the first).
     #[cfg(feature = "inline")]
@@ -209,22 +198,12 @@ pub(crate) struct Split {
     /// and has a function body, a loop, an alias or a trap, which may run
     /// after that: what they hold is read with it on (see [`split`]).
     pub(super) autocd_bodies: bool,
-    /// Whether the line sets `$PSDefaultParameterValues`, or may: by an
-    /// assignment to it or to one of its entries, an entry added by its
-    /// method (`.Add(key, value)`), or a cmdlet that sets a variable by its
-    /// name (`Set-Variable PSDefaultParameterValues @{…}`). A cmdlet it runs
-    /// may then take a parameter the line does not write for it
-    /// (`'Stop-EC2Instance:Terminate'`).
-    pub(crate) defaults: bool,
     /// The folders the last unit added to [`Self::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
     pub(super) last_stayed: Vec<Dir>,
-    /// The folders PowerShell's `Push-Location` saved (see [`Locations`]).
-    pub(super) locations: Locations,
-    /// How many times the line has saved or taken a folder of a location
-    /// stack, or picked the stack: an action that runs later and does
-    /// either leaves every stack unknown.
-    pub(super) location_steps: usize,
+    /// What the walk knows of a PowerShell line: its location stacks, aliases,
+    /// default parameter values and drives.
+    pub(crate) powershell: PowerShellState,
     /// The units that move the line from a folder that is not certain (see
     /// [`Self::maybe_moved`]; a loop or a function body runs again from where
     /// its last `cd` went), by their place in `units`.
@@ -236,21 +215,9 @@ pub(crate) struct Split {
     /// For each [`Self::enter_start`] not yet put back, where the command it
     /// read from moved the line to; `None` for one that does not move it.
     pub(super) aways: Vec<Option<Moved>>,
-    /// In cmd, the drive the line is on, upper case: where it started, then
-    /// where a drive switch, `cd /d` or `pushd` took it. `None` when it is
-    /// on no drive or is only known when it runs.
-    pub(super) drive: Option<char>,
-    /// Whether `drive` is only a guess: the move that put the line there
-    /// (`cd /d`, `pushd`, `D:`) may not have run.
-    pub(super) drive_guess: bool,
-    /// The drive the home directory is on.
-    pub(super) home_drive: Option<char>,
-    /// Whether the line makes a PowerShell drive (`New-PSDrive`, `ndr`,
-    /// `mount`) anywhere, before or after a `cd` in its text: a single letter
-    /// in a `cd` may be one of another provider, not a disk.
-    pub(super) psdrive: bool,
-    /// The drives the line makes with `New-PSDrive`, for the paths on them.
-    pub(crate) drives: Vec<crate::path::Made>,
+    /// What the walk knows of cmd: the drive it is on and whether command
+    /// extensions are on.
+    pub(crate) cmd: CmdState,
     /// Variables the line sets, unsets or reads into (lower case): a path
     /// built from one of them is no longer the place its name says.
     pub(super) reassigned: Vec<String>,
@@ -267,19 +234,6 @@ pub(crate) struct Split {
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).
     pub(crate) values: crate::values::Values,
-    /// The characters a backtick `u{…}` made in a PowerShell string that are
-    /// a space that is not an ASCII one, a dash or a typographic quote: as a
-    /// path or an argument each is the text it holds, but a script that holds
-    /// one is not. Noted while a string is read, which only borrows the
-    /// walker.
-    pub(super) splitting: RefCell<Vec<char>>,
-    /// The PowerShell double-quoted strings whose expansions are only known
-    /// when they run, by their source, with the text each holds where every
-    /// expansion stands as `${}` (see [`Split::template`]). `None` for a
-    /// string that holds a `$` or a backtick that is no expansion, which a
-    /// reader of the text would take for one. Noted while a string is read,
-    /// as `splitting` is.
-    pub(super) templates: RefCell<HashMap<String, Option<(String, bool)>>>,
     /// Whether the shell reading the line has turned on a option that lets a
     /// wildcard match a leading dot, bash's or zsh's. Once on it stays on,
     /// except that a subshell or a script in a process of its own gives it
@@ -327,15 +281,9 @@ pub(crate) struct Split {
     /// variable is already exported, which `PATH` and `HOME` always are, the
     /// assignment changes what the interpreter is given.
     pub(crate) assigned_earlier: bool,
-    /// Whether the units being added are the reading of a command with the
-    /// words the shell makes of its brace lists, besides the one as the line
-    /// writes it.
-    pub(crate) spelled_reading: bool,
-    /// Whether the units being added are the reading of a command with the
-    /// values the line gives the variables it expands in place of them,
-    /// besides the one as the line writes it (and a spelled one too): what
-    /// changes the line or a variable is not read twice, and says nothing.
-    pub(crate) valued_reading: bool,
+    /// Which reading of a command the units being added belong to: as written,
+    /// with its brace lists spelled out or with the values of variables.
+    pub(crate) readings: Readings,
     /// How many readings with the values of variables the line has added.
     pub(crate) valued: usize,
     /// How many words those readings (and the ones the guard stopped short
@@ -349,31 +297,9 @@ pub(crate) struct Split {
     /// Whether the line has said it splits a value at an `IFS` only known
     /// when it runs.
     pub(super) ifs_said: bool,
-    /// Whether the other folder the line may be in, since the last `cd` it
-    /// made, is only the one the command as written leads to: a reading with
-    /// a value of a `cd` that has no other reason to leave the line where it
-    /// was.
-    pub(super) valued_other: bool,
-    /// The units the line may be in another folder for, only because of that
-    /// (see [`Self::valued_other`]), by their place in `units`: a finding
-    /// from there does not say a `cd` failed or did not run.
-    pub(crate) valued_others: HashSet<usize>,
-    /// The shell whose commands are being read, when the grammar reads them
-    /// as POSIX ones and they are csh's, tcsh's or fish's: its `setenv` and `set -x` export a variable as
-    /// `export` does.
-    pub(crate) dialect: Option<ShellFamily>,
-    /// Whether the commands being read are known to be another shell's than
-    /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
-    /// (`set -U`, `alias -s`, `abbr`) are not read in them.
-    pub(crate) other_shell: bool,
-    /// Whether the commands being read are dash's or ash's, or the second
-    /// reading of a script handed to a `sh` (`sh -c`, the text `watch` hands
-    /// to `sh -c`), which may be dash: they have no `time` word, and `time`
-    /// there is the program.
-    pub(crate) plain_sh: bool,
-    /// Whether the script about to be read is the second reading of one a
-    /// `sh` is given (see [`crate::launch`]): `time` in it is the program.
-    pub(crate) plain_reading: bool,
+    /// What the walk knows of the shell whose commands it reads: saved while
+    /// the commands of a script of another shell are read.
+    pub(crate) reading_shell: ReadingShell,
     /// Whether the line has said it holds a brace list it does not spell out.
     pub(super) unspelled_said: bool,
     /// Whether the line has said it has a word the guard reads as two.
@@ -676,14 +602,6 @@ pub(crate) struct Split {
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).
     pub(crate) placing: Option<Box<Placing>>,
-    /// The aliases and functions a PowerShell line sets, which a command of
-    /// that name may run (see [`crate::powershell::Aliases`]).
-    pub(crate) powershell_aliases: crate::powershell::Aliases,
-    /// The default parameter values of the PowerShell session the walk is
-    /// in (see [`crate::powershell::Defaults`]): text `Invoke-Expression`
-    /// runs in the same session takes them, and adds its own, while a script
-    /// a new process runs (`powershell -c`) starts with none.
-    pub(crate) powershell_defaults: crate::powershell::Defaults,
     /// How many arguments default parameter values have given the cmdlets
     /// of the line, which is bounded (see [`crate::powershell::Defaults`]).
     pub(crate) defaults_given: usize,
@@ -731,24 +649,24 @@ impl Split {
 
     /// Whether the line runs on Windows (see [`Split::windows`]).
     pub(crate) fn on_windows(&self) -> bool {
-        self.windows
+        self.platform.windows
     }
 
     /// Whether the caller names a root of Git Bash or Cygwin as a mount of
     /// the drives (see [`Split::mounted`]).
     pub(crate) fn mounted(&self) -> bool {
-        self.mounted
+        self.platform.mounted
     }
 
     /// Note that the line has a `start` read as cmd's only because of the
     /// mount (see [`Split::mounted_start`]).
     pub(crate) fn note_mounted_start(&mut self) {
-        self.mounted_start = true;
+        self.platform.mounted_start = true;
     }
 
     /// Whether the line has a `start` read as cmd's only because of the mount.
     pub(crate) fn has_mounted_start(&self) -> bool {
-        self.mounted_start
+        self.platform.mounted_start
     }
 
     /// Note a `BASH_ENV` file the line sets, for each shell it starts after.
@@ -826,8 +744,10 @@ impl Split {
             self.pwd.physical = true;
         }
         if unit.shell == Shell::PowerShell && unit.key().as_deref() == Some("new-psdrive") {
-            self.psdrive = true;
-            self.drives.push(crate::powershell::made_drive(&unit.args));
+            self.powershell.psdrive = true;
+            self.powershell
+                .drives
+                .push(crate::powershell::made_drive(&unit.args));
         }
         if unit.shell == Shell::Posix
             && unit
@@ -840,10 +760,10 @@ impl Split {
         // A reading with the words a brace list makes moves nothing: `ls {,}`
         // is `ls` with no words, which is not an autocd of `ls`.
         let autocd = self.autocd_on() && self.runs_as_cd(&unit);
-        unit.autocd = autocd && !self.spelled_reading;
+        unit.autocd = autocd && !self.readings.spelled;
         // Where it would be one and the line as written is not, the line is
         // somewhere only known when it runs.
-        if autocd && self.spelled_reading {
+        if autocd && self.readings.spelled {
             self.move_unknown("the folder an autocd moves it to");
         }
         let mut moved = moves_to(&unit);
@@ -882,9 +802,9 @@ impl Split {
         // The move a reading with a value makes leaves the line where the
         // command as written left it too, which is not a `cd` that failed.
         if moved.is_some() {
-            let forced = self.valued_reading && !unsure;
+            let forced = self.readings.valued && !unsure;
             let alone = self.elsewhere.is_empty() && !self.adrift;
-            self.valued_other = forced && (alone || self.valued_other);
+            self.readings.valued_other = forced && (alone || self.readings.valued_other);
             unsure |= forced;
         }
         if unit.shell == Shell::Cmd {
@@ -895,7 +815,7 @@ impl Split {
             moved = moved.and_then(|target| self.cmd_target(&unit, target));
         }
         self.cdable |= unit.shell == Shell::Posix && cdable(&unit);
-        self.defaults |= unit.shell == Shell::PowerShell && names_defaults(&unit);
+        self.powershell.sets_defaults |= unit.shell == Shell::PowerShell && names_defaults(&unit);
         if unit.shell == Shell::Posix && (self.cdable || self.reassigned("CDPATH")) {
             moved = moved.map(|target| by_cdpath(&unit, target));
         }
@@ -922,12 +842,13 @@ impl Split {
         } else if let Some(target) = moved {
             self.move_line(&target, unit.shell, unsure);
         }
-        unit.spelled = self.spelled_reading;
-        if self.valued_other {
-            self.valued_others.insert(self.units.len());
+        unit.spelled = self.readings.spelled;
+        if self.readings.valued_other {
+            self.readings.valued_others.insert(self.units.len());
         }
         self.sets_environment |= sets_environment(&unit)
-            || (self.dialect.is_some() && unit.key().is_some_and(|key| key == "setenv"));
+            || (self.reading_shell.family.is_some()
+                && unit.key().is_some_and(|key| key == "setenv"));
         unit.bare_exec = unit.shell == Shell::Posix
             && unit.key().is_some_and(|key| key == "exec")
             && crate::launch::after_getopt(&unit.args, "a", &[]).is_none();

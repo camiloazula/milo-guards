@@ -1,6 +1,6 @@
 //! Where the line was: the `PWD` it leaves, and the places a walk sets aside to put back.
 
-use super::Locations;
+use super::LocationStacks;
 use crate::unit::locations::Dir;
 
 /// What the line does to `PWD`, read from the whole line.
@@ -53,7 +53,7 @@ pub(crate) struct Place {
     pub(super) maybe_moved: bool,
     pub(super) elsewhere: Vec<Dir>,
     pub(super) stayed: Vec<Dir>,
-    pub(super) locations: Locations,
+    pub(super) locations: LocationStacks,
 }
 
 /// Where the line is when the right side of an `||` ends the shell (see

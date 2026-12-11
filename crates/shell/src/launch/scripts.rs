@@ -7,7 +7,7 @@ use super::{
 };
 use crate::fish::Spelling;
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Split, Unit};
+use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
 use crate::{dotglob, extended, fish, unit, Rule, Shell};
 
 /// What the commands fish is given make of `key`, which `launch` read as
@@ -188,7 +188,7 @@ pub(super) fn add_plain(
     (wrappers, used): (usize, usize),
     script: Launch,
 ) {
-    split.plain_reading = true;
+    split.reading_shell.plain_reading = true;
     add_launched(split, unit, depth, wrappers - used, Some(script));
 }
 
@@ -207,44 +207,24 @@ pub(super) fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
     }
 }
 
-/// What the walk knows of the shell whose commands it reads, saved while the
-/// commands of a script of another shell are read.
-pub(super) struct ReadingShell {
-    dialect: Option<ShellFamily>,
-    other_shell: bool,
-    plain_sh: bool,
-}
-
-impl ReadingShell {
-    /// Start reading the commands the program `key` runs, and keep what the
-    /// shell read before was. What csh, tcsh and fish are given is read with
-    /// the POSIX grammar, and is theirs: `setenv` and `set -x` export.
-    pub(super) fn enter(split: &mut Split, key: &str) -> Self {
-        let plain = std::mem::take(&mut split.plain_reading);
-        let outer = Self {
-            dialect: split.dialect,
-            other_shell: split.other_shell,
-            plain_sh: split.plain_sh,
-        };
-        if is_shell(key) {
-            split.dialect = foreign_dialect(key);
-            split.other_shell = split.dialect != Some(ShellFamily::Fish);
-        } else if runs_users_shell(key) {
-            // The user's own shell, which may be fish, whatever shell's code
-            // the program is named in.
-            split.dialect = None;
-            split.other_shell = false;
-        }
-        split.plain_sh = time_is_program(key, outer.plain_sh, plain);
-        outer
+/// Start reading the commands the program `key` runs, and give back what the
+/// shell read before was, to put back once they are read. What csh, tcsh and
+/// fish are given is read with the POSIX grammar, and is theirs: `setenv` and
+/// `set -x` export.
+pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell {
+    let plain = std::mem::take(&mut reading.plain_reading);
+    let outer = *reading;
+    if is_shell(key) {
+        reading.family = foreign_dialect(key);
+        reading.other = reading.family != Some(ShellFamily::Fish);
+    } else if runs_users_shell(key) {
+        // The user's own shell, which may be fish, whatever shell's code
+        // the program is named in.
+        reading.family = None;
+        reading.other = false;
     }
-
-    /// Go back to reading the commands of the shell that was kept.
-    pub(super) fn restore(self, split: &mut Split) {
-        split.dialect = self.dialect;
-        split.other_shell = self.other_shell;
-        split.plain_sh = self.plain_sh;
-    }
+    reading.plain = time_is_program(key, outer.plain, plain);
+    outer
 }
 
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
@@ -362,7 +342,7 @@ pub(super) fn add_script(
             if elsewhere {
                 split.move_unknown("the folder it runs in");
             }
-            let outer_shell = ReadingShell::enter(split, key);
+            let outer_shell = enter_shell(&mut split.reading_shell, key);
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
@@ -375,7 +355,7 @@ pub(super) fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            outer_shell.restore(split);
+            split.reading_shell = outer_shell;
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }

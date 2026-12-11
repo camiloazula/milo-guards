@@ -15,7 +15,7 @@ use crate::{fish, unit, Rule, Shell};
 pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, depth: usize) {
     // Each name and value, and where the value is: the argument it is a
     // part of, by where it is in memory, and from where in it.
-    let fish = split.dialect == Some(ShellFamily::Fish);
+    let fish = split.reading_shell.family == Some(ShellFamily::Fish);
     let definitions: Vec<Definition> = split
         .units
         .get(shell_at)

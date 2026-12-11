@@ -237,7 +237,7 @@ impl Checker<'_> {
             ),
             Shell::PowerShell => (
                 !self.split.reassigned("pwd") && !moved,
-                self.split.powershell_aliases.is_empty() && !self.split.reassigned("pwd"),
+                self.split.powershell.aliases.is_empty() && !self.split.reassigned("pwd"),
             ),
             Shell::Cmd => (!self.split.reassigned("cd") && !moved, false),
         };

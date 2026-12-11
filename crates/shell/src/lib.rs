@@ -343,7 +343,7 @@ impl Reading {
             purpose == Purpose::Locate,
         );
         let mut resolver = path::ShellResolver::new(paths);
-        resolver.made(&split.drives);
+        resolver.made(&split.powershell.drives);
         if effect {
             resolver.keep(paths);
         }
@@ -355,7 +355,7 @@ impl Reading {
                 .iter()
                 .map(|other| {
                     let mut resolver = path::ShellResolver::new(other);
-                    resolver.made(&split.drives);
+                    resolver.made(&split.powershell.drives);
                     if effect {
                         resolver.keep(other);
                     }

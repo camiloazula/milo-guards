@@ -7,7 +7,7 @@ use super::limits::{
     Recovery, LEXED_PIECE, MAX_DEPTH, MAX_LEN, MAX_LEXED, MAX_LEXED_BASE, MAX_NESTED_READ,
     MAX_QUIET, MAX_RECOVERIES, MAX_SCANNED, MAX_SCANNED_BASE,
 };
-use super::split::Split;
+use super::split::{CmdState, Platform, PowerShellState, Split};
 use super::{Arg, Unit};
 use crate::located::Placing;
 use crate::{Rule, Shell};
@@ -44,14 +44,14 @@ pub(crate) fn split_on(
     }
     start(&mut split, false, host);
     split.line_len = command.len();
-    split.extensions_off = crate::cmd::extensions_off(command);
+    split.cmd.extensions_off = crate::cmd::extensions_off(command);
     split.kept.on = effect;
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts
     // a fresh `Split`, and this is what `testing::grammar` gives.
     #[cfg(feature = "__testing")]
     let first = split.grammar;
-    if split.psdrive {
+    if split.powershell.psdrive {
         // A drive the line makes may be entered before the text that makes
         // it (a function body, a loop), so read the line again knowing it.
         start(&mut split, true, host);
@@ -183,11 +183,20 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
         .as_deref()
         .map(|placing| Box::new(placing.again()));
     *split = Split {
-        drive,
-        home_drive,
-        windows: drive.is_some() || home_drive.is_some(),
-        mounted,
-        psdrive,
+        cmd: CmdState {
+            current: drive,
+            home: home_drive,
+            ..CmdState::default()
+        },
+        platform: Platform {
+            windows: drive.is_some() || home_drive.is_some(),
+            mounted,
+            ..Platform::default()
+        },
+        powershell: PowerShellState {
+            psdrive,
+            ..PowerShellState::default()
+        },
         placing,
         ..Split::default()
     };
@@ -202,13 +211,22 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
 #[inline(never)]
 fn start_again_extended(split: &mut Split) {
     let fresh = Split {
-        psdrive: split.psdrive,
         extended_bodies: split.ever_extended,
         autocd_bodies: split.ever_autocd,
-        drive: split.drive,
-        home_drive: split.home_drive,
-        windows: split.windows,
-        mounted: split.mounted,
+        cmd: CmdState {
+            current: split.cmd.current,
+            home: split.cmd.home,
+            ..CmdState::default()
+        },
+        platform: Platform {
+            windows: split.platform.windows,
+            mounted: split.platform.mounted,
+            ..Platform::default()
+        },
+        powershell: PowerShellState {
+            psdrive: split.powershell.psdrive,
+            ..PowerShellState::default()
+        },
         ..Split::default()
     };
     let effect = split.kept.on;
@@ -365,7 +383,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     let repeats = split.take_repeats();
     // A new process has none of the session's default parameter values;
     // `Invoke-Expression` runs its text with them.
-    let defaults = (!here).then(|| std::mem::take(&mut split.powershell_defaults));
+    let defaults = (!here).then(|| std::mem::take(&mut split.powershell.defaults));
     let (base, at) = (split.base, split.at);
     split.base = base + at;
     split.at = 0;
@@ -388,7 +406,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     split.restore_repeats(repeats);
     split.apart -= usize::from(apart);
     if let Some(defaults) = defaults {
-        split.powershell_defaults = defaults;
+        split.powershell.defaults = defaults;
     }
     if depth == 0 {
         split.note_end();

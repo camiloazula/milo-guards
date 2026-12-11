@@ -38,7 +38,7 @@ pub(crate) use parse::{
     for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
     read_from_variable, read_variable_command, script, script_in, split, split_on, text,
 };
-pub(crate) use split::{Binding, Exit, Importing, Link, List, Place, Split};
+pub(crate) use split::{Binding, Exit, Importing, Link, List, Place, ReadingShell, Split};
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
     manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,

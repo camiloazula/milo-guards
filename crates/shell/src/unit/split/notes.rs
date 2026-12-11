@@ -76,7 +76,7 @@ impl Split {
     /// Note the characters a backtick `u{…}` made in a PowerShell string that
     /// PowerShell reads as more than a character when the text runs as code.
     pub(crate) fn note_splitting(&self, made: &[char]) {
-        let mut splitting = self.splitting.borrow_mut();
+        let mut splitting = self.powershell.splitting.borrow_mut();
         for c in made {
             if !splitting.contains(c) {
                 splitting.push(*c);
@@ -88,7 +88,8 @@ impl Split {
     /// expansions standing as `${}`, and whether one of them runs a command
     /// (`$(…)`), or `None` when it cannot be read so.
     pub(crate) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
-        self.templates
+        self.powershell
+            .templates
             .borrow_mut()
             .entry(source.to_string())
             .or_insert(text);
@@ -101,7 +102,13 @@ impl Split {
     /// a statement starts, a statement only known when it runs). `None` when
     /// `source` is no such string.
     pub(crate) fn template(&self, source: &str) -> Option<Arg> {
-        let (text, runs) = self.templates.borrow().get(source).cloned().flatten()?;
+        let (text, runs) = self
+            .powershell
+            .templates
+            .borrow()
+            .get(source)
+            .cloned()
+            .flatten()?;
         Some(Arg::Template {
             text,
             source: source.into(),
@@ -114,7 +121,7 @@ impl Split {
     /// text finds. The script need not be a whole noted string: one reached
     /// through `cmd /c` or `bash -c` is only part of the string that holds it.
     pub(crate) fn splits_script(&self, script: &str) -> bool {
-        let splitting = self.splitting.borrow();
+        let splitting = self.powershell.splitting.borrow();
         !splitting.is_empty() && script.chars().any(|c| splitting.contains(&c))
     }
 
@@ -145,7 +152,7 @@ impl Split {
     /// zsh, and not in dash or ash, nor in csh, tcsh or fish, which read a
     /// `$'` otherwise.
     pub(crate) fn ansi_c_words(&self) -> bool {
-        self.dialect.is_none() && !self.plain_sh
+        self.reading_shell.family.is_none() && !self.reading_shell.plain
     }
 
     /// Note that a part of the line assigns, reads into or unsets a variable

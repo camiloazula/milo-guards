@@ -24,7 +24,7 @@ impl Split {
             findings: self.findings.len(),
             importing: self.importing.len(),
             moved: self.moved,
-            location_steps: self.location_steps,
+            location_steps: self.powershell.stack_steps,
             variables: self.argument_variables.len(),
         }
     }
@@ -628,8 +628,8 @@ impl Split {
         }
         // A location stack the action saves on or takes from is changed
         // whenever it runs.
-        if self.location_steps != began.location_steps {
-            self.locations.lost = true;
+        if self.powershell.stack_steps != began.location_steps {
+            self.powershell.stacks.lost = true;
         }
         self.later.push(Later {
             units: began.units..self.units.len(),

@@ -11,7 +11,7 @@ use crate::unit::locations::Dir;
 /// when it runs. A stack the line did not fill held what the session had
 /// before the line, which the line does not show.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Locations {
+pub(crate) struct LocationStacks {
     /// Each stack the line saved a folder on, by name in lower case, with
     /// the folders saved, the last on top.
     pub(super) stacks: Vec<(String, Vec<Saved>)>,

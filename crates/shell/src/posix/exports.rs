@@ -82,7 +82,7 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
-                let fish = self.split.dialect == Some(ShellFamily::Fish);
+                let fish = self.split.reading_shell.family == Some(ShellFamily::Fish);
                 self.split.note_append(name, value, source, fish, sure);
             } else {
                 self.split
@@ -231,7 +231,7 @@ impl Walker<'_> {
     /// tcsh a `set` of one of the four variables they tie to the environment
     /// is the `setenv` of its twin ([`Self::tied_set`]).
     pub(super) fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
-        let Some(dialect) = self.split.dialect else {
+        let Some(dialect) = self.split.reading_shell.family else {
             return;
         };
         // fish's `builtin set -x NAME …` is the `set` itself; a word of it
@@ -481,7 +481,7 @@ impl Walker<'_> {
                 let sure = !scoped && self.split.sure() && !locked;
                 if appends {
                     let source = unit::text(&assignment, self.source);
-                    let fish = self.split.dialect == Some(ShellFamily::Fish);
+                    let fish = self.split.reading_shell.family == Some(ShellFamily::Fish);
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
                     // A command's own value in front of git, written from the

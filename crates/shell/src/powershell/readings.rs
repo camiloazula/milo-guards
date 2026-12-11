@@ -32,10 +32,10 @@ impl Walker<'_> {
         let Some(name) = program.known() else {
             return readings;
         };
-        if self.split.powershell_aliases.is_empty() || self.split.powershell_aliases.exhausted() {
+        if self.split.powershell.aliases.is_empty() || self.split.powershell.aliases.exhausted() {
             return readings;
         }
-        let resolved = self.split.powershell_aliases.resolve(name);
+        let resolved = self.split.powershell.aliases.resolve(name);
         let text = unit::text(&node, self.source);
         if resolved.unknown {
             self.split.problem(
@@ -52,7 +52,7 @@ impl Walker<'_> {
             );
         }
         for command in &resolved.commands {
-            if let Some(first) = self.split.powershell_aliases.reading() {
+            if let Some(first) = self.split.powershell.aliases.reading() {
                 if first {
                     self.split.problem(
                         Rule::Unreadable,

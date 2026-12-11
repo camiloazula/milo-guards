@@ -68,7 +68,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // So the grammar is handed the text with each such quote written as a
     // letter, the same length, and the words are read from the text as
     // written, where the program gets its `"`.
-    let dynamic = !split.extensions_off;
+    let dynamic = !split.cmd.extensions_off;
     let phase = percent::read(text, &[], dynamic);
     let itself = match (dynamic, phase.extensions) {
         (false, _) => Itself::Undefined,

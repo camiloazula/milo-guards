@@ -151,7 +151,7 @@ impl Split {
             if self.bodies > 0 {
                 self.write_in_body.push(self.writes.len());
             }
-            let valued = also && self.valued_other && self.elsewhere.contains(&dir);
+            let valued = also && self.readings.valued_other && self.elsewhere.contains(&dir);
             self.writes.push(Write {
                 shell,
                 target: target.clone(),

@@ -131,7 +131,7 @@ impl Walker<'_> {
                 );
                 continue;
             };
-            match self.split.powershell_aliases.set(&name, stands) {
+            match self.split.powershell.aliases.set(&name, stands) {
                 Set::Noted => {
                     // Only a script the line runs can set a name after a
                     // command of that name was judged: that command may run

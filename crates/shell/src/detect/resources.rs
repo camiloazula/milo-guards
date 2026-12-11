@@ -92,7 +92,9 @@ impl Checker<'_> {
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {
-            if let Some((flagged, reason)) = cloud_cmdlet(key, &unit.args, self.split.defaults) {
+            if let Some((flagged, reason)) =
+                cloud_cmdlet(key, &unit.args, self.split.powershell.sets_defaults)
+            {
                 match flagged {
                     Flagged::Written => self.add(Rule::DestroyResources, reason, None),
                     Flagged::Unread => self.add(Rule::DestroyResources, hedged(reason), None),

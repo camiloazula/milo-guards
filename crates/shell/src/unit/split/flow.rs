@@ -69,8 +69,8 @@ impl Split {
         Exit {
             dir: self.dir.clone(),
             dir_code: self.dir_code,
-            drive: self.drive,
-            drive_guess: self.drive_guess,
+            drive: self.cmd.current,
+            drive_guess: self.cmd.guess,
             maybe_moved: self.maybe_moved,
             elsewhere: self.elsewhere.clone(),
             stayed,
@@ -84,8 +84,8 @@ impl Split {
     pub(crate) fn exited(&mut self, exit: Exit) {
         self.dir = exit.dir;
         self.dir_code = exit.dir_code;
-        self.drive = exit.drive;
-        self.drive_guess = exit.drive_guess;
+        self.cmd.current = exit.drive;
+        self.cmd.guess = exit.drive_guess;
         self.maybe_moved = exit.maybe_moved;
         self.elsewhere = exit.elsewhere;
         self.stayed = exit.stayed;

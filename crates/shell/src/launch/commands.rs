@@ -107,7 +107,7 @@ pub(super) const LOOKS_LIKE_ASSIGNMENT: &str = "runs a program named like a vari
 /// over (`time -p PATH=/tmp/e f`): it is a command with an assignment in front
 /// of it.
 pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
-    let fish = split.dialect == Some(ShellFamily::Fish);
+    let fish = split.reading_shell.family == Some(ShellFamily::Fish);
     let Some(first) = (0..unit.args.len().min(8)).find(|&at| assignment_at(unit, at, fish)) else {
         return;
     };
