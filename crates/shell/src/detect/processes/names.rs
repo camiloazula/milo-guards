@@ -1,0 +1,490 @@
+//! The processes and units the system needs, and how a name or a pattern is matched against them.
+
+use super::Names;
+use crate::detect::regex;
+
+/// Processes the system needs, as they are named without `.exe`: stopping
+/// one logs you out, locks you out of a remote machine, freezes the screen
+/// or takes the machine down.
+pub(super) const SYSTEM_PROCESSES: [&str; 26] = [
+    "launchd",
+    "systemd",
+    "init",
+    "kernel_task",
+    "kthreadd",
+    "WindowServer",
+    "loginwindow",
+    "explorer",
+    "csrss",
+    "winlogon",
+    "wininit",
+    "lsass",
+    "smss",
+    "services",
+    "svchost",
+    // The remote login, the macOS preferences and menu bar, the Linux
+    // display server, desktops and login session, and the Windows
+    // compositor.
+    "sshd",
+    "cfprefsd",
+    "SystemUIServer",
+    "Xorg",
+    "gnome-shell",
+    "plasmashell",
+    "kwin_x11",
+    "kwin_wayland",
+    "dbus-daemon",
+    "systemd-logind",
+    "dwm",
+];
+
+/// The command lines the system processes usually start with: the program
+/// and the arguments they are started with, where there are any (launchd's
+/// job for `loginwindow` runs it as `loginwindow console` and the one for
+/// `WindowServer` as `WindowServer -daemon`); a match that goes on past the
+/// end is read as more arguments, which are not known. `pkill -f` searches
+/// these as a whole, so a pattern that is part of one (`/System/Library`,
+/// `console`, `-daemon`) stops the process.
+pub(super) const SYSTEM_COMMAND_LINES: [&str; 17] = [
+    "/sbin/launchd",
+    "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow console",
+    "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon",
+    "/sbin/init",
+    "/lib/systemd/systemd",
+    "/usr/lib/systemd/systemd",
+    "/usr/sbin/sshd",
+    "/usr/sbin/cfprefsd daemon",
+    "/System/Library/CoreServices/SystemUIServer.app/Contents/MacOS/SystemUIServer",
+    "/usr/lib/xorg/Xorg",
+    "/usr/bin/gnome-shell",
+    "/usr/bin/plasmashell",
+    "/usr/bin/kwin_x11",
+    "/usr/bin/kwin_wayland",
+    "/usr/bin/dbus-daemon",
+    "/lib/systemd/systemd-logind",
+    "/usr/lib/systemd/systemd-logind",
+];
+
+/// The processes of the daemons that protect the machine, as they are named
+/// when they run: the audit daemon, firewalld, `ClamAV`, Microsoft Defender
+/// (`mdatp`, `wdavdaemon`), `CrowdStrike` Falcon, `osquery`, Wazuh,
+/// `SentinelOne`, and on a Mac the application firewall, Gatekeeper's policy
+/// daemon, `XProtect`, Endpoint Security and Little Snitch. Stopping one
+/// turns that protection off, as stopping its service does. `ufw` and
+/// `AppArmor` are left out, as they never run as a process (`ufw` loads the
+/// rules and exits, `AppArmor` lives in the kernel), and so is
+/// `fail2ban-server`: `pkill` searches a name for its pattern, and `pkill
+/// app` and `pkill server` are everyday work.
+pub(super) const PROTECTING_PROCESSES: [&str; 21] = [
+    "auditd",
+    "firewalld",
+    "clamd",
+    "freshclam",
+    "mdatp",
+    "wdavdaemon",
+    "falcon-sensor",
+    "falcond",
+    "osqueryd",
+    "wazuh-agentd",
+    "sentineld",
+    "ossec-agentd",
+    "socketfilterfw",
+    "syspolicyd",
+    "XProtect",
+    "XprotectService",
+    "endpointsecurityd",
+    "com.crowdstrike.falcon.Agent",
+    "Little Snitch Daemon",
+    "Little Snitch Network Extension",
+    "at.obdev.littlesnitch.networkextension",
+];
+
+/// The command lines the protecting processes usually start with, as
+/// [`SYSTEM_COMMAND_LINES`] are for the system's: `pkill -f` searches these
+/// as a whole, so a pattern that runs past a daemon's name into its
+/// arguments (`'auditd '`, `'firewalld --nofork'`) stops it.
+pub(super) const PROTECTING_COMMAND_LINES: [&str; 20] = [
+    "/sbin/auditd",
+    "/usr/sbin/auditd",
+    "/usr/sbin/firewalld --nofork --nopid",
+    "/usr/sbin/clamd",
+    "/usr/bin/freshclam",
+    "/opt/microsoft/mdatp/sbin/wdavdaemon",
+    "/opt/CrowdStrike/falcond",
+    "/opt/CrowdStrike/falcon-sensor",
+    "/usr/bin/osqueryd",
+    "/opt/osquery/bin/osqueryd",
+    "/var/ossec/bin/wazuh-agentd",
+    "/var/ossec/bin/ossec-agentd",
+    "/Library/Sentinel/sentinel-agent.bundle/Contents/MacOS/sentineld",
+    "/usr/libexec/ApplicationFirewall/socketfilterfw",
+    "/usr/libexec/syspolicyd",
+    "/usr/libexec/endpointsecurityd",
+    "/Library/Apple/System/Library/CoreServices/XProtect.app/Contents/MacOS/XProtect",
+    "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService",
+    "/Library/CS/falcond",
+    "/Library/Little Snitch/Little Snitch Daemon.bundle/Contents/MacOS/Little Snitch Daemon",
+];
+
+/// The name as a process is known: lower case, without `.exe`.
+pub(super) fn process_name(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
+}
+
+/// Whether a systemd unit (`systemd-logind`, `systemd-logind.service`) runs
+/// a process the system needs. The units `ssh` and `dbus` are named apart
+/// from their programs (`sshd`, `dbus-daemon`) on most distributions.
+pub(crate) fn is_system_unit(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let unit = lower.strip_suffix(".service").unwrap_or(&lower);
+    matches!(unit, "ssh" | "dbus") || names_system_process(unit, Names::Literal)
+}
+
+/// Whether a unit pattern, which `systemctl` matches against the unit names
+/// (or a service folder a shell expands against the files), may match one of
+/// `names`: a unit by its name, by its name with `.service` (`ufw.*`), or
+/// by the name before its instance (`clamd@*` matches `clamd@scan`). A
+/// folder before the pattern is left out (`/etc/service/uf*`), and case is
+/// not told apart. A brace list the shell expands (`{ufw,nginx}`) is read
+/// as a `*`, which matches all it can expand to. Each name is read once for
+/// the name and its `.service`, and the reading stops when nothing can
+/// match any more, as a line may give thousands of patterns. A pattern
+/// whose reading here may differ from `fnmatch`'s and the shell's is taken
+/// to match any name: see [`may_match_anything`].
+pub(crate) fn unit_pattern_matches(pattern: &str, names: &[&str]) -> bool {
+    if may_match_anything(pattern) {
+        return true;
+    }
+    let pattern = braces_as_stars(pattern);
+    let pattern = pattern.trim_end_matches('/');
+    let pattern = pattern.rsplit('/').next().unwrap_or(pattern);
+    let mut whole = Matcher::new(wildcard_pieces(&pattern.to_ascii_lowercase()));
+    // The name before the instance, unless the `@` may be inside a set.
+    let mut base = pattern
+        .split_once('@')
+        .filter(|(base, _)| !base.contains('['))
+        .map(|(base, _)| Matcher::new(wildcard_pieces(&base.to_ascii_lowercase())));
+    names.iter().any(|name| {
+        if base.as_mut().is_some_and(|base| base.matches(name, "").0) {
+            return true;
+        }
+        let (as_named, with_suffix) = whole.matches(name, ".service");
+        as_named || with_suffix
+    })
+}
+
+/// Whether a unit pattern holds what [`wildcard_pieces`] does not read as
+/// `fnmatch` and the shell do, so that it may match a name the pieces do
+/// not: a `\`, which quotes the character after it (`u\fw*` is `ufw*`),
+/// a class, equivalence class or collating symbol in a set (`[[:alpha:]]`,
+/// `[[=u=]]`, `[[.u.]]`), and a set whose first member is `]` (`[]u]`,
+/// `[!]]`, `[^]]`), which the pieces close too early.
+fn may_match_anything(pattern: &str) -> bool {
+    pattern.contains('\\')
+        || ["[:", "[=", "[.", "[]", "[!]", "[^]"]
+            .iter()
+            .any(|piece| pattern.contains(piece))
+}
+
+/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
+/// A `{` with no `}` after it is a plain character, as the shell reads it;
+/// one whose list is not closed takes the rest of the pattern, which a `*`
+/// matches too.
+fn braces_as_stars(pattern: &str) -> String {
+    let last_close = pattern.rfind('}');
+    let mut out = String::with_capacity(pattern.len());
+    let mut depth = 0_usize;
+    for (at, c) in pattern.char_indices() {
+        if depth > 0 {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+        } else if c == '{' && last_close.is_some_and(|close| close > at) {
+            out.push('*');
+            depth = 1;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A wildcard read against one name after another, with the room it needs
+/// kept between them.
+pub(super) struct Matcher {
+    pieces: Vec<Piece>,
+    /// The pieces that each take one character.
+    needed: usize,
+    pub(super) at: Vec<bool>,
+    pub(super) next: Vec<bool>,
+}
+
+impl Matcher {
+    pub(super) fn new(pieces: Vec<Piece>) -> Self {
+        let needed = pieces
+            .iter()
+            .filter(|piece| !matches!(piece, Piece::Star))
+            .count();
+        let room = pieces.len() + 1;
+        Self {
+            pieces,
+            needed,
+            at: vec![false; room],
+            next: vec![false; room],
+        }
+    }
+
+    /// Whether the wildcard matches `name`, and whether it matches `name`
+    /// followed by `suffix`, without case, in time proportional to the
+    /// number of pieces times their length.
+    pub(super) fn matches(&mut self, name: &str, suffix: &str) -> (bool, bool) {
+        let pieces = &self.pieces;
+        let end = pieces.len();
+        let part = name.chars().count();
+        // Every piece but a star takes one character.
+        if self.needed > part + suffix.chars().count() {
+            return (false, false);
+        }
+        let spread = |at: &mut [bool]| {
+            for index in 0..end {
+                if at[index] && matches!(pieces[index], Piece::Star) {
+                    at[index + 1] = true;
+                }
+            }
+        };
+        self.at.fill(false);
+        self.at[0] = true;
+        spread(&mut self.at);
+        let mut first = part == 0 && self.at[end];
+        let text = name.chars().chain(suffix.chars());
+        for (count, c) in text.map(|c| c.to_ascii_lowercase()).enumerate() {
+            self.next.fill(false);
+            let mut alive = false;
+            for (index, piece) in pieces.iter().enumerate() {
+                if !self.at[index] {
+                    continue;
+                }
+                let to = match piece {
+                    Piece::Star => index,
+                    Piece::One => index + 1,
+                    Piece::Char(p) if *p == c => index + 1,
+                    Piece::Char(_) => continue,
+                };
+                self.next[to] = true;
+                alive = true;
+            }
+            if !alive {
+                return (first, false);
+            }
+            spread(&mut self.next);
+            std::mem::swap(&mut self.at, &mut self.next);
+            if count + 1 == part {
+                first = self.at[end];
+            }
+        }
+        (first, self.at[end])
+    }
+}
+
+/// Whether a unit pattern may match a unit that runs a process the system
+/// needs, as [`is_system_unit`] names them.
+pub(crate) fn unit_pattern_stops_system(pattern: &str) -> bool {
+    unit_pattern_matches(pattern, &SYSTEM_PROCESSES)
+        || unit_pattern_matches(pattern, &["ssh", "dbus"])
+}
+
+/// Whether a launchd label or target (`com.apple.WindowServer`,
+/// `system/com.apple.WindowServer`, `gui/501/com.apple.cfprefsd.xpc.agent`)
+/// runs a process the system needs: its name is a part of the label.
+pub(crate) fn is_system_label(target: &str) -> bool {
+    let label = target.rsplit('/').next().unwrap_or(target);
+    label
+        .split('.')
+        .any(|part| names_system_process(part, Names::Literal))
+}
+
+/// Whether `text` names a process the system needs, or (for a wildcard
+/// or a regular expression) matches one.
+fn names_system_process(text: &str, kind: Names) -> bool {
+    let [system] = names_process(
+        text,
+        kind,
+        [(&SYSTEM_PROCESSES[..], &SYSTEM_COMMAND_LINES[..])],
+    );
+    system
+}
+
+/// Which of `tables` hold a process `text` names, or (for a wildcard or a
+/// regular expression) matches. Each table is the names of processes, as
+/// they run and without `.exe`, and the command lines they usually run
+/// with, which `pkill -f` also searches. A pattern is read once for all the
+/// tables, as a line may give thousands of them.
+pub(super) fn names_process<const N: usize>(
+    text: &str,
+    kind: Names,
+    tables: [(&[&str], &[&str]); N],
+) -> [bool; N] {
+    let names = tables.map(|(names, _)| names);
+    match kind {
+        // `killall` picks a process by its file when the name has a folder in
+        // it (`/sbin/init`): the last part is the name.
+        Names::Literal => {
+            let name = process_name(text.rsplit('/').next().unwrap_or(text));
+            names.map(|processes| is_one_of(&name, processes))
+        }
+        Names::Regex {
+            exact,
+            ignore_case,
+            full,
+            dotnet,
+        } => {
+            // Each alternative of a pattern, without its anchors and
+            // brackets, and its folder when it is a command line's program,
+            // compared whole (`Explorer`, `explorer.exe`); and the
+            // expression itself, which may match the name in part.
+            let alternatives: Vec<String> = text
+                .split('|')
+                .map(|alternative| {
+                    let bare = alternative.trim_matches(['^', '$', '(', ')']);
+                    process_name(bare.rsplit('/').next().unwrap_or(bare))
+                })
+                .collect();
+            let mut found =
+                names.map(|processes| alternatives.iter().any(|name| is_one_of(name, processes)));
+            if found.contains(&false) {
+                let matched = regex::matches_any(text, names, exact, ignore_case, dotnet);
+                found = std::array::from_fn(|at| found[at] || matched[at]);
+            }
+            // `-f` searches the whole command line, whose program is not
+            // the last part of a path the pattern spells.
+            if full && found.contains(&false) {
+                let lines = tables.map(|(_, lines)| lines);
+                let matched = regex::matches_command_line(text, lines, exact, ignore_case);
+                found = std::array::from_fn(|at| found[at] || matched[at]);
+            }
+            found
+        }
+        Names::Wildcard => {
+            let pieces = wildcard_pieces(&process_name(text));
+            let mut name = Vec::new();
+            names.map(|processes| {
+                processes.iter().any(|known| {
+                    name.clear();
+                    name.extend(known.chars().map(|c| c.to_ascii_lowercase()));
+                    wildcard_matches(&pieces, &name)
+                })
+            })
+        }
+    }
+}
+
+/// Whether `name`, already in the form [`process_name`] gives, is one of
+/// `processes`, which are written without `.exe`.
+fn is_one_of(name: &str, processes: &[&str]) -> bool {
+    processes
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(name))
+}
+
+/// One piece of a wildcard.
+#[derive(Clone, Copy)]
+pub(super) enum Piece {
+    /// `*`: any run of characters. Runs of them are one.
+    Star,
+    /// `?`, or a `[…]` set, which counts as any one character (that can only
+    /// make a pattern match more).
+    One,
+    Char(char),
+}
+
+/// A wildcard as pieces. A `[` with no `]` after it is a plain character.
+fn wildcard_pieces(pattern: &str) -> Vec<Piece> {
+    let chars: Vec<char> = pattern.chars().collect();
+    // A `[` has a `]` after it only before the last one, so the scan for
+    // its close runs only when there is one and the set is skipped.
+    let last_close = chars.iter().rposition(|c| *c == ']');
+    let mut pieces = Vec::new();
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
+        at += 1;
+        match c {
+            '*' => {
+                if !matches!(pieces.last(), Some(Piece::Star)) {
+                    pieces.push(Piece::Star);
+                }
+            }
+            '?' => pieces.push(Piece::One),
+            '[' if last_close.is_some_and(|close| close >= at) => {
+                if let Some(close) = chars[at..].iter().position(|c| *c == ']') {
+                    at += close + 1;
+                }
+                pieces.push(Piece::One);
+            }
+            c => pieces.push(Piece::Char(c)),
+        }
+    }
+    pieces
+}
+
+/// Whether the wildcard `pieces` match `name`, in time proportional to
+/// their number times the name's length.
+fn wildcard_matches(pieces: &[Piece], name: &[char]) -> bool {
+    // Every piece but a star takes one character, so a name shorter than
+    // that many pieces is not matched; this also keeps the work below to the
+    // name's length, however long the wildcard is.
+    let needed = pieces
+        .iter()
+        .filter(|piece| !matches!(piece, Piece::Star))
+        .count();
+    // Without a star, it takes exactly that many.
+    if needed > name.len() || (needed == pieces.len() && needed != name.len()) {
+        return false;
+    }
+    // The positions in `pieces` the matching can be at, after the name so
+    // far; a star can also match nothing.
+    let spread = |at: &mut [bool]| {
+        for index in 0..pieces.len() {
+            if at[index] && matches!(pieces[index], Piece::Star) {
+                at[index + 1] = true;
+            }
+        }
+    };
+    let mut at = vec![false; pieces.len() + 1];
+    let mut next = vec![false; pieces.len() + 1];
+    at[0] = true;
+    spread(&mut at);
+    for &c in name {
+        next.fill(false);
+        for (index, piece) in pieces.iter().enumerate() {
+            if !at[index] {
+                continue;
+            }
+            match piece {
+                Piece::Star => next[index] = true,
+                Piece::One => next[index + 1] = true,
+                Piece::Char(p) => next[index + 1] |= *p == c,
+            }
+        }
+        spread(&mut next);
+        std::mem::swap(&mut at, &mut next);
+    }
+    at[pieces.len()]
+}
+
+/// Whether a wildcard holds a letter or digit outside its `[…]` sets: with
+/// none, it matches every name.
+pub(super) fn wildcard_needs_literal(pattern: &str) -> bool {
+    let mut in_set = false;
+    for c in pattern.chars() {
+        match c {
+            '[' => in_set = true,
+            ']' => in_set = false,
+            c if !in_set && c.is_alphanumeric() => return true,
+            _ => {}
+        }
+    }
+    false
+}
