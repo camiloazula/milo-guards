@@ -3,11 +3,11 @@
 
 use super::archives::{archive, tar_members};
 use super::echo::{ansi_c, printed};
+use super::secrets::Lookup;
 use super::tables::{
     cloud_values, AZCOPY_VALUES, GSUTIL_VALUES, KEY_USERS, LOGIN_OPTIONS, RSYNC_VALUES, SCP_VALUES,
     SFTP_VALUES,
 };
-use super::secrets::Lookup;
 use super::trace::runs_for_find;
 use super::web::named;
 use super::{last_option_value, Hit};

@@ -8,7 +8,8 @@ use super::{
     fish_files, fish_launch, inner, is_assignment_word, is_ruby, keeps_its_words, launch,
     loads_foreign, named, note_stepped_assignments, opens_group, repeat_opens_only, ruby_moved,
     runs_variable, sets_environment, split_input, start, starts_command, tools, wrappers,
-    zip_options, Hands, Launch, Operands, ShellFamily, MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
+    zip_options, Hands, Launch, Launched, Operands, ShellFamily, MAX_FISH_CODES, MAX_FORKS,
+    MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
@@ -368,7 +369,7 @@ fn next_launch(
         return git_bash_start(split, unit);
     }
     let fish = split.reading_shell.family == Some(ShellFamily::Fish);
-    let launched = launch(key, unit, input, fish);
+    let launched = launch(key, unit, Launched { input, fish });
     let launched = if fish {
         fish_launch(key, unit, launched)
     } else {

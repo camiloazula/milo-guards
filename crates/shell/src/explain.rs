@@ -230,13 +230,22 @@ fn redirects(
                 write.shell,
                 write.hidden,
                 resolver,
-                true,
+                Landing::Written,
             )
             .map(str::to_string),
             dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
         })
         .collect()
+}
+
+/// What a word is that lands somewhere.
+#[derive(Clone, Copy)]
+enum Landing {
+    /// An argument of a command.
+    Argument,
+    /// The file a redirect writes into.
+    Written,
 }
 
 /// Where `arg` lands, from `dir`, in words; `None` when it is not a value
@@ -247,13 +256,12 @@ fn resolved(
     shell: Shell,
     hidden: bool,
     resolver: &ShellResolver,
-    into: bool,
+    landing: Landing,
 ) -> Option<&'static str> {
     arg.known()?;
-    let place = if into {
-        resolver.place_into(dir, arg, shell, hidden, Access::Item)
-    } else {
-        resolver.place(dir, arg, shell, hidden, Access::Item)
+    let place = match landing {
+        Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
+        Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
     };
     Some(place.words())
 }
@@ -310,7 +318,7 @@ fn of_unit<'a>(
                                     unit.shell,
                                     unit.standing.hidden,
                                     resolver,
-                                    false,
+                                    Landing::Argument,
                                 )
                             })
                     })

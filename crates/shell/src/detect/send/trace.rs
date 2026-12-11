@@ -234,7 +234,8 @@ impl Checker<'_> {
                 continue;
             };
             if redirect.input {
-                let Some(hit) = self.secret_of(first, &redirect.target, Lookup::FILE, &flow.written)
+                let Some(hit) =
+                    self.secret_of(first, &redirect.target, Lookup::FILE, &flow.written)
                 else {
                     continue;
                 };

@@ -40,7 +40,7 @@ use commands::{
 };
 pub(super) use commands::{coproc, is_stdin, sourced};
 pub(crate) use commands::{coproc_name, is_assignment, is_assignment_word, opens_group, Operands};
-use dispatch::{inner, launch, started_in, Hands};
+use dispatch::{inner, launch, started_in, Hands, Launched};
 use pieces::split_filter;
 pub(crate) use pieces::{pieces_names, split_input};
 pub(crate) use programs::expression_script;
@@ -72,7 +72,7 @@ pub(crate) use interpreters::{
     runs_template, single_dash, tool_loads, valued_options, Dashed, FishCodes, Options,
     ShellFamily, BUN_VALUES, DENO_VALUES,
 };
-use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
+use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited, Input};
 pub(crate) use named::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,
     ssh_written_files,
@@ -206,7 +206,14 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
         || is_shell(&key)
         || matches!(key.as_str(), "cmd" | "powershell" | "pwsh")
         || !matches!(
-            launch(&key, &started, false, false),
+            launch(
+                &key,
+                &started,
+                Launched {
+                    input: false,
+                    fish: false,
+                },
+            ),
             Launch::Itself | Launch::Reads(_) | Launch::Inline(..)
         )
 }

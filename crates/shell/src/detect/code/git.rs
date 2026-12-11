@@ -208,8 +208,7 @@ impl Subcommand<'_> {
         long: Option<&str>,
         beside: Beside,
     ) -> bool {
-        self.flag(short, long)
-            || (maybe && beside == Beside::Nothing && self.unread(short, long))
+        self.flag(short, long) || (maybe && beside == Beside::Nothing && self.unread(short, long))
     }
 
     /// The first operand, when it is written.

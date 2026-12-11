@@ -443,13 +443,7 @@ impl Checker<'_> {
 
     /// What the word is by its text and its place: the environment, a secret by
     /// its name, or a secret place, or a public key, which is no secret at all.
-    fn words_of_place(
-        &self,
-        unit: &Unit,
-        arg: &Arg,
-        text: &str,
-        lookup: Lookup,
-    ) -> PlaceWords {
+    fn words_of_place(&self, unit: &Unit, arg: &Arg, text: &str, lookup: Lookup) -> PlaceWords {
         let Lookup { home, glob } = lookup;
         if is_environ(text) {
             return PlaceWords::Secret(ENVIRONMENT);

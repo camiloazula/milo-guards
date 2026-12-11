@@ -321,9 +321,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     };
     let written = attached(&text, holes);
     let decoded = |shell: Option<&Quirks>| match shell {
-        Some(shell) if unit.shell == Shell::Posix => {
-            attached(&echoed(&text, *shell).0, holes)
-        }
+        Some(shell) if unit.shell == Shell::Posix => attached(&echoed(&text, *shell).0, holes),
         _ => written.clone(),
     };
     Said {
@@ -415,14 +413,15 @@ pub(super) fn output_said(unit: &Unit) -> Said {
     } else {
         ' '
     };
-    let said = joined(&words, separator)
-        .map_or(NOTHING_KNOWN, |(text, holes)| attached(
+    let said = joined(&words, separator).map_or(NOTHING_KNOWN, |(text, holes)| {
+        attached(
             &text,
             Holes {
                 present: holes,
                 runs: false,
             },
-        ));
+        )
+    });
     Said {
         texts: [said.clone(), said.clone(), said.clone(), said],
         newline: true,
