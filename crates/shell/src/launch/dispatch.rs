@@ -7,8 +7,8 @@ use super::{
     getopt, git, in_folder, interpreter, interpreters, is_interpreter, is_shell, is_stdin, join,
     launchers, man_commands, mapfile, named, nix, opens_group, option_value, packages, parallel,
     powershell, proot, rsh, runner, runs, shell, sourced, split_filter, start, start_process,
-    strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Launch, Operands, Word,
-    BODY, COMPOUND, MULTI_CALL, RUN0_VALUES, SUDO_VALUES,
+    strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Launch, Operands,
+    SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
 };
 use crate::located::Source;
 use crate::unit::{has_flag, Arg, Reads, Unit};
@@ -207,122 +207,9 @@ fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
 }
 
 /// The wrappers that run the program after their own options and nothing
-/// else, each with the options that take a value.
+/// else (see [`SimpleWrapper`]).
 fn options_only_wrappers(call: &Call<'_>) -> Option<Launch> {
-    let args = call.args;
-    let not_cmd = call.not_cmd();
-    Some(match call.key {
-        "doas" | "pkexec" => runs(args, after_options(args, SUDO_VALUES)),
-        "systemd-run" if not_cmd => runs(
-            args,
-            after_options(
-                args,
-                &[
-                    "-u",
-                    "-p",
-                    "-E",
-                    "-M",
-                    "-H",
-                    "--unit",
-                    "--property",
-                    "--setenv",
-                    "--machine",
-                    "--host",
-                    "--description",
-                    "--slice",
-                    "--uid",
-                    "--gid",
-                    "--nice",
-                    "--working-directory",
-                    "--on-active",
-                    "--on-boot",
-                    "--on-startup",
-                    "--on-unit-active",
-                    "--on-unit-inactive",
-                    "--on-calendar",
-                    "--timer-property",
-                    "--path-property",
-                    "--socket-property",
-                    "--service-type",
-                ],
-            ),
-        ),
-        "nice" if not_cmd => runs(args, after_options(args, &["-n", "--adjustment"])),
-        "ionice" if not_cmd => runs(
-            args,
-            after_options(args, &["-c", "-n", "-p", "-t", "--class", "--classdata"]),
-        ),
-        // Git Bash's `winpty` runs the program after its options in a
-        // console of its own.
-        "nohup" | "builtin" | "unbuffer" | "setsid" | "winpty" if not_cmd => {
-            runs(args, after_options(args, &[]))
-        }
-        "timeout" | "gtimeout" if not_cmd => runs(
-            args,
-            after_options(args, &["-s", "-k", "--signal", "--kill-after"])
-                .map(|duration| duration + 1),
-        ),
-        "stdbuf" if not_cmd => runs(args, after_options(args, &["-i", "-o", "-e"])),
-        "caffeinate" if not_cmd => runs(args, after_options(args, &["-t", "-w"])),
-        "chroot" if not_cmd => runs(args, after_options(args, &[]).map(|root| root + 1)),
-        // `busybox rm …` runs its applet: the applet is the program. So
-        // does `toybox`.
-        "busybox" | "toybox" if not_cmd => runs(args, after_options(args, &[])),
-        "taskset" if not_cmd => runs(
-            args,
-            after_options(args, &["-c", "--cpu-list"]).map(|mask| mask + 1),
-        ),
-        "chrt" if not_cmd => runs(
-            args,
-            after_options(
-                args,
-                &[
-                    "-T",
-                    "--sched-runtime",
-                    "-P",
-                    "--sched-period",
-                    "-D",
-                    "--sched-deadline",
-                ],
-            )
-            .map(|prio| prio + 1),
-        ),
-        "setarch" | "arch" if not_cmd => runs(args, after_options(args, &[])),
-        "unshare" if not_cmd => runs(
-            args,
-            after_options(
-                args,
-                &[
-                    "--map-user",
-                    "--map-group",
-                    "-S",
-                    "--setuid",
-                    "-G",
-                    "--setgid",
-                    "--wd",
-                    "--propagation",
-                ],
-            ),
-        ),
-        "prlimit" if not_cmd => runs(args, after_options(args, &[])),
-        // Sandboxes and fakers that run the program after their options:
-        // firejail's options are written with `=`, fakeroot's take a value
-        // apart.
-        "firejail" if not_cmd => runs(args, after_options(args, &[])),
-        "fakeroot" if not_cmd => runs(
-            args,
-            after_options(args, &["-l", "--lib", "--faked", "-s", "-i", "-b"]),
-        ),
-        "xcrun" if not_cmd => runs(
-            args,
-            after_options(args, &["--sdk", "-sdk", "--toolchain", "-toolchain"]),
-        ),
-        "screen" if not_cmd => runs(
-            args,
-            after_options(args, &["-S", "-p", "-t", "-c", "-s", "-e", "-T"]),
-        ),
-        _ => return None,
-    })
+    SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
 
 /// `sudo` and its relatives that start the command in a folder or as

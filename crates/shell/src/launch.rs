@@ -27,6 +27,7 @@ mod pieces;
 mod programs;
 mod readers;
 mod scripts;
+mod simple;
 mod sudo;
 mod tools;
 mod wrappers;
@@ -57,8 +58,9 @@ use scripts::{
     add_plain, add_script, both_readings, fish_aliases, fish_launch, foreign_dialect,
     time_is_program,
 };
+use simple::SimpleWrapper;
 pub(crate) use sudo::sudo_edits;
-use sudo::{sudo, RUN0_VALUES, SUDO_VALUES};
+use sudo::{sudo, RUN0_VALUES};
 
 use find::find_exec;
 pub(crate) use find::{
