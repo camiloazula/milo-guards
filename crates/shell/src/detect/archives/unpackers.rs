@@ -9,7 +9,10 @@
 //! destination of `cp`, and the archives as written, judged as any file
 //! written.
 
-use super::{long_option, rar_written, readable, unknown_long, Archiving, Unpack, ABSOLUTE};
+use super::packers::rar_written;
+use super::tar::unknown_long;
+use super::zip::readable;
+use super::{long_option, Archiving, Unpack, ABSOLUTE};
 use crate::launch::{is_python, options, own_args};
 use crate::path::within;
 use crate::unit::{could_be, may_split, unknown_start, Arg};
