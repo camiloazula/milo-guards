@@ -306,23 +306,8 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
     match act {
         Act::Remove(path) => run(split, "rm", vec![flag("-rf"), flag("--"), arg(path)], depth),
         Act::Write(path) => split.write(Shell::Posix, arg(path)),
-        Act::Read(path) => {
-            let path = arg(path);
-            let doubt = read_doubt(&path, unplaced);
-            if let Some(literal) = literal_tilde(&path) {
-                opened(split, "cat", vec![flag("--")], literal, None, depth);
-            }
-            opened(split, "cat", vec![flag("--")], path, doubt, depth);
-        }
-        Act::ReadTree(path) => {
-            let path = arg(path);
-            let doubt = read_doubt(&path, unplaced);
-            let args = vec![flag("-r"), flag("--"), Arg::Known("x".to_string())];
-            if let Some(literal) = literal_tilde(&path) {
-                opened(split, "grep", args.clone(), literal, None, depth);
-            }
-            opened(split, "grep", args, path, doubt, depth);
-        }
+        Act::Read(path) => read_file(split, arg(path), depth, unplaced),
+        Act::ReadTree(path) => read_tree(split, arg(path), depth, unplaced),
         Act::Opaque(path) => opened(
             split,
             "cat",
@@ -355,61 +340,9 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
             depth,
         ),
         Act::Chdir(path) => run(split, "cd", vec![flag("--"), arg(path)], depth),
-        Act::In(dir, acts) => {
-            let dir = arg(dir);
-            let outer = split.dir_snapshot();
-            let unplaced = after(unplaced, std::slice::from_ref(&dir));
-            run(split, "cd", vec![flag("--"), dir], depth);
-            for act in acts {
-                perform(split, act, depth, unplaced);
-            }
-            split.restore_dir(outer);
-        }
-        Act::Script(script) => {
-            let script = arg(script);
-            if unplaced {
-                split.problem(Rule::Unknown, UNPLACED_RUN, Some(script.text()));
-            }
-            run(split, "sh", vec![flag("-c"), script], depth);
-        }
-        Act::Program(words) => {
-            let mut words: Vec<Arg> = words.into_iter().map(arg).collect();
-            if !words.is_empty() {
-                if unplaced {
-                    let shown = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
-                    split.problem(Rule::Unknown, UNPLACED_RUN, Some(&shown));
-                }
-                let program = words.remove(0);
-                // A word only known when the code runs, or known in part, is
-                // a word the guard cannot judge: the line is `unknown`, unless
-                // the unit finds a key in the part that is known.
-                let finding = words
-                    .iter()
-                    .find(|word| word.known().is_none())
-                    .map(|word| Finding {
-                        rule: Rule::Unknown,
-                        reason: UNKNOWN_WORD.to_string(),
-                        target: Some(word.text().to_string()),
-                        instead: None,
-                    });
-                let name = program.known().map(str::to_string);
-                let before = split.output.units.len();
-                launch::add(split, Unit::new(Shell::Posix, program, words, None), depth);
-                if let Some(finding) = finding {
-                    let unit = split.output.units.get(before..).and_then(|added| {
-                        added
-                            .iter()
-                            .position(|unit| unit.key().is_some() && unit.key() == name)
-                    });
-                    match unit {
-                        Some(at) => {
-                            split.output.loose_reads.insert(before + at, finding);
-                        }
-                        None => split.add_finding(finding),
-                    }
-                }
-            }
-        }
+        Act::In(dir, acts) => in_directory(split, arg(dir), acts, depth, unplaced),
+        Act::Script(script) => run_script(split, arg(script), depth, unplaced),
+        Act::Program(words) => run_program(split, words, depth, unplaced),
         Act::Code(language, text) => apply(split, language, &text, depth + 1, unplaced),
         Act::Unread(code) => split.problem(
             Rule::Unknown,
@@ -435,6 +368,85 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
             for act in acts {
                 perform(split, act, depth, unplaced);
             }
+        }
+    }
+}
+
+/// Add the read of the file `path` as `cat` does it.
+fn read_file(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
+    let doubt = read_doubt(&path, unplaced);
+    if let Some(literal) = literal_tilde(&path) {
+        opened(split, "cat", vec![flag("--")], literal, None, depth);
+    }
+    opened(split, "cat", vec![flag("--")], path, doubt, depth);
+}
+
+/// Add the read of every file under `path` as `grep -r` does it.
+fn read_tree(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
+    let doubt = read_doubt(&path, unplaced);
+    let args = vec![flag("-r"), flag("--"), Arg::Known("x".to_string())];
+    if let Some(literal) = literal_tilde(&path) {
+        opened(split, "grep", args.clone(), literal, None, depth);
+    }
+    opened(split, "grep", args, path, doubt, depth);
+}
+
+/// Add the acts that run in the directory `dir`, as a `cd` to it and back.
+fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, unplaced: bool) {
+    let outer = split.dir_snapshot();
+    let unplaced = after(unplaced, std::slice::from_ref(&dir));
+    run(split, "cd", vec![flag("--"), dir], depth);
+    for act in acts {
+        perform(split, act, depth, unplaced);
+    }
+    split.restore_dir(outer);
+}
+
+/// Add the run of `script` by a shell, as `sh -c` does it.
+fn run_script(split: &mut Split, script: Arg, depth: usize, unplaced: bool) {
+    if unplaced {
+        split.problem(Rule::Unknown, UNPLACED_RUN, Some(script.text()));
+    }
+    run(split, "sh", vec![flag("-c"), script], depth);
+}
+
+/// Add the start of a program with its arguments, `words`.
+fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplaced: bool) {
+    let mut words: Vec<Arg> = words.into_iter().map(arg).collect();
+    if words.is_empty() {
+        return;
+    }
+    if unplaced {
+        let shown = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
+        split.problem(Rule::Unknown, UNPLACED_RUN, Some(&shown));
+    }
+    let program = words.remove(0);
+    // A word only known when the code runs, or known in part, is
+    // a word the guard cannot judge: the line is `unknown`, unless
+    // the unit finds a key in the part that is known.
+    let finding = words
+        .iter()
+        .find(|word| word.known().is_none())
+        .map(|word| Finding {
+            rule: Rule::Unknown,
+            reason: UNKNOWN_WORD.to_string(),
+            target: Some(word.text().to_string()),
+            instead: None,
+        });
+    let name = program.known().map(str::to_string);
+    let before = split.output.units.len();
+    launch::add(split, Unit::new(Shell::Posix, program, words, None), depth);
+    if let Some(finding) = finding {
+        let unit = split.output.units.get(before..).and_then(|added| {
+            added
+                .iter()
+                .position(|unit| unit.key().is_some() && unit.key() == name)
+        });
+        match unit {
+            Some(at) => {
+                split.output.loose_reads.insert(before + at, finding);
+            }
+            None => split.add_finding(finding),
         }
     }
 }
