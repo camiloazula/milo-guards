@@ -425,63 +425,130 @@ where
 /// type only known when it runs, a splat, and `Update-TypeData -TypeData`
 /// (objects that may hold script members) are unknown.
 fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], command: &str) {
-    let add = key == "add-member";
-    // Given by name: the member type (`None` when only known when it runs),
-    // and whether it was given at all.
-    let mut member_type: Option<Option<String>> = None;
-    let mut note = false;
-    let mut unread = false;
-    let mut values: Vec<&Shape> = Vec::new();
-    let mut bound: Vec<&str> = Vec::new();
-    let mut positional: Vec<(&Arg, &Shape)> = Vec::new();
-    let others: &[&str] = if add {
-        &["name", "typename", "inputobject"]
-    } else {
-        &[
-            "typename",
-            "membername",
-            "typeconverter",
-            "typeadapter",
-            "defaultdisplayproperty",
-            "defaultdisplaypropertyset",
-            "defaultkeypropertyset",
-            "serializationmethod",
-            "serializationdepth",
-            "targettypeforserialization",
-            "inheritpropertyserializationset",
-            "stringserializationsource",
-            "propertyserializationset",
-            "appendpath",
-            "prependpath",
-        ]
-    };
-    let mut iter = args.iter().zip(shapes).peekable();
-    while let Some((arg, shape)) = iter.next() {
-        if shape.splat {
-            unread = true;
-            continue;
-        }
-        let Some(name) = parameter(arg) else {
-            positional.push((arg, shape));
-            continue;
+    let mut members = Members::read(key == "add-member", args, shapes);
+    members.by_position();
+    if members.unread || (members.is_script() && members.values.iter().any(|value| !value.block)) {
+        split.problem(
+            Rule::Unknown,
+            "adds a script member only known when it runs",
+            Some(command),
+        );
+    }
+}
+
+/// The parameters of `Add-Member` that take a value the guard does not read.
+const ADD_MEMBER_OTHERS: [&str; 3] = ["name", "typename", "inputobject"];
+
+/// The parameters of `Update-TypeData` that take a value the guard does not
+/// read.
+const UPDATE_TYPEDATA_OTHERS: [&str; 15] = [
+    "typename",
+    "membername",
+    "typeconverter",
+    "typeadapter",
+    "defaultdisplayproperty",
+    "defaultdisplaypropertyset",
+    "defaultkeypropertyset",
+    "serializationmethod",
+    "serializationdepth",
+    "targettypeforserialization",
+    "inheritpropertyserializationset",
+    "stringserializationsource",
+    "propertyserializationset",
+    "appendpath",
+    "prependpath",
+];
+
+/// The type of a member an argument gives.
+enum MemberType {
+    /// Only known when the line runs.
+    OnlyKnownWhenRun,
+    /// A name, in lower case.
+    Named(String),
+}
+
+impl MemberType {
+    fn of(arg: &Arg) -> Self {
+        arg.known().map_or(Self::OnlyKnownWhenRun, |text| {
+            Self::Named(text.to_ascii_lowercase())
+        })
+    }
+}
+
+/// What the arguments of `Add-Member` or `Update-TypeData` give a member.
+struct Members<'a> {
+    /// Whether the cmdlet is `Add-Member`, not `Update-TypeData`.
+    add: bool,
+    /// The member type, when one was given.
+    member_type: Option<MemberType>,
+    note: bool,
+    unread: bool,
+    values: Vec<&'a Shape>,
+    bound: Vec<&'static str>,
+    positional: Vec<(&'a Arg, &'a Shape)>,
+}
+
+impl<'a> Members<'a> {
+    /// Sort the arguments into what they name and what they leave to their
+    /// position.
+    fn read(add: bool, args: &'a [Arg], shapes: &'a [Shape]) -> Self {
+        let mut members = Self {
+            add,
+            member_type: None,
+            note: false,
+            unread: false,
+            values: Vec::new(),
+            bound: Vec::new(),
+            positional: Vec::new(),
         };
-        if names(&name, &["membertype"]) || name == "type" {
-            bound.push("membertype");
-            if let Some((value, _)) = iter.next() {
-                member_type = Some(value.known().map(str::to_ascii_lowercase));
+        let others: &[&str] = if add {
+            &ADD_MEMBER_OTHERS
+        } else {
+            &UPDATE_TYPEDATA_OTHERS
+        };
+        let mut iter = args.iter().zip(shapes).peekable();
+        while let Some((arg, shape)) = iter.next() {
+            if shape.splat {
+                members.unread = true;
+                continue;
             }
-        } else if names(&name, &["value", "secondvalue"]) {
-            bound.push(if names(&name, &["value"]) {
+            let Some(name) = parameter(arg) else {
+                members.positional.push((arg, shape));
+                continue;
+            };
+            if !members.named(&name, others, &mut iter) {
+                continue;
+            }
+            while iter.next_if(|(_, next)| next.joined).is_some() {}
+        }
+        members
+    }
+
+    /// Take the parameter `name` and its value, and say whether it is one the
+    /// cmdlet knows.
+    fn named(
+        &mut self,
+        name: &str,
+        others: &[&str],
+        iter: &mut Peekable<impl Iterator<Item = (&'a Arg, &'a Shape)>>,
+    ) -> bool {
+        if names(name, &["membertype"]) || name == "type" {
+            self.bound.push("membertype");
+            if let Some((value, _)) = iter.next() {
+                self.member_type = Some(MemberType::of(value));
+            }
+        } else if names(name, &["value", "secondvalue"]) {
+            self.bound.push(if names(name, &["value"]) {
                 "value"
             } else {
                 "secondvalue"
             });
             if let Some((_, value)) = iter.next() {
-                values.push(value);
+                self.values.push(value);
             }
-        } else if add
+        } else if self.add
             && names(
-                &name,
+                name,
                 &[
                     "notepropertyname",
                     "notepropertyvalue",
@@ -489,14 +556,14 @@ fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], 
                 ],
             )
         {
-            note = true;
+            self.note = true;
             iter.next();
-        } else if !add && names(&name, &["typedata"]) {
-            unread = true;
+        } else if !self.add && names(name, &["typedata"]) {
+            self.unread = true;
             iter.next();
-        } else if names(&name, others) || names(&name, &SHARED_VALUES) {
-            if names(&name, &["name"]) {
-                bound.push("name");
+        } else if names(name, others) || names(name, &SHARED_VALUES) {
+            if names(name, &["name"]) {
+                self.bound.push("name");
             }
             if iter
                 .peek()
@@ -505,35 +572,38 @@ fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], 
                 iter.next();
             }
         } else {
-            continue;
+            return false;
         }
-        while iter.next_if(|(_, next)| next.joined).is_some() {}
+        true
     }
-    // `Add-Member` takes its type, name, value and second value by position,
-    // in that order, past the ones given by name.
-    if add && !note {
+
+    /// `Add-Member` takes its type, name, value and second value by
+    /// position, in that order, past the ones given by name.
+    fn by_position(&mut self) {
+        if !self.add || self.note {
+            return;
+        }
         let slots = ["membertype", "name", "value", "secondvalue"]
             .into_iter()
-            .filter(|slot| !bound.contains(slot));
-        for ((arg, shape), slot) in positional.iter().zip(slots) {
+            .filter(|slot| !self.bound.contains(slot));
+        for ((arg, shape), slot) in self.positional.iter().zip(slots) {
             match slot {
-                "membertype" => member_type = Some(arg.known().map(str::to_ascii_lowercase)),
-                "value" | "secondvalue" => values.push(shape),
+                "membertype" => {
+                    self.member_type = Some(MemberType::of(arg));
+                }
+                "value" | "secondvalue" => self.values.push(shape),
                 _ => {}
             }
         }
     }
-    let script = match &member_type {
-        None => false,
-        Some(None) => true,
-        Some(Some(kind)) => !PLAIN_MEMBERS.contains(&kind.as_str()),
-    };
-    if unread || (script && values.iter().any(|value| !value.block)) {
-        split.problem(
-            Rule::Unknown,
-            "adds a script member only known when it runs",
-            Some(command),
-        );
+
+    /// Whether the member type is one that runs its value as a script.
+    fn is_script(&self) -> bool {
+        match &self.member_type {
+            None => false,
+            Some(MemberType::OnlyKnownWhenRun) => true,
+            Some(MemberType::Named(kind)) => !PLAIN_MEMBERS.contains(&kind.as_str()),
+        }
     }
 }
 
