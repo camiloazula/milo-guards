@@ -10,17 +10,21 @@ use tree_sitter::Node;
 mod aliases;
 mod aliasing;
 mod blocks;
+mod commands;
 mod defaults;
 mod dotnet;
+mod jobs;
 mod listings;
 mod locations;
 pub(crate) mod native;
 mod numbers;
+mod operators;
 mod params;
 mod quoting;
 mod readings;
 mod redirects;
 mod session;
+mod set_variables;
 mod spelling;
 mod variables;
 mod verbs;
@@ -28,7 +32,6 @@ mod words;
 
 use self::dotnet::dotnet_rule;
 pub(crate) use self::locations::{location_binds, made_drive, names_location, LOCATION};
-use self::params::parameter;
 pub(crate) use self::params::{
     Param, Params, CLEAR_CONTENT, EXPORT_CLIXML, EXPORT_CSV, FOREACH_OBJECT, NEW_ITEM, OUT_FILE,
     SET_ACL, SET_CONTENT, TEE_OBJECT,
@@ -42,10 +45,13 @@ use self::words::unescape;
 pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
-use crate::detect::DOWNLOADERS;
 use crate::said::Said;
 use crate::unit::{self, Arg, Split, Stage, Unit};
 use crate::{Rule, Shell};
+
+use self::operators::refused_input;
+use self::set_variables::{named_variables, sets_by_name, GET_VARIABLE_VALUES};
+pub(crate) use self::set_variables::{variable_name, variables, variables_set};
 
 pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     let language = tree_sitter_powershell::LANGUAGE.into();
@@ -200,92 +206,6 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     walker.walk(tree.root_node(), None, 0);
 }
 
-/// The text of the first node under `root` that holds a `<` PowerShell reads
-/// as an operator: one outside a string, a comment, a variable's name and
-/// what `--%` passes on as it is. PowerShell reserves `<` and refuses a line
-/// that holds one, in an argument (`sort <x`, `python 0<&3`, `a<b`) as in an
-/// expression (`1 < 2`), while the grammar reads it as an input redirect,
-/// a word or part of one. A part of a word in quotes (`--author="Me <m>"`)
-/// or after a backtick (`` a`<b ``) is text. Only a node that spans a `<`
-/// is visited, and each one's own text, apart from its children, is scanned
-/// once, so the time grows with the line, and a line with no `<` costs one
-/// search of its text.
-fn refused_input<'s>(root: Node<'_>, source: &'s str) -> Option<&'s str> {
-    let marks: Vec<usize> = source.match_indices('<').map(|(at, _)| at).collect();
-    if marks.is_empty() {
-        return None;
-    }
-    let mut found = None;
-    unit::for_each_node_until(root, |node| {
-        if found.is_some() {
-            return false;
-        }
-        let Range { start, end } = node.byte_range();
-        let next = marks.partition_point(|&mark| mark < start);
-        if marks.get(next).is_none_or(|&mark| mark >= end) {
-            return false;
-        }
-        match node.kind() {
-            "comment"
-            | "stop_parsing"
-            | "verbatim_string_characters"
-            | "verbatim_here_string_characters"
-            | "variable"
-            | "braced_variable" => false,
-            // The text of a string is text; what a `$(…)` in it holds is code.
-            "expandable_string_literal" | "expandable_here_string_literal" => true,
-            _ => {
-                if holds_operator(node, source) {
-                    found = Some(unit::text(&node, source));
-                    false
-                } else {
-                    true
-                }
-            }
-        }
-    });
-    found
-}
-
-/// Whether the text of `node` that none of its children covers holds a `<`
-/// outside quotes and not escaped by a backtick. A quote opened in that text
-/// runs on past a child (`a"$x<"`).
-fn holds_operator(node: Node<'_>, source: &str) -> bool {
-    let Range { start, end } = node.byte_range();
-    let mut cursor = node.walk();
-    let mut children = node
-        .children(&mut cursor)
-        .map(|child| child.byte_range())
-        .peekable();
-    let mut quote: Option<char> = None;
-    let mut at = start;
-    while at < end {
-        if let Some(child) = children.next_if(|child| child.start <= at) {
-            at = at.max(child.end);
-            continue;
-        }
-        let Some(c) = source.get(at..).and_then(|rest| rest.chars().next()) else {
-            return false;
-        };
-        at += c.len_utf8();
-        match (quote, c) {
-            (None, '<') => return true,
-            (None | Some('"'), '`') => {
-                // The next character is text, unless a child starts there.
-                if children.peek().is_none_or(|child| child.start > at) {
-                    if let Some(next) = source.get(at..).and_then(|rest| rest.chars().next()) {
-                        at += next.len_utf8();
-                    }
-                }
-            }
-            (None, '\'' | '"') => quote = Some(c),
-            (Some(open), _) if open == c => quote = None,
-            _ => {}
-        }
-    }
-    false
-}
-
 /// The cmdlets that register a script block to run when an event happens:
 /// the block is read where it is written, and runs later.
 const EVENTS: [&str; 4] = [
@@ -330,141 +250,6 @@ fn names_block(node: Node<'_>) -> bool {
             None => return false,
         }
     }
-}
-
-/// The variables read under `node`, by name (see [`variable_name`]): each of
-/// the grammar's variable nodes, a splat (`@p`) and one in a string among
-/// them. A command under it is a unit of its own, which reads its own
-/// variables and hands on what it prints, and an assignment nested in it
-/// holds its own value: the walk goes into neither, and reads a nested
-/// assignment as the variables it sets (`$a = $b = $k` reads `b`, which holds
-/// what `k` does).
-pub(crate) fn variables(node: Node<'_>, source: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    unit::for_each_node_until(node, |inner| {
-        let nested = inner.id() != node.id();
-        match inner.kind() {
-            "variable" => {
-                names.extend(variable_name(unit::text(&inner, source)));
-                false
-            }
-            "command" if nested => false,
-            "assignment_expression" if nested => {
-                if let Some(left) = inner.named_child(0) {
-                    names.extend(variables(left, source));
-                }
-                false
-            }
-            _ => true,
-        }
-    });
-    names
-}
-
-/// The variable a variable node's text names, in lower case as PowerShell
-/// matches names, and without a scope: `$k`, `${K}`, `$script:k` and the
-/// splat `@k` all name `k`; `$env:k` names the environment drive, `env`.
-pub(crate) fn variable_name(text: &str) -> Option<String> {
-    const SCOPES: [&str; 5] = ["script", "global", "local", "private", "using"];
-    let name = text.strip_prefix(['$', '@'])?;
-    let name = name
-        .strip_prefix('{')
-        .and_then(|name| name.strip_suffix('}'))
-        .unwrap_or(name)
-        .to_ascii_lowercase();
-    let name = match name.split_once(':') {
-        Some((scope, rest)) if SCOPES.contains(&scope) => rest.to_string(),
-        Some((drive, _)) => drive.to_string(),
-        None => name,
-    };
-    (!name.is_empty()).then_some(name)
-}
-
-/// The parameters of `Set-Variable` and `New-Variable` that take a value,
-/// other than `-Name`.
-const SET_VARIABLE_VALUES: &[&str] = &[
-    "value",
-    "include",
-    "exclude",
-    "description",
-    "option",
-    "visibility",
-    "scope",
-];
-
-/// The parameters of `Get-Variable` that take a value, other than `-Name`.
-const GET_VARIABLE_VALUES: &[&str] = &["include", "exclude", "scope"];
-
-/// Whether `key` sets the variable it is given the name of: `Set-Variable`
-/// and `New-Variable`, by name or alias.
-fn sets_by_name(key: &str) -> bool {
-    matches!(key, "set-variable" | "sv" | "set" | "new-variable" | "nv")
-}
-
-/// The variables, in lower case, a cmdlet's arguments name as `names` (a
-/// parameter or a prefix of one) or by position: any word that is not a
-/// parameter or the value of one of `values`. A word the guard cannot take
-/// for a value is a name, so a name is not missed.
-fn named_variables(args: &[Arg], names: &[&str], values: &[&str]) -> Vec<String> {
-    let mut found = Vec::new();
-    // What the word after a parameter is: `Some(true)` a name, `Some(false)`
-    // another value, `None` a word by position.
-    let mut next = None;
-    for arg in args {
-        let param = arg
-            .known()
-            .and_then(|text| text.strip_prefix('-'))
-            .map(|param| param.trim_end_matches(':').to_ascii_lowercase());
-        match param.filter(|param| !param.is_empty()) {
-            Some(param) => {
-                next = if names.iter().any(|name| name.starts_with(&param)) {
-                    Some(true)
-                } else if values.iter().any(|value| value.starts_with(&param)) {
-                    Some(false)
-                } else {
-                    None
-                };
-            }
-            None => {
-                if next.take() != Some(false) {
-                    found.extend(arg.known().and_then(bare_variable));
-                }
-            }
-        }
-    }
-    found
-}
-
-/// A variable's name as a cmdlet is given it (`k`, `+k` to add to it,
-/// `script:k`), in lower case and without its scope.
-fn bare_variable(text: &str) -> Option<String> {
-    variable_name(&format!("${}", text.trim_start_matches('+')))
-}
-
-/// The variables a PowerShell command whose key is `key` sets, in lower
-/// case: the name `Set-Variable` or `New-Variable` is given, by `-Name` or
-/// by position, and the one any cmdlet's `-OutVariable` (`-ov`, `-ov +k`,
-/// which adds to it) or `-PipelineVariable` (`-pv`) names, which holds what
-/// the command prints.
-pub(crate) fn variables_set(key: &str, args: &[Arg]) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(param) = arg.known().and_then(|text| text.strip_prefix('-')) else {
-            continue;
-        };
-        let param = param.trim_end_matches(':').to_ascii_lowercase();
-        let output = matches!(param.as_str(), "ov" | "pv")
-            || (param.len() >= 4 && "outvariable".starts_with(&param))
-            || (param.len() >= 2 && "pipelinevariable".starts_with(&param));
-        if output {
-            names.extend(iter.next().and_then(Arg::known).and_then(bare_variable));
-        }
-    }
-    if sets_by_name(key) {
-        names.extend(named_variables(args, &["name"], SET_VARIABLE_VALUES));
-    }
-    names
 }
 
 /// Whether `node` is a splat (`@args`), however the grammar wraps it.
@@ -1050,84 +835,6 @@ impl Walker<'_> {
         }
     }
 
-    /// The folder a `Start-Job` among `own` starts its job in: its
-    /// `-WorkingDirectory`, or where the line is when it names none.
-    fn job_folder(&self, own: Range<usize>) -> Option<Arg> {
-        let unit = self
-            .split
-            .units
-            .get(own)?
-            .iter()
-            .find(|unit| unit.key().as_deref() == Some("start-job"))?;
-        Params::read(&unit.args)
-            .values(&["workingdirectory"])
-            .first()
-            .map(|folder| (*folder).clone())
-    }
-
-    /// The script blocks of a `Start-Job`, the descendants of `node` with
-    /// the ids in `blocks`: they run in a process of its own, which starts
-    /// in `folder` when one is given, so a `cd` in them does not move the
-    /// line. They are read after the rest of the command, as the session
-    /// runs its arguments before the job starts, and together, in the order
-    /// they are written; when one of several moves, which runs first (an
-    /// `-InitializationScript` runs before the block) is not read, and every
-    /// path in them is only known when it runs.
-    fn job(&mut self, node: Node<'_>, blocks: &[usize], folder: Option<&Arg>, level: usize) {
-        let mut found = Vec::new();
-        unit::for_each_node(node, |inner| {
-            if blocks.contains(&inner.id()) {
-                found.push(inner);
-            }
-        });
-        let outer = self.split.dir_snapshot();
-        let began = self.split.begin_later();
-        self.split.apart += 1;
-        // Its location stacks are its own, and empty.
-        self.split.take_locations();
-        if let Some(folder) = folder {
-            self.split.enter(folder, Shell::PowerShell);
-        }
-        for block in &found {
-            self.walk(*block, None, level + 1);
-        }
-        self.split.apart -= 1;
-        if found.len() > 1 && self.split.moved_so_far() != began.moved() {
-            self.split.unplace(began);
-        }
-        self.split.restore_dir(outer);
-    }
-
-    /// Whether a command among `own` named `key` runs its blocks in a
-    /// runspace of its own: `Start-ThreadJob`, and `ForEach-Object
-    /// -Parallel`.
-    fn own_runspace(&self, key: Option<&str>, own: Range<usize>) -> bool {
-        match key {
-            Some("start-threadjob") => true,
-            Some("foreach-object") => self.split.units.get(own).is_some_and(|units| {
-                units
-                    .iter()
-                    .filter(|unit| unit.key().as_deref() == Some("foreach-object"))
-                    .flat_map(|unit| &unit.args)
-                    .filter_map(parameter)
-                    .map(|name| name.trim_end_matches(':').to_ascii_lowercase())
-                    .any(|name| name.len() > 1 && "parallel".starts_with(&name))
-            }),
-            _ => false,
-        }
-    }
-
-    /// Note that the loop or the function `node` has been read (see
-    /// [`Split::end_body`]). Kept off the frame of [`Self::walk`], which the
-    /// deepest nesting recurses through.
-    #[inline(never)]
-    fn end_body(&mut self, node: Node<'_>) {
-        let name = (node.kind() == "function_statement")
-            .then(|| self.function_name(node))
-            .flatten();
-        self.split.end_body(name.as_deref());
-    }
-
     /// The name a call of the function `node` defines uses, in lower case
     /// and without its scope (`function global:Build { }` is called as
     /// `build`), as a PowerShell unit's name is matched.
@@ -1149,239 +856,6 @@ impl Walker<'_> {
         .find_map(|scope| name.strip_prefix(scope))
         .unwrap_or(&name);
         Some(bare.to_string())
-    }
-
-    /// The units `node` runs: the program it names, and each command an
-    /// alias the line sets may make that name run instead (see
-    /// [`Self::readings`]). Their keys, for the walk to know a
-    /// `ForEach-Object` block or an event's.
-    fn command(&mut self, node: Node<'_>, stage: Option<Stage>) -> Vec<String> {
-        let Some(name) = node.child_by_field_name("command_name") else {
-            return Vec::new();
-        };
-        let program = self.name(name);
-        let mut keys = Vec::new();
-        for (at, program) in self.readings(&program, node).into_iter().enumerate() {
-            // What an alias may run instead may not run at all: the name
-            // may still be its own program (the alias set in a branch, or
-            // refused, as a read-only built-in one is).
-            let instead = usize::from(at > 0);
-            self.split.branches += instead;
-            keys.extend(self.reading(node, stage, program, at == 0));
-            self.split.branches -= instead;
-        }
-        keys
-    }
-
-    /// Whether the code under `node` downloads: a download cmdlet or a .NET
-    /// call such as `(New-Object Net.WebClient).DownloadString(…)`.
-    fn downloads(&self, node: Node<'_>) -> bool {
-        let mut found = false;
-        unit::for_each_node(node, |inner| match inner.kind() {
-            "command" => {
-                if let Some(Arg::Known(name)) = inner
-                    .child_by_field_name("command_name")
-                    .map(|name| self.name(name))
-                {
-                    found |= DOWNLOADERS.contains(&unit::key(&name, Shell::PowerShell).as_str());
-                }
-            }
-            // `(…).DownloadString('url')`, which the grammar reads as a member
-            // and its call, or a member alone when it is an argument.
-            "invokation_expression" | "member_access" => {
-                let mut cursor = inner.walk();
-                let member = inner
-                    .named_children(&mut cursor)
-                    .find(|child| child.kind() == "member_name")
-                    .map(|member| unit::text(&member, self.source).to_ascii_lowercase());
-                // `GetString` decodes bytes (`Encoding.GetString`) and
-                // downloads nothing; `HttpClient.GetStringAsync` does.
-                found |= member.is_some_and(|member| {
-                    member.starts_with("download") || member == "getstringasync"
-                });
-            }
-            _ => {}
-        });
-        found
-    }
-
-    /// Whether the action of a `Register-*Event` command is not a script
-    /// block written out, which the walk reads where it stands. The action is
-    /// the `-Action` parameter or, by position, the last of the parameters
-    /// the command's names leave to be given by position (the docs' order:
-    /// `Register-EngineEvent` takes its source then its action;
-    /// `Register-ObjectEvent` the object, its event, the source, then the
-    /// action; the others a class or query, the source, then the action). A
-    /// splat (`@p`) may hold any of them.
-    fn action_unread(&self, node: Node<'_>, key: &str) -> bool {
-        let Some(elements) = node.child_by_field_name("command_elements") else {
-            return false;
-        };
-        let slots: &[&[&str]] = match key {
-            "register-engineevent" => &[&["sourceidentifier"], &["action"]],
-            "register-objectevent" => &[
-                &["inputobject"],
-                &["eventname"],
-                &["sourceidentifier"],
-                &["action"],
-            ],
-            "register-wmievent" => &[&["class", "query"], &["sourceidentifier"], &["action"]],
-            _ => &[&["classname", "query"], &["sourceidentifier"], &["action"]],
-        };
-        let mut bound = vec![false; slots.len()];
-        // Parameters that take a value but are not given by position.
-        let named = [
-            "messagedata",
-            "maxtriggercount",
-            "namespace",
-            "computername",
-            "credential",
-            "timeout",
-            "operationtimeoutsec",
-            "cimsession",
-            "querydialect",
-        ];
-        let mut named_action = None;
-        let mut positional = Vec::new();
-        // What the next value belongs to: `Some(true)` the action,
-        // `Some(false)` another parameter.
-        let mut takes: Option<bool> = None;
-        let mut cursor = elements.walk();
-        for element in elements.named_children(&mut cursor) {
-            match element.kind() {
-                "command_argument_sep" | "comment" | "redirection" => continue,
-                "command_parameter" => {
-                    let name = unit::text(&element, self.source)
-                        .trim_start_matches('-')
-                        .to_ascii_lowercase();
-                    let slot = slots
-                        .iter()
-                        .position(|names| names.iter().any(|full| full.starts_with(&name)));
-                    takes = match slot {
-                        _ if name.is_empty() => None,
-                        Some(slot) if slot + 1 == slots.len() => Some(true),
-                        Some(slot) => {
-                            bound[slot] = true;
-                            Some(false)
-                        }
-                        None if named.iter().any(|full| full.starts_with(&name)) => Some(false),
-                        None => None,
-                    };
-                    continue;
-                }
-                _ => {}
-            }
-            if is_splat(element, self.source) {
-                return true;
-            }
-            match takes.take() {
-                Some(true) => named_action = Some(self.block(element)),
-                Some(false) => {}
-                None => positional.push(self.block(element)),
-            }
-        }
-        if let Some(block) = named_action {
-            return !block;
-        }
-        let place = bound.iter().filter(|bound| !**bound).count() - 1;
-        positional.get(place).is_some_and(|block| !block)
-    }
-
-    /// What the grammar says of an argument: a block written out, a splat,
-    /// and whether it follows a comma.
-    fn shape(&self, node: Node<'_>, joined: bool) -> blocks::Shape {
-        blocks::Shape {
-            block: self.block(node),
-            splat: is_splat(node, self.source),
-            joined,
-            listing: self.holds.contains(&node.id()),
-            plain: self.variables.inert(node, self.source),
-        }
-    }
-
-    /// Whether `node` is a script block written out, or a variable the line
-    /// sets to one before it (`$sb = { … }; Invoke-Command $sb`): the block is
-    /// read where it is written.
-    fn block(&self, node: Node<'_>) -> bool {
-        is_script_block(node)
-            || self.variables.held(node, self.source) == Some(variables::Held::Block)
-    }
-
-    /// Note that each of `names` holds what the units from `first` on print
-    /// and what the variables `uses` hold, for the rule that follows a
-    /// secret into a variable (`$k = Get-Content .env`).
-    fn hold(&mut self, names: &[String], first: usize, uses: Vec<String>) {
-        let inside = first..self.split.units.len();
-        for name in names {
-            self.split.assign_uses(name, inside.clone(), uses.clone());
-        }
-    }
-
-    /// The variables a command's arguments read (see [`variables`]). `Get-Variable`
-    /// prints what the variables it names hold, so it reads them too; one
-    /// given no name, or a wildcard, prints every variable, which is any the
-    /// line has set so far.
-    fn command_variables(&self, node: Node<'_>, key: Option<&str>, args: &[Arg]) -> Vec<String> {
-        let mut names = node
-            .child_by_field_name("command_elements")
-            .map(|elements| variables(elements, self.source))
-            .unwrap_or_default();
-        if matches!(key, Some("get-variable" | "gv")) {
-            let given = named_variables(args, &["name"], GET_VARIABLE_VALUES);
-            if given.is_empty() || given.iter().any(|name| unit::pattern(name)) {
-                names.extend(self.split.assigned.iter().map(|one| one.name.clone()));
-            }
-            names.extend(given);
-        }
-        names
-    }
-
-    /// Note what the variables a command sets hold, the command being the
-    /// unit at `at`: what it prints for `-OutVariable` and
-    /// `-PipelineVariable`, and what its value runs and reads for
-    /// `Set-Variable` and `New-Variable` (`Set-Variable k (gc .env)`,
-    /// `Set-Variable k $j`). What a pipeline hands them is followed by the
-    /// rule (`sets` in `detect/send/trace.rs`).
-    fn sets_variables(&mut self, key: Option<&str>, at: usize) {
-        let Some(unit) = self.split.units.get(at) else {
-            return;
-        };
-        let names = variables_set(key.unwrap_or_default(), &unit.args);
-        if names.is_empty() {
-            return;
-        }
-        let uses = if key.is_some_and(sets_by_name) {
-            unit.variables()
-        } else {
-            Vec::new()
-        };
-        self.hold(&names, at, uses);
-    }
-
-    /// `switch -File f`: the lines of `f`, read as a `Get-Content` of it. The
-    /// grammar keeps the file as text, so the command is read again from it
-    /// (`"$HOME\.ssh\id_rsa"` is a string the reader resolves), as a script
-    /// one level deeper, which counts against the budget of what is read
-    /// again.
-    fn switch_file(&mut self, condition: Node<'_>) {
-        let Some(file) = condition
-            .named_child(0)
-            .filter(|child| child.kind() == "switch_filename")
-        else {
-            return;
-        };
-        let text = unit::text(&file, self.source).trim();
-        if text.is_empty() {
-            return;
-        }
-        let command = format!("Get-Content {text}");
-        unit::script_in(
-            self.split,
-            &command,
-            Shell::PowerShell,
-            self.depth + 1,
-            true,
-        );
     }
 
     /// `'a' -replace 'a', $b`: since PowerShell 6 a replacement may be a

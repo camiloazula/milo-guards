@@ -13,6 +13,17 @@ use tree_sitter::Node;
 use super::blocks;
 use crate::unit;
 
+mod session;
+mod tables;
+
+use self::session::{
+    calls_members, closure, command_name, member_name, reads_session, session_parts, unwrap_parens,
+};
+use self::tables::{
+    AUTOMATIC, ITEM_SETTERS, MAX_DEPTH, MAX_SPLATTED, SESSION_MEMBERS, SETTERS, STORES,
+    STORE_ALIASES, VARIABLE_MEMBERS,
+};
+
 /// What a variable holds, when the line shows it for certain.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Held {
@@ -57,139 +68,6 @@ pub(super) struct Variables {
     /// by node id and whether the links above it were obscure.
     reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
 }
-
-/// The variables PowerShell sets itself, or that hold the session's state:
-/// what the line assigns to them may not be what they hold when used.
-const AUTOMATIC: [&str; 44] = [
-    "_",
-    "$",
-    "?",
-    "^",
-    "args",
-    "consolefilename",
-    "enabledexperimentalfeatures",
-    "error",
-    "event",
-    "eventargs",
-    "eventsubscriber",
-    "executioncontext",
-    "false",
-    "foreach",
-    "home",
-    "host",
-    "input",
-    "iscoreclr",
-    "islinux",
-    "ismacos",
-    "iswindows",
-    "lastexitcode",
-    "matches",
-    "myinvocation",
-    "nestedpromptlevel",
-    "null",
-    "pid",
-    "profile",
-    "psboundparameters",
-    "pscmdlet",
-    "pscommandpath",
-    "psculture",
-    "psdebugcontext",
-    "psdefaultparametervalues",
-    "pshome",
-    "psitem",
-    "psscriptroot",
-    "pssenderinfo",
-    "psuiculture",
-    "psversiontable",
-    "pwd",
-    "sender",
-    "shellid",
-    "this",
-];
-
-/// The commands that set a variable by its name, or run text as code that
-/// may set one, or give a command another name (`Set-Alias x Set-Variable`):
-/// on a line with one, no variable is read.
-const SETTERS: [&str; 20] = [
-    "set-variable",
-    "set",
-    "sv",
-    "new-variable",
-    "nv",
-    "clear-variable",
-    "clv",
-    "remove-variable",
-    "rv",
-    "get-variable",
-    "gv",
-    "invoke-expression",
-    "set-alias",
-    "new-alias",
-    "import-alias",
-    "remove-alias",
-    "new-psdrive",
-    // `Tee-Object -Variable sb`, `tee -var sb`.
-    "tee-object",
-    // `-BindingVariable sb`.
-    "import-localizeddata",
-    // Changes a list it is given in place.
-    "update-list",
-];
-
-/// The cmdlets that change an item or its content, on any drive: on the
-/// `Variable:` drive they set a variable (`Set-Item Variable:sb $x`,
-/// `Rename-Item Variable:x sb`). One whose path is not written out, or is
-/// piped to it, may name that drive.
-const ITEM_SETTERS: [&str; 7] = [
-    "set-item",
-    "new-item",
-    "rename-item",
-    "copy-item",
-    "move-item",
-    "set-content",
-    "add-content",
-];
-
-/// The members that set a variable by its name or reach the variables of a
-/// scope (`$ExecutionContext.SessionState.PSVariable.Set('sb', $x)`,
-/// `(Get-PSCallStack)[0].GetFrameVariables()`,
-/// `$Host.Runspace.SessionStateProxy.SetVariable('sb', $x)`), or set the
-/// value of what holds one (`(Get-Variable sb).set_Value($x)`, and by
-/// reflection `SetValue`): on a line that names one, no variable is read.
-/// So does a line that sets a member named `Value`.
-const VARIABLE_MEMBERS: [&str; 5] = [
-    "psvariable",
-    "getframevariables",
-    "setvariable",
-    "set_value",
-    "setvalue",
-];
-
-/// The members that lead to the state of the session from wherever they are
-/// reached (`$ExecutionContext.InvokeCommand`, `$PSCmdlet.SessionState`,
-/// `$Host.Runspace.SessionStateProxy`): its hooks, variables and commands.
-const SESSION_MEMBERS: [&str; 3] = ["invokecommand", "sessionstate", "sessionstateproxy"];
-
-/// The common parameters that store a command's output or errors in a
-/// variable they name (`-OutVariable sb`), with their aliases.
-const STORES: [&str; 5] = [
-    "outvariable",
-    "errorvariable",
-    "warningvariable",
-    "informationvariable",
-    "pipelinevariable",
-];
-const STORE_ALIASES: [&str; 5] = ["ov", "ev", "wv", "iv", "pv"];
-
-/// How deep a value is read for text and blocks: a table in a table in a
-/// list. A deeper one is only known when it runs.
-const MAX_DEPTH: usize = 16;
-
-/// How many entries a table written out may have for a splat of it to bind
-/// them (see [`table`]): a splat that binds parameters holds a handful, and
-/// a line that splats a big table many times must not bind each entry each
-/// time.
-const MAX_SPLATTED: usize = 16;
 
 impl Variables {
     /// Read the variables the line under `root` sets.
@@ -832,147 +710,6 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
         }
         _ => false,
     }
-}
-
-/// What an assigned value says of the session: whether it may reach it for
-/// certain (it names `$ExecutionContext`, a member that leads to the session
-/// or `Get-Variable`), and the other variables it names, which may hold
-/// what does. An assignment nested in it (`$a = $b = …`) is read on its own,
-/// and gives the variable it sets: the walk does not go into one, so a line
-/// is read once whatever its assignments.
-fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>) {
-    let mut direct = false;
-    let mut names = Vec::new();
-    unit::for_each_node_until(value, |node| match node.kind() {
-        "assignment_expression" => {
-            let mut cursor = node.walk();
-            let left = node
-                .named_children(&mut cursor)
-                .find(|child| child.kind() == "left_assignment_expression");
-            if let Some(left) = left {
-                unit::for_each_node(left, |inner| {
-                    if inner.kind() == "variable" {
-                        names.push(normal(unit::text(&inner, source)));
-                    }
-                });
-            }
-            false
-        }
-        "variable" => {
-            let text = unit::text(&node, source);
-            let name = normal(text);
-            if name == "executioncontext" {
-                direct = true;
-            } else if !text.contains(':') {
-                names.push(name);
-            }
-            false
-        }
-        "member_name" => {
-            direct |= blocks::called(node, source)
-                .is_some_and(|name| SESSION_MEMBERS.contains(&name.as_str()));
-            true
-        }
-        "command" => {
-            direct |= reads_session(node, source);
-            true
-        }
-        _ => true,
-    });
-    (direct, names)
-}
-
-/// The variables that may reach the session: `seeds`, and each the line
-/// sets from one of them (`from` maps a variable to the ones set from it).
-fn closure(seeds: Vec<String>, from: &HashMap<String, Vec<String>>) -> HashSet<String> {
-    let mut session: HashSet<String> = HashSet::new();
-    let mut queue = seeds;
-    while let Some(name) = queue.pop() {
-        if !session.insert(name.clone()) {
-            continue;
-        }
-        if let Some(next) = from.get(&name) {
-            queue.extend(next.iter().filter(|next| !session.contains(*next)).cloned());
-        }
-    }
-    session
-}
-
-/// Whether a command is `Get-Variable`, which may give the session's
-/// `$ExecutionContext` by name (`Get-Variable ExecutionContext -ValueOnly`,
-/// `gv Exec*`).
-fn reads_session(command: Node<'_>, source: &str) -> bool {
-    matches!(
-        command_name(command, source).as_deref(),
-        Some("get-variable" | "gv")
-    )
-}
-
-/// Whether a command is `ForEach-Object` given no script block, which calls a
-/// member of each item by its name (`$h | % Add e $b`) or runs a block only
-/// known when it runs.
-fn calls_members(command: Node<'_>, source: &str) -> bool {
-    if command_name(command, source)
-        .as_deref()
-        .map(super::canonical)
-        != Some("foreach-object")
-    {
-        return false;
-    }
-    let Some(elements) = command.child_by_field_name("command_elements") else {
-        return true;
-    };
-    let mut cursor = elements.walk();
-    let block = elements
-        .named_children(&mut cursor)
-        .any(|element| blocks::written(element));
-    !block
-}
-
-/// The name a command is run by, as PowerShell finds it: in lower case,
-/// without its quotes and escapes (`& 'Set-Variable'`), and without the
-/// module it is taken from (`Microsoft.PowerShell.Utility\Set-Variable`).
-/// `None` for a name only known when it runs (`& $c`, `& ('Set-' + 'Variable')`)
-/// and a block (`& { … }`).
-fn command_name(command: Node<'_>, source: &str) -> Option<String> {
-    let name = command.child_by_field_name("command_name")?;
-    let text = unit::text(&name, source)
-        .to_ascii_lowercase()
-        .replace(['`', '\'', '"'], "");
-    if text.contains(['$', '(', '{', '@']) {
-        return None;
-    }
-    Some(
-        text.rsplit(['\\', '/'])
-            .next()
-            .unwrap_or_default()
-            .to_string(),
-    )
-}
-
-/// The name of the member a member access or call ends in.
-fn member_name(node: Node<'_>) -> Option<Node<'_>> {
-    let mut cursor = node.walk();
-    let name = node
-        .named_children(&mut cursor)
-        .filter(|child| child.kind() == "member_name")
-        .last();
-    name
-}
-
-/// What an expression holds inside the brackets around it (`($h)`).
-fn unwrap_parens(node: Node<'_>) -> Node<'_> {
-    let mut node = blocks::unwrap(node);
-    for _ in 0..unit::MAX_TREE_DEPTH {
-        if node.kind() != "parenthesized_expression" {
-            break;
-        }
-        match node.named_child(0) {
-            Some(inner) => node = blocks::unwrap(inner),
-            None => break,
-        }
-    }
-    node
 }
 
 /// Whether an argument is written out: a word, a parameter, text with
