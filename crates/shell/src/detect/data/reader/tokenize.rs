@@ -62,10 +62,7 @@ pub(super) fn tokenize_prefix(
     (tokens, closed)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
+/// [`tokenize`], into `tokens`.
 fn tokenize_into(
     text: &str,
     dialect: Dialect,
@@ -73,98 +70,123 @@ fn tokenize_into(
     backslash: Backslash,
     tokens: &mut Vec<Token>,
 ) -> Option<()> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut at = 0;
-    // How many `/*! … */` comments are open: their text runs.
-    let mut running = 0usize;
-    while let Some(&c) = chars.get(at) {
-        let next = chars.get(at + 1).copied();
-        let starts_statement = matches!(
-            tokens.last(),
+    Tokenizer {
+        chars: text.chars().collect(),
+        at: 0,
+        running: 0,
+        dialect,
+        holes,
+        backslash,
+        tokens,
+    }
+    .run()
+}
+
+/// The state of cutting a text into tokens.
+struct Tokenizer<'a> {
+    chars: Vec<char>,
+    /// Where the next token starts.
+    at: usize,
+    /// How many `/*! … */` comments are open: their text runs.
+    running: usize,
+    dialect: Dialect,
+    holes: bool,
+    backslash: Backslash,
+    tokens: &'a mut Vec<Token>,
+}
+
+impl Tokenizer<'_> {
+    /// Cut the whole text; `None` when a string or a comment is never closed.
+    fn run(mut self) -> Option<()> {
+        while let Some(&c) = self.chars.get(self.at) {
+            self.step(c)?;
+        }
+        (self.running == 0).then_some(())
+    }
+
+    /// The character after the one at `at`.
+    fn following(&self) -> Option<char> {
+        self.chars.get(self.at + 1).copied()
+    }
+
+    /// Whether a statement starts here: nothing before it, or a `;` or a
+    /// client command.
+    fn starts_statement(&self) -> bool {
+        matches!(
+            self.tokens.last(),
             None | Some(Token::Symbol(';') | Token::Meta(_))
-        );
+        )
+    }
+
+    /// Skip the rest of the line the character at `at` is on.
+    fn skip_line(&mut self) {
+        self.at = line(&self.chars, self.at).1;
+    }
+
+    /// Take the line the character at `at` starts as a client command.
+    fn meta_line(&mut self) {
+        let (meta, end) = line(&self.chars, self.at);
+        self.tokens.push(Token::Meta(meta));
+        self.at = end;
+    }
+
+    /// Read the token that starts at `c`, the character at `at`.
+    fn step(&mut self, c: char) -> Option<()> {
+        let next = self.following();
+        let dialect = self.dialect;
+        let starts_statement = self.starts_statement();
+        let at = self.at;
         match c {
-            c if c.is_whitespace() => at += 1,
+            c if c.is_whitespace() => self.at += 1,
             '-' if next == Some('-')
                 && (!dialect.dash_needs_space()
-                    || chars
+                    || self
+                        .chars
                         .get(at + 2)
                         .is_none_or(|c| c.is_whitespace() || c.is_control())) =>
             {
-                at = line(&chars, at).1;
+                self.skip_line();
             }
-            '#' if dialect.hash_comments() => at = line(&chars, at).1,
+            '#' if dialect.hash_comments() => self.skip_line(),
             // With nothing pending, the shell skips a line that starts with
             // `#`, so a quote in it opens nothing.
             '#' if dialect.hash_lines()
                 && starts_statement
-                && (at == 0 || chars.get(at - 1) == Some(&'\n')) =>
+                && (at == 0 || self.chars.get(at - 1) == Some(&'\n')) =>
             {
-                at = line(&chars, at).1;
+                self.skip_line();
             }
-            '/' if next == Some('/') && dialect == Dialect::Cql => at = line(&chars, at).1,
-            '/' if next == Some('*') => {
-                let marker = match (dialect, chars.get(at + 2), chars.get(at + 3)) {
-                    (Dialect::MySql, Some('!'), _) => 3,
-                    (Dialect::MySql, Some('M'), Some('!')) => 4,
-                    _ => 0,
-                };
-                if marker > 0 {
-                    running += 1;
-                    at += marker;
-                    while chars.get(at).is_some_and(char::is_ascii_digit) {
-                        at += 1;
-                    }
-                } else {
-                    at = block_comment(&chars, at, dialect.nesting())?;
-                }
+            '/' if next == Some('/') && dialect == Dialect::Cql => self.skip_line(),
+            '/' if next == Some('*') => self.block_comment()?,
+            '*' if next == Some('/') && self.running > 0 => {
+                self.running -= 1;
+                self.at += 2;
             }
-            '*' if next == Some('/') && running > 0 => {
-                running -= 1;
-                at += 2;
+            '`' if self.holes => {
+                let rest = self.chars.get(at + 1..)?;
+                self.at += 1 + rest.iter().position(|c| *c == '`')? + 1;
+                self.tokens.push(Token::Hole);
             }
-            '`' if holes => {
-                let rest = chars.get(at + 1..)?;
-                at += 1 + rest.iter().position(|c| *c == '`')? + 1;
-                tokens.push(Token::Hole);
-            }
-            '\'' | '"' => {
-                let escaped = dialect.escape_strings()
-                    && c == '\''
-                    && chars
-                        .get(..at)
-                        .and_then(|before| before.last())
-                        .is_some_and(|before| matches!(before, 'e' | 'E'))
-                    && at
-                        .checked_sub(2)
-                        .and_then(|i| chars.get(i))
-                        .is_none_or(|c| !is_word_char(*c));
-                let escapes = match backslash {
-                    Backslash::Dialect => escaped || dialect.backslash_escapes(),
-                    Backslash::Never => false,
-                    Backslash::SingleQuotes => c == '\'',
-                };
-                let end = quoted(&chars, at, escapes)?;
-                tokens.push(Token::Quoted(quote_of(&chars, at, end, escapes)));
-                at = end;
-            }
+            '\'' | '"' => self.string(c)?,
             '`' if dialect.backticks() => {
-                let end = quoted(&chars, at, false)?;
-                tokens.push(Token::Quoted(quote_of(&chars, at, end, false)));
-                at = end;
+                let end = quoted(&self.chars, at, false)?;
+                self.tokens
+                    .push(Token::Quoted(quote_of(&self.chars, at, end, false)));
+                self.at = end;
             }
             '[' if dialect.brackets() => {
-                let end = bracketed(&chars, at)?;
-                tokens.push(Token::Quoted(quote_of(&chars, at, end, false)));
-                at = end;
+                let end = bracketed(&self.chars, at)?;
+                self.tokens
+                    .push(Token::Quoted(quote_of(&self.chars, at, end, false)));
+                self.at = end;
             }
-            '%' if holes => {
-                if let Some(end) = hole_end(&chars, at) {
-                    at = end;
-                    tokens.push(Token::Hole);
+            '%' if self.holes => {
+                if let Some(end) = hole_end(&self.chars, at) {
+                    self.at = end;
+                    self.tokens.push(Token::Hole);
                 } else {
-                    tokens.push(Token::Symbol('%'));
-                    at += 1;
+                    self.tokens.push(Token::Symbol('%'));
+                    self.at += 1;
                 }
             }
             // A variable the client fills in, where a statement starts: `psql`'s
@@ -174,132 +196,191 @@ fn tokenize_into(
                 && starts_statement
                 && next.is_some_and(|c| is_word_char(c) || matches!(c, '\'' | '"')) =>
             {
-                at = psql_variable_end(&chars, at);
-                tokens.push(Token::Hole);
+                self.at = psql_variable_end(&self.chars, at);
+                self.tokens.push(Token::Hole);
             }
             '$' if dialect == Dialect::SqlServer && starts_statement && next == Some('(') => {
-                at = hole_end(&chars, at).unwrap_or(chars.len());
-                tokens.push(Token::Hole);
+                self.at = hole_end(&self.chars, at).unwrap_or(self.chars.len());
+                self.tokens.push(Token::Hole);
             }
-            '$' => {
-                if holes {
-                    if let Some(end) = hole_end(&chars, at) {
-                        at = end;
-                        tokens.push(Token::Hole);
-                        continue;
-                    }
-                }
-                // `$tag$ … $tag$`, or `$$ … $$` where only that is a string.
-                let mut tag_end = at + 1;
-                while chars.get(tag_end).is_some_and(|c| is_word_char(*c)) {
-                    tag_end += 1;
-                }
-                let named = chars.get(at + 1).is_none_or(|c| !c.is_ascii_digit());
-                let wanted = match dialect.dollar() {
-                    Dollar::None => false,
-                    Dollar::Plain => tag_end == at + 1,
-                    Dollar::Tagged => true,
-                };
-                if wanted && chars.get(tag_end) == Some(&'$') && named {
-                    let tag: Vec<char> = chars.get(at..=tag_end).unwrap_or_default().to_vec();
-                    let body = chars.get(tag_end + 1..)?;
-                    let end = body
-                        .windows(tag.len())
-                        .position(|window| window == tag.as_slice())?;
-                    tokens.push(Token::Dollar(body.get(..end)?.iter().collect()));
-                    at = tag_end + 1 + end + tag.len();
-                } else {
-                    at += 1;
-                    tokens.push(Token::Symbol('$'));
-                }
-            }
-            '\\' if dialect == Dialect::Postgres => {
-                if next == Some('\\') {
-                    at += 2;
-                } else if next == Some('!') {
-                    // `\!` hands the whole rest of its line to the shell.
-                    let (meta, end) = line(&chars, at);
-                    tokens.push(Token::Meta(meta));
-                    at = end;
-                } else {
-                    let (meta, end) = psql_command(&chars, at);
-                    tokens.push(Token::Meta(meta));
-                    at = end;
-                }
-            }
+            '$' => self.dollar()?,
+            '\\' if dialect == Dialect::Postgres => self.psql_backslash(next),
             // `\g` and `\G` end a statement, as `;` does.
             '\\' if matches!(dialect, Dialect::MySql | Dialect::ClickHouse)
                 && matches!(next, Some('g' | 'G')) =>
             {
-                tokens.push(Token::Symbol(';'));
-                at += 2;
+                self.tokens.push(Token::Symbol(';'));
+                self.at += 2;
             }
             // `\!` runs a program, `\.` the statements of a file.
             '\\' if dialect == Dialect::MySql && matches!(next, Some('!' | '.')) => {
-                let (meta, end) = line(&chars, at);
-                tokens.push(Token::Meta(meta));
-                at = end;
+                self.meta_line();
             }
             // `\P` is `pager` and `\T` is `tee`, named so for the reader.
             '\\' if dialect == Dialect::MySql && matches!(next, Some('P' | 'T')) => {
-                let (text, end) = line(&chars, at);
+                let (text, end) = line(&self.chars, at);
                 let rest = text.get(2..).unwrap_or_default();
                 let name = if next == Some('P') { "pager" } else { "tee" };
-                tokens.push(Token::Meta(format!("{name}{rest}")));
-                at = semicolon_or(&chars, at, end);
+                self.tokens.push(Token::Meta(format!("{name}{rest}")));
+                self.at = semicolon_or(&self.chars, at, end);
             }
             // `mysql`'s `system`, `pager` and `tee` where a statement starts.
             c if dialect == Dialect::MySql
                 && starts_statement
                 && is_word_char(c)
-                && mysql_command(&chars, at) =>
+                && mysql_command(&self.chars, at) =>
             {
-                let (meta, end) = line(&chars, at);
-                tokens.push(Token::Meta(meta));
-                at = semicolon_or(&chars, at, end);
+                let (meta, end) = line(&self.chars, at);
+                self.tokens.push(Token::Meta(meta));
+                self.at = semicolon_or(&self.chars, at, end);
             }
             // `sqlcmd`'s commands at the start of a line: `!!` (and `:!!`)
             // runs the rest of the line in the system's shell, `:out`,
             // `:error` and `:perftrace` send what follows to a file.
-            '!' | ':' if dialect == Dialect::SqlServer && at_line_start(&chars, at) => {
-                let (text, end) = line(&chars, at);
+            '!' | ':' if dialect == Dialect::SqlServer && at_line_start(&self.chars, at) => {
+                let (text, end) = line(&self.chars, at);
                 if let Some(meta) = sqlcmd_command(&text) {
-                    tokens.push(Token::Meta(meta));
-                    at = end;
+                    self.tokens.push(Token::Meta(meta));
+                    self.at = end;
                 } else {
-                    tokens.push(Token::Symbol(c));
-                    at += 1;
+                    self.tokens.push(Token::Symbol(c));
+                    self.at += 1;
                 }
             }
             '.' if dialect.dot_commands()
                 && starts_statement
                 && next.is_some_and(char::is_alphabetic) =>
             {
-                let (meta, end) = line(&chars, at);
-                tokens.push(Token::Meta(meta));
-                at = end;
+                self.meta_line();
             }
-            c if is_word_char(c) => {
-                // A `$` is part of a word, but not one that starts a shell
-                // expansion: `DROP$x` is `DROP` and the expansion, which may
-                // be empty.
-                let mut end = at;
-                while chars.get(end).is_some_and(|c| {
-                    is_word_char(*c) || (*c == '$' && !(holes && hole_end(&chars, end).is_some()))
-                }) {
-                    end += 1;
-                }
-                let word: String = chars.get(at..end).unwrap_or_default().iter().collect();
-                tokens.push(Token::Word(word.to_uppercase()));
-                at = end;
-            }
+            c if is_word_char(c) => self.word(),
             c => {
-                tokens.push(Token::Symbol(c));
-                at += 1;
+                self.tokens.push(Token::Symbol(c));
+                self.at += 1;
             }
         }
+        Some(())
     }
-    (running == 0).then_some(())
+
+    /// A block comment. A `/*!` or `/*M!` one is `MySQL`'s: the text in it
+    /// runs, so only its opening is skipped.
+    fn block_comment(&mut self) -> Option<()> {
+        let at = self.at;
+        let marker = match (self.dialect, self.chars.get(at + 2), self.chars.get(at + 3)) {
+            (Dialect::MySql, Some('!'), _) => 3,
+            (Dialect::MySql, Some('M'), Some('!')) => 4,
+            _ => 0,
+        };
+        if marker > 0 {
+            self.running += 1;
+            self.at += marker;
+            while self.chars.get(self.at).is_some_and(char::is_ascii_digit) {
+                self.at += 1;
+            }
+        } else {
+            self.at = block_comment(&self.chars, at, self.dialect.nesting())?;
+        }
+        Some(())
+    }
+
+    /// A quoted string or identifier opened by the quote `c`.
+    fn string(&mut self, c: char) -> Option<()> {
+        let at = self.at;
+        let escaped = self.dialect.escape_strings()
+            && c == '\''
+            && self
+                .chars
+                .get(..at)
+                .and_then(|before| before.last())
+                .is_some_and(|before| matches!(before, 'e' | 'E'))
+            && at
+                .checked_sub(2)
+                .and_then(|i| self.chars.get(i))
+                .is_none_or(|c| !is_word_char(*c));
+        let escapes = match self.backslash {
+            Backslash::Dialect => escaped || self.dialect.backslash_escapes(),
+            Backslash::Never => false,
+            Backslash::SingleQuotes => c == '\'',
+        };
+        let end = quoted(&self.chars, at, escapes)?;
+        self.tokens
+            .push(Token::Quoted(quote_of(&self.chars, at, end, escapes)));
+        self.at = end;
+        Some(())
+    }
+
+    /// A `$`: a shell expansion in text that came from a double-quoted word,
+    /// a `$tag$ … $tag$` string, or a plain `$`.
+    fn dollar(&mut self) -> Option<()> {
+        let at = self.at;
+        if self.holes {
+            if let Some(end) = hole_end(&self.chars, at) {
+                self.at = end;
+                self.tokens.push(Token::Hole);
+                return Some(());
+            }
+        }
+        // `$tag$ … $tag$`, or `$$ … $$` where only that is a string.
+        let mut tag_end = at + 1;
+        while self.chars.get(tag_end).is_some_and(|c| is_word_char(*c)) {
+            tag_end += 1;
+        }
+        let named = self.chars.get(at + 1).is_none_or(|c| !c.is_ascii_digit());
+        let wanted = match self.dialect.dollar() {
+            Dollar::None => false,
+            Dollar::Plain => tag_end == at + 1,
+            Dollar::Tagged => true,
+        };
+        if wanted && self.chars.get(tag_end) == Some(&'$') && named {
+            let tag: Vec<char> = self.chars.get(at..=tag_end).unwrap_or_default().to_vec();
+            let body = self.chars.get(tag_end + 1..)?;
+            let end = body
+                .windows(tag.len())
+                .position(|window| window == tag.as_slice())?;
+            self.tokens
+                .push(Token::Dollar(body.get(..end)?.iter().collect()));
+            self.at = tag_end + 1 + end + tag.len();
+        } else {
+            self.at += 1;
+            self.tokens.push(Token::Symbol('$'));
+        }
+        Some(())
+    }
+
+    /// A backslash in `psql`: `\\` is skipped, `\!` hands the rest of its
+    /// line to the shell, and anything else is a client command.
+    fn psql_backslash(&mut self, next: Option<char>) {
+        if next == Some('\\') {
+            self.at += 2;
+        } else if next == Some('!') {
+            self.meta_line();
+        } else {
+            let (meta, end) = psql_command(&self.chars, self.at);
+            self.tokens.push(Token::Meta(meta));
+            self.at = end;
+        }
+    }
+
+    /// A bare word or number, in upper case.
+    fn word(&mut self) {
+        // A `$` is part of a word, but not one that starts a shell
+        // expansion: `DROP$x` is `DROP` and the expansion, which may
+        // be empty.
+        let mut end = self.at;
+        while self.chars.get(end).is_some_and(|c| {
+            is_word_char(*c) || (*c == '$' && !(self.holes && hole_end(&self.chars, end).is_some()))
+        }) {
+            end += 1;
+        }
+        let word: String = self
+            .chars
+            .get(self.at..end)
+            .unwrap_or_default()
+            .iter()
+            .collect();
+        self.tokens.push(Token::Word(word.to_uppercase()));
+        self.at = end;
+    }
 }
 
 pub(super) fn is_word(token: Option<&Token>, word: &str) -> bool {
