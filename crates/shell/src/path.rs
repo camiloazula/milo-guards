@@ -299,9 +299,6 @@ enum Hold {
 const MOST_PLACED: usize = 4_096;
 const LONGEST_PLACED: usize = 1_024;
 
-/// The old name of [`ShellResolver`], which `detect` still uses.
-pub(crate) type Resolver = ShellResolver;
-
 impl ShellResolver {
     /// Whether the machine the paths describe is a Windows one, where a
     /// list of folders is split at `;` whatever the shell of the line.

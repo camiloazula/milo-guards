@@ -28,8 +28,7 @@ pub(super) use javascript::{bun, deno, reads_input};
 use names::py_lists;
 pub(crate) use names::{
     is_gem, is_interpreter, is_ipython, is_irb, is_jruby, is_node, is_py_launcher, is_python,
-    is_ruby, is_shell, is_ts_node, loads_ruby_libraries, own_args, py_picks_three, shell_family,
-    ShellFamily,
+    is_ruby, is_shell, is_ts_node, loads_ruby_libraries, own_args, py_picks_three, ShellFamily,
 };
 use options::{bundle_has_code, RUNS_GIVEN};
 pub(crate) use options::{code_options, options, ruby_tail, valued_options, Options};

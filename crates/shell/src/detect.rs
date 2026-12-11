@@ -2,7 +2,7 @@
 //! and judges every path by where it resolves.
 
 use crate::located::{Ident, Owned};
-use crate::path::{self, Access, Place, Resolver};
+use crate::path::{self, Access, Place, ShellResolver};
 use crate::said::Said;
 use crate::startup;
 use milo_guards_core::spelling::glob;
@@ -313,9 +313,9 @@ const MOST_OPTION_VALUES: usize = 32;
 
 struct Checker<'a> {
     split: &'a Split,
-    resolver: &'a Resolver,
+    resolver: &'a ShellResolver,
     found: Vec<Finding>,
-    /// Every file the line writes, by [`Resolver::file_key`]: redirects,
+    /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
     /// downloads, copies, `tee`, `dd`.
     written: HashSet<String>,
     /// Whether the line writes a file it cannot place (a target known only
@@ -408,7 +408,7 @@ impl<'a> Checker<'a> {
     /// A checker of `split` that has found nothing yet, with the stages of
     /// its pipelines indexed once, so each unit's pipeline questions are
     /// lookups, not scans of every unit.
-    fn new(split: &'a Split, resolver: &'a Resolver) -> Self {
+    fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
         let mut checker = Checker {
             split,
             resolver,

@@ -69,8 +69,8 @@ pub(crate) use interpreters::{
     is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
     loads_rake_project, loads_ruby_libraries, long_option, options, own_args, pattern_places,
     perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake,
-    runs_template, shell_family, single_dash, tool_loads, valued_options, Dashed, FishCodes,
-    Options, ShellFamily, BUN_VALUES, DENO_VALUES,
+    runs_template, single_dash, tool_loads, valued_options, Dashed, FishCodes, Options,
+    ShellFamily, BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
 pub(crate) use named::{

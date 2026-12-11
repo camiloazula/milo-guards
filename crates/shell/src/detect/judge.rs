@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use super::writes::{writes_by_cmdlet, written_with};
 use super::{data, Checker};
 use crate::located::{Ident, Origin};
-use crate::path::Resolver;
+use crate::path::ShellResolver;
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 
@@ -68,7 +68,7 @@ impl Judged {
     }
 }
 
-pub(crate) fn findings(split: &Split, resolver: &Resolver) -> Judged {
+pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
     judge(split, resolver, data::Nest::default(), None)
 }
 
@@ -84,7 +84,7 @@ pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Ve
 /// run (see [`data::Nest`]), and run by the line `outer` judges.
 fn judge(
     split: &Split,
-    resolver: &Resolver,
+    resolver: &ShellResolver,
     nest: data::Nest,
     outer: Option<&Checker<'_>>,
 ) -> Judged {

@@ -111,7 +111,7 @@ pub(super) struct Flow {
     /// The stage of an outer pipeline that a pipeline runs in.
     parent: HashMap<usize, Stage>,
     /// The files the line writes from a secret, by their key (see
-    /// [`crate::path::Resolver::file_key`]): each is that secret for the rest
+    /// [`crate::path::ShellResolver::file_key`]): each is that secret for the rest
     /// of the line.
     written: HashMap<String, Hit>,
     /// The first unit that sources a secret file (`source .env`), and what

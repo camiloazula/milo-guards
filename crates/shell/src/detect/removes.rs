@@ -40,7 +40,7 @@ impl Checker<'_> {
     }
 
     /// [`Checker::delete`] of what a search finds, where `picks` says which
-    /// names of file it may act on (see [`Resolver::place_picked`]).
+    /// names of file it may act on (see [`ShellResolver::place_picked`]).
     pub(super) fn delete_found(
         &mut self,
         unit: &Unit,

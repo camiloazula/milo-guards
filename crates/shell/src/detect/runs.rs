@@ -9,8 +9,8 @@ use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE, UNSEEN_S
 use super::{interactive, settings, starts_no_shell, Checker, STARTS_NOTHING, WINDOWS_EXTENSIONS};
 use crate::launch::{
     after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
-    loads_ruby_libraries, long_option, options, own_args, powershell_file, shell_family,
-    single_dash, uv_script, Dashed, FishCodes, BUN_VALUES, DENO_VALUES,
+    loads_ruby_libraries, long_option, options, own_args, powershell_file, single_dash, uv_script,
+    Dashed, FishCodes, ShellFamily, BUN_VALUES, DENO_VALUES,
 };
 use crate::path::{Access, Place};
 use crate::powershell::Params;
@@ -77,7 +77,7 @@ pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Op
 /// flags takes are the shell's (see [`cluster`]). fish runs each command it
 /// is given.
 fn shell_scripts<'a>(key: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
-    if shell_family(key) == Some("fish") {
+    if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         let FishCodes {
             codes, commands, ..
         } = fish_codes(args);
