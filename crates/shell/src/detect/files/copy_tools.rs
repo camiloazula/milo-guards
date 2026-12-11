@@ -471,68 +471,15 @@ pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> (Vec<Arg>, bool) {
     (operands, unsure)
 }
 
+/// What the transfer tool `key` copies down to this machine, or none when it
+/// is no such copy.
 pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
-    let (mut operands, unsure, url, recursive) = match key {
-        "scp" => {
-            let (operands, unsure) = tool_operands(args, &SCP_VALUED);
-            (operands, unsure, false, has_flag(args, Some('r'), None))
-        }
-        "sftp" => {
-            let (operands, unsure) = tool_operands(args, &SFTP_VALUED);
-            // `sftp host:file [local]`: with no local name the file lands in
-            // the working directory under its own.
-            if operands.len() < 2 {
-                return None;
-            }
-            (operands, unsure, false, has_flag(args, Some('r'), None))
-        }
-        "rclone" => {
-            let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
-            let verb = all.first()?.known()?;
-            if !matches!(
-                verb,
-                "copy" | "copyto" | "sync" | "move" | "moveto" | "copyurl"
-            ) {
-                return None;
-            }
-            let recursive = !verb.ends_with("to");
-            (all[1..].to_vec(), unsure, false, recursive)
-        }
-        "azcopy" => {
-            let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
-            let verb = all.first()?.known()?;
-            if !matches!(verb, "copy" | "cp" | "sync") {
-                return None;
-            }
-            let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
-            (all[1..].to_vec(), unsure, true, recursive)
-        }
-        "aws" | "gsutil" | "gcloud" => {
-            let valued = match key {
-                "aws" => &AWS_VALUED,
-                "gcloud" => &GCLOUD_VALUED,
-                _ => &GSUTIL_VALUED,
-            };
-            let (all, unsure) = tool_operands(args, valued);
-            // gcloud's release track stands before its group.
-            let track =
-                crate::detect::transfers::gcloud_track(key, all.first().and_then(Arg::known));
-            let rest = match (key, all.get(track)?.known()?) {
-                ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
-                ("gsutil", _) => &all[..],
-                _ => return None,
-            };
-            let verb = rest.first()?.known()?;
-            if !matches!(verb, "cp" | "mv" | "sync" | "rsync") {
-                return None;
-            }
-            let recursive = matches!(verb, "sync" | "rsync")
-                || has_flag(args, Some('r'), Some("recursive"))
-                || has_flag(args, Some('R'), None);
-            (rest[1..].to_vec(), unsure, true, recursive)
-        }
-        _ => return None,
-    };
+    let FetchArgs {
+        mut operands,
+        unsure,
+        url,
+        recursive,
+    } = fetch_args(key, args)?;
     // A word that names a place of this machine as a remote one is the place.
     for operand in &mut operands {
         if let Some(local) = crate::detect::transfers::local_form(key, operand) {
@@ -673,4 +620,105 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
             "--bwlimit",
         ],
     )
+}
+
+/// The operands the transfer tool `key` is given, and what its command line
+/// says of them, or none when it is no copy of files.
+fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
+    match key {
+        "scp" => {
+            let (operands, unsure) = tool_operands(args, &SCP_VALUED);
+            Some(FetchArgs {
+                operands,
+                unsure,
+                url: false,
+                recursive: has_flag(args, Some('r'), None),
+            })
+        }
+        "sftp" => {
+            let (operands, unsure) = tool_operands(args, &SFTP_VALUED);
+            // `sftp host:file [local]`: with no local name the file lands in
+            // the working directory under its own.
+            if operands.len() < 2 {
+                return None;
+            }
+            Some(FetchArgs {
+                operands,
+                unsure,
+                url: false,
+                recursive: has_flag(args, Some('r'), None),
+            })
+        }
+        "rclone" => {
+            let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
+            let verb = all.first()?.known()?;
+            if !matches!(
+                verb,
+                "copy" | "copyto" | "sync" | "move" | "moveto" | "copyurl"
+            ) {
+                return None;
+            }
+            let recursive = !verb.ends_with("to");
+            Some(FetchArgs {
+                operands: all[1..].to_vec(),
+                unsure,
+                url: false,
+                recursive,
+            })
+        }
+        "azcopy" => {
+            let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
+            let verb = all.first()?.known()?;
+            if !matches!(verb, "copy" | "cp" | "sync") {
+                return None;
+            }
+            let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
+            Some(FetchArgs {
+                operands: all[1..].to_vec(),
+                unsure,
+                url: true,
+                recursive,
+            })
+        }
+        "aws" | "gsutil" | "gcloud" => {
+            let valued = match key {
+                "aws" => &AWS_VALUED,
+                "gcloud" => &GCLOUD_VALUED,
+                _ => &GSUTIL_VALUED,
+            };
+            let (all, unsure) = tool_operands(args, valued);
+            // gcloud's release track stands before its group.
+            let track =
+                crate::detect::transfers::gcloud_track(key, all.first().and_then(Arg::known));
+            let rest = match (key, all.get(track)?.known()?) {
+                ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
+                ("gsutil", _) => &all[..],
+                _ => return None,
+            };
+            let verb = rest.first()?.known()?;
+            if !matches!(verb, "cp" | "mv" | "sync" | "rsync") {
+                return None;
+            }
+            let recursive = matches!(verb, "sync" | "rsync")
+                || has_flag(args, Some('r'), Some("recursive"))
+                || has_flag(args, Some('R'), None);
+            Some(FetchArgs {
+                operands: rest[1..].to_vec(),
+                unsure,
+                url: true,
+                recursive,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The operands of a transfer tool's copy.
+struct FetchArgs {
+    operands: Vec<Arg>,
+    /// Whether the tool may take any operand as the destination.
+    unsure: bool,
+    /// Whether a remote operand is a URL (`s3://…`) and not `host:path`.
+    url: bool,
+    recursive: bool,
 }
