@@ -368,13 +368,13 @@ fn code_only_one_bound_stops_is_not_read() {
             ")".repeat(2 * MAX_TREE_DEPTH)
         ),
     ];
-    // Perl, each past one bound alone (and not parsed): 41 quotes, a ninth
+    // Perl, each past one bound alone (and not parsed): 41 quotes that are no plain strings, a ninth
     // heredoc, a word of nine characters, a quoted one a line's end cuts,
     // brackets past the depth in a string and nested past it as code, and a
     // blank the libraries class differently.
     let delete = "unlink('/home/me');\n";
     let perl: Vec<String> = vec![
-        format!("print {};\n{delete}", vec!["\"a\""; 21].join(", ")),
+        format!("print {};\n{delete}", vec!["\"a)\""; 21].join(", ")),
         format!("print({});\n{delete}", ["<<A"; 8].join(", ")),
         format!(
             "print <<~{};\n  a\n{}\n{delete}",

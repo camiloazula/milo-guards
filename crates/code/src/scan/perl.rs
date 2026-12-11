@@ -30,12 +30,36 @@
 //!   and (in the state of an error, in which any token is valid) at each
 //!   `'`, `"`, backtick, `/` and `<` with a closer after it, whether or not
 //!   a grammar's rule has a place for it, and the stack is popped at a closer
-//!   the parse may never reach. So the number of the bytes that may push
-//!   one, counted on the whole text, is held to [`MAX_PERL_QUOTES`], below
-//!   the 43. It is the blunt bound: it counts the quotes that are closed
-//!   before the next opens, and the `s` and `y` of a name, as it counts a
-//!   nesting, and real code holds more of them than a one-liner does, which
-//!   a scan that reads where a string starts and ends will lift.
+//!   the parse may never reach. In a parse that reads the code whole the
+//!   stack is the nesting of the quotes (a quote is inside another only in
+//!   what it interpolates, `"@{[ qq{…} ]}"`), but the scan cannot tell where a
+//!   quote starts and ends without the grammar (see above), and the parse of
+//!   code with an error may push at every such byte once it recovers, a few
+//!   tokens before the reader stops it. So the bytes that may push one are
+//!   counted on the whole text and held to [`MAX_PERL_QUOTES`], below the 43,
+//!   with the three left for what the recovery pushes; and the count leaves
+//!   out the two quotes of a plain string, the one count that is made of
+//!   nesting and not of every byte: a `'`, `"` or backtick that follows a
+//!   blank, a comma, `=`, `;` or an opening bracket (so it is no part of a
+//!   name or of `$'`, `$"`), with a quote of its kind after it on the same
+//!   line, and between them no backslash that is not an escape, no `)`, no
+//!   `?{` and no sigil that is not a plain variable (see [`closer_of`]). A
+//!   quote that is a push has that quote as its closer (the scanner pushes
+//!   at a `'` or a `"` only where the first closer after it reads as one), so
+//!   the pair pushes and pops; one that is no push (a comment, a pod, a
+//!   heredoc or a format on that line, the text of a string, a pattern) has
+//!   the other in the same text, or a closer of what holds it, or a middle
+//!   of a pattern, between them (the interpolation that would put code
+//!   between is what the rules above leave out). Each pair is taken
+//!   whole and apart from another (the bytes between the two are counted as
+//!   they are, never netted again), so each pair's two quotes are paid for by
+//!   what is inside its own span, and the count never goes below the stack.
+//!   What is left counted is every quote that cannot be shown to be one of
+//!   these, the `/` and `<` that may start a pattern or a glob, the words
+//!   `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y`, and the strings that
+//!   hold `)`, a variable with a subscript or a newline. Real code holds
+//!   more of these than a one-liner does, which a scan that reads where a
+//!   string starts and ends will lift.
 //! - Its queue of heredocs holds 8 ([`MAX_PERL_HEREDOCS`] is every `<<` the
 //!   text holds, one less): a ninth is written over the eighth, which reads
 //!   the heredocs after it as the eighth's body. A heredoc's word is kept as
@@ -167,13 +191,94 @@ fn heredoc_word(text: &[u8], at: usize) -> usize {
     }
 }
 
+/// The bytes a string's opening quote may follow for it to be the start of
+/// a string in code, and no part of a name or of a variable (`$'`, `$"`,
+/// `Foo'bar`, `m'x'`, `<<'EOT'`): a blank, an opening bracket, a comma, an
+/// operator that stands before a term.
+fn opens_a_term(before: Option<&u8>) -> bool {
+    before.is_none_or(|&byte| byte.is_ascii_whitespace() || b"(,=;{[.?!>|".contains(&byte))
+}
+
+/// The most bytes a quote may look ahead for its closer when the scan nets
+/// the two out (see [`closer_of`]).
+const MAX_PAIR: usize = 256;
+
+/// Where the plain string whose quote `text[at]` (`'`, `"` or a backtick)
+/// opens ends, when the two quotes may be left out of the count (see the page
+/// above): the first quote of its kind after it that no backslash escapes,
+/// on the same line, with nothing between that could start Perl code inside
+/// the string or end what is no string. Between them there is no newline, no
+/// `)` (which ends the raw text of an attribute's value), no `?{` (code in a
+/// pattern) and no sigil that is not followed by the plain name of a
+/// variable (`$name`, `@name`, `$1`, `$_`, `$!`, `$@`), which no `{`, `[` or
+/// `-` may follow (`"$h{x}"`, `"$a[0]"`, `"$r->[0]"`, `"@{[ … ]}"` are code).
+fn closer_of(text: &[u8], at: usize) -> Option<usize> {
+    if !opens_a_term(at.checked_sub(1).and_then(|before| text.get(before))) {
+        return None;
+    }
+    let quote = text[at];
+    let mut next = at + 1;
+    let limit = (at + MAX_PAIR).min(text.len());
+    while next < limit {
+        let byte = text[next];
+        match byte {
+            _ if byte == quote => return Some(next),
+            b'\\' => next += 1,
+            b'\n' | b'\r' | b')' => return None,
+            b'?' if text.get(next + 1) == Some(&b'{') => return None,
+            b'$' | b'@' => {
+                let name_start = next + 1;
+                let first = text.get(name_start).copied().unwrap_or(b' ');
+                if first.is_ascii_alphanumeric() || first == b'_' {
+                    let length = text[name_start..]
+                        .iter()
+                        .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+                        .count();
+                    next = name_start + length - 1;
+                    if matches!(text.get(next + 1), Some(b'{' | b'[' | b'-' | b':' | b'\'')) {
+                        return None;
+                    }
+                } else if byte == b'$' && matches!(first, b'!' | b'@' | b'&') {
+                    next = name_start;
+                    if matches!(text.get(next + 1), Some(b'{' | b'[' | b'-')) {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        next += 1;
+    }
+    None
+}
+
 /// See [`Raw`]: the first of them the raw `text` shows, if any.
 pub(crate) fn perl_raw(text: &[u8]) -> Option<Raw> {
     let mut quotes = 0;
     let mut heredocs = 0;
+    // Where the string whose quotes are left out of the count ends, and
+    // where its closer is.
+    let mut netted_to = 0;
+    let mut closer = None;
     for (at, &byte) in text.iter().enumerate() {
         match byte {
-            b'\'' | b'"' | b'`' | b'/' => quotes += 1,
+            b'\'' | b'"' | b'`' => {
+                if closer == Some(at) {
+                    closer = None;
+                } else if at >= netted_to {
+                    if let Some(end) = closer_of(text, at) {
+                        netted_to = end + 1;
+                        closer = Some(end);
+                    } else {
+                        quotes += 1;
+                    }
+                } else {
+                    quotes += 1;
+                }
+            }
+            b'/' => quotes += 1,
             b'<' => {
                 quotes += 1;
                 if text.get(at + 1) == Some(&b'<') {
@@ -257,13 +362,66 @@ mod tests {
 
     #[test]
     fn quotes_are_counted_by_the_bytes_that_may_push_one() {
-        assert_eq!(raw(&"'".repeat(MAX_PERL_QUOTES)), None);
-        assert_eq!(raw(&"'".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
-        assert_eq!(raw(&"\"".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
-        assert_eq!(raw(&"`".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
-        assert_eq!(raw(&"/".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
+        // A quote that follows a name is no start of a plain string.
+        for quote in ["'", "\"", "`", "/"] {
+            let at_most = format!("x{quote}").repeat(MAX_PERL_QUOTES);
+            let more = format!("x{quote}").repeat(MAX_PERL_QUOTES + 1);
+            assert_eq!(raw(&at_most), None, "{quote}");
+            assert_eq!(raw(&more), Some(Raw::Quotes), "{quote}");
+        }
         assert_eq!(raw(&"< ".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
         assert_eq!(raw(&"< ".repeat(MAX_PERL_QUOTES)), None);
+    }
+
+    #[test]
+    fn the_two_quotes_of_a_plain_string_are_left_out_of_the_count() {
+        for string in [
+            "'a'",
+            "\"a b\"",
+            "`ls`",
+            "\"Hello, $name\\n\"",
+            "\"$1 $_ $! $@ @list\"",
+            "\"\"",
+        ] {
+            let code = format!("print {string};").repeat(100);
+            assert_eq!(raw(&code), None, "{string}");
+        }
+        let code = "print 'a', \"b\", `c`;".repeat(100);
+        assert_eq!(raw(&code), None);
+    }
+
+    #[test]
+    fn a_quote_that_may_not_be_a_plain_string_is_counted() {
+        for string in [
+            // Not at the start of a term: a variable, a name, a quote-like word.
+            "$'a'",
+            "$\"a\"",
+            "x'a'",
+            "q'a'",
+            // Code or a closer of what holds it inside.
+            "\"a)b\"",
+            "\"$h{x}\"",
+            "\"$a[0]\"",
+            "\"$r->[0]\"",
+            "\"@{[ 1 ]}\"",
+            "\"${x}\"",
+            "\"$$\"",
+            "\"(?{ 1 })\"",
+            "\"$x::y\"",
+            "'a\nb'",
+        ] {
+            let code = format!("print {string};").repeat(MAX_PERL_QUOTES);
+            assert_eq!(raw(&code), Some(Raw::Quotes), "{string}");
+        }
+    }
+
+    #[test]
+    fn a_string_that_holds_quotes_of_another_kind_counts_them() {
+        // The quotes inside are not netted again: only what stands outside.
+        let code = "print \"it's a 'b'\";".repeat(10);
+        assert_eq!(raw(&code), None);
+        let code = "print \"it's a 'b'\";".repeat(11);
+        assert_eq!(raw(&code), Some(Raw::Quotes));
     }
 
     #[test]
@@ -363,7 +521,7 @@ mod tests {
             Some("holds a character that some systems read as a space")
         );
         assert_eq!(
-            perl_refusal(&"'".repeat(MAX_PERL_QUOTES + 1)),
+            perl_refusal(&"x'".repeat(MAX_PERL_QUOTES + 1)),
             Some("has more than the grammar's scanner holds")
         );
         assert_eq!(

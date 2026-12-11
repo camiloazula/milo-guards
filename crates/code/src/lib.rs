@@ -87,8 +87,7 @@ pub enum Language {
     /// Perl, as `perl` 5 reads it. Read only with the crate's `perl` feature
     /// (on by default): without it, Perl code is not read (an
     /// [`Act::Unread`] alone, not understood, not taken to parse). With it,
-    /// it is parsed and still an [`Act::Unread`] alone: the reader finds no
-    /// act in Perl yet.
+    /// the acts it is certain to do are found; it is not understood yet.
     Perl,
 }
 
@@ -194,9 +193,18 @@ const LOADING: [&str; 17] = [
 pub(crate) fn judged_variable(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     LOADING.contains(&name.as_str())
-        || ["LD_", "DYLD_", "PYTHON", "NODE_", "BASH_FUNC_", "GIT_"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
+        || matches!(name.as_str(), "PERLLIB")
+        || [
+            "LD_",
+            "DYLD_",
+            "PYTHON",
+            "NODE_",
+            "BASH_FUNC_",
+            "GIT_",
+            "PERL5",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
 }
 
 /// Mark the programs `acts` start as given an environment, when the code

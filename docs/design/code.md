@@ -29,13 +29,14 @@ Ruby code is read: `read` gives an `Unread` alone, `understand` says
 way, on by default, with ts-parser-perl 2.1 (the maintained grammar of the
 tree-sitter-perl organisation; the older `tree-sitter-perl` crate is not used:
 its scanner writes a heredoc's word into a buffer of 1,000 bytes with no
-bound and calls the host's `isw*` functions throughout). Perl is parsed and
-not read yet: `read` gives an `Unread` alone, code that parses too, `understand`
-says `NotUnderstood`, `parses` says whether the grammar read it with no error
-(and, as with every grammar here, the grammar's recovery closes a
-parenthesis left open at the end of the code with a token of its own, so
-`print (` parses) and the shell does not hand Perl to the reader, so every
-Perl line stays `unknown`. PHP and Lua are later work, a
+bound and calls the host's `isw*` functions throughout). Perl is read
+for its acts (see "What the reader finds") and not understood yet:
+`understand` says `NotUnderstood`, `parses` says whether the grammar read it
+with no error (the grammar's recovery closes a parenthesis left open at the
+end of the code with a token of its own that holds no text, and a string with
+an `unterminated_quote`; both are taken as an error here, so `print (` does
+not parse) and the shell does not hand Perl to the reader, so every Perl line
+stays `unknown`. PHP and Lua are later work, a
 language at a time, each with what `read` finds, the strict subset
 `understand` accepts, a scan of its own before the parse and a feature of
 its own.
@@ -248,6 +249,74 @@ Ruby reads; a code escape, `\x41`, `\u{…}`, is the end of what is known),
 array or a `%w[…]`; anything else, a name the code sets among them, is a
 path only known when it runs, and a read of one that starts as the code
 says a `Below` of its folder.
+
+**Perl.** A call is found by its name as written, bare or qualified
+(`unlink`, `CORE::unlink`, `File::Path::rmtree`), with or without
+parentheses, after the `&` of `&foo` is dropped.
+
+| Does | Perl |
+| --- | --- |
+| Deletes (`Remove`) | `unlink` (each path; none is `$_`), `rmdir`, `File::Path`'s `rmtree` and `remove_tree` (a path, a list, an array written out; the numbers and the options hash after the first path are left out) |
+| Writes (`Write`) | `open` with a mode that writes (`>`, `>>`, `+<`, `+>`, `+>>`; one only known when it runs, which is also an `Unread`), `sysopen` unless its flags are `O_RDONLY` alone, `mkdir`, `File::Path`'s `mkpath` and `make_path`, `truncate`, `utime`, the destination of `File::Copy`'s `copy`, `cp` and `syscopy` |
+| Reads (`Read`) | `open` with `<` or none, `sysopen` with `O_RDONLY`, the source of `copy`; a name in a handle's place (`FH`, `\*STDIN`, `\$buffer`, a duplicate `>&`) is no file |
+| Moves, links, permissions | `rename`, `File::Copy`'s `move` and `mv`; `link`, `symlink`; `chmod MODE, LIST` (an octal literal is the mode); `chown UID, GID, LIST`; `chdir` (none is the home directory) |
+| Runs (`Script`, `Program`) | `system` and `exec` (one string is a `Script`, more a `Program`, a program in a block `system { $p } @a` a `Program` of a name only known when it runs), `` `…` ``, `qx`, `readpipe`, `open` of a pipe (`-\|`, `\|-` and a command; the two-argument `"cmd \|"` and `"\| cmd"`; `-` and `\|-` fork the interpreter and run nothing), `IPC::Open2::open2`, `IPC::Open3::open3` |
+| Kills | `kill SIGNAL, PID…` (signal `0` is a check and no act) |
+| Environment | a write to `%ENV`: `$ENV{X} =` (and `.=`, `++`), `delete $ENV{X}`, `%ENV =`, `local $ENV{X}`, a slice, `undef %ENV`, a reference `\%ENV` |
+| Code (`Code`) | `eval` of a string that interpolates nothing (a literal, a `.` join of them); `eval { … }` is read where it is |
+
+The `open` of three arguments reads its mode as written, the layers after it
+(`<:encoding(UTF-8)`) dropped; the two-argument one reads its mode off the
+start of its path, leading spaces dropped, as Perl does: `>`, `>>`, `+<` and
+`+>` write, `<` or none reads, a leading `|` or a trailing `|` (when no mode
+leads) runs the rest. A path only known when it runs, with a mode written
+first (`">$file"`), is the write of a path only known when it runs; a first
+argument only known when it runs may be any mode, and is a write and an
+`Unread`. A `Script` or `Program` of a call given an environment is `Started`
+as in the other languages (the loader variables of Perl are `PERL5OPT`,
+`PERL5LIB`, `PERLLIB` and `PERL5DB`).
+
+A Perl path is a `'…'` or `q()` string, a `"…"` or `qq()` string that
+interpolates nothing or only `$ENV{HOME}` (the home directory; `PWD`, `TMPDIR`
+and the like too) with the escapes `\n`, `\t`, `\r` and a backslash before a
+punctuation mark (`\x41` and the rest are the end of what is known), a `.`
+join of those, `join` of a literal separator, `File::Spec->catfile` and
+`catdir` (and `tmpdir`, `curdir`, `rootdir`) of those, the words of a `qw()`,
+and the start of a `glob('…')` or `<…>` up to its first wildcard (a read of
+it is `Below` its folder, and a delete or a write of it is a path only known
+when it runs). A name, a call, an array, any other value is a path only known
+when it runs, a read of one that starts as the code says a `Below` of its
+folder.
+
+**What the Perl reader does not follow**, an `Unread` act: code that does not
+parse; `eval` of anything but a literal or a block, `do FILE`, `require`; a
+`use` or `no` of anything but `strict`, `warnings`, `utf8`, `integer`,
+`feature`, `File::Spec`, `File::Basename`, `File::Path`, `File::Copy`,
+`IPC::Open2` and `IPC::Open3` imported only by the names the reader has rows
+for, and `POSIX` imported by a list of `floor`, `ceil`, `fmod`, `pow`,
+`strftime` and `mktime` (a bare `use POSIX`, `use lib`, `use parent`, `use
+constant`, and every other module load code or change what a name is); any
+mention of `@INC` or `%INC`; `s///` with an `e` flag, and a pattern or a
+replacement with `(?{ … })` or `(??{ … })` in it; calls by a value or a name
+the code holds (`&$f`, `&{"…"}`, `$f->()`, `->$name`, `->can`, `goto`); an
+assignment to a glob, to `$0`, `$^X` or `$^I`, to `$SIG{…}` of anything but a
+sub written out, a reference to a named sub, `IGNORE` or `DEFAULT`; `AUTOLOAD`,
+`DESTROY`, `import` and `unimport` declared; `CORE::GLOBAL::`; `sort NAME
+LIST`; the one-argument `open`; `<>`, `<<>>` and `<ARGV>`, which open the
+files the command line names as a two-argument `open` does; `format`,
+`class`, `role`, `async` and `await`; a `pod` the grammar starts in the middle
+of an expression (`my $x` and then `=foo();` on the next line, which Perl
+reads as an assignment); a first line `#!` that has no `perl` in it or a
+switch after it; and a call that has no row, that is neither a built-in
+that only works on values (`print`, `say`, `printf`, `sprintf`, `length`,
+`join`, `split`, `push`, `shift`, `keys`, `defined`, `die`, `sleep`,
+`close`, `binmode`, `stat`, the file tests, `map` and `grep` with their
+blocks walked, …), a handle's method (`autoflush`, `close`, `print`, …), a
+`File::Spec` method, nor a sub the code declares (`syscall`, `dump`, `tie`,
+`socket`, `chroot`, `fcntl`, `Foo::bar`, `Foo->new` of a class the code does
+not declare). `opendir` and `glob` of a path that names a place are an
+`Opaque`. A string with code in it (`"@{[ … ]}"`, `"${\ … }"`, a here-doc's
+`@{[ … ]}`) is read where the code is, as the tree gives it.
 
 **A known limit of the grammar: Ruby's locals.** tree-sitter-ruby does not
 know which names are locals, and reads a `/`, a `%` or a `<<WORD` after a
@@ -792,7 +861,7 @@ scan only ever refuses code, which is then not parsed:
 | in Ruby, the heredocs a line starts, open at once | 8 (`MAX_HEREDOCS`): past it, not read | their words share the scanner's state with the literals |
 | in Ruby, a character past ASCII where the grammar's scanner may ask the host's C library about it: a space (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) in the words of a `%w`, `%W`, `%i` or `%I` literal and after a `\`, a `&` and a `*`; any character right after a `-`, after the flags of a regular expression (`/a/é`, `%r{a}é`), and after `#$`, `#$-`, `#@` and `#@@` in a literal that reads `#{…}` (a string, a symbol, a regular expression, a command string, a `%` literal, a heredoc's body); and a name that holds one and ends at a `:` (not `::`) or a `!` (not `!=`), a hash key `café: 1` or a call `café!`; a control U+001C to U+001F in a `%w` literal and after a `\`, `&` and `*` (JavaScript's code too); and every one after a place the scan is unsure of: a `:` after a name and a space with a `?` open (`a ? b :c`), a name given a literal or a heredoc after the colon of a conditional, a lone carriage return in or after a heredoc's start, a `%` literal's kind and delimiter right after a name, and the other places the scan is unsure of (see below) | any: not read, and `refusal` says why | tree-sitter-ruby's scanner asks `iswspace` in the words of a `%w` and after a `\`, a `&`, a `*` and a `**`, `iswdigit` after a `-`, `iswlower` after a regular expression, `iswalpha`, `iswalnum` and `iswdigit` after `#$` and `#@`, and `iswalpha`, `iswupper` and `iswalnum` at the start and through a word to see whether a `:` or a `!` ends it, and the libraries disagree (see JavaScript's above), so one code was read one way on one host and another way on the next; a character past ASCII in a string, a comment, a document, a heredoc's body, a `%` literal's text (but a space in a `%w`), or in a name that no `:` or `!` ends, is read as its ASCII twin is. A heredoc's word past ASCII (`<<~é`) is refused already, as one the scanner cuts to bytes |
 | in Perl, the openers left open at once (brackets), counted on the bytes alone so that no misreading lowers the count (see JavaScript's above) | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack and the reader's walk; the count is higher than the grammar's in real code, since a closer cancels an opener only with nothing between them that could start or end a string, a pattern or a comment |
-| in Perl, the bytes that may push a quote of the grammar's scanner: `'`, `"`, a backtick, `/`, `<`, and the words `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y` (whole words), counted on the whole text, strings, comments and pod included | 40 (`MAX_PERL_QUOTES`): past it, not read | the scanner's stack of quotes is held in the 1 KB the runtime gives its state, 16 bytes each, and past 43 it keeps the outer ones and reads the closers of the rest as theirs (`print qq{@{[ qq{@{[ …` nested 44 deep parses with an error). In the state of an error any `'`, `"`, backtick, `/` and `<` with a closer after it pushes one, so the bound is a count of the text, not of the nesting: the blunt first version, which a scan that reads where a string starts and ends will lift |
+| in Perl, the bytes that may push a quote of the grammar's scanner: `'`, `"`, a backtick, `/`, `<`, and the words `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y` (whole words), counted on the whole text, strings, comments and pod included, but for the two quotes of a plain string (a `'`, `"` or backtick after a blank, a comma, `=`, `;` or an opening bracket, with its closer on the same line and no `)`, `?{`, escape-free backslash, or sigil that is not a plain variable between them), which are not counted | 40 (`MAX_PERL_QUOTES`): past it, not read | the scanner's stack of quotes is held in the 1 KB the runtime gives its state, 16 bytes each, and past 43 it keeps the outer ones and reads the closers of the rest as theirs (`print qq{@{[ qq{@{[ …` nested 44 deep parses with an error). In a parse that reads the code whole the stack is the nesting of the quotes, and in the state of an error any `'`, `"`, backtick, `/` and `<` with a closer after it pushes one, a few tokens before the reader stops the parse, so a sound bound has to count the bytes; only a pair that is a push and its pop, or two bytes that push nothing, with nothing between that could start code, may be left out (the page below says why) |
 | in Perl, the `<<` in all | 7: past it, not read | the scanner queues 8 heredocs and writes a ninth over the eighth, so the heredocs after it read as the eighth's body |
 | in Perl, a heredoc's word (`<<WORD`, `<<~WORD`, `<<\WORD`, `<<"WORD"`) in characters; a quoted word a line's end or the code's end cuts | 8 (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps a word's length and its first 8 characters and compares a body's line by them, so a longer word ends at a line that merely starts as it does; a quoted word with a line's end in it is one the grammar reads and Perl does not |
 | in Perl, a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) or a control U+001C to U+001F, anywhere in the code | any: not read, and `refusal` says why | the scanner asks `iswspace` (`scanner.c:1036`) of the character after a sigil or an arrow in a string, a pattern or a heredoc that interpolates (`"a@ b"`), and the libraries disagree (see JavaScript's above). It is the only call into the host's C library in ts-parser-perl 2.1.2; every other class of a character is read by its own tables (`tsp_unicode.h`). The scan does not tell a string from code, so it counts them everywhere |
@@ -1093,6 +1162,33 @@ is claimed impossible. The scan of Perl (`scan/perl.rs`) counts on the
 bytes alone, so the pod text, `__END__` and what follows, and the strings
 are counted as code is: it only ever counts more than the scanner holds, and
 real code that holds more of them than the limits above is not read.
+
+The count of quotes is not the depth of the scanner's stack, which a scan with
+no grammar cannot read (a `'` may be a string's start, a `$'`, a word of a
+comment or the middle of a pattern), but it leaves out the quotes that
+cannot raise it: the two of a plain string. Counting the nesting, with a
+closer that closes the last opener where nothing between could end a string,
+would be the same as netting a pair, so the pairs netted are taken where the
+scanner's own rule makes them one: it pushes at a `'` or `"` only when the
+first quote of its kind after it (past a backslash's escapes) reads as a
+closer, and pops at that one. A quote that is no push (in a comment, a pod, a
+heredoc or a format, which are whole lines and end the pair's line; in a
+string or a pattern, which end between the two, or hold both) leaves the
+other quote as a count of its own, or a pop between them. What could put code
+between two quotes of a string, so that the second is a push, is left out of
+the pairs: an interpolation that is not a plain name (`$h{…}`, `$a[…]`,
+`$r->…`, `@{…}`, `${…}`), a `(?{` in a pattern, a closer of the raw text of an
+attribute's value (`)`), a newline (which ends a comment, and the lines of
+the others). The opening quote must follow a blank, a comma, `=`, `;`, `.`,
+`?`, `!`, `>`, `|` or an opening bracket, so that it is not a part of a name, of
+`$'` or `$"`, of `m'…'` or `<<'EOT'`. Each pair is taken whole and apart from
+the next (the bytes between them are counted as they are), so every pair is
+paid for by what is in its own span, and the count is never less than the
+stack. The three of the 43 left over are for what the recovery of an error
+pushes before the reader stops the parse. What is left counted is the quotes
+of strings with a `)` or code in them, every `/` and `<`, and the words of the
+quote-like operators, so a script of more than a few dozen of those is not
+read, the one limit that real scripts meet.
 
 Ruby's scanner is the one thing here that aborts: tree-sitter-ruby's keeps
 its state in a buffer of 1,024 bytes and a heredoc's word in 255, and fails

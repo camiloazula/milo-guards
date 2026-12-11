@@ -588,11 +588,18 @@ fn code_the_reader_does_not_walk_whole_is_not_understood() {
 }
 
 #[test]
-fn perl_is_not_understood_and_is_unread_however_deep() {
+fn perl_is_not_understood_and_finds_the_write_after_what_it_walks_or_is_unread() {
     for depth in [10, 100, 400, 401, 1_000, 5_000] {
         for code in deep_then_write(Perl, depth) {
             assert_eq!(understand(Perl, &code), Understanding::NotUnderstood);
-            assert_eq!(shown(&read(Perl, &code).acts), "unread");
+            let shown = shown(&read(Perl, &code).acts);
+            assert!(
+                shown == "unread" || shown.contains("write /home/me/.bashrc"),
+                "{depth}: {shown}"
+            );
+            if depth <= 100 {
+                assert!(shown.contains("write /home/me/.bashrc"), "{depth}: {shown}");
+            }
         }
     }
 }

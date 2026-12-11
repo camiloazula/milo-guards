@@ -127,7 +127,7 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
 
     let nested = format!("x = {}a{}\n", "(".repeat(399), ")".repeat(399));
     let comments = format!("    #{}\n", "c".repeat(72));
-    let rows: [(&str, Language, &str, &str); 17] = [
+    let rows: [(&str, Language, &str, &str); 20] = [
         ("a chain of calls", JavaScript, "x = a", ".b()"),
         ("a chain of members", Python, "x = a", ".b"),
         (
@@ -162,6 +162,25 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
         ("a heredoc's body", Perl, "print <<A;\n", "plain text\n"),
         ("a pod that never ends", Perl, "=pod\n", "plain text\n"),
         ("plain calls", Perl, "", "foo(1, 2);\n"),
+        // Each call is an act, with the paths and the words it names.
+        (
+            "calls that run a program",
+            Perl,
+            "",
+            "system('ls', '-l', $x);\n",
+        ),
+        (
+            "calls that open a file",
+            Perl,
+            "",
+            "open(F, '>', '/tmp/x') or die;\n",
+        ),
+        (
+            "calls that open a pipe",
+            Perl,
+            "",
+            "open(F, \"ls $x |\");\n",
+        ),
         ("brackets nested deep, line after line", Perl, "", &nested),
     ];
     let real_head = "import os\nimport sys\n\n\ndef main(argv):\n    return os.getcwd()\n\n\n";

@@ -1701,11 +1701,13 @@ fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
     // characters. The scan counts what may push a quote, each `<<` and a
     // word's length on the bytes alone: past its bounds the code is not read,
     // before it is parsed, whatever the code around them; at them, it is
-    // parsed and still an `Unread` alone (Perl is not read yet).
+    // parsed and read. The two quotes of a plain string are left out of the
+    // count (see `scan::perl`), so a string that holds a `)` stands for the
+    // ones that are counted.
     let delete = "\nunlink('/home/me');\n";
-    // Each `"` may push a quote: with the two of `unlink('/home/me')`, up to
-    // 40 of them are held.
-    let quotes = |n: usize| format!("print {};{delete}", vec!["\"a\""; n / 2].join(", "));
+    // Each `"` that is no plain string may push a quote: with the two of
+    // `unlink('/home/me')` left out, up to 40 of them are held.
+    let quotes = |n: usize| format!("print {};{delete}", vec!["\"a)\""; n / 2].join(", "));
     // A word of `n` characters.
     let word = |n: usize| {
         let word = "A".repeat(n);
@@ -1720,13 +1722,13 @@ fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
         )
     };
     for (at, within, past) in [
-        ("quotes", quotes(36), quotes(42)),
+        ("quotes", quotes(38), quotes(42)),
         ("a heredoc's word", word(8), word(9)),
         ("heredocs", heredocs(7), heredocs(8)),
     ] {
         let (reading, work) = testing::read(Perl, &within);
         within_len(&within, work, at);
-        assert_eq!(shown(&reading.acts), "unread", "{at}");
+        assert_eq!(shown(&reading.acts), "remove /home/me", "{at}");
         assert!(!work.stopped && work.handed > 0, "{at}: {work:?}");
         assert_eq!(work.marks, 0, "{at}: {work:?}");
         assert!(milo_guards_code::parses(Perl, &within), "{at}");
@@ -1790,7 +1792,7 @@ fn perl_that_holds_a_blank_the_libraries_class_differently_is_not_read() {
     for plain in ["\u{e9}", "\u{3b1}", "\u{1f389}", "\u{4e2d}", "\t", "\u{b}"] {
         let code = format!("print \"a@{plain}b\";{delete}");
         let (reading, work) = testing::read(Perl, &code);
-        assert_eq!(shown(&reading.acts), "unread", "{plain:?}");
+        assert_eq!(shown(&reading.acts), "remove /home/me", "{plain:?}");
         assert!(!work.stopped, "{plain:?}: {work:?}");
         assert_eq!(milo_guards_code::refusal(Perl, &code), None, "{plain:?}");
     }

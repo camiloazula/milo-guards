@@ -26,5 +26,18 @@ ruby shell_list=yes | system(*cmd)
 ruby shell_list=yes | system('del',
 ruby shell_list=no | system('del x')
 ruby shell_list=no | system('ls', chdir: 'sub')
-# Perl is not read: it may hand a shell a list.
-perl shell_list=yes | print 1
+# Perl: a call that starts a program given more than one word, an array, or a
+# program in a block may hand a shell a list; code that does not parse may.
+perl shell_list=yes | system('del', 'x');
+perl shell_list=yes | system @cmd;
+perl shell_list=yes | exec('del', 'x');
+perl shell_list=yes | system { $p } @args;
+perl shell_list=yes | use IPC::Open3;\nopen3(my $in, my $out, my $err, 'del', 'x');
+perl shell_list=yes | use IPC::Open2;\nopen2(my $out, my $in, @cmd);
+perl shell_list=yes | open(my $fh, '-|', 'del', 'x');
+perl shell_list=yes | system('del',
+perl shell_list=no | system('del x');
+perl shell_list=no | system("ls");
+perl shell_list=no | open(my $fh, '-|', 'ls');
+perl shell_list=no | my $o = `ls -l`;
+perl shell_list=no | print 1
