@@ -273,6 +273,18 @@ impl<'a> OptionArgs<'a> {
         self.values(short, long).into_iter().next()
     }
 
+    /// The value of the first of `words` given as an option, read whole as
+    /// written (`/F`): the word after it.
+    pub(crate) fn first_word_value(&self, words: &[&str]) -> Option<Arg> {
+        self.items.iter().find_map(|item| match item {
+            Item::Option(Given {
+                name: Name::Word(text),
+                value,
+            }) if words.contains(text) => value.map(Value::arg),
+            _ => None,
+        })
+    }
+
     /// The value of the last of the options `short` and `long` name that is
     /// known to be given, `None` when that one has no value: a later option
     /// replaces an earlier one.
@@ -549,7 +561,10 @@ mod tests {
         let args = known(&["--", "/F", "file"]);
         let spec = OptionSpec::new().words(&["/F"]).unbundled().past_dashes();
         let parsed = OptionArgs::read(&args, spec);
-        assert_eq!(parsed.first_value("", &["F"]), None);
+        assert_eq!(
+            parsed.first_word_value(&["/F"]),
+            Some(Arg::Known("file".into()))
+        );
         assert_eq!(parsed.operands().count(), 0);
     }
 

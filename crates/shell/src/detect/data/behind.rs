@@ -3,7 +3,7 @@
 use super::feed::Input;
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
-use crate::unit::{Arg, Unit};
+use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Purpose, Rule, Shell};
 use std::rc::Rc;
 
@@ -46,7 +46,7 @@ impl Checker<'_> {
     /// container, and the command starts after the options.
     fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], podman: bool) {
         if podman && takes_latest(args, values) {
-            let start = after_options(args, values);
+            let start = unit::after_options(args, values).unwrap_or(args.len());
             self.behind(at, args.get(start..).unwrap_or_default());
         } else if let Some((_, command)) = resources::command(args, values) {
             self.behind(at, command);
@@ -185,53 +185,17 @@ impl Checker<'_> {
 /// Whether the options of a `podman exec`, before the first word that is
 /// not one, take `-l` (`--latest`), alone or bundled.
 fn takes_latest(args: &[Arg], values: &[&str]) -> bool {
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known().filter(|_| is_option(arg)) else {
-            return false;
-        };
-        if text == "--" {
-            return false;
-        }
-        if text == "--latest" {
-            return true;
-        }
-        if values.contains(&text) {
-            iter.next();
-            continue;
-        }
-        if let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.starts_with('-')) {
-            // The letters up to the first that takes a value.
-            for letter in letters.chars() {
-                if letter == 'l' {
-                    return true;
-                }
-                if values.contains(&format!("-{letter}").as_str()) {
-                    break;
-                }
-            }
-        }
-    }
-    false
-}
-
-/// Where the first word that is not an option is, past the values of the
-/// options in `values`.
-fn after_options(args: &[Arg], values: &[&str]) -> usize {
-    let mut at = 0;
-    while let Some(arg) = args.get(at) {
-        let Some(text) = arg.known().filter(|_| is_option(arg)) else {
-            return at;
-        };
-        at += 1;
-        if text == "--" {
-            return at;
-        }
-        if values.contains(&text) {
-            at += 1;
-        }
-    }
-    at
+    let shorts: String = values
+        .iter()
+        .filter_map(|value| value.strip_prefix('-'))
+        .filter(|name| name.chars().count() == 1)
+        .collect();
+    let longs: Vec<&str> = values
+        .iter()
+        .filter_map(|value| value.strip_prefix("--"))
+        .collect();
+    let spec = OptionSpec::getopt(&shorts, &longs);
+    OptionArgs::read(args, spec).flag(Some('l'), Some("latest"))
 }
 
 /// Options of `docker exec` and `podman exec` that take a value.
