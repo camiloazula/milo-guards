@@ -3,6 +3,7 @@
 
 use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name};
 use super::{Flavour, Loc};
+use crate::spelling::glob::Dotglob;
 
 /// What a reason calls a file a tool runs on its own.
 pub(super) const STARTUP_WORDS: &str = "a file a tool runs on its own";
@@ -119,7 +120,7 @@ pub(super) fn has_startup_suffix(part: &str, windows: bool) -> bool {
 pub(super) fn picks_startup_suffix(
     part: &str,
     flavour: Flavour,
-    hidden: bool,
+    hidden: Dotglob,
     windows: bool,
 ) -> bool {
     STARTUP_SUFFIXES.iter().any(|suffix| {
@@ -145,7 +146,7 @@ pub(super) fn runs_on_its_own(
     folder: &Loc,
     tail: Option<&[String]>,
     flavour: Flavour,
-    hidden: bool,
+    hidden: Dotglob,
     below: bool,
 ) -> bool {
     let windows = folder.windows();
@@ -154,7 +155,7 @@ pub(super) fn runs_on_its_own(
     // pattern's last part can pick.
     let suffixed = names.iter().any(|part| has_startup_suffix(part, windows))
         || tail.is_some_and(|tail| {
-            let hidden = hidden || flavour == Flavour::Windows;
+            let hidden = hidden.on(flavour);
             tail.last().is_some_and(|part| {
                 !bare(part) && picks_startup_suffix(part, flavour, hidden, windows)
             })
@@ -187,7 +188,7 @@ pub(super) fn runs_on_its_own(
                         let rest: Vec<String> =
                             entry[k..].iter().map(|n| (*n).to_string()).collect();
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                        let hidden = hidden || flavour == Flavour::Windows;
+                        let hidden = hidden.on(flavour);
                         let matches = |part: &str, name: &str| {
                             pattern_matches(part, name, flavour, hidden, windows)
                         };

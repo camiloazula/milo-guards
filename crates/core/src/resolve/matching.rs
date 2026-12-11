@@ -5,6 +5,7 @@ use super::windows::{short_form, short_name};
 use super::Flavour;
 use crate::canonical;
 use crate::spelling::glob;
+use crate::spelling::glob::Dotglob;
 
 /// Whether a spelled name is the protected `name`: the same without case on
 /// every host (some file systems on POSIX hosts ignore it, and what a
@@ -118,7 +119,7 @@ pub(super) fn named_matches(
     part: &str,
     name: &str,
     flavour: Flavour,
-    hidden: bool,
+    hidden: Dotglob,
     windows: bool,
 ) -> bool {
     pattern_matches(part, name, flavour, hidden, windows)
@@ -143,7 +144,7 @@ pub(super) fn pattern_matches(
     part: &str,
     name: &str,
     flavour: Flavour,
-    hidden: bool,
+    hidden: Dotglob,
     windows: bool,
 ) -> bool {
     if !could_pick(part, name, windows) {
@@ -153,8 +154,13 @@ pub(super) fn pattern_matches(
         if is_plain_pattern(part) && name.is_ascii() {
             return plain_matches(part.as_bytes(), name.as_bytes(), hidden);
         }
-        glob::matches(part, name, flavour, hidden)
-            || glob::matches(&part.to_lowercase(), &name.to_lowercase(), flavour, hidden)
+        glob::matches(part, name, flavour, hidden.is_on())
+            || glob::matches(
+                &part.to_lowercase(),
+                &name.to_lowercase(),
+                flavour,
+                hidden.is_on(),
+            )
     };
     // A pattern and a name that are not both ASCII are matched as well with
     // the marks of both dropped, as APFS and HFS+ read them: the disk may keep
@@ -210,8 +216,8 @@ pub(super) fn is_plain_pattern(part: &str) -> bool {
 /// a name the same without case in ASCII, which this matches. `hidden` is as
 /// for [`glob::matches`]: without it a name that starts with `.` is picked
 /// only by a part that starts with one.
-pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: bool) -> bool {
-    if !hidden && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
+pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: Dotglob) -> bool {
+    if !hidden.is_on() && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
         return false;
     }
     let (mut at, mut on) = (0, 0);

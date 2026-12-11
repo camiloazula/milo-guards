@@ -39,3 +39,8 @@ required-features = ["__testing"]
 [[test]]
 name = "climbing_work"
 required-features = ["__testing"]
+
+# It reads the sample paths of `testing`.
+[[test]]
+name = "own_name"
+required-features = ["__testing"]
