@@ -179,11 +179,11 @@ impl Split {
     /// statement whose redirect may fail (see [`Split::failing`]) are not
     /// sure either: the variable then holds what it did.
     pub(crate) fn sure(&self) -> bool {
-        self.branches == 0
-            && self.apart == 0
-            && self.bodies == 0
-            && self.repeats == 0
-            && self.failing == 0
+        self.depth.branches == 0
+            && self.depth.subshell == 0
+            && self.depth.bodies == 0
+            && self.depth.repeats == 0
+            && self.depth.failing == 0
     }
 
     /// [`Self::sure`] for a value the line gives the variable `name`: not

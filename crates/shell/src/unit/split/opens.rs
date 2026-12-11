@@ -41,7 +41,7 @@ impl Split {
     /// and the line was surely there when it was defined. When it is not
     /// certain, the call starts in a folder only known when it runs.
     fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Dir> {
-        if self.moving == 0 {
+        if self.definitions.moving == 0 {
             return Vec::new();
         }
         // As for [`Self::starts_in`], a range is read once however many
@@ -54,8 +54,12 @@ impl Split {
         let mut unsure = Vec::new();
         let mut over = false;
         'units: for unit in self.units.get(units.clone()).into_iter().flatten() {
-            for index in self.names.calling(unit) {
-                let Some(function) = self.reaching.get(index).filter(|function| function.moves)
+            for index in self.definitions.names.calling(unit) {
+                let Some(function) = self
+                    .definitions
+                    .reaching
+                    .get(index)
+                    .filter(|function| function.moves)
                 else {
                     continue;
                 };
@@ -67,10 +71,12 @@ impl Split {
                     starts.push(function.dir.clone());
                 }
                 let before = self
+                    .definitions
                     .names
                     .first_call(&function.name)
                     .is_some_and(|first| first < units.start);
-                if function.unsure || before || function.moved != moved_at || self.repeats > 0 {
+                if function.unsure || before || function.moved != moved_at || self.depth.repeats > 0
+                {
                     // The line may have been where it began when the
                     // definition was read.
                     if function.unsure && !starts.contains(&None) {
@@ -489,7 +495,7 @@ impl Split {
             // The `cd` that may not have run could have left the line where
             // it began.
             OpensFrom::Among(vec![self.locations.dir.clone(), None])
-        } else if self.repeats > 0 {
+        } else if self.depth.repeats > 0 {
             OpensFrom::both(self.locations.dir.clone(), self.others(), Went::Here)
         } else {
             OpensFrom::start(self.locations.dir.clone(), self.others(), false)

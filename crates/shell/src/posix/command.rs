@@ -287,11 +287,17 @@ impl Walker<'_> {
     /// `coproc` opened, or the `done` that closes the list of a `repeat N
     /// do`.
     fn ends_group(&mut self, name: Node<'_>, nodes: &[Node<'_>]) -> bool {
-        if self.split.open_groups > 0 && nodes.is_empty() && bare_word(name, self.source, "}") {
-            self.split.open_groups -= 1;
+        if self.split.zsh_repeat.open_groups > 0
+            && nodes.is_empty()
+            && bare_word(name, self.source, "}")
+        {
+            self.split.zsh_repeat.open_groups -= 1;
             return true;
         }
-        if self.split.open_dos > 0 && nodes.is_empty() && bare_word(name, self.source, "done") {
+        if self.split.zsh_repeat.open_dos > 0
+            && nodes.is_empty()
+            && bare_word(name, self.source, "done")
+        {
             self.split.close_do();
             return true;
         }
@@ -599,8 +605,8 @@ impl Walker<'_> {
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
         // walk read as the list of one runs what comes after it only here.
-        let alone = std::mem::take(&mut self.split.repeat_alone);
-        self.split.repeat_do = false;
+        let alone = std::mem::take(&mut self.split.zsh_repeat.alone);
+        self.split.zsh_repeat.do_next = false;
         let own = first..self.split.units.len();
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();

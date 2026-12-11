@@ -148,7 +148,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
     if !unit::within_limits(split, code, depth) {
         return;
     }
-    if split.base + split.at > unit::MAX_LEVELS_ABOVE_CODE {
+    if split.depth.tree_base + split.depth.tree_level > unit::MAX_LEVELS_ABOVE_CODE {
         split.problem(Rule::Unreadable, "nests too deeply to read", None);
         return;
     }

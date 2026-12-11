@@ -82,12 +82,12 @@ impl Split {
     /// with `extendedglob` on: it is on, or the line turns it on somewhere
     /// and this is a function body or a loop, which may run after.
     pub(crate) fn extended_glob(&self) -> bool {
-        self.options.extended_glob(self.bodies > 0)
+        self.options.extended_glob(self.depth.bodies > 0)
     }
 
     /// Note that the line defines the function `name`.
     pub(crate) fn define_function(&mut self, name: &str) {
-        self.functions.push(name.to_string());
+        self.definitions.functions.push(name.to_string());
     }
 
     /// Turn `autocd` on for the rest of the shell (see [`Self::autocd`]).
@@ -99,7 +99,7 @@ impl Split {
     /// it here: `autocd` is on, or the line turns it on somewhere and this
     /// is a function body, a loop, an alias or a trap, which may run after.
     pub(super) fn autocd_on(&self) -> bool {
-        self.options.autocd.applies(self.bodies > 0)
+        self.options.autocd.applies(self.depth.bodies > 0)
     }
 
     /// Whether zsh, with `autocd` on, may run `unit` as a `cd` to its
@@ -125,7 +125,7 @@ impl Split {
 
     /// Whether the line defines the function `name`.
     pub(crate) fn defines_function(&self, name: &str) -> bool {
-        self.functions.iter().any(|known| known == name)
+        self.definitions.functions.iter().any(|known| known == name)
     }
 
     /// Whether a command read so far may change what a builtin's name
@@ -139,7 +139,7 @@ impl Split {
     /// A unit's program only turns unknown after it is added, never known,
     /// so what was noted still holds or says more than the units do.
     pub(crate) fn renames_builtins(&self) -> bool {
-        self.renaming
+        self.definitions.renaming
     }
 
     /// Say a function the line defines runs with the option on, as a
@@ -152,7 +152,7 @@ impl Split {
     /// shell: a pipeline stage runs in a subshell and a branch may not run,
     /// so neither can be counted on to. The other shell's option stays.
     pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
-        if certain && self.branches == 0 {
+        if certain && self.depth.branches == 0 {
             match flag {
                 Flag::Bash => self.options.hidden.bash = false,
                 Flag::Zsh => self.options.hidden.zsh = false,

@@ -246,12 +246,12 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         split.push(first);
         return;
     }
-    split.branches += 1;
+    split.depth.branches += 1;
     add(split, first, depth);
     for unit in rest {
         add(split, unit, depth);
     }
-    split.branches -= 1;
+    split.depth.branches -= 1;
 }
 
 /// Whether the wrapper `key` may hand the program it runs an environment of

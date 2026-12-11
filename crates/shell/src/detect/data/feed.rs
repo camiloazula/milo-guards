@@ -477,7 +477,7 @@ impl Checker<'_> {
         let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
             let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units.len()];
             let mut names: HashMap<String, usize> = HashMap::new();
-            for (index, (name, body)) in split.function_bodies.iter().enumerate() {
+            for (index, (name, body)) in split.definitions.function_bodies.iter().enumerate() {
                 names.insert(crate::unit::key(name, Shell::Posix), index);
                 for unit in body.clone() {
                     if let Some(slot) = inside.get_mut(unit) {
@@ -487,7 +487,7 @@ impl Checker<'_> {
                     }
                 }
             }
-            let mut calls = vec![Vec::new(); split.function_bodies.len()];
+            let mut calls = vec![Vec::new(); split.definitions.function_bodies.len()];
             for (at, unit) in split.units.iter().enumerate() {
                 let called = unit
                     .key()

@@ -77,9 +77,9 @@ impl CommandScope {
 impl Walker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.failing += count;
+        self.split.depth.failing += count;
         let result = body(self);
-        self.split.failing -= count;
+        self.split.depth.failing -= count;
         result
     }
 
@@ -98,9 +98,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.branches += count;
+        self.split.depth.branches += count;
         let result = body(self);
-        self.split.branches -= count;
+        self.split.depth.branches -= count;
         result
     }
 

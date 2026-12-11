@@ -148,7 +148,7 @@ impl Split {
         let hidden = self.hidden();
         let place = self.placed_here();
         for (dir, also) in self.redirect_dirs() {
-            if self.bodies > 0 {
+            if self.depth.bodies > 0 {
                 self.write_in_body.push(self.writes.len());
             }
             let valued =
@@ -210,7 +210,7 @@ impl Split {
         let hidden = self.hidden();
         let place = self.placed_here();
         for (dir, _) in self.redirect_dirs() {
-            if self.bodies > 0 {
+            if self.depth.bodies > 0 {
                 self.read_in_body.push(self.reads.len());
             }
             self.reads.push(Read {

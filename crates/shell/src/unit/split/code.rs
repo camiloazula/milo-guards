@@ -170,12 +170,12 @@ impl Split {
         let place = self.placed_here();
         self.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            repeated: self.repeats > 0,
+            repeated: self.depth.repeats > 0,
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,
             windows_only: false,
-            late: self.bodies > 0,
+            late: self.depth.bodies > 0,
             folder: true,
         });
     }
@@ -189,13 +189,13 @@ impl Split {
         allow(dead_code, reason = "only the reader of inline code notes it")
     )]
     pub(crate) fn reads_later(&mut self, code: &str) {
-        if self.bodies == 0 {
+        if self.depth.bodies == 0 {
             return;
         }
         let place = self.placed_here();
         self.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            repeated: self.repeats > 0,
+            repeated: self.depth.repeats > 0,
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,

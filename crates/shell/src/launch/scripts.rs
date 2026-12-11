@@ -323,8 +323,8 @@ pub(super) fn add_script(
             // nothing in it is certain to run before the line's
             // next unit.
             let later = (key == "trap").then(|| {
-                split.branches += 1;
-                split.bodies += 1;
+                split.depth.branches += 1;
+                split.depth.bodies += 1;
                 split.begin_later()
             });
             // `eval` runs in this shell: a `cd` in it moves the rest
@@ -333,8 +333,8 @@ pub(super) fn add_script(
             // PowerShell's `Invoke-Expression` runs its string in
             // the session, which has one location.
             let here = key == "eval" || key == "invoke-expression";
-            split.inherits_input += usize::from(hands_input);
-            split.repeats += usize::from(per_item);
+            split.depth.inherits_input += usize::from(hands_input);
+            split.depth.repeats += usize::from(per_item);
             // `git submodule foreach` runs its command in a folder
             // the line does not name; the rest of the line is
             // where it was.
@@ -359,13 +359,13 @@ pub(super) fn add_script(
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
-            split.repeats -= usize::from(per_item);
-            split.inherits_input -= usize::from(hands_input);
+            split.depth.repeats -= usize::from(per_item);
+            split.depth.inherits_input -= usize::from(hands_input);
             // What the script runs, it runs for the shell that started it.
             split.nest(shell_at..shell_at + 1, shell_at + 1..split.units.len());
             if let Some(began) = later {
-                split.branches -= 1;
-                split.bodies -= 1;
+                split.depth.branches -= 1;
+                split.depth.bodies -= 1;
                 if let Some(source) = &source {
                     split.show_source(began, source);
                 }

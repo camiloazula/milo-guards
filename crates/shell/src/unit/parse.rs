@@ -386,28 +386,28 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     }
     // (The line itself, at depth 0, is the shell whose functions these are.)
     let apart = !here && depth > 0;
-    split.apart += usize::from(apart);
+    split.depth.subshell += usize::from(apart);
     // A group a `coproc`, `time`, `!` or `repeat` opens closes in the same
     // script.
-    let groups = std::mem::take(&mut split.open_groups);
+    let groups = std::mem::take(&mut split.zsh_repeat.open_groups);
     // So does the body of a `repeat`, and a list its `do` opens.
     let repeats = split.take_repeats();
     // A new process has none of the session's default parameter values;
     // `Invoke-Expression` runs its text with them.
     let defaults = (!here).then(|| std::mem::take(&mut split.powershell.defaults));
-    let (base, at) = (split.base, split.at);
-    split.base = base + at;
-    split.at = 0;
+    let (base, at) = (split.depth.tree_base, split.depth.tree_level);
+    split.depth.tree_base = base + at;
+    split.depth.tree_level = 0;
     match shell {
         Shell::Posix => crate::posix::split(split, text, depth),
         Shell::PowerShell => crate::powershell::split(split, text, depth),
         Shell::Cmd => crate::cmd::split(split, text, depth),
     }
-    split.base = base;
-    split.at = at;
+    split.depth.tree_base = base;
+    split.depth.tree_level = at;
     // One it never closes (`coproc {`) is a line the shell does not run
     // as written.
-    if std::mem::replace(&mut split.open_groups, groups) > 0 {
+    if std::mem::replace(&mut split.zsh_repeat.open_groups, groups) > 0 {
         split.problem(
             Rule::Unreadable,
             "opens a group that never closes",
@@ -415,7 +415,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         );
     }
     split.restore_repeats(repeats);
-    split.apart -= usize::from(apart);
+    split.depth.subshell -= usize::from(apart);
     if let Some(defaults) = defaults {
         split.powershell.defaults = defaults;
     }

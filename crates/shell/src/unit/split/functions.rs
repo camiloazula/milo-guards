@@ -21,11 +21,13 @@ impl Split {
             // right side of `&&` or `||`, a branch, a loop, a function body,
             // the background, a subshell, a substitution, a pipeline stage
             // or a script in a process of its own.
-            replaces: self.branches == 0 && self.repeats == 0 && self.apart == 0,
+            replaces: self.depth.branches == 0
+                && self.depth.repeats == 0
+                && self.depth.subshell == 0,
             dir: self.locations.dir.clone(),
             moves: self.cds.in_shell,
             first: self.units.len(),
-            unsure: self.locations.maybe_moved || self.repeats > 0,
+            unsure: self.locations.maybe_moved || self.depth.repeats > 0,
             opens,
             here: self.opens_here(),
         }
@@ -40,7 +42,7 @@ impl Split {
         if units.is_empty() {
             return;
         }
-        let bodies = self.called_bodies.entry(name.to_string()).or_default();
+        let bodies = self.definitions.bodies.entry(name.to_string()).or_default();
         if bodies.len() >= MAX_BODIES {
             let first = bodies.remove(0);
             if let Some(second) = bodies.first_mut() {
@@ -54,7 +56,7 @@ impl Split {
     /// runs it, with the call's words after its last command.
     pub(crate) fn alias_body(&mut self, name: &str, units: Range<usize>) {
         self.body(name, units);
-        self.aliases.insert(name.to_string());
+        self.definitions.aliases.insert(name.to_string());
     }
 
     /// Note that `command` are the units of the last command of a value of
@@ -70,6 +72,7 @@ impl Split {
                 .map(|at| command.start + at)
         });
         let commands = self
+            .definitions
             .alias_commands
             .entry(name.to_string())
             .or_insert_with(|| Some(Vec::new()));
@@ -86,7 +89,8 @@ impl Split {
     /// The units of the last commands of the values an `alias` gives
     /// `name`, or `None` when no `alias` on the line defines it.
     pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
-        self.alias_commands
+        self.definitions
+            .alias_commands
             .get(name)
             .map(|commands| match commands {
                 Some(known) => AliasCommands::Known(known),
@@ -96,13 +100,13 @@ impl Split {
 
     /// Whether an `alias` on the line defines `name`.
     pub(crate) fn is_alias(&self, name: &str) -> bool {
-        self.aliases.contains(name)
+        self.definitions.aliases.contains(name)
     }
 
     /// The units of the bodies a unit that runs the program `name` may run:
     /// the functions and aliases of that name the line defines.
     pub(crate) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
-        self.called_bodies.get(name).map_or(&[], Vec::as_slice)
+        self.definitions.bodies.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// Note that the definition which began at `defining` has been read. A
@@ -110,7 +114,8 @@ impl Split {
     /// does, or whose definition is redirected, starts in a folder the walk
     /// has to work out from where the function was defined.
     pub(crate) fn defined(&mut self, defining: Defining) {
-        self.function_bodies
+        self.definitions
+            .function_bodies
             .push((defining.name.clone(), defining.first..self.units.len()));
         let Defining {
             name,
@@ -131,13 +136,18 @@ impl Split {
         // of the definition and from where the walk's line is.
         let moves = self.cds.in_shell != moves_before
             || self.units.get(first..).into_iter().flatten().any(|unit| {
-                self.names.calling(unit).into_iter().any(|index| {
-                    self.reaching
-                        .get(index)
-                        .is_some_and(|function| function.moves)
-                })
+                self.definitions
+                    .names
+                    .calling(unit)
+                    .into_iter()
+                    .any(|index| {
+                        self.definitions
+                            .reaching
+                            .get(index)
+                            .is_some_and(|function| function.moves)
+                    })
             });
-        if (moves || opens) && self.reaching.len() >= MAX_MOVING_FUNCTIONS {
+        if (moves || opens) && self.definitions.reaching.len() >= MAX_MOVING_FUNCTIONS {
             // However the names are kept, a line that defines this many
             // (a name defined again counts again) is not worked out call by
             // call: it is not kept, and the line says so, once.
@@ -150,9 +160,11 @@ impl Split {
                 );
             }
         } else if moves || opens {
-            self.names.add(&name, self.reaching.len(), replaces);
-            self.moving += usize::from(moves);
-            self.reaching.push(Reaching {
+            self.definitions
+                .names
+                .add(&name, self.definitions.reaching.len(), replaces);
+            self.definitions.moving += usize::from(moves);
+            self.definitions.reaching.push(Reaching {
                 name,
                 dir,
                 moved: self.cds.all,
@@ -172,11 +184,11 @@ impl Split {
     /// nothing has moved the line since, no earlier call moved it, and the
     /// line was surely there when it was defined.
     pub(super) fn note_call(&mut self, unit: &Unit) {
-        let (moved, repeats) = (self.cds.all, self.repeats);
+        let (moved, repeats) = (self.cds.all, self.depth.repeats);
         let mut unsure = Vec::new();
         let at = self.units.len();
-        for index in self.names.note(unit, at) {
-            let Some(function) = self.reaching.get_mut(index) else {
+        for index in self.definitions.names.note(unit, at) {
+            let Some(function) = self.definitions.reaching.get_mut(index) else {
                 continue;
             };
             if function.opens && !function.flagged {
@@ -213,7 +225,7 @@ impl Split {
     pub(crate) fn settle_functions(&mut self) {
         let moved = self.cds.all;
         let mut unsure = Vec::new();
-        for function in &mut self.reaching {
+        for function in &mut self.definitions.reaching {
             if function.opens && function.looped && !function.flagged && function.moved != moved {
                 function.flagged = true;
                 unsure.push(function.name.clone());

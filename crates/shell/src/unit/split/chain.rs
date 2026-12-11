@@ -1,4 +1,5 @@
-//! The lists of commands joined by `&&` or `||`, and what they leave for the commands after them.
+//! The lists of commands joined by `&&` or `||`, and what they leave for the
+//! commands after them.
 
 use crate::unit::locations::Dir;
 
@@ -49,4 +50,15 @@ pub(crate) struct Chain {
     /// between, so from then on each folder the list may have stopped in is
     /// one the rest of it may run in too.
     pub(super) or: bool,
+}
+
+/// The list of commands joined by `&&` or `||` being read.
+#[derive(Debug, Default)]
+pub(crate) struct Lists {
+    /// The list of commands joined by `&&` or `||` being read (see
+    /// [`Chain`]).
+    pub(in crate::unit) chain: Chain,
+    /// Whether the next list read is the left side of the one being read
+    /// (`a && b && c` is `(a && b) && c`), and so part of its chain.
+    pub(in crate::unit) joins: bool,
 }

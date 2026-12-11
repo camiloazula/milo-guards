@@ -8,8 +8,8 @@ use std::rc::Rc;
 use super::locations::{by_cdpath, cdable, makes_physical, moves_to, names_defaults, Dir};
 use super::parse::{sets_environment, Parsed};
 use super::variables::{Attributes, Carried, NodeOptions, Noted, RubyValue};
-use super::walk::{Assigned, Flag, Nested, Opening, OpensFrom, Reaching, Redirect};
-use super::{Arg, Names, Stage, Unit, Write};
+use super::walk::{Assigned, Flag, Nested, Opening, OpensFrom, Redirect};
+use super::{Arg, Stage, Unit, Write};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
 use crate::located::Placing;
 use crate::startup::Startup;
@@ -21,6 +21,8 @@ mod cds;
 mod chain;
 mod cmd_state;
 mod code;
+mod definitions;
+mod depth;
 mod flags;
 mod flow;
 mod folders;
@@ -43,8 +45,11 @@ mod stacks;
 mod zsh_repeat;
 
 pub(crate) use cds::Cds;
-pub(crate) use chain::{Chain, Link, List};
+pub(crate) use chain::Lists;
+pub(crate) use chain::{Link, List};
 pub(crate) use cmd_state::CmdState;
+pub(crate) use definitions::Definitions;
+pub(crate) use depth::Depth;
 pub(crate) use kept::Kept;
 pub(crate) use locations::Locations;
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
@@ -56,6 +61,7 @@ pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;
 pub(crate) use rerun::{Began, Body, BodyStart, FunctionRun, Later};
 pub(crate) use stacks::{LocationStacks, Saved, Stack};
+pub(crate) use zsh_repeat::ZshRepeat;
 pub(crate) use zsh_repeat::{Repeating, Repeats};
 
 #[derive(Debug, Default)]
@@ -228,14 +234,6 @@ pub(crate) struct Split {
     /// the line starts in a folder of their own.
     pub(super) ruby_pwd: Option<String>,
     pub(super) elsewhere_starts: usize,
-    /// The first words (the program, and the words after a wrapper) of each
-    /// command that has an assignment in front of it: one of them may be a
-    /// function the line defines further on, which the assignment is set
-    /// for.
-    pub(super) prefix_words: Vec<String>,
-    /// Whether one of [`Self::prefix_words`] is a function the line defines,
-    /// worked out once the line is read.
-    pub(super) prefix_calls_function: std::cell::Cell<Option<bool>>,
     /// What inline code the guard found nothing in comes to when it is not
     /// read whole (see [`crate::inline`]): `unknown`, said once, and only
     /// when the line has no finding of its own, which already asks.
@@ -246,28 +244,11 @@ pub(crate) struct Split {
     /// what `import json` loads. Judged with the directories, where the
     /// line is judged.
     pub(crate) importing: Vec<Importing>,
-    /// How deep the line is inside something that may not run, or runs in
-    /// a process of its own: the right side of `&&` and `||`, a branch, a
-    /// loop, a function body, a background command.
-    pub(crate) branches: usize,
-    /// How many of [`Self::branches`] are an `if true; then …; fi` (see
-    /// `Walker::always_taken`): it still counts as a branch for everything
-    /// else, and is left out only for whether a `cd` in it may not have run.
-    pub(crate) taken: usize,
-    /// How many of [`Self::branches`] are the right side of `&&` or `||` in
-    /// a list (see [`Self::link_start`]): a `cd` there is left out of
-    /// whether it may not have run, which the list says for itself, once,
-    /// when that side ends.
-    pub(super) links: usize,
-    /// The list of commands joined by `&&` or `||` being read (see
-    /// [`Chain`]).
-    pub(super) chain: Chain,
-    /// Whether the next list read is the left side of the one being read
-    /// (`a && b && c` is `(a && b) && c`), and so part of its chain.
-    pub(super) joins: bool,
-    /// How deep the line is inside a function body or a loop, whose
-    /// commands may run after the line has turned the option on.
-    pub(crate) bodies: usize,
+    /// How deep the walk is inside what may not run, runs again or runs apart,
+    /// and the levels of the tree it reads.
+    pub(crate) depth: Depth,
+    /// The list of commands joined by `&&` or `||` being read.
+    pub(crate) lists: Lists,
     /// The files `BASH_ENV` has been set to anywhere in the line, as a
     /// statement or after `export`, for each shell the line starts: wherever
     /// the shell sits, since a trap action, the next pass of a loop or a
@@ -275,70 +256,11 @@ pub(crate) struct Split {
     pub(crate) startup: Rc<Vec<Startup>>,
     /// Whether the line has set more `BASH_ENV` files than it reads.
     pub(super) startup_over: bool,
-    /// How deep the line is inside a loop or a function body, whose
-    /// commands run again with other values.
-    pub(crate) repeats: usize,
-    /// How deep the line is inside a script handed to a shell whose input
-    /// is a file or what a pipe gives (`type x.py | cmd /c python`, `cmd
-    /// /c python < x.py`): what the script runs is handed that input.
-    pub(crate) inherits_input: usize,
-    /// Each function the line defines, by name, with the units of its body:
-    /// a call runs them, handed the call's input.
-    pub(crate) function_bodies: Vec<(String, Range<usize>)>,
-    /// The functions the line defines, for a `GLOBIGNORE=x f` in front of a
-    /// call.
-    pub(super) functions: Vec<String>,
-    /// Whether a unit added so far may change what a builtin's name stands
-    /// for (see [`Split::renames_builtins`]), noted as each is added.
-    pub(super) renaming: bool,
-    /// The units of each function body and alias the line defines, by name:
-    /// what a call of the name runs (see [`Split::bodies_of`]).
-    pub(super) called_bodies: HashMap<String, Vec<Range<usize>>>,
-    /// The names among [`Split::called_bodies`] an `alias` defines, whose
-    /// call is its value followed by the call's words (see
-    /// [`Split::is_alias`]).
-    pub(super) aliases: HashSet<String>,
-    /// For each name an `alias` defines, the last command of each value,
-    /// by its unit, which a use of the name with words of its own runs with
-    /// them after its own; `None` once the name is defined more times than
-    /// [`MAX_BODIES`] (see [`Split::alias_command`]).
-    pub(super) alias_commands: HashMap<String, Option<Vec<usize>>>,
-    /// How many words the uses of aliases have taken from the aliases'
-    /// commands so far (see [`MAX_ALIAS_WORDS`]).
-    pub(crate) alias_words: usize,
-    /// The units of the last command the last POSIX script read ran, its
-    /// own and not those of its substitutions: an alias's value's last
-    /// command (see [`Split::alias_command`]).
-    pub(crate) last_read: Range<usize>,
-    /// The functions whose body moves the line, or whose definition is
-    /// redirected, which a call reaches from a folder the walk cannot always
-    /// name.
-    pub(super) reaching: Vec<Reaching>,
-    /// Where each of them is by name, and where each name is first called.
-    pub(super) names: Names,
-    /// How many definitions of them have a body that moves the line.
-    pub(super) moving: usize,
+    /// The functions and aliases the line defines, and the calls of them.
+    pub(crate) definitions: Definitions,
     /// Whether a finding has said that the line defines more than
     /// [`MAX_MOVING_FUNCTIONS`] of them.
     pub(super) moving_flagged: bool,
-    /// How deep the line is inside a subshell, a substitution, a pipeline
-    /// stage or a script in a process of its own, whose definitions of a
-    /// function do not reach the rest of the line.
-    pub(crate) apart: usize,
-    /// The tree levels of the scripts above the one being read: each script
-    /// a script starts is read with its own levels from 0, and the line's
-    /// budget ([`MAX_TREE_DEPTH`]) is for all of them together, as the stack
-    /// that reads them is one.
-    pub(crate) base: usize,
-    /// The level, in its own script, of the node being read: what a script
-    /// it starts adds to [`Split::base`].
-    pub(crate) at: usize,
-    /// How deep the line is inside a statement that may not run, or a
-    /// declaration that may not set what it is given, though the line reads
-    /// it as run: a redirect that may fail (a file the shell may not open),
-    /// `local` outside a function, an option the guard does not know. A value
-    /// it gives a variable is not surely what the variable holds after it.
-    pub(crate) failing: usize,
     /// The variables the line made read-only, whose later assignments fail
     /// (`readonly`, `declare -r`), so what an assignment gives one is not
     /// surely what it holds after.
@@ -424,43 +346,14 @@ pub(crate) struct Split {
     /// line that give it more than one, nested ones too: each is read alone
     /// and with the rest.
     pub(super) fish_codes: usize,
-    /// How deep the line is inside `find … -exec find … -exec …`: each
-    /// level is read once for every place the one outside it searches.
-    pub(crate) find_depth: usize,
     /// How much work `find -exec` has been read to do, in all, counted in
     /// bytes built (each `{}` replaced by the place it stands for) and
     /// checked against `MAX_EXEC_WORK` in `find.rs`: the levels multiply, so
     /// a line must not make this grow without bound.
     pub(crate) find_work: usize,
-    /// How many groups a word that starts a command of its own opened that
-    /// the grammar did not see (`coproc { ls; }`, `coproc NAME { { ls; }; }`,
-    /// `time { ls; }`, `! { ls; }`, zsh's `repeat 3 { ls; }`): it has no
-    /// `coproc` or `repeat`, and reads no group after `time` or `!`, so it
-    /// reads each `{` as a word and each `}` that closes one as a command of
-    /// its own. The walk takes such a `}` off as it closes one, and runs
-    /// nothing for it.
-    pub(crate) open_groups: usize,
-    /// How many lists a zsh `repeat N do` opened that the grammar did not
-    /// see: it reads `do` as a word and the `done` that closes the list as
-    /// a command of its own, which the walk takes off as it closes one, and
-    /// runs nothing for.
-    pub(crate) open_dos: usize,
-    /// Each zsh `repeat` whose body the walk is reading (see
-    /// [`Split::begin_repeat`]).
-    pub(super) repeating: Vec<Repeating>,
-    /// The short `repeat` bodies that end with the chain of `&&`, `||` and
-    /// `|` their last command is in, or with a statement the walk reads as
-    /// a body: the node id of that chain or statement, and where the body
-    /// is among `repeating` (see [`Split::left`]).
-    pub(super) waits: Vec<(usize, usize)>,
-    /// Set by a zsh `repeat N` whose count ends its command (`repeat 3;
-    /// do …; done`, `repeat 3` and a group on the line after it): the walk
-    /// reads the statement after it as its body.
-    pub(crate) repeat_alone: bool,
-    /// Set when the walk reads a statement that starts with `do` as the
-    /// list of a `repeat N` before it (`repeat 3; do …; done`): that `do`
-    /// runs the command after it.
-    pub(crate) repeat_do: bool,
+    /// What the walk keeps of zsh's `repeat` bodies and the groups and lists
+    /// the grammar did not see.
+    pub(crate) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line, kept only when it is read for
     /// `effect`, so `classify` costs what it did.
     pub(crate) kept: Kept,
@@ -568,9 +461,9 @@ impl Split {
         unit.argument_variables = self.argument_variables.clone();
         self.locations.last_stayed.clear();
         unit.hidden = self.hidden();
-        unit.repeated = self.repeats > 0;
+        unit.repeated = self.depth.repeats > 0;
         self.note_call(&unit);
-        self.renaming |= unit
+        self.definitions.renaming |= unit
             .key()
             .is_some_and(|key| matches!(key.as_str(), "alias" | "enable" | "disable"));
         if let Some(change) = unit
@@ -598,12 +491,12 @@ impl Split {
                 self.extend_glob();
             } else if dotglob::in_shell(&unit.wrappers, Flag::Zsh)
                 && unit.stage.is_none()
-                && self.branches == 0
+                && self.depth.branches == 0
             {
                 self.options.hidden.extended = false;
             }
         }
-        if self.bodies > 0 {
+        if self.depth.bodies > 0 {
             self.in_body.push(self.units.len());
         }
         if unit.shell == Shell::Posix && makes_physical(&unit) {
@@ -640,15 +533,15 @@ impl Split {
             // A `cd` in a loop or a function body starts from where the
             // last pass left the line; one after a `cd` that may not have
             // moved it starts from a place that is not certain either.
-            if self.repeats > 0 || self.locations.maybe_moved {
+            if self.depth.repeats > 0 || self.locations.maybe_moved {
                 self.cds.unsure_starts.insert(self.units.len());
             }
             // Whether this one moved the line is not certain when it may not
             // have run, or runs in a process of its own: a pipeline stage,
             // or behind a wrapper (`env cd`, `nohup cd`, `coproc { cd; }`,
             // `start cd`) that runs it as a program or in another shell.
-            if self.branches > 0
-                || self.repeats > 0
+            if self.depth.branches > 0
+                || self.depth.repeats > 0
                 || unit.stage.is_some()
                 || !unit.wrappers.is_empty()
             {
@@ -659,8 +552,8 @@ impl Split {
                 // line's own session.
                 // The right side of `&&` or `||` is left to the list it is
                 // in (see [`Self::link_end`]).
-                unsure = self.branches > self.taken + self.links
-                    || self.repeats > 0
+                unsure = self.depth.branches > self.depth.always_taken + self.depth.links
+                    || self.depth.repeats > 0
                     || (unit.stage.is_some() && unit.shell != Shell::PowerShell)
                     || !unit.wrappers.is_empty();
             }

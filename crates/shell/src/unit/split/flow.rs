@@ -11,10 +11,10 @@ impl Split {
     /// ends it. When [`Self::list_head`] said it is the left side of the
     /// list being read, it is part of that one's chain.
     pub(crate) fn list_start(&mut self) -> List {
-        let outer = if std::mem::take(&mut self.joins) {
+        let outer = if std::mem::take(&mut self.lists.joins) {
             None
         } else {
-            Some(std::mem::take(&mut self.chain))
+            Some(std::mem::take(&mut self.lists.chain))
         };
         List {
             moves: self.cds.in_shell,
@@ -27,7 +27,7 @@ impl Split {
     /// is a list itself (`a && b && c` is `(a && b) && c`): it is then part
     /// of the same chain, whose commands it runs first.
     pub(crate) fn list_head(&mut self, head: bool) {
-        self.joins = head;
+        self.lists.joins = head;
     }
 
     /// End `list`: the line may now be in any folder the list may have
@@ -36,7 +36,7 @@ impl Split {
     pub(crate) fn list_end(&mut self, list: List) {
         if let Some(outer) = list.outer {
             self.add_stops();
-            self.chain = outer;
+            self.lists.chain = outer;
         }
     }
 
@@ -47,10 +47,10 @@ impl Split {
     /// [`Self::stayed`]).
     pub(crate) fn list_or(&mut self, list: &List) {
         self.locations.last_stayed.clear();
-        self.chain.or = true;
+        self.lists.chain.or = true;
         if self.cds.in_shell != list.moves {
             self.locations.maybe_moved = true;
-            self.chain.stops.extend(list.places.iter().cloned());
+            self.lists.chain.stops.extend(list.places.iter().cloned());
         }
         self.add_stops();
     }
@@ -90,8 +90,8 @@ impl Split {
         self.locations.elsewhere = exit.elsewhere;
         self.locations.stayed = exit.stayed;
         self.locations.last_stayed.clear();
-        self.chain.stops.clear();
-        self.chain.stayed.clear();
+        self.lists.chain.stops.clear();
+        self.lists.chain.stayed.clear();
     }
 
     /// A statement the walk reads begins, or one that negates what it runs
@@ -116,10 +116,10 @@ impl Split {
             self.locations
                 .stayed
                 .retain(|folder| !held.contains(folder));
-            self.chain.stayed.extend(held);
+            self.lists.chain.stayed.extend(held);
         }
-        self.branches += 1;
-        self.links += 1;
+        self.depth.branches += 1;
+        self.depth.links += 1;
         Link {
             moves: self.cds.in_shell,
             places: self.places(),
@@ -137,15 +137,15 @@ impl Split {
     /// left for after the list (see [`Chain::stops`]): a chain of `n` `cd`s
     /// leaves the line in at most `n + 1` folders.
     pub(crate) fn link_end(&mut self, list: &List, link: Link) {
-        self.branches -= 1;
-        self.links -= 1;
+        self.depth.branches -= 1;
+        self.depth.links -= 1;
         if self.cds.in_shell != link.moves {
             self.locations.maybe_moved = true;
             if !link.after_cd {
-                self.chain.stops.extend(link.places);
+                self.lists.chain.stops.extend(link.places);
             }
-            self.chain.stops.extend(list.places.iter().cloned());
-            if self.chain.or {
+            self.lists.chain.stops.extend(list.places.iter().cloned());
+            if self.lists.chain.or {
                 self.add_stops();
             }
         }
@@ -154,13 +154,13 @@ impl Split {
     /// Say the line may be in any folder the list being read may have
     /// stopped in (see [`Chain::stops`]).
     fn add_stops(&mut self) {
-        let stops = std::mem::take(&mut self.chain.stops);
+        let stops = std::mem::take(&mut self.lists.chain.stops);
         if !stops.is_empty() {
             let mut folders = std::mem::take(&mut self.locations.elsewhere);
             folders.extend(stops);
             self.set_elsewhere(folders);
         }
-        let stayed = std::mem::take(&mut self.chain.stayed);
+        let stayed = std::mem::take(&mut self.lists.chain.stayed);
         if !stayed.is_empty() {
             let mut folders = std::mem::take(&mut self.locations.stayed);
             folders.extend(stayed);

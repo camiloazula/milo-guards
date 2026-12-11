@@ -153,9 +153,9 @@ impl Split {
             return None;
         }
         self.powershell.stack_steps += 1;
-        let certain = self.branches == self.taken
-            && self.repeats == 0
-            && self.bodies == 0
+        let certain = self.depth.branches == self.depth.always_taken
+            && self.depth.repeats == 0
+            && self.depth.bodies == 0
             && unit.wrappers.is_empty()
             && !piped
             && crate::powershell::location_binds(&unit.args, &key);

@@ -162,13 +162,13 @@ fn read_program(
         return None;
     }
     settle_program(split, &mut unit, &key);
-    let input = fed(&unit) || split.inherits_input > 0;
+    let input = fed(&unit) || split.depth.inherits_input > 0;
     if first_reading {
         note_beside_the_program(split, &unit, &key, depth);
     }
     // `repeat 3; do rm -rf build; done`: the `do` the walk read as the list
     // of the `repeat` before it runs the command after it.
-    if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
+    if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.zsh_repeat.do_next) {
         *given = Some(command_after(
             Operands::of(&unit, split.reading_shell.family == Some(ShellFamily::Fish)),
             0,
@@ -490,7 +490,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // the group is taken off by the walk.
     if key == "coproc" && unit.shell == Shell::Posix && unit.wrappers.is_empty() {
         if let Some(groups) = coproc_opens_only(&unit.args) {
-            split.open_groups += groups;
+            split.zsh_repeat.open_groups += groups;
             return;
         }
     }
@@ -499,10 +499,10 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     if key == "repeat" && unit.shell == Shell::Posix {
         if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
             split.begin_repeat(opens_do, false);
-            split.open_groups += groups;
+            split.zsh_repeat.open_groups += groups;
             return;
         }
-        split.repeat_alone |= unit.args.len() == 1;
+        split.zsh_repeat.alone |= unit.args.len() == 1;
     }
     // What `find` picks is handed to the programs its `-exec` runs.
     let first = split.units.len();
@@ -675,7 +675,7 @@ pub(super) fn runs_after(
         } else {
             0
         };
-        split.open_groups += program + coproc_groups(own);
+        split.zsh_repeat.open_groups += program + coproc_groups(own);
         unknown_assignment(split, own);
     }
     // `env X=$(f) cmd`, `env PATH=$PATH:/x make`: as `time` does.

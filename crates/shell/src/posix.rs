@@ -140,7 +140,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         );
     }
     walker.fork_bombs(tree.root_node());
-    walker.split.last_read = walker.last_command.clone();
+    walker.split.definitions.last_read = walker.last_command.clone();
 }
 
 /// What stands for an expansion in a template: a variable the guard cannot
@@ -365,9 +365,9 @@ impl Walker<'_> {
         {
             self.split.read_as_two(Some(node.kind()));
         }
-        let above = std::mem::replace(&mut self.split.at, level);
+        let above = std::mem::replace(&mut self.split.depth.tree_level, level);
         self.node(node, stage, level);
-        self.split.at = above;
+        self.split.depth.tree_level = above;
         self.leave(node, background);
     }
 
@@ -376,7 +376,7 @@ impl Walker<'_> {
     /// the walk recurses through, and whose frame is the deepest nesting's.
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, background: bool) -> bool {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return false;
@@ -384,7 +384,7 @@ impl Walker<'_> {
         if self.reads_again(node) {
             return false;
         }
-        self.split.branches += usize::from(background);
+        self.split.depth.branches += usize::from(background);
         if STATEMENTS.contains(&node.kind()) {
             self.split.statement();
             if std::mem::take(&mut self.awaiting) {
@@ -426,7 +426,7 @@ impl Walker<'_> {
         {
             let at = self.split.begin_repeat(true, false);
             self.split.repeat_until(at, None);
-            self.split.repeat_do = true;
+            self.split.zsh_repeat.do_next = true;
         } else {
             let at = self.split.begin_repeat(false, true);
             self.split.repeat_until(at, Some(node.id()));
@@ -448,7 +448,7 @@ impl Walker<'_> {
         if node.kind() == kinds::NEGATED_COMMAND {
             self.split.statement();
         }
-        self.split.branches -= usize::from(background);
+        self.split.depth.branches -= usize::from(background);
     }
 
     fn node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -613,7 +613,7 @@ impl Walker<'_> {
         first: usize,
         level: usize,
     ) -> usize {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return first;
@@ -636,9 +636,9 @@ impl Walker<'_> {
                     }
                 }
                 // A stage runs in a subshell of its own.
-                self.split.apart += 1;
+                self.split.depth.subshell += 1;
                 self.walk(child, Some(stage), level + 1);
-                self.split.apart -= 1;
+                self.split.depth.subshell -= 1;
                 self.unstaged = None;
                 next += 1;
             }

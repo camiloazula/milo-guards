@@ -237,21 +237,21 @@ struct Walker<'a> {
 impl Walker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.branches += count;
+        self.split.depth.branches += count;
         let result = body(self);
-        self.split.branches -= count;
+        self.split.depth.branches -= count;
         result
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return;
         }
-        let above = std::mem::replace(&mut self.split.at, level);
+        let above = std::mem::replace(&mut self.split.depth.tree_level, level);
         self.walk_kind(node, stage, level);
-        self.split.at = above;
+        self.split.depth.tree_level = above;
     }
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -439,7 +439,7 @@ impl Walker<'_> {
     /// nests as deep as the tree.
     #[inline(never)]
     fn for_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.repeats += 1;
+        self.split.depth.repeats += 1;
         self.split.begin_body();
         self.children(node, stage, level);
         self.open_loop(node);
@@ -474,7 +474,7 @@ impl Walker<'_> {
     /// Note that a `for` loop's command has been read to its end.
     fn end_loop(&mut self) {
         self.split.end_body(None);
-        self.split.repeats -= 1;
+        self.split.depth.repeats -= 1;
     }
 
     /// End every loop still open once the line is read.
@@ -488,7 +488,7 @@ impl Walker<'_> {
     /// number after the last. The grammar nests `a | b | c` as
     /// `(a | b) | c`: the inner pipe is part of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return first;

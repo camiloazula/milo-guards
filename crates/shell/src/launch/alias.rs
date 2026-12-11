@@ -46,24 +46,25 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         };
         // One the line surely runs, in this shell, takes the place of those
         // before it.
-        let replaces = split.branches == 0 && split.repeats == 0 && split.apart == 0;
+        let replaces =
+            split.depth.branches == 0 && split.depth.repeats == 0 && split.depth.subshell == 0;
         let first = split.units.len();
-        split.branches += 1;
-        split.bodies += 1;
-        split.repeats += 1;
+        split.depth.branches += 1;
+        split.depth.bodies += 1;
+        split.depth.repeats += 1;
         split.begin_body();
-        split.last_read = 0..0;
+        split.definitions.last_read = 0..0;
         if let Some((at, offset)) = within {
             split.launch_at(shell_at, at, offset);
         }
         unit::script_in(split, &value, shell, depth + 1, true);
         split.launch_done();
-        let command = std::mem::take(&mut split.last_read);
+        let command = std::mem::take(&mut split.definitions.last_read);
         split.alias_command(&name, command, replaces);
         split.end_body(Some(&name));
-        split.repeats -= 1;
-        split.bodies -= 1;
-        split.branches -= 1;
+        split.depth.repeats -= 1;
+        split.depth.bodies -= 1;
+        split.depth.branches -= 1;
         split.alias_body(&name, first..split.units.len());
     }
 }
@@ -140,8 +141,8 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
             let Some(last) = split.units.get(at) else {
                 continue;
             };
-            split.alias_words += last.args.len();
-            if split.alias_words > unit::MAX_ALIAS_WORDS
+            split.definitions.alias_words += last.args.len();
+            if split.definitions.alias_words > unit::MAX_ALIAS_WORDS
                 || readings.len() + todo.len() >= MAX_ALIAS_READINGS
             {
                 split.problem(
@@ -209,7 +210,7 @@ pub(super) fn add_aliased(
         return false;
     }
     let program = unit.program.text().to_string();
-    split.branches += 1;
+    split.depth.branches += 1;
     for (index, reading) in readings.into_iter().enumerate() {
         if index > 0 && !split.fork(MAX_FORKS) {
             split.problem(
@@ -221,7 +222,7 @@ pub(super) fn add_aliased(
         }
         add_launched(split, reading, depth, wrappers, None);
     }
-    split.branches -= 1;
+    split.depth.branches -= 1;
     true
 }
 

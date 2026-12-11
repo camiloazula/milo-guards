@@ -49,7 +49,7 @@ impl Walker<'_> {
         });
         let outer = self.split.dir_snapshot();
         let began = self.split.begin_later();
-        self.split.apart += 1;
+        self.split.depth.subshell += 1;
         // Its location stacks are its own, and empty.
         self.split.take_locations();
         if let Some(folder) = folder {
@@ -58,7 +58,7 @@ impl Walker<'_> {
         for block in &found {
             self.walk(*block, None, level + 1);
         }
-        self.split.apart -= 1;
+        self.split.depth.subshell -= 1;
         if found.len() > 1 && self.split.moved_so_far() != began.moved() {
             self.split.unplace(began);
         }

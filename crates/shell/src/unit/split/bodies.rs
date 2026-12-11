@@ -68,19 +68,19 @@ impl Split {
     /// [`Self::end_repeats`]). Called before the groups the command opens
     /// are counted; gives where the body is among those open.
     pub(crate) fn begin_repeat(&mut self, opens_do: bool, short: bool) -> usize {
-        self.branches += 1;
-        self.bodies += 1;
-        self.repeats += 1;
-        self.repeating.push(Repeating {
-            groups: self.open_groups,
-            dos: self.open_dos,
+        self.depth.branches += 1;
+        self.depth.bodies += 1;
+        self.depth.repeats += 1;
+        self.zsh_repeat.repeating.push(Repeating {
+            groups: self.zsh_repeat.open_groups,
+            dos: self.zsh_repeat.open_dos,
             body: self.bodies_began.len(),
             read: false,
             short,
         });
         self.begin_body();
-        self.open_dos += usize::from(opens_do);
-        self.repeating.len() - 1
+        self.zsh_repeat.open_dos += usize::from(opens_do);
+        self.zsh_repeat.repeating.len() - 1
     }
 
     /// Note that the `repeat` body at `at` (see [`Self::begin_repeat`])
@@ -89,9 +89,9 @@ impl Split {
     /// groups and lists do, when `node` is `None`.
     pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
         match node {
-            Some(node) => self.waits.push((node, at)),
+            Some(node) => self.zsh_repeat.waits.push((node, at)),
             None => {
-                if let Some(repeating) = self.repeating.get_mut(at) {
+                if let Some(repeating) = self.zsh_repeat.repeating.get_mut(at) {
                     repeating.read = true;
                 }
             }
@@ -100,7 +100,7 @@ impl Split {
 
     /// How many `repeat` bodies are open, for [`Self::end_repeats`].
     pub(crate) fn repeats_open(&self) -> usize {
-        self.repeating.len()
+        self.zsh_repeat.repeating.len()
     }
 
     /// Note that the command whose walk began with `open` `repeat` bodies
@@ -110,7 +110,7 @@ impl Split {
     /// in a chain (`repeat 3 rm -rf build && cd /`) where the walk leaves
     /// the chain.
     pub(crate) fn end_repeats(&mut self, open: usize, chain: Option<usize>) {
-        for repeating in self.repeating.iter_mut().skip(open) {
+        for repeating in self.zsh_repeat.repeating.iter_mut().skip(open) {
             repeating.read = true;
         }
         self.close_repeats(chain);
@@ -121,9 +121,14 @@ impl Split {
     /// for it may close.
     pub(crate) fn left(&mut self, node: usize, chain: Option<usize>) {
         let mut any = false;
-        while self.waits.last().is_some_and(|(id, _)| *id == node) {
-            if let Some((_, at)) = self.waits.pop() {
-                if let Some(repeating) = self.repeating.get_mut(at) {
+        while self
+            .zsh_repeat
+            .waits
+            .last()
+            .is_some_and(|(id, _)| *id == node)
+        {
+            if let Some((_, at)) = self.zsh_repeat.waits.pop() {
+                if let Some(repeating) = self.zsh_repeat.repeating.get_mut(at) {
                     repeating.read = true;
                 }
                 any = true;
@@ -137,7 +142,7 @@ impl Split {
     /// Note that the walk took off a `done` that closes a list a `repeat`
     /// opened; the body closes once its command is read.
     pub(crate) fn close_do(&mut self) {
-        self.open_dos = self.open_dos.saturating_sub(1);
+        self.zsh_repeat.open_dos = self.zsh_repeat.open_dos.saturating_sub(1);
     }
 
     /// End each `repeat` body that closes now, the innermost first: its
@@ -145,20 +150,20 @@ impl Split {
     /// open before it. A short body in the chain `chain` waits for the walk
     /// to leave the chain instead.
     fn close_repeats(&mut self, chain: Option<usize>) {
-        while let Some(repeating) = self.repeating.last_mut() {
+        while let Some(repeating) = self.zsh_repeat.repeating.last_mut() {
             if !(repeating.read
-                && repeating.groups == self.open_groups
-                && repeating.dos == self.open_dos)
+                && repeating.groups == self.zsh_repeat.open_groups
+                && repeating.dos == self.zsh_repeat.open_dos)
             {
                 break;
             }
             if let (true, Some(chain)) = (repeating.short, chain) {
                 repeating.read = false;
-                let at = self.repeating.len() - 1;
-                self.waits.push((chain, at));
+                let at = self.zsh_repeat.repeating.len() - 1;
+                self.zsh_repeat.waits.push((chain, at));
                 break;
             }
-            if let Some(repeating) = self.repeating.pop() {
+            if let Some(repeating) = self.zsh_repeat.repeating.pop() {
                 self.end_repeat(&repeating, true);
             }
         }
@@ -182,18 +187,18 @@ impl Split {
                 Some("repeat"),
             );
         }
-        self.repeats -= 1;
-        self.bodies -= 1;
-        self.branches -= 1;
+        self.depth.repeats -= 1;
+        self.depth.bodies -= 1;
+        self.depth.branches -= 1;
     }
 
     /// Set aside the `repeat` bodies and `do` lists open, for a script read
     /// in the middle of them: a body closes in the script it opens in.
     pub(crate) fn take_repeats(&mut self) -> Repeats {
         Repeats {
-            repeating: std::mem::take(&mut self.repeating),
-            dos: std::mem::take(&mut self.open_dos),
-            waits: std::mem::take(&mut self.waits),
+            repeating: std::mem::take(&mut self.zsh_repeat.repeating),
+            dos: std::mem::take(&mut self.zsh_repeat.open_dos),
+            waits: std::mem::take(&mut self.zsh_repeat.waits),
         }
     }
 
@@ -209,15 +214,15 @@ impl Split {
         }: Repeats,
     ) {
         // The node ids a body waited for are the script's own.
-        self.waits = waits;
-        if std::mem::replace(&mut self.open_dos, dos) > 0 {
+        self.zsh_repeat.waits = waits;
+        if std::mem::replace(&mut self.zsh_repeat.open_dos, dos) > 0 {
             self.problem(
                 Rule::Unreadable,
                 "opens a loop that never closes",
                 Some("do"),
             );
         }
-        let left = std::mem::replace(&mut self.repeating, repeating);
+        let left = std::mem::replace(&mut self.zsh_repeat.repeating, repeating);
         for repeating in left.iter().rev() {
             self.end_repeat(repeating, false);
         }
@@ -471,7 +476,7 @@ impl Split {
     /// Note where the `cd` read now is among the units (see
     /// [`Self::moved_at`]).
     pub(super) fn note_moved(&mut self) {
-        let at = if self.repeats > 0 {
+        let at = if self.depth.repeats > 0 {
             self.bodies_began.first().map_or(0, |body| body.units)
         } else {
             self.units.len()
@@ -562,7 +567,12 @@ impl Split {
             arg.known()
                 .is_none_or(|text| text.starts_with(['-', '+']) && text.contains(letter))
         };
-        let defined: HashSet<&str> = self.functions.iter().map(String::as_str).collect();
+        let defined: HashSet<&str> = self
+            .definitions
+            .functions
+            .iter()
+            .map(String::as_str)
+            .collect();
         let mut end = 0;
         for (at, unit) in self.units.iter().enumerate() {
             if unit.shell != Shell::Posix {

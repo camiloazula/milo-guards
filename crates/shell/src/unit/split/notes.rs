@@ -169,14 +169,23 @@ impl Split {
         self.environment > 0
             || self.assigned_anywhere
             || self.sets_environment
-            || self.prefix_calls_function.get().unwrap_or_else(|| {
-                let defined: HashSet<&str> = self.functions.iter().map(String::as_str).collect();
-                let calls = self.prefix_words.iter().any(|word| {
-                    defined.contains(word.as_str()) || (word == "eval" && !defined.is_empty())
-                });
-                self.prefix_calls_function.set(Some(calls));
-                calls
-            })
+            || self
+                .definitions
+                .prefix_calls_function
+                .get()
+                .unwrap_or_else(|| {
+                    let defined: HashSet<&str> = self
+                        .definitions
+                        .functions
+                        .iter()
+                        .map(String::as_str)
+                        .collect();
+                    let calls = self.definitions.prefix_words.iter().any(|word| {
+                        defined.contains(word.as_str()) || (word == "eval" && !defined.is_empty())
+                    });
+                    self.definitions.prefix_calls_function.set(Some(calls));
+                    calls
+                })
     }
 
     /// Note a command with an assignment in front of it, of `words`: the
@@ -207,10 +216,12 @@ impl Split {
             .take(4)
         {
             // `eval` runs a function by the name it is given, one word on.
-            if self.defines_function(word) || (*word == "eval" && !self.functions.is_empty()) {
+            if self.defines_function(word)
+                || (*word == "eval" && !self.definitions.functions.is_empty())
+            {
                 self.note_assigned(true);
             }
-            self.prefix_words.push((*word).to_string());
+            self.definitions.prefix_words.push((*word).to_string());
         }
     }
 }
