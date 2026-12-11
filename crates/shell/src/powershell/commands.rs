@@ -29,9 +29,9 @@ impl Walker<'_> {
             // may still be its own program (the alias set in a branch, or
             // refused, as a read-only built-in one is).
             let instead = usize::from(at > 0);
-            self.split.branches += instead;
-            keys.extend(self.reading(node, stage, program, at == 0));
-            self.split.branches -= instead;
+            keys.extend(self.with_branches(instead, |walker| {
+                walker.reading(node, stage, program, at == 0)
+            }));
         }
         keys
     }

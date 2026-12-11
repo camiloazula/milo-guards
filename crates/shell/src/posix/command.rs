@@ -513,28 +513,28 @@ impl Walker<'_> {
                 }
             }
         }
-        let before = std::mem::replace(&mut self.split.spelled_reading, false);
-        launch::add_either(self.split, unit, others, self.depth);
-        self.split.spelled_reading = before;
+        self.with_spelled(false, |walker| {
+            launch::add_either(walker.split, unit, others, walker.depth);
+        });
         self.add_spelled(spelled);
     }
 
     /// Add `unit`, a command as the line writes it: not a reading of the
     /// words a brace list makes, whatever it is added inside.
     fn add_written(&mut self, unit: Unit) {
-        let before = std::mem::replace(&mut self.split.spelled_reading, false);
-        launch::add(self.split, unit, self.depth);
-        self.split.spelled_reading = before;
+        self.with_spelled(false, |walker| {
+            launch::add(walker.split, unit, walker.depth);
+        });
     }
 
     /// Add `unit`, a command read with the values of its variables (see
     /// [`Split::valued_units`]): read as a reading with the words of its brace
     /// lists is, and what it would change twice is left out.
     fn add_valued(&mut self, unit: Unit) {
-        let spelled = std::mem::replace(&mut self.split.spelled_reading, true);
         let valued = std::mem::replace(&mut self.split.valued_reading, true);
-        launch::add(self.split, unit, self.depth);
-        self.split.spelled_reading = spelled;
+        self.with_spelled(true, |walker| {
+            launch::add(walker.split, unit, walker.depth);
+        });
         self.split.valued_reading = valued;
     }
 
@@ -545,9 +545,9 @@ impl Walker<'_> {
         let Some(unit) = unit else {
             return;
         };
-        let before = std::mem::replace(&mut self.split.spelled_reading, true);
-        launch::add(self.split, unit, self.depth);
-        self.split.spelled_reading = before;
+        self.with_spelled(true, |walker| {
+            launch::add(walker.split, unit, walker.depth);
+        });
     }
 
     /// What the word at `node` reads as when zsh reads it with

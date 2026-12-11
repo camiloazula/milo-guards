@@ -83,6 +83,27 @@ impl Walker<'_> {
         result
     }
 
+    /// Run `body` with the reading of the words a brace list makes on or off
+    /// (see [`Split::spelled_reading`]).
+    pub(super) fn with_spelled<R>(&mut self, on: bool, body: impl FnOnce(&mut Self) -> R) -> R {
+        let before = std::mem::replace(&mut self.split.spelled_reading, on);
+        let result = body(self);
+        self.split.spelled_reading = before;
+        result
+    }
+
+    /// Run `body` with `count` more branches the line may not take.
+    pub(super) fn with_branches<R>(
+        &mut self,
+        count: usize,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.split.branches += count;
+        let result = body(self);
+        self.split.branches -= count;
+        result
+    }
+
     /// Run `body` reading from where the commands in `units` start, and put
     /// the line back after it (see [`Split::enter_start`]). `plain` says what
     /// `body` reads holds nothing that runs.

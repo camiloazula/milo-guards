@@ -381,6 +381,18 @@ struct Walker<'a> {
 }
 
 impl Walker<'_> {
+    /// Run `body` with `count` more branches the line may not take.
+    pub(super) fn with_branches<R>(
+        &mut self,
+        count: usize,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.split.branches += count;
+        let result = body(self);
+        self.split.branches -= count;
+        result
+    }
+
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
@@ -600,9 +612,7 @@ impl Walker<'_> {
     /// [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn branch_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.branches += 1;
-        self.children(node, stage, level);
-        self.split.branches -= 1;
+        self.with_branches(1, |walker| walker.children(node, stage, level));
     }
 
     /// A comparison, which may replace text with a block. An arm of
@@ -793,9 +803,9 @@ impl Walker<'_> {
             let job = children
                 .get(at + 1)
                 .is_some_and(|next| next.kind() == kinds::BACKGROUND_OPERATOR);
-            self.split.branches += usize::from(job);
-            self.walk(child, stage, level + 1);
-            self.split.branches -= usize::from(job);
+            self.with_branches(usize::from(job), |walker| {
+                walker.walk(child, stage, level + 1);
+            });
         }
     }
 

@@ -695,9 +695,9 @@ impl Walker<'_> {
         // The file a shell runs first is read where it is set (see
         // [`startup::read_into`]).
         if !startup::named_file(name) {
-            self.split.branches += usize::from(element);
-            self.split.note_variable(name, value, false, self.depth);
-            self.split.branches -= usize::from(element);
+            self.with_branches(usize::from(element), |walker| {
+                walker.split.note_variable(name, value, false, walker.depth);
+            });
         }
     }
 

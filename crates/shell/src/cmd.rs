@@ -234,6 +234,14 @@ struct Walker<'a> {
 }
 
 impl Walker<'_> {
+    /// Run `body` with `count` more branches the line may not take.
+    fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
+        self.split.branches += count;
+        let result = body(self);
+        self.split.branches -= count;
+        result
+    }
+
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if level + self.split.base > unit::MAX_TREE_DEPTH {
             self.split
@@ -293,9 +301,7 @@ impl Walker<'_> {
             kinds::FOR_STMT => self.for_node(node, stage, level),
             // What a condition guards may not run.
             kinds::IF_STMT => {
-                self.split.branches += 1;
-                self.children(node, stage, level);
-                self.split.branches -= 1;
+                self.with_branches(1, |walker| walker.children(node, stage, level));
             }
             _ => self.children(node, stage, level),
         }

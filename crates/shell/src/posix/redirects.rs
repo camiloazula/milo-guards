@@ -619,6 +619,19 @@ impl Walker<'_> {
             self.opened.insert(node.id(), dirs);
         }
         let before = self.split.qualify(self.qualified(destination));
+        self.redirect_at(operator, destination, target, file);
+        self.split.restore_qualified(before);
+    }
+
+    /// What a redirect to `destination` reads and writes, once the words of
+    /// the destination have their `(D)` qualifier.
+    fn redirect_at(
+        &mut self,
+        operator: Option<&str>,
+        destination: Node<'_>,
+        target: Arg,
+        file: Option<usize>,
+    ) {
         // `effect` judges where a read comes from: bash opens
         // `/dev/tcp/HOST/PORT` itself, so a read from it is a connection.
         // zsh with `extendedglob` on opens what its reading of the word
@@ -660,6 +673,5 @@ impl Walker<'_> {
                 }
             }
         }
-        self.split.restore_qualified(before);
     }
 }

@@ -139,9 +139,9 @@ impl Walker<'_> {
             None => self.forget(None),
             Some(name) if !startup::named_file(name) => {
                 let value = Arg::Unknown(format!("{name} through a reference"));
-                self.split.branches += 1;
-                self.split.note_variable(name, value, false, self.depth);
-                self.split.branches -= 1;
+                self.with_branches(1, |walker| {
+                    walker.split.note_variable(name, value, false, walker.depth);
+                });
             }
             Some(_) => {}
         }
