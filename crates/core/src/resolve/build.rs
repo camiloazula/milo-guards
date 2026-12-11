@@ -367,6 +367,9 @@ impl Resolver {
             .windows_home
             .as_ref()
             .map(|home| Loc::absolute(&home.to_string_lossy()));
+        // The drives a pattern may pick: `C:` and the Windows home's drive as
+        // the caller spelled it, before the home is landed and filtered below.
+        let letters = drive_letters(windows_home.as_ref());
         let slash = if cwd.windows() {
             cwd.root.clone()
         } else {
@@ -404,7 +407,7 @@ impl Resolver {
             mac,
             home,
             spelled_home,
-            letters: drive_letters(windows_home.as_ref()),
+            letters,
             mounts,
             windows_home,
             tree: landing.tree.clone(),
