@@ -12,6 +12,7 @@ mod args;
 mod facts;
 mod limits;
 mod locations;
+mod options;
 mod parse;
 mod split;
 mod variables;
@@ -20,10 +21,10 @@ mod walk;
 pub(crate) use facts::{Acts, Form, ReadAs, Standing};
 
 pub(crate) use args::{
-    could_be, flagged, has_flag, has_switch, is_switch, long_named, may_be_option, may_split,
-    operands, operands_clustered, operands_split, option_start, option_values, plain,
-    starts_as_option, switch_names, switch_value, unknown_attached, unknown_joined, unknown_start,
-    unread_option, written_after, written_option, Flagged,
+    could_be, flagged, has_switch, is_switch, long_named, may_be_option, may_split, operands,
+    operands_clustered, operands_split, option_start, plain, starts_as_option, switch_names,
+    switch_value, unknown_attached, unknown_joined, unknown_start, unread_option, written_after,
+    written_option, Flagged,
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
@@ -33,6 +34,7 @@ pub(crate) use limits::{
 };
 pub(crate) use locations::{moves_to, Dir};
 use locations::{others, same_folder, Folders};
+pub(crate) use options::{after_options, has_flag, option_values, OptionArgs, OptionSpec};
 #[cfg(feature = "inline")]
 pub(crate) use parse::within_limits;
 #[cfg(feature = "__testing")]

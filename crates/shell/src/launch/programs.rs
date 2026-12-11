@@ -2,10 +2,11 @@
 //! or an operand: `aria2c`, `install --strip-program`, `mapfile`, `faketime`,
 //! `bwrap`, `proot`, `man` and `fzf`.
 
-use super::{after_options, after_options_by, first_option_value, runs, started_in, Launch, Word};
+use super::{after_options, after_options_by, runs, started_in, Launch, Word};
 use crate::located::Source;
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
+use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Rule, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
@@ -400,7 +401,7 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     if binds {
         return Launch::Opaque("runs the commands its key bindings name");
     }
-    first_option_value(args, "--preview", "--preview").map_or(Launch::Itself, |preview| {
+    preview_command(args).map_or(Launch::Itself, |preview| {
         Launch::Script(Shell::Posix, preview, Source::NONE)
     })
 }
@@ -427,4 +428,12 @@ pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
         }
     }
     None
+}
+
+/// The command `fzf` runs for each line, its `--preview`, wherever it stands
+/// among the options, also past a `--`, and also when it is only known when
+/// it runs.
+fn preview_command(args: &[Arg]) -> Option<Arg> {
+    let spec = OptionSpec::new().longs(&["preview"]).past_dashes();
+    OptionArgs::read(args, spec).first_value("", &["preview"])
 }

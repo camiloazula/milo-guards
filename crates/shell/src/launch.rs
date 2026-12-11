@@ -51,8 +51,8 @@ use programs::{
 pub(crate) use readers::after_getopt;
 use readers::{after_assignments, applet, runs_users_shell, MULTI_CALL};
 pub(super) use readers::{
-    after_options, after_options_by, first_option_value, getopt_subcommand, getopt_value,
-    getopt_word, join, runs, shell_word, shell_words, Word,
+    after_options, after_options_by, getopt_subcommand, getopt_value, getopt_word, join, runs,
+    shell_word, shell_words, Word,
 };
 use scripts::{add_plain, add_script, both_readings, enter_shell, fish_aliases, fish_launch};
 use simple::SimpleWrapper;

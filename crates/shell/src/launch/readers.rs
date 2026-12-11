@@ -2,7 +2,8 @@
 //! is, and the values of the options a program reads as `getopt` does.
 
 use super::Launch;
-use crate::unit::{Arg, Unit};
+pub(crate) use crate::unit::after_options;
+use crate::unit::{Arg, OptionArgs, OptionSpec, Unit};
 
 /// The multi-call firewall programs, which run the program they name.
 pub(super) const MULTI_CALL: [&str; 3] =
@@ -50,18 +51,6 @@ pub(super) fn after_assignments(args: &[Arg], start: usize) -> usize {
     at
 }
 
-/// The index of the first argument after a wrapper's options; `values`
-/// names the options that take the next argument as their value.
-pub(crate) fn after_options(args: &[Arg], values: &[&str]) -> Option<usize> {
-    after_options_by(args, |text, _| {
-        if values.contains(&text) {
-            Word::Value
-        } else {
-            Word::Flag
-        }
-    })
-}
-
 /// What a word that starts with a dash is, among a wrapper's options.
 pub(crate) enum Word {
     /// An option that takes nothing more.
@@ -102,7 +91,7 @@ pub(crate) fn after_options_by(
 /// of the bundle or, at its end, the next word (`-fo log`); a long option of
 /// `long` takes the next word unless its value follows `=`.
 pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<usize> {
-    after_options_by(args, |text, _| getopt_word(text, short, long))
+    OptionArgs::read(args, OptionSpec::getopt(short, long)).first_operand()
 }
 
 /// What the option `text` is among options read as [`after_getopt`] reads
@@ -140,44 +129,11 @@ pub(crate) fn getopt_value(
     short: &str,
     long: &[&str],
 ) -> Option<Arg> {
-    let mut at = 0;
-    while let Some(arg) = args.get(at) {
-        at += 1;
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            break;
-        }
-        if let Some(option) = text.strip_prefix("--") {
-            let (option, value) = option
-                .split_once('=')
-                .map_or((option, None), |(option, value)| (option, Some(value)));
-            if option == name {
-                return value.map_or_else(
-                    || args.get(at).cloned(),
-                    |value| Some(Arg::Known(value.to_string())),
-                );
-            }
-            if value.is_none() && long.contains(&option) {
-                at += 1;
-            }
-        } else if let Some(bundle) = text.strip_prefix('-') {
-            for (index, found) in bundle.char_indices() {
-                let rest = &bundle[index + found.len_utf8()..];
-                if Some(found) == letter {
-                    return if rest.is_empty() {
-                        args.get(at).cloned()
-                    } else {
-                        Some(Arg::Known(rest.to_string()))
-                    };
-                }
-                if short.contains(found) {
-                    at += usize::from(rest.is_empty());
-                    break;
-                }
-            }
-        }
-    }
-    None
+    let shorts = format!("{short}{}", letter.unwrap_or_default());
+    let longs = [long, &[name]].concat();
+    let spec = OptionSpec::new().shorts(&shorts).longs(&longs);
+    let letter = letter.map(String::from).unwrap_or_default();
+    OptionArgs::read(args, spec).first_value(&letter, &[name])
 }
 
 /// The index after the subcommand `word`, when it is the first word after the
@@ -226,29 +182,6 @@ pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     } else {
         Arg::Unknown(line)
     }
-}
-
-/// The value of the first `short` or `--long` among `args`: the word after
-/// it, or what follows the `=` of `--long=value`.
-///
-/// It reads every word, so it does not stop at a `--` or at the program the
-/// options come before, and it does not read a short option in a bundle
-/// (`-qc CMD`) or joined to its value (`-cCMD`). [`getopt_value`] reads those.
-pub(crate) fn first_option_value(args: &[Arg], short: &str, long: &str) -> Option<Arg> {
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
-        if text == short || text == long {
-            return iter.next().cloned();
-        }
-        if let Some(value) = text
-            .strip_prefix(long)
-            .and_then(|rest| rest.strip_prefix('='))
-        {
-            return Some(Arg::Known(value.to_string()));
-        }
-    }
-    None
 }
 
 /// Arguments joined back into a line, as `eval`, `cmd /c` and

@@ -92,6 +92,7 @@ posix safe | man ls
 posix finds=delete | fzf --preview 'rm -rf ~'
 posix finds=delete | fzf --preview='rm -rf ~'
 posix safe | fzf --preview 'cat {}'
+posix finds=unknown | fzf --preview="$X"
 posix finds=unreadable reason="runs the commands its key bindings name" | fzf --bind 'enter:execute(rm -rf ~)'
 posix safe | fzf
 posix finds=delete | set -x FOO bar; and rm -rf ~
@@ -454,6 +455,10 @@ posix finds=elevated | sudo apt install ripgrep
 posix finds=elevated | sudo -u postgres psql
 posix finds=elevated | doas reboot
 posix finds=elevated | su -c 'make install'
+posix finds=delete | su -fc 'rm -rf ~' user
+posix finds=delete | su -s /bin/sh -c 'rm -rf ~'
+posix finds=delete | su user -- -c 'rm -rf ~'
+posix finds=delete | su -c"rm -rf ~"
 posix finds=stop_system | shutdown -h now
 posix finds=stop_system | sudo reboot
 posix finds=stop_system | systemctl poweroff
