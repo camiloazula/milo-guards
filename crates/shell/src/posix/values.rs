@@ -7,7 +7,8 @@
 
 use tree_sitter::Node;
 
-use super::{backtick_codes, Walker, OPAQUE};
+use super::join::backtick_codes;
+use super::{Walker, OPAQUE};
 use crate::unit::{self, Arg};
 use crate::values::{self, Value};
 use crate::{startup, Rule, Shell};
