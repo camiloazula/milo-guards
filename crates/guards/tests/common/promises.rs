@@ -17,8 +17,8 @@
 //!
 //! And for each:
 //!
-//! - the shell guard ([`shell`]): a line `classify` calls unreadable is
-//!   never safe, never reads-only, has no paths and is drawn so; `classify`,
+//! - the shell guard ([`shell`]): a line `judge` calls unreadable is
+//!   never safe, never reads-only, has no paths and is drawn so; `judge`,
 //!   `effect`, `explain` and `effect_paths` (which locates what a reads-only
 //!   line reads) agree, as every case of the shell guard's case files is
 //!   held to (`disagreements` in its `tests/common`); and the bytes its
@@ -71,7 +71,7 @@ use milo_guards_core::testing::{macos, posix, windows};
 /// target's, in `tools/fuzz/Cargo.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// `shell::classify`, `effect`, `explain` and `effect_paths` of a POSIX
+    /// `shell::judge`, `effect`, `explain` and `effect_paths` of a POSIX
     /// line.
     ShellPosix,
     /// The same, of a PowerShell line.
@@ -248,7 +248,7 @@ const LEXED_OVERRUN: usize = 2 * shell::testing::LEXED_PIECE;
 /// The promises of the shell guard for `line`, run by `which` on `paths`.
 pub fn shell(line: &str, which: Shell, paths: &Paths) {
     let what = format!("{which:?} {line:?}");
-    let assessment = shell::classify(line, which, paths);
+    let assessment = shell::judge(which, line, paths);
     let effect = shell::effect(line, which, paths);
     let listed = shell::effect_paths(line, which, paths);
     let explanation = shell::explain(line, which, paths);
@@ -256,8 +256,8 @@ pub fn shell(line: &str, which: Shell, paths: &Paths) {
     // The same line, the same answers.
     assert_eq!(
         assessment,
-        shell::classify(line, which, paths),
-        "classify twice: {what}"
+        shell::judge(which, line, paths),
+        "judge twice: {what}"
     );
     assert_eq!(
         effect,
@@ -297,7 +297,7 @@ pub fn shell(line: &str, which: Shell, paths: &Paths) {
     // Inside the budget of what its lexers are handed, and unreadable past
     // it.
     let lexed = shell::testing::lexed(line, which, paths);
-    assert_eq!(lexed.answer, assessment, "lexed and classify: {what}");
+    assert_eq!(lexed.answer, assessment, "lexed and judge: {what}");
     let budget = shell::testing::MAX_LEXED * lexed.parsed + shell::testing::MAX_LEXED_BASE;
     assert!(
         lexed.handed <= budget + LEXED_OVERRUN,

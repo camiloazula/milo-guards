@@ -79,7 +79,7 @@ fn the_paths_of_a_cd_with_a_read_are_placed_from_where_it_starts() {
 
 #[test]
 fn many_redirects_and_substitutions_on_one_command_are_read_alike_by_each_reading() {
-    // `effect`, `explain` and `effect_paths` agree with `classify` on the
+    // `effect`, `explain` and `effect_paths` agree with `judge` on the
     // line at the length limit and on the one a quarter as long, which
     // `timing/` compares the time of.
     for (shell, line, subs, redirects) in redirects_and_substitutions() {

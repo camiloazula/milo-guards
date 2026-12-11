@@ -20,8 +20,8 @@
 //! reads as.
 //!
 //! None of it is kept when no range is asked for ([`Split::placing`] is
-//! `None`): `classify`, `effect` and `explain` read the line as before, and a
-//! finding never depends on it, so `locate` gives `classify`'s findings.
+//! `None`): `judge`, `effect` and `explain` read the line as before, and a
+//! finding never depends on it, so `locate` gives `judge`'s findings.
 
 use std::ops::Range;
 use std::rc::Rc;

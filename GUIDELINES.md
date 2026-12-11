@@ -27,7 +27,7 @@ that guards build on, and the front door:
   of the work its parses do behind its `__testing` feature, which is not for
   callers.
   [Its design](docs/design/code.md).
-- `crates/shell` (`milo-guards-shell`) - the shell guard, `classify`. It
+- `crates/shell` (`milo-guards-shell`) - the shell guard, `judge`. It
   parses POSIX shell, PowerShell and cmd and judges programs, flags, operands
   and redirects; `locate` says where in the line each finding is. It shows
   its own tests the count of what its grammars' lexers read, and of the work

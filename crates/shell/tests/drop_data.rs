@@ -16,7 +16,7 @@ mod common;
 
 use common::lines::{clients_after_a_big_group, numbered};
 use common::{check, posix, rules};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -25,7 +25,7 @@ fn every_case_holds() {
 
 #[test]
 fn a_target_a_prompt_can_show() {
-    let assessment = classify("psql -c 'DROP TABLE users'", Shell::Posix, &posix());
+    let assessment = judge(Shell::Posix, "psql -c 'DROP TABLE users'", &posix());
     let finding = &assessment.findings()[0];
     assert_eq!(finding.rule, Rule::DropData);
     assert_eq!(finding.target.as_deref(), Some("DROP TABLE users"));

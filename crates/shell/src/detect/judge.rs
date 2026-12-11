@@ -15,7 +15,7 @@ use crate::{Finding, Shell};
 /// and where each came from.
 #[derive(Debug, Default)]
 pub(crate) struct Judged {
-    /// Every finding, each once: what `classify` answers.
+    /// Every finding, each once: what `judge` answers.
     pub(crate) found: Vec<Finding>,
     /// What splitting itself found: what could not be read, scripts known
     /// only when they run.

@@ -6,6 +6,15 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-shell`: `classify(command, shell, paths)` is renamed `judge`
+  and takes the shell first, `judge(shell, command, paths)`, like
+  `milo_guards_file::judge(access, path, paths)` and
+  `milo_guards_script::judge(language, code, paths)`: what picks how to read
+  the input, then the input, then the paths. The old `classify` stays for one
+  release, deprecated, with the same answer: a caller gets a warning, not a
+  break, and changes `classify(line, shell, &paths)` to
+  `judge(shell, line, &paths)`. `locate`, `effect`, `explain` and
+  `effect_paths` keep their order.
 - `milo-guards-core`: `Place` is exhaustive (it was `#[non_exhaustive]`), so
   a `match` on it must name every variant, as one on `Sensitivity` already
   does; the guards' own fallback arms that read a new place as harmless are

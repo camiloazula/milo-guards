@@ -129,7 +129,7 @@ pub(crate) struct Split {
     /// the grammar did not see.
     pub(crate) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line, kept only when it is read for
-    /// `effect`, so `classify` costs what it did.
+    /// `effect`, so `judge` costs what it did.
     pub(crate) kept: Kept,
     /// What the walk keeps for the ranges of the line's findings, when
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps

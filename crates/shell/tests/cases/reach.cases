@@ -1195,7 +1195,7 @@ posix@in_root effect=reads_beyond | cat ./x
 posix@in_root effect=reads_beyond | head x
 posix@in_root effect=reads_beyond | git diff HEAD
 posix@in_root effect=reads_beyond | cat < x
-# The working directory is moved by `cd`, the way `classify` follows it.
+# The working directory is moved by `cd`, the way `judge` follows it.
 posix@in_etc effect=reads_workspace | cd /home/me/work/repo && ls
 posix@in_etc effect=reads_workspace | cd /home/me/work/repo && git status
 posix@in_etc effect=reads_workspace | cd /home/me/work/repo/src && cat main.rs

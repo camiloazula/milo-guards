@@ -13,7 +13,7 @@
 mod common;
 
 use common::posix;
-use milo_guards_shell::{classify, Shell};
+use milo_guards_shell::{judge, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -47,7 +47,7 @@ fn the_library_shown_is_the_newest_the_line_gave() {
             "./b.so",
         ),
     ] {
-        let assessment = classify(line, Shell::Posix, &posix());
+        let assessment = judge(Shell::Posix, line, &posix());
         let found: Vec<_> = assessment
             .findings()
             .iter()

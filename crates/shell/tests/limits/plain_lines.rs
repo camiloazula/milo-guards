@@ -2,7 +2,7 @@
 
 use crate::common;
 use crate::noise::{paths_for, Lcg, SHELLS};
-use milo_guards_shell::{classify, Shell};
+use milo_guards_shell::{judge, Shell};
 
 /// How a delete is written in `shell`.
 pub(crate) fn delete_in(shell: Shell) -> &'static str {
@@ -51,7 +51,7 @@ fn a_delete_among_plain_words_and_separators_is_never_safe() {
                 line += " ";
                 line += WORDS[random.next() % WORDS.len()];
             }
-            if classify(&line, shell, &paths_for(shell)).is_safe() {
+            if judge(shell, &line, &paths_for(shell)).is_safe() {
                 wrong.push(format!("{shell:?}: {line:?}"));
             }
         }
@@ -104,7 +104,7 @@ fn a_line_left_open_is_risky_unless_its_shell_reads_the_end_as_plain() {
         }
         for shell in SHELLS {
             if !literal_in(shell).contains(&open)
-                && classify(&line, shell, &paths_for(shell)).is_safe()
+                && judge(shell, &line, &paths_for(shell)).is_safe()
             {
                 wrong.push(format!("{shell:?}: {line:?}"));
             }

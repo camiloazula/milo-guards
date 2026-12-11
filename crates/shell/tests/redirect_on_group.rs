@@ -22,12 +22,12 @@ use common::lines::{
     one_function_defined_and_called_many_times, repeated,
 };
 use common::{exact, lists, posix};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 /// How many `unknown` findings of `line` say it defines more functions that
 /// move the line than the guard keeps.
 fn past_the_cap(line: &str) -> usize {
-    classify(line, Shell::Posix, &posix())
+    judge(Shell::Posix, line, &posix())
         .findings()
         .iter()
         .filter(|finding| {
@@ -101,7 +101,7 @@ fn a_name_that_is_defined_and_called_many_times_is_reported_once() {
     // Each call of a function whose definition is redirected, and whose
     // folder is only known when it runs, says so for the name once.
     let reported = |line: &str, name: &str| {
-        classify(line, Shell::Posix, &posix())
+        judge(Shell::Posix, line, &posix())
             .findings()
             .iter()
             .filter(|finding| {
@@ -125,7 +125,7 @@ fn a_redirect_on_calls_to_many_functions_from_other_folders_is_unknown() {
     let definitions = repeated(100, |i| format!("f{i}() {{ cd a; }}; "));
     let calls = repeated(100, |i| format!("f{i}; "));
     let line = format!("{definitions}{{ {calls}}} < x");
-    let assessment = classify(&line, Shell::Posix, &posix());
+    let assessment = judge(Shell::Posix, &line, &posix());
     assert!(
         assessment
             .findings()
@@ -154,7 +154,7 @@ fn one_function_defined_many_times_and_called_many_times_has_a_finding_for_each_
     // definition of the name, and the name is not reported once for each.
     for line in one_function_defined_and_called_many_times() {
         assert!(line.len() < 64 * 1024, "{}", line.len());
-        let assessment = classify(&line, Shell::Posix, &posix());
+        let assessment = judge(Shell::Posix, &line, &posix());
         assert!(
             !assessment.findings().is_empty(),
             "a long line of calls is read as safe"
@@ -174,7 +174,7 @@ fn many_definitions_that_may_not_run_are_unknown_once() {
     // past the most a line may define, it is unknown, once.
     for line in many_definitions_that_may_not_run() {
         assert!(line.len() < 64 * 1024, "{}", line.len());
-        let assessment = classify(&line, Shell::Posix, &posix());
+        let assessment = judge(Shell::Posix, &line, &posix());
         assert!(
             !assessment.findings().is_empty(),
             "a long line of definitions is read as safe"

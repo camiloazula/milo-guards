@@ -10,7 +10,7 @@ fn every_case_holds() {
     common::cases::check("resolved_links");
 }
 
-use milo_guards_shell::{classify, effect, Effect, Link, Paths, Reach, Rule, Shell};
+use milo_guards_shell::{effect, judge, Effect, Link, Paths, Reach, Rule, Shell};
 
 fn repo() -> Paths {
     Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
@@ -36,7 +36,7 @@ fn a_pattern_over_many_harmless_links_reads_the_workspace() {
             "{count} links"
         );
         assert!(
-            classify(&line, Shell::Posix, &paths).is_safe(),
+            judge(Shell::Posix, &line, &paths).is_safe(),
             "{count} links"
         );
     }
@@ -60,7 +60,7 @@ fn a_read_past_the_budget_is_unknown() {
     links.push(Link::unknown("/home/me/work/repo/c39"));
     let paths = repo().with_links(links);
     assert_eq!(effect("cat d/*/y", Shell::Posix, &paths), Effect::Unknown);
-    assert!(classify("cat d/*/y", Shell::Posix, &paths)
+    assert!(judge(Shell::Posix, "cat d/*/y", &paths)
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unknown));

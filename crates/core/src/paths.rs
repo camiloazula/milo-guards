@@ -336,7 +336,7 @@ pub enum ProtectedKind {
 ///
 /// - a recursive read or copy of a folder that holds one (`grep -r KEY .`,
 ///   `tar czf x.tgz .`, `cp -r . /tmp/b`) is safe to the shell guard's
-///   `classify`, which names only the home directory, a folder holding it
+///   `judge`, which names only the home directory, a folder holding it
 ///   and the root of a disk; its `effect` answers `ReadsOnly(Reach::Beyond)`
 ///   for a line that only reads so (`grep -r KEY .`, where the archive and
 ///   the copy are `Changes`). Once a secret is named inside the workspace, every reader that

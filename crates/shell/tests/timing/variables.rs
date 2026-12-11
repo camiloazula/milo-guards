@@ -23,7 +23,7 @@ fn commands_of_a_name_the_line_sets_many_times_are_read_in_linear_time() {
     // the readings are bounded; targets of the name's own key must still
     // cost one lookup for each command, not a walk of every target. Each
     // line, at the length limit and a quarter as long, takes about four
-    // times as long as the other, `classify` and `effect` together.
+    // times as long as the other, `judge` and `effect` together.
     let paths = paths_for(Shell::PowerShell);
     for (head, unit, _) in &names_set_many_times() {
         assert_linear_by(

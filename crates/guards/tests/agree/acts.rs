@@ -163,7 +163,7 @@ pub(crate) fn disagree_on_acts(path: &str, paths: &Paths) -> (Vec<String>, usize
         )
     };
     let finds = |line: &str, rule: shell::Rule| {
-        shell::classify(line, shell, paths)
+        shell::judge(shell, line, paths)
             .findings()
             .iter()
             .any(|finding| finding.rule == rule)
@@ -181,7 +181,7 @@ pub(crate) fn disagree_on_acts(path: &str, paths: &Paths) -> (Vec<String>, usize
         check(
             "write: the file guard, the shell",
             wrote,
-            !shell::classify(&write_line, shell, paths).is_safe(),
+            !shell::judge(shell, &write_line, paths).is_safe(),
         );
     }
     // A public key sent off is no secret to the shell, which reads it by

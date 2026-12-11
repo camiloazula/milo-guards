@@ -424,7 +424,7 @@ impl ShellResolver {
 
     /// Keep the directories, for what only `effect` asks: whether a path is
     /// inside a workspace folder whatever else it is, and the workspace
-    /// folders themselves. `classify` does not keep them.
+    /// folders themselves. `judge` does not keep them.
     pub(crate) fn keep(&mut self, paths: &Paths) {
         self.paths = Some(paths.clone());
     }

@@ -116,7 +116,7 @@ fn find_expressions_that_reach_git_are_not_safe() {
     // expression. Their time is in `tests/timing/`.
     for (what, line) in FIND_EXPRESSIONS {
         assert!(
-            !milo_guards_shell::classify(&line(64 * 1024), Shell::Posix, &posix()).is_safe(),
+            !milo_guards_shell::judge(Shell::Posix, &line(64 * 1024), &posix()).is_safe(),
             "{what}"
         );
     }

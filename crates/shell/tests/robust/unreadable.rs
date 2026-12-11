@@ -7,12 +7,12 @@ use crate::common::lines::{
 };
 use crate::common::{check, posix, windows};
 use crate::explained_unreadable;
-use milo_guards_shell::{classify, effect, explain, locate, Effect, Rule, Shell};
+use milo_guards_shell::{effect, explain, judge, locate, Effect, Rule, Shell};
 
 #[test]
 fn a_line_too_long_or_too_nested_is_not_read() {
     let long = "echo x; ".repeat(10_000);
-    assert!(classify(&long, Shell::Posix, &posix())
+    assert!(judge(Shell::Posix, &long, &posix())
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable));
@@ -34,7 +34,7 @@ fn a_line_too_long_or_too_nested_is_not_read() {
             windows()
         };
         assert!(
-            classify(&nested, shell, &paths)
+            judge(shell, &nested, &paths)
                 .findings()
                 .iter()
                 .any(|finding| finding.rule == Rule::Unreadable),
@@ -125,7 +125,7 @@ fn the_longest_chains_are_read_on_a_small_stack() {
                     windows()
                 };
                 for chain in &chains {
-                    let _ = classify(chain, shell, &paths);
+                    let _ = judge(shell, chain, &paths);
                     let _ = effect(chain, shell, &paths);
                     let _ = explain(chain, shell, &paths).to_string();
                     let _ = locate(chain, shell, &paths);
@@ -223,7 +223,7 @@ fn a_line_that_has_its_nested_scripts_read_too_often_is_unreadable() {
     // seven reads the whole payload: more than the line may have read.
     let line = format!("{}: {}", "eval ".repeat(7), "a".repeat(58_000));
     assert!(line.len() <= 64 * 1024, "{}", line.len());
-    assert!(classify(&line, Shell::Posix, &posix())
+    assert!(judge(Shell::Posix, &line, &posix())
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable));
@@ -239,7 +239,7 @@ fn a_long_run_of_open_brackets_is_read_as_plain_characters_or_unreadable() {
     // the deepest nesting the line is unreadable, never safe.
     for (shell, head, tail, paths) in open_bracket_shapes() {
         let rules = |size| {
-            classify(&open_brackets(head, tail, size), shell, &paths)
+            judge(shell, &open_brackets(head, tail, size), &paths)
                 .findings()
                 .iter()
                 .map(|finding| finding.rule)
@@ -257,7 +257,7 @@ fn a_long_run_of_open_brackets_is_read_as_plain_characters_or_unreadable() {
 #[test]
 fn nested_loops_that_may_turn_on_dotglob_judge_hidden_names_in_each() {
     assert_eq!(
-        classify(&dotglob_loops(64 * 1024), Shell::Posix, &posix())
+        judge(Shell::Posix, &dotglob_loops(64 * 1024), &posix())
             .findings()
             .iter()
             .map(|finding| finding.rule)
@@ -271,7 +271,7 @@ fn a_trap_in_a_substitution_in_a_trap_is_not_safe() {
     let wide = wide_traps(64 * 1024);
     assert!(wide.len() <= 64 * 1024, "{}", wide.len());
     for line in [deep_traps(), wide] {
-        assert!(!classify(&line, Shell::Posix, &posix()).is_safe());
+        assert!(!judge(Shell::Posix, &line, &posix()).is_safe());
     }
 }
 
@@ -299,7 +299,7 @@ fn a_package_runner_read_two_ways_many_times_is_not_safe() {
             let line = format!("{}rm -rf ~", group.repeat(count));
             assert!(line.len() <= 64 * 1024, "{}", line.len());
             assert!(
-                !classify(&line, Shell::Posix, &posix()).is_safe(),
+                !judge(Shell::Posix, &line, &posix()).is_safe(),
                 "{count} x {group:?}"
             );
             assert!(!matches!(
@@ -311,7 +311,7 @@ fn a_package_runner_read_two_ways_many_times_is_not_safe() {
     // Past the wrappers a line may have, it is too wrapped, as for any other
     // runner.
     let line = format!("{}rm -rf ~", "bun -F x run ".repeat(40));
-    assert!(classify(&line, Shell::Posix, &posix())
+    assert!(judge(Shell::Posix, &line, &posix())
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable));
@@ -327,7 +327,7 @@ fn words_zsh_reads_another_way_many_times_are_not_safe() {
         for (head, tail) in EXTENDED_GLOB {
             let line = format!("{head}{}rm -rf .gi#t; {tail}", "ls a#b; ".repeat(count));
             assert!(line.len() <= 64 * 1024, "{}", line.len());
-            let assessment = classify(&line, Shell::Posix, &posix());
+            let assessment = judge(Shell::Posix, &line, &posix());
             assert!(!assessment.is_safe(), "{count} {head:?}");
             if count > 32 {
                 assert!(
@@ -349,7 +349,7 @@ fn a_wrapper_given_its_folder_or_its_options_many_times_is_not_safe() {
             let line = format!("{head}{}{tail}", part.repeat(count));
             assert!(line.len() <= 64 * 1024, "{}", line.len());
             assert!(
-                !classify(&line, shell, &paths).is_safe(),
+                !judge(shell, &line, &paths).is_safe(),
                 "{count} x {head}{part} in {shell:?}"
             );
         }
@@ -363,7 +363,7 @@ fn a_long_alias_used_many_times_with_words_is_not_safe() {
     // longest line holds, a use is not expanded and the line is unreadable.
     let paths = posix();
     let line = long_alias(64 * 1024);
-    let assessment = classify(&line, Shell::Posix, &paths);
+    let assessment = judge(Shell::Posix, &line, &paths);
     assert!(!assessment.is_safe());
     assert!(
         explained_unreadable(&line, Shell::Posix, &paths),
@@ -379,7 +379,7 @@ fn a_long_chain_of_variable_copies_sends_the_secret() {
         "{}",
         line.len()
     );
-    assert!(classify(&line, Shell::Posix, &posix())
+    assert!(judge(Shell::Posix, &line, &posix())
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::SendSecret));
@@ -393,11 +393,9 @@ fn input_redirects_over_many_units_are_read_and_the_secret_one_holds_is_sent() {
     let lines = input_redirects_over_many_units();
     for line in &lines {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
-        let _ = classify(line, Shell::Posix, &posix());
+        let _ = judge(Shell::Posix, line, &posix());
     }
-    let sent = lines
-        .last()
-        .map(|line| classify(line, Shell::Posix, &posix()));
+    let sent = lines.last().map(|line| judge(Shell::Posix, line, &posix()));
     assert!(sent.is_some_and(|assessment| assessment
         .findings()
         .iter()
@@ -421,7 +419,7 @@ fn a_wrapper_that_names_its_output_many_times_is_not_safe() {
         for line in lines {
             assert!(line.len() <= 64 * 1024, "{}", line.len());
             assert!(
-                !classify(&line, Shell::Posix, &posix()).is_safe(),
+                !judge(Shell::Posix, &line, &posix()).is_safe(),
                 "{count} x {}",
                 &line[..20]
             );
@@ -429,6 +427,6 @@ fn a_wrapper_that_names_its_output_many_times_is_not_safe() {
     }
     for size in [1024, 64 * 1024] {
         let line = nested_outputs(size);
-        assert!(!classify(&line, Shell::Posix, &posix()).is_safe(), "{size}");
+        assert!(!judge(Shell::Posix, &line, &posix()).is_safe(), "{size}");
     }
 }

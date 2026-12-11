@@ -1,5 +1,5 @@
 //! Whether a line only reads, and where: the second answer beside
-//! `classify`, taken from the same split and the same findings.
+//! `judge`, taken from the same split and the same findings.
 //!
 //! A line is [`Effect::ReadsOnly`] only when everything in it is understood
 //! and none of it changes anything: every unit is a known reader run with
@@ -35,7 +35,7 @@ pub(crate) use self::wrappers::wrapper;
 use self::wrappers::{gnu, guarded, TOOLS, WRITERS};
 
 /// What a line does to the machine, as far as the guard can read: the answer
-/// of [`effect`](fn@crate::effect), beside [`classify`](crate::classify)'s.
+/// of [`effect`](fn@crate::effect), beside [`judge`](crate::judge)'s.
 ///
 /// The two answers are independent. `mkdir build` is safe and
 /// [`Changes`](Self::Changes); `cat ~/.ssh/id_ed25519` is
@@ -128,7 +128,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
     }
 }
 
-/// The effect of a line already split and judged by the rules. `classify`
+/// The effect of a line already split and judged by the rules. `judge`
 /// uses the same `split` and `findings`, so the two answers cannot disagree
 /// about what the units are.
 pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
@@ -233,7 +233,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
             .filter(|binding| binding.units.contains(&at))
             .collect();
         // Read from each other folder a `cd` before it may have left the
-        // line in too, as `classify` judges it (see [`Unit::others`]).
+        // line in too, as `judge` judges it (see [`Unit::others`]).
         let moved: Vec<Unit> = first
             .others()
             .into_iter()

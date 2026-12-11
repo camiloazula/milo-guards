@@ -115,7 +115,7 @@ the same write finds from any place the code may be in is what it finds there.
 shell guard judges (`git push --force`, `rm -rf ~`, `kill -- -1`), and a guard
 never depends on another, so this guard does not judge it: it says the code
 starts one, and gives the command as the finding's `target`, a line a caller
-hands to the shell guard's `classify`, adding what it finds to the answer, as
+hands to the shell guard's `judge`, adding what it finds to the answer, as
 [the architecture](architecture.md#which-way-they-point) says a caller does.
 
 Code that starts a program is never inside the reader's strict subset, so the
@@ -449,7 +449,7 @@ the nested budget and the quoting.
 
 The front door's `crates/guards/tests/agree_code/` holds this guard and the
 shell guard to one answer for the same code, judged as `judge(language,
-code)` and as `classify("python3 -c '<code>'")` or `node -e`: every `python`,
+code)` and as `judge("python3 -c '<code>'")` or `node -e`: every `python`,
 `python2` and `javascript` case of the code reader's case files and every
 POSIX line of the shell guard's inline case files written whole as `python3
 -c WORD` or `node -e WORD` (both on a POSIX machine, a Mac and a Windows one,

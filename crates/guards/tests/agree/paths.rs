@@ -82,7 +82,7 @@ pub(crate) fn file_says(path: &str, paths: &Paths) -> Option<bool> {
 }
 
 pub(crate) fn shell_says(line: &str, shell: Shell, paths: &Paths) -> bool {
-    shell::classify(line, shell, paths)
+    shell::judge(shell, line, paths)
         .findings()
         .iter()
         .any(|finding| finding.rule == shell::Rule::ReadSecret)

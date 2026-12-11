@@ -124,9 +124,9 @@ pub struct RedirectExplanation {
 /// How the guard read a line: every unit as the rules saw it, and what each
 /// found. Returned by [`explain`](crate::explain).
 ///
-/// `Display` prints it as a short indented tree. `classify` takes its
+/// `Display` prints it as a short indented tree. `judge` takes its
 /// answer from the same reading, so [`findings`](Self::findings) is what
-/// `classify` reports.
+/// `judge` reports.
 ///
 /// `#[non_exhaustive]`: fields may be added.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,19 +143,19 @@ pub struct Explanation {
     /// What the line itself found, no unit of it: a part that cannot be
     /// read, a script or a program known only when it runs, a limit hit.
     pub line: Vec<Finding>,
-    /// Every finding of the line, each once: what `classify` reports.
+    /// Every finding of the line, each once: what `judge` reports.
     findings: Vec<Finding>,
 }
 
 impl Explanation {
-    /// Every finding of the line, each once, in the order `classify`
+    /// Every finding of the line, each once, in the order `judge`
     /// reports them.
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
     }
 
-    /// What `classify` answers for the line: safe when there is no finding.
+    /// What `judge` answers for the line: safe when there is no finding.
     pub fn assessment(&self) -> Assessment {
         if self.findings.is_empty() {
             Assessment::Safe

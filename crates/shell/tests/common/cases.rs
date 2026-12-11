@@ -21,7 +21,7 @@
 //!   wire names, comma separated.
 //!
 //! Every case also goes through [`super::disagreements`]: its `effect`,
-//! `explain`, `effect_paths` and `locate` agree with `classify`, and the
+//! `explain`, `effect_paths` and `locate` agree with `judge`, and the
 //! ranges `locate` gives are in the line and read as their targets (see
 //! [`super::misplaced`]). And every finding's reason and `instead` are each
 //! one plain sentence (see [`unsaid`]).
@@ -49,7 +49,7 @@ use std::path::PathBuf;
 use format::{Record, Word};
 use milo_guards_core::RuleName;
 use milo_guards_shell::{
-    classify, effect, locate, Covers, Effect, Link, Paths, Protected, Reach, Rule, Secret, Shell,
+    effect, judge, locate, Covers, Effect, Link, Paths, Protected, Reach, Rule, Secret, Shell,
 };
 
 use super::{disagreements, macos, posix, windows};
@@ -227,7 +227,7 @@ pub fn dumped(case: &Case) -> String {
 }
 
 /// What is wrong with `case`: one message for each expectation it misses,
-/// and for each answer that disagrees with `classify`.
+/// and for each answer that disagrees with `judge`.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
         at,
@@ -240,7 +240,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .into_iter()
         .map(|why| format!("{at}: {why}"))
         .collect();
-    let assessment = classify(line, *shell, paths);
+    let assessment = judge(*shell, line, paths);
     let findings = assessment.findings();
     wrong.extend(
         findings
@@ -334,7 +334,7 @@ fn missed_placement(
         return missed;
     }
     // The same finding, by its place among the line's: `locate` gives
-    // `classify`'s, in the same order.
+    // `judge`'s, in the same order.
     let index = of.and_then(|of| {
         findings
             .iter()

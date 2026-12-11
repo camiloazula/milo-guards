@@ -16,7 +16,7 @@ use common::lines::{
     collapsed_keys, long_code, long_program_calls, long_ruby_code, two_way_calls_then,
 };
 use common::{posix, rules};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -26,7 +26,7 @@ fn every_case_holds() {
 #[test]
 fn a_finding_names_the_path_and_why() {
     let paths = posix();
-    let judge = |line: &str| classify(line, Shell::Posix, &paths).findings().to_vec();
+    let judge = |line: &str| judge(Shell::Posix, line, &paths).findings().to_vec();
 
     let home = judge("python3 -c \"import shutil,os; shutil.rmtree(os.path.expanduser('~'))\"");
     assert_eq!(home.len(), 1, "{home:?}");
@@ -96,7 +96,7 @@ fn long_inline_code_is_read_unless_it_nests_too_deep() {
         // the shell's count of open parentheses does not see it: the reader
         // of the code does, and calls nested past what it reads are code it
         // does not read.
-        let assessment = classify(&line, Shell::Posix, &posix());
+        let assessment = judge(Shell::Posix, &line, &posix());
         let deep = assessment
             .findings()
             .iter()
@@ -144,7 +144,7 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
         ] {
             let at = format!("{:?}", &line[..line.len().min(30)]);
             assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
-            let assessment = classify(&line, Shell::Posix, &paths);
+            let assessment = judge(Shell::Posix, &line, &paths);
             assert!(
                 assessment
                     .findings()
@@ -175,7 +175,7 @@ fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them
     for line in long_program_calls(64 * 1024) {
         let at = format!("{:?}", &line[..line.len().min(30)]);
         assert!(line.len() <= 64 * 1024, "{at}: {}", line.len());
-        let assessment = classify(&line, Shell::Posix, &paths);
+        let assessment = judge(Shell::Posix, &line, &paths);
         assert!(!assessment.is_safe(), "{at}");
         let findings = assessment.findings();
         assert!(
@@ -234,7 +234,7 @@ fn long_inline_ruby_is_never_safe_unless_it_is_read() {
     let paths = posix();
     for line in long_ruby_code() {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
-        let assessment = classify(&line, Shell::Posix, &paths);
+        let assessment = judge(Shell::Posix, &line, &paths);
         let found = rules(&line, Shell::Posix, &paths);
         if line.contains(&"f(".repeat(500)) {
             assert!(!assessment.is_safe(), "{:?}: {found:?}", &line[..20]);
@@ -276,7 +276,7 @@ fn code_up_to_the_readers_limit_is_read_and_longer_code_is_not() {
                 (false, format!("{interpreter} <<'END'\n{code}\nEND")),
             ] {
                 let found = format!("{interpreter} {filler}: {:?}", &line[..line.len().min(30)]);
-                let assessment = classify(&line, Shell::Posix, &paths);
+                let assessment = judge(Shell::Posix, &line, &paths);
                 let unread = assessment.findings().iter().any(|finding| {
                     finding.rule == Rule::Unreadable && finding.reason == "is too long to read"
                         || finding.rule == Rule::Unknown

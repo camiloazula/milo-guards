@@ -444,9 +444,7 @@ pub(super) fn given_programs(
 /// command line split by the POSIX grammar, or a program and its words.
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
-        Program::Line(line) => {
-            crate::unit::split(line, Shell::Posix, (None, None), Purpose::Classify)
-        }
+        Program::Line(line) => crate::unit::split(line, Shell::Posix, (None, None), Purpose::Judge),
         Program::Words(words) => {
             let mut split = crate::unit::Split::default();
             if let Some((first, rest)) = words.split_first() {

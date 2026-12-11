@@ -43,7 +43,7 @@ fn shell_of(paths: &Paths) -> Shell {
 
 /// The rules and reasons the shell guard finds in `line`.
 fn found(line: &str, shell: Shell, paths: &Paths) -> Vec<(&'static str, String)> {
-    shell::classify(line, shell, paths)
+    shell::judge(shell, line, paths)
         .findings()
         .iter()
         .map(|finding| (finding.rule.name(), finding.reason.clone()))
@@ -208,7 +208,7 @@ fn a_safe_target_never_makes_the_code_safe() {
         // Every program is safe to the shell guard…
         for line in targets(language, code, &paths) {
             assert!(
-                shell::classify(&line, shell_of(&paths), &paths).is_safe(),
+                shell::judge(shell_of(&paths), &line, &paths).is_safe(),
                 "{line}"
             );
         }

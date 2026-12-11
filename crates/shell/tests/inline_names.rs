@@ -16,7 +16,7 @@ mod common;
 
 use common::lines::{chain, doubled_names};
 use common::{check, posix};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -29,7 +29,7 @@ fn names_each_set_to_twice_the_one_before_are_not_read() {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
         // Not read, so not safe: a name that went over the limit is no path
         // the guard knows.
-        let rules: Vec<Rule> = classify(line, Shell::Posix, &posix())
+        let rules: Vec<Rule> = judge(Shell::Posix, line, &posix())
             .findings()
             .iter()
             .map(|finding| finding.rule)

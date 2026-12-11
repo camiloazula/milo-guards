@@ -13,14 +13,8 @@ use std::rc::Rc;
 
 #[test]
 fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
-    let line = |drive, home, mounted| {
-        split_on(
-            "ls",
-            Shell::Posix,
-            (drive, home, mounted),
-            Purpose::Classify,
-        )
-    };
+    let line =
+        |drive, home, mounted| split_on("ls", Shell::Posix, (drive, home, mounted), Purpose::Judge);
     for (drive, home, windows, mounted) in [
         (None, None, false, false),
         (Some('C'), None, true, false),
@@ -32,10 +26,10 @@ fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
         assert_eq!(split.mounted(), mounted);
     }
     // A host that names no mount.
-    let alone = split("ls", Shell::Posix, (Some('C'), None), Purpose::Classify);
+    let alone = split("ls", Shell::Posix, (Some('C'), None), Purpose::Judge);
     assert!(alone.on_windows());
     assert!(!alone.mounted());
-    assert!(!split("ls", Shell::Posix, (None, None), Purpose::Classify).on_windows());
+    assert!(!split("ls", Shell::Posix, (None, None), Purpose::Judge).on_windows());
 }
 
 #[test]
@@ -225,7 +219,7 @@ fn the_values_of_a_loop_are_looked_through_up_to_the_most() {
 fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     let units = |count: usize| {
         let line = vec!["ls"; count].join("; ");
-        split_on(&line, Shell::Posix, (None, None, false), Purpose::Classify)
+        split_on(&line, Shell::Posix, (None, None, false), Purpose::Judge)
     };
     let held = |split: &Split, at: usize| -> Vec<String> {
         split.output.units[at]
@@ -364,7 +358,7 @@ fn a_folder_a_cd_kept_is_shared_by_every_command_after_it() {
     ] {
         for count in [8, 64] {
             let line = format!("{head}{}{tail}", each.repeat(count));
-            let split = split(&line, Shell::Posix, (None, None), Purpose::Classify);
+            let split = split(&line, Shell::Posix, (None, None), Purpose::Judge);
             assert!(
                 split.output.units.len() > count,
                 "{head:.20}: {} units",

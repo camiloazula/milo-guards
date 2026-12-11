@@ -229,7 +229,7 @@ fn rules<R: RuleName>(assessment: &Assessment<R>) -> BTreeSet<String> {
 /// effect is, as one word for each step up to it, so that a less cautious
 /// effect is a word lost.
 fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
-    let mut answer = rules(&shell::classify(line, shell, paths));
+    let mut answer = rules(&shell::judge(shell, line, paths));
     let rank = match shell::effect(line, shell, paths) {
         Effect::ReadsOnly(Reach::Workspace) => 0,
         Effect::ReadsOnly(Reach::Beyond) => 1,
@@ -240,7 +240,7 @@ fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
     answer
 }
 
-/// Where `locate` disagrees with `classify` for `line`, on each of the four
+/// Where `locate` disagrees with `judge` for `line`, on each of the four
 /// machines: nothing named, the links, the mounts, and both. The readings
 /// of a line judged on the paths as spelled and with the mounts alone too
 /// give the same findings, in the same order, and each keeps a range inside
@@ -249,12 +249,12 @@ fn located_apart(what: &str, line: &str, shell: Shell, on_windows: bool) -> Opti
     machines(on_windows).iter().find_map(|paths| {
         let located = shell::locate(line, shell, paths);
         let found: Vec<_> = located.iter().map(|at| at.finding.clone()).collect();
-        let classified = shell::classify(line, shell, paths);
+        let classified = shell::judge(shell, line, paths);
         let outside = located
             .iter()
             .any(|at| line.get(at.range.clone()).is_none());
         (found != classified.findings() || outside)
-            .then(|| format!("{what}: locate and classify disagree on {paths:?}"))
+            .then(|| format!("{what}: locate and judge disagree on {paths:?}"))
     })
 }
 

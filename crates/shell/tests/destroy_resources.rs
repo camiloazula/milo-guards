@@ -11,7 +11,7 @@
 mod common;
 
 use common::{posix, windows};
-use milo_guards_shell::{classify, effect, Shell};
+use milo_guards_shell::{effect, judge, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -37,7 +37,7 @@ fn sls_in_powershell_adds_nothing_to_what_a_line_reads() {
 
 #[test]
 fn a_target_a_prompt_can_show() {
-    let assessment = classify("kubectl delete namespace prod", Shell::Posix, &posix());
+    let assessment = judge(Shell::Posix, "kubectl delete namespace prod", &posix());
     assert_eq!(
         assessment.findings()[0].target.as_deref(),
         Some("namespace")
@@ -47,9 +47,9 @@ fn a_target_a_prompt_can_show() {
 /// A filter's value is not what a prune removes: there is no target to show.
 #[test]
 fn a_filter_is_not_a_target() {
-    let assessment = classify(
-        "docker system prune --filter until=24h",
+    let assessment = judge(
         Shell::Posix,
+        "docker system prune --filter until=24h",
         &posix(),
     );
     assert_eq!(assessment.findings()[0].target, None);
@@ -64,7 +64,7 @@ fn a_scale_count_is_not_a_target() {
         "aws ecs update-service --cluster c --service s --desired-count 0",
         "eksctl scale nodegroup -N 0 --cluster c --name n",
     ] {
-        let assessment = classify(line, Shell::Posix, &posix());
+        let assessment = judge(Shell::Posix, line, &posix());
         assert_eq!(assessment.findings()[0].target, None, "{line}");
     }
 }

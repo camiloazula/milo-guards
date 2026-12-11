@@ -54,7 +54,7 @@ use common::lines::{
     many_chdirs, operator_run, operator_run_is_code, CHDIR_SHAPES, OPERATOR_HOLDERS, OPERATOR_RUNS,
 };
 use milo_guards_core::Paths;
-use milo_guards_shell::{classify, explain, Shell};
+use milo_guards_shell::{explain, judge, Shell};
 
 /// The most memory, in kilobytes, the readings may bring the process to.
 const MOST_KB: usize = 256 * 1000;
@@ -73,7 +73,7 @@ fn peak_kb(status: &str) -> Option<usize> {
 /// does not say.
 fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
     peak_of(line, paths, before, |line, paths| {
-        let _ = classify(line, Shell::Posix, paths);
+        let _ = judge(Shell::Posix, line, paths);
     })
 }
 

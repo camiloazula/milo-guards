@@ -10,7 +10,7 @@ mod common;
 
 use common::windows;
 use milo_guards_shell::testing::{grammar, Grammar};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 fn read(line: &str) -> Grammar {
     grammar(line, Shell::PowerShell, &windows())
@@ -34,7 +34,7 @@ fn a_variable_path_that_is_an_argument_is_read_in_full_when_quoted() {
     ] {
         assert_eq!(read(line), Grammar::Quoted, "{line}");
         assert!(read(line).read_in_full(), "{line}");
-        let assessment = classify(line, Shell::PowerShell, &windows());
+        let assessment = judge(Shell::PowerShell, line, &windows());
         assert!(
             assessment
                 .findings()
