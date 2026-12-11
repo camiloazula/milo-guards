@@ -93,23 +93,7 @@ impl Walker<'_> {
             children.extend(prompt.named_children(&mut cursor));
         }
         let source = unit::text(&node, self.source);
-        // `set /a BASH_ENV=1`: a number, which still names a file a bash the
-        // line starts runs first.
-        if let Some(sum) = children
-            .iter()
-            .find(|child| child.kind() == kinds::ARITHMETIC_ASSIGNMENT)
-        {
-            let text = unit::text(sum, self.source);
-            for name in arithmetic_names(text) {
-                if startup::named_file(name) {
-                    startup::environment(
-                        self.split,
-                        Some(name),
-                        Arg::Unknown(source.to_string()),
-                        self.depth,
-                    );
-                }
-            }
+        if self.sets_arithmetic(&children, source) {
             return;
         }
         // `set %n%=x.sh`: a name only known when it runs may be `BASH_ENV`.
@@ -131,17 +115,43 @@ impl Walker<'_> {
         else {
             return;
         };
-        let zip =
-            written_name.eq_ignore_ascii_case("ZIPOPT") || written_name.eq_ignore_ascii_case("ZIP");
-        let node_options = written_name.eq_ignore_ascii_case("NODE_OPTIONS");
-        let terraform = unit::argument_variable(written_name);
-        let startup = startup::named_file(written_name);
-        // `set "BASH_FUNC_f%%=() { … }"`: a function a bash the line starts
-        // defines.
-        let function = startup::function_variable(written_name, true);
-        if !zip && !node_options && terraform.is_none() && !startup && !function {
+        let Some(target) = Target::of(written_name) else {
             return;
+        };
+        let value = self.written_value(&children, source, target.terraform.as_deref());
+        if let Some(name) = &target.terraform {
+            self.split.note_ruby_pwd(name, source);
         }
+        self.store(&target, written_name, source, value);
+    }
+
+    /// `set /a BASH_ENV=1`: a number, which still names a file a bash the
+    /// line starts runs first. Whether `children` hold an arithmetic
+    /// assignment, which is all there is to read.
+    fn sets_arithmetic(&mut self, children: &[Node<'_>], source: &str) -> bool {
+        let Some(sum) = children
+            .iter()
+            .find(|child| child.kind() == kinds::ARITHMETIC_ASSIGNMENT)
+        else {
+            return false;
+        };
+        let text = unit::text(sum, self.source);
+        for name in arithmetic_names(text) {
+            if startup::named_file(name) {
+                startup::environment(
+                    self.split,
+                    Some(name),
+                    Arg::Unknown(source.to_string()),
+                    self.depth,
+                );
+            }
+        }
+        true
+    }
+
+    /// The value a `set` of a variable cmd or a program it starts reads
+    /// gives it, as an argument.
+    fn written_value(&self, children: &[Node<'_>], source: &str, terraform: Option<&str>) -> Arg {
         let plain = children.iter().all(|child| {
             matches!(
                 child.kind(),
@@ -184,9 +194,7 @@ impl Walker<'_> {
         };
         // A `~` the value starts with is a folder of that name, not the home
         // directory, which cmd does not expand (`set HOME=~`).
-        let literal_tilde = terraform
-            .as_deref()
-            .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
+        let literal_tilde = terraform.is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
             && source
                 .split_once('=')
                 .is_some_and(|(_, after)| after.trim_start_matches(['"', ' ']).starts_with('~'));
@@ -197,12 +205,14 @@ impl Walker<'_> {
                 text
             }
         });
-        let value = value.map_or_else(|| Arg::Unknown(source.to_string()), Arg::Known);
-        if let Some(name) = &terraform {
-            self.split.note_ruby_pwd(name, source);
-        }
+        value.map_or_else(|| Arg::Unknown(source.to_string()), Arg::Known)
+    }
+
+    /// Give the variable `target` names its value, where the line's state
+    /// keeps it.
+    fn store(&mut self, target: &Target, written_name: &str, source: &str, value: Arg) {
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.
-        if startup || function {
+        if target.startup || target.function {
             // The grammar reads a name up to a `%`: the `%%` that ends the
             // name of a function is part of it as written.
             let name = source
@@ -211,21 +221,54 @@ impl Walker<'_> {
                 .map(|rest| rest.trim_start().trim_start_matches('"'))
                 .and_then(|rest| rest.split_once('='))
                 .map(|(spelled, _)| spelled.trim())
-                .filter(|spelled| function && spelled.starts_with(written_name))
+                .filter(|spelled| target.function && spelled.starts_with(written_name))
                 .unwrap_or(written_name);
             startup::environment(self.split, Some(name), value, self.depth);
             return;
         }
-        match terraform {
-            Some(name) => self.split.note_argument_variable(name, value),
+        match &target.terraform {
+            Some(name) => self.split.note_argument_variable(name.clone(), value),
             // `set NODE_OPTIONS=--require ./x.js`: every node a later
             // command starts loads it first.
-            None if node_options => self.split.node_options.push(value),
+            None if target.node_options => self.split.node_options.push(value),
             None => {
                 let sure = self.split.sure();
                 self.split.zip_env.set(written_name, &value, true, sure);
             }
         }
+    }
+}
+
+/// What a variable a `set` writes is read for.
+struct Target {
+    node_options: bool,
+    /// The name of a variable terraform reads as arguments.
+    terraform: Option<String>,
+    /// A file a bash the line starts runs first.
+    startup: bool,
+    /// `set "BASH_FUNC_f%%=() { … }"`: a function a bash the line starts
+    /// defines.
+    function: bool,
+}
+
+impl Target {
+    /// What the variable `name` is read for, or `None` when the guard does
+    /// not read it at all.
+    fn of(name: &str) -> Option<Self> {
+        // `ZIPOPT` and `ZIP`, which `zip` reads as options.
+        let zip = name.eq_ignore_ascii_case("ZIPOPT") || name.eq_ignore_ascii_case("ZIP");
+        let target = Self {
+            node_options: name.eq_ignore_ascii_case("NODE_OPTIONS"),
+            terraform: unit::argument_variable(name),
+            startup: startup::named_file(name),
+            function: startup::function_variable(name, true),
+        };
+        let read = zip
+            || target.node_options
+            || target.terraform.is_some()
+            || target.startup
+            || target.function;
+        read.then_some(target)
     }
 }
 
