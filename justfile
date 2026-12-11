@@ -149,7 +149,7 @@ doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 
 # `--all-features` never builds the shell guard without its `inline` feature,
-# which pulls in the readers of Python, JavaScript and Ruby and their grammars. Off,
+# which pulls in the readers of Python, JavaScript, Ruby and Perl and their grammars. Off,
 # every inline line is `unknown` and the guard must still build and lint clean;
 # `tests/inline_off.rs` is the one test target that is only compiled there (the
 # others test the reader).

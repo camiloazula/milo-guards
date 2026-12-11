@@ -804,6 +804,10 @@ jobs:
 ";
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn a_workflow_is_held_to_the_two_versions() {
     assert_eq!(
         check_workflow(CI, SAMPLE, "1.99.1", "1.90", NIGHTLY),

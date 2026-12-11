@@ -10313,7 +10313,7 @@ guard finds anything in is its false-alarm share, and `just everyday`
 prints it for each shell and each rule, with every answer that moved
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#the-everyday-answers)).
 
-`tests/cases/inline.cases` is the same for inline Python, JavaScript and Ruby, with
+`tests/cases/inline.cases` is the same for inline Python, JavaScript, Ruby and Perl, with
 the lines that are safe, what each rule finds and what stays `unknown`; the
 `inline_*.cases` files beside it hold how code reaches an interpreter, the
 names and modules the reader follows, what is read whole, file calls, started

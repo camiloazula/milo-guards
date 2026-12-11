@@ -1755,6 +1755,10 @@ pub(super) fn runner(key: &str, unit: &Unit) -> Launch {
 }
 
 /// [`runner`], once yarn's workspace words are off.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn package_runner(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     // A script handed to npm or pnpm runs in the system shell: cmd on
@@ -2041,6 +2045,10 @@ fn package_runner(key: &str, unit: &Unit) -> Launch {
 /// Where the program a runner `key` starts is among `args`: the first word
 /// past the runner's own options and subcommand, and that program, when
 /// the runner names one.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
     match key {
         "npx" => Some((0, Opts::Npx.after(args))),

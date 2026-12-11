@@ -153,6 +153,10 @@ fn chain(kind: &str) -> bool {
 impl Walker<'_> {
     /// Read the defaults the tree under `root` sets (see [`Defaults`]), and
     /// add them to the session's.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     pub(super) fn read_defaults(&mut self, root: Node<'_>) {
         let mut unread = false;
         let mut assignments = Vec::new();

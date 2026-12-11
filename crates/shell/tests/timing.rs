@@ -334,6 +334,10 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn wrappers_that_build_their_command_are_read_in_time() {
     let _serial = serial();
     // `parallel` builds a line for each job from its command and its values,
@@ -1104,6 +1108,10 @@ fn find_path_tests_over_many_folders_are_read_in_time() {
 #[cfg_attr(
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
 )]
 fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     let _serial = serial();
@@ -2673,6 +2681,10 @@ fn writers_given_many_files_commands_or_libraries_are_read_in_linear_time() {
 #[cfg_attr(
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
 )]
 fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     let _serial = serial();

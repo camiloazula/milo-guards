@@ -227,6 +227,10 @@ pub(crate) enum Varies {
 /// an expansion, it is text in every shell and the grammar is handed none. The text
 /// is read in one pass, with a stack and no recursion, so its cost grows with
 /// its length however it nests.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() && !holds_control_blank(text) {
         return Varies::No;

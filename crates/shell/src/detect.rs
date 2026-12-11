@@ -322,6 +322,10 @@ fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Vec<Finding> 
 
 /// [`findings`], for a line `nest` deep in the programs database clients
 /// run (see [`data::Nest`]), and run by the line `outer` judges.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn judge(
     split: &Split,
     resolver: &Resolver,
@@ -2266,6 +2270,10 @@ impl Checker<'_> {
     /// `Invoke-Command -FilePath` (`Start-Job` and `Start-ThreadJob` take it
     /// the same), and a name with no extension may be the
     /// `.ps1` it tries first.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
         // The folder ruby's `-C`, `-X` and `-x` move to, when only known when
         // it runs.

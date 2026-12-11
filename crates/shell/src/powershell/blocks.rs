@@ -517,6 +517,10 @@ fn names(name: &str, fulls: &[&str]) -> bool {
 /// and so is what a splat may hold. True when it is a `ForEach-Object` that
 /// calls a method which stops a process on each item (`% Kill`), which the
 /// caller judges as the `Stop-Process` it stands for.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(super) fn check(
     split: &mut Split,
     key: &str,

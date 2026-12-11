@@ -517,6 +517,10 @@ struct Shown {
 
 /// Every difference, beside the known list, into `report`; whether the run
 /// fails.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn differences(
     options: &Options,
     lines: &[Line],

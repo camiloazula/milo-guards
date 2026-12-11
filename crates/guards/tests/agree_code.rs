@@ -451,6 +451,10 @@ fn shell_cases() -> Result<Vec<Code>, String> {
 
 /// Code made here: acts on files after moves, what the kernel serves, and
 /// the paths the caller protects and names as secrets.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn made_cases() -> Vec<Code> {
     let mut found = Vec::new();
     // Each act on files, after one or two moves, so that a path that is

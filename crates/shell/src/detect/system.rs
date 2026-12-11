@@ -10,6 +10,10 @@ use crate::{Rule, Shell};
 
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table of programs, one arm each, read top to bottom"
+    )]
     pub(super) fn system(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;

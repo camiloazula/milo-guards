@@ -2485,6 +2485,10 @@ impl<'s> Reader<'s> {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn call<'t>(&mut self, call: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let function = if call.kind() == "new_expression" {
             call.child_by_field_name("constructor")

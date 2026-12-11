@@ -918,6 +918,10 @@ impl<'s, 'b> Reader<'s, 'b> {
     }
 
     /// A call: what its name does, and what it does with its arguments.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn call(&mut self, call: &Shape<'_>) {
         if call.dynamic || call.name.starts_with("CORE::GLOBAL::") {
             self.unread(call.node);

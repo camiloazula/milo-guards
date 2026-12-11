@@ -750,6 +750,10 @@ fn quoted(path: &str, shell: Shell) -> Option<String> {
 /// guard's read alone; and the file guard judges a write to a folder that
 /// holds a protected path as a write of what it holds, where a redirect
 /// writes into it, so such a folder's write is left out.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn disagree_on_acts(path: &str, paths: &Paths) -> (Vec<String>, usize) {
     let mut wrong = Vec::new();
     let mut judged = 0;

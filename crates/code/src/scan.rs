@@ -437,6 +437,10 @@ fn name_byte(byte: u8) -> bool {
 /// assignment (`x = *a, b`, `x += *a,`) or `in`, `for`, `return`, `yield`,
 /// `lambda`, `import` or `except`, and those are not counted, nor is a star
 /// in a string or a comment (but one in a replacement field is).
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn python(code: &str) -> Scanned {
     let text = code.as_bytes();
     let operator = |byte: u8| b"+-*/%@&|^~<>=!".contains(&byte);
@@ -732,6 +736,10 @@ fn blank(code: &str, at: usize) -> (usize, usize) {
 /// block comment, a backslash or a `<`, which a line's end may not end. The
 /// depth counted on the bytes alone ([`raw_depth`]) holds where this reads
 /// the text otherwise than the grammar does.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn javascript(code: &str) -> Scanned {
     let text = code.as_bytes();
     let marks = raw_awaits(code);

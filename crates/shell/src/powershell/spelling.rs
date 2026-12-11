@@ -17,6 +17,10 @@ use std::borrow::Cow;
 /// on its line. A backtick keeps the character after it as it is, a comment
 /// is left as written, and so is the text after `--%` up to a pipe or the
 /// end of the line, which PowerShell hands on as it is.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(super) fn ascii(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);

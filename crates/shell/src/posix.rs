@@ -215,6 +215,10 @@ impl Word {
 /// given back as the offset in the new text where it was, the end of its
 /// word, for [`Walker::qualified`]. `keep` says what it took out is kept
 /// too ([`Joined::cuts`]), for the ranges of the line's findings.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn join_continuations(text: &str, keep: bool) -> Joined {
     let chars: Vec<char> = text.chars().collect();
     let mut marks = Vec::new();
@@ -3923,6 +3927,10 @@ impl Walker<'_> {
         program
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(name) = node.child_by_field_name("name") else {
             return;
@@ -5790,6 +5798,10 @@ impl Walker<'_> {
 
     /// A statement with redirects: they belong to its body, whose input and
     /// output they are, and what runs in a here-document is handed to it.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn redirected(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let body_node = node.child_by_field_name("body");
         let body = body_node.map(|body| body.id());

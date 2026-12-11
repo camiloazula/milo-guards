@@ -911,6 +911,10 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn call(&mut self, call: Node<'_>) {
         let Some(method) = call.child_by_field_name("method") else {
             // `x.()`: a call of what the value holds.

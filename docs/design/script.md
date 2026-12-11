@@ -415,7 +415,7 @@ the bytes joined for each act.
   each target, to every file act the shell guard finds in such code (see
   [Tests](#tests)).
 - **A brace list in a path is a name.** The shell guard spells a `{a,b}` in a
-  path of inline code out, as a shell does; Python, JavaScript and Ruby do not, and
+  path of inline code out, as a shell does; Python, JavaScript, Ruby and Perl do not, and
   nor does this guard: `open('/home/me/{.ssh/id_rsa,x}')` opens the one file
   of that name, so this guard calls a read of it safe where the shell guard's
   inline reading says `read_secret` for `/home/me/.ssh/id_rsa`. No case of

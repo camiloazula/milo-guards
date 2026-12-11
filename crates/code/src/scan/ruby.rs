@@ -642,6 +642,10 @@ pub(crate) fn ruby_refusal(code: &str) -> Option<&'static str> {
 /// of the code if the rest of that line may start a literal or a heredoc's
 /// body is to come. There, each `#{` counts as a literal and each bracket
 /// and `<` as a nesting of a `%` literal's delimiter.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn ruby(code: &str) -> Scanned {
     let text = code.as_bytes();
     // What the raw text alone shows past the grammar's scanner, whatever the
