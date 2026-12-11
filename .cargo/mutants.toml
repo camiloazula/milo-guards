@@ -159,7 +159,7 @@ exclude_re = [
     # at the root, which has no part; it does not here only because no link at
     # `/` reaches `on_drive`, which leaves a link not on a drive at its first
     # line.)
-    '^crates/core/src/resolve/land\.rs:\d+:(49|53): replace [-+*/] with [-+*/] in Tree::on_drive$',
+    '^crates/core/src/resolve/land/build\.rs:\d+:(49|53): replace [-+*/] with [-+*/] in Tree::on_drive$',
     # The core's `path_can_reach_git_entry` asks each token of the pattern
     # about each character below `TABLE_SIZE` once, in a table, and any other
     # character of the token itself: a cache, which answers what the token

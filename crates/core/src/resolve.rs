@@ -42,7 +42,7 @@ pub(crate) use matching::MOST_CLIMBING;
 use matching::{fold, is_globstar, same_fold, same_name};
 pub use windows::verbatim;
 pub(crate) use windows::windows_name;
-use windows::{prefix, short_name, windows_root};
+use windows::{short_name, windows_root};
 
 /// What macOS links to the root: see [`Loc::firm`].
 const MAC_LINKS: [&[&str]; 3] = [
