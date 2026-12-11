@@ -80,7 +80,9 @@ pub(crate) struct Runs {
 /// read, and what it found.
 #[derive(Debug, Default)]
 pub(crate) struct Output {
+    /// The programs the line runs, in the order the walk read them.
     pub(crate) units: Vec<Unit>,
+    /// The files the line's redirects write, in the order the walk read them.
     pub(crate) writes: Vec<Write>,
     /// The redirects' writes made where the line may be in more than one
     /// folder, because a `cd` before them may not have run (see
@@ -120,6 +122,7 @@ pub(crate) struct Output {
     /// The process substitutions of the line whose commands download, as
     /// written (`<(curl -s https://x)`): run as a script, each is a download.
     pub(crate) downloads: HashSet<String>,
+    /// How many pipelines the walk has read.
     pub(in crate::unit) pipeline_count: usize,
     /// The stage of an outer pipeline that a pipeline runs in, when it runs
     /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
