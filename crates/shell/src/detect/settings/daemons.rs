@@ -439,26 +439,7 @@ impl Checker<'_> {
         // the machine is `system_settings`, and one only known when it runs
         // is `stop_unknown`. The target is the last operand.
         if matches!(sub.as_str(), "kill" | "stop") {
-            match rest.last().map(|target| (target, target.known())) {
-                Some((target, Some(label))) if is_system_label(label) => self.add(
-                    Rule::StopSystem,
-                    "stops a process the system needs",
-                    Some(target),
-                ),
-                // A daemon that protects the machine: stopping it is a
-                // bootout of it.
-                Some((target, Some(label))) if is_protecting_label(label) => self.add(
-                    Rule::SystemSettings,
-                    "stops a service that protects the system",
-                    Some(target),
-                ),
-                Some((target, None)) => self.add(
-                    Rule::StopUnknown,
-                    "stops a service only known when it runs",
-                    Some(target),
-                ),
-                _ => {}
-            }
+            self.launchctl_stops(rest);
             return;
         }
         // `config system|user KEY VALUE` sets what launchd starts every
@@ -505,16 +486,7 @@ impl Checker<'_> {
             // known when it runs is a user's when its known start says so
             // (`gui/$UID`).
             "bootout" => {
-                let system = rest.first().is_none_or(|domain| {
-                    domain.known().map_or_else(
-                        || {
-                            let start = literal_start(domain);
-                            !(start.starts_with("gui/") || start.starts_with("user/"))
-                        },
-                        |text| text.starts_with("system"),
-                    )
-                });
-                if system {
+                if launchctl_domain_is_system(rest) {
                     &[]
                 } else {
                     &rest[1..]
@@ -543,4 +515,43 @@ impl Checker<'_> {
             );
         }
     }
+
+    /// `kill signal target` and `stop label` end the process of a service.
+    fn launchctl_stops(&mut self, rest: &[&Arg]) {
+        match rest.last().map(|target| (target, target.known())) {
+            Some((target, Some(label))) if is_system_label(label) => self.add(
+                Rule::StopSystem,
+                "stops a process the system needs",
+                Some(target),
+            ),
+            // A daemon that protects the machine: stopping it is a
+            // bootout of it.
+            Some((target, Some(label))) if is_protecting_label(label) => self.add(
+                Rule::SystemSettings,
+                "stops a service that protects the system",
+                Some(target),
+            ),
+            Some((target, None)) => self.add(
+                Rule::StopUnknown,
+                "stops a service only known when it runs",
+                Some(target),
+            ),
+            _ => {}
+        }
+    }
+}
+
+/// Whether the domain a `bootout` names, the first operand, is the system's:
+/// `system`, not `gui/501`. One only known when it runs is a user's when its
+/// known start says so (`gui/$UID`).
+fn launchctl_domain_is_system(rest: &[&Arg]) -> bool {
+    rest.first().is_none_or(|domain| {
+        domain.known().map_or_else(
+            || {
+                let start = literal_start(domain);
+                !(start.starts_with("gui/") || start.starts_with("user/"))
+            },
+            |text| text.starts_with("system"),
+        )
+    })
 }
