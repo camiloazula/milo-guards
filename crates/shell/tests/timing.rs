@@ -1125,8 +1125,8 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // of a list given to its `-Name` (one name, the list joined), a folder one deeper at each `cd` read again
     // for every path (`MAX_DIR_LEN` in `unit.rs`, which folds a round trip
     // down and back up), PowerShell's children asked one by one for the
-    // next, and a long word read back to its start at each `(` (`qualifier`
-    // in `posix.rs`). Brackets left open, where the grammar recovers from an
+    // next, and a long word read back to its start at each `(` (`qualifier` in
+    // `posix/join.rs`). Brackets left open, where the grammar recovers from an
     // error at each (PowerShell's lexer also reads on to the next `}` at
     // each `${`), took a tenth of a second to a second at the length limit,
     // and 3.4 s on a slow machine for `${` repeated, inside the budget of
@@ -1641,10 +1641,10 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
         // whether the chain before it names a hook, reaches the session or
         // starts at `$PSDefaultParameterValues`, time that grew with the
         // square of the chain up to the depth a tree may have
-        // (`Walker::names_hook` in `powershell.rs`). Kept for each link, the
-        // chain is read in linear time at every length, past that depth too
-        // (111 ms at the length limit here, 29 ms at 16 KB), and no count
-        // stops it, so it is held to how its time grows, not to a fixed
+        // (`Walker::names_hook` in `powershell/session.rs`). Kept for each
+        // link, the chain is read in linear time at every length, past that
+        // depth too (111 ms at the length limit here, 29 ms at 16 KB), and no
+        // count stops it, so it is held to how its time grows, not to a fixed
         // bound: on GitHub's runner it took 285 ms at 64 KB, past 250 ms.
         (
             Shell::Posix,

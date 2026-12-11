@@ -19,9 +19,8 @@ use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 use tree_sitter::Node;
 
-use super::{
-    blocks, canonical, is_cmdlet, session_drive, variables, Param, Params, Session, Walker,
-};
+use super::session::{session_drive, Session};
+use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
 use crate::unit::{self, Arg};
 use crate::Rule;
 
