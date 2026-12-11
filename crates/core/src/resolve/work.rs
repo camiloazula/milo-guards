@@ -9,7 +9,6 @@ impl Resolver {
     /// The work of placing `path` once (see `testing::mount_work`): what
     /// [`place`](Self::place) spends of a fresh resolver's budget, and the
     /// place.
-    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn mount_work(
         paths: &Paths,
         path: Spelling<'_>,
@@ -25,7 +24,6 @@ impl Resolver {
     /// [`place`](Self::place) spends of a fresh budget, how many places it
     /// reads the path as, and whether the tree of links this resolver reads
     /// is the one kept with the links (not one built for the call).
-    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn link_work(
         paths: &Paths,
         path: Spelling<'_>,
@@ -54,7 +52,6 @@ impl Resolver {
 
     /// The work each call of `place` on one resolver spends, in turn: the
     /// budget is the resolver's, shared by every question asked of it.
-    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn work_of_each(
         paths: &Paths,
         spellings: &[&str],
@@ -74,7 +71,6 @@ impl Resolver {
     /// The work each call of `picks_secret` on one resolver spends, in turn,
     /// and the words each picks: the budget is the resolver's, shared by every
     /// question asked of it.
-    #[cfg(any(feature = "__testing", test))]
     pub(crate) fn picks_work_of_each(
         paths: &Paths,
         spellings: &[&str],

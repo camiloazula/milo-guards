@@ -27,6 +27,7 @@ mod severity;
 mod startup;
 mod tables;
 mod windows;
+#[cfg(any(feature = "__testing", test))]
 mod work;
 
 use std::sync::Arc;
@@ -34,10 +35,13 @@ use std::sync::Arc;
 pub(crate) use land::{Prepared, MOST_LINKS, MOST_PARTS};
 #[cfg(any(feature = "__testing", test))]
 pub(crate) use land::{MOST_BUILD, MOST_HOPS, MOST_ROUNDS, MOST_TARGET, PART_BYTES};
-pub(crate) use mount::{folder_parts, MOST_WORK};
+pub(crate) use mount::folder_parts;
+#[cfg(any(feature = "__testing", test))]
+pub(crate) use mount::MOST_WORK;
 use mount::{Budget, Mounts};
 
 pub use device::{device, network, parts};
+#[cfg(any(feature = "__testing", test))]
 pub(crate) use matching::MOST_CLIMBING;
 use matching::{fold, is_globstar, same_fold, same_name};
 pub use windows::verbatim;

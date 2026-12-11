@@ -66,7 +66,9 @@ pub(crate) const MOST_BUILD: usize = 1 << 25;
 /// only known when it runs.
 pub(crate) const MOST_ROUNDS: usize = 8;
 
-/// No node, in the `u32` indices of the tree.
+/// No node, in the `u32` indices of the tree. A sentinel, not an `Option`,
+/// which would double the size of every node of a tree of up to a million
+/// names.
 const NONE: u32 = u32::MAX;
 
 /// Where a link's target starts from.
