@@ -24,7 +24,7 @@ pub(super) const TABLE_SIZE: usize = 128;
 /// `find -path` matches one, where a `*` and a `?` take a `/` too, can match
 /// a path below the folder `git` (the path of a repository's `.git` as the
 /// search spells it, `./.git`). It can when it matches one made of the names
-/// of what `.git` holds (see [`can_match_git_entry`]), up to six of them:
+/// of what `.git` holds (see [`can_match_git_entry`](super::can_match_git_entry)), up to six of them:
 /// `*/HEAD`, `./.git/*` and `*/refs/*` can, `*/__pycache__/*`, `*.o` and
 /// `./src/*` cannot. It also can when the pattern spells the `.git` part of
 /// the path with plain characters and goes on past it: such a pattern names
