@@ -6,6 +6,7 @@ use super::Checker;
 use crate::unit::Reads;
 use crate::unit::{may_split, unknown_start, Arg, Unit};
 use crate::Rule;
+use std::ops::ControlFlow;
 
 /// What a command or a script the guard does not read says.
 const UNREAD: &str = "runs editor commands the guard does not read";
@@ -187,61 +188,8 @@ fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
                 _ => {}
             }
         } else if let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
-            for (at, letter) in bundle.char_indices() {
-                let rest = &bundle[at + letter.len_utf8()..];
-                if letter == 'V' {
-                    let file = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-                    if !file.is_empty() {
-                        line.written.push(Arg::Known(file.to_string()));
-                    }
-                    break;
-                }
-                if letter == 'l' && nvim {
-                    let script = if rest.is_empty() || rest == "l" {
-                        iter.next()
-                    } else {
-                        None
-                    };
-                    line.unread = line.unread.or(script).or(Some(arg));
-                    return line;
-                }
-                let takes = match letter {
-                    'e' | 'E' => {
-                        line.ex = true;
-                        false
-                    }
-                    'R' | 'M' | 'm' => {
-                        line.read_only = true;
-                        false
-                    }
-                    's' => !line.ex,
-                    'w' => !rest.starts_with(|c: char| c.is_ascii_digit()),
-                    'c' | 'S' | 'u' | 'U' | 'i' | 'W' | 'T' | 't' | 'q' => true,
-                    _ => false,
-                };
-                if !takes {
-                    continue;
-                }
-                let value = if rest.is_empty() { iter.next() } else { None };
-                let given = value
-                    .and_then(Arg::known)
-                    .or((!rest.is_empty()).then_some(rest));
-                match letter {
-                    'c' => line.commands.push(given.ok_or(value.unwrap_or(arg))),
-                    's' | 'S' => {
-                        line.input_not_commands |= letter == 's';
-                        line.unread = line.unread.or(value).or(Some(arg));
-                    }
-                    'u' | 'U' if !matches!(given, Some("NONE" | "NORC" | "DEFAULTS")) => {
-                        line.unread = line.unread.or(value).or(Some(arg));
-                    }
-                    'i' | 'w' | 'W' if given != Some("NONE") => {
-                        let attached = (!rest.is_empty()).then(|| Arg::Known(rest.to_string()));
-                        line.written.extend(value.cloned().or(attached));
-                    }
-                    _ => {}
-                }
-                break;
+            if short_options(&mut line, arg, bundle, nvim, &mut iter).is_break() {
+                return line;
             }
         } else if text == "-" {
             // Out of ex mode, the text to edit is read from the input.
@@ -251,6 +199,75 @@ fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
         }
     }
     line
+}
+
+/// Reads the letters of the bundle `bundle` (the `-` taken off) of the option word `arg`,
+/// up to the first that takes a value. Breaks off the whole line when `nvim -l`
+/// runs a script, which the guard does not read.
+fn short_options<'a>(
+    line: &mut Line<'a>,
+    arg: &'a Arg,
+    bundle: &'a str,
+    nvim: bool,
+    iter: &mut std::slice::Iter<'a, Arg>,
+) -> ControlFlow<()> {
+    for (at, letter) in bundle.char_indices() {
+        let rest = &bundle[at + letter.len_utf8()..];
+        if letter == 'V' {
+            let file = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+            if !file.is_empty() {
+                line.written.push(Arg::Known(file.to_string()));
+            }
+            break;
+        }
+        if letter == 'l' && nvim {
+            let script = if rest.is_empty() || rest == "l" {
+                iter.next()
+            } else {
+                None
+            };
+            line.unread = line.unread.or(script).or(Some(arg));
+            return ControlFlow::Break(());
+        }
+        let takes = match letter {
+            'e' | 'E' => {
+                line.ex = true;
+                false
+            }
+            'R' | 'M' | 'm' => {
+                line.read_only = true;
+                false
+            }
+            's' => !line.ex,
+            'w' => !rest.starts_with(|c: char| c.is_ascii_digit()),
+            'c' | 'S' | 'u' | 'U' | 'i' | 'W' | 'T' | 't' | 'q' => true,
+            _ => false,
+        };
+        if !takes {
+            continue;
+        }
+        let value = if rest.is_empty() { iter.next() } else { None };
+        let given = value
+            .and_then(Arg::known)
+            .or((!rest.is_empty()).then_some(rest));
+        match letter {
+            'c' => line.commands.push(given.ok_or(value.unwrap_or(arg))),
+            's' | 'S' => {
+                line.input_not_commands |= letter == 's';
+                line.unread = line.unread.or(value).or(Some(arg));
+            }
+            'u' | 'U' if !matches!(given, Some("NONE" | "NORC" | "DEFAULTS")) => {
+                line.unread = line.unread.or(value).or(Some(arg));
+            }
+            'i' | 'w' | 'W' if given != Some("NONE") => {
+                let attached = (!rest.is_empty()).then(|| Arg::Known(rest.to_string()));
+                line.written.extend(value.cloned().or(attached));
+            }
+            _ => {}
+        }
+        break;
+    }
+    ControlFlow::Continue(())
 }
 
 /// An ex command given as an argument: its text, or the argument when it is
