@@ -3,6 +3,7 @@
 //! and `snake_case`, and `from_name` reads them back is core's one test of
 //! `RuleName`.
 
+use milo_guards_core::check_all_lists_every_variant;
 use milo_guards_core::testing::check_rule_names;
 use milo_guards_core::RuleName;
 use milo_guards_shell::Rule;
@@ -44,4 +45,9 @@ fn every_rule_has_its_wire_name() {
 #[test]
 fn the_rules_keep_the_promises_of_rule_name() {
     check_rule_names::<Rule>();
+}
+
+#[test]
+fn all_lists_every_rule() {
+    check_all_lists_every_variant!(Rule; Delete, WipeDisk, Overwrite, GitDiscard, GitRemote, GitHistory, Permissions, SystemSettings, ReadSecret, Elevated, RunDownloaded, RunInput, StopSystem, StopUnknown, SendSecret, DropData, DestroyResources, Unknown, Unreadable);
 }

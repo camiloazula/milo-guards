@@ -152,6 +152,60 @@ pub fn check_rule_names<R: RuleName>() {
     assert_eq!(R::from_name("DELETE"), None);
 }
 
+/// Checks that a rule type's `ALL` lists every variant, each once.
+///
+/// Name every variant: the `match` inside has no fallback arm, so a variant
+/// left out of the list fails to compile, and a variant left out of `ALL`
+/// fails the test. The variants must be fieldless.
+///
+/// ```
+/// use milo_guards_core::{check_all_lists_every_variant, RuleName};
+///
+/// #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// enum Rule {
+///     Delete,
+///     WipeDisk,
+/// }
+///
+/// impl RuleName for Rule {
+///     const ALL: &'static [Self] = &[Self::Delete, Self::WipeDisk];
+///
+///     fn name(self) -> &'static str {
+///         match self {
+///             Self::Delete => "delete",
+///             Self::WipeDisk => "wipe_disk",
+///         }
+///     }
+/// }
+///
+/// check_all_lists_every_variant!(Rule; Delete, WipeDisk);
+/// ```
+///
+/// # Panics
+///
+/// When `ALL` lacks a variant or lists one twice.
+#[macro_export]
+macro_rules! check_all_lists_every_variant {
+    ($rule:ident; $($variant:ident),+ $(,)?) => {{
+        let named = [$($rule::$variant),+];
+        for variant in named {
+            // No fallback arm: a variant not named above fails to compile.
+            match variant {
+                $($rule::$variant => {})+
+            }
+            assert!(
+                <$rule as $crate::RuleName>::ALL.contains(&variant),
+                "{variant:?} is missing from ALL"
+            );
+        }
+        assert_eq!(
+            <$rule as $crate::RuleName>::ALL.len(),
+            named.len(),
+            "ALL and the named variants differ in length"
+        );
+    }};
+}
+
 /// The rules `input` breaks under `judge`, in order.
 pub fn rules<R: RuleName>(input: &str, judge: impl Fn(&str) -> Assessment<R>) -> Vec<R> {
     judge(input)
@@ -241,6 +295,28 @@ mod tests {
     }
 
     #[test]
+    fn a_list_with_every_variant_passes_the_variants_check() {
+        crate::check_all_lists_every_variant!(Toy; Bad, Worse);
+    }
+
+    #[test]
+    #[should_panic(expected = "is missing from ALL")]
+    fn a_variant_missing_from_all_fails_the_variants_check() {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        enum Short {
+            One,
+            Two,
+        }
+        impl RuleName for Short {
+            const ALL: &'static [Self] = &[Self::One];
+            fn name(self) -> &'static str {
+                "short"
+            }
+        }
+        crate::check_all_lists_every_variant!(Short; One, Two);
+    }
+
+    #[test]
     #[should_panic(expected = "is listed twice in ALL")]
     fn a_rule_listed_twice_fails_the_names_check() {
         check_rule_names::<Twice>();
@@ -248,7 +324,7 @@ mod tests {
 
     /// A guard that calls `bad` and `worse` risky, and nothing else.
     fn judge(input: &str) -> Assessment<Toy> {
-        let found: Vec<_> = [("bad", Toy::Bad), ("worse", Toy::Worse)]
+        [("bad", Toy::Bad), ("worse", Toy::Worse)]
             .into_iter()
             .filter(|(word, _)| input.contains(word))
             .map(|(word, rule)| Finding {
@@ -257,12 +333,7 @@ mod tests {
                 target: None,
                 instead: None,
             })
-            .collect();
-        if found.is_empty() {
-            Assessment::Safe
-        } else {
-            Assessment::Risky(found)
-        }
+            .collect()
     }
 
     #[test]
