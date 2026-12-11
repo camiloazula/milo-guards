@@ -2,7 +2,7 @@
 //! functions that pass it on and the pipeline stages that feed it.
 
 use super::copies::{candidates, copied_by, network_device};
-use super::secrets::{mentions, text_mentions};
+use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
 use super::{last_option_value, Call, Copy, Flow, Hit};
 use crate::detect::Checker;
@@ -121,7 +121,15 @@ impl Checker<'_> {
                 continue;
             };
             let hit = self
-                .secret_of(unit, &copy.from, copy.whole, true, &empty)
+                .secret_of(
+                    unit,
+                    &copy.from,
+                    Lookup {
+                        home: copy.whole,
+                        glob: true,
+                    },
+                    &empty,
+                )
                 .or_else(|| {
                     copy.workspace
                         .then(|| self.workspace(unit, &copy.from))
@@ -226,7 +234,7 @@ impl Checker<'_> {
                 continue;
             };
             if redirect.input {
-                let Some(hit) = self.secret_of(first, &redirect.target, false, true, &flow.written)
+                let Some(hit) = self.secret_of(first, &redirect.target, Lookup::FILE, &flow.written)
                 else {
                     continue;
                 };

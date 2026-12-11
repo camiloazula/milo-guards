@@ -1,7 +1,7 @@
 //! What a piped `echo`, `printf` or `Write-Output` says to the client after it, as each shell
 //! reads its escapes.
 
-use super::options::{attached, runs, statement_text};
+use super::options::{attached, runs, statement_text, Holes};
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
@@ -315,10 +315,14 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
         };
     };
     let runs_any = rest.iter().any(runs);
-    let written = attached(&text, holes, runs_any);
+    let holes = Holes {
+        present: holes,
+        runs: runs_any,
+    };
+    let written = attached(&text, holes);
     let decoded = |shell: Option<&Quirks>| match shell {
         Some(shell) if unit.shell == Shell::Posix => {
-            attached(&echoed(&text, *shell).0, holes, runs_any)
+            attached(&echoed(&text, *shell).0, holes)
         }
         _ => written.clone(),
     };
@@ -371,7 +375,13 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
         let mut texts = Vec::new();
         for shell in &SHELLS {
             match printed(format, &args, *shell, left) {
-                Printed::Text(text) => texts.push(attached(&text, holey, false)),
+                Printed::Text(text) => texts.push(attached(
+                    &text,
+                    Holes {
+                        present: holey,
+                        runs: false,
+                    },
+                )),
                 Printed::Unknown => return None,
                 Printed::Over => {
                     over = true;
@@ -383,7 +393,7 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     });
     let said = match (said, format) {
         (None, Some(_)) => vec![NOTHING_KNOWN; SHELLS.len()],
-        (None, None) => vec![attached("", false, false); SHELLS.len()],
+        (None, None) => vec![attached("", Holes::default()); SHELLS.len()],
         (Some(said), _) => said,
     };
     let text = |at: usize| said.get(at).cloned().unwrap_or(NOTHING_KNOWN);
@@ -406,7 +416,13 @@ pub(super) fn output_said(unit: &Unit) -> Said {
         ' '
     };
     let said = joined(&words, separator)
-        .map_or(NOTHING_KNOWN, |(text, holes)| attached(&text, holes, false));
+        .map_or(NOTHING_KNOWN, |(text, holes)| attached(
+            &text,
+            Holes {
+                present: holes,
+                runs: false,
+            },
+        ));
     Said {
         texts: [said.clone(), said.clone(), said.clone(), said],
         newline: true,
@@ -430,7 +446,13 @@ pub(super) fn together<'a>(said: impl Iterator<Item = (&'a Arg, bool)>) -> Arg {
             text.push('\n');
         }
     }
-    attached(&text, holes, false)
+    attached(
+        &text,
+        Holes {
+            present: holes,
+            runs: false,
+        },
+    )
 }
 
 /// `texts` without one that is the same as an earlier one.

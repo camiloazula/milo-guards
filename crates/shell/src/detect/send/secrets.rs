@@ -17,6 +17,39 @@ use milo_guards_core::{Flavour, Sensitivity};
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+/// How a word is looked up for a secret.
+#[derive(Clone, Copy)]
+pub(super) struct Lookup {
+    /// Whether the home directory itself and any folder holding it count,
+    /// which hold secrets, for what copies a folder.
+    pub(super) home: bool,
+    /// Whether the shell expands a wildcard in the word: it does for a word
+    /// of its own, not for a part of one (`@f`).
+    pub(super) glob: bool,
+}
+
+impl Lookup {
+    /// A word of its own that names a file.
+    pub(super) const FILE: Self = Self {
+        home: false,
+        glob: true,
+    };
+    /// A word of its own that names a folder copied whole.
+    pub(super) const FOLDER: Self = Self {
+        home: true,
+        glob: true,
+    };
+}
+
+/// How the name of a file is matched against the names of secrets.
+#[derive(Clone, Copy)]
+struct Matching {
+    /// Whether a wildcard matches a leading dot.
+    hidden: bool,
+    /// Whether the shell expands a wildcard in the name.
+    glob: bool,
+}
+
 impl Checker<'_> {
     /// A secret the unit itself reads: the environment, the GPG secret
     /// keys, a file it is given, has on its input, or is handed the names of
@@ -43,7 +76,7 @@ impl Checker<'_> {
                 return stdin.cloned();
             }
             return list_file(&unit.args, &key)
-                .and_then(|file| self.secret_of(unit, &file, false, true, written));
+                .and_then(|file| self.secret_of(unit, &file, Lookup::FILE, written));
         }
         if dumps_environment(unit, &key) {
             return Some(Hit {
@@ -71,12 +104,12 @@ impl Checker<'_> {
             .iter()
             .map(AsRef::as_ref)
             .chain(&listed)
-            .find_map(|arg| self.secret_of(unit, arg, false, true, written))
+            .find_map(|arg| self.secret_of(unit, arg, Lookup::FILE, written))
             .or_else(|| {
                 let emptied = emptied.as_ref()?;
                 candidates(emptied, &key)
                     .iter()
-                    .find_map(|arg| self.secret_of(emptied, arg, false, true, written))
+                    .find_map(|arg| self.secret_of(emptied, arg, Lookup::FILE, written))
                     .map(|hit| self.as_written(unit, hit))
             })
             .or_else(|| self.archived(unit, &key, written))
@@ -93,7 +126,7 @@ impl Checker<'_> {
             return None;
         }
         archive.members.iter().find_map(|member| {
-            self.secret_of(unit, member, true, true, written)
+            self.secret_of(unit, member, Lookup::FOLDER, written)
                 .or_else(|| {
                     (!archive.leaves_out)
                         .then(|| self.workspace(unit, member))
@@ -288,23 +321,20 @@ impl Checker<'_> {
 
     /// The secret `arg` names, when it names one (see [`Self::secret_of`]),
     /// with the files the line wrote from one.
-    pub(super) fn secret(&self, unit: &Unit, arg: &Arg, home: bool, glob: bool) -> Option<Hit> {
-        self.secret_of(unit, arg, home, glob, &self.flow.written)
+    pub(super) fn secret(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
+        self.secret_of(unit, arg, lookup, &self.flow.written)
     }
 
-    /// The secret `arg` names, when it names one: `home` also counts the
-    /// home directory itself and any folder holding it, which hold them, for
-    /// what copies a folder. `glob` says whether the shell expands a wildcard
-    /// in it: it does for a word of its own, not for a part of one (`@f`).
+    /// The secret `arg` names, when it names one, looked up as `lookup` says.
     /// A file in `written` holds the secret it was written from.
     pub(super) fn secret_of(
         &self,
         unit: &Unit,
         arg: &Arg,
-        home: bool,
-        glob: bool,
+        lookup: Lookup,
         written: &HashMap<String, Hit>,
     ) -> Option<Hit> {
+        let Lookup { home, glob } = lookup;
         let from = self.ident_of(arg);
         // A brace list the shell spells out hands the program each word it
         // makes (`scp ~/.ssh/id_rsa{,.pub} host:`): each is read, as the read
@@ -316,7 +346,7 @@ impl Checker<'_> {
                 let target = arg.text().to_string();
                 return list
                     .iter()
-                    .find_map(|word| self.secret_of(unit, word, home, glob, written))
+                    .find_map(|word| self.secret_of(unit, word, lookup, written))
                     .map(|hit| Hit {
                         target: target.clone(),
                         from,
@@ -328,7 +358,7 @@ impl Checker<'_> {
         // the shell has not set is: the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
         if let Some(emptied) = crate::path::emptied(arg, unit.shell) {
-            if let Some(hit) = self.secret_of(unit, &emptied, home, glob, written) {
+            if let Some(hit) = self.secret_of(unit, &emptied, lookup, written) {
                 return Some(Hit {
                     target: arg.text().to_string(),
                     from,
@@ -364,7 +394,7 @@ impl Checker<'_> {
         }
         let words = match named {
             Some(words) => Some(words),
-            None => match self.words_of_place(unit, arg, text, home, glob) {
+            None => match self.words_of_place(unit, arg, text, lookup) {
                 PlaceWords::Public => return None,
                 PlaceWords::Secret(words) => Some(words),
                 PlaceWords::None => None,
@@ -418,13 +448,20 @@ impl Checker<'_> {
         unit: &Unit,
         arg: &Arg,
         text: &str,
-        home: bool,
-        glob: bool,
+        lookup: Lookup,
     ) -> PlaceWords {
+        let Lookup { home, glob } = lookup;
         if is_environ(text) {
             return PlaceWords::Secret(ENVIRONMENT);
         }
-        if let Some(words) = secret_name(text, unit.shell, unit.standing.hidden, glob) {
+        if let Some(words) = secret_name(
+            text,
+            unit.shell,
+            Matching {
+                hidden: unit.standing.hidden,
+                glob,
+            },
+        ) {
             return PlaceWords::Secret(words);
         }
         if public_key(text) {
@@ -620,7 +657,8 @@ fn public_key(text: &str) -> bool {
 /// pattern that can name an `.env` or `.envrc` file. Not a folder, a
 /// template (`.env.example`, `example.env`) or an encrypted copy
 /// (`.env.gpg`, `.env.vault`), which are made to be committed or sent.
-fn secret_name(text: &str, shell: Shell, hidden: bool, glob: bool) -> Option<&'static str> {
+fn secret_name(text: &str, shell: Shell, matching: Matching) -> Option<&'static str> {
+    let Matching { hidden, glob } = matching;
     let windows = shell != Shell::Posix;
     let separators: &[char] = if windows { &['/', '\\'] } else { &['/'] };
     if text.ends_with(separators) {

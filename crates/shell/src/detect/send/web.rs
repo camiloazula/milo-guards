@@ -6,7 +6,6 @@ use super::trace::is_parameter;
 use super::uploads::{gist_files, Upload};
 use super::MAX_CURL_GLOB;
 use crate::unit::{has_flag, operands, option_values, Arg, Unit};
-use crate::Shell;
 
 /// A file named in text; a device that is the input is `-`.
 pub(super) fn named(text: &str, word: bool) -> Upload {
@@ -361,7 +360,7 @@ pub(super) fn takes_input(unit: &Unit, key: &str) -> bool {
                 && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()
-                    .any(|arg| to_other_machine(arg, false, unit.shell == Shell::Posix))
+                    .any(|arg| to_other_machine(arg, false, unit.shell))
         }
         _ => SINKS.contains(&key),
     }

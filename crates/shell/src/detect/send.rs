@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 
+use self::secrets::Lookup;
 use super::Checker;
 use crate::located::Owned;
 use crate::unit::{Arg, Stage, Unit};
@@ -280,14 +281,28 @@ impl Checker<'_> {
         // A value inside a name of a file it sends may be empty when it runs.
         if let Some(emptied) = Self::emptied(unit) {
             for file in uploads(&emptied, key) {
-                if let Some(hit) = self.secret(&emptied, &file.arg, false, file.word) {
+                if let Some(hit) = self.secret(
+                    &emptied,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
                     self.sent(&self.as_written(unit, hit));
                 }
             }
         }
         for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
             for file in uploads(unit, key) {
-                if let Some(hit) = self.secret(unit, &file.arg, false, file.word) {
+                if let Some(hit) = self.secret(
+                    unit,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
                     self.sent(&hit);
                 } else if matches!(key, "curl" | "wget")
                     && file.arg.known().is_none()
@@ -343,7 +358,7 @@ impl Checker<'_> {
             let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()
-                .find_map(|arg| self.listed_secret(unit, arg, false, dotfiles));
+                .find_map(|arg| self.listed_secret(unit, arg, Lookup::FILE, dotfiles));
             if let Some(hit) = hit {
                 self.sent(&hit);
             }

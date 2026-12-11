@@ -62,14 +62,24 @@ pub(super) fn runs(arg: &Arg) -> bool {
     matches!(arg, Arg::Template { runs: true, .. })
 }
 
+/// The expansions in a word, as the parse found them.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Holes {
+    /// Whether the word has expansions in it.
+    pub(super) present: bool,
+    /// Whether an expansion runs a command.
+    pub(super) runs: bool,
+}
+
 /// `text` as the value of an option attached to it, as an argument: a
-/// template when it has expansions in it, which run a command when `runs`.
-pub(super) fn attached(rest: &str, holes: bool, runs: bool) -> Arg {
-    if holes {
+/// template when it has expansions in it, which run a command when `holes`
+/// says they do.
+pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
+    if holes.present {
         Arg::Template {
             text: rest.to_string(),
             source: rest.into(),
-            runs,
+            runs: holes.runs,
         }
     } else {
         Arg::Known(rest.to_string())
@@ -82,7 +92,13 @@ fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
     if matches!(arg, Arg::Unknown(_)) {
         Arg::Unknown(rest.to_string())
     } else {
-        attached(rest, holes, runs(arg))
+        attached(
+            rest,
+            Holes {
+                present: holes,
+                runs: runs(arg),
+            },
+        )
     }
 }
 
