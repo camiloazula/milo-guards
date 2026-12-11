@@ -13,18 +13,18 @@ a caller is here, what it changes inside a guard is in the commits.
 - Every public function that returns a value is now `#[must_use]` (the guards'
   `judge`, `find` and `judge_address` of the URL and secrets guards were the
   ones missing it, and the code reader's and the test kit's helpers), and
-  clippy denies one without it. A caller that dropped an answer gets a
-  warning.
+  clippy denies one without it. A caller that drops the value of one of these
+  gets a warning (`Assessment` was already `#[must_use]`, so the functions
+  that return it warned before; the lint now also covers the ones that
+  return something else).
 - `milo-guards-code`: `Act` and `Reading` implement `PartialEq` and `Eq`, and
   `Language` and `Understanding` implement `Hash`. `milo-guards-core`: `Paths`
   implements `PartialEq` and `Eq`, and `Link`, `Protected`, `Secret`,
   `ProtectedKind`, `Spelling` and `Assessment` implement `Hash`. Nothing a
   caller wrote stops building.
-- `milo-guards-core`: a new public module `reasons` holds, as `pub const`s, the
-  reasons and the ways out that the shell guard and the script guard say in
-  the same words (`UNREAD`, `TOO_LONG`, `DELETE_INSIDE`, and the rest). Both
-  guards take them from there, so a caller that compares a reason with one
-  of these can use the constant; no reason changed.
+- `milo-guards-core`: the reasons that the shell guard and the script guard
+  say in the same words now live in one hidden module, `reasons`, for the
+  guards' own use and not covered by semver. No reason changed.
 - `milo-guards-core`: `Assessment<R>` implements `FromIterator<Finding<R>>`:
   collecting findings gives `Safe` for none and `Risky` for any, so a caller
   that builds an assessment from findings (a test, a wrapper that merges
@@ -51,7 +51,9 @@ a caller is here, what it changes inside a guard is in the commits.
   `System`, `TopLevel`) in place of its words, so a caller that matched
   `Place::Top("the root of the disk")` matches `Place::Top(TopKind::DiskRoot)`
   and reads the words with `TopKind::words()`; the wording can change without
-  changing any match.
+  changing any match. `Place::Session` likewise holds a new `SessionKind`
+  (`Environment`, `Variables`) in place of its words, read with
+  `SessionKind::words()`.
 - `milo-guards-core`: the words of a `Protected` and a `Secret` are a
   `Cow<'static, str>`, so a caller that reads them from its own config no
   longer leaks them to get a `&'static str`. `Protected::file`, `folder` and

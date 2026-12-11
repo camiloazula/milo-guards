@@ -381,7 +381,8 @@ impl Reading {
 ///
 /// The arguments are in the order of the other functions of this crate
 /// (`locate`, `effect`, `explain`, `effect_paths`): the command, the shell,
-/// then the paths.
+/// then the paths. Each guard's `judge` takes its input first, then what it
+/// needs besides, in its own order.
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn judge(command: &str, shell: Shell, paths: &Paths) -> Assessment {
     Reading::new(command, shell, paths, Purpose::Judge)

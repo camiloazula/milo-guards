@@ -214,21 +214,16 @@ pub struct Span {
 #[must_use = "the assessment is the answer: it says what the text holds"]
 pub fn find(text: &str) -> Assessment {
     let scan = scan::scan(text);
-    if scan.hits.is_empty() {
-        return Assessment::Safe;
-    }
     let read = scan.reading.text();
-    Assessment::Risky(
-        scan.hits
-            .iter()
-            .map(|hit| Finding {
-                rule: hit.rule,
-                reason: hit.reason.to_string(),
-                target: Some(mask::target(read, hit)),
-                instead: None,
-            })
-            .collect(),
-    )
+    scan.hits
+        .iter()
+        .map(|hit| Finding {
+            rule: hit.rule,
+            reason: hit.reason.to_string(),
+            target: Some(mask::target(read, hit)),
+            instead: None,
+        })
+        .collect()
 }
 
 /// The byte ranges of everything [`find`] finds, in the order the text

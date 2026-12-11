@@ -93,9 +93,8 @@ impl<R> Assessment<R> {
 }
 
 /// An assessment of findings: [`Safe`](Assessment::Safe) when there are none,
-/// otherwise [`Risky`](Assessment::Risky) with every one, in order. It is the
-/// one place findings become an answer, so a guard never builds a `Risky` with
-/// an empty list.
+/// otherwise [`Risky`](Assessment::Risky) with every one, in order, none
+/// dropped or merged. Collecting never builds a `Risky` with an empty list.
 ///
 /// ```
 /// use milo_guards_core::{Assessment, Finding};

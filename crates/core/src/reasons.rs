@@ -1,6 +1,10 @@
 //! The reasons, and the ways out, that the shell guard and the script guard
 //! say in the same words.
 //!
+//! For the guards' own use: not covered by semver, and a caller should not
+//! compare a reason with these. They are sentence parts, not a list of
+//! answers.
+//!
 //! The script guard judges the code a shell line would give an interpreter,
 //! with the shell guard's rule names and reasons, so a caller sees one answer
 //! for `python3 -c '...'` and for the same code handed to the script guard.

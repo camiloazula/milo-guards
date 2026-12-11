@@ -1,5 +1,5 @@
-//! The deprecated `classify` is `judge` with the shell and the line the other
-//! way round, kept for one release.
+//! The deprecated `classify` is `judge` under its old name, with the same
+//! arguments, kept for one release.
 
 #![allow(deprecated, reason = "this is the test of the deprecated function")]
 
