@@ -151,7 +151,7 @@ pub(super) fn nomad<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'
         let at = usize::from(words.first().and_then(|word| word.known()) == Some("job"));
         if words.get(at).and_then(|word| word.known()) == Some("stop") {
             destroys(
-                Flagged::of(turned_on(args, "purge"), unread_option(args, shell)),
+                Flagged::written(turned_on(args, "purge")).or_unread(unread_option(args, shell)),
                 "stops a Nomad job and deletes it",
                 words.get(at + 1).copied(),
             )

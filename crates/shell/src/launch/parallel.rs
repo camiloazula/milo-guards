@@ -4,7 +4,7 @@
 //! stands (`{}`, `{.}`, `{1}`) or after the words when none does. `sem`
 //! (`parallel --semaphore`) runs its command once, with no value.
 
-use super::interpreters::{interpreter, is_interpreter, is_shell, shell};
+use super::interpreters::{interpreter, is_interpreter, is_shell, shell, Input};
 use super::{join, shell_word, Launch};
 use crate::located::Source;
 use crate::unit::{self, Arg, Reads, MAX_LEN};
@@ -274,7 +274,7 @@ struct Options {
 /// x.py`, not `sh -c '…'`) may run what it reads there ([`job_reads`]), and
 /// that reading is judged beside the jobs.
 pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
-    read(args, false, input)
+    read(args, Mode::Parallel { input })
 }
 
 /// `sem`, GNU parallel's `parallel --semaphore`: its options, as
@@ -282,11 +282,24 @@ pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
 /// without reading its input. With no command (`sem --wait`) it runs
 /// nothing.
 pub(super) fn sem(args: &[Arg]) -> Launch {
-    read(args, true, false)
+    read(args, Mode::Semaphore)
 }
 
-/// [`parallel`], or [`sem`] when `semaphore`.
-fn read(args: &[Arg], semaphore: bool, input: bool) -> Launch {
+/// Which program is read: `parallel` or `sem`.
+#[derive(Clone, Copy)]
+enum Mode {
+    /// `parallel`, which hands its own input to the job when it is `input`.
+    Parallel { input: bool },
+    /// `sem`, which runs its command once, reading no input.
+    Semaphore,
+}
+
+/// [`parallel`], or [`sem`] when `mode` says so.
+fn read(args: &[Arg], mode: Mode) -> Launch {
+    let (semaphore, input) = match mode {
+        Mode::Parallel { input } => (false, input),
+        Mode::Semaphore => (true, false),
+    };
     let Some(options) = read_options(args) else {
         return Launch::Opaque(UNREAD);
     };
@@ -419,7 +432,7 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
         let launch = if shell_reads {
             shell(&key, &args, Shell::Posix)
         } else {
-            interpreter(&key, &args, true, true)
+            interpreter(&key, &args, true, Input::Handed)
         };
         reads(&launch)
     });

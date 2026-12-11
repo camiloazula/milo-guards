@@ -3,6 +3,7 @@
 
 use super::archives::{archive, tar_members};
 use super::echo::{ansi_c, printed};
+use super::secrets::Lookup;
 use super::tables::{
     cloud_values, AZCOPY_VALUES, GSUTIL_VALUES, KEY_USERS, LOGIN_OPTIONS, RSYNC_VALUES, SCP_VALUES,
     SFTP_VALUES,
@@ -37,7 +38,8 @@ impl Checker<'_> {
         // read: `<<< $'cd x\nput .env'`.
         batches.extend(
             self.split
-                .redirects
+                .redirections
+                .files
                 .iter()
                 .filter(|redirect| redirect.text && redirect.units.contains(&at))
                 .filter_map(|redirect| ansi_c(redirect.target.text())),
@@ -52,12 +54,13 @@ impl Checker<'_> {
         }
         for nested in self
             .split
+            .output
             .nested
             .iter()
             .filter(|nested| nested.command.contains(&at))
         {
             for inside in nested.inside.clone() {
-                if let Some(text) = self.split.units.get(inside).and_then(printed) {
+                if let Some(text) = self.split.output.units.get(inside).and_then(printed) {
                     batches.push(text);
                 }
             }
@@ -66,7 +69,7 @@ impl Checker<'_> {
             for (file, recursive) in sftp_puts(&text) {
                 let file = Arg::Known(file);
                 let hit = self
-                    .secret(unit, &file, true, true)
+                    .secret(unit, &file, Lookup::FOLDER)
                     .or_else(|| recursive.then(|| self.workspace(unit, &file)).flatten());
                 if let Some(hit) = hit {
                     self.sent(&hit);
@@ -80,7 +83,7 @@ impl Checker<'_> {
     fn printed_before(&self, unit: &Unit) -> Option<String> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
         let at = *self.producers.get(&(stage.pipeline, stage.index - 1))?;
-        printed(self.split.units.get(at)?)
+        printed(self.split.output.units.get(at)?)
     }
 
     /// `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers given a
@@ -141,7 +144,6 @@ impl Checker<'_> {
         let from_input = matches!(key, "gsutil" | "gcloud")
             && verb(skip - 1, &["cp", "mv"])
             && has_flag(args, Some('I'), Some("read-paths-from-stdin"));
-        let posix = unit.shell == Shell::Posix;
         // A word that names a place of this machine as a remote one is the
         // place.
         let all: Vec<Cow<'_, Arg>> = all
@@ -155,7 +157,7 @@ impl Checker<'_> {
         else {
             return;
         };
-        if !to_other_machine(destination, matches!(key, "scp" | "sftp"), posix) {
+        if !to_other_machine(destination, matches!(key, "scp" | "sftp"), unit.shell) {
             return;
         }
         self.follows.set(Some(
@@ -163,11 +165,11 @@ impl Checker<'_> {
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
         ));
         for source in sources {
-            if to_other_machine(source, false, posix) {
+            if to_other_machine(source, false, unit.shell) {
                 continue;
             }
             let hit = self
-                .secret(unit, source, true, true)
+                .secret(unit, source, Lookup::FOLDER)
                 .or_else(|| whole.then(|| self.workspace(unit, source)).flatten())
                 .or_else(|| self.found_secret(unit, source));
             if let Some(hit) = hit {
@@ -191,12 +193,12 @@ impl Checker<'_> {
         &self,
         unit: &Unit,
         file: &Arg,
-        home: bool,
+        lookup: Lookup,
         dotfiles: bool,
     ) -> Option<Hit> {
-        self.secret(unit, file, home, true).or_else(|| {
+        self.secret(unit, file, lookup).or_else(|| {
             let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-            self.secret(unit, &root, home, true)
+            self.secret(unit, &root, lookup)
                 .or_else(|| dotfiles.then(|| self.workspace(unit, &root)).flatten())
         })
     }
@@ -216,7 +218,7 @@ impl Checker<'_> {
     /// [`Self::listed_secret`]), with the names that start with a dot.
     fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
-            .then(|| self.listed_secret(unit, file, true, true))
+            .then(|| self.listed_secret(unit, file, Lookup::FOLDER, true))
             .flatten()
     }
 
@@ -226,7 +228,7 @@ impl Checker<'_> {
         let producer = self
             .source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.units.get(at));
+            .and_then(|&at| self.split.output.units.get(at));
         producer.is_none_or(|producer| {
             producer.key().as_deref() != Some("ls")
                 || has_flag(&producer.args, Some('a'), Some("all"))
@@ -242,7 +244,7 @@ impl Checker<'_> {
         let (listed, _) = self.expand(unit, &Arg::Input);
         let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
-            if let Some(hit) = self.listed_secret(unit, file, true, dotfiles) {
+            if let Some(hit) = self.listed_secret(unit, file, Lookup::FOLDER, dotfiles) {
                 self.sent(&hit);
             } else if file.known().is_none() {
                 self.add(Rule::Unknown, "uploads the files its input names", None);
@@ -441,15 +443,14 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool
         }
         "rsync" => {
             let all = operands(args, &RSYNC_VALUES);
-            let posix = unit.shell == Shell::Posix;
             if let Some((destination, sources)) = all.split_last() {
-                if !to_other_machine(destination, false, posix) {
+                if !to_other_machine(destination, false, unit.shell) {
                     let whole = has_flag(args, Some('r'), Some("recursive"))
                         || has_flag(args, Some('a'), Some("archive"));
                     let sources = sources
                         .iter()
                         .copied()
-                        .filter(|source| !to_other_machine(source, false, posix))
+                        .filter(|source| !to_other_machine(source, false, unit.shell))
                         .collect();
                     if let Some(destination) = destination.known() {
                         into(
@@ -505,7 +506,8 @@ pub(super) fn network_device(text: &str) -> bool {
 /// only known when it runs that holds a colon, or (`unknown`) any
 /// destination only known when it runs. On POSIX (`posix`) there are no
 /// drives, so a one-letter host is a host too: `h:`, `h:/tmp`.
-pub(super) fn to_other_machine(arg: &Arg, unknown: bool, posix: bool) -> bool {
+pub(super) fn to_other_machine(arg: &Arg, unknown: bool, shell: Shell) -> bool {
+    let posix = shell == Shell::Posix;
     match arg {
         Arg::Known(text) => {
             remote(arg)

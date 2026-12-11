@@ -1,0 +1,105 @@
+//! Where each word of a line is in memory, to tell which of the split's words a rule was handed.
+
+use super::{Arg, Owned, Split};
+
+/// The unit [`Checker::unit`] is judging, which may be a copy of the one at
+/// `at` run from another folder: where its arguments and its program are
+/// in memory.
+#[derive(Clone, Copy)]
+pub(super) struct Current {
+    pub(super) args: usize,
+    pub(super) len: usize,
+    pub(super) program: usize,
+    pub(super) at: usize,
+}
+
+/// What an argument handed to a rule is, by where it is in memory: each
+/// unit's arguments, each unit's program and each redirect's file of the
+/// split, sorted by where they start. A rule hands on the argument it
+/// judged by reference, so its address is that argument's, and no other
+/// argument has it: no two equal words are told apart by what they read
+/// as, but by which one the rule was handed.
+#[derive(Default)]
+pub(super) struct Owners {
+    /// Where each starts and ends, and what it is.
+    pub(super) spans: Vec<(usize, usize, Owner)>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Owner {
+    Args(usize),
+    Program(usize),
+    Write(usize),
+    Read(usize),
+    Redirect(usize),
+}
+
+/// The size of an [`Arg`], which places one in a unit's arguments.
+const ARG: usize = size_of::<Arg>();
+
+/// Where `arg` is in memory.
+pub(super) fn address(arg: &Arg) -> usize {
+    std::ptr::from_ref(arg) as usize
+}
+
+impl Owners {
+    pub(super) fn of(split: &Split) -> Self {
+        let mut spans = Vec::new();
+        for (at, unit) in split.output.units.iter().enumerate() {
+            if let (Some(first), false) = (unit.args.first(), unit.args.is_empty()) {
+                let start = address(first);
+                spans.push((start, start + unit.args.len() * ARG, Owner::Args(at)));
+            }
+            let program = address(&unit.program);
+            spans.push((program, program + ARG, Owner::Program(at)));
+        }
+        for (at, write) in split.output.writes.iter().enumerate() {
+            let target = address(&write.target);
+            spans.push((target, target + ARG, Owner::Write(at)));
+        }
+        for (at, read) in split.output.reads.iter().enumerate() {
+            let target = address(&read.target);
+            spans.push((target, target + ARG, Owner::Read(at)));
+        }
+        for (at, redirect) in split.redirections.files.iter().enumerate() {
+            let target = address(&redirect.target);
+            spans.push((target, target + ARG, Owner::Redirect(at)));
+        }
+        spans.sort_by_key(|(start, _, _)| *start);
+        Self { spans }
+    }
+
+    /// What the argument at `address` is, when it is one of the split's.
+    pub(super) fn ident(&self, address: usize) -> Option<Owned> {
+        let at = self
+            .spans
+            .partition_point(|(start, _, _)| *start <= address);
+        let (start, end, owner) = *self.spans.get(at.checked_sub(1)?)?;
+        if address >= end || !(address - start).is_multiple_of(ARG) {
+            return None;
+        }
+        Some(match owner {
+            Owner::Args(unit) => Owned::Arg {
+                unit,
+                at: (address - start) / ARG,
+            },
+            Owner::Program(unit) => Owned::Program(unit),
+            Owner::Write(at) => Owned::Write(at),
+            Owner::Read(at) => Owned::Read(at),
+            Owner::Redirect(at) => Owned::Redirect(at),
+        })
+    }
+}
+
+impl Current {
+    pub(super) fn ident(self, address: usize) -> Option<Owned> {
+        if address == self.program {
+            return Some(Owned::Program(self.at));
+        }
+        let offset = address.checked_sub(self.args)?;
+        (offset < self.len * ARG && offset.is_multiple_of(ARG)).then_some(Owned::Arg {
+            unit: self.at,
+            at: offset / ARG,
+        })
+    }
+}

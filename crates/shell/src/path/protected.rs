@@ -6,10 +6,20 @@ use super::{brace_list, device, flavour, in_temp, start, within, ShellResolver, 
 use crate::unit::Arg;
 use crate::Shell;
 
+/// What a write to a path replaces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Replaces {
+    /// The file the path names.
+    Itself,
+    /// What a recursive copy to it can replace: the folders that hold a file
+    /// a tool runs on its own count too.
+    Below,
+}
+
 impl ShellResolver {
     /// The words of a file a tool runs on its own that a write to `arg`
     /// is, in a workspace folder at any depth (`.envrc`,
-    /// `.github/workflows/ci.yml`); with `below`, one a recursive copy to it
+    /// `.github/workflows/ci.yml`); with `Replaces::Below`, one a recursive copy to it
     /// can replace, so a folder that holds one counts too (`.github`).
     /// `None` for any other path, and for one the shell reads another way
     /// (a brace list, a device, a registry or other provider path).
@@ -18,10 +28,10 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-        below: bool,
+        replaces: Replaces,
     ) -> Option<&'static str> {
         let text = arg.known()?;
-        self.startup_of(text, self.reading(text, shell), hidden, below)
+        self.startup_of(text, self.reading(text, shell), hidden, replaces)
     }
 
     pub(super) fn startup_of(
@@ -29,7 +39,7 @@ impl ShellResolver {
         text: &str,
         shell: Shell,
         hidden: bool,
-        below: bool,
+        replaces: Replaces,
     ) -> Option<&'static str> {
         if brace_list(text)
             || device(text, shell).is_some()
@@ -42,13 +52,13 @@ impl ShellResolver {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider
                     .eq_ignore_ascii_case("filesystem")
-                    .then(|| self.startup_of(rest, shell, hidden, below))
+                    .then(|| self.startup_of(rest, shell, hidden, replaces))
                     .flatten();
             }
         }
         let flavour = flavour(shell);
         let ask = |spelling| {
-            if below {
+            if replaces == Replaces::Below {
                 self.core.startup_below(spelling, flavour, hidden)
             } else {
                 self.core.startup(spelling, flavour, hidden)

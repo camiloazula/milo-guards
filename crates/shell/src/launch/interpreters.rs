@@ -28,8 +28,7 @@ pub(super) use javascript::{bun, deno, reads_input};
 use names::py_lists;
 pub(crate) use names::{
     is_gem, is_interpreter, is_ipython, is_irb, is_jruby, is_node, is_py_launcher, is_python,
-    is_ruby, is_shell, is_ts_node, loads_ruby_libraries, own_args, py_picks_three, shell_family,
-    ShellFamily,
+    is_ruby, is_shell, is_ts_node, loads_ruby_libraries, own_args, py_picks_three, ShellFamily,
 };
 use options::{bundle_has_code, RUNS_GIVEN};
 pub(crate) use options::{code_options, options, ruby_tail, valued_options, Options};
@@ -45,6 +44,27 @@ use shells::generic_script;
 pub(crate) use shells::{dashed_options, single_dash, Dashed};
 pub(super) use shells::{shell, trap, trap_inherited};
 
+/// Whether an interpreter is handed an input: something piped into it, or a
+/// file redirected onto it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Input {
+    /// It is handed one.
+    Handed,
+    /// It is not.
+    Nothing,
+}
+
+impl Input {
+    /// `Handed` when `handed`.
+    pub(super) fn of(handed: bool) -> Self {
+        if handed {
+            Self::Handed
+        } else {
+            Self::Nothing
+        }
+    }
+}
+
 /// An interpreter runs code the guard does not read when it is given code inline
 /// or reads it from its input; a script file or a module is its own
 /// business. The flags that carry inline code differ per interpreter, so a
@@ -56,7 +76,8 @@ pub(super) use shells::{shell, trap, trap_inherited};
 /// input (something piped into it, a file redirected onto it): a line with
 /// nothing to run reads its input always under a POSIX shell, and under cmd
 /// and PowerShell only when it is handed one.
-pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: bool) -> Launch {
+pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) -> Launch {
+    let input = input == Input::Handed;
     let console = posix || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.

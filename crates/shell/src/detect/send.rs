@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 
+use self::secrets::Lookup;
 use super::Checker;
 use crate::located::Owned;
 use crate::unit::{Arg, Stage, Unit};
@@ -111,7 +112,7 @@ pub(super) struct Flow {
     /// The stage of an outer pipeline that a pipeline runs in.
     parent: HashMap<usize, Stage>,
     /// The files the line writes from a secret, by their key (see
-    /// [`crate::path::Resolver::file_key`]): each is that secret for the rest
+    /// [`crate::path::ShellResolver::file_key`]): each is that secret for the rest
     /// of the line.
     written: HashMap<String, Hit>,
     /// The first unit that sources a secret file (`source .env`), and what
@@ -233,15 +234,9 @@ impl Checker<'_> {
         );
     }
 
-    /// Sending a secret: an upload that names a file, a copy to another
-    /// machine, a program that sends what it is piped or redirected, and a
-    /// sender handed one by a substitution.
-    pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
-        if !self.flow.active {
-            return;
-        }
-        // What the line's flow comes to is the line's, whichever unit says
-        // it first.
+    /// Say what the line's flow comes to when it gave up: it is the line's,
+    /// whichever unit says it first.
+    fn say_flow_limits(&mut self) {
         if self.flow.unfollowed {
             self.flow.unfollowed = false;
             self.add_whole(
@@ -253,6 +248,34 @@ impl Checker<'_> {
             self.flow.unlisted = false;
             self.add_whole(Rule::Unreadable, "names too many paths to read");
         }
+    }
+
+    /// Send a file named with a value that may be empty when it runs.
+    fn send_emptied(&mut self, unit: &Unit, key: &str) {
+        if let Some(emptied) = Self::emptied(unit) {
+            for file in uploads(&emptied, key) {
+                if let Some(hit) = self.secret(
+                    &emptied,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
+                    self.sent(&self.as_written(unit, hit));
+                }
+            }
+        }
+    }
+
+    /// Sending a secret: an upload that names a file, a copy to another
+    /// machine, a program that sends what it is piped or redirected, and a
+    /// sender handed one by a substitution.
+    pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
+        if !self.flow.active {
+            return;
+        }
+        self.say_flow_limits();
         // A call of a function or an alias sends what it is given when its
         // body sends. (A use of an alias with words of its own is followed
         // by the command it runs, the alias's last command with the words
@@ -267,22 +290,23 @@ impl Checker<'_> {
         // the read rule reads it.
         let enclosing: Vec<_> = self
             .split
+            .output
             .bindings
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
         let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
-        // A value inside a name of a file it sends may be empty when it runs.
-        if let Some(emptied) = Self::emptied(unit) {
-            for file in uploads(&emptied, key) {
-                if let Some(hit) = self.secret(&emptied, &file.arg, false, file.word) {
-                    self.sent(&self.as_written(unit, hit));
-                }
-            }
-        }
+        self.send_emptied(unit, key);
         for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
             for file in uploads(unit, key) {
-                if let Some(hit) = self.secret(unit, &file.arg, false, file.word) {
+                if let Some(hit) = self.secret(
+                    unit,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
                     self.sent(&hit);
                 } else if matches!(key, "curl" | "wget")
                     && file.arg.known().is_none()
@@ -290,7 +314,7 @@ impl Checker<'_> {
                     // copies, and the words a function is called with in its
                     // call.
                     && (index > 0 || copies.is_empty())
-                    && !(unit.repeated && is_parameter(file.arg.text()))
+                    && !(unit.standing.repeated && is_parameter(file.arg.text()))
                 {
                     // A file only known when it runs, or one the value of an
                     // `--expand-…` option names where it runs, to send: any
@@ -338,7 +362,7 @@ impl Checker<'_> {
             let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()
-                .find_map(|arg| self.listed_secret(unit, arg, false, dotfiles));
+                .find_map(|arg| self.listed_secret(unit, arg, Lookup::FILE, dotfiles));
             if let Some(hit) = hit {
                 self.sent(&hit);
             }

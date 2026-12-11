@@ -19,7 +19,7 @@
 //! the length limit, 100 times what the line costs without the folder, and
 //! each such line a caller may be handed takes memory with the square of its
 //! length. The folder is shared by the commands now and the line takes about
-//! 17 MB; `src/unit.rs`'s own tests count the copies in every build.
+//! 17 MB; `src/unit/tests.rs` counts the copies in every build.
 //! `explain` still wrote the folder into each command's explanation, and
 //! its tree printed it for each: 420 MB, and 687 MB with the tree's 269 MB of
 //! text. The commands share one text of the folder now, the tree writes it

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use crate::unit::{self, Arg, Defining, OpensFrom, Split, Stage};
+use crate::unit::{self, Arg, Defining, OpensFrom, RepeatBody, Split, Stage};
 use crate::Rule;
 
 use self::assignments::{
@@ -111,7 +111,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     // it gives them.
     let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
     walker.noted();
-    walker.split.declares_unread |= assigned.unread;
+    walker.split.variables.declares_unread |= assigned.unread;
     for name in assigned.names {
         walker.split.reassign(&name);
     }
@@ -140,7 +140,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         );
     }
     walker.fork_bombs(tree.root_node());
-    walker.split.last_read = walker.last_command.clone();
+    walker.split.definitions.last_read = walker.last_command.clone();
 }
 
 /// What stands for an expansion in a template: a variable the guard cannot
@@ -365,9 +365,9 @@ impl Walker<'_> {
         {
             self.split.read_as_two(Some(node.kind()));
         }
-        let above = std::mem::replace(&mut self.split.at, level);
+        let above = std::mem::replace(&mut self.split.depth.tree_level, level);
         self.node(node, stage, level);
-        self.split.at = above;
+        self.split.depth.tree_level = above;
         self.leave(node, background);
     }
 
@@ -376,7 +376,7 @@ impl Walker<'_> {
     /// the walk recurses through, and whose frame is the deepest nesting's.
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, background: bool) -> bool {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return false;
@@ -384,7 +384,7 @@ impl Walker<'_> {
         if self.reads_again(node) {
             return false;
         }
-        self.split.branches += usize::from(background);
+        self.split.depth.branches += usize::from(background);
         if STATEMENTS.contains(&node.kind()) {
             self.split.statement();
             if std::mem::take(&mut self.awaiting) {
@@ -417,18 +417,18 @@ impl Walker<'_> {
             first = child;
         }
         if first.kind() == kinds::COMPOUND_STATEMENT {
-            let at = self.split.begin_repeat(false, false);
+            let at = self.split.begin_repeat(RepeatBody::Group);
             self.split.repeat_until(at, Some(first.id()));
         } else if first.kind() == kinds::COMMAND
             && first
                 .child_by_field_name("name")
                 .is_some_and(|name| bare_word(name, self.source, "do"))
         {
-            let at = self.split.begin_repeat(true, false);
+            let at = self.split.begin_repeat(RepeatBody::Do);
             self.split.repeat_until(at, None);
-            self.split.repeat_do = true;
+            self.split.zsh_repeat.do_next = true;
         } else {
-            let at = self.split.begin_repeat(false, true);
+            let at = self.split.begin_repeat(RepeatBody::Short);
             self.split.repeat_until(at, Some(node.id()));
         }
     }
@@ -448,7 +448,7 @@ impl Walker<'_> {
         if node.kind() == kinds::NEGATED_COMMAND {
             self.split.statement();
         }
-        self.split.branches -= usize::from(background);
+        self.split.depth.branches -= usize::from(background);
     }
 
     fn node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -613,7 +613,7 @@ impl Walker<'_> {
         first: usize,
         level: usize,
     ) -> usize {
-        if level + self.split.base > unit::MAX_TREE_DEPTH {
+        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
             self.split
                 .problem(Rule::Unreadable, "nests too deeply to read", None);
             return first;
@@ -631,14 +631,14 @@ impl Walker<'_> {
                 // `a && b 2>&1 | c`: only `b` is in the pipeline.
                 if next == 0 {
                     if let Some(list) = redirected_list(child) {
-                        let outer = self.split.parents.get(&pipeline).copied();
+                        let outer = self.split.output.pipeline_parents.get(&pipeline).copied();
                         self.unstaged = Some((list.id(), outer));
                     }
                 }
                 // A stage runs in a subshell of its own.
-                self.split.apart += 1;
+                self.split.depth.subshell += 1;
                 self.walk(child, Some(stage), level + 1);
-                self.split.apart -= 1;
+                self.split.depth.subshell -= 1;
                 self.unstaged = None;
                 next += 1;
             }
@@ -681,7 +681,7 @@ impl Walker<'_> {
     /// variable is then set from what runs in its words and from the
     /// variables they name, as `k=$(cat f)` is (`for k in $(cat f)`).
     fn loop_children(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         let mut cursor = node.walk();
         let values: Vec<Node<'_>> = node.children_by_field_name("value", &mut cursor).collect();
         let last = values.last().map(Node::id);
@@ -695,7 +695,7 @@ impl Walker<'_> {
                 self.walk_in(*child, stage, level + 1, background);
             }
             if Some(child.id()) == last {
-                end = self.split.units.len();
+                end = self.split.output.units.len();
             }
         }
         if let Some(variable) = node.child_by_field_name("variable") {

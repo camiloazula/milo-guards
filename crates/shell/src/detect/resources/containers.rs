@@ -60,12 +60,10 @@ pub(super) fn engine<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a>
         ("config", "rm" | "remove") => Destroys("deletes swarm configs", target),
         ("node", "rm" | "remove") => Destroys("removes nodes from a swarm", target),
         ("swarm", "leave") => destroys(
-            Flagged::of(
-                has_flag(after, Some('f'), None) || turned_on(after, "force"),
-                may_be_option(after, unit.shell, |start| {
+            Flagged::written(has_flag(after, Some('f'), None) || turned_on(after, "force"))
+                .or_unread(may_be_option(after, unit.shell, |start| {
                     could_be(start, Some('f'), Some("force"))
-                }),
-            ),
+                })),
             "leaves a swarm, even as its last manager",
             target,
         ),
@@ -198,10 +196,11 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
             Some("drain") => {}
             Some("prune") => {
                 return destroys(
-                    Flagged::of(
-                        turned_on(after, "confirm"),
-                        may_be_option(after, shell, |start| could_be(start, None, Some("confirm"))),
-                    ),
+                    Flagged::written(turned_on(after, "confirm")).or_unread(may_be_option(
+                        after,
+                        shell,
+                        |start| could_be(start, None, Some("confirm")),
+                    )),
                     "deletes old images, builds or deployments",
                     words(after, KUBECTL_VALUES).first().copied(),
                 )

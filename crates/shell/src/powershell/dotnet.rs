@@ -9,6 +9,7 @@ use crate::powershell::kinds;
 use crate::said::Said;
 use crate::startup;
 use crate::unit::{self, Arg, Stage, Unit};
+use crate::zipopt::Names;
 use crate::{Rule, Shell};
 
 /// The .NET methods that read a file they are given by name: `[IO.File]`'s
@@ -658,11 +659,14 @@ impl Walker<'_> {
         if let Some(Arg::Known(name)) = &named {
             let value = Arg::Unknown(unit::text(&node, self.source).to_string());
             if name.eq_ignore_ascii_case("NODE_OPTIONS") {
-                self.split.node_options.push(value.clone());
+                self.split.program_env.node_options.push(value.clone());
             }
             startup::environment(self.split, Some(name), value.clone(), self.depth);
             let sure = self.split.sure();
-            self.split.zip_env.set(name, &value, true, sure);
+            self.split
+                .program_env
+                .zip_env
+                .set(name, &value, Names::Folded, sure);
         } else {
             // A name only known when it runs may be `BASH_ENV`.
             startup::environment(

@@ -339,11 +339,10 @@ impl Reading {
                 path::directory_drive(&paths.home.to_string_lossy()),
                 path::mounts_windows(paths),
             ),
-            effect,
-            purpose == Purpose::Locate,
+            purpose,
         );
         let mut resolver = path::ShellResolver::new(paths);
-        resolver.made(&split.drives);
+        resolver.made(&split.powershell.drives);
         if effect {
             resolver.keep(paths);
         }
@@ -355,7 +354,7 @@ impl Reading {
                 .iter()
                 .map(|other| {
                     let mut resolver = path::ShellResolver::new(other);
-                    resolver.made(&split.drives);
+                    resolver.made(&split.powershell.drives);
                     if effect {
                         resolver.keep(other);
                     }

@@ -4,15 +4,17 @@
 
 use super::{
     add_aliased, add_plain, add_script, applet, assigned_before, both_readings, command_after,
-    coproc_groups, coproc_opens_only, env_sets, fed, find_exec, fish_codes, fish_files,
-    fish_launch, inner, is_assignment_word, is_ruby, keeps_its_words, launch, loads_foreign, named,
-    note_stepped_assignments, opens_group, repeat_opens_only, ruby_moved, runs_variable,
-    sets_environment, split_input, start, starts_command, tools, wrappers, zip_options, Hands,
-    Launch, Operands, ReadingShell, ShellFamily, MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
+    coproc_groups, coproc_opens_only, enter_shell, env_sets, fed, find_exec, fish_codes,
+    fish_files, fish_launch, inner, is_assignment_word, is_ruby, keeps_its_words, launch,
+    loads_foreign, named, note_stepped_assignments, opens_group, repeat_opens_only, ruby_moved,
+    runs_variable, sets_environment, split_input, start, starts_command, tools, wrappers,
+    zip_options, Hands, Launch, Launched, Operands, ShellFamily, MAX_FISH_CODES, MAX_FORKS,
+    MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
-use crate::unit::{Arg, Reads, Split, Unit};
+use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
+use crate::zipopt::Names;
 use crate::{dotglob, inline, startup, unit, Rule, Shell};
 
 /// [`add_unit`], where at most `wrappers` more may come off and the first
@@ -162,15 +164,15 @@ fn read_program(
         return None;
     }
     settle_program(split, &mut unit, &key);
-    let input = fed(&unit) || split.inherits_input > 0;
+    let input = fed(&unit) || split.depth.inherits_input > 0;
     if first_reading {
         note_beside_the_program(split, &unit, &key, depth);
     }
     // `repeat 3; do rm -rf build; done`: the `do` the walk read as the list
     // of the `repeat` before it runs the command after it.
-    if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
+    if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.zsh_repeat.do_next) {
         *given = Some(command_after(
-            Operands::of(&unit, split.dialect == Some(ShellFamily::Fish)),
+            Operands::of(&unit, split.reading_shell.family == Some(ShellFamily::Fish)),
             0,
             true,
         ));
@@ -206,7 +208,7 @@ fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>
 /// (`alias g=git; g clean -fdx` runs `git clean -fdx`), and say whether that
 /// added the unit: it did when the alias has more than one reading.
 fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -> bool {
-    !unit.aliased
+    !unit.read_as.aliased
         && unit.shell == Shell::Posix
         && !unit.args.is_empty()
         && unit
@@ -261,12 +263,13 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     // A move to a folder a variable holds is read with each value, as one
     // the line may make.
     let moves = matches!(key, "cd" | "chdir" | "pushd");
-    if !(split.spelled_reading && keeps_its_words(key, unit) && !(split.valued_reading && moves)) {
+    if !(split.readings.spelled && keeps_its_words(key, unit) && !(split.readings.valued && moves))
+    {
         return false;
     }
     // The reading with the values of variables is no list the guard fails
     // to spell out: it only is not made twice.
-    if !split.valued_reading {
+    if !split.readings.valued {
         split.unspelled(Some(unit.program.text()));
     }
     true
@@ -278,12 +281,12 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
 fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `ZIPOPT=-m zip …`: zip reads its options from there first, on Windows
     // too (`$env:ZIPOPT`, `set ZIPOPT=`).
-    if key == "zip" && !split.zip_env.is_empty() {
+    if key == "zip" && !split.program_env.zip_env.is_empty() {
         zip_options(split, unit);
     }
     // What the line sets for the program where it runs, which a runner reads
     // (`npm_config_call='…' npx`).
-    unit.argument_variables = split.argument_variables.clone();
+    unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
     if let Some(args) = crate::longs::whole(key, &unit.args) {
@@ -292,8 +295,8 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `time` is the shell's word only where it is written bare and the shell
     // has it: a path (`/usr/bin/time`) and a plain `sh`'s `time` are the
     // program, which runs its first word.
-    if key == "time" && (split.plain_sh || unit.program.text() != key) {
-        unit.plain_time = true;
+    if key == "time" && (split.reading_shell.plain || unit.program.text() != key) {
+        unit.form.plain_time = true;
     }
 }
 
@@ -321,9 +324,9 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
     }
     // What fish writes besides: its own output files, and what it keeps for
     // later shells.
-    let code = if split.dialect == Some(ShellFamily::Fish) {
+    let code = if split.reading_shell.family == Some(ShellFamily::Fish) {
         fish_files::Code::Fish
-    } else if split.other_shell {
+    } else if split.reading_shell.other {
         fish_files::Code::Other
     } else {
         fish_files::Code::Unknown
@@ -366,8 +369,8 @@ fn next_launch(
     if key == "start" && unit.shell == Shell::Posix && (split.on_windows() || split.mounted()) {
         return git_bash_start(split, unit);
     }
-    let fish = split.dialect == Some(ShellFamily::Fish);
-    let launched = launch(key, unit, input, fish);
+    let fish = split.reading_shell.family == Some(ShellFamily::Fish);
+    let launched = launch(key, unit, Launched { input, fish });
     let launched = if fish {
         fish_launch(key, unit, launched)
     } else {
@@ -404,7 +407,7 @@ fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
     // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
     // word steps over are in front of the command after them.
     if unit.shell == Shell::Posix
-        && (key == "coproc" || key == "do" || starts_command(key, split.dialect))
+        && (key == "coproc" || key == "do" || starts_command(key, split.reading_shell.family))
     {
         note_stepped_assignments(split, unit);
     }
@@ -438,9 +441,13 @@ fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch
     let names = match key {
         "env" => env_sets(&unit.args),
         key if unit.shell == Shell::Posix
-            && (key == "coproc" || starts_command(key, split.dialect)) =>
+            && (key == "coproc" || starts_command(key, split.reading_shell.family)) =>
         {
-            assigned_before(unit, launched, split.dialect == Some(ShellFamily::Fish))
+            assigned_before(
+                unit,
+                launched,
+                split.reading_shell.family == Some(ShellFamily::Fish),
+            )
         }
         _ => Vec::new(),
     };
@@ -485,7 +492,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // the group is taken off by the walk.
     if key == "coproc" && unit.shell == Shell::Posix && unit.wrappers.is_empty() {
         if let Some(groups) = coproc_opens_only(&unit.args) {
-            split.open_groups += groups;
+            split.zsh_repeat.open_groups += groups;
             return;
         }
     }
@@ -493,23 +500,27 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // and `repeat 3` with its body the statement after it.
     if key == "repeat" && unit.shell == Shell::Posix {
         if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
-            split.begin_repeat(opens_do, false);
-            split.open_groups += groups;
+            split.begin_repeat(if opens_do {
+                RepeatBody::Do
+            } else {
+                RepeatBody::Group
+            });
+            split.zsh_repeat.open_groups += groups;
             return;
         }
-        split.repeat_alone |= unit.args.len() == 1;
+        split.zsh_repeat.bare_count |= unit.args.len() == 1;
     }
     // What `find` picks is handed to the programs its `-exec` runs.
-    let first = split.units.len();
+    let first = split.output.units.len();
     if key == "find" && unit.shell == Shell::Posix {
         find_exec(split, &unit, depth);
     }
-    let execs = first..split.units.len();
+    let execs = first..split.output.units.len();
     // `NODE_OPTIONS='--require ./x.js' npm test`: every node the program
     // starts loads the module first, code the line does not show. A builtin
     // that starts nothing starts no node.
     if !STARTS_NOTHING.contains(&key) {
-        if let Some(value) = split.node_options.preload() {
+        if let Some(value) = split.program_env.node_options.preload() {
             let value = value.text().to_string();
             split.problem(
                 Rule::Unknown,
@@ -518,7 +529,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
             );
         }
     }
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     split.nest(execs, at..at + 1);
 }
@@ -530,12 +541,12 @@ fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Uni
     // npm's config on as environment variables and loads `--env-file`; `bun
     // run` loads `.env`. What it starts has an environment the line does not
     // show.
-    split.environment += 1;
+    split.program_env.own_environments += 1;
     // `Start-Process -RedirectStandardInput f` feeds the program it starts
     // the file, which is the next unit.
     if key == "start-process" {
         if let Some(file) = wrappers::standard_input(unit) {
-            let at = split.units.len();
+            let at = split.output.units.len();
             split.redirect(at..at + 1, file, true);
         }
     }
@@ -555,13 +566,13 @@ fn add_commands(
     let input = (key == "split")
         .then(|| split_input(key, &unit.args))
         .flatten();
-    let start = split.units.len() + 1;
+    let start = split.output.units.len() + 1;
     // fish's `-c` commands are fish's own.
-    let outer_shell = ReadingShell::enter(split, key);
+    let outer_shell = enter_shell(&mut split.reading_shell, key);
     run_commands(split, unit, shell, commands, moves, depth);
-    outer_shell.restore(split);
+    split.reading_shell.restore(outer_shell);
     if let Some(file) = input {
-        let end = split.units.len();
+        let end = split.output.units.len();
         if start < end {
             split.redirect(start..end, file, true);
         }
@@ -586,7 +597,7 @@ fn add_inline(
         split.push(unit);
         return;
     }
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     inline::apply_all(split, at, language, code, depth + 1);
     split.launch_done();
@@ -652,7 +663,7 @@ pub(super) fn runs_after(
     // So is the `done` that closes the list of a `do` the walk read as a
     // `repeat`'s (`repeat 3; do { …; }; done`).
     if unit.shell == Shell::Posix
-        && (key == "coproc" || key == "do" || starts_command(&key, split.dialect))
+        && (key == "coproc" || key == "do" || starts_command(&key, split.reading_shell.family))
     {
         // zsh's `repeat N` runs what comes after its count again and again:
         // a loop whose body the grammar does not see. Its body is a group
@@ -660,32 +671,45 @@ pub(super) fn runs_after(
         // chain of `&&`, `||` and `|` the command after it starts.
         if key == "repeat" {
             let after = own.get(1).and_then(Arg::known);
-            split.begin_repeat(
-                after == Some("do"),
-                !after.is_some_and(|word| word == "do" || opens_group(word)),
-            );
+            split.begin_repeat(if after == Some("do") {
+                RepeatBody::Do
+            } else if after.is_some_and(opens_group) {
+                RepeatBody::Group
+            } else {
+                RepeatBody::Short
+            });
         }
         let program = if opens_group(&key) {
             key.matches('{').count()
         } else {
             0
         };
-        split.open_groups += program + coproc_groups(own);
+        split.zsh_repeat.open_groups += program + coproc_groups(own);
         unknown_assignment(split, own);
     }
     // `env X=$(f) cmd`, `env PATH=$PATH:/x make`: as `time` does.
     if key == "env" && unit.shell == Shell::Posix {
         unknown_assignment(split, own);
     }
-    split.environment += usize::from(sets_environment(&key, &unit, start, split.dialect));
+    split.program_env.own_environments += usize::from(sets_environment(
+        &key,
+        &unit,
+        start,
+        split.reading_shell.family,
+    ));
     split
+        .program_env
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
     split
+        .program_env
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false, true);
+        split
+            .program_env
+            .zip_env
+            .set(name, &value, Names::Exact, true);
     }
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
@@ -733,20 +757,30 @@ pub(super) fn runs_from_input(
     // file holds, as if it were redirected onto its input.
     if key == "xargs" {
         if let Some(file) = wrappers::arg_file(unit.args.get(..start).unwrap_or_default()) {
-            let at = split.units.len();
+            let at = split.output.units.len();
             split.read(unit.shell, file.clone());
             split.redirect(at..at + 1, file, true);
         }
     }
-    split.environment += usize::from(sets_environment(&key, &unit, start, split.dialect));
+    split.program_env.own_environments += usize::from(sets_environment(
+        &key,
+        &unit,
+        start,
+        split.reading_shell.family,
+    ));
     split
+        .program_env
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
     split
+        .program_env
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false, true);
+        split
+            .program_env
+            .zip_env
+            .set(name, &value, Names::Exact, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
@@ -782,7 +816,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, d
 /// A script only known when it runs: a download when it is a process
 /// substitution that downloads (`bash <(curl …)`), and not read otherwise.
 pub(super) fn unread_script(split: &mut Split, script: &Arg) {
-    if split.downloads.contains(script.text()) {
+    if split.output.downloads.contains(script.text()) {
         split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
     } else {
         split.problem(
@@ -806,7 +840,7 @@ pub(super) fn run_commands(
     moves: bool,
     depth: usize,
 ) {
-    let at = split.units.len();
+    let at = split.output.units.len();
     split.push(unit);
     for command in commands {
         let Arg::Known(text) = command else {
@@ -829,7 +863,7 @@ pub(super) fn run_commands(
         if moves {
             split.move_unknown("the folder it runs in");
         }
-        let first = split.units.len();
+        let first = split.output.units.len();
         // Placed at the command: the archiver's arguments say what it
         // runs, not where in them it is.
         split.launch_done();
@@ -837,7 +871,7 @@ pub(super) fn run_commands(
         if let Some(place) = outer_dir {
             split.restore_dir(place);
         }
-        split.nest(at..at + 1, first..split.units.len());
+        split.nest(at..at + 1, first..split.output.units.len());
         split.restore_hidden(outer);
     }
 }

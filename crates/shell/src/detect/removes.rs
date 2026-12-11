@@ -7,6 +7,15 @@ use crate::said::Said;
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
+/// What a program deletes of a link it is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OfLink {
+    /// The link itself, not what it points to.
+    Itself,
+    /// What the link points to, as every other delete is judged.
+    Followed,
+}
+
 impl Checker<'_> {
     pub(super) fn delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         self.delete_matching(unit, targets, verb, false);
@@ -22,7 +31,12 @@ impl Checker<'_> {
     pub(super) fn delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, false, None, !unit.followed);
+                let link = if unit.acts.followed {
+                    OfLink::Followed
+                } else {
+                    OfLink::Itself
+                };
+                checker.delete_one(unit, target, verb, false, None, link);
             });
         }
     }
@@ -40,7 +54,7 @@ impl Checker<'_> {
     }
 
     /// [`Checker::delete`] of what a search finds, where `picks` says which
-    /// names of file it may act on (see [`Resolver::place_picked`]).
+    /// names of file it may act on (see [`ShellResolver::place_picked`]).
     pub(super) fn delete_found(
         &mut self,
         unit: &Unit,
@@ -61,13 +75,13 @@ impl Checker<'_> {
     ) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, hidden, picks, false);
+                checker.delete_one(unit, target, verb, hidden, picks, OfLink::Followed);
             });
         }
     }
 
-    /// [`Checker::delete_picked`] of one target; `itself` says the program
-    /// deletes a link it is given (see [`Checker::delete_link`]).
+    /// [`Checker::delete_picked`] of one target; `link` says whether the
+    /// program deletes a link it is given (see [`Checker::delete_link`]).
     fn delete_one(
         &mut self,
         unit: &Unit,
@@ -75,12 +89,12 @@ impl Checker<'_> {
         verb: &str,
         hidden: bool,
         picks: Option<&dyn Fn(&str) -> bool>,
-        itself: bool,
+        link: OfLink,
     ) {
         {
             let (found, listed_hidden) = self.expand(unit, target);
             let scope = Scope {
-                hidden: unit.hidden || listed_hidden || hidden,
+                hidden: unit.standing.hidden || listed_hidden || hidden,
                 ..unit.scope()
             };
             for arg in found {
@@ -94,7 +108,7 @@ impl Checker<'_> {
                         self.resolver
                             .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
                     }
-                    None if itself => self.resolver.place_name(
+                    None if link == OfLink::Itself => self.resolver.place_name(
                         scope.dir,
                         &arg,
                         unit.shell,
@@ -136,7 +150,7 @@ impl Checker<'_> {
     /// is the link, unless a trailing separator says to go through it. Every
     /// other move is judged through the link.
     pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
-        self.move_from(unit, sources, verb, !unit.followed);
+        self.move_from(unit, sources, verb, !unit.acts.followed);
     }
 
     /// [`Checker::move_away`]; `itself` says the program moves a link it is

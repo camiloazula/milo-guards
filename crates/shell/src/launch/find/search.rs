@@ -762,7 +762,15 @@ impl Parser<'_> {
                         if self.name_bytes > MAX_PATTERN_BYTES {
                             return Err(Unread);
                         }
-                        name_test(&raw, fold, text.ends_with("lname"))
+                        name_test(
+                            &raw,
+                            fold,
+                            if text.ends_with("lname") {
+                                Tested::Link
+                            } else {
+                                Tested::Name
+                            },
+                        )
                     }
                     None => Node::Fixed([Tri::Maybe; PLACES]),
                 }
@@ -844,9 +852,9 @@ impl Parser<'_> {
 /// A test of a name (`-name`, `-iname`, and `-lname`, `-ilname`, read alike,
 /// since a link may be named anything): for `.git`, whether the pattern
 /// matches its name; for an entry inside it, whether it can match one of the
-/// names `.git` holds. `link` says it tests what a link points to, which a
-/// file asked about by its name alone may be.
-fn name_test(raw: &str, fold: bool, link: bool) -> Node {
+/// names `.git` holds. `tested` says whether it tests what a link points to,
+/// which a file asked about by its name alone may be.
+fn name_test(raw: &str, fold: bool, tested: Tested) -> Node {
     let Some(read) = fnmatch(raw) else {
         return Node::Fixed([Tri::Maybe; PLACES]);
     };
@@ -867,8 +875,17 @@ fn name_test(raw: &str, fold: bool, link: bool) -> Node {
         raw: raw.to_string(),
         read,
         fold,
-        link,
+        link: tested == Tested::Link,
     }
+}
+
+/// What a test of a name is run on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tested {
+    /// The name of the entry (`-name`, `-iname`).
+    Name,
+    /// What a link points to (`-lname`, `-ilname`).
+    Link,
 }
 
 /// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type

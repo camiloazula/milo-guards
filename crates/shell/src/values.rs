@@ -13,9 +13,13 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+mod held;
+
 use crate::startup;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
+
+pub(crate) use held::held;
 
 /// The most distinct values kept for one variable: past it the variable is
 /// only known when it runs.
@@ -562,164 +566,6 @@ impl Values {
     }
 }
 
-/// The most variables one command's words are read with the values of
-/// together.
-const MOST_HELD_NAMES: usize = 3;
-
-/// The most readings the values of those make together.
-const MOST_HELD_READINGS: usize = 64;
-
-/// The most words one value is read as when a command expands it outside
-/// quotes: a value that splits into more is not read, and the word is `lost`.
-const MOST_SPLIT: usize = 16;
-
-/// What the line gives the variables a command's words expand.
-#[derive(Debug, Default)]
-pub(crate) struct Held {
-    /// The values as loop bindings, in groups each read with its variables
-    /// together.
-    pub(crate) groups: Vec<Vec<unit::Binding>>,
-    /// Whether a word is read with fewer values than the line gives: a
-    /// variable has more than are kept, or the words expand more variables,
-    /// or the values make more readings, than are read together.
-    pub(crate) lost: bool,
-    /// Whether a word expands a variable with a value outside quotes that
-    /// splits differently at the `IFS` the line sets, which is only known
-    /// when it runs: a value of letters and digits alone is the same
-    /// wherever it splits.
-    pub(crate) split_unknown: bool,
-}
-
-/// The values the line gives the variables the words `args` expand, as
-/// loop bindings, to read the words with each in place of its variable: a
-/// word only known when it runs that expands variables the line gives a
-/// value written out. Every value of a variable counts, whichever the
-/// variable holds where the words are read. The bindings come in groups, each
-/// read with its variables together: all of them when they are few and their
-/// values make few readings, else the variables of each word, when those are
-/// few and their values make few readings, so that a word is still read with
-/// its values. A word whose own variables are more than that is `lost`, and
-/// so is one with a variable that has more values than are kept. Empty when
-/// no variable in the words has a value.
-pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
-    let mut held = Held::default();
-    if values.is_empty() {
-        return held;
-    }
-    let splits = values.splits();
-    // The variables the words expand that the line gives values, once each,
-    // and by word the ones it expands.
-    let mut bindings: Vec<unit::Binding> = Vec::new();
-    let mut at: HashMap<String, Option<usize>> = HashMap::new();
-    let mut words: Vec<Vec<usize>> = Vec::new();
-    let mut seen: HashSet<Vec<usize>> = HashSet::new();
-    // The variables some word expands outside quotes, where a value splits.
-    let mut split: HashSet<String> = HashSet::new();
-    for arg in args {
-        let source = match arg {
-            Arg::Unknown(source) => source.as_str(),
-            Arg::Template { source, .. } => source,
-            _ => continue,
-        };
-        split.extend(
-            crate::effect::operands::expansions(source)
-                .into_iter()
-                .filter(|expansion| !expansion.quoted)
-                .filter_map(|expansion| expansion.name),
-        );
-    }
-    for arg in args {
-        let source = match arg {
-            Arg::Unknown(source) => source.as_str(),
-            Arg::Template { source, .. } => source,
-            _ => continue,
-        };
-        let mut word: Vec<usize> = Vec::new();
-        for expansion in crate::effect::operands::expansions(source) {
-            let Some(name) = expansion.name else {
-                continue;
-            };
-            let index = if let Some(index) = at.get(&name) {
-                *index
-            } else {
-                let index = values.kept_by_use(&name).and_then(|(texts, dropped)| {
-                    held.lost |= dropped;
-                    // A value that splits into more words than are read is
-                    // not read, and the word is `lost`; one expanded only
-                    // inside quotes stays one word, whatever it holds.
-                    let all = texts.len();
-                    let texts: Vec<String> = texts
-                        .iter()
-                        .filter(|text| {
-                            !split.contains(&name) || splits.most_fields(text) <= MOST_SPLIT
-                        })
-                        .cloned()
-                        .collect();
-                    held.lost |= texts.len() != all;
-                    (!texts.is_empty()).then(|| {
-                        bindings.push(unit::Binding {
-                            variable: name.clone(),
-                            words: texts,
-                            ifs: Rc::clone(&splits),
-                            units: 0..0,
-                            reads: 0..0,
-                        });
-                        bindings.len() - 1
-                    })
-                });
-                at.insert(name, index);
-                index
-            };
-            if let Some(index) = index.filter(|index| !word.contains(index)) {
-                word.push(index);
-            }
-        }
-        if !word.is_empty() && seen.insert(word.clone()) {
-            words.push(word);
-        }
-    }
-    if bindings.is_empty() {
-        return held;
-    }
-    held.split_unknown = splits.unknown
-        && bindings.iter().any(|binding| {
-            split.contains(&binding.variable)
-                && binding
-                    .words
-                    .iter()
-                    .any(|word| !word.chars().all(|c| c.is_ascii_alphanumeric()))
-        });
-    let readings = |of: &[usize]| {
-        of.iter()
-            .try_fold(1_usize, |count, index| {
-                count.checked_mul(bindings.get(*index)?.words.len())
-            })
-            .filter(|count| *count <= MOST_HELD_READINGS)
-            .filter(|_| of.len() <= MOST_HELD_NAMES)
-    };
-    let every: Vec<usize> = (0..bindings.len()).collect();
-    let groups: Vec<Vec<usize>> = if readings(&every).is_some() {
-        vec![every]
-    } else {
-        // Each word is read with the values of its own variables, and one
-        // with more than are read together is not read with them.
-        let (read, lost): (Vec<_>, Vec<_>) =
-            words.into_iter().partition(|word| readings(word).is_some());
-        held.lost |= !lost.is_empty();
-        read
-    };
-    held.groups = groups
-        .into_iter()
-        .map(|group| {
-            group
-                .into_iter()
-                .filter_map(|index| bindings.get(index).cloned())
-                .collect()
-        })
-        .collect();
-    held
-}
-
 /// A `${name<op>word}`, as [`defaulted`] reads it.
 pub(crate) struct Defaulted<'a> {
     /// The variable it names.
@@ -842,7 +688,7 @@ fn run(split: &mut Split, text: &str, depth: usize) {
 pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth: usize) {
     let mut said = false;
     for name in names {
-        let followed = split.values.follow(name);
+        let followed = split.variables.values.follow(name);
         if followed.unknown.is_some() && !said {
             said = true;
             split.problem(Rule::Unknown, UNKNOWN, Some(site));
@@ -856,7 +702,7 @@ pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth:
 /// `${!name}` reads the variable the value of `name` names, with its
 /// subscript read as arithmetic.
 pub(crate) fn indirect(split: &mut Split, name: &str, site: &str, depth: usize) {
-    let Some(entry) = split.values.set.get(name) else {
+    let Some(entry) = split.variables.values.set.get(name) else {
         return;
     };
     let unknown = entry.unknown.is_some();
@@ -888,7 +734,7 @@ pub(crate) fn referenced(split: &mut Split, value: &Value, depth: usize) {
 /// `${name@P}` expands the value of `name` as a prompt: its escapes decoded,
 /// then its expansions and command substitutions.
 pub(crate) fn prompt(split: &mut Split, name: &str, site: &str, depth: usize) {
-    let Some(entry) = split.values.set.get(name) else {
+    let Some(entry) = split.variables.values.set.get(name) else {
         return;
     };
     let unknown = entry.unknown.is_some();

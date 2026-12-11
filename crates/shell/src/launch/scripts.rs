@@ -7,7 +7,7 @@ use super::{
 };
 use crate::fish::Spelling;
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Split, Unit};
+use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
 use crate::{dotglob, extended, fish, unit, Rule, Shell};
 
 /// What the commands fish is given make of `key`, which `launch` read as
@@ -188,8 +188,17 @@ pub(super) fn add_plain(
     (wrappers, used): (usize, usize),
     script: Launch,
 ) {
-    split.plain_reading = true;
+    split.reading_shell.plain_reading = true;
     add_launched(split, unit, depth, wrappers - used, Some(script));
+}
+
+/// Which reading of a script a `sh` is given is made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reading {
+    /// The first, as bash or any other shell reads it.
+    First,
+    /// The second, as dash reads it (see [`both_readings`]).
+    Second,
 }
 
 /// Whether `time` in the script the program `key` runs is the program, not
@@ -197,7 +206,8 @@ pub(super) fn add_plain(
 /// reading (`second`) of what a `sh` is given (see [`both_readings`]). Any
 /// other shell has the word, and what is not a shell (`eval`, `trap`) runs
 /// its script where it stands (`outer`).
-pub(super) fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
+pub(super) fn time_is_program(key: &str, outer: bool, reading: Reading) -> bool {
+    let second = reading == Reading::Second;
     match ShellFamily::of(key) {
         Some(ShellFamily::Dash) if !key.starts_with("posh") => true,
         Some(ShellFamily::Ash) => true,
@@ -207,43 +217,65 @@ pub(super) fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
     }
 }
 
-/// What the walk knows of the shell whose commands it reads, saved while the
-/// commands of a script of another shell are read.
-pub(super) struct ReadingShell {
-    dialect: Option<ShellFamily>,
-    other_shell: bool,
-    plain_sh: bool,
+/// Start reading the commands the program `key` runs, and give back what the
+/// shell read before was, to put back once they are read. What csh, tcsh and
+/// fish are given is read with the POSIX grammar, and is theirs: `setenv` and
+/// `set -x` export.
+pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell {
+    let plain = std::mem::take(&mut reading.plain_reading);
+    let outer = *reading;
+    if is_shell(key) {
+        reading.family = foreign_dialect(key);
+        reading.other = reading.family != Some(ShellFamily::Fish);
+    } else if runs_users_shell(key) {
+        // The user's own shell, which may be fish, whatever shell's code
+        // the program is named in.
+        reading.family = None;
+        reading.other = false;
+    }
+    reading.plain = time_is_program(
+        key,
+        outer.plain,
+        if plain {
+            Reading::Second
+        } else {
+            Reading::First
+        },
+    );
+    outer
 }
 
-impl ReadingShell {
-    /// Start reading the commands the program `key` runs, and keep what the
-    /// shell read before was. What csh, tcsh and fish are given is read with
-    /// the POSIX grammar, and is theirs: `setenv` and `set -x` export.
-    pub(super) fn enter(split: &mut Split, key: &str) -> Self {
-        let plain = std::mem::take(&mut split.plain_reading);
-        let outer = Self {
-            dialect: split.dialect,
-            other_shell: split.other_shell,
-            plain_sh: split.plain_sh,
-        };
-        if is_shell(key) {
-            split.dialect = foreign_dialect(key);
-            split.other_shell = split.dialect != Some(ShellFamily::Fish);
-        } else if runs_users_shell(key) {
-            // The user's own shell, which may be fish, whatever shell's code
-            // the program is named in.
-            split.dialect = None;
-            split.other_shell = false;
+/// The script `script` the program `key` runs, as it is read, and the text it
+/// was written as when that is not what is read.
+///
+/// A `trap` action in double quotes is expanded when the trap is set and its
+/// result read as code when it runs, as `eval "…"` does: whatever an
+/// expansion holds becomes code. The text around the expansions is still
+/// read. A script written as an ANSI-C word (`bash -c $'…'`) is the text it
+/// decodes to, where the line is read in a shell that has them (`posix`).
+fn script_to_read(
+    split: &mut Split,
+    key: &str,
+    script: Arg,
+    posix: bool,
+) -> (Arg, Option<Box<str>>) {
+    match script {
+        Arg::Template {
+            text,
+            source: written,
+            ..
+        } if key == "trap" => {
+            split.problem(
+                Rule::Unknown,
+                "runs a script only known when it runs",
+                Some(&written),
+            );
+            (Arg::Known(text), Some(written))
         }
-        split.plain_sh = time_is_program(key, outer.plain_sh, plain);
-        outer
-    }
-
-    /// Go back to reading the commands of the shell that was kept.
-    pub(super) fn restore(self, split: &mut Split) {
-        split.dialect = self.dialect;
-        split.other_shell = self.other_shell;
-        split.plain_sh = self.plain_sh;
+        other => match crate::brace::ansi_word(&other) {
+            Some(text) if posix && split.ansi_c_words() => (Arg::Known(text), None),
+            _ => (other, None),
+        },
     }
 }
 
@@ -287,34 +319,9 @@ pub(super) fn add_script(
             .iter()
             .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"));
     let posix = unit.shell == Shell::Posix;
-    let shell_at = split.units.len();
+    let shell_at = split.output.units.len();
     split.push(unit);
-    // A `trap` action in double quotes is expanded when the trap
-    // is set and its result read as code when it runs, as
-    // `eval "…"` does: whatever an expansion holds becomes code.
-    // The text around the expansions is still read.
-    let mut source = None;
-    let script = match script {
-        Arg::Template {
-            text,
-            source: written,
-            ..
-        } if key == "trap" => {
-            split.problem(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                Some(&written),
-            );
-            source = Some(written);
-            Arg::Known(text)
-        }
-        // A script written as an ANSI-C word (`bash -c $'…'`) is the text
-        // it decodes to, where the line is read in a shell that has them.
-        other => match crate::brace::ansi_word(&other) {
-            Some(text) if posix && split.ansi_c_words() => Arg::Known(text),
-            _ => other,
-        },
-    };
+    let (script, source) = script_to_read(split, key, script, posix);
     match script {
         Arg::Known(text) => {
             // A script in a process of its own sets its options
@@ -333,7 +340,7 @@ pub(super) fn add_script(
             // `autocd` too, which an `eval`, a `trap` or an
             // alias turns on for the line, as each runs in
             // this shell.
-            let outer_autocd = split.autocd;
+            let outer_autocd = split.options.autocd.on;
             if starts_autocd {
                 split.turn_autocd_on();
             }
@@ -343,8 +350,8 @@ pub(super) fn add_script(
             // nothing in it is certain to run before the line's
             // next unit.
             let later = (key == "trap").then(|| {
-                split.branches += 1;
-                split.bodies += 1;
+                split.depth.branches += 1;
+                split.depth.bodies += 1;
                 split.begin_later()
             });
             // `eval` runs in this shell: a `cd` in it moves the rest
@@ -353,8 +360,8 @@ pub(super) fn add_script(
             // PowerShell's `Invoke-Expression` runs its string in
             // the session, which has one location.
             let here = key == "eval" || key == "invoke-expression";
-            split.inherits_input += usize::from(hands_input);
-            split.repeats += usize::from(per_item);
+            split.depth.inherits_input += usize::from(hands_input);
+            split.depth.repeats += usize::from(per_item);
             // `git submodule foreach` runs its command in a folder
             // the line does not name; the rest of the line is
             // where it was.
@@ -362,7 +369,7 @@ pub(super) fn add_script(
             if elsewhere {
                 split.move_unknown("the folder it runs in");
             }
-            let outer_shell = ReadingShell::enter(split, key);
+            let outer_shell = enter_shell(&mut split.reading_shell, key);
             let mark = here.then(|| split.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
@@ -375,24 +382,27 @@ pub(super) fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            outer_shell.restore(split);
+            split.reading_shell.restore(outer_shell);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
-            split.repeats -= usize::from(per_item);
-            split.inherits_input -= usize::from(hands_input);
+            split.depth.repeats -= usize::from(per_item);
+            split.depth.inherits_input -= usize::from(hands_input);
             // What the script runs, it runs for the shell that started it.
-            split.nest(shell_at..shell_at + 1, shell_at + 1..split.units.len());
+            split.nest(
+                shell_at..shell_at + 1,
+                shell_at + 1..split.output.units.len(),
+            );
             if let Some(began) = later {
-                split.branches -= 1;
-                split.bodies -= 1;
+                split.depth.branches -= 1;
+                split.depth.bodies -= 1;
                 if let Some(source) = &source {
                     split.show_source(began, source);
                 }
                 split.end_later(began, inherited);
             }
             if !matches!(key, "eval" | "trap" | "alias") {
-                split.autocd = outer_autocd;
+                split.options.autocd.on = outer_autocd;
             }
             if !matches!(key, "eval" | "trap") {
                 split.restore_hidden(outer);

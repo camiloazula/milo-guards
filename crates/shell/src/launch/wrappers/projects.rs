@@ -4,8 +4,8 @@ use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
     packages, rake_values, requires_bundler, uv_run, variable_values, Opts, Word, UV_VALUES,
 };
-use crate::unit::{Arg, Reads, Unit};
-use crate::{unit, Shell};
+use crate::unit::{Arg, Unit};
+use crate::Shell;
 use std::rc::Rc;
 
 /// The unit a runner runs: the program at `program`, as a package without
@@ -14,40 +14,20 @@ pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
     let mut wrappers = unit.wrappers.clone();
     wrappers.push(key.to_string());
     Unit {
-        shell: unit.shell,
-        program: without_version(&unit.args[program]),
-        args: unit.args[program + 1..].to_vec(),
         lookalikes: unit.lookalikes_after(program),
-        plain_time: false,
-        bare_exec: false,
         wrappers,
-        stage: unit.stage,
-        reads: Reads::Nothing,
         stdin: unit.stdin.clone(),
-        dir: None,
-        elsewhere: Vec::new(),
-        stayed: Vec::new(),
-        adrift: false,
-        rerun: Rc::default(),
-        hidden: false,
         startup: Rc::clone(&unit.startup),
-        repeated: false,
-        downloaded: false,
-        relocates: false,
-        called: false,
-        followed: false,
-        autocd: false,
-        aliased: false,
-        listings: Vec::new(),
-        unread_item: false,
-        listed: Vec::new(),
-        joined: Vec::new(),
-        argument_variables: unit::Noted::default(),
         depth: unit.depth,
         names: unit.names.clone(),
         place: unit.place.clone(),
         words: unit.words.after(program),
-        spelled: false,
+        ..Unit::new(
+            unit.shell,
+            without_version(&unit.args[program]),
+            unit.args[program + 1..].to_vec(),
+            unit.stage,
+        )
     }
 }
 

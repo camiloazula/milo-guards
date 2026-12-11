@@ -6,7 +6,7 @@ use super::embedded::Embedded;
 use super::reader;
 use super::reader::{Dialect, Program, Reading};
 use crate::unit::{Arg, Unit};
-use crate::Shell;
+use crate::{Purpose, Shell};
 
 /// What `statements` has read so far and the words it has yet to read.
 struct Walk<'a> {
@@ -62,14 +62,24 @@ pub(super) fn runs(arg: &Arg) -> bool {
     matches!(arg, Arg::Template { runs: true, .. })
 }
 
+/// The expansions in a word, as the parse found them.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Holes {
+    /// Whether the word has expansions in it.
+    pub(super) present: bool,
+    /// Whether an expansion runs a command.
+    pub(super) runs: bool,
+}
+
 /// `text` as the value of an option attached to it, as an argument: a
-/// template when it has expansions in it, which run a command when `runs`.
-pub(super) fn attached(rest: &str, holes: bool, runs: bool) -> Arg {
-    if holes {
+/// template when it has expansions in it, which run a command when `holes`
+/// says they do.
+pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
+    if holes.present {
         Arg::Template {
             text: rest.to_string(),
             source: rest.into(),
-            runs,
+            runs: holes.runs,
         }
     } else {
         Arg::Known(rest.to_string())
@@ -82,7 +92,13 @@ fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
     if matches!(arg, Arg::Unknown(_)) {
         Arg::Unknown(rest.to_string())
     } else {
-        attached(rest, holes, runs(arg))
+        attached(
+            rest,
+            Holes {
+                present: holes,
+                runs: runs(arg),
+            },
+        )
     }
 }
 
@@ -428,7 +444,9 @@ pub(super) fn given_programs(
 /// command line split by the POSIX grammar, or a program and its words.
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
-        Program::Line(line) => crate::unit::split(line, Shell::Posix, (None, None), false, false),
+        Program::Line(line) => {
+            crate::unit::split(line, Shell::Posix, (None, None), Purpose::Classify)
+        }
         Program::Words(words) => {
             let mut split = crate::unit::Split::default();
             if let Some((first, rest)) = words.split_first() {

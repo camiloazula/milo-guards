@@ -9,12 +9,15 @@ use crate::startup::Startup;
 use crate::Shell;
 
 mod args;
+mod facts;
 mod limits;
 mod locations;
 mod parse;
 mod split;
 mod variables;
 mod walk;
+
+pub(crate) use facts::{Acts, Form, ReadAs, Standing};
 
 pub(crate) use args::{
     could_be, flagged, has_flag, has_switch, is_switch, long_named, may_be_option, may_split,
@@ -38,7 +41,9 @@ pub(crate) use parse::{
     for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
     read_from_variable, read_variable_command, script, script_in, split, split_on, text,
 };
-pub(crate) use split::{Binding, Exit, Importing, Link, List, Place, Split};
+pub(crate) use split::{
+    Added, Binding, Exit, Importing, Link, List, Place, ReadingShell, RepeatBody, Split,
+};
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
     manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
@@ -129,10 +134,6 @@ pub(crate) enum Reads {
 
 /// One program the line runs.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact the walker learned about the unit; none combine into a state"
-)]
 pub(crate) struct Unit {
     /// The shell whose syntax its arguments are in.
     pub(crate) shell: Shell,
@@ -146,17 +147,8 @@ pub(crate) struct Unit {
     /// quoted or escaped (`'time'`, `\time`) is marked too: it is the
     /// program, not the shell's word.
     pub(crate) lookalikes: Vec<bool>,
-    /// Whether its program is the program `time` and not the shell's word of
-    /// that name, which steps over assignments: written as a path, or quoted
-    /// or escaped (`/usr/bin/time`, `'time'`, `\time`), or read by a shell
-    /// that has no such word (dash). Its first word is the program to run,
-    /// whatever it looks like.
-    pub(crate) plain_time: bool,
-    /// Whether it is `exec` with no command to run, only options (`exec`,
-    /// `exec -a name`, `exec --`, `exec -c -l`): its redirects are the
-    /// shell's own for the rest of the line. Set once, when the unit is
-    /// added, so asking is no read of its arguments.
-    pub(crate) bare_exec: bool,
+    /// What shape the unit's program word has.
+    pub(crate) form: Form,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
@@ -170,17 +162,13 @@ pub(crate) struct Unit {
     /// paths resolve from there.
     pub(crate) dir: Dir,
     /// The other folders the line may be in when it runs, because a `cd`
-    /// before it may not have run (see [`Split::elsewhere`]): a script it
+    /// before it may not have run (see [`Locations::elsewhere`]): a script it
     /// runs may be the file of that name in any of them.
     pub(crate) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` before it failed
-    /// (see [`Split::stayed`]): a script it runs may be the file of that
+    /// (see [`Locations::stayed`]): a script it runs may be the file of that
     /// name in any of them.
     pub(crate) stayed: Vec<Dir>,
-    /// Whether the plain `cd`s before it that may have failed left the line
-    /// in more folders than the guard follows (see [`Split::adrift`]): it
-    /// may then be in a folder only known when it runs.
-    pub(crate) adrift: bool,
     /// The folders a loop or a function body it sits in may run it again
     /// from (see [`Split::end_body`]), empty when none may: a pass of the
     /// loop after the first starts where the last left the line, and a call
@@ -190,45 +178,15 @@ pub(crate) struct Unit {
     /// the body of a loop ends. Its paths are judged from each of them too
     /// (see [`Unit::again`]).
     pub(crate) rerun: Folders,
-    /// Whether an earlier unit in the line turned on a shell option that
-    /// lets a wildcard match a leading dot (`shopt -s dotglob`, `setopt
-    /// globdots`, a non-empty `GLOBIGNORE`): its patterns can match `.git`.
-    pub(crate) hidden: bool,
+    /// What the line was like where the unit stands.
+    pub(crate) standing: Standing,
     /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
     /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
     /// script. The files the line sets for every shell it starts are in
-    /// [`Split::startup`] (see [`crate::startup`]).
+    /// [`ProgramEnv::startup`] (see [`crate::startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
-    /// Whether it sits in a loop or a function body, which runs it again
-    /// with other values: a variable it reads can name a different thing
-    /// each time, so every one of them together.
-    pub(crate) repeated: bool,
-    /// Whether the script it runs is a download (`Invoke-Expression` given
-    /// `(iwr url)`), which only runs when it does.
-    pub(crate) downloaded: bool,
-    /// Whether it may move a PowerShell session to a place the guard cannot
-    /// follow: a script block or a script run by a name only known when it
-    /// runs (`& $b`, `. $b`) may hold a `cd`, and the session has one
-    /// location, whatever scope the block runs in.
-    pub(crate) relocates: bool,
-    /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`,
-    /// `. x`): a name that is a path is run whatever it is called, a script
-    /// when it has no extension, where a bare path alone is run as the
-    /// program it names.
-    pub(crate) called: bool,
-    /// Whether it is run for each file a `find` that follows the places it
-    /// searches finds (`find -L data -exec rm -rf {} +`): a link among them
-    /// is gone through, so a program that acts on a link it is given acts
-    /// on what the link points to.
-    pub(crate) followed: bool,
-    /// Whether it is a POSIX command of one word, no builtin, run after the
-    /// line may have turned zsh's `autocd` on: zsh runs it as a `cd` to the
-    /// word when that names a folder (see [`Split::autocd`]).
-    pub(crate) autocd: bool,
-    /// Whether it is what a use of an alias the line defines runs: the
-    /// alias's last command with the use's words after its own (see
-    /// [`Split::alias_command`]). It is not expanded again.
-    pub(crate) aliased: bool,
+    /// What running the unit does beyond what its words say.
+    pub(crate) acts: Acts,
     /// The `Get-Process` listings written inside the arguments of a
     /// `Stop-Process` (`-InputObject (Get-Process)`), which it stops.
     pub(crate) listings: Vec<Listing>,
@@ -249,7 +207,8 @@ pub(crate) struct Unit {
     /// see [`Unit::list`].
     pub(crate) joined: Vec<bool>,
     /// The values the line gives the variables a program reads as its own
-    /// arguments where it runs, by name (see [`Split::argument_variables`]):
+    /// arguments where it runs, by name (see
+    /// [`ProgramEnv::argument_variables`]):
     /// `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, which terraform reads as
     /// arguments of its command, `npm_config_call`, the command `npx`
     /// runs, the editor, pager and shell `psql` runs (`PAGER`), the config
@@ -278,10 +237,8 @@ pub(crate) struct Unit {
     /// is read for its ranges (see [`crate::located::Words`]); it takes no
     /// part in what the unit is.
     pub(crate) words: Worded,
-    /// Whether it is a reading of a command with the words the shell makes
-    /// of its brace lists, besides the one as the line writes it: what it
-    /// finds that the other found too is said once. Set as it is added.
-    pub(crate) spelled: bool,
+    /// How the walk came to read the unit.
+    pub(crate) read_as: ReadAs,
 }
 
 /// A `Get-Process` written inside an argument: its own arguments, and what
@@ -345,11 +302,13 @@ impl Unit {
     pub(crate) fn new(shell: Shell, program: Arg, args: Vec<Arg>, stage: Option<Stage>) -> Self {
         Self {
             shell,
+            standing: Standing::default(),
+            read_as: ReadAs::default(),
+            form: Form::default(),
+            acts: Acts::default(),
             program,
             args,
             lookalikes: Vec::new(),
-            plain_time: false,
-            bare_exec: false,
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -357,17 +316,8 @@ impl Unit {
             dir: None,
             elsewhere: Vec::new(),
             stayed: Vec::new(),
-            adrift: false,
             rerun: Rc::default(),
-            hidden: false,
             startup: Rc::default(),
-            repeated: false,
-            downloaded: false,
-            relocates: false,
-            called: false,
-            followed: false,
-            autocd: false,
-            aliased: false,
             listings: Vec::new(),
             unread_item: false,
             listed: Vec::new(),
@@ -377,7 +327,6 @@ impl Unit {
             names: None,
             place: Placed::default(),
             words: Worded::default(),
-            spelled: false,
         }
     }
 
@@ -459,7 +408,7 @@ impl Unit {
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
             dir: self.dir.as_deref(),
-            hidden: self.hidden,
+            hidden: self.standing.hidden,
         }
     }
 
@@ -483,7 +432,7 @@ impl Unit {
             self.dir.as_deref(),
             &self.elsewhere,
             &self.stayed,
-            self.adrift,
+            self.standing.adrift,
         )
     }
 
@@ -519,7 +468,10 @@ impl Unit {
             dir,
             elsewhere: Vec::new(),
             stayed: Vec::new(),
-            adrift: false,
+            standing: Standing {
+                adrift: false,
+                ..self.standing.clone()
+            },
             rerun: Rc::default(),
             ..self.clone()
         }
@@ -533,7 +485,8 @@ impl Unit {
     }
 }
 
-/// The functions that [`Split::reaching`] keeps, by name, and the first unit
+/// The functions that [`Definitions::reaching`] keeps, by name, and the first
+/// unit
 /// that may call each name, so that which functions a unit may call, and
 /// whether a name was called before, are lookups and not a read of every
 /// function or every earlier unit.
@@ -559,7 +512,7 @@ struct Names {
 }
 
 impl Names {
-    /// Note that the function `name` is `at` in [`Split::reaching`]. When
+    /// Note that the function `name` is `at` in [`Definitions::reaching`]. When
     /// `replaces`, the definition surely runs in the line's own shell, so it
     /// takes the place of the earlier functions of the same name; otherwise
     /// it is kept beside them.
@@ -740,7 +693,7 @@ pub(crate) struct Write {
     pub(crate) also: bool,
     /// Whether `dir`, one of those other folders, is only one because the
     /// command as written leads somewhere a reading with a value of a `cd`
-    /// leads to as well (see [`Split::valued_others`]): no `cd` that failed
+    /// leads to as well (see [`Readings::valued_others`]): no `cd` that failed
     /// left the line there.
     pub(crate) valued: bool,
 }
@@ -755,426 +708,4 @@ impl Write {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::limits::{MAX_DIR_LEN, MAX_QUIET};
-    use super::variables::{
-        is_option_loader, ruby_parts, MOST_GRANTED, MOST_LOOKED_AT, MOST_RUBY_VALUES,
-    };
-    use super::{
-        names_one_path, parse, read_variable_command, ruby_loader, split, split_on, Arg, Dir,
-        Recovery, Split, MAX_LEN,
-    };
-    use crate::Shell;
-    use std::rc::Rc;
-
-    #[test]
-    fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
-        let line = |drive, home, mounted| {
-            split_on("ls", Shell::Posix, (drive, home, mounted), false, false)
-        };
-        for (drive, home, windows, mounted) in [
-            (None, None, false, false),
-            (Some('C'), None, true, false),
-            (None, Some('D'), true, false),
-            (None, None, false, true),
-        ] {
-            let split = line(drive, home, mounted);
-            assert_eq!(split.on_windows(), windows);
-            assert_eq!(split.mounted(), mounted);
-        }
-        // A host that names no mount.
-        let alone = split("ls", Shell::Posix, (Some('C'), None), false, false);
-        assert!(alone.on_windows());
-        assert!(!alone.mounted());
-        assert!(!split("ls", Shell::Posix, (None, None), false, false).on_windows());
-    }
-
-    #[test]
-    fn a_command_a_variable_names_is_read_to_the_budget_and_said_once() {
-        let mut split = Split::default();
-        assert!(read_variable_command(&mut split, MAX_LEN));
-        assert!(split.findings.is_empty());
-        // Past the budget: no more reading, and the line says so once.
-        assert!(!read_variable_command(&mut split, 1));
-        assert!(!read_variable_command(&mut split, 1));
-        assert!(!read_variable_command(&mut split, 0));
-        assert_eq!(split.findings.len(), 1);
-    }
-
-    #[test]
-    fn a_value_given_again_right_after_is_noted_once() {
-        let mut split = Split::default();
-        for _ in 0..3 {
-            split.note_argument_variable("PAGER".to_string(), Arg::Known("a".to_string()));
-        }
-        assert_eq!(split.argument_variables.len(), 1);
-        split.note_argument_variable("PAGER".to_string(), Arg::Known("b".to_string()));
-        split.note_argument_variable("PAGER".to_string(), Arg::Known("a".to_string()));
-        assert_eq!(split.argument_variables.len(), 3);
-        split.truncate_argument_variables(1);
-        let kept: Vec<_> = split
-            .argument_variables
-            .iter()
-            .map(|(name, value)| (name.clone(), value.text().to_string()))
-            .collect();
-        assert_eq!(kept, [("PAGER".to_string(), "a".to_string())]);
-    }
-
-    /// What `--output=…` is given, as `unknown_joined` reads the word `source`.
-    fn joined(source: &str) -> Option<String> {
-        super::unknown_joined(&Arg::Unknown(source.to_string()), |name| name == "--output")
-            .map(|value| value.text().to_string())
-    }
-
-    #[test]
-    fn the_value_of_an_option_is_what_follows_its_name_as_the_program_reads_it() {
-        assert_eq!(joined("\"--output=$X\"").as_deref(), Some("$X"));
-        // The quotes that close and open again, and the backtick PowerShell
-        // escapes a letter with, are no part of the name or of the value.
-        assert_eq!(joined("\"--out\"put=%X%").as_deref(), Some("%X%"));
-        assert_eq!(joined("\"--out`put=$X\"").as_deref(), Some("$X"));
-        assert_eq!(joined("\"--`output=$X\"").as_deref(), Some("$X"));
-        assert_eq!(joined("\"--output=a`b$X\"").as_deref(), Some("a`b$X"));
-        // A backtick before a letter that is another character in double
-        // quotes (`` `t `` is a tab) is not the letter, and in single quotes
-        // none escapes.
-        assert_eq!(joined("\"--ou`tput=$X\""), None);
-        assert_eq!(joined("\"--o`utput=$X\""), None);
-        assert_eq!(joined("'--out`put='$X"), None);
-        // A quote of the other kind inside quotes is a character.
-        assert_eq!(joined("\"--out'put=$X\""), None);
-    }
-
-    #[test]
-    fn a_loader_holds_options_or_one_path() {
-        for name in [
-            "RUBYOPT",
-            "JRUBY_OPTS",
-            "RAKEOPT",
-            "SPEC_OPTS",
-            "RUBOCOP_OPTS",
-            "TESTOPTS",
-            "JAVA_TOOL_OPTIONS",
-            "JAVA_OPTS",
-        ] {
-            let loader = ruby_loader(name, false).expect(name);
-            assert!(is_option_loader(loader), "{name}");
-            assert!(!names_one_path(name), "{name}");
-        }
-        for name in [
-            "IRBRC",
-            "PRYRC",
-            "JAVACMD",
-            "BUNDLE_USER_PLUGIN",
-            "RAKE_SYSTEM",
-            "RUBYLIB",
-            "GEM_HOME",
-            "BUNDLE_GEMFILE",
-            "RBENV_HOOK_PATH",
-        ] {
-            let loader = ruby_loader(name, false);
-            assert!(
-                loader.is_none_or(|loader| !is_option_loader(loader)),
-                "{name}"
-            );
-            assert!(names_one_path(name), "{name}");
-        }
-        // The names of variables are read in any case where Windows reads them.
-        assert!(names_one_path("irbrc"));
-        assert!(names_one_path("bundle_gemfile"));
-        assert!(names_one_path("location"));
-        assert!(names_one_path("BASH_ENV"));
-        assert!(names_one_path("ENV"));
-        assert!(!names_one_path("irbrc_not"));
-        assert!(!names_one_path("PATH_NOT_READ"));
-    }
-
-    #[test]
-    fn the_parts_of_a_loader_are_counted_by_what_it_holds() {
-        // Options count each word and each part of the lists in them.
-        assert_eq!(ruby_parts("RUBYOPT", "-r a -r b"), 4);
-        assert_eq!(ruby_parts("RUBYOPT", "-Ia:b"), 2);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-r a"), 2);
-        assert_eq!(ruby_parts("JAVA_OPTS", "-Xmx2g -Da=b;c"), 3);
-        // The paths a pattern of rspec's expands to count as well, each is
-        // judged for every command: a group's alternatives add, groups multiply,
-        // an empty alternative is one, and patterns (at a comma, in a group or
-        // out of one, or a space) add.
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/*.rb"), 2);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/{a,b}"), 2 + 2);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,{b,c}}x"), 2 + 3);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P {,}"), 2 + 2);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d,e}"), 2 + 6);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c},d{e,f},g"), 2 + 5);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a,b,c"), 2 + 3);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/a,spec/b"), 2 + 2);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a{b,c} -P d{e,f,g}"), 4 + 5);
-        assert_eq!(ruby_parts("TESTOPTS", "-P {a,b} {c,d}"), 3 + 4);
-        assert_eq!(ruby_parts("RUBOCOP_OPTS", "-P {a,b}{c,d}"), 2 + 4);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,b}{c,d"), 2 + 4);
-        assert_eq!(ruby_parts("SPEC_OPTS", "-P a},{b"), 2 + 2);
-        assert_eq!(
-            ruby_parts("SPEC_OPTS", &format!("-P x{}", "{a,b}".repeat(6))),
-            2 + 64
-        );
-        // Not a pattern of rspec's: the braces of Ruby's options count nothing.
-        assert_eq!(ruby_parts("RUBYOPT", "-I{a,b}"), 1);
-        assert_eq!(ruby_parts("JAVA_OPTS", "-D{a,b}"), 1);
-        // A path or a list of folders counts each folder.
-        assert_eq!(ruby_parts("IRBRC", "x y"), 1);
-        assert_eq!(ruby_parts("RUBYLIB", "a:b:c"), 3);
-        assert_eq!(ruby_parts("PRYRC", "a;b"), 2);
-        // What a program does not read counts nothing.
-        assert_eq!(ruby_parts("PAGER", "a b c"), 0);
-    }
-
-    #[test]
-    fn the_values_of_a_loop_are_looked_through_up_to_the_most() {
-        let noted = |names: &[(&str, usize)]| {
-            let mut split = Split::default();
-            for (name, count) in names {
-                for at in 0..*count {
-                    let value = Arg::Known(format!("/opt/{at}"));
-                    split.note_argument_variable((*name).to_string(), value);
-                }
-            }
-            split
-        };
-        let unknown = |found: &[(String, Arg)]| {
-            found
-                .last()
-                .is_some_and(|(_, value)| value.known().is_none())
-        };
-        // Only the variables Ruby loads code through are given, from the one
-        // the body began after.
-        let mut split = Split::default();
-        for name in ["RUBYOPT", "PAGER", "IRBRC", "PRYRC"] {
-            split.note_argument_variable(name.to_string(), Arg::Known("x".to_string()));
-        }
-        assert_eq!(split.ruby_values_since(0).len(), 3);
-        assert_eq!(split.ruby_values_since(2).len(), 2);
-        assert_eq!(split.ruby_values_since(4).len(), 0);
-        // As many as are read are all known; past them, one says the rest is
-        // only known when it runs.
-        let found = noted(&[("IRBRC", MOST_RUBY_VALUES)]).ruby_values_since(0);
-        assert_eq!(found.len(), MOST_RUBY_VALUES);
-        assert!(!unknown(&found));
-        let found = noted(&[("IRBRC", MOST_RUBY_VALUES), ("irbrc", 2)]).ruby_values_since(0);
-        assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
-        assert!(unknown(&found));
-        // The same where a body gave more values than are looked at.
-        let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT - 1)]).ruby_values_since(0);
-        assert_eq!(found.len(), 1);
-        assert!(!unknown(&found));
-        let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT)]).ruby_values_since(0);
-        assert_eq!(found.len(), 1);
-        assert!(unknown(&found));
-    }
-
-    #[test]
-    fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
-        let units = |count: usize| {
-            let line = vec!["ls"; count].join("; ");
-            split_on(&line, Shell::Posix, (None, None, false), false, false)
-        };
-        let held = |split: &Split, at: usize| -> Vec<String> {
-            split.units[at]
-                .argument_variables
-                .ruby_values()
-                .into_iter()
-                .map(|(name, value)| format!("{name}={}", value.text()))
-                .collect()
-        };
-        let value = |name: &str, text: &str| (name.to_string(), Arg::Known(text.to_string()));
-        // A grant reaches the units of its range, not the ones after it, and
-        // where two overlap a value both hold is held once.
-        let mut split = units(6);
-        split.give_granted(&[
-            (1..3, vec![value("IRBRC", "/opt/a")]),
-            (
-                2..4,
-                vec![value("IRBRC", "/opt/a"), value("PRYRC", "/opt/b")],
-            ),
-        ]);
-        let all = ["IRBRC=/opt/a".to_string(), "PRYRC=/opt/b".to_string()];
-        assert!(held(&split, 0).is_empty());
-        assert_eq!(held(&split, 1), all[..1]);
-        assert_eq!(held(&split, 2), all);
-        assert_eq!(held(&split, 3), all);
-        assert!(held(&split, 4).is_empty());
-        assert!(held(&split, 5).is_empty());
-        // A grant that ends where the line does reaches the last unit; one
-        // that starts and ends in the same place reaches none.
-        let mut split = units(3);
-        split.give_granted(&[
-            (2..9, vec![value("IRBRC", "/opt/a")]),
-            (1..1, vec![value("PRYRC", "/opt/b")]),
-        ]);
-        assert!(held(&split, 0).is_empty());
-        assert!(held(&split, 1).is_empty());
-        assert_eq!(held(&split, 2), all[..1]);
-        // Only so many distinct values are kept; past them a unit is given
-        // the one only known when it runs.
-        let mut split = units(MOST_GRANTED + 8);
-        let grants: Vec<_> = (0..MOST_GRANTED + 8)
-            .map(|at| (at..at + 1, vec![value("IRBRC", &format!("/opt/{at}"))]))
-            .collect();
-        split.give_granted(&grants);
-        assert_eq!(held(&split, 0), ["IRBRC=/opt/0".to_string()]);
-        assert_eq!(
-            held(&split, MOST_GRANTED - 2),
-            [format!("IRBRC=/opt/{}", MOST_GRANTED - 2)]
-        );
-        for at in MOST_GRANTED - 1..MOST_GRANTED + 8 {
-            let found = split.units[at].argument_variables.ruby_values();
-            assert_eq!(found.len(), 1, "{at}");
-            assert!(found[0].1.known().is_none(), "{at}");
-        }
-        // As many values as a unit looks through are all it is given.
-        let mut split = units(1);
-        let most: Vec<_> = (0..MOST_RUBY_VALUES)
-            .map(|at| value("IRBRC", &format!("/opt/{at}")))
-            .collect();
-        split.give_granted(&[(0..1, most)]);
-        let found = split.units[0].argument_variables.ruby_values();
-        assert_eq!(found.len(), MOST_RUBY_VALUES);
-        assert!(found.iter().all(|(_, value)| value.known().is_some()));
-        // More values at once than a unit looks through end in that one too.
-        let mut split = units(2);
-        let many: Vec<_> = (0..MOST_RUBY_VALUES + 3)
-            .map(|at| value("IRBRC", &format!("/opt/{at}")))
-            .collect();
-        split.give_granted(&[(0..1, many)]);
-        let found = split.units[0].argument_variables.ruby_values();
-        assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
-        assert!(found
-            .last()
-            .is_some_and(|(_, value)| value.known().is_none()));
-        assert!(held(&split, 1).is_empty());
-    }
-
-    #[test]
-    fn a_long_list_of_values_drops_without_recursing() {
-        let mut split = Split::default();
-        for at in 0..200_000 {
-            split.note_argument_variable("PAGER".to_string(), Arg::Known(at.to_string()));
-        }
-        assert_eq!(split.argument_variables.len(), 200_000);
-        drop(split);
-    }
-
-    /// The allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps:
-    /// where each unit, write, read and piece of code runs, and the other
-    /// folders it may run from.
-    fn long_folder_allocations(split: &Split) -> usize {
-        let mut folders: Vec<&Dir> = Vec::new();
-        for unit in &split.units {
-            folders.push(&unit.dir);
-            folders.extend(&unit.elsewhere);
-            folders.extend(&unit.stayed);
-            folders.extend(unit.rerun.iter());
-        }
-        folders.extend(split.writes.iter().map(|write| &write.dir));
-        folders.extend(split.reads.iter().map(|read| &read.dir));
-        folders.extend(split.importing.iter().map(|code| &code.dir));
-        let mut at: Vec<*const Arg> = folders
-            .into_iter()
-            .flatten()
-            .filter(|folder| folder.text().len() > MAX_DIR_LEN)
-            .map(Rc::as_ptr)
-            .collect();
-        at.sort_unstable();
-        at.dedup();
-        at.len()
-    }
-
-    #[test]
-    fn a_folder_a_cd_kept_is_shared_by_every_command_after_it() {
-        // A folder past what the guard follows keeps its whole text, and a
-        // copy of it in each unit was memory that grew with the square of
-        // the line (#369). Every shape holds the folder once for the line,
-        // however many commands come after the `cd`: the count of
-        // allocations does not grow with them.
-        let folder = format!("/{}", "a".repeat(2 * MAX_DIR_LEN));
-        let assigned = format!("d={folder}; cd \"$d\"; ");
-        let moved = format!("cd {folder}; ");
-        let tried = format!("cd {folder} || true; ");
-        let joined = format!("cd \"$HOME{folder}\"; ");
-        let looped = format!("cd {folder}; for i in 1 2; do ");
-        for (head, each, tail) in [
-            (&moved, "ls; ", ""),
-            (&assigned, "ls; ", ""),
-            (&joined, "ls; ", ""),
-            (&moved, "touch x; cat y; ", ""),
-            (&moved, "./run.sh; ", ""),
-            // The `cd` that may not have run leaves the line in the folder
-            // and where it began.
-            (&tried, "ls; ", ""),
-            (&looped, "ls; ", "done"),
-        ] {
-            for count in [8, 64] {
-                let line = format!("{head}{}{tail}", each.repeat(count));
-                let split = split(&line, Shell::Posix, (None, None), false, false);
-                assert!(
-                    split.units.len() > count,
-                    "{head:.20}: {} units",
-                    split.units.len()
-                );
-                let held = long_folder_allocations(&split);
-                assert_eq!(
-                    held, 1,
-                    "{head:.20} then {count} of {each:?}: {held} copies of the folder"
-                );
-            }
-        }
-    }
-
-    fn parsed(text: &str, language: &tree_sitter::Language) -> Split {
-        let mut split = Split::default();
-        let _ = parse(&mut split, text, language, Recovery::Counted);
-        split
-    }
-
-    #[test]
-    fn a_text_read_whole_without_an_error_is_read_without_the_log() {
-        let posix = tree_sitter_bash::LANGUAGE.into();
-        let powershell = tree_sitter_powershell::LANGUAGE.into();
-        for (text, language) in [
-            ("git status && ls -la src | grep foo > out.txt", &posix),
-            (&"echo a b c | sort; ".repeat(40), &posix),
-            (
-                "Get-ChildItem -Recurse src | Where-Object { $_.Length -gt 1kb }",
-                &powershell,
-            ),
-        ] {
-            let split = parsed(text, language);
-            assert_eq!((split.scanned, split.recoveries), (0, 0), "{text}");
-            assert!(split.quiet <= MAX_QUIET, "{text}");
-            assert!(split.findings.is_empty(), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_text_with_an_error_or_past_the_quiet_steps_is_read_again_with_the_log() {
-        let posix = tree_sitter_bash::LANGUAGE.into();
-        let powershell = tree_sitter_powershell::LANGUAGE.into();
-        // An error: every recovery is counted, as the log of the whole
-        // parse says.
-        let split = parsed(&"1 2 ".repeat(10), &powershell);
-        assert!(split.recoveries > 0);
-        assert!(split.scanned > 0);
-        // Longer than the quiet steps allow: read again with the log.
-        let split = parsed(&"echo a b c | sort; ".repeat(2_000), &posix);
-        assert_eq!(split.quiet, MAX_QUIET + 1);
-        assert!(split.scanned > 0);
-        assert!(split.findings.is_empty());
-        // Once the line's quiet steps are spent, a text is read with the log
-        // from its start.
-        let mut split = Split::default();
-        let long = "echo a b c | sort; ".repeat(2_000);
-        let _ = parse(&mut split, &long, &posix, Recovery::Counted);
-        let scanned = split.scanned;
-        let _ = parse(&mut split, "ls", &posix, Recovery::Counted);
-        assert!(split.scanned > scanned);
-    }
-}
+mod tests;

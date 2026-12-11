@@ -40,7 +40,7 @@ use commands::{
 };
 pub(super) use commands::{coproc, is_stdin, sourced};
 pub(crate) use commands::{coproc_name, is_assignment, is_assignment_word, opens_group, Operands};
-use dispatch::{inner, launch, started_in, Hands};
+use dispatch::{inner, launch, started_in, Hands, Launched};
 use pieces::split_filter;
 pub(crate) use pieces::{pieces_names, split_input};
 pub(crate) use programs::expression_script;
@@ -54,7 +54,7 @@ pub(super) use readers::{
     after_options, after_options_by, first_option_value, getopt_subcommand, getopt_value,
     getopt_word, join, runs, shell_word, shell_words, Word,
 };
-use scripts::{add_plain, add_script, both_readings, fish_aliases, fish_launch, ReadingShell};
+use scripts::{add_plain, add_script, both_readings, enter_shell, fish_aliases, fish_launch};
 use simple::SimpleWrapper;
 pub(crate) use sudo::sudo_edits;
 use sudo::{sudo, RUN0_VALUES};
@@ -69,10 +69,10 @@ pub(crate) use interpreters::{
     is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
     loads_rake_project, loads_ruby_libraries, long_option, options, own_args, pattern_places,
     perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake,
-    runs_template, shell_family, single_dash, tool_loads, valued_options, Dashed, FishCodes,
-    Options, ShellFamily, BUN_VALUES, DENO_VALUES,
+    runs_template, single_dash, tool_loads, valued_options, Dashed, FishCodes, Options,
+    ShellFamily, BUN_VALUES, DENO_VALUES,
 };
-use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
+use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited, Input};
 pub(crate) use named::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,
     ssh_written_files,
@@ -166,20 +166,20 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     let outer = split.scope_hidden(false);
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
-    let options = split.node_options.len();
-    let paths = split.python_path.len();
-    let zip = split.zip_env.clone();
-    let variables = split.argument_variables.len();
-    let environment = split.environment;
+    let options = split.program_env.node_options.len();
+    let paths = split.program_env.python_path.len();
+    let zip = split.program_env.zip_env.clone();
+    let variables = split.program_env.argument_variables.len();
+    let environment = split.program_env.own_environments;
     let folders = split.folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
-    split.node_options.truncate(options);
-    split.python_path.truncate(paths);
-    split.zip_env = zip;
+    split.program_env.node_options.truncate(options);
+    split.program_env.python_path.truncate(paths);
+    split.program_env.zip_env = zip;
     split.truncate_argument_variables(variables);
     split.restore_carried();
-    split.environment = environment;
+    split.program_env.own_environments = environment;
     split.unscope_hidden(outer);
 }
 
@@ -206,7 +206,14 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
         || is_shell(&key)
         || matches!(key.as_str(), "cmd" | "powershell" | "pwsh")
         || !matches!(
-            launch(&key, &started, false, false),
+            launch(
+                &key,
+                &started,
+                Launched {
+                    input: false,
+                    fish: false,
+                },
+            ),
             Launch::Itself | Launch::Reads(_) | Launch::Inline(..)
         )
 }
@@ -246,12 +253,12 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         split.push(first);
         return;
     }
-    split.branches += 1;
+    split.depth.branches += 1;
     add(split, first, depth);
     for unit in rest {
         add(split, unit, depth);
     }
-    split.branches -= 1;
+    split.depth.branches -= 1;
 }
 
 /// Whether the wrapper `key` may hand the program it runs an environment of
@@ -296,9 +303,9 @@ fn loads_foreign(key: &str, unit: &Unit, split: &Split) -> bool {
     match inline::language(key) {
         Some(Language::JavaScript) if is_node(key) => {
             inline::loads_foreign_code(&unit.args)
-                || inline::options_load_foreign_code(split.node_options.values())
+                || inline::options_load_foreign_code(split.program_env.node_options.values())
         }
-        Some(Language::Python) => inline::path_loads_foreign_code(&split.python_path),
+        Some(Language::Python) => inline::path_loads_foreign_code(&split.program_env.python_path),
         // `ruby -r lib`, `-I dir`, `-x`: code it loads first, or reads
         // otherwise, which the guard does not read.
         Some(Language::Ruby) => !inline::ruby_reads_input(key, &unit.args),

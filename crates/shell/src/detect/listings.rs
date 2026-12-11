@@ -243,7 +243,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     let whole = unit.key()?.as_str() != "get-item";
     let mut found = found_by(
         places,
-        Found {
+        path::Found {
             filtered,
             recurses,
             whole,
@@ -266,7 +266,7 @@ pub(super) fn passes_on(
     let Some([only]) = stages.get(&(pipeline, index)).map(Vec::as_slice) else {
         return false;
     };
-    let Some(unit) = split.units.get(*only) else {
+    let Some(unit) = split.output.units.get(*only) else {
         return false;
     };
     if unit.shell != Shell::PowerShell {
@@ -279,25 +279,12 @@ pub(super) fn passes_on(
     }
 }
 
-/// How a listing hands on what it finds, as [`path::listed`] reads it.
-#[derive(Clone, Copy)]
-struct Found {
-    /// The listing is narrowed to files inside its folders (a filter or
-    /// `-Exclude`).
-    filtered: bool,
-    /// The listing goes through every folder below the ones it is given.
-    recurses: bool,
-    /// The listing hands on everything in a folder, the folder itself too:
-    /// not `Get-Item`, which hands on the item as itself.
-    whole: bool,
-}
-
 /// What a listing of `places` finds, as paths the resolver reads.
-fn found_by(places: Vec<Arg>, found: Found) -> Vec<Arg> {
+fn found_by(places: Vec<Arg>, found: path::Found) -> Vec<Arg> {
     places
         .into_iter()
         .flat_map(|place| match place {
-            Arg::Known(text) => path::listed(&text, found.filtered, found.recurses, found.whole)
+            Arg::Known(text) => path::listed(&text, found)
                 .into_iter()
                 .map(Arg::Known)
                 .collect(),
@@ -359,7 +346,7 @@ impl Checker<'_> {
         }
         let (found, hidden) = self.expand(unit, arg);
         let scope = Scope {
-            hidden: unit.hidden || hidden,
+            hidden: unit.standing.hidden || hidden,
             ..unit.scope()
         };
         let item = self.handed_by_get_item(unit);
@@ -388,7 +375,7 @@ impl Checker<'_> {
     fn handed_by_get_item(&self, unit: &Unit) -> bool {
         self.source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.units.get(at))
+            .and_then(|&at| self.split.output.units.get(at))
             .and_then(Unit::key)
             .is_some_and(|key| key.as_str() == "get-item")
     }

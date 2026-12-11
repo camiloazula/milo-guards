@@ -26,7 +26,7 @@ const MAX_EXEC_WORK: usize = 1024 * 1024;
 pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
     // A `find` that runs a `find` that runs a `find` ... would be walked as
     // deep as the line is long.
-    if split.find_depth >= MAX_WRAPPERS {
+    if split.depth.find_exec >= MAX_WRAPPERS {
         split.problem(
             Rule::Unreadable,
             "wraps a program in too many others to read",
@@ -34,9 +34,9 @@ pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
         );
         return;
     }
-    split.find_depth += 1;
+    split.depth.find_exec += 1;
     run_each(split, unit, depth);
-    split.find_depth -= 1;
+    split.depth.find_exec -= 1;
 }
 
 /// [`find_exec`], once it is known how deep it is.
@@ -72,8 +72,8 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
             // The path goes in for each `{}`, or on the end when there is none.
             let path = target.text().len();
             let built = fixed + holes * path + if placeholder { 0 } else { path + 1 };
-            split.find_work = split.find_work.saturating_add(built + 1);
-            if split.find_work > MAX_EXEC_WORK {
+            split.work.find_work = split.work.find_work.saturating_add(built + 1);
+            if split.work.find_work > MAX_EXEC_WORK {
                 split.problem(Rule::Unreadable, "runs too many programs to read", None);
                 return;
             }
@@ -93,7 +93,7 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
             }
             let mut found = Unit::new(Shell::Posix, (*program).clone(), args, None);
             found.wrappers.push("find".to_string());
-            found.followed = follows;
+            found.acts.followed = follows;
             found.startup = Rc::clone(&unit.startup);
             add(split, found, depth);
         }

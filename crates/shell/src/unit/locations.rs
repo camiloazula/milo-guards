@@ -221,7 +221,7 @@ pub(super) fn cdable(unit: &Unit) -> bool {
 /// of the `Variable:` drive, by its name, and names
 /// `$PSDefaultParameterValues` (`Set-Variable PSDefaultParameterValues
 /// @{…}`, `Set-Item Variable:PSDefaultParameterValues $d`): see
-/// [`Split::defaults`].
+/// [`PowerShellState::sets_defaults`].
 pub(super) fn names_defaults(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -251,10 +251,11 @@ pub(super) fn names_defaults(unit: &Unit) -> bool {
 /// `CDPATH`: a relative name that does not start with `.` or `..` is looked
 /// up in each folder `CDPATH` names before the working folder, so it goes to
 /// a place only known when it runs. So it does with `cdable_vars` on (see
-/// [`Split::cdable`]), which takes a name that is not a folder for a
+/// [`ShellOptions::cdable`]), which takes a name that is not a folder for a
 /// variable that holds one.
 pub(super) fn by_cdpath(unit: &Unit, target: Arg) -> Arg {
-    let searched = (unit.autocd || matches!(unit.key().as_deref(), Some("cd" | "chdir" | "pushd")))
+    let searched = (unit.read_as.autocd
+        || matches!(unit.key().as_deref(), Some("cd" | "chdir" | "pushd")))
         && target.known().is_some_and(|text| {
             let first = text.split('/').next().unwrap_or_default();
             !text.is_empty() && !matches!(first, "" | "." | "..") && !text.starts_with('~')
@@ -267,7 +268,7 @@ pub(super) fn by_cdpath(unit: &Unit, target: Arg) -> Arg {
 
 /// Whether a `cd` to `target` only steps up (`..`, `../..`) or stays (`.`):
 /// it goes back through folders the shell came through, so it is taken as
-/// run (see [`Split::stayed`]).
+/// run (see [`Locations::stayed`]).
 pub(super) fn steps_up(target: &Arg, shell: Shell) -> bool {
     let separators: &[char] = if shell == Shell::Posix {
         &['/']
@@ -378,12 +379,12 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     }
     // A block or a script run by a name only known when it runs may hold a
     // `cd` of the session.
-    if unit.relocates {
+    if unit.acts.relocates {
         return Some(Arg::Unknown(unit.program.text().to_string()));
     }
     let program = unit.program.known()?;
     // zsh's `autocd` runs a command of one word as a `cd` to it.
-    if unit.autocd {
+    if unit.read_as.autocd {
         return Some(Arg::Known(program.to_string()));
     }
     let lower = program.to_ascii_lowercase();
@@ -446,7 +447,7 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
                 .first()
                 .or(params.positional.first())
             {
-                Some(Arg::Known(_)) if !unit.downloaded => None,
+                Some(Arg::Known(_)) if !unit.acts.downloaded => None,
                 Some(script) => Some(Arg::Unknown(script.text().to_string())),
                 None => Some(Arg::Unknown(key)),
             }
@@ -556,7 +557,7 @@ fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
 }
 
 /// zsh's builtins and reserved words: with `autocd` on, a command of one
-/// of these names runs as itself, never as a `cd` (see [`Split::autocd`]).
+/// of these names runs as itself, never as a `cd` (see [`Autocd::on`]).
 pub(super) const ZSH_BUILTINS: &[&str] = &[
     "-",
     ".",

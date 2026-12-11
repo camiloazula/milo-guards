@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Began, Body, BodyStart, FunctionRun, Later, Read, Repeating, Repeats, Split};
+use super::{
+    Began, Body, BodyStart, FunctionRun, Later, Read, RepeatBody, Repeating, Repeats, Split,
+};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::locations::{add_folder, folder_key, same_folder, spread, Dir, AGAIN};
 use crate::unit::variables::RubyValue;
@@ -18,14 +20,14 @@ impl Split {
     /// to read in place.
     pub(crate) fn begin_later(&self) -> Began {
         Began {
-            units: self.units.len(),
-            writes: self.writes.len(),
-            reads: self.reads.len(),
-            findings: self.findings.len(),
-            importing: self.importing.len(),
-            moved: self.moved,
-            location_steps: self.location_steps,
-            variables: self.argument_variables.len(),
+            units: self.output.units.len(),
+            writes: self.output.writes.len(),
+            reads: self.output.reads.len(),
+            findings: self.output.findings.len(),
+            importing: self.output.importing.len(),
+            moved: self.cds.all,
+            location_steps: self.powershell.stack_steps,
+            variables: self.program_env.argument_variables.len(),
         }
     }
 
@@ -34,53 +36,53 @@ impl Split {
     /// walk, which the deepest nesting recurses through.
     #[inline(never)]
     pub(crate) fn begin_body(&mut self) {
-        let places = std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        let places = std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
             .cloned()
             .collect();
-        self.bodies_began.push(BodyStart {
-            units: self.units.len(),
-            writes: self.writes.len(),
-            reads: self.reads.len(),
-            moves: self.moves,
-            moved: self.moved,
+        self.bodies.began.push(BodyStart {
+            units: self.output.units.len(),
+            writes: self.output.writes.len(),
+            reads: self.output.reads.len(),
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             redirects: None,
             places,
-            adrift: self.adrift,
-            relative_moves: self.relative_moves,
-            variables: self.argument_variables.len(),
+            adrift: self.locations.adrift,
+            relative_moves: self.cds.relative,
+            variables: self.program_env.argument_variables.len(),
         });
     }
 
     /// Note that a zsh `repeat` starts here, whose body runs again and
     /// again: the command after its count, the group that command opens
     /// (`repeat 3 { … }`, `repeat 3 time { … }`) or the list after `do`
-    /// (`repeat 3 do …; done`, when `opens_do`). The grammar has no
+    /// (`repeat 3 do …; done`, when `body` is [`RepeatBody::Do`]). The grammar has no
     /// `repeat`, so it reads the `{` or `do` and the first command of the
     /// body as words of the one command, and the rest of the body as the
     /// commands after it, up to a `}` or `done` of their own. The body is
     /// read as a loop's (see [`Self::end_body`]) from here to where the walk
-    /// takes that `}` or `done` off. A `short` body, a command that opens
+    /// takes that `}` or `done` off. A [`RepeatBody::Short`] body, a command that opens
     /// neither (`repeat 3 rm -rf build && cd /`, `repeat 3 time { … } &&
     /// …`), is zsh's `repeat N` and a sublist: it ends with the chain of
     /// `&&`, `||` and `|` where the groups it opens close (see
     /// [`Self::end_repeats`]). Called before the groups the command opens
     /// are counted; gives where the body is among those open.
-    pub(crate) fn begin_repeat(&mut self, opens_do: bool, short: bool) -> usize {
-        self.branches += 1;
-        self.bodies += 1;
-        self.repeats += 1;
-        self.repeating.push(Repeating {
-            groups: self.open_groups,
-            dos: self.open_dos,
-            body: self.bodies_began.len(),
+    pub(crate) fn begin_repeat(&mut self, body: RepeatBody) -> usize {
+        self.depth.branches += 1;
+        self.depth.bodies += 1;
+        self.depth.repeats += 1;
+        self.zsh_repeat.repeating.push(Repeating {
+            groups: self.zsh_repeat.open_groups,
+            dos: self.zsh_repeat.open_dos,
+            body: self.bodies.began.len(),
             read: false,
-            short,
+            short: body == RepeatBody::Short,
         });
         self.begin_body();
-        self.open_dos += usize::from(opens_do);
-        self.repeating.len() - 1
+        self.zsh_repeat.open_dos += usize::from(body == RepeatBody::Do);
+        self.zsh_repeat.repeating.len() - 1
     }
 
     /// Note that the `repeat` body at `at` (see [`Self::begin_repeat`])
@@ -89,9 +91,9 @@ impl Split {
     /// groups and lists do, when `node` is `None`.
     pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
         match node {
-            Some(node) => self.waits.push((node, at)),
+            Some(node) => self.zsh_repeat.waits.push((node, at)),
             None => {
-                if let Some(repeating) = self.repeating.get_mut(at) {
+                if let Some(repeating) = self.zsh_repeat.repeating.get_mut(at) {
                     repeating.read = true;
                 }
             }
@@ -100,7 +102,7 @@ impl Split {
 
     /// How many `repeat` bodies are open, for [`Self::end_repeats`].
     pub(crate) fn repeats_open(&self) -> usize {
-        self.repeating.len()
+        self.zsh_repeat.repeating.len()
     }
 
     /// Note that the command whose walk began with `open` `repeat` bodies
@@ -110,7 +112,7 @@ impl Split {
     /// in a chain (`repeat 3 rm -rf build && cd /`) where the walk leaves
     /// the chain.
     pub(crate) fn end_repeats(&mut self, open: usize, chain: Option<usize>) {
-        for repeating in self.repeating.iter_mut().skip(open) {
+        for repeating in self.zsh_repeat.repeating.iter_mut().skip(open) {
             repeating.read = true;
         }
         self.close_repeats(chain);
@@ -121,9 +123,14 @@ impl Split {
     /// for it may close.
     pub(crate) fn left(&mut self, node: usize, chain: Option<usize>) {
         let mut any = false;
-        while self.waits.last().is_some_and(|(id, _)| *id == node) {
-            if let Some((_, at)) = self.waits.pop() {
-                if let Some(repeating) = self.repeating.get_mut(at) {
+        while self
+            .zsh_repeat
+            .waits
+            .last()
+            .is_some_and(|(id, _)| *id == node)
+        {
+            if let Some((_, at)) = self.zsh_repeat.waits.pop() {
+                if let Some(repeating) = self.zsh_repeat.repeating.get_mut(at) {
                     repeating.read = true;
                 }
                 any = true;
@@ -137,7 +144,7 @@ impl Split {
     /// Note that the walk took off a `done` that closes a list a `repeat`
     /// opened; the body closes once its command is read.
     pub(crate) fn close_do(&mut self) {
-        self.open_dos = self.open_dos.saturating_sub(1);
+        self.zsh_repeat.open_dos = self.zsh_repeat.open_dos.saturating_sub(1);
     }
 
     /// End each `repeat` body that closes now, the innermost first: its
@@ -145,20 +152,20 @@ impl Split {
     /// open before it. A short body in the chain `chain` waits for the walk
     /// to leave the chain instead.
     fn close_repeats(&mut self, chain: Option<usize>) {
-        while let Some(repeating) = self.repeating.last_mut() {
+        while let Some(repeating) = self.zsh_repeat.repeating.last_mut() {
             if !(repeating.read
-                && repeating.groups == self.open_groups
-                && repeating.dos == self.open_dos)
+                && repeating.groups == self.zsh_repeat.open_groups
+                && repeating.dos == self.zsh_repeat.open_dos)
             {
                 break;
             }
             if let (true, Some(chain)) = (repeating.short, chain) {
                 repeating.read = false;
-                let at = self.repeating.len() - 1;
-                self.waits.push((chain, at));
+                let at = self.zsh_repeat.repeating.len() - 1;
+                self.zsh_repeat.waits.push((chain, at));
                 break;
             }
-            if let Some(repeating) = self.repeating.pop() {
+            if let Some(repeating) = self.zsh_repeat.repeating.pop() {
                 self.end_repeat(&repeating, true);
             }
         }
@@ -170,11 +177,11 @@ impl Split {
     /// (`while …; do repeat 3 do …; done; …; done`, where the grammar's
     /// `done` closes the `while`). A body that does not cannot be read.
     fn end_repeat(&mut self, repeating: &Repeating, closes: bool) {
-        if closes && self.bodies_began.len() == repeating.body + 1 {
+        if closes && self.bodies.began.len() == repeating.body + 1 {
             self.end_body(None);
         } else {
-            if repeating.body < self.bodies_began.len() {
-                self.bodies_began.remove(repeating.body);
+            if repeating.body < self.bodies.began.len() {
+                self.bodies.began.remove(repeating.body);
             }
             self.problem(
                 Rule::Unreadable,
@@ -182,18 +189,18 @@ impl Split {
                 Some("repeat"),
             );
         }
-        self.repeats -= 1;
-        self.bodies -= 1;
-        self.branches -= 1;
+        self.depth.repeats -= 1;
+        self.depth.bodies -= 1;
+        self.depth.branches -= 1;
     }
 
     /// Set aside the `repeat` bodies and `do` lists open, for a script read
     /// in the middle of them: a body closes in the script it opens in.
     pub(crate) fn take_repeats(&mut self) -> Repeats {
         Repeats {
-            repeating: std::mem::take(&mut self.repeating),
-            dos: std::mem::take(&mut self.open_dos),
-            waits: std::mem::take(&mut self.waits),
+            repeating: std::mem::take(&mut self.zsh_repeat.repeating),
+            dos: std::mem::take(&mut self.zsh_repeat.open_dos),
+            waits: std::mem::take(&mut self.zsh_repeat.waits),
         }
     }
 
@@ -209,15 +216,15 @@ impl Split {
         }: Repeats,
     ) {
         // The node ids a body waited for are the script's own.
-        self.waits = waits;
-        if std::mem::replace(&mut self.open_dos, dos) > 0 {
+        self.zsh_repeat.waits = waits;
+        if std::mem::replace(&mut self.zsh_repeat.open_dos, dos) > 0 {
             self.problem(
                 Rule::Unreadable,
                 "opens a loop that never closes",
                 Some("do"),
             );
         }
-        let left = std::mem::replace(&mut self.repeating, repeating);
+        let left = std::mem::replace(&mut self.zsh_repeat.repeating, repeating);
         for repeating in left.iter().rev() {
             self.end_repeat(repeating, false);
         }
@@ -227,8 +234,8 @@ impl Split {
     /// whose body was read last come next: each is opened where a call is
     /// made, which [`Self::defined`] works out, so they are not the body's.
     pub(crate) fn definition_redirects(&mut self) {
-        let (writes, reads) = (self.writes.len(), self.reads.len());
-        if let Some(start) = self.bodies_began.last_mut() {
+        let (writes, reads) = (self.output.writes.len(), self.output.reads.len());
+        if let Some(start) = self.bodies.began.last_mut() {
             start.redirects.get_or_insert((writes, reads));
         }
     }
@@ -250,21 +257,21 @@ impl Split {
     /// [`Self::settle_bodies`]).
     #[inline(never)]
     pub(crate) fn end_body(&mut self, function: Option<&str>) {
-        let Some(start) = self.bodies_began.pop() else {
+        let Some(start) = self.bodies.began.pop() else {
             return;
         };
         let (writes, reads) = start
             .redirects
-            .unwrap_or((self.writes.len(), self.reads.len()));
+            .unwrap_or((self.output.writes.len(), self.output.reads.len()));
         let mut body = Body {
-            units: start.units..self.units.len(),
+            units: start.units..self.output.units.len(),
             writes: start.writes..writes,
             reads: start.reads..reads,
             from: Vec::new(),
             again: true,
         };
         if let Some(name) = function {
-            self.function_runs.push(FunctionRun {
+            self.bodies.function_runs.push(FunctionRun {
                 body,
                 moved: start.moved,
                 name: name.to_string(),
@@ -275,10 +282,11 @@ impl Split {
         // value the pass before gave it.
         let values = self.ruby_values_since(start.variables);
         if !values.is_empty() {
-            self.loop_values
-                .push((start.units..self.units.len(), values));
+            self.bodies
+                .loop_values
+                .push((start.units..self.output.units.len(), values));
         }
-        if self.moves != start.moves {
+        if self.cds.in_shell != start.moves {
             let (new, from, lost) = self.ends_elsewhere(&start);
             if new {
                 // A pass that starts in a folder the first may end in ends
@@ -287,9 +295,9 @@ impl Split {
                 // further (`cd sub` goes to `sub/sub`).
                 body.again = lost
                     || from.len() >= MAX_ELSEWHERE
-                    || self.relative_moves != start.relative_moves;
+                    || self.cds.relative != start.relative_moves;
                 body.from = from;
-                self.reruns.push(body);
+                self.bodies.reruns.push(body);
             }
         }
     }
@@ -305,12 +313,12 @@ impl Split {
             .iter()
             .map(|place| folder_key(place.as_deref(), folds))
             .collect();
-        let lost = self.adrift && !start.adrift;
+        let lost = self.locations.adrift && !start.adrift;
         let (mut new, mut unknown) = (lost, lost);
         let mut from = Vec::new();
-        for place in std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        for place in std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
         {
             if !began.contains(&folder_key(place.as_deref(), folds)) {
                 new = true;
@@ -331,7 +339,7 @@ impl Split {
     /// their ranges are joined first and each unit and redirect is read once.
     pub(crate) fn settle_bodies(&mut self) {
         self.place_calls();
-        let reruns = std::mem::take(&mut self.reruns);
+        let reruns = std::mem::take(&mut self.bodies.reruns);
         if reruns.is_empty() {
             return;
         }
@@ -350,14 +358,14 @@ impl Split {
             spread(reruns.iter().map(|body| (range(body), folders(body))))
         };
         for (range, folders) in ranges(|body| body.units.clone()) {
-            for unit in self.units.get_mut(range).unwrap_or_default() {
+            for unit in self.output.units.get_mut(range).unwrap_or_default() {
                 unit.rerun = Rc::clone(&folders);
             }
         }
         let mut seen = HashSet::new();
         let mut writes = Vec::new();
         for (range, folders) in ranges(|body| body.writes.clone()) {
-            for write in self.writes.get(range).unwrap_or_default() {
+            for write in self.output.writes.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
                     if !same_folder(write.dir.as_deref(), folder.as_deref())
                         && seen.insert((
@@ -377,11 +385,11 @@ impl Split {
                 }
             }
         }
-        self.writes.extend(writes);
+        self.output.writes.extend(writes);
         seen.clear();
         let mut reads = Vec::new();
         for (range, folders) in ranges(|body| body.reads.clone()) {
-            for read in self.reads.get(range).unwrap_or_default() {
+            for read in self.output.reads.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
                     if !same_folder(read.dir.as_deref(), folder.as_deref())
                         && seen.insert((
@@ -399,26 +407,27 @@ impl Split {
                 }
             }
         }
-        self.reads.extend(reads);
+        self.output.reads.extend(reads);
     }
 
     /// The function bodies a `cd` came after (see [`Self::end_body`]) may
     /// run again, from where each call of their name is made, and a zsh
     /// `TRAP…` function, which zsh calls itself when the signal comes,
-    /// from where the line ends too: each joins [`Self::reruns`] with those
+    /// from where the line ends too: each joins [`Bodies::reruns`] with those
     /// folders. The folders are kept by name, at most [`MAX_ELSEWHERE`] of
     /// them, so a line of many calls is read once.
     fn place_calls(&mut self) {
         // (A trap function's folders are where the line ends: see
         // [`Self::note_end`].)
-        let moved = self.moved;
+        let moved = self.cds.all;
         let calls_end = self
+            .bodies
             .function_runs
             .iter()
             .any(|run| run.moved != moved)
             .then(|| self.calls_end())
             .flatten();
-        let runs: Vec<FunctionRun> = std::mem::take(&mut self.function_runs)
+        let runs: Vec<FunctionRun> = std::mem::take(&mut self.bodies.function_runs)
             .into_iter()
             .filter(|run| run.moved != moved && !self.uncalled_since(run, calls_end))
             .collect();
@@ -429,7 +438,7 @@ impl Split {
             .iter()
             .map(|run| (run.name.as_str(), Vec::new()))
             .collect();
-        for unit in &self.units {
+        for unit in &self.output.units {
             let Some(program) = unit.program.known() else {
                 continue;
             };
@@ -448,7 +457,7 @@ impl Split {
                 }
             }
         }
-        let end = std::mem::take(&mut self.end);
+        let end = std::mem::take(&mut self.locations.at_end);
         let mut bodies = Vec::with_capacity(runs.len());
         for run in &runs {
             let mut from = called.get(run.name.as_str()).cloned().unwrap_or_default();
@@ -464,19 +473,19 @@ impl Split {
             bodies.push(from);
         }
         for (run, from) in runs.into_iter().zip(bodies) {
-            self.reruns.push(Body { from, ..run.body });
+            self.bodies.reruns.push(Body { from, ..run.body });
         }
     }
 
     /// Note where the `cd` read now is among the units (see
-    /// [`Self::moved_at`]).
+    /// [`Cds::places`]).
     pub(super) fn note_moved(&mut self) {
-        let at = if self.repeats > 0 {
-            self.bodies_began.first().map_or(0, |body| body.units)
+        let at = if self.depth.repeats > 0 {
+            self.bodies.began.first().map_or(0, |body| body.units)
         } else {
-            self.units.len()
+            self.output.units.len()
         };
-        self.moved_at.push(at);
+        self.cds.unit_places.push(at);
     }
 
     /// Whether the body of `run` cannot run after any `cd` read since it
@@ -502,7 +511,7 @@ impl Split {
         let Some(calls_end) = calls_end else {
             return false;
         };
-        let Some(&cd) = self.moved_at.get(run.moved) else {
+        let Some(&cd) = self.cds.unit_places.get(run.moved) else {
             return false;
         };
         cd >= run.body.units.end
@@ -547,7 +556,7 @@ impl Split {
         const UNSEEN: [&str; 3] = ["source", ".", "repeat"];
         let unseen = |name: &str| UNSEEN.contains(&key(name, Shell::Posix).as_str());
         const DECLARES: [&str; 5] = ["export", "declare", "typeset", "local", "readonly"];
-        let hooks = self.reassigned.iter().any(|name| {
+        let hooks = self.variables.reassigned.iter().any(|name| {
             name.ends_with("_functions")
                 || name == "prompt_command"
                 || name == "functions"
@@ -555,16 +564,21 @@ impl Split {
                 || matches!(name.as_str(), "prompt" | "rprompt" | "sprompt")
                 || name.starts_with("rps")
         });
-        if self.ever_later || hooks || self.renames_builtins() {
+        if self.bodies.ever_later || hooks || self.renames_builtins() {
             return None;
         }
         let flag = |arg: &Arg, letter: char| {
             arg.known()
                 .is_none_or(|text| text.starts_with(['-', '+']) && text.contains(letter))
         };
-        let defined: HashSet<&str> = self.functions.iter().map(String::as_str).collect();
+        let defined: HashSet<&str> = self
+            .definitions
+            .functions
+            .iter()
+            .map(String::as_str)
+            .collect();
         let mut end = 0;
-        for (at, unit) in self.units.iter().enumerate() {
+        for (at, unit) in self.output.units.iter().enumerate() {
             if unit.shell != Shell::Posix {
                 return None;
             }
@@ -603,11 +617,11 @@ impl Split {
 
     /// Note where the line ends, once the line itself is read and before
     /// the walk puts it back where it began: every folder it may be in then
-    /// (see [`Self::end`]).
+    /// (see [`Locations::at_end`]).
     pub(crate) fn note_end(&mut self) {
-        self.end = std::iter::once(&self.dir)
-            .chain(&self.elsewhere)
-            .chain(&self.stayed)
+        self.locations.at_end = std::iter::once(&self.locations.dir)
+            .chain(&self.locations.elsewhere)
+            .chain(&self.locations.stayed)
             .cloned()
             .collect();
     }
@@ -619,28 +633,28 @@ impl Split {
     /// A `cd` in the action itself may run before any of the line, so the
     /// rest of the line is read from somewhere unknown.
     pub(crate) fn end_later(&mut self, began: Began, inherited: bool) {
-        self.ever_later = true;
-        if self.moved != began.moved {
-            self.dir = Some(Rc::new(Arg::Unknown(
+        self.bodies.ever_later = true;
+        if self.cds.all != began.moved {
+            self.locations.dir = Some(Rc::new(Arg::Unknown(
                 "where the action moves to".to_string(),
             )));
-            self.dir_code = true;
+            self.locations.dir_holds_code = true;
         }
         // A location stack the action saves on or takes from is changed
         // whenever it runs.
-        if self.location_steps != began.location_steps {
-            self.locations.lost = true;
+        if self.powershell.stack_steps != began.location_steps {
+            self.powershell.stacks.lost = true;
         }
-        self.later.push(Later {
-            units: began.units..self.units.len(),
-            writes: began.writes..self.writes.len(),
-            reads: began.reads..self.reads.len(),
-            importing: began.importing..self.importing.len(),
-            moves: self.moves,
-            moved: self.moved,
+        self.bodies.later.push(Later {
+            units: began.units..self.output.units.len(),
+            writes: began.writes..self.output.writes.len(),
+            reads: began.reads..self.output.reads.len(),
+            importing: began.importing..self.output.importing.len(),
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             inherited,
             own: self.ruby_values_since(began.variables),
-            after: self.argument_variables.len(),
+            after: self.program_env.argument_variables.len(),
         });
     }
 
@@ -654,19 +668,19 @@ impl Split {
         // each command after it, and those of a loop body are in each
         // command of it: each as a range of units with its values.
         let mut grants: Vec<(Range<usize>, Vec<RubyValue>)> = Vec::new();
-        for later in std::mem::take(&mut self.later) {
+        for later in std::mem::take(&mut self.bodies.later) {
             let after = self.ruby_values_since(later.after);
             if !after.is_empty() {
                 grants.push((later.units.clone(), after));
             }
             if later.inherited && !later.own.is_empty() {
-                grants.push((later.units.end..self.units.len(), later.own.clone()));
+                grants.push((later.units.end..self.output.units.len(), later.own.clone()));
             }
-            if later.moved_since(self.moves, self.moved) {
+            if later.moved_since(self.cds.in_shell, self.cds.all) {
                 self.move_later(&later);
             }
         }
-        grants.extend(std::mem::take(&mut self.loop_values));
+        grants.extend(std::mem::take(&mut self.bodies.loop_values));
         self.give_granted(&grants);
     }
 
@@ -679,17 +693,27 @@ impl Split {
                 *arg = Arg::Unknown(source.to_string());
             }
         };
-        for unit in self.units.get_mut(began.units..).unwrap_or_default() {
+        for unit in self.output.units.get_mut(began.units..).unwrap_or_default() {
             shown(&mut unit.program);
             unit.args.iter_mut().for_each(shown);
         }
-        for write in self.writes.get_mut(began.writes..).unwrap_or_default() {
+        for write in self
+            .output
+            .writes
+            .get_mut(began.writes..)
+            .unwrap_or_default()
+        {
             shown(&mut write.target);
         }
-        for read in self.reads.get_mut(began.reads..).unwrap_or_default() {
+        for read in self.output.reads.get_mut(began.reads..).unwrap_or_default() {
             shown(&mut read.target);
         }
-        for finding in self.findings.get_mut(began.findings..).unwrap_or_default() {
+        for finding in self
+            .output
+            .findings
+            .get_mut(began.findings..)
+            .unwrap_or_default()
+        {
             if finding
                 .target
                 .as_deref()
@@ -704,15 +728,15 @@ impl Split {
     /// runs.
     pub(crate) fn unplace(&mut self, began: Began) {
         self.move_later(&Later {
-            units: began.units..self.units.len(),
-            writes: began.writes..self.writes.len(),
-            reads: began.reads..self.reads.len(),
-            importing: began.importing..self.importing.len(),
-            moves: self.moves,
-            moved: self.moved,
+            units: began.units..self.output.units.len(),
+            writes: began.writes..self.output.writes.len(),
+            reads: began.reads..self.output.reads.len(),
+            importing: began.importing..self.output.importing.len(),
+            moves: self.cds.in_shell,
+            moved: self.cds.all,
             inherited: false,
             own: Vec::new(),
-            after: self.argument_variables.len(),
+            after: self.program_env.argument_variables.len(),
         });
     }
 }

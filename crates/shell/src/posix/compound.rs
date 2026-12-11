@@ -102,11 +102,11 @@ impl Walker<'_> {
         // (`for PATH in /x; do …`).
         self.split
             .note_assigned(node.kind() == kinds::FOR_STATEMENT);
-        self.split.branches += 1;
-        self.split.taken += usize::from(taken);
-        self.split.bodies += usize::from(body);
-        self.split.repeats += usize::from(body);
-        let start = (self.split.units.len(), self.split.reads.len());
+        self.split.depth.branches += 1;
+        self.split.depth.always_taken += usize::from(taken);
+        self.split.depth.bodies += usize::from(body);
+        self.split.depth.repeats += usize::from(body);
+        let start = (self.split.output.units.len(), self.split.output.reads.len());
         if body {
             self.split.begin_body();
         }
@@ -129,11 +129,11 @@ impl Walker<'_> {
         // A function defined here may stand for a program of the same
         // name (`node() { NODE_OPTIONS=… command node "$@"; }`) from
         // here on.
-        self.split.assigned_earlier |= node.kind() == kinds::FUNCTION_DEFINITION;
-        self.split.repeats -= usize::from(body);
-        self.split.bodies -= usize::from(body);
-        self.split.taken -= usize::from(taken);
-        self.split.branches -= 1;
+        self.split.program_env.assigned_earlier |= node.kind() == kinds::FUNCTION_DEFINITION;
+        self.split.depth.repeats -= usize::from(body);
+        self.split.depth.bodies -= usize::from(body);
+        self.split.depth.always_taken -= usize::from(taken);
+        self.split.depth.branches -= 1;
     }
 
     /// A test, kept out of `node`, which the walk recurses through.
@@ -171,9 +171,9 @@ impl Walker<'_> {
     pub(super) fn apart_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.substituted(node);
         let saved = self.save_apart();
-        self.split.apart += 1;
+        self.split.depth.subshell += 1;
         self.children(node, stage, level);
-        self.split.apart -= 1;
+        self.split.depth.subshell -= 1;
         self.restore_apart(saved);
     }
 

@@ -1,6 +1,7 @@
 //! The values a unit takes, and the problems the walk reports about a line.
 
-use super::{Binding, Split, MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::work::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::{Binding, Notice, Split};
 use crate::located::Worded;
 use crate::said::Said;
 use crate::unit::Unit;
@@ -10,7 +11,7 @@ impl Split {
     /// Note a word the guard reads as two: one the grammar cut apart at an
     /// escaped blank. Said once for the line.
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.two_said, true) {
+        if self.notices.first(Notice::TwoWords) {
             self.problem(Rule::Unknown, "has a word the guard reads as two", target);
         }
     }
@@ -62,11 +63,11 @@ impl Split {
     /// The copies of `unit` [`Self::valued_units`] reads, with the values
     /// put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
-        let held = crate::values::held(&self.values, &unit.args);
+        let held = crate::values::held(&self.variables.values, &unit.args);
         if held.lost {
             self.too_many_values(Some(unit.program.text()));
         }
-        if held.split_unknown && !std::mem::replace(&mut self.ifs_said, true) {
+        if held.split_unknown && self.notices.first(Notice::UnknownIfs) {
             self.problem(
                 Rule::Unknown,
                 "splits a value at characters only known when it runs",
@@ -94,8 +95,8 @@ impl Split {
             let bytes = unit.args.iter().fold(0_usize, |count, arg| {
                 count.saturating_add(crate::effect::operands::most_bytes(arg, group, readings))
             });
-            self.valued_bytes = self.valued_bytes.saturating_add(bytes);
-            if self.valued_bytes > MOST_VALUED_BYTES {
+            self.work.valued_bytes = self.work.valued_bytes.saturating_add(bytes);
+            if self.work.valued_bytes > MOST_VALUED_BYTES {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
             }
@@ -103,10 +104,11 @@ impl Split {
             let words = unit.args.iter().fold(1_usize, |count, arg| {
                 count.saturating_add(crate::effect::operands::most_words(arg, group, posix))
             });
-            self.valued_work = self
-                .valued_work
+            self.work.valued_words = self
+                .work
+                .valued_words
                 .saturating_add(readings.saturating_mul(words));
-            if self.valued_work > MOST_VALUED_WORK {
+            if self.work.valued_words > MOST_VALUED_WORK {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
             }
@@ -114,8 +116,8 @@ impl Split {
             copies
                 .extend(crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default());
         }
-        self.valued += copies.len();
-        if self.valued > MOST_VALUED {
+        self.work.valued_readings += copies.len();
+        if self.work.valued_readings > MOST_VALUED {
             self.too_many_values(Some(unit.program.text()));
             return Vec::new();
         }
@@ -125,7 +127,7 @@ impl Split {
     /// Note that the line gives its commands more readings with the values of
     /// their variables than the guard makes, once for the line.
     pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.valued_said, true) {
+        if self.notices.first(Notice::ValuedReadings) {
             self.problem(
                 Rule::Unknown,
                 "reads more values of variables than the guard reads",
@@ -137,7 +139,7 @@ impl Split {
     /// Note a word the guard does not spell out: a brace list it cannot read,
     /// or one in a command it reads as written only. Said once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.unspelled_said, true) {
+        if self.notices.first(Notice::UnspelledBraces) {
             self.problem(
                 Rule::Unknown,
                 "holds a brace list the guard does not spell out",
@@ -149,7 +151,8 @@ impl Split {
     /// Note a finding of `rule` about `target`, as [`Said`] says it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&str>) {
         self.place_finding(target);
-        self.findings
+        self.output
+            .findings
             .push(said.into().finding(rule, target.map(str::to_string)));
     }
 
@@ -163,6 +166,6 @@ impl Split {
     )]
     pub(crate) fn add_finding(&mut self, finding: Finding) {
         self.place_finding(None);
-        self.findings.push(finding);
+        self.output.findings.push(finding);
     }
 }

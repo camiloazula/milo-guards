@@ -11,6 +11,7 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
+use crate::zipopt::Names;
 
 impl Split {
     /// Note a value of a variable Ruby's tools read for every program, when
@@ -25,11 +26,11 @@ impl Split {
     /// unknown.
     fn note_ruby_value(&mut self, name: &str, value: &Arg) -> bool {
         let main = is_ruby_name(name);
-        let (main_over, other_over) = self.argument_variables.ruby_overflow();
+        let (main_over, other_over) = self.program_env.argument_variables.ruby_overflow();
         if main_over || (!main && other_over) {
             return true;
         }
-        let held = self.argument_variables.ruby_values();
+        let held = self.program_env.argument_variables.ruby_values();
         if held
             .iter()
             .any(|(noted, last)| *noted == name && *last == value)
@@ -69,11 +70,9 @@ impl Split {
             || held_parts + parts > MOST_RUBY_PARTS_IN_ALL
             || (main && projects >= MOST_RUBY_PROJECTS);
         if over {
-            self.argument_variables.mark_ruby_overflow(if main {
-                OVERFLOW_MAIN
-            } else {
-                OVERFLOW_OTHER
-            });
+            self.program_env
+                .argument_variables
+                .mark_ruby_overflow(if main { OVERFLOW_MAIN } else { OVERFLOW_OTHER });
         }
         over
     }
@@ -104,6 +103,7 @@ impl Split {
         // The same value again adds nothing, unless it is the first time the
         // line surely gives it.
         if self
+            .program_env
             .argument_variables
             .newest_sure_first()
             .next()
@@ -113,6 +113,7 @@ impl Split {
         }
         if unread(&value)
             && self
+                .program_env
                 .argument_variables
                 .newest_sure_first()
                 .find(|(noted, _, _)| **noted == name)
@@ -120,8 +121,8 @@ impl Split {
         {
             return;
         }
-        self.argument_variables.push(name, value, sure);
-        self.scan_credit = self.scan_credit.saturating_add(SCANNED_PER_VALUE);
+        self.program_env.argument_variables.push(name, value, sure);
+        self.work.scan_credit = self.work.scan_credit.saturating_add(SCANNED_PER_VALUE);
     }
 
     /// Note the value `value` the line gives the variable `name`, wherever
@@ -142,9 +143,9 @@ impl Split {
         } else if startup::function_variable(name, fold) {
             startup::function(self, name, &value, depth, fold);
         } else if is("NODE_OPTIONS") {
-            self.node_options.push(value);
+            self.program_env.node_options.push(value);
         } else if is("PYTHONPATH") {
-            self.python_path.push(value);
+            self.program_env.python_path.push(value);
         } else {
             let sure = self.sure_named(name);
             let argument = if fold {
@@ -160,7 +161,12 @@ impl Split {
                 _ => value,
             };
             for value in self.attributed(name, value, &source) {
-                if self.zip_env.set(name, &value, fold, sure) {
+                if self.program_env.zip_env.set(
+                    name,
+                    &value,
+                    if fold { Names::Folded } else { Names::Exact },
+                    sure,
+                ) {
                     continue;
                 }
                 if let Some(name) = &argument {
@@ -176,14 +182,14 @@ impl Split {
     /// loop, a function body, a subshell or a command of its own. A value it
     /// sets here takes the place of the ones before it; any other is one
     /// more the variable may hold. A declaration that may fail and a
-    /// statement whose redirect may fail (see [`Split::failing`]) are not
+    /// statement whose redirect may fail (see [`Depth::failing`]) are not
     /// sure either: the variable then holds what it did.
     pub(crate) fn sure(&self) -> bool {
-        self.branches == 0
-            && self.apart == 0
-            && self.bodies == 0
-            && self.repeats == 0
-            && self.failing == 0
+        self.depth.branches == 0
+            && self.depth.subshell == 0
+            && self.depth.bodies == 0
+            && self.depth.repeats == 0
+            && self.depth.failing == 0
     }
 
     /// [`Self::sure`] for a value the line gives the variable `name`: not
@@ -196,7 +202,9 @@ impl Split {
 
     /// Whether an assignment to `name` may not set what it is given.
     pub(crate) fn is_locked(&self, name: &str) -> bool {
-        self.locked_any || self.locked.contains(name) || self.attributes_of(name).is_some()
+        self.variables.locked_unknown
+            || self.variables.locked.contains(name)
+            || self.attributes_of(name).is_some()
     }
 
     /// Whether the line made `name` a nameref (`declare -n`, `typeset -n`,
@@ -209,7 +217,10 @@ impl Split {
     /// The attributes the line gave `name`, and the ones it gave a variable
     /// only known when it runs, which may be it.
     fn attributes_of(&self, name: &str) -> Option<Attributes> {
-        match (self.attributes.get(name), self.attributes.get("")) {
+        match (
+            self.variables.attributes.get(name),
+            self.variables.attributes.get(""),
+        ) {
             (Some(one), Some(any)) => Some(one.with(*any)),
             (one, any) => one.or(any).copied(),
         }
@@ -250,7 +261,9 @@ impl Split {
         for zip in ["ZIPOPT", "ZIP"] {
             if name.is_none_or(|name| name == zip) {
                 let value = Arg::Unknown(format!("unset {zip}"));
-                self.zip_env.set(zip, &value, false, sure);
+                self.program_env
+                    .zip_env
+                    .set(zip, &value, Names::Exact, sure);
             }
         }
     }
@@ -266,12 +279,12 @@ impl Split {
     /// runs is any variable.
     pub(crate) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
         let held = if attributes.is_some() {
-            self.attributes.len()
+            self.variables.attributes.len()
         } else {
-            self.locked.len()
+            self.variables.locked.len()
         };
         let Some(name) = name.filter(|_| held < Self::MOST_LOCKED) else {
-            self.locked_any = true;
+            self.variables.locked_unknown = true;
             if let Some(attributes) = attributes {
                 self.add_attributes(String::new(), attributes);
             }
@@ -280,13 +293,13 @@ impl Split {
         match attributes {
             Some(attributes) => self.add_attributes(name.to_string(), attributes),
             None => {
-                self.locked.insert(name.to_string());
+                self.variables.locked.insert(name.to_string());
             }
         }
     }
 
     fn add_attributes(&mut self, name: String, attributes: Attributes) {
-        let held = self.attributes.entry(name).or_default();
+        let held = self.variables.attributes.entry(name).or_default();
         *held = held.with(attributes);
     }
 
@@ -294,11 +307,11 @@ impl Split {
     /// script sets (see [`Self::carry_since`]).
     pub(crate) fn variables_mark(&self) -> VariablesMark {
         VariablesMark {
-            variables: self.argument_variables.len(),
-            overflow: self.argument_variables.ruby_overflow(),
-            node_options: self.node_options.len(),
-            python_path: self.python_path.len(),
-            zip: self.zip_env.clone(),
+            variables: self.program_env.argument_variables.len(),
+            overflow: self.program_env.argument_variables.ruby_overflow(),
+            node_options: self.program_env.node_options.len(),
+            python_path: self.program_env.python_path.len(),
+            zip: self.program_env.zip_env.clone(),
         }
     }
 
@@ -306,8 +319,13 @@ impl Split {
     /// values stay for the rest of the line, past the wrappers of the
     /// command that ran it (see [`Self::restore_carried`]).
     pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
-        let set = self.argument_variables.len().saturating_sub(mark.variables);
+        let set = self
+            .program_env
+            .argument_variables
+            .len()
+            .saturating_sub(mark.variables);
         let mut variables: Vec<(String, Arg, bool)> = self
+            .program_env
             .argument_variables
             .newest_sure_first()
             .take(set)
@@ -315,20 +333,25 @@ impl Split {
             .collect();
         variables.reverse();
         let node_options = self
+            .program_env
             .node_options
             .values()
             .get(mark.node_options..)
             .unwrap_or_default()
             .to_vec();
         let python_path = self
+            .program_env
             .python_path
             .get(mark.python_path..)
             .unwrap_or_default()
             .to_vec();
-        let zip = (self.zip_env != mark.zip).then(|| self.zip_env.clone());
-        let (main, other) = self.argument_variables.ruby_overflow();
+        let zip = (self.program_env.zip_env != mark.zip).then(|| self.program_env.zip_env.clone());
+        let (main, other) = self.program_env.argument_variables.ruby_overflow();
         let (was_main, was_other) = mark.overflow;
-        let kept = self.carried.get_or_insert_with(Carried::default);
+        let kept = self
+            .program_env
+            .carried
+            .get_or_insert_with(Carried::default);
         kept.variables.extend(variables);
         kept.overflow = (
             kept.overflow.0 || (main && !was_main),
@@ -343,7 +366,7 @@ impl Split {
             }
         }
         if kept.is_empty() {
-            self.carried = None;
+            self.program_env.carried = None;
         }
     }
 
@@ -351,15 +374,15 @@ impl Split {
     /// for itself.
     pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
         self.truncate_argument_variables(mark.variables);
-        self.node_options.truncate(mark.node_options);
-        self.python_path.truncate(mark.python_path);
-        self.zip_env = mark.zip.clone();
+        self.program_env.node_options.truncate(mark.node_options);
+        self.program_env.python_path.truncate(mark.python_path);
+        self.program_env.zip_env = mark.zip.clone();
     }
 
     /// Note again what a script that ran in this shell set, once the
     /// wrappers of the command that ran it have taken their own values off.
     pub(crate) fn restore_carried(&mut self) {
-        let Some(carried) = self.carried.take() else {
+        let Some(carried) = self.program_env.carried.take() else {
             return;
         };
         for (name, value, sure) in carried.variables {
@@ -367,14 +390,14 @@ impl Split {
         }
         let (main, other) = carried.overflow;
         if main || other {
-            self.argument_variables.mark_ruby_overflow(
+            self.program_env.argument_variables.mark_ruby_overflow(
                 if main { OVERFLOW_MAIN } else { 0 } | if other { OVERFLOW_OTHER } else { 0 },
             );
         }
-        self.node_options.extend(carried.node_options);
-        self.python_path.extend(carried.python_path);
+        self.program_env.node_options.extend(carried.node_options);
+        self.program_env.python_path.extend(carried.python_path);
         if let Some(zip) = &carried.zip {
-            self.zip_env.merge(zip);
+            self.program_env.zip_env.merge(zip);
         }
     }
 
@@ -382,8 +405,9 @@ impl Split {
     /// of [`read_as_arguments`]: the text joins the end of each value the
     /// line gave the variable (so what the two make is read, not the text
     /// alone), and the value the line did not give is not known: an append
-    /// to the one path a variable holds is only known when it runs. A `list`
-    /// (fish's `set -a`) adds a word: the two are joined by a space.
+    /// to the one path a variable holds is only known when it runs. An `added`
+    /// of `Added::Word` (fish's `set -a`) adds a word: the two are joined by
+    /// a space.
     ///
     /// When the line does not surely give the variable a value before it (the
     /// ones it gave are in a branch, a subshell, a function body, after `||`,
@@ -398,9 +422,10 @@ impl Split {
         name: &str,
         appended: Arg,
         source: &str,
-        list: bool,
+        added: Added,
         sure: bool,
     ) {
+        let list = added == Added::Word;
         if names_one_path(name) {
             self.note_argument_variable_as(
                 name.to_string(),
@@ -412,12 +437,12 @@ impl Split {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
         let mut given = false;
-        let mut credit = self.scan_credit;
+        let mut credit = self.work.scan_credit;
         // Back to the newest value the line surely gave the variable: the
         // ones before it are not what the variable holds. Only its own
         // values count against the most joined; the credit is what is spent
         // looking through the other variables' (see [`SCANNED_PER_VALUE`]).
-        for (noted, value, sure) in self.argument_variables.newest_sure_first() {
+        for (noted, value, sure) in self.program_env.argument_variables.newest_sure_first() {
             // The newest values may be the same few over and over (a joined
             // value past the bytes is the same one each time), so the ninth
             // distinct value may be as far back as the line is long: past
@@ -441,7 +466,7 @@ impl Split {
                 }
             }
         }
-        self.scan_credit = credit;
+        self.work.scan_credit = credit;
         let mut values: Vec<Arg> = Vec::new();
         // What the variable holds when none of the values the line gave it
         // is the one it has: the append is to what the environment gave it,
@@ -480,9 +505,18 @@ impl Split {
         }
     }
 
-    /// Keep the first `len` of [`Split::argument_variables`]: those noted
+    /// Keep the first `len` of [`ProgramEnv::argument_variables`]: those noted
     /// after are the program's that was added.
     pub(crate) fn truncate_argument_variables(&mut self, len: usize) {
-        self.argument_variables.truncate(len);
+        self.program_env.argument_variables.truncate(len);
     }
+}
+
+/// What an append to a variable adds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Added {
+    /// Text on the end of the value.
+    Text,
+    /// A word of a fish list (`set -a`), joined by a space when exported.
+    Word,
 }

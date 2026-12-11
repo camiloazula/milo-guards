@@ -432,12 +432,12 @@ pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize,
     match (function_name(name, fold), value.known()) {
         (Some(function), Some(body)) if body.trim_start().starts_with("()") => {
             let definition = format!("{function}{}", body.trim_start());
-            split.branches += 1;
-            split.bodies += 1;
+            split.depth.branches += 1;
+            split.depth.bodies += 1;
             let began = split.begin_later();
             unit::script_in(split, &definition, Shell::Posix, depth + 1, false);
-            split.branches -= 1;
-            split.bodies -= 1;
+            split.depth.branches -= 1;
+            split.depth.bodies -= 1;
             split.end_later(began, true);
         }
         _ => split.problem(
@@ -628,12 +628,12 @@ fn later(split: &mut Split, text: &str, depth: usize) {
 /// `PROMPT_COMMAND`), as the action of a `trap` is: a body, run when something
 /// happens, in this shell.
 fn later_script(split: &mut Split, script: &str, depth: usize) {
-    split.branches += 1;
-    split.bodies += 1;
+    split.depth.branches += 1;
+    split.depth.bodies += 1;
     let began = split.begin_later();
     unit::script_in(split, script, Shell::Posix, depth + 1, false);
-    split.branches -= 1;
-    split.bodies -= 1;
+    split.depth.branches -= 1;
+    split.depth.bodies -= 1;
     split.end_later(began, true);
 }
 

@@ -7,10 +7,12 @@ use super::limits::{
     Recovery, LEXED_PIECE, MAX_DEPTH, MAX_LEN, MAX_LEXED, MAX_LEXED_BASE, MAX_NESTED_READ,
     MAX_QUIET, MAX_RECOVERIES, MAX_SCANNED, MAX_SCANNED_BASE,
 };
-use super::split::Split;
+use super::split::{
+    Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
+};
 use super::{Arg, Unit};
 use crate::located::Placing;
-use crate::{Rule, Shell};
+use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drive its working directory is on, the drive its
 /// home is on, and whether the caller names a root of Git Bash or Cygwin as a
@@ -22,52 +24,45 @@ pub(crate) fn split(
     command: &str,
     shell: Shell,
     (drive, home_drive): (Option<char>, Option<char>),
-    effect: bool,
-    places: bool,
+    purpose: Purpose,
 ) -> Split {
-    split_on(command, shell, (drive, home_drive, false), effect, places)
+    split_on(command, shell, (drive, home_drive, false), purpose)
 }
 
 /// Split `command`, started on the drive `drive` with home on `home_drive`;
-/// `effect` says it is also read for [`crate::effect`], and `places` that it
-/// keeps where each part of it is, for [`crate::locate`].
-pub(crate) fn split_on(
-    command: &str,
-    shell: Shell,
-    host: Host,
-    effect: bool,
-    places: bool,
-) -> Split {
+/// `purpose` says whether it is also read for [`crate::effect`], or keeps
+/// where each part of it is, for [`crate::locate`].
+pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
-    if places {
+    if purpose == Purpose::Locate {
         split.placing = Some(Box::new(Placing::new(command.len())));
     }
     start(&mut split, false, host);
-    split.line_len = command.len();
-    split.extensions_off = crate::cmd::extensions_off(command);
-    split.kept.on = effect;
+    split.work.line_len = command.len();
+    split.cmd.extensions_off = crate::cmd::extensions_off(command);
+    split.kept.on = purpose == Purpose::Effect;
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts
     // a fresh `Split`, and this is what `testing::grammar` gives.
     #[cfg(feature = "__testing")]
     let first = split.grammar;
-    if split.psdrive {
+    if split.powershell.psdrive {
         // A drive the line makes may be entered before the text that makes
         // it (a function body, a loop), so read the line again knowing it.
         start(&mut split, true, host);
-        split.line_len = command.len();
+        split.work.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
     // A function body or a loop may run after the line turns `extendedglob`
     // or `autocd` on, wherever it is written: read the line again, reading
     // their words with it on.
-    if (split.ever_extended || split.ever_autocd)
-        && !(split.in_body.is_empty()
-            && split.write_in_body.is_empty()
-            && split.read_in_body.is_empty())
+    if (split.options.extended.ever || split.options.autocd.ever)
+        && !(split.bodies.in_body.is_empty()
+            && split.bodies.write_in_body.is_empty()
+            && split.bodies.read_in_body.is_empty())
     {
         start_again_extended(&mut split);
-        split.line_len = command.len();
+        split.work.line_len = command.len();
         script(&mut split, command, shell, 0);
     }
     #[cfg(feature = "__testing")]
@@ -91,7 +86,7 @@ impl Split {
     /// feature, and this changes nothing it does.
     #[cfg(feature = "__testing")]
     pub(crate) fn lexed(&self) -> (usize, usize) {
-        (self.lexed, self.parsed)
+        (self.work.lexed_bytes, self.work.parsed_bytes)
     }
 
     /// Keep whether `tree`, the grammar's first reading of a script `depth`
@@ -183,11 +178,20 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
         .as_deref()
         .map(|placing| Box::new(placing.again()));
     *split = Split {
-        drive,
-        home_drive,
-        windows: drive.is_some() || home_drive.is_some(),
-        mounted,
-        psdrive,
+        cmd: CmdState {
+            current: drive,
+            home: home_drive,
+            ..CmdState::default()
+        },
+        platform: Platform {
+            windows: drive.is_some() || home_drive.is_some(),
+            mounted,
+            ..Platform::default()
+        },
+        powershell: PowerShellState {
+            psdrive,
+            ..PowerShellState::default()
+        },
         placing,
         ..Split::default()
     };
@@ -202,13 +206,31 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
 #[inline(never)]
 fn start_again_extended(split: &mut Split) {
     let fresh = Split {
-        psdrive: split.psdrive,
-        extended_bodies: split.ever_extended,
-        autocd_bodies: split.ever_autocd,
-        drive: split.drive,
-        home_drive: split.home_drive,
-        windows: split.windows,
-        mounted: split.mounted,
+        options: ShellOptions {
+            extended: ExtendedGlob {
+                bodies: split.options.extended.ever,
+                ..ExtendedGlob::default()
+            },
+            autocd: Autocd {
+                bodies: split.options.autocd.ever,
+                ..Autocd::default()
+            },
+            ..ShellOptions::default()
+        },
+        cmd: CmdState {
+            current: split.cmd.current,
+            home: split.cmd.home,
+            ..CmdState::default()
+        },
+        platform: Platform {
+            windows: split.platform.windows,
+            mounted: split.platform.mounted,
+            ..Platform::default()
+        },
+        powershell: PowerShellState {
+            psdrive: split.powershell.psdrive,
+            ..PowerShellState::default()
+        },
         ..Split::default()
     };
     let effect = split.kept.on;
@@ -281,8 +303,8 @@ fn controlled(text: &str, shell: Shell) -> Option<&'static str> {
 /// part, and so on, cannot make the line be read again and again. A
 /// finding gives `why` when it may not.
 pub(crate) fn read_again(split: &mut Split, text: &str, why: &str) -> bool {
-    split.nested_read += text.len() + 1;
-    if split.nested_read > MAX_NESTED_READ {
+    split.work.nested_bytes += text.len() + 1;
+    if split.work.nested_bytes > MAX_NESTED_READ {
         split.problem(Rule::Unreadable, why, None);
         return false;
     }
@@ -303,11 +325,11 @@ pub(crate) fn read_from_variable(split: &mut Split, text: &str) -> bool {
 /// budget. Once it is spent no command a variable sets is read again, and
 /// the line has said so once.
 pub(crate) fn read_variable_command(split: &mut Split, cost: usize) -> bool {
-    if split.variable_read > MAX_LEN {
+    if split.work.variable_bytes > MAX_LEN {
         return false;
     }
-    split.variable_read += cost;
-    if split.variable_read > MAX_LEN {
+    split.work.variable_bytes += cost;
+    if split.work.variable_bytes > MAX_LEN {
         split.problem(
             Rule::Unreadable,
             "runs the command a variable sets too many times to read",
@@ -334,7 +356,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
             split.problem(Rule::Unreadable, why, None);
         }
     }
-    if let Some(why) = crate::tangled::too_tangled(text, shell, &mut split.piped) {
+    if let Some(why) = crate::tangled::too_tangled(text, shell, &mut split.work.pipes) {
         split.problem(Rule::Unreadable, why, None);
         return;
     }
@@ -357,28 +379,28 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     }
     // (The line itself, at depth 0, is the shell whose functions these are.)
     let apart = !here && depth > 0;
-    split.apart += usize::from(apart);
+    split.depth.subshell += usize::from(apart);
     // A group a `coproc`, `time`, `!` or `repeat` opens closes in the same
     // script.
-    let groups = std::mem::take(&mut split.open_groups);
+    let groups = std::mem::take(&mut split.zsh_repeat.open_groups);
     // So does the body of a `repeat`, and a list its `do` opens.
     let repeats = split.take_repeats();
     // A new process has none of the session's default parameter values;
     // `Invoke-Expression` runs its text with them.
-    let defaults = (!here).then(|| std::mem::take(&mut split.powershell_defaults));
-    let (base, at) = (split.base, split.at);
-    split.base = base + at;
-    split.at = 0;
+    let defaults = (!here).then(|| std::mem::take(&mut split.powershell.defaults));
+    let (base, at) = (split.depth.tree_base, split.depth.tree_level);
+    split.depth.tree_base = base + at;
+    split.depth.tree_level = 0;
     match shell {
         Shell::Posix => crate::posix::split(split, text, depth),
         Shell::PowerShell => crate::powershell::split(split, text, depth),
         Shell::Cmd => crate::cmd::split(split, text, depth),
     }
-    split.base = base;
-    split.at = at;
+    split.depth.tree_base = base;
+    split.depth.tree_level = at;
     // One it never closes (`coproc {`) is a line the shell does not run
     // as written.
-    if std::mem::replace(&mut split.open_groups, groups) > 0 {
+    if std::mem::replace(&mut split.zsh_repeat.open_groups, groups) > 0 {
         split.problem(
             Rule::Unreadable,
             "opens a group that never closes",
@@ -386,9 +408,9 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         );
     }
     split.restore_repeats(repeats);
-    split.apart -= usize::from(apart);
+    split.depth.subshell -= usize::from(apart);
     if let Some(defaults) = defaults {
-        split.powershell_defaults = defaults;
+        split.powershell.defaults = defaults;
     }
     if depth == 0 {
         split.note_end();
@@ -533,19 +555,22 @@ fn parse_reporting(
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
-    split.parsed = split.parsed.saturating_add(bytes.len());
+    split.work.parsed_bytes = split.work.parsed_bytes.saturating_add(bytes.len());
     let allowed = MAX_LEXED
-        .saturating_mul(split.parsed)
+        .saturating_mul(split.work.parsed_bytes)
         .saturating_add(MAX_LEXED_BASE);
     let scan_allowed = MAX_SCANNED
-        .saturating_mul(split.parsed)
+        .saturating_mul(split.work.parsed_bytes)
         .saturating_add(MAX_SCANNED_BASE);
     // A budget an earlier parse of the line spent is checked only as the
     // grammar reads, and a grammar starts its first recovery from an error
     // in full before it reads again: each later script with an error would
     // pay for one, with no limit but the length of the line. So a parse
     // starts only while every budget is left.
-    if split.lexed > allowed || split.scanned > scan_allowed || split.recoveries > MAX_RECOVERIES {
+    if split.work.lexed_bytes > allowed
+        || split.work.scanned_chars > scan_allowed
+        || split.work.recoveries > MAX_RECOVERIES
+    {
         split.problem(Rule::Unreadable, "takes too long to read", None);
         return None;
     }
@@ -554,12 +579,12 @@ fn parse_reporting(
         split.problem(Rule::Unreadable, "cannot be read", None);
         return None;
     }
-    let quiet = MAX_QUIET.saturating_sub(split.quiet);
+    let quiet = MAX_QUIET.saturating_sub(split.work.quiet_reports);
     if recovery == Recovery::Counted && quiet > 0 {
-        let budget = allowed.saturating_sub(split.lexed);
+        let budget = allowed.saturating_sub(split.work.lexed_bytes);
         let run = parse_once(&mut parser, text, budget, Log::Quiet(quiet));
-        split.quiet = split.quiet.saturating_add(run.steps);
-        split.lexed = split.lexed.saturating_add(run.lexed);
+        split.work.quiet_reports = split.work.quiet_reports.saturating_add(run.steps);
+        split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
         match run.tree {
             Some(tree) if !tree.root_node().has_error() => return Some(tree),
             _ if run.over => {
@@ -573,16 +598,16 @@ fn parse_reporting(
     }
     let logged = match recovery {
         Recovery::Counted => Log::Counted {
-            scan: scan_allowed.saturating_sub(split.scanned),
-            recoveries: MAX_RECOVERIES.saturating_sub(split.recoveries),
+            scan: scan_allowed.saturating_sub(split.work.scanned_chars),
+            recoveries: MAX_RECOVERIES.saturating_sub(split.work.recoveries),
         },
         Recovery::Cheap => Log::Off,
     };
-    let budget = allowed.saturating_sub(split.lexed);
+    let budget = allowed.saturating_sub(split.work.lexed_bytes);
     let run = parse_once(&mut parser, text, budget, logged);
-    split.lexed = split.lexed.saturating_add(run.lexed);
-    split.scanned = split.scanned.saturating_add(run.scanned);
-    split.recoveries = split.recoveries.saturating_add(run.recoveries);
+    split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
+    split.work.scanned_chars = split.work.scanned_chars.saturating_add(run.scanned);
+    split.work.recoveries = split.work.recoveries.saturating_add(run.recoveries);
     if run.over {
         split.problem(Rule::Unreadable, "takes too long to read", None);
         return None;

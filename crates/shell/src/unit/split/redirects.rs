@@ -14,7 +14,7 @@ impl Split {
     /// are `command`.
     pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
         if !inside.is_empty() && !command.is_empty() {
-            self.nested.push(Nested { command, inside });
+            self.output.nested.push(Nested { command, inside });
         }
     }
 
@@ -50,11 +50,11 @@ impl Split {
                 units: written.placed.unwrap_or_else(|| units.clone()),
                 number,
                 width: written.width,
-                redirect: Some(self.redirects.len()),
+                redirect: Some(self.redirections.files.len()),
                 from: written.from,
             });
         }
-        self.redirects.push(Redirect {
+        self.redirections.files.push(Redirect {
             units,
             target,
             input,
@@ -67,7 +67,7 @@ impl Split {
     /// to `units`.
     pub(crate) fn feed(&mut self, units: Range<usize>, target: Arg) {
         self.hold_redirect(units.clone());
-        self.redirects.push(Redirect {
+        self.redirections.files.push(Redirect {
             units,
             target,
             input: true,
@@ -95,17 +95,18 @@ impl Split {
     /// Add `opening`, and note the descriptor when it is the redirect of an
     /// `exec` with no command (`exec 3< x`): that opens it in the shell
     /// itself, for every command after it, whatever a group's redirect
-    /// opened (see [`Self::reopened`]).
+    /// opened (see [`Redirections::reopened`]).
     fn note_opening(&mut self, opening: Opening) {
         let bare_exec = opening.units.len() == 1
             && self
+                .output
                 .units
                 .get(opening.units.start)
-                .is_some_and(|unit| unit.bare_exec);
+                .is_some_and(|unit| unit.form.bare_exec);
         if bare_exec {
-            self.reopened.insert(opening.number);
+            self.redirections.reopened.insert(opening.number);
         }
-        self.openings.push(opening);
+        self.redirections.openings.push(opening);
     }
 
     /// The folders a redirect read now opens its file from, as
@@ -120,20 +121,25 @@ impl Split {
     /// Note that the text `text`, a here-string or a here-document, is fed to
     /// `units`, as written.
     pub(crate) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
-        let index = self.texts.len();
+        let index = self.redirections.fed_texts.len();
         for unit in units {
-            self.fed.entry(unit).or_default().push(index);
+            self.redirections
+                .fed_by_unit
+                .entry(unit)
+                .or_default()
+                .push(index);
         }
-        self.texts.push(text);
+        self.redirections.fed_texts.push(text);
     }
 
     /// The text fed to the unit at `at` by a here-string or a here-document.
     pub(crate) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
-        self.fed
+        self.redirections
+            .fed_by_unit
             .get(&at)
             .into_iter()
             .flatten()
-            .filter_map(|&index| self.texts.get(index))
+            .filter_map(|&index| self.redirections.fed_texts.get(index))
     }
 
     /// Add a redirect's write, made where the line has moved to, or from
@@ -148,11 +154,12 @@ impl Split {
         let hidden = self.hidden();
         let place = self.placed_here();
         for (dir, also) in self.redirect_dirs() {
-            if self.bodies > 0 {
-                self.write_in_body.push(self.writes.len());
+            if self.depth.bodies > 0 {
+                self.bodies.write_in_body.push(self.output.writes.len());
             }
-            let valued = also && self.valued_other && self.elsewhere.contains(&dir);
-            self.writes.push(Write {
+            let valued =
+                also && self.readings.valued_other && self.locations.elsewhere.contains(&dir);
+            self.output.writes.push(Write {
                 shell,
                 target: target.clone(),
                 dir,
@@ -167,16 +174,16 @@ impl Split {
         // opens: a group's, loop's or branch's opens before its body runs,
         // and one from the folder a unit started in only when that was
         // certain.
-        let unsure = match &self.opens_from {
-            OpensFrom::Line => !self.elsewhere.is_empty(),
+        let unsure = match &self.redirections.opens_from {
+            OpensFrom::Line => !self.locations.elsewhere.is_empty(),
             OpensFrom::Start(start) => start.unsure,
             OpensFrom::Both(..) | OpensFrom::Among(_) => true,
         };
         if unsure {
-            self.unsure_writes.push(Write {
+            self.output.unsure_writes.push(Write {
                 shell,
                 target,
-                dir: self.dir.clone(),
+                dir: self.locations.dir.clone(),
                 hidden,
                 place,
                 spot,
@@ -189,12 +196,12 @@ impl Split {
     /// Record a `for` loop over `words` whose body, the units and the
     /// redirects from `start` on, does not set `variable`.
     pub(crate) fn bind(&mut self, variable: &str, words: Vec<String>, start: (usize, usize)) {
-        self.bindings.push(Binding {
+        self.output.bindings.push(Binding {
             variable: variable.to_string(),
             words,
-            ifs: self.values.splits(),
-            units: start.0..self.units.len(),
-            reads: start.1..self.reads.len(),
+            ifs: self.variables.values.splits(),
+            units: start.0..self.output.units.len(),
+            reads: start.1..self.output.reads.len(),
         });
     }
 
@@ -209,10 +216,10 @@ impl Split {
         let hidden = self.hidden();
         let place = self.placed_here();
         for (dir, _) in self.redirect_dirs() {
-            if self.bodies > 0 {
-                self.read_in_body.push(self.reads.len());
+            if self.depth.bodies > 0 {
+                self.bodies.read_in_body.push(self.output.reads.len());
             }
-            self.reads.push(Read {
+            self.output.reads.push(Read {
                 shell,
                 target: target.clone(),
                 dir,

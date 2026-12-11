@@ -182,6 +182,19 @@ pub(super) fn share_root(dir: &str) -> Option<Root> {
     Some(share.map_or(Root::Unknown, Root::Share))
 }
 
+/// How a listing hands on what it finds, as [`listed`] reads it.
+#[derive(Clone, Copy)]
+pub(crate) struct Found {
+    /// The listing is narrowed to files inside its folders (a filter or
+    /// `-Exclude`).
+    pub(crate) filtered: bool,
+    /// The listing goes through every folder below the ones it is given.
+    pub(crate) recurses: bool,
+    /// The listing hands on everything in a folder, the folder itself too:
+    /// not `Get-Item`, which hands on the item as itself.
+    pub(crate) whole: bool,
+}
+
 /// What a listing of `text` hands on, as paths the resolver reads: a
 /// pattern is handed on as written, so the resolver judges it as it would
 /// judge a delete of it (`..` applied, then what it can match), and with
@@ -191,7 +204,12 @@ pub(super) fn share_root(dir: &str) -> Option<Root> {
 /// its folder; a folder listed whole (`.`, `~`) hands everything in it,
 /// which is the folder itself and what it holds (see [`WHOLE`]), unless it
 /// is an item handed on as itself (`Get-Item`, not `whole`).
-pub(crate) fn listed(text: &str, filtered: bool, recurses: bool, whole: bool) -> Vec<String> {
+pub(crate) fn listed(text: &str, found: Found) -> Vec<String> {
+    let Found {
+        filtered,
+        recurses,
+        whole,
+    } = found;
     match (glob::has_wildcard(text), filtered) {
         (true, _) if recurses => vec![text.to_string(), found_below(text)],
         (false, true) => vec![found_in(text)],

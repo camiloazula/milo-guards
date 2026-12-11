@@ -7,11 +7,11 @@ use super::{
     folder_option, fzf, getopt, git, in_folder, interpreter, interpreters, is_interpreter,
     is_shell, is_stdin, join, launchers, man_commands, mapfile, named, nix, opens_group, packages,
     parallel, powershell, proot, rsh, runner, runs, shell, sourced, split_filter, start,
-    start_process, strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Launch,
-    Operands, SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
+    start_process, strip_program, sudo, tmux, tools, trap, unread_alias, wrappers, xargs, Input,
+    Launch, Operands, SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
 };
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Reads, Unit};
+use crate::unit::{has_flag, Arg, Form, Reads, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -29,7 +29,7 @@ pub(super) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Uni
     let mut lookalikes = unit.lookalikes_after(start);
     // A `time` written quoted or escaped is the program, wherever it stands,
     // and so is the one a program `time` runs.
-    let plain_time = unit.lookalike(start) || unit.plain_time;
+    let plain_time = unit.lookalike(start) || unit.form.plain_time;
     let Unit {
         shell,
         args,
@@ -74,7 +74,10 @@ pub(super) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Uni
     wrappers.push(key);
     Unit {
         lookalikes,
-        plain_time,
+        form: Form {
+            plain_time,
+            ..Form::default()
+        },
         wrappers,
         stdin,
         startup,
@@ -118,16 +121,24 @@ impl<'a> Call<'a> {
     }
 }
 
-/// What the program `key` of `unit` runs, if it runs another. `input` is
-/// whether the program is handed an input of its own: a pipe, a file, or
-/// what the shell whose script runs it was handed (see [`fed`]).
-pub(super) fn launch(key: &str, unit: &Unit, input: bool, fish: bool) -> Launch {
+/// What the walk knows of where a program is launched.
+#[derive(Clone, Copy)]
+pub(super) struct Launched {
+    /// Whether the program is handed an input of its own: a pipe, a file, or
+    /// what the shell whose script runs it was handed (see [`fed`]).
+    pub(super) input: bool,
+    /// Whether the commands are fish's.
+    pub(super) fish: bool,
+}
+
+/// What the program `key` of `unit` runs, if it runs another.
+pub(super) fn launch(key: &str, unit: &Unit, launched: Launched) -> Launch {
     let call = Call {
         key,
         unit,
         args: &unit.args,
-        input,
-        fish,
+        input: launched.input,
+        fish: launched.fish,
     };
     FAMILIES
         .iter()
@@ -591,7 +602,7 @@ fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
         // run (`python --version`, a bare `python`) reads its input only
         // where it did before: under any but cmd, and anywhere when
         // something is piped into it or a file is redirected onto it.
-        key if is_interpreter(key) => interpreter(key, args, call.not_cmd(), call.input),
+        key if is_interpreter(key) => interpreter(key, args, call.not_cmd(), Input::of(call.input)),
         _ => return None,
     })
 }
@@ -604,7 +615,7 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
     Some(match call.key {
         "cmd" => cmd(args, unit.shell),
         "powershell" | "pwsh" => powershell(args),
-        "invoke-expression" if powershell_line && unit.downloaded => Launch::Downloaded,
+        "invoke-expression" if powershell_line && unit.acts.downloaded => Launch::Downloaded,
         "invoke-expression" if powershell_line => match expression_script(args) {
             Some(script) => Launch::Script(Shell::PowerShell, script.clone(), Source::arg(script)),
             None => Launch::Reads(Reads::Shell),

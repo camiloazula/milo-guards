@@ -9,6 +9,7 @@ use tree_sitter::Node;
 use super::arguments::{Arguments, LostWords, ZshReading};
 use super::assignments::bare_word;
 use super::cuts::{cut_before, cut_chain, names_by_pattern};
+use super::exports::Assigned;
 use super::lists::{dashes_before_heredoc, plain};
 use super::scope::CommandScope;
 use super::words::{quoted_time, spelled_arguments};
@@ -132,7 +133,7 @@ impl Walker<'_> {
         };
         // The words its brace lists are spelled out into are counted for it
         // alone: an earlier command cannot use up what it may spell.
-        self.split.spelled_words = 0;
+        self.split.work.spelled_words = 0;
         // `rm -rf ${GLOBIGNORE:=x}*git`: set while the words are expanded,
         // before the wildcard is.
         if self.holds_ignore_assignment(node) {
@@ -276,6 +277,7 @@ impl Walker<'_> {
         for arg in nodes.iter() {
             if arg.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
                 self.split
+                    .output
                     .downloads
                     .insert(unit::text(arg, self.source).to_string());
             }
@@ -287,11 +289,17 @@ impl Walker<'_> {
     /// `coproc` opened, or the `done` that closes the list of a `repeat N
     /// do`.
     fn ends_group(&mut self, name: Node<'_>, nodes: &[Node<'_>]) -> bool {
-        if self.split.open_groups > 0 && nodes.is_empty() && bare_word(name, self.source, "}") {
-            self.split.open_groups -= 1;
+        if self.split.zsh_repeat.open_groups > 0
+            && nodes.is_empty()
+            && bare_word(name, self.source, "}")
+        {
+            self.split.zsh_repeat.open_groups -= 1;
             return true;
         }
-        if self.split.open_dos > 0 && nodes.is_empty() && bare_word(name, self.source, "done") {
+        if self.split.zsh_repeat.open_dos > 0
+            && nodes.is_empty()
+            && bare_word(name, self.source, "done")
+        {
             self.split.close_do();
             return true;
         }
@@ -380,9 +388,14 @@ impl Walker<'_> {
         let before_git = program.known().is_some_and(|name| {
             (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
         });
+        let assigned = if before_git {
+            Assigned::InFrontOfGit
+        } else {
+            Assigned::InFront
+        };
         for assignment in assignments {
             self.value_spot(*assignment);
-            self.node_options(*assignment, true, before_git);
+            self.node_options(*assignment, assigned);
         }
     }
 
@@ -391,7 +404,7 @@ impl Walker<'_> {
     fn add_outliving_values(&mut self, assignments: &[Node<'_>]) {
         self.with_failing(1, |walker| {
             for assignment in assignments {
-                walker.node_options(*assignment, false, false);
+                walker.node_options(*assignment, Assigned::Alone);
             }
         });
     }
@@ -436,10 +449,10 @@ impl Walker<'_> {
                 msys.fix(&mut spelled.args);
                 spelled
             });
-        self.split.slashed.extend(msys.slashed);
+        self.split.platform.slashed.extend(msys.slashed);
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.lookalikes = looks;
-        unit.plain_time = plain_time;
+        unit.form.plain_time = plain_time;
         if self.split.placing.is_some() {
             // The arguments the grammar left out of the tree (a `-`) have
             // no word of their own.
@@ -532,11 +545,11 @@ impl Walker<'_> {
     /// [`Split::valued_units`]): read as a reading with the words of its brace
     /// lists is, and what it would change twice is left out.
     fn add_valued(&mut self, unit: Unit) {
-        let valued = std::mem::replace(&mut self.split.valued_reading, true);
+        let valued = std::mem::replace(&mut self.split.readings.valued, true);
         self.with_spelled(true, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
-        self.split.valued_reading = valued;
+        self.split.readings.valued = valued;
     }
 
     /// Add `unit`, a command read with the words its brace lists make, if
@@ -593,15 +606,15 @@ impl Walker<'_> {
 
     /// [`Self::command_node`]'s reading of the command.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         let repeats = self.split.repeats_open();
         self.enter_command(node);
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
         // walk read as the list of one runs what comes after it only here.
-        let alone = std::mem::take(&mut self.split.repeat_alone);
-        self.split.repeat_do = false;
-        let own = first..self.split.units.len();
+        let alone = std::mem::take(&mut self.split.zsh_repeat.bare_count);
+        self.split.zsh_repeat.do_next = false;
+        let own = first..self.split.output.units.len();
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
@@ -615,7 +628,7 @@ impl Walker<'_> {
             }
         });
         self.split
-            .nest(own.clone(), own.end..self.split.units.len());
+            .nest(own.clone(), own.end..self.split.output.units.len());
         self.last_command = own.clone();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
@@ -658,7 +671,7 @@ impl Walker<'_> {
 
     /// `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
-        let first = self.split.units.len();
+        let first = self.split.output.units.len();
         self.children(node, None, level);
         if let Some(name) = node.child_by_field_name("name") {
             let name = unit::text(&name, self.source);
@@ -668,7 +681,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(&value, self.source))
                 .unwrap_or_default();
             self.split
-                .assign(name, first..self.split.units.len(), value);
+                .assign(name, first..self.split.output.units.len(), value);
         }
     }
 

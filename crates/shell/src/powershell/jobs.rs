@@ -16,6 +16,7 @@ impl Walker<'_> {
     pub(super) fn job_folder(&self, own: Range<usize>) -> Option<Arg> {
         let unit = self
             .split
+            .output
             .units
             .get(own)?
             .iter()
@@ -49,7 +50,7 @@ impl Walker<'_> {
         });
         let outer = self.split.dir_snapshot();
         let began = self.split.begin_later();
-        self.split.apart += 1;
+        self.split.depth.subshell += 1;
         // Its location stacks are its own, and empty.
         self.split.take_locations();
         if let Some(folder) = folder {
@@ -58,7 +59,7 @@ impl Walker<'_> {
         for block in &found {
             self.walk(*block, None, level + 1);
         }
-        self.split.apart -= 1;
+        self.split.depth.subshell -= 1;
         if found.len() > 1 && self.split.moved_so_far() != began.moved() {
             self.split.unplace(began);
         }
@@ -71,7 +72,7 @@ impl Walker<'_> {
     pub(super) fn own_runspace(&self, key: Option<&str>, own: Range<usize>) -> bool {
         match key {
             Some("start-threadjob") => true,
-            Some("foreach-object") => self.split.units.get(own).is_some_and(|units| {
+            Some("foreach-object") => self.split.output.units.get(own).is_some_and(|units| {
                 units
                     .iter()
                     .filter(|unit| unit.key().as_deref() == Some("foreach-object"))

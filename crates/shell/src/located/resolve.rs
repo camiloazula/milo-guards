@@ -41,17 +41,17 @@ pub(crate) enum Ident {
 /// is what it judged: the step of [`crate::detect`] that found it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// What splitting found, by its place in [`Split::findings`].
+    /// What splitting found, by its place in [`Output::findings`].
     Line(usize),
-    /// What the unit at this place in [`Split::units`] found.
+    /// What the unit at this place in [`Output::units`] found.
     Unit(usize),
-    /// What the read through `<` at this place in [`Split::reads`] found.
+    /// What the read through `<` at this place in [`Output::reads`] found.
     Read(usize),
-    /// What the write at this place in [`Split::writes`] found.
+    /// What the write at this place in [`Output::writes`] found.
     Write(usize),
-    /// Inline code not read whole, at this place in [`Split::unread`].
+    /// Inline code not read whole, at this place in [`Output::unread`].
     Unread(usize),
-    /// Inline Python that imports, at this place in [`Split::importing`].
+    /// Inline Python that imports, at this place in [`Output::importing`].
     Importing(usize),
     /// What a unit's step said of the whole line.
     Whole,
@@ -112,23 +112,23 @@ pub(super) fn resolve(
     let spot = owned.and_then(|owned| {
         let (spot, text) = match owned {
             Owned::Arg { unit, at } => {
-                let unit = split.units.get(unit)?;
+                let unit = split.output.units.get(unit)?;
                 return unit.words.0.as_deref()?.of(&unit.args, at, spots);
             }
             Owned::Program(unit) => {
-                let unit = split.units.get(unit)?;
+                let unit = split.output.units.get(unit)?;
                 (unit.words.0.as_deref()?.program?, unit.program.text())
             }
             Owned::Write(at) => {
-                let write = split.writes.get(at)?;
+                let write = split.output.writes.get(at)?;
                 (write.spot?, write.target.text())
             }
             Owned::Read(at) => {
-                let read = split.reads.get(at)?;
+                let read = split.output.reads.get(at)?;
                 (read.spot?, read.target.text())
             }
             Owned::Redirect(at) => {
-                let redirect = split.redirects.get(at)?;
+                let redirect = split.redirections.files.get(at)?;
                 (redirect.spot?, redirect.target.text())
             }
         };
@@ -180,7 +180,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
     let split = &reading.split;
     let origins = &reading.judged.origins;
     let idents = &reading.judged.idents;
-    let (held, swept) = held(split.units.len(), &placing.holds);
+    let (held, swept) = held(split.output.units.len(), &placing.holds);
     let located = found
         .iter()
         .enumerate()
@@ -192,15 +192,19 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
                     unit = unit_here(split, &held, at);
                     unit.as_ref()
                 }
-                Some(Origin::Read(at)) => {
-                    split.reads.get(at).and_then(|read| read.place.0.as_deref())
-                }
+                Some(Origin::Read(at)) => split
+                    .output
+                    .reads
+                    .get(at)
+                    .and_then(|read| read.place.0.as_deref()),
                 Some(Origin::Write(at)) => split
+                    .output
                     .writes
                     .get(at)
                     .and_then(|write| write.place.0.as_deref()),
                 Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
                 Some(Origin::Importing(at)) => split
+                    .output
                     .importing
                     .get(at)
                     .and_then(|code| code.place.0.as_deref()),
@@ -221,7 +225,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
 /// Where the unit at `at` is: its own place, and the redirects it holds
 /// (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
-    let place = split.units.get(at)?.place.0.as_deref()?;
+    let place = split.output.units.get(at)?.place.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),

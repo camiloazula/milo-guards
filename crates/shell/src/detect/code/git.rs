@@ -160,6 +160,26 @@ struct Subcommand<'a> {
     elsewhere: bool,
 }
 
+/// What stands beside an option that deletes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// A listing (`-l`, and `-v` for a tag).
+    Listing,
+    /// Nothing that lists.
+    Nothing,
+}
+
+impl Beside {
+    /// `Listing` when `lists`.
+    fn of(lists: bool) -> Self {
+        if lists {
+            Self::Listing
+        } else {
+            Self::Nothing
+        }
+    }
+}
+
 impl Subcommand<'_> {
     /// Whether the option is written, in its short or long form (a long one
     /// as git takes it, see [`git_flag`]).
@@ -181,8 +201,14 @@ impl Subcommand<'_> {
     /// As [`Self::may`], but an argument only known when it runs is no
     /// delete beside a listing (`git branch` and `git tag` refuse a delete
     /// beside `-l`, and `-v` for a tag).
-    fn deletes(&self, maybe: bool, short: Option<char>, long: Option<&str>, listing: bool) -> bool {
-        self.flag(short, long) || (maybe && !listing && self.unread(short, long))
+    fn deletes(
+        &self,
+        maybe: bool,
+        short: Option<char>,
+        long: Option<&str>,
+        beside: Beside,
+    ) -> bool {
+        self.flag(short, long) || (maybe && beside == Beside::Nothing && self.unread(short, long))
     }
 
     /// The first operand, when it is written.
@@ -254,7 +280,7 @@ impl Subcommand<'_> {
                 (Rule::GitDiscard, "deletes stashed changes".into())
             }
             "branch"
-                if self.deletes(maybe, Some('D'), None, lists)
+                if self.deletes(maybe, Some('D'), None, Beside::of(lists))
                     || (self.flag(Some('d'), Some("delete"))
                         && self.flag(Some('f'), Some("force"))) =>
             {
@@ -273,7 +299,7 @@ impl Subcommand<'_> {
                     maybe,
                     Some('d'),
                     Some("delete"),
-                    lists || self.flag(Some('v'), Some("verify")),
+                    Beside::of(lists || self.flag(Some('v'), Some("verify"))),
                 ) =>
             {
                 (Rule::GitDiscard, "deletes a tag".into())

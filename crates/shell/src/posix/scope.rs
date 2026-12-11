@@ -40,7 +40,7 @@ impl CommandScope {
         let hidden = split.scope_hidden(hides);
         let values = split.variables_mark();
         // Inline code is not read whole by a program given an environment.
-        split.environment += environed;
+        split.program_env.own_environments += environed;
         Self {
             hidden,
             values,
@@ -63,7 +63,7 @@ impl CommandScope {
 
     /// Put back what the command took of `split`.
     pub(super) fn close(self, split: &mut Split) {
-        split.environment -= self.environed;
+        split.program_env.own_environments -= self.environed;
         if let Some(words) = &self.words {
             split.restore_qualified(words.qualified);
             split.carry_since(&words.boundary);
@@ -77,18 +77,18 @@ impl CommandScope {
 impl Walker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.failing += count;
+        self.split.depth.failing += count;
         let result = body(self);
-        self.split.failing -= count;
+        self.split.depth.failing -= count;
         result
     }
 
     /// Run `body` with the reading of the words a brace list makes on or off
-    /// (see [`Split::spelled_reading`]).
+    /// (see [`Readings::spelled`]).
     pub(super) fn with_spelled<R>(&mut self, on: bool, body: impl FnOnce(&mut Self) -> R) -> R {
-        let before = std::mem::replace(&mut self.split.spelled_reading, on);
+        let before = std::mem::replace(&mut self.split.readings.spelled, on);
         let result = body(self);
-        self.split.spelled_reading = before;
+        self.split.readings.spelled = before;
         result
     }
 
@@ -98,9 +98,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.branches += count;
+        self.split.depth.branches += count;
         let result = body(self);
-        self.split.branches -= count;
+        self.split.depth.branches -= count;
         result
     }
 

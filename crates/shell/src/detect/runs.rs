@@ -9,8 +9,8 @@ use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE, UNSEEN_S
 use super::{interactive, settings, starts_no_shell, Checker, STARTS_NOTHING, WINDOWS_EXTENSIONS};
 use crate::launch::{
     after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
-    loads_ruby_libraries, long_option, options, own_args, powershell_file, shell_family,
-    single_dash, uv_script, Dashed, FishCodes, BUN_VALUES, DENO_VALUES,
+    loads_ruby_libraries, long_option, options, own_args, powershell_file, single_dash, uv_script,
+    Dashed, FishCodes, ShellFamily, BUN_VALUES, DENO_VALUES,
 };
 use crate::path::{Access, Place};
 use crate::powershell::Params;
@@ -77,7 +77,7 @@ pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Op
 /// flags takes are the shell's (see [`cluster`]). fish runs each command it
 /// is given.
 fn shell_scripts<'a>(key: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
-    if shell_family(key) == Some("fish") {
+    if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         let FishCodes {
             codes, commands, ..
         } = fish_codes(args);
@@ -168,7 +168,7 @@ fn runs_as_script(unit: &Unit, path: &str) -> bool {
         Some(extension) => extensions
             .iter()
             .any(|script| extension.eq_ignore_ascii_case(script)),
-        None => unit.called,
+        None => unit.form.called,
     }
 }
 
@@ -544,7 +544,7 @@ impl Checker<'_> {
         let split = self.split;
         let index = self.descriptors.get_or_insert_with(|| {
             let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
-            for (at, opening) in split.openings.iter().enumerate() {
+            for (at, opening) in split.redirections.openings.iter().enumerate() {
                 last.entry(opening.number)
                     .or_default()
                     .insert((opening.units.start, opening.units.end, opening.width), at);
@@ -564,7 +564,7 @@ impl Checker<'_> {
         let opened = index.get(&number).and_then(|all| {
             all.iter()
                 .rev()
-                .map(|at| &split.openings[*at])
+                .map(|at| &split.redirections.openings[*at])
                 .filter(|opening| opening.units.contains(&at))
                 .min_by_key(|opening| opening.width)
         });
@@ -575,15 +575,15 @@ impl Checker<'_> {
         // commands after it get, whatever a group opened.
         let redirect = opened
             .and_then(|opening| opening.redirect)
-            .map(|at| &split.redirects[at])
-            .filter(|redirect| redirect.input && !split.reopened.contains(&number));
+            .map(|at| &split.redirections.files[at])
+            .filter(|redirect| redirect.input && !split.redirections.reopened.contains(&number));
         let Some(redirect) = redirect else {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         };
         let file = &redirect.target;
         let Some(text) = file.known() else {
-            if split.downloads.contains(file.text()) {
+            if split.output.downloads.contains(file.text()) {
                 self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
             } else {
                 self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
@@ -609,7 +609,7 @@ impl Checker<'_> {
                 if self.found.len() == before {
                     let scope = Scope {
                         dir,
-                        hidden: unit.hidden,
+                        hidden: unit.standing.hidden,
                     };
                     self.runs_outside_from(
                         unit,
@@ -793,7 +793,7 @@ impl Checker<'_> {
     /// `call`, which run a program); `key` is `None` for a program only
     /// known when it runs. A file that is the null device runs nothing.
     pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
-        if (unit.startup.is_empty() && self.split.startup.is_empty())
+        if (unit.startup.is_empty() && self.split.program_env.startup.is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
             || (!self.respelled && starts_no_shell(unit))
         {
@@ -817,7 +817,11 @@ impl Checker<'_> {
         // One finding of a file the line does not show says it of the unit:
         // a line may set many, and start many shells.
         let mut unshown = false;
-        for entry in unit.startup.iter().chain(self.split.startup.iter()) {
+        for entry in unit
+            .startup
+            .iter()
+            .chain(self.split.program_env.startup.iter())
+        {
             if entry.sh_only
                 && !key.is_some_and(|key| startup::SH_SHELLS.contains(&key) && interactive(unit))
             {

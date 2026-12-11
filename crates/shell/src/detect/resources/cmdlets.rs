@@ -44,8 +44,8 @@ use crate::unit::{Arg, Flagged, Unit};
 ///   (`Disable-KMSKeyRotation`) are left to the rules that read them.
 /// - For AWS, `Stop-EC2Instance` with `-Terminate` (see [`terminates`]), or on
 ///   a line that sets `$PSDefaultParameterValues` (`defaults`, see
-///   [`Split::defaults`]), which may give it the switch; and the cmdlets of
-///   [`AWS_DESTROYS`] of other verbs: the `Stop-` cmdlets AWS's terminate
+///   [`PowerShellState::sets_defaults`]), which may give it the switch; and
+///   the cmdlets of [`AWS_DESTROYS`] of other verbs: the `Stop-` cmdlets AWS's terminate
 ///   operations are named, `Close-ORGAccount`, the deletes AWS names with
 ///   another verb, and `Request-KMSKeyDeletion`, which schedules a key's
 ///   deletion.
@@ -232,7 +232,7 @@ fn terminates(args: &[Arg]) -> (Flagged, bool) {
             _ => unread = true,
         }
     }
-    (Flagged::of(false, unread), named)
+    (Flagged::written(false).or_unread(unread), named)
 }
 
 /// Whether the unit's program, after its folder or module qualifier, has a

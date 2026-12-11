@@ -4,7 +4,7 @@ use super::feed::Input;
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{Arg, Unit};
-use crate::{Rule, Shell};
+use crate::{Purpose, Rule, Shell};
 use std::rc::Rc;
 
 impl Checker<'_> {
@@ -128,7 +128,8 @@ impl Checker<'_> {
                     self.add(Rule::Unknown, BEHIND, words.first());
                     return;
                 }
-                let split = crate::unit::split(&line, Shell::Posix, (None, None), false, false);
+                let split =
+                    crate::unit::split(&line, Shell::Posix, (None, None), Purpose::Classify);
                 self.judge_behind(at, &split);
             }
             // A word only known when it runs is part of the code the remote
@@ -166,12 +167,13 @@ impl Checker<'_> {
         inner.data.inherited = Some(Rc::new(Input { texts, unseen }));
         inner.found.extend(
             split
+                .output
                 .findings
                 .iter()
                 .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
                 .cloned(),
         );
-        for (index, unit) in split.units.iter().enumerate() {
+        for (index, unit) in split.output.units.iter().enumerate() {
             if let Some(key) = unit.key() {
                 inner.data(index, unit, &key);
             }

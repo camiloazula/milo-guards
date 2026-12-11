@@ -115,9 +115,11 @@ impl Split {
     /// [`Placing::launched`]), until [`Self::launch_done`].
     #[inline(never)]
     pub(crate) fn launch(&mut self, unit: usize, source: Source) {
-        let (Some(placing), Some(unit), Some(cut)) =
-            (self.placing.as_deref_mut(), self.units.get(unit), source.0)
-        else {
+        let (Some(placing), Some(unit), Some(cut)) = (
+            self.placing.as_deref_mut(),
+            self.output.units.get(unit),
+            source.0,
+        ) else {
             if let Some(placing) = self.placing.as_deref_mut() {
                 placing.launcher = None;
             }
@@ -153,7 +155,8 @@ impl Split {
     /// [`Placing::launched`]).
     #[inline(never)]
     pub(crate) fn launch_at(&mut self, unit: usize, at: usize, offset: usize) {
-        let (Some(placing), Some(unit)) = (self.placing.as_deref_mut(), self.units.get(unit))
+        let (Some(placing), Some(unit)) =
+            (self.placing.as_deref_mut(), self.output.units.get(unit))
         else {
             return;
         };
@@ -332,7 +335,7 @@ impl Split {
     /// text being read.
     #[inline(never)]
     pub(crate) fn place_finding(&mut self, target: Option<&str>) {
-        let len = self.findings.len();
+        let len = self.output.findings.len();
         let Some(placing) = self.placing.as_deref_mut() else {
             return;
         };
@@ -368,7 +371,7 @@ impl Split {
     /// found: at the word that holds the code.
     #[inline(never)]
     pub(crate) fn place_unread(&mut self) {
-        let len = self.unread.len();
+        let len = self.output.unread.len();
         if let Some(placing) = self.placing.as_deref_mut() {
             let here = Rc::new(code_here(placing));
             placing.unread.truncate(len);

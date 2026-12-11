@@ -56,30 +56,6 @@ impl ShellFamily {
             named_build(rest).then_some(*family)
         })
     }
-
-    /// The name of the family, as the shell is called.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Sh => "sh",
-            Self::Bash => "bash",
-            Self::Zsh => "zsh",
-            Self::Dash => "dash",
-            Self::Ksh => "ksh",
-            Self::Mksh => "mksh",
-            Self::Ash => "ash",
-            Self::Yash => "yash",
-            Self::Hush => "hush",
-            Self::Fish => "fish",
-            Self::Csh => "csh",
-            Self::Tcsh => "tcsh",
-        }
-    }
-}
-
-/// The name of the shell `key` is read as (see [`ShellFamily::of`]): for a
-/// caller outside the launch layer, which compares shells by name.
-pub(crate) fn shell_family(key: &str) -> Option<&'static str> {
-    ShellFamily::of(key).map(ShellFamily::name)
 }
 
 /// The words a build of a shell is named by after its name (`bash-static`).
@@ -114,7 +90,7 @@ pub(super) fn version(piece: &str) -> bool {
         && tail.matches('+').count() <= 1
 }
 
-/// Whether `key` is a POSIX shell (see [`shell_family`]).
+/// Whether `key` is a POSIX shell (see [`ShellFamily::of`]).
 pub(crate) fn is_shell(key: &str) -> bool {
     ShellFamily::of(key).is_some()
 }

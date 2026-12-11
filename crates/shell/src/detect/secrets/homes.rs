@@ -126,7 +126,7 @@ impl Checker<'_> {
                     (true, false, true) => Via::Curl(None),
                     _ => Via::Read,
                 };
-                self.homed(arg, unit.shell, unit.hidden, via)
+                self.homed(arg, unit.shell, unit.standing.hidden, via)
             })
             .collect();
         if homes.iter().all(Option::is_none) {

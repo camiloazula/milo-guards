@@ -426,7 +426,7 @@ impl Walker<'_> {
                 now: self.split.opens_now(),
                 moved: self.split.moved_so_far(),
                 moves: self.split.moves_so_far(),
-                first: self.split.units.len(),
+                first: self.split.output.units.len(),
             });
         }
         if reading.link.is_none() {

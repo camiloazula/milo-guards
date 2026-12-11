@@ -1,0 +1,145 @@
+//! The wording of findings: a reason hedged for an option only known when it runs, and the words of a unit read by the file name they end in.
+
+use std::borrow::Cow;
+
+use super::{path, Arg, Shell, Unit};
+
+/// The word `arg` with each folder only known when it runs taken off the
+/// front of a name the line wrote out (`"$PWD/.env"` after a `cd` to a name
+/// that may hold code, `"$x/.env"`): the name, as the rules that follow a
+/// secret read it, since a secret is named by its file name wherever the
+/// folder is. `None` when no name is left to read or the word holds another
+/// expansion past the last folder.
+pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
+    let Arg::Template { text, .. } = arg else {
+        return None;
+    };
+    // A share of a server only known when it runs may be this machine's
+    // disk, which its name says (`//$HOST/C$/x`): the word stays as it is
+    // for the path model to read.
+    if path::on_admin_share(text) {
+        return Some(Arg::Known(text.clone()));
+    }
+    let folder = format!("{}/", crate::posix::OPAQUE);
+    if !text.contains(&folder) {
+        return None;
+    }
+    // A folder is a whole part of the path: a value after other text of a
+    // part below a folder written out (`~/.ssh$Y/id_rsa`) is in the name of
+    // a folder the word names. What stands before the first separator may be
+    // an option or a field (`-T$X/.env`, `f=@$X/.env`).
+    if text
+        .match_indices(&folder)
+        .any(|(at, _)| text[..at].rfind('/').is_some_and(|slash| slash + 1 < at))
+    {
+        return None;
+    }
+    let name = text.replace(&folder, "");
+    if name.contains(crate::posix::OPAQUE) {
+        return None;
+    }
+    // A `..` after a folder only known when it runs may leave it for any
+    // other: what stays a name is the file the word ends in (`"$x/../.env"`
+    // is `.env`), a name of one part.
+    // A `name/..` pair of the word goes first.
+    let mut parts: Vec<&str> = Vec::new();
+    for part in name
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+    {
+        if part == ".." && parts.last().is_some_and(|last| *last != "..") {
+            parts.pop();
+        } else {
+            parts.push(part);
+        }
+    }
+    if let Some((last, folders)) = parts.split_last() {
+        if !folders.is_empty() && *last != ".." && folders.iter().all(|part| *part == "..") {
+            return Some(Arg::Known((*last).to_string()));
+        }
+    }
+    Some(Arg::Known(name))
+}
+
+/// `unit` with its words read by the name they end in, for the rules that
+/// follow a secret (`secret_read`, `send`, `secrets`): `curl -T "$PWD/.env"`
+/// sends `.env` from wherever `$PWD` is. The words of any other rule stay as
+/// the line wrote them, only known when it runs.
+pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {
+    if unit.shell != Shell::Posix {
+        return Cow::Borrowed(unit);
+    }
+    let names: Vec<Option<Arg>> = unit.args.iter().map(named_in_unknown_folder).collect();
+    if names.iter().all(Option::is_none) {
+        return Cow::Borrowed(unit);
+    }
+    let args = unit
+        .args
+        .iter()
+        .zip(names)
+        .map(|(arg, name)| name.unwrap_or_else(|| arg.clone()))
+        .collect();
+    Cow::Owned(Unit {
+        args,
+        ..Unit::clone(unit)
+    })
+}
+
+/// How a reason ends when only an option the line does not show, an
+/// argument only known when it runs that may be it, makes the program do
+/// what it says: `may force a push with an option only known when it runs`.
+/// `effect` reads such a finding as not understood, not as a change.
+pub(crate) const UNREAD_OPTION: &str = " with an option only known when it runs";
+
+/// The verbs a reason may join to its first with `and` or `or` (`rewrites
+/// or deletes`), which [`hedged`] puts in their plain form too.
+pub(super) const JOINED_VERBS: [&str; 6] = [
+    "deletes",
+    "recreates",
+    "removes",
+    "destroys",
+    "writes",
+    "throws",
+];
+
+/// `reason`, a finding's, said of what a program may do when only an
+/// option the line does not show turns it on: `deletes a tag` becomes `may
+/// delete a tag with an option only known when it runs`.
+pub(crate) fn hedged(reason: &str) -> String {
+    if reason.ends_with(UNREAD_OPTION) {
+        return reason.to_string();
+    }
+    let mut out = String::from("may");
+    let mut joined = false;
+    for (at, word) in reason.split(' ').enumerate() {
+        out.push(' ');
+        if at == 0 || (joined && JOINED_VERBS.contains(&word)) {
+            out.push_str(&plain_verb(word));
+        } else {
+            out.push_str(word);
+        }
+        joined = matches!(word, "and" | "or");
+    }
+    // A reason with a comma in it (`leaves a swarm, even as its last
+    // manager`) takes one before the option too.
+    if reason.contains(',') {
+        out.push(',');
+    }
+    out.push_str(UNREAD_OPTION);
+    out
+}
+
+/// A verb of the third person in its plain form: `deletes` is `delete`,
+/// `pushes` `push` and `empties` `empty`.
+pub(super) fn plain_verb(word: &str) -> Cow<'_, str> {
+    if let Some(stem) = word.strip_suffix("ies") {
+        return Cow::Owned(format!("{stem}y"));
+    }
+    if let Some(stem) = word
+        .strip_suffix("es")
+        .filter(|stem| stem.ends_with("sh") || stem.ends_with("ch") || stem.ends_with("ss"))
+    {
+        return Cow::Borrowed(stem);
+    }
+    Cow::Borrowed(word.strip_suffix('s').unwrap_or(word))
+}

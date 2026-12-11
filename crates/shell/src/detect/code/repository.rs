@@ -90,7 +90,7 @@ impl Checker<'_> {
             .is_ok_and(|rest| rest.components().next().is_some())
             && self
                 .resolver
-                .place_name(None, folder, shell, unit.hidden, Access::Item)
+                .place_name(None, folder, shell, unit.standing.hidden, Access::Item)
                 == Place::Outside
     }
 

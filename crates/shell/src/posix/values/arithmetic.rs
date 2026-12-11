@@ -46,7 +46,7 @@ impl Walker<'_> {
                 kinds::EXPANSION if text.starts_with("${!") => {
                     if let Some((name, rest)) = Self::parts(text) {
                         if !Self::listing(&name, rest) {
-                            let (named, _) = self.split.values.named_by(name.name);
+                            let (named, _) = self.split.variables.values.named_by(name.name);
                             found.push(name.name.to_string());
                             found.extend(named);
                         }

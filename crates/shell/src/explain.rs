@@ -198,6 +198,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
         command: command.to_string(),
         shell,
         units: split
+            .output
             .units
             .iter()
             .zip(units)
@@ -216,6 +217,7 @@ fn redirects(
     folders: &mut Folders,
 ) -> Vec<RedirectExplanation> {
     split
+        .output
         .writes
         .iter()
         .zip(writes)
@@ -228,13 +230,22 @@ fn redirects(
                 write.shell,
                 write.hidden,
                 resolver,
-                true,
+                Landing::Written,
             )
             .map(str::to_string),
             dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
         })
         .collect()
+}
+
+/// What a word is that lands somewhere.
+#[derive(Clone, Copy)]
+enum Landing {
+    /// An argument of a command.
+    Argument,
+    /// The file a redirect writes into.
+    Written,
 }
 
 /// Where `arg` lands, from `dir`, in words; `None` when it is not a value
@@ -245,13 +256,12 @@ fn resolved(
     shell: Shell,
     hidden: bool,
     resolver: &ShellResolver,
-    into: bool,
+    landing: Landing,
 ) -> Option<&'static str> {
     arg.known()?;
-    let place = if into {
-        resolver.place_into(dir, arg, shell, hidden, Access::Item)
-    } else {
-        resolver.place(dir, arg, shell, hidden, Access::Item)
+    let place = match landing {
+        Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
+        Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
     };
     Some(place.words())
 }
@@ -300,15 +310,15 @@ fn of_unit<'a>(
                     .filter(|_| !option)
                     .and_then(|text| {
                         *placed
-                            .entry((dir, shell_name(unit.shell), unit.hidden, text))
+                            .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
                             .or_insert_with(|| {
                                 resolved(
                                     arg,
                                     unit.dir.as_deref(),
                                     unit.shell,
-                                    unit.hidden,
+                                    unit.standing.hidden,
                                     resolver,
-                                    false,
+                                    Landing::Argument,
                                 )
                             })
                     })
@@ -317,7 +327,7 @@ fn of_unit<'a>(
             .collect(),
         wrappers: unit.wrappers.clone(),
         dir: folder(unit.dir.as_ref(), folders),
-        hidden: unit.hidden,
+        hidden: unit.standing.hidden,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
             index: stage.index,

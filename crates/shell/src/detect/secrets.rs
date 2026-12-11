@@ -13,6 +13,7 @@ use std::borrow::Cow;
 
 use super::Checker;
 use crate::effect::{operands as table, received};
+use crate::path::Links;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 
@@ -32,7 +33,7 @@ impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
-        if let Some(read) = split.reads.get(at) {
+        if let Some(read) = split.output.reads.get(at) {
             let scope = Scope {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
@@ -41,12 +42,14 @@ impl Checker<'_> {
             // In a `for` over words written out, with each word in place of
             // the variable: as a unit whose one argument is the target.
             let enclosing: Vec<_> = split
+                .output
                 .bindings
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
             // With the values the line gives the variables in the target.
-            let held = crate::values::held(&split.values, std::slice::from_ref(&read.target));
+            let held =
+                crate::values::held(&split.variables.values, std::slice::from_ref(&read.target));
             if held.lost {
                 self.add(
                     Rule::Unknown,
@@ -100,7 +103,7 @@ impl Checker<'_> {
         let scope = Scope {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.hidden,
+            hidden: unit.standing.hidden,
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
@@ -159,6 +162,7 @@ impl Checker<'_> {
         // A `for` over words written out is read with each word in place of
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
+            .output
             .bindings
             .iter()
             .filter(|binding| binding.units.contains(&at))
@@ -192,7 +196,7 @@ impl Checker<'_> {
         let scope = Scope {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.hidden,
+            hidden: unit.standing.hidden,
         };
         // `find -exec` runs the program for each file it finds, so a place
         // it names stands for what is under it.
@@ -366,7 +370,11 @@ impl Checker<'_> {
                         folder,
                         scope.shell,
                         scope.hidden,
-                        reach.follows,
+                        if reach.follows {
+                            Links::Followed
+                        } else {
+                            Links::Kept
+                        },
                     )
                 });
                 if let Some(words) = holds {
@@ -393,7 +401,7 @@ impl Checker<'_> {
             let Some(producer) = self
                 .producers
                 .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.units.get(index))
+                .and_then(|&index| self.split.output.units.get(index))
             else {
                 return (Vec::new(), None);
             };

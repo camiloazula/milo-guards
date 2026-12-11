@@ -174,7 +174,7 @@ impl Walker<'_> {
     /// and what the variables `uses` hold, for the rule that follows a
     /// secret into a variable (`$k = Get-Content .env`).
     pub(super) fn hold(&mut self, names: &[String], first: usize, uses: Vec<String>) {
-        let inside = first..self.split.units.len();
+        let inside = first..self.split.output.units.len();
         for name in names {
             self.split.assign_uses(name, inside.clone(), uses.clone());
         }
@@ -197,7 +197,13 @@ impl Walker<'_> {
         if matches!(key, Some("get-variable" | "gv")) {
             let given = named_variables(args, &["name"], GET_VARIABLE_VALUES);
             if given.is_empty() || given.iter().any(|name| unit::pattern(name)) {
-                names.extend(self.split.assigned.iter().map(|one| one.name.clone()));
+                names.extend(
+                    self.split
+                        .output
+                        .assigned
+                        .iter()
+                        .map(|one| one.name.clone()),
+                );
             }
             names.extend(given);
         }
@@ -211,7 +217,7 @@ impl Walker<'_> {
     /// `Set-Variable k $j`). What a pipeline hands them is followed by the
     /// rule (`sets` in `detect/send/trace.rs`).
     pub(super) fn sets_variables(&mut self, key: Option<&str>, at: usize) {
-        let Some(unit) = self.split.units.get(at) else {
+        let Some(unit) = self.split.output.units.get(at) else {
             return;
         };
         let names = variables_set(key.unwrap_or_default(), &unit.args);

@@ -210,7 +210,15 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
     // A folder `-C` names is judged like a place; where it lands is the
     // repository's, which the folders chained together make.
     for dir in &opened.dirs {
-        if placed(context, unit.shell, unit.dir.as_deref(), dir, unit.hidden).0 == Kind::Unknown {
+        if placed(
+            context,
+            unit.shell,
+            unit.dir.as_deref(),
+            dir,
+            unit.standing.hidden,
+        )
+        .0 == Kind::Unknown
+        {
             effect = Kind::Unknown;
         }
     }

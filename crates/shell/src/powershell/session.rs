@@ -15,6 +15,7 @@ use crate::launch;
 use crate::powershell::kinds;
 use crate::startup;
 use crate::unit::{self, Arg, Split, Unit};
+use crate::zipopt::Names;
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -293,10 +294,13 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name, value),
             // `$env:NODE_OPTIONS='--require ./x.js'`: every node a later
             // program starts loads it first.
-            None if node_options => self.split.node_options.push(value),
+            None if node_options => self.split.program_env.node_options.push(value),
             None => {
                 let sure = self.split.sure();
-                self.split.zip_env.set(&name, &value, true, sure);
+                self.split
+                    .program_env
+                    .zip_env
+                    .set(&name, &value, Names::Folded, sure);
             }
         }
     }
@@ -355,16 +359,23 @@ impl Walker<'_> {
             };
             let name = name.as_str();
             let value = Arg::Unknown(text.to_string());
-            self.env_name_unread(name, arg.known().is_none(), &value, true);
+            let spelled = if arg.known().is_none() {
+                Spelled::OnlyWhenRun
+            } else {
+                Spelled::Written
+            };
+            self.env_name_unread(name, spelled, &value, Shells::Started);
         }
     }
 
     /// A variable the guard does not read the value of is set to `value`
     /// (`Set-Item`, `New-Item`, a table of `Start-Process`): the name written
-    /// `name`, or only known when it runs (`unknown`, and any variable may be
+    /// `name`, or only known when it runs (`Spelled::OnlyWhenRun`, and any variable may be
     /// it), which may be a wildcard. The file a shell runs first
-    /// (`BASH_ENV`) is noted for every shell the line starts when `startup`.
-    fn env_name_unread(&mut self, name: &str, unknown: bool, value: &Arg, startup: bool) {
+    /// (`BASH_ENV`) is noted for every shell the line starts when `shells` is `Started`.
+    fn env_name_unread(&mut self, name: &str, spelled: Spelled, value: &Arg, shells: Shells) {
+        let unknown = spelled == Spelled::OnlyWhenRun;
+        let startup = shells == Shells::Started;
         let pattern = name.contains(['*', '?', '[']);
         let is = |special: &str| {
             unknown
@@ -390,7 +401,7 @@ impl Walker<'_> {
                 .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
         }
         if is("NODE_OPTIONS") {
-            self.split.node_options.push(value.clone());
+            self.split.program_env.node_options.push(value.clone());
         }
         // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
         // file first.
@@ -409,7 +420,10 @@ impl Walker<'_> {
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
                 let sure = self.split.sure();
-                self.split.zip_env.set(zip, value, true, sure);
+                self.split
+                    .program_env
+                    .zip_env
+                    .set(zip, value, Names::Folded, sure);
             }
         }
     }
@@ -493,7 +507,7 @@ impl Walker<'_> {
                         .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
-                None => self.env_name_unread("", true, &value, false),
+                None => self.env_name_unread("", Spelled::OnlyWhenRun, &value, Shells::Left),
             }
             if let Some(entry) = startup::entry(self.split, name.as_deref(), value) {
                 if !startup::push(&mut unit.startup, entry.clone()) {
@@ -635,7 +649,7 @@ impl Walker<'_> {
             return Vec::new();
         };
         let mut keys = vec![unit::key(program, Shell::PowerShell)];
-        let aliases = &mut self.split.powershell_aliases;
+        let aliases = &mut self.split.powershell.aliases;
         if !aliases.is_empty() && !aliases.exhausted() {
             let resolved = aliases.resolve(program);
             keys.extend(
@@ -788,7 +802,7 @@ impl Walker<'_> {
             }
             !self.variables.inert(value, self.source)
         };
-        self.split.defaults |= defaults;
+        self.split.powershell.sets_defaults |= defaults;
         if defaults && unread() {
             self.split.problem(
                 Rule::Unknown,
@@ -817,7 +831,8 @@ impl Walker<'_> {
             .find(|child| child.kind() == kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         // A method only known when it runs may be one of them.
-        self.split.defaults |= matches!(method.as_deref(), None | Some("add" | "set_item"));
+        self.split.powershell.sets_defaults |=
+            matches!(method.as_deref(), None | Some("add" | "set_item"));
         if !matches!(method.as_deref(), Some("add" | "set_item")) {
             return false;
         }
@@ -846,4 +861,22 @@ impl Walker<'_> {
         }
         true
     }
+}
+
+/// How the name of a variable is known.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spelled {
+    /// Written out in the line.
+    Written,
+    /// Only known when the line runs, so any variable may be it.
+    OnlyWhenRun,
+}
+
+/// Whether a variable noted is also one the shells the line starts read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shells {
+    /// The file a shell runs first is noted for every shell the line starts.
+    Started,
+    /// Only the variable itself is noted.
+    Left,
 }

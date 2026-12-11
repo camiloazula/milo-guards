@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Importing, Split};
+use super::{Importing, Runs, Split};
 use crate::unit::variables::{
     matters_to_ruby, writes_folder, RubyValue, MOST_GRANTED, MOST_LOOKED_AT, MOST_RUBY_VALUES,
     OVERFLOW_MAIN,
@@ -44,7 +44,7 @@ impl Split {
             }
             held.push(indexes);
         }
-        let end = self.units.len();
+        let end = self.output.units.len();
         let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
         for (at, (range, _)) in grants.iter().enumerate() {
             let (from, to) = (range.start.min(end), range.end.min(end));
@@ -88,8 +88,13 @@ impl Split {
     /// gave after its first `from` values, in order, with a value only
     /// known when it runs in place of those past what is looked through.
     pub(crate) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
-        let count = self.argument_variables.len().saturating_sub(from);
+        let count = self
+            .program_env
+            .argument_variables
+            .len()
+            .saturating_sub(from);
         let mut found: Vec<RubyValue> = self
+            .program_env
             .argument_variables
             .newest_marked_first()
             .take(count.min(MOST_LOOKED_AT))
@@ -133,7 +138,7 @@ impl Split {
         if values.is_empty() {
             return;
         }
-        for unit in self.units.get_mut(units).unwrap_or_default() {
+        for unit in self.output.units.get_mut(units).unwrap_or_default() {
             for (name, value) in values {
                 unit.argument_variables
                     .push(name.clone(), value.clone(), false);
@@ -144,9 +149,9 @@ impl Split {
     /// Note that code is given to an interpreter that the guard does not read
     /// whole: the line is `unknown` unless it has a finding of its own.
     pub(crate) fn unread_code(&mut self, code: &str) {
-        if self.unread.is_empty() {
+        if self.output.unread.is_empty() {
             self.place_unread();
-            self.unread.push(Self::unread_finding(code));
+            self.output.unread.push(Self::unread_finding(code));
         }
     }
 
@@ -161,21 +166,23 @@ impl Split {
     }
 
     /// Note inline Python read whole that imports a module, run from the
-    /// folder the line has moved to (see [`Split::importing`]).
+    /// folder the line has moved to (see [`Output::importing`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes an import")
     )]
     pub(crate) fn imports(&mut self, code: &str) {
         let place = self.placed_here();
-        self.importing.push(Importing {
-            dir: self.dir.clone(),
-            repeated: self.repeats > 0,
+        self.output.importing.push(Importing {
+            dir: self.locations.dir.clone(),
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: self.depth.bodies > 0,
+            },
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,
             windows_only: false,
-            late: self.bodies > 0,
             folder: true,
         });
     }
@@ -183,24 +190,26 @@ impl Split {
     /// Note inline code read whole that imports nothing, in a body that runs
     /// later (a loop, a function, a trap): whether it is read whole is
     /// decided once the line is read, by what the line sets (see
-    /// [`Importing::late`]).
+    /// [`Runs::late`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes it")
     )]
     pub(crate) fn reads_later(&mut self, code: &str) {
-        if self.bodies == 0 {
+        if self.depth.bodies == 0 {
             return;
         }
         let place = self.placed_here();
-        self.importing.push(Importing {
-            dir: self.dir.clone(),
-            repeated: self.repeats > 0,
+        self.output.importing.push(Importing {
+            dir: self.locations.dir.clone(),
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: true,
+            },
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,
             windows_only: false,
-            late: true,
             folder: false,
         });
     }
@@ -208,7 +217,7 @@ impl Split {
     /// Note a project a runner sets up from its file in `folder` (from where
     /// the line is), whose code it runs: `unknown` when that folder is not
     /// the workspace's, judged with the directories as an import is (see
-    /// [`Split::importing`]).
+    /// [`Output::importing`]).
     pub(crate) fn project_file(
         &mut self,
         folder: &Arg,
@@ -216,11 +225,14 @@ impl Split {
         shell: Shell,
         windows_only: bool,
     ) {
-        let dir = self.moved_to(self.dir.as_deref(), folder, shell);
+        let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
         let place = self.placed_here();
-        self.importing.push(Importing {
+        self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
-            repeated: false,
+            runs: Runs {
+                repeated: false,
+                late: false,
+            },
             finding: Finding {
                 rule: Rule::Unknown,
                 reason: "runs code from a project file outside the workspace".to_string(),
@@ -230,7 +242,6 @@ impl Split {
             place,
             shell,
             windows_only,
-            late: false,
             folder: true,
         });
     }
@@ -243,8 +254,8 @@ impl Split {
     /// line is read, it is only known when it runs (see
     /// [`Self::settle_ruby_pwd`]).
     pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
-        if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
-            self.ruby_pwd = Some(source.to_string());
+        if self.program_env.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
+            self.program_env.ruby_pwd = Some(source.to_string());
         }
     }
 
@@ -263,8 +274,8 @@ impl Split {
                 }
             }
             None => {
-                if self.ruby_pwd.is_none() {
-                    self.ruby_pwd = Some(source.to_string());
+                if self.program_env.ruby_pwd.is_none() {
+                    self.program_env.ruby_pwd = Some(source.to_string());
                 }
             }
         }
@@ -273,7 +284,7 @@ impl Split {
     /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`,
     /// `find -execdir`), which moves the folder its commands run in.
     pub(crate) fn starts_elsewhere(&mut self) {
-        self.elsewhere_starts += 1;
+        self.program_env.elsewhere_starts += 1;
     }
 
     /// After the whole line is read: a value of a variable Ruby's tools read
@@ -281,8 +292,8 @@ impl Split {
     /// line moves its folder anywhere, before it or after it, in a loop, a
     /// function, a wrapper or a script it runs.
     pub(crate) fn settle_ruby_pwd(&mut self) {
-        if self.moved > 0 || self.elsewhere_starts > 0 {
-            if let Some(value) = self.ruby_pwd.take() {
+        if self.cds.all > 0 || self.program_env.elsewhere_starts > 0 {
+            if let Some(value) = self.program_env.ruby_pwd.take() {
                 self.problem(
                     Rule::Unknown,
                     "sets a variable Ruby reads to a value with the working directory in it, and the line moves its folder",
@@ -295,6 +306,6 @@ impl Split {
     /// Whether the line moves to another folder anywhere: `cd`, `pushd`,
     /// `popd`.
     pub(crate) fn ever_moves(&self) -> bool {
-        self.moved > 0
+        self.cds.all > 0
     }
 }
