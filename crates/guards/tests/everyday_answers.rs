@@ -123,28 +123,7 @@ struct Made {
 fn expand(file: &str, source: &str) -> Result<Vec<Made>, Vec<String>> {
     let records = format::parse(file, source)?;
     let mut refused = Vec::new();
-    let mut lists: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut listed_at: HashMap<String, String> = HashMap::new();
-    for record in &records {
-        if let (Some(text), [Word::Bare(fill), Word::Bare(name)]) =
-            (&record.text, record.words.as_slice())
-        {
-            if fill == "fill" {
-                let fillers: Vec<String> = text.split(" | ").map(str::to_string).collect();
-                if fillers.iter().any(String::is_empty) || !is_name(name) {
-                    refused.push(format!(
-                        "{}: a `fill` takes a name of lowercase letters, digits and `_`, \
-                         and fillers that are not empty",
-                        record.at
-                    ));
-                }
-                lists.entry(name.clone()).or_default().extend(fillers);
-                listed_at
-                    .entry(name.clone())
-                    .or_insert_with(|| record.at.clone());
-            }
-        }
-    }
+    let (lists, listed_at) = read_fills(&records, &mut refused);
     let mut used: HashSet<String> = HashSet::new();
     let mut templates = Vec::new();
     let mut group: Option<String> = None;
@@ -190,9 +169,57 @@ fn expand(file: &str, source: &str) -> Result<Vec<Made>, Vec<String>> {
             listed_at[name]
         ));
     }
+    let made = made_lines(&templates, &mut refused);
+    if made.len() > MOST_LINES {
+        refused.push(format!(
+            "{file}: makes {} lines, more than {MOST_LINES}",
+            made.len()
+        ));
+    }
+    if refused.is_empty() {
+        Ok(made)
+    } else {
+        Err(refused)
+    }
+}
+
+/// The lists the `fill` lines of `records` make, by name, and where each is
+/// first given; a malformed `fill` is refused.
+fn read_fills(
+    records: &[format::Record],
+    refused: &mut Vec<String>,
+) -> (BTreeMap<String, Vec<String>>, HashMap<String, String>) {
+    let mut lists: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut listed_at: HashMap<String, String> = HashMap::new();
+    for record in records {
+        if let (Some(text), [Word::Bare(fill), Word::Bare(name)]) =
+            (&record.text, record.words.as_slice())
+        {
+            if fill == "fill" {
+                let fillers: Vec<String> = text.split(" | ").map(str::to_string).collect();
+                if fillers.iter().any(String::is_empty) || !is_name(name) {
+                    refused.push(format!(
+                        "{}: a `fill` takes a name of lowercase letters, digits and `_`, \
+                         and fillers that are not empty",
+                        record.at
+                    ));
+                }
+                lists.entry(name.clone()).or_default().extend(fillers);
+                listed_at
+                    .entry(name.clone())
+                    .or_insert_with(|| record.at.clone());
+            }
+        }
+    }
+    (lists, listed_at)
+}
+
+/// The lines of `templates`, each with the template that made it; a template
+/// that makes too many lines or a bad or a repeated one is refused.
+fn made_lines(templates: &[Template], refused: &mut Vec<String>) -> Vec<Made> {
     let mut made: Vec<Made> = Vec::new();
     let mut first: HashMap<(Shell, String), String> = HashMap::new();
-    for template in &templates {
+    for template in templates {
         let lines = lines_of(&template.pieces);
         if lines.len() > MOST_PER_TEMPLATE {
             refused.push(format!(
@@ -224,17 +251,7 @@ fn expand(file: &str, source: &str) -> Result<Vec<Made>, Vec<String>> {
             });
         }
     }
-    if made.len() > MOST_LINES {
-        refused.push(format!(
-            "{file}: makes {} lines, more than {MOST_LINES}",
-            made.len()
-        ));
-    }
-    if refused.is_empty() {
-        Ok(made)
-    } else {
-        Err(refused)
-    }
+    made
 }
 
 /// Whether `name` is a list's name: lowercase letters, digits and `_`.
@@ -457,19 +474,53 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
         share(total - safe, total),
     );
     let _ = writeln!(out);
+    write_shell_table(&mut out, judged);
+    let _ = writeln!(out);
+    write_rule_table(&mut out, judged);
+    let _ = writeln!(out);
+    write_group_table(&mut out, judged);
+    let differ = moved_answers(judged, recorded);
+    let _ = writeln!(out);
+    if differ.is_empty() {
+        let _ = writeln!(out, "Every answer is the recorded one.");
+    } else {
+        let (answers, differ_word) = if differ.len() == 1 {
+            ("answer", "differs")
+        } else {
+            ("answers", "differ")
+        };
+        let _ = writeln!(
+            out,
+            "{} {answers} {differ_word} from the record (`just everyday-record` records them):",
+            differ.len()
+        );
+        for line in &differ {
+            let _ = writeln!(out, "{line}");
+        }
+    }
+    (out, differ.len())
+}
+
+/// The judged lines of `shell`, or of every shell when it is `None`.
+fn on_shell(judged: &[Judged], shell: Option<Shell>) -> impl Iterator<Item = &Judged> {
+    judged
+        .iter()
+        .filter(move |line| shell.is_none_or(|shell| line.made.shell == shell))
+}
+
+/// Writes the table of the lines, the safe ones and the false alarms of
+/// each shell, and of all of them.
+fn write_shell_table(out: &mut String, judged: &[Judged]) {
     let _ = writeln!(
         out,
         "{:<12} {:>6} {:>6} {:>7} {:>6} {:>12}",
         "shell", "lines", "safe", "% safe", "risky", "false alarms"
     );
-    let of = |shell: Option<Shell>| {
-        judged
-            .iter()
-            .filter(move |line| shell.is_none_or(|shell| line.made.shell == shell))
-    };
     for shell in SHELLS.map(Some).into_iter().chain([None]) {
-        let lines = of(shell).count();
-        let safe = of(shell).filter(|line| line.answer.safe).count();
+        let lines = on_shell(judged, shell).count();
+        let safe = on_shell(judged, shell)
+            .filter(|line| line.answer.safe)
+            .count();
         let _ = writeln!(
             out,
             "{:<12} {lines:>6} {safe:>6} {:>7} {:>6} {:>12}",
@@ -479,7 +530,11 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
             share(lines - safe, lines),
         );
     }
-    let _ = writeln!(out);
+}
+
+/// Writes the table of the lines each rule is found on, by shell.
+fn write_rule_table(out: &mut String, judged: &[Judged]) {
+    let total = judged.len();
     let _ = writeln!(
         out,
         "{:<18} {:>6} {:>10} {:>6} {:>6} {:>12}",
@@ -487,7 +542,7 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
     );
     for rule in Rule::ALL {
         let on = |shell: Option<Shell>| {
-            of(shell)
+            on_shell(judged, shell)
                 .filter(|line| rules_of(&line.answer).contains(&rule))
                 .count()
         };
@@ -505,7 +560,11 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
             share(all, total),
         );
     }
-    let _ = writeln!(out);
+}
+
+/// Writes the table of the lines, the safe ones and the false alarms of each
+/// group of templates.
+fn write_group_table(out: &mut String, judged: &[Judged]) {
     let _ = writeln!(
         out,
         "{:<30} {:>6} {:>6} {:>6} {:>12}",
@@ -536,6 +595,11 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
             share(lines - safe, lines),
         );
     }
+}
+
+/// Every line whose answer is not the recorded one, with both answers, and
+/// every recorded line the templates no longer make.
+fn moved_answers(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> Vec<String> {
     let mut differ = Vec::new();
     let mut made: HashSet<(Shell, &str)> = HashSet::new();
     for line in judged {
@@ -567,25 +631,7 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
         .collect();
     gone.sort();
     differ.extend(gone);
-    let _ = writeln!(out);
-    if differ.is_empty() {
-        let _ = writeln!(out, "Every answer is the recorded one.");
-    } else {
-        let (answers, differ_word) = if differ.len() == 1 {
-            ("answer", "differs")
-        } else {
-            ("answers", "differ")
-        };
-        let _ = writeln!(
-            out,
-            "{} {answers} {differ_word} from the record (`just everyday-record` records them):",
-            differ.len()
-        );
-        for line in &differ {
-            let _ = writeln!(out, "{line}");
-        }
-    }
-    (out, differ.len())
+    differ
 }
 
 // ---- the tests ----

@@ -96,6 +96,10 @@ pub(crate) fn fit(unit: &str, head: &str, tail: &str, size: usize) -> String {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     let _serial = serial();
     // The longest line there is, in the shapes a real or a broken line takes,

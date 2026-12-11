@@ -91,6 +91,37 @@ pub(crate) enum Compared {
     Disagree(String),
 }
 
+/// The script guard's findings as a caller combines them with the shell
+/// guard's: each `run_program` replaced by what the shell guard finds in its
+/// target, and each mapped finding by its shell spelling. With them, what the
+/// shell guard said of each target.
+fn combine(
+    script: &script::Assessment,
+    shell_of_targets: Shell,
+    paths: &Paths,
+) -> (BTreeSet<Said>, Vec<String>) {
+    let mut combined: BTreeSet<Said> = BTreeSet::new();
+    let mut programs = Vec::new();
+    for finding in script.findings() {
+        if finding.rule == script::Rule::RunProgram {
+            if let Some(target) = &finding.target {
+                let found = shell::classify(target, shell_of_targets, paths);
+                programs.push(format!("{target:?}: {}", answer(&found)));
+                combined.extend(said(found.findings()));
+            }
+            continue;
+        }
+        let mut one = said(std::slice::from_ref(finding));
+        for (rule, reason, shell_rule, shell_reason) in MAPPED {
+            if finding.rule.name() == rule && finding.reason == reason {
+                one = [(shell_rule.to_string(), shell_reason.to_string(), None)].into();
+            }
+        }
+        combined.extend(one);
+    }
+    (combined, programs)
+}
+
 /// The script guard's answer as a caller combines it with the shell guard's
 /// answer for each program it starts, against the shell guard's answer for
 /// the whole code.
@@ -116,25 +147,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
     }
     let shell_of_targets = shell_of(paths);
     let windows = shell_of_targets == Shell::Cmd;
-    let mut combined: BTreeSet<Said> = BTreeSet::new();
-    let mut programs = Vec::new();
-    for finding in script.findings() {
-        if finding.rule == script::Rule::RunProgram {
-            if let Some(target) = &finding.target {
-                let found = shell::classify(target, shell_of_targets, paths);
-                programs.push(format!("{target:?}: {}", answer(&found)));
-                combined.extend(said(found.findings()));
-            }
-            continue;
-        }
-        let mut one = said(std::slice::from_ref(finding));
-        for (rule, reason, shell_rule, shell_reason) in MAPPED {
-            if finding.rule.name() == rule && finding.reason == reason {
-                one = [(shell_rule.to_string(), shell_reason.to_string(), None)].into();
-            }
-        }
-        combined.extend(one);
-    }
+    let (mut combined, programs) = combine(&script, shell_of_targets, paths);
     let starts_program = script
         .findings()
         .iter()

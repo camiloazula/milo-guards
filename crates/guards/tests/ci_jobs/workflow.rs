@@ -135,6 +135,56 @@ pub(crate) fn job(workflow: &str, name: &str) -> Result<Vec<Entry>, String> {
 /// job an `if:` may be on, this one.
 pub(crate) const KEEPS_FOUND: &str = "${{ failure() }}";
 
+/// The key and the value of the content of a line: `key: value`, `key:`,
+/// or no key and the whole content as the value.
+fn key_and_value(content: &str) -> (&str, &str) {
+    match content.split_once(": ") {
+        Some((key, value)) => (key, value),
+        None => match content.strip_suffix(':') {
+            Some(key) => (key, ""),
+            None => ("", content),
+        },
+    }
+}
+
+/// Whether `value` opens a block scalar: `|` or `>` and its indicators.
+fn block_scalar(value: &str) -> bool {
+    value.starts_with(['|', '>'])
+        && value[1..]
+            .chars()
+            .all(|c| matches!(c, '+' | '-' | '0'..='9'))
+}
+
+/// Why a key and its value are refused, or `None` when they are read.
+fn refused_pair(key: &str, value: &str, failure_step: bool) -> Option<&'static str> {
+    if key.is_empty() {
+        return Some(
+            "a line with no key (a plain list item, an explicit `? key` or its `: value`) \
+             is refused, not read",
+        );
+    }
+    if !bare(key) {
+        return Some(
+            "a key is written bare, as `run:`: a quoted key, a flow mapping `{…}` and a \
+             merge `<<` are refused, not read",
+        );
+    }
+    let kept = failure_step && key == "if" && plain(value) == KEEPS_FOUND;
+    if REFUSED.contains(&key) && !kept {
+        return Some("this key can keep the job from running what it shows, so it is refused here");
+    }
+    let value = value.trim();
+    if value.starts_with(['{', '&', '*', '!'])
+        || value.starts_with('[') && key != "os" && key != "target"
+    {
+        return Some("a flow mapping or list, an anchor, an alias and a tag are refused, not read");
+    }
+    if block_scalar(value) && key == "run" {
+        return Some("a `run:` is written on its line, not as a block");
+    }
+    None
+}
+
 /// [`job`], with `if: ${{ failure() }}` read rather than refused when
 /// `failure_step` is set: [`fuzz_job`] holds where it is.
 pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Vec<Entry>, String> {
@@ -187,50 +237,12 @@ pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Ve
             column += 1 + rest.len() - text.len();
             content = text;
         }
-        let (key, value) = match content.split_once(": ") {
-            Some((key, value)) => (key, value),
-            None => match content.strip_suffix(':') {
-                Some(key) => (key, ""),
-                None => ("", content),
-            },
-        };
-        if key.is_empty() {
-            return refuse(
-                line,
-                "a line with no key (a plain list item, an explicit `? key` or its `: value`) \
-                 is refused, not read",
-            );
-        }
-        if !bare(key) {
-            return refuse(
-                line,
-                "a key is written bare, as `run:`: a quoted key, a flow mapping `{…}` and a \
-                 merge `<<` are refused, not read",
-            );
-        }
-        let kept = failure_step && key == "if" && plain(value) == KEEPS_FOUND;
-        if REFUSED.contains(&key) && !kept {
-            return refuse(
-                line,
-                "this key can keep the job from running what it shows, so it is refused here",
-            );
+        let (key, value) = key_and_value(content);
+        if let Some(why) = refused_pair(key, value, failure_step) {
+            return refuse(line, why);
         }
         let value = value.trim();
-        if value.starts_with(['{', '&', '*', '!'])
-            || value.starts_with('[') && key != "os" && key != "target"
-        {
-            return refuse(
-                line,
-                "a flow mapping or list, an anchor, an alias and a tag are refused, not read",
-            );
-        }
-        let is_block = value.starts_with(['|', '>'])
-            && value[1..]
-                .chars()
-                .all(|c| matches!(c, '+' | '-' | '0'..='9'));
-        if is_block && key == "run" {
-            return refuse(line, "a `run:` is written on its line, not as a block");
-        }
+        let is_block = block_scalar(value);
         if !value.is_empty() {
             open = Some((column, is_block));
         }

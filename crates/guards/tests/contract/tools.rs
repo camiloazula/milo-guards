@@ -145,15 +145,17 @@ pub(crate) fn table_value(manifest: &str, table: &str, key: &str) -> Option<Stri
     None
 }
 
-#[test]
-fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
-    let read = |path: PathBuf| {
-        fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))
-    };
-    let root_manifest = read(root().join("Cargo.toml"))?;
+/// The text of the file at `path`, or why it cannot be read.
+fn read_path(path: PathBuf) -> Result<String, String> {
+    fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Holds the workspace's members to `crates/`, and its exclusions to exactly
+/// the tools, which are the packages under `tools/`.
+fn check_workspace_lists(root_manifest: &str) -> Result<(), String> {
     // Every member is a crate under `crates/`, and every tool is excluded:
     // no gate, no `just package` and no release builds a tool.
-    let members = workspace_list(&root_manifest, "members");
+    let members = workspace_list(root_manifest, "members");
     assert!(!members.is_empty(), "the workspace lists no members");
     for member in &members {
         assert!(
@@ -162,7 +164,7 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
              and a tool is a package of its own the workspace excludes"
         );
     }
-    let mut excluded = workspace_list(&root_manifest, "exclude");
+    let mut excluded = workspace_list(root_manifest, "exclude");
     excluded.sort();
     assert_eq!(excluded, TOOLS, "the workspace excludes exactly the tools");
     // A folder under `tools/` with a manifest is one of them.
@@ -178,69 +180,149 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
         folders, TOOLS,
         "every package under `tools/` is listed in TOOLS"
     );
-    let root_lock = locked(&read(root().join("Cargo.lock"))?);
-    let root_lints = lints_of(&root_manifest, "[workspace.lints");
-    assert!(root_lints.contains("unsafe_code"), "{root_lints}");
+    Ok(())
+}
+
+/// What the workspace's manifest and lockfile hold, which each tool is held
+/// to.
+struct Workspace {
+    manifest: String,
+    lints: String,
+    lock: Vec<(String, String, Option<String>)>,
+}
+
+/// Holds the manifest and the lockfile of `tool` to the workspace's.
+fn check_tool_manifest(tool: &str, workspace: &Workspace) -> Result<(), String> {
+    let Workspace {
+        manifest: root_manifest,
+        lints: root_lints,
+        lock: root_lock,
+    } = workspace;
+    let manifest = read_path(root().join(tool).join("Cargo.toml"))?;
+    let has = |line: &str| manifest.lines().any(|l| strip_comment(l).trim() == line);
+    assert!(has("publish = false"), "{tool} is never published");
+    // The workspace's Rust: the edition and the oldest Rust it builds
+    // with are read from the root manifest, never written twice.
+    for key in ["edition", "rust-version"] {
+        assert_eq!(
+            table_value(&manifest, "[package]", key),
+            table_value(root_manifest, "[workspace.package]", key),
+            "{tool} has the workspace's `{key}`"
+        );
+    }
+    assert!(has("[workspace]"), "{tool} is a workspace of its own");
+    assert_eq!(
+        &lints_of(&manifest, "[lints"),
+        root_lints,
+        "{tool} has the workspace's lints, word for word"
+    );
+    // Every package its lockfile names but its own is at the version, and
+    // from the source, the workspace's lockfile holds it at: what it
+    // builds is what the gates build and what `just advisories` audits.
+    // Every package its lockfile holds is in the workspace's, at the same
+    // version and from the same source, and the recipe builds it
+    // `--locked`, so it builds what the gates build and `just
+    // advisories` audits. (Not the reverse: the workspace's lockfile also
+    // holds its members' dev-dependencies, which the tool does not build.)
+    let tool_lock = read_path(root().join(tool).join("Cargo.lock"))?;
+    let harness = harness_of(tool);
+    let mut beside = Vec::new();
+    for package in locked(&tool_lock) {
+        // The tool itself, named as its folder is.
+        if tool.rsplit('/').next() == Some(package.0.as_str()) {
+            continue;
+        }
+        // Its fuzzing harness, which no build of the workspace has.
+        if harness.contains(&package.0.as_str())
+            && !root_lock.iter().any(|(name, ..)| *name == package.0)
+        {
+            beside.push(package.0);
+            continue;
+        }
+        assert!(
+            root_lock.contains(&package),
+            "{tool}/Cargo.lock holds {} {} ({:?}), which Cargo.lock does not: \
+             copy Cargo.lock over it and let cargo prune it (CONTRIBUTING.md)",
+            package.0,
+            package.1,
+            package.2
+        );
+    }
+    // The harness names what the tool's lockfile holds beside the
+    // workspace's, and nothing it does not: the list cannot go stale.
+    beside.sort();
+    let mut named = harness.to_vec();
+    named.sort_unstable();
+    assert_eq!(
+        beside, named,
+        "{tool}/Cargo.lock holds, beside Cargo.lock, exactly its harness (HARNESS)"
+    );
+    Ok(())
+}
+
+/// Holds `tool` to starting processes only in the files `starts` names.
+fn check_tool_processes(tool: &str, starts: &[&str]) -> Result<(), String> {
+    let folder = root().join(tool);
+    let mut files = Vec::new();
+    for part in ["src", "tests", "examples", "benches"] {
+        if folder.join(part).is_dir() {
+            sources(&folder.join(part), &mut files)?;
+        }
+    }
+    assert!(
+        !folder.join("build.rs").exists(),
+        "{tool} has a build script"
+    );
+    for start in starts {
+        assert!(folder.join(start).is_file(), "{tool}/{start} is gone");
+    }
+    for file in files {
+        let allowed = starts.iter().any(|start| file.ends_with(Path::new(start)));
+        assert!(
+            allowed || !names_process(&read_path(file.clone())?),
+            "{} names `process`: in {tool} only {starts:?} start a process",
+            file.display()
+        );
+    }
+    let manifest = read_path(folder.join("Cargo.toml"))?;
+    for line in manifest.lines() {
+        let line = strip_comment(line).trim();
+        assert!(
+            !line.starts_with("build"),
+            "{tool} names a build script: {line}"
+        );
+        if let Some(path) = line
+            .strip_prefix("path")
+            .and_then(|rest| rest.trim_start().strip_prefix('='))
+            .and_then(unquote)
+        {
+            if !path.starts_with("../") {
+                assert!(
+                    path.starts_with("src/") || path.starts_with("tests/"),
+                    "{tool} has a target outside src/ and tests/: {path}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
+    let root_manifest = read_path(root().join("Cargo.toml"))?;
+    check_workspace_lists(&root_manifest)?;
+    let workspace = Workspace {
+        lock: locked(&read_path(root().join("Cargo.lock"))?),
+        lints: lints_of(&root_manifest, "[workspace.lints"),
+        manifest: root_manifest,
+    };
+    assert!(
+        workspace.lints.contains("unsafe_code"),
+        "{}",
+        workspace.lints
+    );
     for tool in TOOLS {
-        let manifest = read(root().join(tool).join("Cargo.toml"))?;
-        let has = |line: &str| manifest.lines().any(|l| strip_comment(l).trim() == line);
-        assert!(has("publish = false"), "{tool} is never published");
-        // The workspace's Rust: the edition and the oldest Rust it builds
-        // with are read from the root manifest, never written twice.
-        for key in ["edition", "rust-version"] {
-            assert_eq!(
-                table_value(&manifest, "[package]", key),
-                table_value(&root_manifest, "[workspace.package]", key),
-                "{tool} has the workspace's `{key}`"
-            );
-        }
-        assert!(has("[workspace]"), "{tool} is a workspace of its own");
-        assert_eq!(
-            lints_of(&manifest, "[lints"),
-            root_lints,
-            "{tool} has the workspace's lints, word for word"
-        );
-        // Every package its lockfile names but its own is at the version, and
-        // from the source, the workspace's lockfile holds it at: what it
-        // builds is what the gates build and what `just advisories` audits.
-        // Every package its lockfile holds is in the workspace's, at the same
-        // version and from the same source, and the recipe builds it
-        // `--locked`, so it builds what the gates build and `just
-        // advisories` audits. (Not the reverse: the workspace's lockfile also
-        // holds its members' dev-dependencies, which the tool does not build.)
-        let tool_lock = read(root().join(tool).join("Cargo.lock"))?;
-        let harness = harness_of(tool);
-        let mut beside = Vec::new();
-        for package in locked(&tool_lock) {
-            // The tool itself, named as its folder is.
-            if tool.rsplit('/').next() == Some(package.0.as_str()) {
-                continue;
-            }
-            // Its fuzzing harness, which no build of the workspace has.
-            if harness.contains(&package.0.as_str())
-                && !root_lock.iter().any(|(name, ..)| *name == package.0)
-            {
-                beside.push(package.0);
-                continue;
-            }
-            assert!(
-                root_lock.contains(&package),
-                "{tool}/Cargo.lock holds {} {} ({:?}), which Cargo.lock does not: \
-                 copy Cargo.lock over it and let cargo prune it (CONTRIBUTING.md)",
-                package.0,
-                package.1,
-                package.2
-            );
-        }
-        // The harness names what the tool's lockfile holds beside the
-        // workspace's, and nothing it does not: the list cannot go stale.
-        beside.sort();
-        let mut named = harness.to_vec();
-        named.sort_unstable();
-        assert_eq!(
-            beside, named,
-            "{tool}/Cargo.lock holds, beside Cargo.lock, exactly its harness (HARNESS)"
-        );
+        check_tool_manifest(tool, &workspace)?;
     }
     // In a tool, the files STARTS_PROCESSES names start processes
     // (grammar-check's `src/room.rs` with its layers, and the program its
@@ -250,52 +332,11 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
     let named: Vec<&str> = STARTS_PROCESSES.iter().map(|(tool, _)| *tool).collect();
     assert_eq!(named, TOOLS, "STARTS_PROCESSES names each tool");
     for (tool, starts) in STARTS_PROCESSES {
-        let folder = root().join(tool);
-        let mut files = Vec::new();
-        for part in ["src", "tests", "examples", "benches"] {
-            if folder.join(part).is_dir() {
-                sources(&folder.join(part), &mut files)?;
-            }
-        }
-        assert!(
-            !folder.join("build.rs").exists(),
-            "{tool} has a build script"
-        );
-        for start in starts {
-            assert!(folder.join(start).is_file(), "{tool}/{start} is gone");
-        }
-        for file in files {
-            let allowed = starts.iter().any(|start| file.ends_with(Path::new(start)));
-            assert!(
-                allowed || !names_process(&read(file.clone())?),
-                "{} names `process`: in {tool} only {starts:?} start a process",
-                file.display()
-            );
-        }
-        let manifest = read(folder.join("Cargo.toml"))?;
-        for line in manifest.lines() {
-            let line = strip_comment(line).trim();
-            assert!(
-                !line.starts_with("build"),
-                "{tool} names a build script: {line}"
-            );
-            if let Some(path) = line
-                .strip_prefix("path")
-                .and_then(|rest| rest.trim_start().strip_prefix('='))
-                .and_then(unquote)
-            {
-                if !path.starts_with("../") {
-                    assert!(
-                        path.starts_with("src/") || path.starts_with("tests/"),
-                        "{tool} has a target outside src/ and tests/: {path}"
-                    );
-                }
-            }
-        }
+        check_tool_processes(tool, starts)?;
     }
     // No crate builds on a tool.
     for name in crates()? {
-        let manifest = read(root().join("crates").join(&name).join("Cargo.toml"))?;
+        let manifest = read_path(root().join("crates").join(&name).join("Cargo.toml"))?;
         for dep in dependencies(&manifest) {
             let names = [Some(dep.name.as_str()), dep.package.as_deref()];
             let tool = TOOLS.iter().find(|tool| {

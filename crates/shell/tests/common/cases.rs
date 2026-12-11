@@ -298,35 +298,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
             missed.push(format!("instead {instead:?}"));
         }
     }
-    if expect.range.is_some() || expect.at.is_some() || expect.covers.is_some() {
-        // The same finding, by its place among the line's: `locate` gives
-        // `classify`'s, in the same order.
-        let index = of.and_then(|of| {
-            findings
-                .iter()
-                .position(|finding| std::ptr::eq(finding, of))
-        });
-        let located = locate(line, *shell, paths);
-        let placed = index.and_then(|index| located.get(index));
-        let range = placed.map(|placed| placed.range.clone());
-        let text = range.clone().and_then(|range| line.get(range));
-        if let Some(want) = &expect.range {
-            if text != Some(want.as_str()) {
-                missed.push(format!("range {want:?}, got {text:?}"));
-            }
-        }
-        if let Some(want) = expect.at {
-            if range.as_ref().map(|range| range.start) != Some(want) {
-                missed.push(format!("at {want}, got {range:?}"));
-            }
-        }
-        if let Some(want) = expect.covers {
-            let got = placed.map(|placed| placed.covers);
-            if got != Some(want) {
-                missed.push(format!("covering {}, got {got:?}", covers_name(want)));
-            }
-        }
-    }
+    missed.extend(missed_placement(case, findings, of));
     if let Some(want) = expect.effect {
         let got = effect(line, *shell, paths);
         if got != want {
@@ -340,6 +312,55 @@ pub fn wrong(case: &Case) -> Vec<String> {
         ));
     }
     wrong
+}
+
+/// The expectations about where `of`, the finding `reason` and `instead` are
+/// about, sits in the line (`range`, `at`, `covers`) that `locate` does not
+/// say.
+fn missed_placement(
+    case: &Case,
+    findings: &[milo_guards_shell::Finding],
+    of: Option<&milo_guards_shell::Finding>,
+) -> Vec<String> {
+    let Case {
+        shell,
+        paths,
+        expect,
+        line,
+        ..
+    } = case;
+    let mut missed = Vec::new();
+    if expect.range.is_none() && expect.at.is_none() && expect.covers.is_none() {
+        return missed;
+    }
+    // The same finding, by its place among the line's: `locate` gives
+    // `classify`'s, in the same order.
+    let index = of.and_then(|of| {
+        findings
+            .iter()
+            .position(|finding| std::ptr::eq(finding, of))
+    });
+    let located = locate(line, *shell, paths);
+    let placed = index.and_then(|index| located.get(index));
+    let range = placed.map(|placed| placed.range.clone());
+    let text = range.clone().and_then(|range| line.get(range));
+    if let Some(want) = &expect.range {
+        if text != Some(want.as_str()) {
+            missed.push(format!("range {want:?}, got {text:?}"));
+        }
+    }
+    if let Some(want) = expect.at {
+        if range.as_ref().map(|range| range.start) != Some(want) {
+            missed.push(format!("at {want}, got {range:?}"));
+        }
+    }
+    if let Some(want) = expect.covers {
+        let got = placed.map(|placed| placed.covers);
+        if got != Some(want) {
+            missed.push(format!("covering {}, got {got:?}", covers_name(want)));
+        }
+    }
+    missed
 }
 
 /// What is wrong with what `finding` says: its reason and its `instead`

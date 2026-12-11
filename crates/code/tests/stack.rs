@@ -268,6 +268,10 @@ fn readings_at_the_bounds_fit_a_small_stack() {
     clippy::disallowed_methods,
     reason = "the readings run on a thread with a small stack"
 )]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn code_only_one_bound_stops_is_not_read() {
     // Valid code, each with a delete after it, that one bound of the scan
     // alone stops, so that a bound taken away fails here: nested past the

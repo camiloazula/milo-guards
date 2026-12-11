@@ -199,27 +199,14 @@ pub(crate) fn refused_command(text: &str) -> Option<String> {
     None
 }
 
-/// Whether `workflow`, the file `file`, names the pinned Rust everywhere but
-/// in the oldest-rust job of ci.yml, which names the oldest supported one,
-/// and beside it in the fuzz job of fuzz.yml, which installs the fuzzing
-/// nightly too, and nothing else picks a toolchain; or the first place it
-/// does not.
-pub(crate) fn check_workflow(
-    file: &str,
-    workflow: &str,
-    pinned: &str,
-    oldest: &str,
-    nightly: &str,
-) -> Result<(), String> {
-    let installs = install_steps(workflow);
-    let held = (file == CI).then_some(OLDEST_JOB);
-    let fuzzing = (file == FUZZ).then_some(FUZZ_JOB);
-    let lines = lines(workflow);
+/// Everything a step could run in `lines`, read whole, and the keys it
+/// holds; or the first line that names a Rust other than where it is read.
+fn scan_lines<'a>(file: &str, lines: &'a [(&str, Line)]) -> Result<(String, Vec<&'a Key>), String> {
     // Everything a step could run, read whole: every line but a blank, a
     // comment and a label, whether a key reads it or not.
     let mut runnable = String::new();
     let mut keys = Vec::new();
-    for (raw, line) in &lines {
+    for (raw, line) in lines {
         let label = match line {
             Line::Blank => continue,
             Line::Key(key) => {
@@ -253,20 +240,16 @@ pub(crate) fn check_workflow(
             ));
         }
     }
-    if let Some(why) = refused_command(&runnable) {
-        return Err(format!(
-            "{file}: {why}; a job's Rust is its RUSTUP_TOOLCHAIN and its install step's \
-             `toolchain:` input"
-        ));
-    }
-    let inputs: Vec<&&Key> = keys.iter().filter(|key| key.key == "toolchain").collect();
-    if inputs.len() != installs {
-        return Err(format!(
-            "every Rust install step in {file} (dtolnay/rust-toolchain) needs a `toolchain:` \
-             input, and only those do: found {} inputs and {installs} steps",
-            inputs.len()
-        ));
-    }
+    Ok((runnable, keys))
+}
+
+/// The values of `RUSTUP_TOOLCHAIN` in the workflow's own `env:` and in the
+/// `env:` of the `held` job; or the first place it is set anywhere else.
+fn env_toolchains<'a>(
+    file: &str,
+    keys: &[&'a Key],
+    held: Option<&str>,
+) -> Result<(Vec<&'a str>, Vec<&'a str>), String> {
     let mut global = Vec::new();
     let mut overrides = Vec::new();
     for key in keys.iter().filter(|key| key.key == "RUSTUP_TOOLCHAIN") {
@@ -282,6 +265,41 @@ pub(crate) fn check_workflow(
             ));
         }
     }
+    Ok((global, overrides))
+}
+
+/// Whether `workflow`, the file `file`, names the pinned Rust everywhere but
+/// in the oldest-rust job of ci.yml, which names the oldest supported one,
+/// and beside it in the fuzz job of fuzz.yml, which installs the fuzzing
+/// nightly too, and nothing else picks a toolchain; or the first place it
+/// does not.
+pub(crate) fn check_workflow(
+    file: &str,
+    workflow: &str,
+    pinned: &str,
+    oldest: &str,
+    nightly: &str,
+) -> Result<(), String> {
+    let installs = install_steps(workflow);
+    let held = (file == CI).then_some(OLDEST_JOB);
+    let fuzzing = (file == FUZZ).then_some(FUZZ_JOB);
+    let lines = lines(workflow);
+    let (runnable, keys) = scan_lines(file, &lines)?;
+    if let Some(why) = refused_command(&runnable) {
+        return Err(format!(
+            "{file}: {why}; a job's Rust is its RUSTUP_TOOLCHAIN and its install step's \
+             `toolchain:` input"
+        ));
+    }
+    let inputs: Vec<&&Key> = keys.iter().filter(|key| key.key == "toolchain").collect();
+    if inputs.len() != installs {
+        return Err(format!(
+            "every Rust install step in {file} (dtolnay/rust-toolchain) needs a `toolchain:` \
+             input, and only those do: found {} inputs and {installs} steps",
+            inputs.len()
+        ));
+    }
+    let (global, overrides) = env_toolchains(file, &keys, held)?;
     if installs == 0 && global.is_empty() && held.is_none() {
         return Ok(());
     }

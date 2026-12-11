@@ -10,6 +10,10 @@ use milo_guards_shell::Shell;
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn loops_and_function_bodies_that_run_again_elsewhere_are_read_in_linear_time() {
     let _serial = serial();
     // Each unit and redirect of a loop with a `cd`, or of a function body a

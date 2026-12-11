@@ -235,6 +235,10 @@ fn a_leading_dot_stays_in_the_rest_of_a_pattern() {
 /// own list says does not change that: any other flag, an abbreviation
 /// included, and any reader that is not listed, follows them.
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn a_walk_stays_out_of_links_only_with_flags_known_not_to_follow_them() {
     let src = "/home/me/work/repo/src";
     let rows: &[(&str, bool)] = &[
@@ -455,6 +459,10 @@ fn a_long_path_and_a_provider_prefix_are_not_patterns() {
 /// goes. Every way of reading is covered: exact, a pattern the shell expands
 /// across a link, a walk that follows links, and names a lister hands on.
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
     const LINKS: [(&str, &str); 3] = [
         ("/home/me/work/repo/link", "/home/me/.ssh"),
