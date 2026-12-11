@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Importing, Split};
+use super::{Importing, Runs, Split};
 use crate::unit::variables::{
     matters_to_ruby, writes_folder, RubyValue, MOST_GRANTED, MOST_LOOKED_AT, MOST_RUBY_VALUES,
     OVERFLOW_MAIN,
@@ -175,12 +175,14 @@ impl Split {
         let place = self.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            repeated: self.depth.repeats > 0,
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: self.depth.bodies > 0,
+            },
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,
             windows_only: false,
-            late: self.depth.bodies > 0,
             folder: true,
         });
     }
@@ -188,7 +190,7 @@ impl Split {
     /// Note inline code read whole that imports nothing, in a body that runs
     /// later (a loop, a function, a trap): whether it is read whole is
     /// decided once the line is read, by what the line sets (see
-    /// [`Importing::late`]).
+    /// [`Runs::late`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes it")
@@ -200,12 +202,14 @@ impl Split {
         let place = self.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            repeated: self.depth.repeats > 0,
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: true,
+            },
             finding: Self::unread_finding(code),
             place,
             shell: Shell::Posix,
             windows_only: false,
-            late: true,
             folder: false,
         });
     }
@@ -225,7 +229,10 @@ impl Split {
         let place = self.placed_here();
         self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
-            repeated: false,
+            runs: Runs {
+                repeated: false,
+                late: false,
+            },
             finding: Finding {
                 rule: Rule::Unknown,
                 reason: "runs code from a project file outside the workspace".to_string(),
@@ -235,7 +242,6 @@ impl Split {
             place,
             shell,
             windows_only,
-            late: false,
             folder: true,
         });
     }

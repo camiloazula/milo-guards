@@ -504,14 +504,14 @@ impl Checker<'_> {
         }
         // Code in a body that runs later is given the environment the whole
         // line sets, not the one before it.
-        if code.late && self.split.environment_set_later() {
+        if code.runs.late && self.split.environment_set_later() {
             return false;
         }
         if !code.folder {
             return true;
         }
         let moved = Arg::Unknown("where the line moves to".to_string());
-        let dir = if code.repeated && self.split.ever_moves() {
+        let dir = if code.runs.repeated && self.split.ever_moves() {
             Some(&moved)
         } else {
             code.dir.as_deref()

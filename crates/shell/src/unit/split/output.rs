@@ -43,16 +43,11 @@ pub(crate) struct Read {
 /// Inline Python read whole that imports a module (see
 /// [`Split::importing`]).
 #[derive(Debug, Clone)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag says one thing about where the code runs, and none follows from another"
-)]
 pub(crate) struct Importing {
     /// The folder the line had moved to when the code ran.
     pub(crate) dir: Dir,
-    /// Whether the code sits in a function body or a loop, which runs again
-    /// after any `cd` of the line.
-    pub(crate) repeated: bool,
+    /// When the code runs, which no one fact settles.
+    pub(crate) runs: Runs,
     /// What it comes to when that folder is not the workspace's.
     pub(crate) finding: Finding,
     /// As [`Unit::place`]: the code.
@@ -63,13 +58,22 @@ pub(crate) struct Importing {
     /// variables in any case (a Windows one), the project being named by a
     /// variable written in another case.
     pub(crate) windows_only: bool,
+    /// Whether the folder the code runs in matters: it does for Python's
+    /// imports and a project file, not for code that imports nothing.
+    pub(crate) folder: bool,
+}
+
+/// When inline code runs, besides where the line has it. Each flag says one
+/// thing, and neither follows from the other.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Runs {
+    /// Whether the code sits in a function body or a loop, which runs again
+    /// after any `cd` of the line.
+    pub(crate) repeated: bool,
     /// Whether the code is in a body that runs later (a loop, a function, a
     /// trap), so the environment it is given is the line's last: it is read
     /// whole only when the line sets none.
     pub(crate) late: bool,
-    /// Whether the folder the code runs in matters: it does for Python's
-    /// imports and a project file, not for code that imports nothing.
-    pub(crate) folder: bool,
 }
 
 /// What the walk collects of the line: its units, the files they write and

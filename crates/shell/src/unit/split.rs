@@ -53,7 +53,7 @@ pub(crate) use kept::Kept;
 pub(crate) use locations::Locations;
 pub(crate) use notices::{Notice, Notices};
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
-pub(crate) use output::{Binding, Importing, Output, Read};
+pub(crate) use output::{Binding, Importing, Output, Read, Runs};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
 pub(crate) use platform::Platform;
 pub(crate) use powershell::PowerShellState;
