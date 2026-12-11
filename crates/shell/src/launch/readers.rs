@@ -2,8 +2,10 @@
 //! is, and the values of the options a program reads as `getopt` does.
 
 use super::Launch;
+use crate::located::Source;
 pub(crate) use crate::unit::after_options;
 use crate::unit::{Arg, OptionArgs, OptionSpec, Unit};
+use crate::Shell;
 
 /// The multi-call firewall programs, which run the program they name.
 pub(super) const MULTI_CALL: [&str; 3] =
@@ -117,23 +119,35 @@ pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> Word {
     Word::Flag
 }
 
-/// The value of the option `letter` (also in a bundle, `-qc CMD`, or
-/// attached, `-cCMD`) or `--name` (also `--name=value`), wherever it stands
-/// before a `--`, as a program that reads its options as `getopt` does finds
-/// it among its operands; `short` and `long` are the other options that take
-/// a value, whose values are skipped.
-pub(crate) fn getopt_value(
+/// The commands a program that reads its options as `getopt` does runs
+/// through a shell: the value of every option `letter` (also in a bundle,
+/// `-qc CMD`, or attached, `-cCMD`) or `--name` (also `--name=value`)
+/// before a `--`, each one read, so that neither the first nor the last can
+/// hide another. `short` and `long` are the other options that take a
+/// value, whose values are skipped. `None` when no such option is given.
+pub(crate) fn getopt_script(
     args: &[Arg],
     letter: Option<char>,
     name: &str,
     short: &str,
     long: &[&str],
-) -> Option<Arg> {
-    let shorts = format!("{short}{}", letter.unwrap_or_default());
+    shell: Shell,
+) -> Option<Launch> {
+    let mut shorts = short.to_string();
+    shorts.extend(letter);
     let longs = [long, &[name]].concat();
     let spec = OptionSpec::new().shorts(&shorts).longs(&longs);
     let letter = letter.map(String::from).unwrap_or_default();
-    OptionArgs::read(args, spec).first_value(&letter, &[name])
+    let values = OptionArgs::read(args, spec).values(&letter, &[name]);
+    each_script(shell, values)
+}
+
+/// The shell scripts `values` are, each one read: `None` when there is none.
+pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
+    values
+        .into_iter()
+        .map(|script| Launch::Script(shell, script, Source::NONE))
+        .reduce(|first, second| Launch::Either(Box::new(first), Box::new(second)))
 }
 
 /// The index after the subcommand `word`, when it is the first word after the

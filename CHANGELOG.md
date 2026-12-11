@@ -541,7 +541,12 @@ a caller is here, what it changes inside a guard is in the commits.
   read as running that command; `grep -2r KEY ~` is read as recursive (a bundle
   that starts with a digit was not); `read -ra NAME` is read as filling the
   array `NAME`; and `sftp -qb FILE` is read as taking its commands from `FILE`, not from the
-  input before it, where `-b` alone already was. No other answer moved.
+  input before it, where `-b` alone already was. `sftp -Xbuffer=32768` reads
+  `-X` as taking its value (it was read as `-b uffer=32768`). Every `-c` of
+  `su` and `runuser`, `script` and `doppler` or `infisical run`, and every
+  `--preview` of `fzf` is read, not only the first, as the last one runs
+  (`su -ctrue -c 'rm -rf ~'` is `delete`). `podman exec -iu USER -l CMD`
+  starts the command at `CMD`, not at `USER`. No other answer moved.
 
 ## 0.3.38 (2026-12-05)
 

@@ -1,10 +1,9 @@
 //! `script`, and the files it and `strace` write their output to.
 
 use super::{
-    after_getopt, getopt, getopt_value, getopt_word, runs, Getopt, Launch, Word, LTRACE_OPTIONS,
+    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, Launch, Word, LTRACE_OPTIONS,
     STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
 };
-use crate::located::Source;
 use crate::unit::Arg;
 use crate::Shell;
 use std::collections::HashSet;
@@ -42,8 +41,10 @@ pub(crate) fn script(args: &[Arg]) -> Launch {
 
 /// [`script`] with the options of `short` taking a value.
 pub(super) fn script_with(args: &[Arg], short: &str) -> Launch {
-    if let Some(line) = getopt_value(args, Some('c'), "command", short, SCRIPT_LONG) {
-        return Launch::Script(Shell::Posix, line, Source::NONE);
+    if let Some(launch) =
+        getopt_script(args, Some('c'), "command", short, SCRIPT_LONG, Shell::Posix)
+    {
+        return launch;
     }
     let Some(file) = after_getopt(args, short, SCRIPT_LONG) else {
         return Launch::Itself;

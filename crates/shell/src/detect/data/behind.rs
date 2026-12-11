@@ -45,8 +45,7 @@ impl Checker<'_> {
     /// the container; with `podman`'s `-l` (`--latest`) there is no
     /// container, and the command starts after the options.
     fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], podman: bool) {
-        if podman && takes_latest(args, values) {
-            let start = unit::after_options(args, values).unwrap_or(args.len());
+        if let Some(start) = latest_start(args, values).filter(|_| podman) {
             self.behind(at, args.get(start..).unwrap_or_default());
         } else if let Some((_, command)) = resources::command(args, values) {
             self.behind(at, command);
@@ -181,9 +180,10 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the options of a `podman exec`, before the first word that is
-/// not one, take `-l` (`--latest`), alone or bundled.
-fn takes_latest(args: &[Arg], values: &[&str]) -> bool {
+/// Where the command starts when the options of a `podman exec`, before the
+/// first word that is not one, take `-l` (`--latest`), alone or bundled: at
+/// the first operand of the same read. `None` without `-l`.
+fn latest_start(args: &[Arg], values: &[&str]) -> Option<usize> {
     let shorts: String = values
         .iter()
         .filter_map(|value| value.strip_prefix('-'))
@@ -194,7 +194,9 @@ fn takes_latest(args: &[Arg], values: &[&str]) -> bool {
         .filter_map(|value| value.strip_prefix("--"))
         .collect();
     let spec = OptionSpec::getopt(&shorts, &longs);
-    OptionArgs::read(args, spec).flag(Some('l'), Some("latest"))
+    let read = OptionArgs::read(args, spec);
+    read.flag(Some('l'), Some("latest"))
+        .then(|| read.first_operand().unwrap_or(args.len()))
 }
 
 /// Options of `docker exec` and `podman exec` that take a value.

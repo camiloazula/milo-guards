@@ -4,7 +4,10 @@
 //! Every question about options goes through it: whether a flag is given,
 //! the values of an option, where the first operand is, and what the
 //! operands are. A word only known when it runs may be an option or an
-//! operand, so [`OptionArgs`] keeps it apart and never answers "absent" for it.
+//! operand, so [`OptionArgs`] keeps it apart: [`OptionArgs::unknown_words`]
+//! lists it, and [`OptionArgs::values`] reads an option attached to it as
+//! an unknown value. [`OptionArgs::flag`] and [`OptionArgs::last_value`] do
+//! not read it, so a caller that needs "certainly absent" asks for it.
 
 use super::args::{long_named, unknown_attached, unknown_joined};
 use super::Arg;
@@ -313,12 +316,6 @@ impl<'a, 's> OptionArgs<'a, 's> {
         values
     }
 
-    /// The value of the first of the options `short` and `long` name that is
-    /// given: the first of [`OptionArgs::values`], read as the program gets it.
-    pub(crate) fn first_value(&self, short: &str, long: &[&str]) -> Option<Arg> {
-        self.values(short, long).into_iter().next()
-    }
-
     /// The value of the first of `words` given as an option, read whole as
     /// written (`/F`): the word after it.
     pub(crate) fn first_word_value(&self, words: &[&str]) -> Option<Arg> {
@@ -596,7 +593,10 @@ mod tests {
         let args = known(&["-b", "one", "-qb", "two", "--", "-b", "three"]);
         let parsed = OptionArgs::read(&args, OptionSpec::new().shorts("b"));
         assert_eq!(parsed.last_value("b", &[]), Some(Arg::Known("two".into())));
-        assert_eq!(parsed.first_value("b", &[]), Some(Arg::Known("one".into())));
+        assert_eq!(
+            parsed.values("b", &[]).first(),
+            Some(&Arg::Known("one".into()))
+        );
         let args = known(&["-b", "one", "-b"]);
         let parsed = OptionArgs::read(&args, OptionSpec::new().shorts("b"));
         assert_eq!(parsed.last_value("b", &[]), None);

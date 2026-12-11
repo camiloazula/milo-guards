@@ -22,8 +22,10 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-/// How `sftp` reads its options, which of them take a value, for its `-b`.
-const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("b").looking_at("BcDFiJloPRSs");
+/// How `sftp` reads its options, for its `-b`: every short option of its
+/// `getopt` string that takes a value takes the rest of the word or the next
+/// word, whatever it looks like.
+const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
 
 impl Checker<'_> {
     /// The files an `sftp` batch puts on the other machine: the batch is
