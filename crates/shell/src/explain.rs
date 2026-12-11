@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::detect::Judged;
 use crate::path::{Access, Resolver};
@@ -87,8 +89,10 @@ pub struct UnitExplanation {
     /// (`sudo`, `env`, `xargs`, `find`).
     pub wrappers: Vec<String>,
     /// The folder an earlier `cd` of the line moved to, as written, when one
-    /// did: relative paths resolve from there.
-    pub dir: Option<String>,
+    /// did: relative paths resolve from there. Every unit and redirect that
+    /// runs from the same `cd` shares the one text, so a long folder is held
+    /// once, not for every command after it.
+    pub dir: Option<Arc<str>>,
     /// Whether a wildcard in its arguments may match a leading dot.
     pub hidden: bool,
     /// Its place in a pipeline, when it is a stage of one.
@@ -112,7 +116,7 @@ pub struct RedirectExplanation {
     /// runs.
     pub resolved: Option<String>,
     /// As [`UnitExplanation::dir`].
-    pub dir: Option<String>,
+    pub dir: Option<Arc<str>>,
     /// The findings this write produced.
     pub findings: Vec<Finding>,
 }
@@ -189,6 +193,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
     // thousands of copies of a few words on, a loop runs one word in
     // thousands of units).
     let mut placed = Placed::new();
+    let mut folders = Folders::new();
     Explanation {
         command: command.to_string(),
         shell,
@@ -196,9 +201,9 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
             .units
             .iter()
             .zip(units)
-            .map(|(unit, findings)| of_unit(unit, findings, resolver, &mut placed))
+            .map(|(unit, findings)| of_unit(unit, findings, resolver, &mut placed, &mut folders))
             .collect(),
-        redirects: redirects(split, writes, resolver),
+        redirects: redirects(split, writes, resolver, &mut folders),
         line: line.clone(),
         findings: found.clone(),
     }
@@ -208,6 +213,7 @@ fn redirects(
     split: &Split,
     writes: &[Vec<Finding>],
     resolver: &Resolver,
+    folders: &mut Folders,
 ) -> Vec<RedirectExplanation> {
     split
         .writes
@@ -225,7 +231,7 @@ fn redirects(
                 true,
             )
             .map(str::to_string),
-            dir: write.dir.as_deref().map(|dir| dir.text().to_string()),
+            dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
         })
         .collect()
@@ -261,6 +267,7 @@ fn of_unit<'a>(
     findings: &[Finding],
     resolver: &Resolver,
     placed: &mut Placed<'a>,
+    folders: &mut Folders,
 ) -> UnitExplanation {
     // In a POSIX shell the first `--` ends the options: what follows it is an
     // operand, whatever it starts with (`rm -- -rf` deletes a file `-rf`).
@@ -309,7 +316,7 @@ fn of_unit<'a>(
             })
             .collect(),
         wrappers: unit.wrappers.clone(),
-        dir: unit.dir.as_deref().map(|dir| dir.text().to_string()),
+        dir: folder(unit.dir.as_ref(), folders),
         hidden: unit.hidden,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
@@ -317,6 +324,22 @@ fn of_unit<'a>(
         }),
         findings: findings.to_vec(),
     }
+}
+
+/// The text of each folder a `cd` moved to, by the folder: the units after a
+/// `cd` share one [`Arg`], and their explanations share one text of it.
+type Folders = HashMap<*const Arg, Arc<str>>;
+
+/// The text of `dir`, shared with every unit that runs from the same folder.
+/// The key is the address of the shared [`Arg`], which `split` holds while
+/// the map lives, so it names one folder.
+fn folder(dir: Option<&Rc<Arg>>, folders: &mut Folders) -> Option<Arc<str>> {
+    let dir = dir?;
+    Some(Arc::clone(
+        folders
+            .entry(Rc::as_ptr(dir))
+            .or_insert_with(|| Arc::from(dir.text())),
+    ))
 }
 
 /// Whether `text` is an option, which is not read as a path: `-rf`, `--force`,
@@ -391,7 +414,10 @@ impl fmt::Display for Escaped<'_> {
 
 impl fmt::Display for Explanation {
     /// A short indented tree: the line, each unit with what it was read as
-    /// and what it found, the redirects, and what the line found itself.
+    /// and what it found, the redirects, and what the line found itself. A
+    /// folder is written in full at the first unit that runs from it; a
+    /// unit or redirect after it that runs from the same `cd` names that unit
+    /// (`runs from unit 2's folder`), so a long folder is written once.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
@@ -404,11 +430,12 @@ impl fmt::Display for Explanation {
             1 => writeln!(f, "verdict: risky, 1 finding")?,
             n => writeln!(f, "verdict: risky, {n} findings")?,
         }
+        let mut shown = Shown::new();
         for (at, unit) in self.units.iter().enumerate() {
-            unit.write(f, at + 1)?;
+            unit.write(f, at + 1, &mut shown)?;
         }
         for redirect in &self.redirects {
-            redirect.write(f)?;
+            redirect.write(f, &mut shown)?;
         }
         if !self.line.is_empty() {
             writeln!(f, "line findings")?;
@@ -420,8 +447,36 @@ impl fmt::Display for Explanation {
     }
 }
 
+/// The unit that first wrote each folder in full, by the folder's shared
+/// text.
+type Shown = HashMap<*const u8, usize>;
+
+/// Writes the line of the folder `dir`, in full the first time, and after
+/// that as the folder of the unit that wrote it; `number` is the unit
+/// writing it, `None` for a redirect.
+fn write_dir(
+    f: &mut fmt::Formatter<'_>,
+    dir: Option<&Arc<str>>,
+    number: Option<usize>,
+    shown: &mut Shown,
+) -> fmt::Result {
+    let Some(dir) = dir else {
+        return Ok(());
+    };
+    // Two copies of one text (an explanation a caller built or cloned)
+    // are two folders here: each is written in full once.
+    let key = dir.as_ptr();
+    if let Some(first) = shown.get(&key) {
+        return writeln!(f, "  runs from unit {first}'s folder");
+    }
+    if let Some(number) = number {
+        shown.insert(key, number);
+    }
+    writeln!(f, "  runs from: {}", Escaped(dir))
+}
+
 impl UnitExplanation {
-    fn write(&self, f: &mut fmt::Formatter<'_>, number: usize) -> fmt::Result {
+    fn write(&self, f: &mut fmt::Formatter<'_>, number: usize, shown: &mut Shown) -> fmt::Result {
         write!(f, "unit {number}: {}", Escaped(&self.program))?;
         if let Some(key) = self.key.as_deref().filter(|key| *key != self.program) {
             write!(f, " (read as {})", Escaped(key))?;
@@ -445,9 +500,7 @@ impl UnitExplanation {
         if let Some(stage) = self.stage {
             writeln!(f, "  pipeline {}, stage {}", stage.pipeline, stage.index)?;
         }
-        if let Some(dir) = &self.dir {
-            writeln!(f, "  runs from: {}", Escaped(dir))?;
-        }
+        write_dir(f, self.dir.as_ref(), Some(number), shown)?;
         if self.hidden {
             writeln!(f, "  wildcards match hidden names")?;
         }
@@ -479,7 +532,7 @@ impl UnitExplanation {
 }
 
 impl RedirectExplanation {
-    fn write(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn write(&self, f: &mut fmt::Formatter<'_>, shown: &mut Shown) -> fmt::Result {
         write!(f, "redirect: writes to {}", Escaped(&self.target))?;
         if let Some(place) = &self.resolved {
             write!(f, " (as a path: {})", Escaped(place))?;
@@ -487,9 +540,7 @@ impl RedirectExplanation {
         writeln!(f)?;
         write!(f, "  shell: {}", shell_name(self.shell))?;
         writeln!(f)?;
-        if let Some(dir) = &self.dir {
-            writeln!(f, "  runs from: {}", Escaped(dir))?;
-        }
+        write_dir(f, self.dir.as_ref(), None, shown)?;
         write_findings(f, &self.findings)
     }
 }

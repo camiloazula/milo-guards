@@ -239,6 +239,40 @@ fn the_folder_a_cd_moved_to_is_shown() {
 }
 
 #[test]
+fn the_units_after_one_cd_share_its_folder_and_the_tree_writes_it_once() {
+    let explanation = explain(
+        "cd sub && ls; cat a > b; cd ../x; ls",
+        Shell::Posix,
+        &posix(),
+    );
+    let dirs: Vec<_> = explanation
+        .units
+        .iter()
+        .map(|unit| unit.dir.clone())
+        .collect();
+    let (Some(first), Some(second)) = (&dirs[1], &dirs[2]) else {
+        panic!("{dirs:?}");
+    };
+    // One text, not a copy for each command.
+    assert!(std::sync::Arc::ptr_eq(first, second));
+    let redirect = explanation.redirects[0].dir.as_ref();
+    assert!(redirect.is_some_and(|dir| std::sync::Arc::ptr_eq(dir, first)));
+    let tree = explanation.to_string();
+    assert_eq!(tree.matches("  runs from: sub\n").count(), 1, "{tree}");
+    assert!(
+        tree.contains("unit 3: cat\n  shell: posix\n  runs from unit 2's folder\n"),
+        "{tree}"
+    );
+    assert!(
+        tree.contains("redirect: writes to b (as a path: ")
+            && tree.contains("  shell: posix\n  runs from unit 2's folder\n"),
+        "{tree}"
+    );
+    // Another `cd` is another folder, written in full.
+    assert!(tree.contains("  runs from: sub/../x\n"), "{tree}");
+}
+
+#[test]
 fn a_word_is_placed_from_its_own_folder_when_another_folder_is_spelled_the_same() {
     // A folder the text names and one only known when it runs can be
     // spelled the same (`cd '$Y'`, `cd $Y`): each unit's words are placed as
