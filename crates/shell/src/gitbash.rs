@@ -33,7 +33,7 @@
 //! project, unless it is given a drive (`pnpm format D:`); any other program
 //! a runner starts is the Windows one.
 
-use crate::path::Resolver;
+use crate::path::ShellResolver;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 use std::collections::HashSet;
@@ -66,7 +66,7 @@ pub(crate) fn slashed(text: &str) -> bool {
 /// a Windows program: the words as the program is given them, and when
 /// `raw` holds a word of it that is read two ways, another with those words
 /// as paths. Empty for any other command.
-pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &Resolver) -> Vec<Unit> {
+pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver) -> Vec<Unit> {
     if unit.shell != Shell::Posix {
         return Vec::new();
     }
@@ -195,7 +195,7 @@ fn is_windows_program(program: &str) -> bool {
 /// home directory of another user, which on Windows is the folder of that
 /// name in `C:\Users` (`~bob/.ssh` is `C:\Users\bob/.ssh`), as the POSIX
 /// rules read it there (see [`crate::path::user_homes`]).
-fn tilde(text: &str, resolver: &Resolver) -> Option<Arg> {
+fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
     if let Some(rest) = resolver.own_home(text, Shell::Posix) {
         return Some(Arg::Known(format!("~{rest}")));
     }

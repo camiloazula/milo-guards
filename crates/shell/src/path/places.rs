@@ -4,13 +4,13 @@ use milo_guards_core::{Flavour, Place, Spelling};
 
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, Reading, Resolver, Start, FOUND, LONGEST_PLACED, MOST_PLACED,
-    REGISTRY, WHOLE,
+    user_homes, within, Access, Hold, PlacedKey, Reading, ShellResolver, Start, FOUND,
+    LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::unit::Arg;
 use crate::Shell;
 
-impl Resolver {
+impl ShellResolver {
     /// Where `arg` lands when `shell` runs it from `dir`, where an earlier
     /// `cd` moved; `hidden` says a wildcard in it may match a leading dot
     /// (`dotglob`). A device is the same in any folder, so it is read as
@@ -129,7 +129,7 @@ impl Resolver {
     }
 }
 
-impl Resolver {
+impl ShellResolver {
     pub(super) fn place_of(&self, text: &str, shell: Shell, hidden: bool, holding: Hold) -> Place {
         self.place_found(text, shell, hidden, holding, None)
     }
@@ -189,7 +189,12 @@ impl Resolver {
         if text.len() > LONGEST_PLACED {
             return self.place_spelled_now(text, shell, hidden, holding);
         }
-        let key = (text.to_string(), shell, hidden, holding);
+        let key = PlacedKey {
+            text: text.to_string(),
+            shell,
+            hidden,
+            holding,
+        };
         if let Some(place) = self.placed.borrow().get(&key) {
             return *place;
         }

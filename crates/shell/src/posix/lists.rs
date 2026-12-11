@@ -207,6 +207,13 @@ pub(super) fn dashes_before_heredoc(rest: &str) -> usize {
     }
 }
 
+/// The command [`Walker::list_next`] gives the walk, and where to walk it.
+struct NextCommand<'tree> {
+    node: Node<'tree>,
+    stage: Option<Stage>,
+    level: usize,
+}
+
 /// A list [`Walker::list`] is reading: the list and where its commands are.
 struct Listed<'tree> {
     node: Node<'tree>,
@@ -274,8 +281,8 @@ impl Walker<'_> {
     pub(super) fn list(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut open = Vec::new();
         self.list_open(&mut open, node, stage, level);
-        while let Some((child, stage, level)) = self.list_next(&mut open) {
-            self.walk(child, stage, level);
+        while let Some(next) = self.list_next(&mut open) {
+            self.walk(next.node, next.stage, next.level);
             self.list_walked(&mut open);
         }
     }
@@ -327,10 +334,7 @@ impl Walker<'_> {
     /// the left of the one being read is opened here, and a list read to the
     /// end is closed.
     #[inline(never)]
-    fn list_next<'tree>(
-        &mut self,
-        open: &mut Vec<Listed<'tree>>,
-    ) -> Option<(Node<'tree>, Option<Stage>, usize)> {
+    fn list_next<'tree>(&mut self, open: &mut Vec<Listed<'tree>>) -> Option<NextCommand<'tree>> {
         loop {
             let reading = open.last_mut()?;
             let Some(child) = reading.children.get(reading.next).copied() else {
@@ -357,7 +361,11 @@ impl Walker<'_> {
                 }
                 continue;
             }
-            return Some((child, stage, level));
+            return Some(NextCommand {
+                node: child,
+                stage,
+                level,
+            });
         }
     }
 

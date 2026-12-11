@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
-use crate::path::{self, Access, Place, Resolver};
+use crate::path::{self, Access, Place, ShellResolver};
 
 mod git;
 pub(crate) mod operands;
@@ -131,7 +131,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
 /// The effect of a line already split and judged by the rules. `classify`
 /// uses the same `split` and `findings`, so the two answers cannot disagree
 /// about what the units are.
-pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &Resolver) -> Effect {
+pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
     read(split, findings, resolver, false).effect
 }
 
@@ -143,7 +143,7 @@ pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &Resolver) -> Ef
 pub(crate) fn paths(
     split: &Split,
     findings: &[Finding],
-    resolver: &Resolver,
+    resolver: &ShellResolver,
 ) -> Option<Vec<ReadPath>> {
     let reads = read(split, findings, resolver, true);
     matches!(reads.effect, Effect::ReadsOnly(_))
@@ -160,7 +160,7 @@ struct Read {
 }
 
 /// Read the line once: its effect, and the paths when `collect` asks.
-fn read(split: &Split, findings: &[Finding], resolver: &Resolver, collect: bool) -> Read {
+fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: bool) -> Read {
     let mut seen = Seen::default();
     for finding in findings {
         // A finding only an option the line does not show turns on is not

@@ -2,11 +2,11 @@
 
 use milo_guards_core::Spelling;
 
-use super::{brace_list, device, flavour, in_temp, start, within, Resolver, Start};
+use super::{brace_list, device, flavour, in_temp, start, within, ShellResolver, Start};
 use crate::unit::Arg;
 use crate::Shell;
 
-impl Resolver {
+impl ShellResolver {
     /// The words of a file a tool runs on its own that a write to `arg`
     /// is, in a workspace folder at any depth (`.envrc`,
     /// `.github/workflows/ci.yml`); with `below`, one a recursive copy to it
@@ -69,7 +69,7 @@ impl Resolver {
     /// the files it changes in the folder `arg` itself (a search, a patch,
     /// an archive, a recursive copy) can reach there, run from `dir`: one
     /// the folder is, is under or holds, whatever else the folder is (see
-    /// `Resolver::holds_protected`). `None` for a folder only known when it
+    /// `ShellResolver::holds_protected`). `None` for a folder only known when it
     /// runs and for one the shell reads another way (a brace list, a device,
     /// a registry or other provider path), whose own place says what it is.
     pub(crate) fn holds_protected(
@@ -84,14 +84,14 @@ impl Resolver {
     }
 
     /// The words of a protected path a program that changes files in a folder
-    /// only known when it runs can reach (see `Resolver::any_protected`).
+    /// only known when it runs can reach (see `ShellResolver::any_protected`).
     pub(crate) fn any_protected(&self) -> Option<&'static str> {
         self.core.any_protected()
     }
 
     /// The workspace folder that holds `arg`, run from `dir`, or is it: the
     /// top of the work tree git works at from there (see
-    /// `Resolver::workspace_of`). `None` when it is in none, or is only
+    /// `ShellResolver::workspace_of`). `None` when it is in none, or is only
     /// known when it runs.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
         let shell = self.reading_of(dir, arg, shell);

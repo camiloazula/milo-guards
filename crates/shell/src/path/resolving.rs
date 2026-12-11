@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use milo_guards_core::Spelling;
 
 use super::{
-    brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, Resolver, Start,
+    brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, ShellResolver,
+    Start,
 };
 use crate::unit::Arg;
 use crate::Shell;
 
-impl Resolver {
+impl ShellResolver {
     /// The absolute path `text` (already joined to where an earlier `cd`
     /// moved) names, by its spelling: `~` and `..` applied, the working
     /// directory in front of a relative one, nothing read from the disk. `None`
@@ -23,7 +24,7 @@ impl Resolver {
 
     /// The absolute path the system opens for `text`: as [`absolute`](Self::absolute),
     /// but every `..` stays where it was written, since the system applies it
-    /// after the link before it (core's `Resolver::opened`).
+    /// after the link before it (core's `ShellResolver::opened`).
     pub(crate) fn opened(&self, text: &str, shell: Shell) -> Option<PathBuf> {
         self.resolved(text, shell, Dots::Kept)
     }

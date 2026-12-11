@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use super::reach::Walk;
-use crate::path::Resolver;
+use crate::path::ShellResolver;
 use crate::unit::Stage;
 use crate::Shell;
 
@@ -190,7 +190,7 @@ pub(super) struct Landed {
 pub(super) fn resolve(
     landed: &[Landed],
     followed: &BTreeSet<(usize, usize)>,
-    resolver: &Resolver,
+    resolver: &ShellResolver,
 ) -> Vec<ReadPath> {
     let mut exact = BTreeSet::new();
     let mut trees: BTreeMap<Spelled, bool> = BTreeMap::new();
@@ -241,7 +241,7 @@ pub(super) fn resolve(
 /// The absolute path a read opens, every `..` kept where it was written
 /// except those the shell itself applied (`read.folded`): a program opens
 /// `link/../x` by following `link` first.
-fn opened(read: &Landed, resolver: &Resolver) -> Option<PathBuf> {
+fn opened(read: &Landed, resolver: &ShellResolver) -> Option<PathBuf> {
     // A folder a search hands on whole is read as the folder.
     let text = read.text.as_str();
     let (text, shell) = (crate::path::whole_folder(text).unwrap_or(text), read.shell);

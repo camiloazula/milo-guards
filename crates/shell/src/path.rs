@@ -215,14 +215,16 @@ pub(crate) struct Made {
 }
 
 /// Judges path arguments against the caller's directories.
-pub(crate) struct Resolver {
+///
+/// Named apart from [`milo_guards_core::Resolver`], which it wraps.
+pub(crate) struct ShellResolver {
     core: milo_guards_core::Resolver,
     /// Whether a plain relative path (see [`plain_relative`]) is the agent's
     /// own, since the working directory is in a workspace that holds no key.
     clear: Clear,
     /// Whether the caller names any secret (`Paths::secrets`) or protects any
     /// path: only then is a path looked up among the named secrets and core's
-    /// own under a protected path (see [`Resolver::named_secret`]).
+    /// own under a protected path (see [`ShellResolver::named_secret`]).
     named: bool,
     /// Whether the caller names a link (`Paths::links`), and one with a
     /// wildcard or a brace in its name.
@@ -233,15 +235,15 @@ pub(crate) struct Resolver {
     /// Whether the caller names the root of Git Bash or Cygwin as a mount of
     /// the drives (see [`mounts_windows`]).
     mounted: bool,
-    /// The directories, kept for `effect` only (see [`Resolver::keep`]).
+    /// The directories, kept for `effect` only (see [`ShellResolver::keep`]).
     paths: Option<Paths>,
     /// The drives the line makes with `New-PSDrive`, by name (lower case),
     /// each with whether every drive of that name is a registry one.
     made: HashMap<String, bool>,
     /// Whether the line makes a drive whose name is only known when it runs.
     made_unknown: bool,
-    /// The places already found for the line (see [`Resolver::place_spelled`]).
-    placed: std::cell::RefCell<HashMap<(String, Shell, bool, Hold), Place>>,
+    /// The places already found for the line (see [`ShellResolver::place_spelled`]).
+    placed: std::cell::RefCell<HashMap<PlacedKey, Place>>,
 }
 
 /// Whether a plain relative path (see [`plain_relative`]) from the working
@@ -252,16 +254,16 @@ enum Clear {
     Yes,
     /// Only one the caller named: the workspace holds no key of core's own,
     /// so such a path is only looked up among the named ones (see
-    /// [`Resolver::secret`]).
+    /// [`ShellResolver::secret`]).
     ButNamed,
     /// It may be any.
     No,
 }
 
-/// How [`Resolver::locate`] reads a path: as one written into (a folder that
+/// How [`ShellResolver::locate`] reads a path: as one written into (a folder that
 /// only holds a protected path is not a write of it), as a path it holds,
 /// or as that with the names of file a search there may act on (see
-/// [`Resolver::place_picked`]).
+/// [`ShellResolver::place_picked`]).
 #[derive(Clone, Copy)]
 enum Reading<'a> {
     Into,
@@ -270,6 +272,16 @@ enum Reading<'a> {
     /// As `Holding`, of the name itself: a path that ends at a link the
     /// caller named is the link, not what it points to (`rm`, `mv`).
     Name,
+}
+
+/// A spelling asked for at a place, with how it was asked: the key of what
+/// [`ShellResolver::place_spelled`] keeps.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct PlacedKey {
+    text: String,
+    shell: Shell,
+    hidden: bool,
+    holding: Hold,
 }
 
 /// How a place is asked for (see [`Reading`]): the item and what it holds,
@@ -281,13 +293,16 @@ enum Hold {
     Name,
 }
 
-/// The most places [`Resolver::place_spelled`] keeps for a line, and the
+/// The most places [`ShellResolver::place_spelled`] keeps for a line, and the
 /// longest spelling it keeps one for: past either a path is placed again
 /// each time, as before.
 const MOST_PLACED: usize = 4_096;
 const LONGEST_PLACED: usize = 1_024;
 
-impl Resolver {
+/// The old name of [`ShellResolver`], which `detect` still uses.
+pub(crate) type Resolver = ShellResolver;
+
+impl ShellResolver {
     /// Whether the machine the paths describe is a Windows one, where a
     /// list of folders is split at `;` whatever the shell of the line.
     pub(crate) fn windows_machine(&self) -> bool {
@@ -353,7 +368,7 @@ impl Resolver {
     }
 
     /// Read every path on a drive the line makes with `New-PSDrive` as
-    /// that drive's provider (see [`Resolver::made_drive`]).
+    /// that drive's provider (see [`ShellResolver::made_drive`]).
     pub(crate) fn made(&mut self, made: &[Made]) {
         self.placed.get_mut().clear();
         for drive in made {

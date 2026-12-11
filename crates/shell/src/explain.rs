@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::detect::Judged;
-use crate::path::{Access, Resolver};
+use crate::path::{Access, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Assessment, Finding, Reading, Shell};
 
@@ -212,7 +212,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
 fn redirects(
     split: &Split,
     writes: &[Vec<Finding>],
-    resolver: &Resolver,
+    resolver: &ShellResolver,
     folders: &mut Folders,
 ) -> Vec<RedirectExplanation> {
     split
@@ -244,7 +244,7 @@ fn resolved(
     dir: Option<&Arg>,
     shell: Shell,
     hidden: bool,
-    resolver: &Resolver,
+    resolver: &ShellResolver,
     into: bool,
 ) -> Option<&'static str> {
     arg.known()?;
@@ -265,7 +265,7 @@ type Placed<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option
 fn of_unit<'a>(
     unit: &'a Unit,
     findings: &[Finding],
-    resolver: &Resolver,
+    resolver: &ShellResolver,
     placed: &mut Placed<'a>,
     folders: &mut Folders,
 ) -> UnitExplanation {

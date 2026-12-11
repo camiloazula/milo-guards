@@ -14,7 +14,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::paths::Landed;
 use super::reach::{self, Manner};
 use super::{git, git_subcommand, Kind};
-use crate::path::{Access, Place, Resolver};
+use crate::path::{Access, Place, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
 
@@ -34,7 +34,7 @@ pub(crate) use self::substitution::{as_written, expansions, most_bytes, most_wor
 
 /// What judging a unit needs besides the unit.
 pub(super) struct Context<'a> {
-    pub(super) resolver: &'a Resolver,
+    pub(super) resolver: &'a ShellResolver,
     /// The first unit at each pipeline stage, for what a stage is handed.
     pub(super) producers: HashMap<(usize, usize), &'a Unit>,
     /// Whether a read of the line landed beyond the workspace so far, for
@@ -145,7 +145,7 @@ fn placed(
 /// As [`place_effect`], without saying where the read lands: the answer, and
 /// the place when the argument was read that far.
 pub(super) fn place_kind(
-    resolver: &Resolver,
+    resolver: &ShellResolver,
     shell: Shell,
     dir: Option<&Arg>,
     arg: &Arg,

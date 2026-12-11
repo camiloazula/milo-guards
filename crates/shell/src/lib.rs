@@ -279,7 +279,7 @@ enum Purpose {
 struct Reading {
     split: unit::Split,
     judged: detect::Judged,
-    resolver: path::Resolver,
+    resolver: path::ShellResolver,
     /// With a link, a drive mount or a Windows home named, the line judged
     /// on each other set of the paths too (`Paths::also_judged_on`):
     /// `judged` keeps every finding of each, so naming what only the disk
@@ -293,7 +293,7 @@ struct Spelled {
     /// The findings on the paths as given, before the others joined them.
     own: Vec<Finding>,
     /// The resolver of each other set, and its findings.
-    others: Vec<(path::Resolver, Vec<Finding>)>,
+    others: Vec<(path::ShellResolver, Vec<Finding>)>,
 }
 
 impl Reading {
@@ -341,7 +341,7 @@ impl Reading {
             effect,
             purpose == Purpose::Locate,
         );
-        let mut resolver = path::Resolver::new(paths);
+        let mut resolver = path::ShellResolver::new(paths);
         resolver.made(&split.drives);
         if effect {
             resolver.keep(paths);
@@ -353,7 +353,7 @@ impl Reading {
             let others = others
                 .iter()
                 .map(|other| {
-                    let mut resolver = path::Resolver::new(other);
+                    let mut resolver = path::ShellResolver::new(other);
                     resolver.made(&split.drives);
                     if effect {
                         resolver.keep(other);

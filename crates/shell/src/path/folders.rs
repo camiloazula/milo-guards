@@ -8,7 +8,7 @@ use crate::Shell;
 /// The keys and credentials the system itself keeps, by their names from the
 /// root of the disk: the places core marks under a Windows drive and under
 /// the root of a POSIX system. Which of them this machine has is core's to
-/// say (see [`Resolver::system_secret_below_unknown_folder`]).
+/// say (see [`ShellResolver::system_secret_below_unknown_folder`]).
 pub(super) const SYSTEM_SECRETS: [&[&str]; 23] = [
     &["Windows", "System32", "config"],
     &["Windows", "Repair"],

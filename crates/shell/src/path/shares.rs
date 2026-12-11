@@ -48,11 +48,18 @@ pub(super) fn starts_with_device_prefix(text: &str) -> bool {
         && separator(chars.next())
 }
 
+/// The parts of a path spelled from a share of a server.
+pub(super) struct ShareParts<'a> {
+    pub(super) host: &'a str,
+    pub(super) share: &'a str,
+    pub(super) path: &'a str,
+}
+
 /// The server, share and path of `text`, spelled from a share of a server
 /// (`//host/C$/x`, `\\host\ADMIN$\x`), as a Windows program is handed it. A
 /// long or device path to a share (`\\?\UNC\host\C$\x`) names the host after
 /// its prefix.
-pub(super) fn share_parts(text: &str) -> Option<(&str, &str, &str)> {
+pub(super) fn share_parts(text: &str) -> Option<ShareParts<'_>> {
     let rest = text
         .strip_prefix("//")
         .or_else(|| text.strip_prefix("\\\\"))?;
@@ -67,7 +74,7 @@ pub(super) fn share_parts(text: &str) -> Option<(&str, &str, &str)> {
         .unwrap_or(rest);
     let (host, rest) = rest.split_once(['/', '\\'])?;
     let (share, path) = rest.split_once(['/', '\\']).unwrap_or((rest, ""));
-    Some((host, share, path))
+    Some(ShareParts { host, share, path })
 }
 
 /// What an administrative share is: a disk (`C$`), or the Windows folder
@@ -94,13 +101,13 @@ pub(super) fn admin_share(share: &str) -> Option<Admin> {
 /// handed as it is and opens as the share, so it is read as cmd reads it.
 pub(super) fn starts_with_admin_share(text: &str) -> bool {
     share_parts(text)
-        .is_some_and(|(host, share, _)| !host.is_empty() && admin_share(share).is_some())
+        .is_some_and(|parts| !parts.host.is_empty() && admin_share(parts.share).is_some())
 }
 
 /// Whether `text` is spelled from an administrative share of a server, with
 /// the path after the share written out (see [`share_on_unknown_server`]).
 pub(crate) fn on_admin_share(text: &str) -> bool {
-    share_parts(text).is_some_and(|(host, share, path)| {
+    share_parts(text).is_some_and(|ShareParts { host, share, path }| {
         !host.is_empty() && admin_share(share).is_some() && !path.contains(['$', '%', '`'])
     })
 }
@@ -121,7 +128,7 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
         .strip_prefix('"')
         .and_then(|text| text.strip_suffix('"'))
         .unwrap_or(text);
-    let (host, share, path) = share_parts(text)?;
+    let ShareParts { host, share, path } = share_parts(text)?;
     // PowerShell writes a `$` of a name with a backtick.
     let share = if shell == Shell::PowerShell {
         share.replace('`', "")

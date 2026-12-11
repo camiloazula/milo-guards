@@ -6,13 +6,13 @@ use milo_guards_core::{Place, Sensitivity, Spelling};
 
 use super::{
     brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
-    share_on_unknown_server, start, within, without_streams, Clear, Hold, Resolver, Start,
+    share_on_unknown_server, start, within, without_streams, Clear, Hold, ShellResolver, Start,
     SYSTEM_SECRETS,
 };
 use crate::unit::Arg;
 use crate::Shell;
 
-impl Resolver {
+impl ShellResolver {
     /// What reading `arg`, written from `dir`, exposes when it is a key or a
     /// credential: the words for it (`your SSH keys`). A place core marks as
     /// holding one, a disk (its bytes hold every key on it) and, in a POSIX
