@@ -1,6 +1,7 @@
 //! The values a unit takes, and the problems the walk reports about a line.
 
-use super::{Binding, Notice, Split, MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::work::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::{Binding, Notice, Split};
 use crate::located::Worded;
 use crate::said::Said;
 use crate::unit::Unit;
@@ -62,7 +63,7 @@ impl Split {
     /// The copies of `unit` [`Self::valued_units`] reads, with the values
     /// put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
-        let held = crate::values::held(&self.values, &unit.args);
+        let held = crate::values::held(&self.variables.values, &unit.args);
         if held.lost {
             self.too_many_values(Some(unit.program.text()));
         }

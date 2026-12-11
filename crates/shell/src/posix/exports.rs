@@ -94,7 +94,7 @@ impl Walker<'_> {
             // An append adds to the value the line gave it, which may
             // make an option of the two.
             let value = if appends {
-                match (self.split.node_options.values().last(), &value) {
+                match (self.split.program_env.node_options.values().last(), &value) {
                     (Some(Arg::Known(before)), Arg::Known(after)) => {
                         Arg::Known(format!("{before}{after}"))
                     }
@@ -104,18 +104,24 @@ impl Walker<'_> {
             } else {
                 value
             };
-            self.split.node_options.push(value);
+            self.split.program_env.node_options.push(value);
             return true;
         }
         if name == "PYTHONPATH" {
-            self.split.python_path.push(value);
+            self.split.program_env.python_path.push(value);
             return true;
         }
         let sure = self.split.sure_named(name);
         if appends {
-            self.split.zip_env.append(name, &value, false, sure);
+            self.split
+                .program_env
+                .zip_env
+                .append(name, &value, false, sure);
         } else {
-            self.split.zip_env.set(name, &value, false, sure);
+            self.split
+                .program_env
+                .zip_env
+                .set(name, &value, false, sure);
         }
         false
     }
@@ -129,6 +135,7 @@ impl Walker<'_> {
         {
             let noted = self
                 .split
+                .program_env
                 .argument_variables
                 .iter()
                 .any(|(noted, _)| noted == name);
@@ -183,36 +190,53 @@ impl Walker<'_> {
         match word.known() {
             Some(text) => {
                 if let Some(value) = text.strip_prefix("NODE_OPTIONS=") {
-                    self.split.node_options.push(Arg::Known(value.to_string()));
+                    self.split
+                        .program_env
+                        .node_options
+                        .push(Arg::Known(value.to_string()));
                 } else if text == "NODE_OPTIONS" {
-                    self.split.node_options.push(Arg::Unknown(text.to_string()));
+                    self.split
+                        .program_env
+                        .node_options
+                        .push(Arg::Unknown(text.to_string()));
                 } else if let Some(value) = text.strip_prefix("PYTHONPATH=") {
-                    self.split.python_path.push(Arg::Known(value.to_string()));
+                    self.split
+                        .program_env
+                        .python_path
+                        .push(Arg::Known(value.to_string()));
                 } else if text == "PYTHONPATH" {
-                    self.split.python_path.push(Arg::Unknown(text.to_string()));
+                    self.split
+                        .program_env
+                        .python_path
+                        .push(Arg::Unknown(text.to_string()));
                 } else if !text.contains('=') {
-                    self.split.zip_env.export(text, text);
+                    self.split.program_env.zip_env.export(text, text);
                 }
             }
             None if source.starts_with("NODE_OPTIONS") => {
                 self.split
+                    .program_env
                     .node_options
                     .push(Arg::Unknown(source.to_string()));
             }
             None if source.starts_with("PYTHONPATH") => {
                 self.split
+                    .program_env
                     .python_path
                     .push(Arg::Unknown(source.to_string()));
             }
             None => match source.split_once('=') {
                 Some((name, _)) => {
                     let sure = self.split.sure_named(name);
-                    self.split
-                        .zip_env
-                        .set(name, &Arg::Unknown(source.to_string()), false, sure);
+                    self.split.program_env.zip_env.set(
+                        name,
+                        &Arg::Unknown(source.to_string()),
+                        false,
+                        sure,
+                    );
                 }
                 None => {
-                    self.split.zip_env.export(source, source);
+                    self.split.program_env.zip_env.export(source, source);
                 }
             },
         }
@@ -496,7 +520,7 @@ impl Walker<'_> {
                         .note_argument_variable_as(name.to_string(), value, sure);
                 }
             } else if name == "PYTHONPATH" {
-                self.split.python_path.push(value);
+                self.split.program_env.python_path.push(value);
             } else if name == "NODE_OPTIONS" {
                 // `NODE_OPTIONS+=…` adds to the value the line gave it, which
                 // may make an option of the two (`--req` and `uire`).
@@ -504,7 +528,7 @@ impl Walker<'_> {
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 let value = if appends {
-                    match (self.split.node_options.values().last(), &value) {
+                    match (self.split.program_env.node_options.values().last(), &value) {
                         (Some(Arg::Known(before)), Arg::Known(after)) => {
                             Arg::Known(format!("{before}{after}"))
                         }
@@ -514,7 +538,7 @@ impl Walker<'_> {
                 } else {
                     value
                 };
-                self.split.node_options.push(value);
+                self.split.program_env.node_options.push(value);
             } else {
                 // `ZIPOPT+=…` adds to the value the line gave it.
                 let appends = unit::text(&assignment, self.source)
@@ -522,9 +546,15 @@ impl Walker<'_> {
                     .is_some_and(|rest| rest.starts_with("+="));
                 let sure = !locked && (scoped || self.split.sure());
                 if appends {
-                    self.split.zip_env.append(name, &value, false, sure);
+                    self.split
+                        .program_env
+                        .zip_env
+                        .append(name, &value, false, sure);
                 } else {
-                    self.split.zip_env.set(name, &value, false, sure);
+                    self.split
+                        .program_env
+                        .zip_env
+                        .set(name, &value, false, sure);
                 }
             }
         }

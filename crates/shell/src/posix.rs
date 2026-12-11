@@ -111,7 +111,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     // it gives them.
     let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
     walker.noted();
-    walker.split.declares_unread |= assigned.unread;
+    walker.split.variables.declares_unread |= assigned.unread;
     for name in assigned.names {
         walker.split.reassign(&name);
     }

@@ -50,12 +50,13 @@ fn a_value_given_again_right_after_is_noted_once() {
     for _ in 0..3 {
         split.note_argument_variable("PAGER".to_string(), Arg::Known("a".to_string()));
     }
-    assert_eq!(split.argument_variables.len(), 1);
+    assert_eq!(split.program_env.argument_variables.len(), 1);
     split.note_argument_variable("PAGER".to_string(), Arg::Known("b".to_string()));
     split.note_argument_variable("PAGER".to_string(), Arg::Known("a".to_string()));
-    assert_eq!(split.argument_variables.len(), 3);
+    assert_eq!(split.program_env.argument_variables.len(), 3);
     split.truncate_argument_variables(1);
     let kept: Vec<_> = split
+        .program_env
         .argument_variables
         .iter()
         .map(|(name, value)| (name.clone(), value.text().to_string()))
@@ -302,7 +303,7 @@ fn a_long_list_of_values_drops_without_recursing() {
     for at in 0..200_000 {
         split.note_argument_variable("PAGER".to_string(), Arg::Known(at.to_string()));
     }
-    assert_eq!(split.argument_variables.len(), 200_000);
+    assert_eq!(split.program_env.argument_variables.len(), 200_000);
     drop(split);
 }
 

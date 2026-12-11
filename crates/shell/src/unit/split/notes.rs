@@ -40,29 +40,31 @@ impl Split {
     /// Record that the line sets the variable `name`.
     pub(crate) fn reassign(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
-        if !self.reassigned.contains(&name) {
-            self.reassigned.push(name);
+        if !self.variables.reassigned.contains(&name) {
+            self.variables.reassigned.push(name);
         }
     }
 
     /// Record that a loop or a `read` sets the variable `name`.
     pub(crate) fn loop_variable(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
-        if !self.looped.contains(&name) {
-            self.looped.push(name);
+        if !self.variables.looped.contains(&name) {
+            self.variables.looped.push(name);
         }
     }
 
     /// Whether a loop or a `read` in the line sets the variable `name`.
     pub(crate) fn looped(&self, name: &str) -> bool {
-        self.looped
+        self.variables
+            .looped
             .iter()
             .any(|known| known.eq_ignore_ascii_case(name))
     }
 
     /// Whether the line sets the variable `name` anywhere.
     pub(crate) fn reassigned(&self, name: &str) -> bool {
-        self.reassigned
+        self.variables
+            .reassigned
             .iter()
             .any(|known| known.eq_ignore_ascii_case(name))
     }
@@ -70,7 +72,7 @@ impl Split {
     /// Whether the line sets, anywhere, a variable (in lower case) that
     /// `pick` says yes to.
     pub(crate) fn reassigned_any(&self, pick: impl Fn(&str) -> bool) -> bool {
-        self.reassigned.iter().any(|name| pick(name))
+        self.variables.reassigned.iter().any(|name| pick(name))
     }
 
     /// Note the characters a backtick `u{…}` made in a PowerShell string that
@@ -144,7 +146,7 @@ impl Split {
         allow(dead_code, reason = "only the reader of inline code asks")
     )]
     pub(crate) fn environment_set(&self) -> bool {
-        self.environment > 0 || self.assigned_earlier || self.sets_environment
+        self.program_env.own > 0 || self.program_env.assigned_earlier || self.program_env.sets
     }
 
     /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
@@ -158,17 +160,17 @@ impl Split {
     /// Note that a part of the line assigns, reads into or unsets a variable
     /// (`assigned`), for what comes after it and for code that runs later.
     pub(crate) fn note_assigned(&mut self, assigned: bool) {
-        self.assigned_earlier |= assigned;
-        self.assigned_anywhere |= assigned;
+        self.program_env.assigned_earlier |= assigned;
+        self.program_env.assigned_anywhere |= assigned;
     }
 
     /// [`Self::environment_set`] for code in a body that runs later (a
     /// loop, a function, a trap): what the line sets anywhere in it, once
     /// the walk is over.
     pub(crate) fn environment_set_later(&self) -> bool {
-        self.environment > 0
-            || self.assigned_anywhere
-            || self.sets_environment
+        self.program_env.own > 0
+            || self.program_env.assigned_anywhere
+            || self.program_env.sets
             || self
                 .definitions
                 .prefix_calls_function

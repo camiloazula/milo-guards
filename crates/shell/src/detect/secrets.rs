@@ -47,7 +47,8 @@ impl Checker<'_> {
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
             // With the values the line gives the variables in the target.
-            let held = crate::values::held(&split.values, std::slice::from_ref(&read.target));
+            let held =
+                crate::values::held(&split.variables.values, std::slice::from_ref(&read.target));
             if held.lost {
                 self.add(
                     Rule::Unknown,

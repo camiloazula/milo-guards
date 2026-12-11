@@ -1,14 +1,10 @@
 //! The walk of a line: `Split` holds everything it learns of the line, unit by
 //! unit, and the state it keeps of folders, bodies and repeats.
 
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
-
 use super::locations::{by_cdpath, cdable, makes_physical, moves_to, names_defaults, Dir};
 use super::parse::{sets_environment, Parsed};
-use super::variables::{Attributes, Carried, NodeOptions, Noted};
 use super::walk::Flag;
-use super::{Arg, Unit};
+use super::Unit;
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
 use crate::located::Placing;
 use crate::startup::Startup;
@@ -37,18 +33,19 @@ mod places;
 mod platform;
 mod powershell;
 mod problems;
+mod program_env;
 mod reading_shell;
 mod readings;
 mod redirections;
 mod redirects;
 mod rerun;
 mod stacks;
+mod variables;
 mod work;
 mod zsh_repeat;
 
 pub(crate) use cds::Cds;
-pub(crate) use chain::Lists;
-pub(crate) use chain::{Link, List};
+pub(crate) use chain::{Link, List, Lists};
 pub(crate) use cmd_state::CmdState;
 pub(crate) use definitions::Definitions;
 pub(crate) use depth::Depth;
@@ -56,26 +53,23 @@ pub(crate) use kept::Kept;
 pub(crate) use locations::Locations;
 pub(crate) use notices::{Notice, Notices};
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
-pub(crate) use output::Output;
-pub(crate) use output::{Binding, Importing, Read};
+pub(crate) use output::{Binding, Importing, Output, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
 pub(crate) use platform::Platform;
 pub(crate) use powershell::PowerShellState;
+pub(crate) use program_env::ProgramEnv;
 pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;
 pub(crate) use redirections::Redirections;
-pub(crate) use rerun::Bodies;
-pub(crate) use rerun::{Began, Body, BodyStart, FunctionRun, Later};
+pub(crate) use rerun::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
 pub(crate) use stacks::{LocationStacks, Saved, Stack};
+pub(crate) use variables::Variables;
 pub(crate) use work::Work;
-pub(crate) use zsh_repeat::ZshRepeat;
-pub(crate) use zsh_repeat::{Repeating, Repeats};
+pub(crate) use zsh_repeat::{Repeating, Repeats, ZshRepeat};
 
+/// Everything the walk learns of a line, unit by unit, and the state it keeps
+/// of folders, bodies and repeats, in groups of what belongs together.
 #[derive(Debug, Default)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact the one walk of the line latches"
-)]
 pub(crate) struct Split {
     /// How much work the walk has done for the line, which its limits are
     /// counted against.
@@ -97,60 +91,15 @@ pub(crate) struct Split {
     /// What the walk knows of cmd: the drive it is on and whether command
     /// extensions are on.
     pub(crate) cmd: CmdState,
-    /// Variables the line sets, unsets or reads into (lower case): a path
-    /// built from one of them is no longer the place its name says.
-    pub(super) reassigned: Vec<String>,
-    /// Whether a POSIX declaration (`export`, `declare` and the like) has a
-    /// word, as written, whose name the guard does not read: the part before
-    /// its `=` is not a plain name (`export "PATH=./bin"`, `export
-    /// PA''TH=./bin`, `export {PATH,X}=./bin`, `export "$v=./bin"`), so it may
-    /// set any variable.
-    pub(crate) declares_unread: bool,
-    /// Variables a `for` loop or a `read` sets (lower case): each holds one
-    /// item of what the loop walks, so a rule that counts what a command
-    /// reaches reads `"$c"` as every item, not one.
-    pub(super) looped: Vec<String>,
-    /// What a POSIX line sets its variables to, for the places bash reads a
-    /// value again as code (arithmetic, `${!x}`, `${x@P}`).
-    pub(crate) values: crate::values::Values,
+    /// What the line does to shell variables: which it sets, reads into, makes
+    /// read-only or gives attributes.
+    pub(crate) variables: Variables,
     /// The options of the shell reading the line that change what a word
     /// reaches.
     pub(crate) options: ShellOptions,
-    /// The values `NODE_OPTIONS` is given for the program being added: a
-    /// prefix assignment, `env NODE_OPTIONS=…`, an `export` earlier in the
-    /// line. Node reads them as its own options, and a script it starts gets
-    /// them too.
-    pub(crate) node_options: NodeOptions,
-    /// The values `PYTHONPATH` is given for the program being added, noted
-    /// as `node_options` is. Python puts each folder in it where an import
-    /// looks, and runs its `sitecustomize` before any code it is given.
-    pub(crate) python_path: Vec<Arg>,
-    /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
-    /// reads them as options before its own. Each value the line may give
-    /// either (see [`crate::zipopt::ZipEnv`]).
-    pub(crate) zip_env: crate::zipopt::ZipEnv,
-    /// What a script that runs in this shell (`eval`) set of the variables
-    /// above, for the unit that ran it to hand on: its own wrappers' values
-    /// are put back off after it, and these stay for the rest of the line.
-    pub(super) carried: Option<Carried>,
-    /// The values the variables of [`read_as_arguments`] are given for the
-    /// program being added, by name, noted as `node_options` is: terraform
-    /// reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as arguments of its
-    /// command, npm reads `npm_config_call` as the command `npx` and `npm
-    /// exec` run, and `psql` runs `PAGER`, `EDITOR` and the like as command
-    /// lines. Each unit shares the list (see
-    /// [`Split::note_argument_variable`]).
-    pub(crate) argument_variables: Noted,
-    /// How many assignments and wrappers hand the program being added an
-    /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
-    /// interpreter loads what that environment tells it to, which the code
-    /// does not show.
-    pub(crate) environment: usize,
-    /// Whether an earlier part of the line assigned, read into or unset a
-    /// variable on a line of its own (`NODE_OPTIONS=x; node -e …`): if the
-    /// variable is already exported, which `PATH` and `HOME` always are, the
-    /// assignment changes what the interpreter is given.
-    pub(crate) assigned_earlier: bool,
+    /// What the programs the line starts are given in their environment, which
+    /// the code they run does not show.
+    pub(crate) program_env: ProgramEnv,
     /// Which reading of a command the units being added belong to: as written,
     /// with its brace lists spelled out or with the values of variables.
     pub(crate) readings: Readings,
@@ -159,47 +108,13 @@ pub(crate) struct Split {
     pub(crate) reading_shell: ReadingShell,
     /// The findings about the line's own limits that were said, each once.
     pub(crate) notices: Notices,
-    /// Whether a unit pushed so far sets the environment (see
-    /// [`sets_environment`]): asked once for every unit that reads inline
-    /// code, so noted as each is pushed, not found by a scan of them all.
-    pub(crate) sets_environment: bool,
-    /// Whether any part of the line assigned, read into or unset a variable
-    /// on a line of its own, set a loop's variable (`for` and `select`,
-    /// whatever its name: zsh ties `path` to `PATH`) or put an assignment in
-    /// front of a call to a function it defines, wherever it stands:
-    /// [`Self::assigned_earlier`] without the definition of a function, for
-    /// code that runs later than where it stands (a loop's body, a trap, a
-    /// function).
-    pub(super) assigned_anywhere: bool,
-    /// The first value of a variable Ruby's tools read that holds the folder
-    /// the line is in (see [`Self::note_ruby_pwd`]), and how many programs
-    /// the line starts in a folder of their own.
-    pub(super) ruby_pwd: Option<String>,
-    pub(super) elsewhere_starts: usize,
     /// How deep the walk is inside what may not run, runs again or runs apart,
     /// and the levels of the tree it reads.
     pub(crate) depth: Depth,
     /// The list of commands joined by `&&` or `||` being read.
     pub(crate) lists: Lists,
-    /// The files `BASH_ENV` has been set to anywhere in the line, as a
-    /// statement or after `export`, for each shell the line starts: wherever
-    /// the shell sits, since a trap action, the next pass of a loop or a
-    /// function body may run after the assignment.
-    pub(crate) startup: Rc<Vec<Startup>>,
     /// The functions and aliases the line defines, and the calls of them.
     pub(crate) definitions: Definitions,
-    /// The variables the line made read-only, whose later assignments fail
-    /// (`readonly`, `declare -r`), so what an assignment gives one is not
-    /// surely what it holds after.
-    pub(super) locked: HashSet<String>,
-    /// The variables the line gave an attribute that changes what an
-    /// assignment gives them (`declare -l`, `-u`, `-i`, `-A`, `-n`): what is
-    /// assigned to one is one more value it may hold, next to the value as
-    /// written (see [`Self::attributed`]).
-    pub(super) attributes: HashMap<String, Attributes>,
-    /// Whether a declaration named a variable only known when it runs, which
-    /// may be any variable of the two lists above.
-    pub(super) locked_any: bool,
     /// The loops, function bodies and actions that run later that the walk has
     /// read, and what each added.
     pub(crate) bodies: Bodies,
@@ -222,20 +137,6 @@ pub(crate) struct Split {
     /// nothing (see [`crate::located`]).
     pub(crate) placing: Option<Box<Placing>>,
 }
-
-/// The most readings of a line's commands with the values it gives their
-/// variables (see [`Split::valued_units`]): past it the line is `unknown`.
-const MOST_VALUED: usize = 256;
-
-/// The most words those readings read again between them: past it the line is
-/// `unknown`.
-const MOST_VALUED_WORK: usize = 1 << 15;
-
-/// The most bytes those readings copy between them, the text of each word and
-/// each value in it: past it the line is `unknown`. The words are counted as
-/// well ([`MOST_VALUED_WORK`]), but a long value used many times is copied in
-/// full each time.
-const MOST_VALUED_BYTES: usize = 1 << 18;
 
 impl Split {
     /// Count one more fork of the line into two readings; `false` once
@@ -287,7 +188,7 @@ impl Split {
 
     /// Note a `BASH_ENV` file the line sets, for each shell it starts after.
     pub(crate) fn add_startup(&mut self, entry: Startup) {
-        if !startup::push(&mut self.startup, entry) {
+        if !startup::push(&mut self.program_env.startup, entry) {
             self.startup_overflow();
         }
     }
@@ -314,7 +215,7 @@ impl Split {
         unit.elsewhere.clone_from(&self.locations.elsewhere);
         unit.stayed.clone_from(&self.locations.stayed);
         unit.adrift = self.locations.adrift;
-        unit.argument_variables = self.argument_variables.clone();
+        unit.argument_variables = self.program_env.argument_variables.clone();
         self.locations.last_stayed.clear();
         unit.hidden = self.hidden();
         unit.repeated = self.depth.repeats > 0;
@@ -460,7 +361,7 @@ impl Split {
         if self.readings.valued_other {
             self.readings.valued_others.insert(self.output.units.len());
         }
-        self.sets_environment |= sets_environment(&unit)
+        self.program_env.sets |= sets_environment(&unit)
             || (self.reading_shell.family.is_some()
                 && unit.key().is_some_and(|key| key == "setenv"));
         unit.bare_exec = unit.shell == Shell::Posix

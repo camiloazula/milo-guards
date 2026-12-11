@@ -129,7 +129,7 @@ impl Walker<'_> {
         // A function defined here may stand for a program of the same
         // name (`node() { NODE_OPTIONS=… command node "$@"; }`) from
         // here on.
-        self.split.assigned_earlier |= node.kind() == kinds::FUNCTION_DEFINITION;
+        self.split.program_env.assigned_earlier |= node.kind() == kinds::FUNCTION_DEFINITION;
         self.split.depth.repeats -= usize::from(body);
         self.split.depth.bodies -= usize::from(body);
         self.split.depth.always_taken -= usize::from(taken);

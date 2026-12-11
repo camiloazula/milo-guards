@@ -151,7 +151,7 @@ pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
 /// among them.
 #[inline(never)]
 pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
-    let read = split.zip_env.read();
+    let read = split.program_env.zip_env.read();
     for (reason, text) in read.problems {
         split.problem(Rule::Unknown, reason, text.as_deref());
     }

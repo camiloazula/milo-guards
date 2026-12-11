@@ -76,7 +76,7 @@ impl Walker<'_> {
             return;
         };
         for (name, value) in sets {
-            if self.split.values.is_integer(&name) {
+            if self.split.variables.values.is_integer(&name) {
                 match &value {
                     Value::Text(text) => values::expression(self.split, text, self.depth),
                     Value::Unknown(written) => self.split.problem(
@@ -86,7 +86,7 @@ impl Walker<'_> {
                     ),
                 }
             }
-            if self.split.values.is_reference(&name) {
+            if self.split.variables.values.is_reference(&name) {
                 values::referenced(self.split, &value, self.depth);
             }
         }
@@ -102,7 +102,11 @@ impl Walker<'_> {
             return;
         };
         if array.kind() != kinds::ARRAY
-            || self.split.values.is_associative(&self.assigned_name(name))
+            || self
+                .split
+                .variables
+                .values
+                .is_associative(&self.assigned_name(name))
         {
             return;
         }

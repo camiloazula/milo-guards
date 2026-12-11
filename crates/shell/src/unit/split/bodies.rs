@@ -25,7 +25,7 @@ impl Split {
             importing: self.output.importing.len(),
             moved: self.cds.all,
             location_steps: self.powershell.stack_steps,
-            variables: self.argument_variables.len(),
+            variables: self.program_env.argument_variables.len(),
         }
     }
 
@@ -49,7 +49,7 @@ impl Split {
             places,
             adrift: self.locations.adrift,
             relative_moves: self.cds.relative,
-            variables: self.argument_variables.len(),
+            variables: self.program_env.argument_variables.len(),
         });
     }
 
@@ -554,7 +554,7 @@ impl Split {
         const UNSEEN: [&str; 3] = ["source", ".", "repeat"];
         let unseen = |name: &str| UNSEEN.contains(&key(name, Shell::Posix).as_str());
         const DECLARES: [&str; 5] = ["export", "declare", "typeset", "local", "readonly"];
-        let hooks = self.reassigned.iter().any(|name| {
+        let hooks = self.variables.reassigned.iter().any(|name| {
             name.ends_with("_functions")
                 || name == "prompt_command"
                 || name == "functions"
@@ -652,7 +652,7 @@ impl Split {
             moved: self.cds.all,
             inherited,
             own: self.ruby_values_since(began.variables),
-            after: self.argument_variables.len(),
+            after: self.program_env.argument_variables.len(),
         });
     }
 
@@ -734,7 +734,7 @@ impl Split {
             moved: self.cds.all,
             inherited: false,
             own: Vec::new(),
-            after: self.argument_variables.len(),
+            after: self.program_env.argument_variables.len(),
         });
     }
 }

@@ -88,8 +88,13 @@ impl Split {
     /// gave after its first `from` values, in order, with a value only
     /// known when it runs in place of those past what is looked through.
     pub(crate) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
-        let count = self.argument_variables.len().saturating_sub(from);
+        let count = self
+            .program_env
+            .argument_variables
+            .len()
+            .saturating_sub(from);
         let mut found: Vec<RubyValue> = self
+            .program_env
             .argument_variables
             .newest_marked_first()
             .take(count.min(MOST_LOOKED_AT))
@@ -243,8 +248,8 @@ impl Split {
     /// line is read, it is only known when it runs (see
     /// [`Self::settle_ruby_pwd`]).
     pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
-        if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
-            self.ruby_pwd = Some(source.to_string());
+        if self.program_env.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
+            self.program_env.ruby_pwd = Some(source.to_string());
         }
     }
 
@@ -263,8 +268,8 @@ impl Split {
                 }
             }
             None => {
-                if self.ruby_pwd.is_none() {
-                    self.ruby_pwd = Some(source.to_string());
+                if self.program_env.ruby_pwd.is_none() {
+                    self.program_env.ruby_pwd = Some(source.to_string());
                 }
             }
         }
@@ -273,7 +278,7 @@ impl Split {
     /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`,
     /// `find -execdir`), which moves the folder its commands run in.
     pub(crate) fn starts_elsewhere(&mut self) {
-        self.elsewhere_starts += 1;
+        self.program_env.elsewhere_starts += 1;
     }
 
     /// After the whole line is read: a value of a variable Ruby's tools read
@@ -281,8 +286,8 @@ impl Split {
     /// line moves its folder anywhere, before it or after it, in a loop, a
     /// function, a wrapper or a script it runs.
     pub(crate) fn settle_ruby_pwd(&mut self) {
-        if self.cds.all > 0 || self.elsewhere_starts > 0 {
-            if let Some(value) = self.ruby_pwd.take() {
+        if self.cds.all > 0 || self.program_env.elsewhere_starts > 0 {
+            if let Some(value) = self.program_env.ruby_pwd.take() {
                 self.problem(
                     Rule::Unknown,
                     "sets a variable Ruby reads to a value with the working directory in it, and the line moves its folder",

@@ -793,7 +793,7 @@ impl Checker<'_> {
     /// `call`, which run a program); `key` is `None` for a program only
     /// known when it runs. A file that is the null device runs nothing.
     pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
-        if (unit.startup.is_empty() && self.split.startup.is_empty())
+        if (unit.startup.is_empty() && self.split.program_env.startup.is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
             || (!self.respelled && starts_no_shell(unit))
         {
@@ -817,7 +817,11 @@ impl Checker<'_> {
         // One finding of a file the line does not show says it of the unit:
         // a line may set many, and start many shells.
         let mut unshown = false;
-        for entry in unit.startup.iter().chain(self.split.startup.iter()) {
+        for entry in unit
+            .startup
+            .iter()
+            .chain(self.split.program_env.startup.iter())
+        {
             if entry.sh_only
                 && !key.is_some_and(|key| startup::SH_SHELLS.contains(&key) && interactive(unit))
             {

@@ -1,6 +1,20 @@
 //! How much work the walk has done for the line, which its limits are counted
 //! against.
 
+/// The most readings of a line's commands with the values it gives their
+/// variables (see [`Split::valued_units`]): past it the line is `unknown`.
+pub(super) const MOST_VALUED: usize = 256;
+
+/// The most words those readings read again between them: past it the line is
+/// `unknown`.
+pub(super) const MOST_VALUED_WORK: usize = 1 << 15;
+
+/// The most bytes those readings copy between them, the text of each word and
+/// each value in it: past it the line is `unknown`. The words are counted as
+/// well ([`MOST_VALUED_WORK`]), but a long value used many times is copied in
+/// full each time.
+pub(super) const MOST_VALUED_BYTES: usize = 1 << 18;
+
 /// How much work the walk has done for the line, which its limits are counted
 /// against.
 #[derive(Debug, Default)]

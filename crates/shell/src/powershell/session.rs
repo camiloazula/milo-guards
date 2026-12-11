@@ -293,10 +293,13 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name, value),
             // `$env:NODE_OPTIONS='--require ./x.js'`: every node a later
             // program starts loads it first.
-            None if node_options => self.split.node_options.push(value),
+            None if node_options => self.split.program_env.node_options.push(value),
             None => {
                 let sure = self.split.sure();
-                self.split.zip_env.set(&name, &value, true, sure);
+                self.split
+                    .program_env
+                    .zip_env
+                    .set(&name, &value, true, sure);
             }
         }
     }
@@ -390,7 +393,7 @@ impl Walker<'_> {
                 .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
         }
         if is("NODE_OPTIONS") {
-            self.split.node_options.push(value.clone());
+            self.split.program_env.node_options.push(value.clone());
         }
         // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
         // file first.
@@ -409,7 +412,7 @@ impl Walker<'_> {
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
                 let sure = self.split.sure();
-                self.split.zip_env.set(zip, value, true, sure);
+                self.split.program_env.zip_env.set(zip, value, true, sure);
             }
         }
     }

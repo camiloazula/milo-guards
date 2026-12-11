@@ -195,7 +195,7 @@ impl Split {
         self.output.bindings.push(Binding {
             variable: variable.to_string(),
             words,
-            ifs: self.values.splits(),
+            ifs: self.variables.values.splits(),
             units: start.0..self.output.units.len(),
             reads: start.1..self.output.reads.len(),
         });

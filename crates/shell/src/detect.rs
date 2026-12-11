@@ -431,7 +431,7 @@ impl<'a> Checker<'a> {
             descriptors: None,
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
-            respelled: split.declares_unread
+            respelled: split.variables.declares_unread
                 || split.reassigned_any(|name| !leaves_programs(name))
                 || split.output.units.iter().any(respells),
             whole: Vec::new(),

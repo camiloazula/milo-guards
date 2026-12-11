@@ -279,12 +279,12 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
 fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `ZIPOPT=-m zip …`: zip reads its options from there first, on Windows
     // too (`$env:ZIPOPT`, `set ZIPOPT=`).
-    if key == "zip" && !split.zip_env.is_empty() {
+    if key == "zip" && !split.program_env.zip_env.is_empty() {
         zip_options(split, unit);
     }
     // What the line sets for the program where it runs, which a runner reads
     // (`npm_config_call='…' npx`).
-    unit.argument_variables = split.argument_variables.clone();
+    unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
     if let Some(args) = crate::longs::whole(key, &unit.args) {
@@ -514,7 +514,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // starts loads the module first, code the line does not show. A builtin
     // that starts nothing starts no node.
     if !STARTS_NOTHING.contains(&key) {
-        if let Some(value) = split.node_options.preload() {
+        if let Some(value) = split.program_env.node_options.preload() {
             let value = value.text().to_string();
             split.problem(
                 Rule::Unknown,
@@ -535,7 +535,7 @@ fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Uni
     // npm's config on as environment variables and loads `--env-file`; `bun
     // run` loads `.env`. What it starts has an environment the line does not
     // show.
-    split.environment += 1;
+    split.program_env.own += 1;
     // `Start-Process -RedirectStandardInput f` feeds the program it starts
     // the file, which is the next unit.
     if key == "start-process" {
@@ -682,20 +682,22 @@ pub(super) fn runs_after(
     if key == "env" && unit.shell == Shell::Posix {
         unknown_assignment(split, own);
     }
-    split.environment += usize::from(sets_environment(
+    split.program_env.own += usize::from(sets_environment(
         &key,
         &unit,
         start,
         split.reading_shell.family,
     ));
     split
+        .program_env
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
     split
+        .program_env
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false, true);
+        split.program_env.zip_env.set(name, &value, false, true);
     }
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
@@ -748,20 +750,22 @@ pub(super) fn runs_from_input(
             split.redirect(at..at + 1, file, true);
         }
     }
-    split.environment += usize::from(sets_environment(
+    split.program_env.own += usize::from(sets_environment(
         &key,
         &unit,
         start,
         split.reading_shell.family,
     ));
     split
+        .program_env
         .node_options
         .extend(wrappers::node_options(&unit.args, start));
     split
+        .program_env
         .python_path
         .extend(wrappers::python_path(&unit.args, start));
     for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split.zip_env.set(name, &value, false, true);
+        split.program_env.zip_env.set(name, &value, false, true);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.

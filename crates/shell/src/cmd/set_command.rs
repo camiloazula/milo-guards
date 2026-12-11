@@ -230,10 +230,13 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name.clone(), value),
             // `set NODE_OPTIONS=--require ./x.js`: every node a later
             // command starts loads it first.
-            None if target.node_options => self.split.node_options.push(value),
+            None if target.node_options => self.split.program_env.node_options.push(value),
             None => {
                 let sure = self.split.sure();
-                self.split.zip_env.set(written_name, &value, true, sure);
+                self.split
+                    .program_env
+                    .zip_env
+                    .set(written_name, &value, true, sure);
             }
         }
     }

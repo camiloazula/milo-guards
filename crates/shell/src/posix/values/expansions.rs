@@ -28,7 +28,7 @@ impl Walker<'_> {
             }
             if rest == "@P" && !name.special {
                 if name.bang {
-                    let (named, _) = self.split.values.named_by(name.name);
+                    let (named, _) = self.split.variables.values.named_by(name.name);
                     for named in named {
                         values::prompt(self.split, &named, site, self.depth);
                     }

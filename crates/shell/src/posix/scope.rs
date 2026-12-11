@@ -40,7 +40,7 @@ impl CommandScope {
         let hidden = split.scope_hidden(hides);
         let values = split.variables_mark();
         // Inline code is not read whole by a program given an environment.
-        split.environment += environed;
+        split.program_env.own += environed;
         Self {
             hidden,
             values,
@@ -63,7 +63,7 @@ impl CommandScope {
 
     /// Put back what the command took of `split`.
     pub(super) fn close(self, split: &mut Split) {
-        split.environment -= self.environed;
+        split.program_env.own -= self.environed;
         if let Some(words) = &self.words {
             split.restore_qualified(words.qualified);
             split.carry_since(&words.boundary);
