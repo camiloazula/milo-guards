@@ -926,7 +926,7 @@ fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
     let same = format!("cp -r {}{folder}", "a ".repeat(4_000));
     assert!(!stopped_by(&same, Shell::Posix, "too many paths"));
     // Followed for a secret the line then sends (`copied_by` in
-    // `detect/send.rs`), each source lands at the folder and at its name
+    // `detect/send/copies.rs`), each source lands at the folder and at its name
     // there, and each member of an archive at the archive: past the same
     // bytes the copy is not followed, and a send after it is unreadable,
     // since what it sends may be any file the copy wrote. Here a source

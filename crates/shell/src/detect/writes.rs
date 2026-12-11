@@ -401,7 +401,7 @@ fn landings_in_bound(folder: &str, names: &[&str]) -> bool {
 /// into a short folder; past the bound a copy is `unreadable`, `names too
 /// many paths to read`, and what it writes may be any file of the folder.
 /// The copies followed for a secret the line sends are held to it too (see
-/// `copied_by` in `send.rs`).
+/// `copied_by` in `send/copies.rs`).
 pub(super) const MAX_LANDING_BYTES: usize = 256 * 1024;
 
 impl Checker<'_> {
