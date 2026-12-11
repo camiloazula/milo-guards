@@ -79,145 +79,59 @@ impl Tree {
         &self,
         mounts: &Mounts,
         raw: Loc,
-        mut mapping: Option<Root>,
-        mut entered: Option<(Loc, Root)>,
+        mapping: Option<Root>,
+        entered: Option<(Loc, Root)>,
         budget: &Budget,
     ) -> Option<Landed> {
         if self.overflow {
             return None;
         }
-        let raw_len = raw.parts.len();
-        let mut out = Loc::at(raw.root);
-        let mut walk = Walk::of(self, mounts, &out, budget);
-        let mut queue: VecDeque<String> = raw.parts.into();
-        let mut raw_left = raw_len;
-        let mut itself: Option<Loc> = None;
-        let mut names = Vec::new();
-        let (mut hops, mut hopped, mut first_hop) = (0, false, None);
-        while let Some(part) = queue.pop_front() {
-            if queue.len() < raw_left {
-                raw_left -= 1;
-            }
-            if !budget.spend(1) {
-                return None;
-            }
-            if part == ".." {
-                if out.parts.pop().is_some() {
-                    walk.pop();
-                } else if let Some((folder, root)) = entered.take() {
-                    if !budget.spend(folder.parts.len()) {
-                        return None;
-                    }
-                    walk = Walk::of(self, mounts, &folder, budget);
-                    out = folder;
-                    mapping = Some(root);
-                }
-                continue;
-            }
-            if let Some(root) = &mapping {
-                if walk.at_mount(mounts) && out.root.same(root) {
-                    if let Some(letter) = letter(&part) {
-                        entered = Some((out, root.clone()));
-                        out = Loc::at(Root::Drive(letter));
-                        walk = Walk::of(self, mounts, &out, budget);
-                        mapping = None;
-                        hopped = true;
-                        continue;
-                    }
-                }
-            }
-            let node = walk.push(self, mounts, &part, &out.root, budget);
-            out.parts.push(part);
-            let Some(target) = node
-                .map(|node| self.nodes[node as usize].target)
-                .filter(|&t| t != NONE)
-            else {
-                continue;
-            };
-            hops += 1;
-            if hops > MOST_HOPS {
-                return None;
-            }
-            if !hopped {
-                first_hop = Some(raw_len - raw_left);
-            }
-            hopped = true;
-            // The path as it reads here, the rest applied by its spelling.
-            let mut name = out.clone();
-            if !budget.spend(queue.len()) {
-                return None;
-            }
-            for part in &queue {
-                if part == ".." {
-                    name.parts.pop();
-                } else {
-                    name.parts.push(part.clone());
-                }
-            }
-            names.push(name);
-            // The path ends at this link: the first of a chain that does is
-            // the link itself.
-            if queue.is_empty() && itself.is_none() {
-                itself = Some(out.clone());
-            }
-            let target = &self.targets[target as usize];
-            if !budget.spend(target.parts.len()) {
-                return None;
-            }
-            match &target.start {
-                Start::Lost => return None,
-                Start::Parent => {
-                    out.parts.pop();
-                    walk.pop();
-                }
-                Start::Root(root) => {
-                    out = Loc::at(root.clone());
-                    walk = Walk::of(self, mounts, &out, budget);
-                    mapping = target.posix.then(|| root.clone());
-                    entered = None;
-                }
-            }
-            for part in target.parts.iter().rev() {
-                queue.push_front(part.clone());
-            }
+        let mut path = Following::start(self, mounts, raw, mapping, entered, budget);
+        while let Some(part) = path.queue.pop_front() {
+            path.step(part)?;
         }
-        // Where it lands may be where a link lands too: that link's name is
-        // lent to it, and to each name it has on the way.
-        let mut lent = Vec::new();
-        if !self.landed.is_empty() {
-            lent = self.names_of(&out, budget);
-            for name in &names {
-                lent.extend(self.names_of(name, budget));
-            }
-            // A name lent may itself be where another link lands, named
-            // there: that link lends the name its own name too, one hop
-            // after another, each once.
-            let mut seen: std::collections::HashSet<String> = lent.iter().map(Loc::key).collect();
-            // At most as many as the links a path is followed through: a
-            // link to a folder above itself lends every name below it again,
-            // without end.
-            let mut next = 0;
-            while next < lent.len() && lent.len() <= MOST_HOPS {
-                let more = self.names_lent(&lent[next], budget, true);
-                next += 1;
-                for name in more {
-                    if lent.len() > MOST_HOPS {
-                        break;
-                    }
-                    if seen.insert(name.key()) {
-                        lent.push(name);
-                    }
-                }
-            }
-        }
+        let lent = self.lent_names(&path.out, &path.names, budget);
         Some(Landed {
-            loc: out,
-            hopped,
-            itself,
-            names,
+            loc: path.out,
+            hopped: path.hopped,
+            itself: path.itself,
+            names: path.names,
             lent,
-            first_hop,
+            first_hop: path.first_hop,
         })
+    }
+
+    /// The names other links lend a path that landed at `out` by way of the
+    /// places `names`: where it lands may be where a link lands too, and
+    /// that link's name is lent to it, and to each name it has on the way.
+    fn lent_names(&self, out: &Loc, names: &[Loc], budget: &Budget) -> Vec<Loc> {
+        if self.landed.is_empty() {
+            return Vec::new();
+        }
+        let mut lent = self.names_of(out, budget);
+        for name in names {
+            lent.extend(self.names_of(name, budget));
+        }
+        // A name lent may itself be where another link lands, named there:
+        // that link lends the name its own name too, one hop after another,
+        // each once.
+        let mut seen: std::collections::HashSet<String> = lent.iter().map(Loc::key).collect();
+        // At most as many as the links a path is followed through: a link to
+        // a folder above itself lends every name below it again, without end.
+        let mut next = 0;
+        while next < lent.len() && lent.len() <= MOST_HOPS {
+            let more = self.names_lent(&lent[next], budget, true);
+            next += 1;
+            for name in more {
+                if lent.len() > MOST_HOPS {
+                    break;
+                }
+                if seen.insert(name.key()) {
+                    lent.push(name);
+                }
+            }
+        }
+        lent
     }
 
     /// The readings of a pattern whose parts `tail`, from the folder it
@@ -326,37 +240,13 @@ impl Tree {
                     }
                 }
             }
-            // The names below, of either tree, each once.
-            let mut below: Vec<(&str, Option<u32>, Option<usize>)> = Vec::new();
-            if let Some(node) = link {
-                for &(_, child) in &self.nodes[node as usize].children {
-                    if self.nodes[child as usize].links {
-                        below.push((&self.nodes[child as usize].name, Some(child), None));
-                    }
-                }
-            }
-            if let Some(node) = mount {
-                for (name, child) in mounts.children_of(node) {
-                    match below
-                        .iter_mut()
-                        .find(|(known, ..)| self.key(known, &at.root) == self.key(name, &at.root))
-                    {
-                        Some(entry) => entry.2 = Some(child),
-                        None => below.push((name, None, Some(child))),
-                    }
-                }
-            }
-            for (name, link_child, mount_child) in below {
-                // A link that lands somewhere harmless, with nothing serious
-                // at or below where it lands (what the build worked out),
-                // gives a reading no answer is more serious for: it is not
-                // matched or read again, and costs the budget nothing.
-                if mount_child.is_none()
-                    && link_child.is_some_and(|child| {
-                        let node = &self.nodes[child as usize];
-                        node.target != NONE && node.held.is_none()
-                    })
-                {
+            for below in self.names_below(link, mount, mounts, &at.root) {
+                let Below {
+                    name,
+                    link: link_child,
+                    mount: mount_child,
+                } = below;
+                if self.is_harmless_link(link_child, mount_child) {
                     continue;
                 }
                 if !budget.spend(1) {
@@ -393,6 +283,57 @@ impl Tree {
             }
         }
         readings
+    }
+
+    /// The names below a node of the link tree and a node of the mount tree,
+    /// of either tree, each once.
+    fn names_below<'a>(
+        &'a self,
+        link: Option<u32>,
+        mount: Option<usize>,
+        mounts: &'a Mounts,
+        root: &Root,
+    ) -> Vec<Below<'a>> {
+        let mut below: Vec<Below<'a>> = Vec::new();
+        if let Some(node) = link {
+            for &(_, child) in &self.nodes[node as usize].children {
+                if self.nodes[child as usize].links {
+                    below.push(Below {
+                        name: &self.nodes[child as usize].name,
+                        link: Some(child),
+                        mount: None,
+                    });
+                }
+            }
+        }
+        if let Some(node) = mount {
+            for (name, child) in mounts.children_of(node) {
+                match below
+                    .iter_mut()
+                    .find(|known| self.key(known.name, root) == self.key(name, root))
+                {
+                    Some(entry) => entry.mount = Some(child),
+                    None => below.push(Below {
+                        name,
+                        link: None,
+                        mount: Some(child),
+                    }),
+                }
+            }
+        }
+        below
+    }
+
+    /// Whether a name below is a link that lands somewhere harmless, with
+    /// nothing serious at or below where it lands (what the build worked
+    /// out): it gives a reading no answer is more serious for, so it is not
+    /// matched or read again, and costs the budget nothing.
+    fn is_harmless_link(&self, link: Option<u32>, mount: Option<usize>) -> bool {
+        mount.is_none()
+            && link.is_some_and(|child| {
+                let node = &self.nodes[child as usize];
+                node.target != NONE && node.held.is_none()
+            })
     }
 
     /// Where the link in the folder `at` with the target `target` lands,
@@ -437,6 +378,194 @@ impl Tree {
         let landed = self.land(mounts, raw, mapping, None, budget)?;
         let left = (wild < rest.len()).then(|| rest[wild..].to_vec());
         Some((landed.loc, left))
+    }
+}
+
+/// A name below a node of the link tree and a node of the mount tree: the
+/// node of each tree it is in.
+struct Below<'a> {
+    name: &'a str,
+    link: Option<u32>,
+    mount: Option<usize>,
+}
+
+/// One walk of a path through the trees: where it is, what is left of it to
+/// walk, and the links it has followed.
+struct Following<'t> {
+    tree: &'t Tree,
+    mounts: &'t Mounts,
+    budget: &'t Budget,
+    /// Where the walk is so far.
+    out: Loc,
+    walk: Walk,
+    /// The parts still to walk, the targets of the links met put in front.
+    queue: VecDeque<String>,
+    /// How many of the path's own parts are still to walk.
+    raw_left: usize,
+    raw_len: usize,
+    /// Where a POSIX path is read as a drive's.
+    mapping: Option<Root>,
+    /// Where the walk entered a drive from, for a `..` above its root.
+    entered: Option<(Loc, Root)>,
+    /// The link the path ends at, when it does.
+    itself: Option<Loc>,
+    /// The path as it reads at each link, the rest applied by its spelling.
+    names: Vec<Loc>,
+    hops: usize,
+    hopped: bool,
+    first_hop: Option<usize>,
+}
+
+impl<'t> Following<'t> {
+    fn start(
+        tree: &'t Tree,
+        mounts: &'t Mounts,
+        raw: Loc,
+        mapping: Option<Root>,
+        entered: Option<(Loc, Root)>,
+        budget: &'t Budget,
+    ) -> Self {
+        let raw_len = raw.parts.len();
+        let out = Loc::at(raw.root);
+        Self {
+            tree,
+            mounts,
+            budget,
+            walk: Walk::of(tree, mounts, &out, budget),
+            out,
+            queue: raw.parts.into(),
+            raw_left: raw_len,
+            raw_len,
+            mapping,
+            entered,
+            itself: None,
+            names: Vec::new(),
+            hops: 0,
+            hopped: false,
+            first_hop: None,
+        }
+    }
+
+    /// Walk `part`, taken from the front of the queue. `None` when the walk
+    /// cannot go on: the budget is spent, or the path goes through a lost
+    /// link or more links than are followed.
+    fn step(&mut self, part: String) -> Option<()> {
+        if self.queue.len() < self.raw_left {
+            self.raw_left -= 1;
+        }
+        if !self.budget.spend(1) {
+            return None;
+        }
+        if part == ".." {
+            return self.climb();
+        }
+        if self.enters_drive(&part) {
+            return Some(());
+        }
+        let node = self
+            .walk
+            .push(self.tree, self.mounts, &part, &self.out.root, self.budget);
+        self.out.parts.push(part);
+        let tree = self.tree;
+        let target = node
+            .map(|node| tree.nodes[node as usize].target)
+            .filter(|&target| target != NONE);
+        match target {
+            Some(target) => self.follow(target),
+            None => Some(()),
+        }
+    }
+
+    /// Walk a `..`: up a part, or from the root of a drive entered through a
+    /// mount's folder, to that folder.
+    fn climb(&mut self) -> Option<()> {
+        if self.out.parts.pop().is_some() {
+            self.walk.pop();
+        } else if let Some((folder, root)) = self.entered.take() {
+            if !self.budget.spend(folder.parts.len()) {
+                return None;
+            }
+            self.walk = Walk::of(self.tree, self.mounts, &folder, self.budget);
+            self.out = folder;
+            self.mapping = Some(root);
+        }
+        Some(())
+    }
+
+    /// Whether `part` is a drive's letter in a mount's folder, where a POSIX
+    /// path is read as a drive's: the walk then goes on from that drive.
+    fn enters_drive(&mut self, part: &str) -> bool {
+        let on_mount = self
+            .mapping
+            .as_ref()
+            .is_some_and(|root| self.walk.at_mount(self.mounts) && self.out.root.same(root));
+        if !on_mount {
+            return false;
+        }
+        let Some(letter) = letter(part) else {
+            return false;
+        };
+        let Some(root) = self.mapping.take() else {
+            return false;
+        };
+        let from = std::mem::replace(&mut self.out, Loc::at(Root::Drive(letter)));
+        self.entered = Some((from, root));
+        self.walk = Walk::of(self.tree, self.mounts, &self.out, self.budget);
+        self.hopped = true;
+        true
+    }
+
+    /// Follow the link just walked, whose target is `target`: its parts are
+    /// walked next, from where its start says.
+    fn follow(&mut self, target: u32) -> Option<()> {
+        self.hops += 1;
+        if self.hops > MOST_HOPS {
+            return None;
+        }
+        if !self.hopped {
+            self.first_hop = Some(self.raw_len - self.raw_left);
+        }
+        self.hopped = true;
+        // The path as it reads here, the rest applied by its spelling.
+        let mut name = self.out.clone();
+        if !self.budget.spend(self.queue.len()) {
+            return None;
+        }
+        for part in &self.queue {
+            if part == ".." {
+                name.parts.pop();
+            } else {
+                name.parts.push(part.clone());
+            }
+        }
+        self.names.push(name);
+        // The path ends at this link: the first of a chain that does is the
+        // link itself.
+        if self.queue.is_empty() && self.itself.is_none() {
+            self.itself = Some(self.out.clone());
+        }
+        let tree = self.tree;
+        let target = &tree.targets[target as usize];
+        if !self.budget.spend(target.parts.len()) {
+            return None;
+        }
+        match &target.start {
+            Start::Lost => return None,
+            Start::Parent => {
+                self.out.parts.pop();
+                self.walk.pop();
+            }
+            Start::Root(root) => {
+                self.out = Loc::at(root.clone());
+                self.walk = Walk::of(tree, self.mounts, &self.out, self.budget);
+                self.mapping = target.posix.then(|| root.clone());
+                self.entered = None;
+            }
+        }
+        for part in target.parts.iter().rev() {
+            self.queue.push_front(part.clone());
+        }
+        Some(())
     }
 }
 

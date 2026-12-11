@@ -15,170 +15,150 @@ use crate::Paths;
 use std::collections::HashMap;
 use std::path::Path;
 
+/// How the names of links are read: from where a `~` and a relative name
+/// start, and the machine the links are on.
+struct LinkReading {
+    home: Loc,
+    /// A relative link is read from the first workspace folder, or the home
+    /// directory when there is none: never from the working directory, which
+    /// the caller may change from call to call.
+    base: Loc,
+    flavour: Flavour,
+    mac: bool,
+}
+
+impl LinkReading {
+    fn of(paths: &Paths) -> Self {
+        let home = Loc::absolute(&paths.home.to_string_lossy()).firm();
+        let mac = is_mac(&home);
+        let flavour = if home.windows() {
+            Flavour::Windows
+        } else {
+            Flavour::Posix
+        };
+        let base = paths.workspaces.first().map_or_else(
+            || home.clone(),
+            |folder| Loc::absolute(&folder.to_string_lossy()),
+        );
+        Self {
+            base: if mac { base.firm() } else { base },
+            home,
+            flavour,
+            mac,
+        }
+    }
+
+    /// Where the link named `text` is, when it names a place.
+    fn locate(&self, text: &str) -> Option<Loc> {
+        if text.is_empty() {
+            return None;
+        }
+        let flavour = self.flavour;
+        let rooted = windows_root(text).is_some() || text.starts_with(flavour.separators());
+        let homed = text
+            .strip_prefix('~')
+            .filter(|rest| rest.is_empty() || rest.starts_with(flavour.separators()));
+        let loc = if let Some(rest) = homed {
+            self.home.clone().walk(rest, flavour)
+        } else if rooted {
+            Loc::absolute(text)
+        } else {
+            self.base.clone().walk(text, flavour)
+        };
+        let loc = if self.mac { loc.firm() } else { loc };
+        (!loc.parts.is_empty()).then_some(loc)
+    }
+}
+
+/// What placing the links of a build works on and spends.
+struct Placement<'a> {
+    named: &'a [(Loc, Target)],
+    mounts: &'a Mounts,
+    budget: &'a Budget,
+    /// Whether a link's name holds a character a pattern reads as a wildcard.
+    wild: bool,
+}
+
+/// The links of a build once placed: the tree, where each link is, and
+/// which are lost.
+struct Placed {
+    tree: Tree,
+    places: Vec<Option<Loc>>,
+    lost: Vec<bool>,
+}
+
+/// Whether a link's name holds a character a pattern reads as a wildcard
+/// (`[x]`, `a*b`, `{a,b}`).
+fn names_a_wildcard(named: &[(Loc, Target)]) -> bool {
+    named.iter().any(|(loc, _)| {
+        loc.parts
+            .iter()
+            .any(|part| part.contains(WILDCARDS) || part.contains(['{', '}']))
+    })
+}
+
+/// Whether `next` puts every link where `places` has it.
+fn same_places(next: &[Option<Loc>], places: &[Option<Loc>]) -> bool {
+    next.iter().zip(places).all(|(a, b)| match (a, b) {
+        (Some(a), Some(b)) => a.is(b) && a.root.same(&b.root),
+        (None, None) => true,
+        _ => false,
+    })
+}
+
+/// Mark each link that a round more would move as lost, where it is named
+/// and where it would be placed next.
+fn lose_moving_links(places: &mut [Option<Loc>], lost: &mut [bool], next: Vec<Option<Loc>>) {
+    for ((place, moved), lost) in places.iter_mut().zip(next).zip(lost) {
+        let same = match (&*place, &moved) {
+            (Some(a), Some(b)) => a.is(b) && a.root.same(&b.root),
+            _ => false,
+        };
+        if !same {
+            *place = moved;
+            *lost = true;
+        }
+    }
+}
+
 impl Tree {
     /// The tree for `paths`, and where its mounts' folders land: each link
     /// placed where it lands (a link named below another one is placed
     /// through it, whichever way it is named and in whatever order), kept
     /// under both of its spellings.
     pub(super) fn new(paths: &Paths) -> (Self, Vec<Loc>) {
-        let home = Loc::absolute(&paths.home.to_string_lossy()).firm();
-        let mac = is_mac(&home);
-        let windows = home.windows();
-        let flavour = if windows {
-            Flavour::Windows
-        } else {
-            Flavour::Posix
-        };
+        let reading = LinkReading::of(paths);
         let empty = Self {
-            machine: Machine { mac, windows },
+            machine: Machine {
+                mac: reading.mac,
+                windows: reading.flavour == Flavour::Windows,
+            },
             ..Self::default()
         };
-        if paths.links.len() > MOST_LINKS {
-            return (empty.overflowed(), Vec::new());
+        match empty.placed_links(paths, &reading) {
+            Some(placed) => placed,
+            None => (empty.overflowed(), Vec::new()),
         }
-        // A relative link is read from the first workspace folder, or the
-        // home directory when there is none: never from the working
-        // directory, which the caller may change from call to call.
-        let base = paths.workspaces.first().map_or_else(
-            || home.clone(),
-            |folder| Loc::absolute(&folder.to_string_lossy()),
-        );
-        let base = if mac { base.firm() } else { base };
-        // What the tree keeps grows with the parts of the names and the
-        // targets: they are counted as they are read, and past
-        // `MOST_PARTS` none is held.
-        let mut kept = 0_usize;
-        let mut named: Vec<(Loc, Target)> = Vec::new();
-        for link in &paths.links {
-            let one = (|| {
-                let text = link.path.to_string_lossy();
-                if text.is_empty() {
-                    return None;
-                }
-                let rooted =
-                    windows_root(&text).is_some() || text.starts_with(flavour.separators());
-                let homed = text
-                    .strip_prefix('~')
-                    .filter(|rest| rest.is_empty() || rest.starts_with(flavour.separators()));
-                let loc = if let Some(rest) = homed {
-                    home.clone().walk(rest, flavour)
-                } else if rooted {
-                    Loc::absolute(&text)
-                } else {
-                    base.clone().walk(&text, flavour)
-                };
-                let loc = if mac { loc.firm() } else { loc };
-                if loc.parts.is_empty() {
-                    return None;
-                }
-                let target = empty.target(link.target.as_deref(), &loc);
-                Some((loc, target))
-            })();
-            let Some((loc, target)) = one else {
-                continue;
-            };
-            kept = loc
-                .parts
-                .iter()
-                .chain(&target.parts)
-                .fold(kept, |kept, part| kept.saturating_add(weight(part)));
-            if kept > MOST_PARTS {
-                return (empty.overflowed(), Vec::new());
-            }
-            named.push((loc, target));
-        }
-        let wild = named.iter().any(|(loc, _)| {
-            loc.parts
-                .iter()
-                .any(|part| part.contains(WILDCARDS) || part.contains(['{', '}']))
-        });
-        let slash = Root::Unix;
-        let mounts = Mounts::new(&paths.drive_mounts, &slash, mac);
+    }
+
+    /// The tree of the links in `paths` and where its mounts' folders land;
+    /// `None` when more is held, or more work spent, than a build allows.
+    fn placed_links(&self, paths: &Paths, reading: &LinkReading) -> Option<(Self, Vec<Loc>)> {
+        let named = self.named_links(paths, reading)?;
+        let mounts = Mounts::new(&paths.drive_mounts, &Root::Unix, reading.mac);
         let budget = Budget::new(MOST_BUILD);
-        // Each round places every link through the tree of the round before,
-        // all at once, each from its own name: the answer is the same for
-        // every order of the list. A link whose place cannot be worked out
-        // is lost.
-        let mut places: Vec<Option<Loc>> = named.iter().map(|(loc, _)| Some(loc.clone())).collect();
-        let mut lost = vec![false; named.len()];
-        let mut tree = empty.build(&named, &places, &lost, &mounts, wild);
-        let mut settled = false;
-        for _ in 0..MOST_ROUNDS {
-            let mut next = Vec::with_capacity(named.len());
-            for (spelled, _) in &named {
-                let mut parent = spelled.clone();
-                let name = parent.parts.pop().unwrap_or_default();
-                let mapping = matches!(parent.root, Root::Unix).then_some(Root::Unix);
-                let at = tree.land(&mounts, parent, mapping, None, &budget);
-                if budget.spent() {
-                    return (empty.overflowed(), Vec::new());
-                }
-                next.push(at.map(|landed| {
-                    let mut at = landed.loc;
-                    at.parts.push(name);
-                    at
-                }));
-            }
-            let same = next.iter().zip(&places).all(|(a, b)| match (a, b) {
-                (Some(a), Some(b)) => a.is(b) && a.root.same(&b.root),
-                (None, None) => true,
-                _ => false,
-            });
-            if same {
-                settled = true;
-                break;
-            }
-            places = next;
-            tree = empty.build(&named, &places, &lost, &mounts, wild);
-        }
-        if !settled {
-            // The links still moving are not placed: a round more would move
-            // them again, and the guard reads no further.
-            let mut next = Vec::with_capacity(named.len());
-            for (spelled, _) in &named {
-                let mut parent = spelled.clone();
-                let name = parent.parts.pop().unwrap_or_default();
-                let mapping = matches!(parent.root, Root::Unix).then_some(Root::Unix);
-                next.push(
-                    tree.land(&mounts, parent, mapping, None, &budget)
-                        .map(|landed| {
-                            let mut at = landed.loc;
-                            at.parts.push(name);
-                            at
-                        }),
-                );
-            }
-            if budget.spent() {
-                return (empty.overflowed(), Vec::new());
-            }
-            // A link still moving is lost where it is named and where it
-            // would be placed next.
-            for ((place, moved), lost) in places.iter_mut().zip(next).zip(&mut lost) {
-                let same = match (&*place, &moved) {
-                    (Some(a), Some(b)) => a.is(b) && a.root.same(&b.root),
-                    _ => false,
-                };
-                if !same {
-                    *place = moved;
-                    *lost = true;
-                }
-            }
-            tree = empty.build(&named, &places, &lost, &mounts, wild);
-        }
-        // Where each link lands: its name is lent to what is there.
-        let mut lands: Vec<Option<Loc>> = Vec::with_capacity(named.len());
-        for (((_, target), place), lost) in named.iter().zip(&places).zip(&lost) {
-            let landed = place.as_ref().filter(|_| !lost).and_then(|place| {
-                let mut parent = place.clone();
-                parent.parts.pop();
-                tree.through(&mounts, &parent, target, &[], None, &budget)
-                    .map(|(loc, _)| loc)
-            });
-            lands.push(landed);
-        }
-        if budget.spent() {
-            return (empty.overflowed(), Vec::new());
-        }
+        let work = Placement {
+            named: &named,
+            mounts: &mounts,
+            budget: &budget,
+            wild: names_a_wildcard(&named),
+        };
+        let Placed {
+            mut tree,
+            places,
+            lost,
+        } = self.settle(&work)?;
+        let lands = tree.landings(&work, &places, &lost)?;
         let mut lent: Vec<(&Loc, &Loc)> = Vec::new();
         for (((spelled, _), place), landed) in named.iter().zip(&places).zip(&lands) {
             if let (Some(landed), Some(place)) = (landed, place) {
@@ -187,20 +167,125 @@ impl Tree {
             }
         }
         tree.alias_all(&lent);
-        // Each mount's folder where it lands through the links.
+        let mount_places = tree.mount_places(paths, &budget);
+        tree.hold(paths, &named, &places, &lands, &mounts, &budget);
+        Some((tree, mount_places))
+    }
+
+    /// Each link of `paths` that names a place, with its target; `None` when
+    /// they are more than are held. What the tree keeps grows with the parts
+    /// of the names and the targets: they are counted as they are read, and
+    /// past `MOST_PARTS` none is held.
+    fn named_links(&self, paths: &Paths, reading: &LinkReading) -> Option<Vec<(Loc, Target)>> {
+        if paths.links.len() > MOST_LINKS {
+            return None;
+        }
+        let mut kept = 0_usize;
+        let mut named: Vec<(Loc, Target)> = Vec::new();
+        for link in &paths.links {
+            let Some(loc) = reading.locate(&link.path.to_string_lossy()) else {
+                continue;
+            };
+            let target = self.target(link.target.as_deref(), &loc);
+            kept = loc
+                .parts
+                .iter()
+                .chain(&target.parts)
+                .fold(kept, |kept, part| kept.saturating_add(weight(part)));
+            if kept > MOST_PARTS {
+                return None;
+            }
+            named.push((loc, target));
+        }
+        Some(named)
+    }
+
+    /// Place every link, round after round, until none moves: each round
+    /// places every link through the tree of the round before, all at once,
+    /// each from its own name, so the answer is the same for every order of
+    /// the list. A link whose place cannot be worked out is lost. `None`
+    /// when the work is spent.
+    fn settle(&self, work: &Placement<'_>) -> Option<Placed> {
+        let mut places: Vec<Option<Loc>> = work
+            .named
+            .iter()
+            .map(|(loc, _)| Some(loc.clone()))
+            .collect();
+        let mut lost = vec![false; work.named.len()];
+        let mut tree = self.build(work.named, &places, &lost, work.mounts, work.wild);
+        for _ in 0..MOST_ROUNDS {
+            let next = tree.placed_again(work)?;
+            if same_places(&next, &places) {
+                return Some(Placed { tree, places, lost });
+            }
+            places = next;
+            tree = self.build(work.named, &places, &lost, work.mounts, work.wild);
+        }
+        // The links still moving are not placed: a round more would move
+        // them again, and the guard reads no further.
+        let next = tree.placed_again(work)?;
+        lose_moving_links(&mut places, &mut lost, next);
+        let tree = self.build(work.named, &places, &lost, work.mounts, work.wild);
+        Some(Placed { tree, places, lost })
+    }
+
+    /// Where each link's name lands through this tree: the place of its
+    /// folder, then its own name. `None` when the work is spent.
+    fn placed_again(&self, work: &Placement<'_>) -> Option<Vec<Option<Loc>>> {
+        let mut next = Vec::with_capacity(work.named.len());
+        for (spelled, _) in work.named {
+            let mut parent = spelled.clone();
+            let name = parent.parts.pop().unwrap_or_default();
+            let mapping = matches!(parent.root, Root::Unix).then_some(Root::Unix);
+            let at = self.land(work.mounts, parent, mapping, None, work.budget);
+            if work.budget.spent() {
+                return None;
+            }
+            next.push(at.map(|landed| {
+                let mut at = landed.loc;
+                at.parts.push(name);
+                at
+            }));
+        }
+        Some(next)
+    }
+
+    /// Where each link lands, so that its name is lent to what is there;
+    /// `None` when the work is spent.
+    fn landings(
+        &self,
+        work: &Placement<'_>,
+        places: &[Option<Loc>],
+        lost: &[bool],
+    ) -> Option<Vec<Option<Loc>>> {
+        let mut lands: Vec<Option<Loc>> = Vec::with_capacity(work.named.len());
+        for (((_, target), place), lost) in work.named.iter().zip(places).zip(lost) {
+            let landed = place.as_ref().filter(|_| !lost).and_then(|place| {
+                let mut parent = place.clone();
+                parent.parts.pop();
+                self.through(work.mounts, &parent, target, &[], None, work.budget)
+                    .map(|(loc, _)| loc)
+            });
+            lands.push(landed);
+        }
+        (!work.budget.spent()).then_some(lands)
+    }
+
+    /// Each mount's folder of `paths` where it lands through the links, when
+    /// that is elsewhere.
+    fn mount_places(&self, paths: &Paths, budget: &Budget) -> Vec<Loc> {
         let mut mount_places = Vec::new();
         for folder in &paths.drive_mounts {
             let Some(loc) = mount::folder(&folder.to_string_lossy()) else {
                 continue;
             };
-            if let Some(landed) = tree.land(&Mounts::default(), loc.clone(), None, None, &budget) {
+            if let Some(landed) = self.land(&Mounts::default(), loc.clone(), None, None, budget) {
                 if !(landed.loc.is(&loc) && landed.loc.root.same(&loc.root)) {
                     mount_places.push(landed.loc);
                 }
             }
         }
-        tree.hold(paths, &named, &places, &lands, &mounts, &budget);
-        (tree, mount_places)
+        mount_places
     }
 
     /// No link held: every path is only known when it runs.

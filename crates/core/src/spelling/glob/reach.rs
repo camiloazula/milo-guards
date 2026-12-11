@@ -2,7 +2,8 @@
 
 use super::catch_all;
 use super::git::{
-    git_names, hex_shapes, matches_short_git, GIT_ENTRIES, GIT_FOLDER_NAME, HEX, PROTECTED,
+    git_names, hex_shapes, matches_short_git, NameShape, GIT_ENTRIES, GIT_FOLDER_NAME, HEX,
+    PROTECTED,
 };
 use super::matching::{matches, run_at};
 use super::tokens::{tokens, Token};
@@ -35,22 +36,64 @@ pub(super) const TABLE_SIZE: usize = 128;
 /// The work is at most [`path_reach_work`] of the pattern and `git`.
 #[must_use]
 pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
-    let prefix: Vec<char> = git.chars().collect();
-    // The part of the path before its last name, `.git`.
-    let head = git
-        .strip_suffix(GIT_FOLDER_NAME)
-        .filter(|head| head.is_empty() || head.ends_with('/'))
-        .map(|head| head.chars().count());
-    let names: Vec<Vec<char>> = git_names().map(|name| name.chars().collect()).collect();
-    let shapes = hex_shapes(false);
-    let hex_slot: Vec<char> = HEX.chars().collect();
-    readings(pattern).iter().any(|&zsh| {
+    let git = GitFolder::of(git);
+    let names = GitPaths::new();
+    readings(pattern)
+        .iter()
+        .any(|&zsh| PatternReading::of(pattern, zsh, fold).reaches_git_entry(&git, &names))
+}
+
+/// The path of a repository's `.git` as a search spells it.
+struct GitFolder {
+    prefix: Vec<char>,
+    /// The length of the part of the path before its last name, `.git`; none
+    /// when the path does not end in it.
+    head: Option<usize>,
+}
+
+impl GitFolder {
+    fn of(git: &str) -> Self {
+        Self {
+            prefix: git.chars().collect(),
+            head: git
+                .strip_suffix(GIT_FOLDER_NAME)
+                .filter(|head| head.is_empty() || head.ends_with('/'))
+                .map(|head| head.chars().count()),
+        }
+    }
+}
+
+/// The names and the shapes of what `.git` holds, below its top level.
+struct GitPaths {
+    names: Vec<Vec<char>>,
+    shapes: Vec<NameShape>,
+}
+
+impl GitPaths {
+    fn new() -> Self {
+        Self {
+            names: git_names().map(|name| name.chars().collect()).collect(),
+            shapes: hex_shapes(false),
+        }
+    }
+}
+
+/// A POSIX pattern read one way (bash's or zsh's), with what each of its
+/// tokens takes asked once rather than at each step.
+struct PatternReading {
+    tokens: Vec<Token>,
+    optional: Vec<bool>,
+    /// Whether each token takes each character below `TABLE_SIZE`.
+    table: Vec<[bool; TABLE_SIZE]>,
+    /// Whether each token takes any hex digit.
+    hex: Vec<bool>,
+    fold: bool,
+}
+
+impl PatternReading {
+    fn of(pattern: &str, zsh: bool, fold: bool) -> Self {
         let tokens = tokens(pattern, Flavour::Posix, zsh);
-        let optional = vec![false; tokens.len()];
-        let end = tokens.len();
-        // Whether each token takes each character below `TABLE_SIZE`, and any
-        // hex digit, asked once for the pattern rather than at each step.
-        let table: Vec<[bool; TABLE_SIZE]> = tokens
+        let table = tokens
             .iter()
             .map(|token| {
                 let mut row = [false; TABLE_SIZE];
@@ -60,77 +103,84 @@ pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
                 row
             })
             .collect();
-        let hex: Vec<bool> = tokens
+        let hex_slot: Vec<char> = HEX.chars().collect();
+        let hex = tokens
             .iter()
             .map(|token| hex_slot.iter().any(|c| token.takes(*c, fold)))
             .collect();
-        let takes = |c: char, at: usize| match usize::try_from(u32::from(c)) {
-            Ok(code) if code < TABLE_SIZE => table[at][code],
-            _ => tokens[at].takes(c, fold),
-        };
-        let slash =
-            |states: Vec<bool>| run_at(&tokens, &optional, states, 1, |_, at| takes('/', at));
-        let mut start = vec![false; end + 1];
+        Self {
+            optional: vec![false; tokens.len()],
+            tokens,
+            table,
+            hex,
+            fold,
+        }
+    }
+
+    /// Whether the token at `at` takes `c`.
+    fn takes(&self, c: char, at: usize) -> bool {
+        match usize::try_from(u32::from(c)) {
+            Ok(code) if code < TABLE_SIZE => self.table[at][code],
+            _ => self.tokens[at].takes(c, self.fold),
+        }
+    }
+
+    /// The positions live after `len` characters, `char_at(position)` each,
+    /// from those live in `states`.
+    fn run(&self, states: Vec<bool>, len: usize, char_at: impl Fn(usize) -> char) -> Vec<bool> {
+        run_at(&self.tokens, &self.optional, states, len, |position, at| {
+            self.takes(char_at(position), at)
+        })
+    }
+
+    /// The positions live after one `/`.
+    fn slash(&self, states: Vec<bool>) -> Vec<bool> {
+        run_at(&self.tokens, &self.optional, states, 1, |_, at| {
+            self.takes('/', at)
+        })
+    }
+
+    /// Whether the pattern can match a path made of the names of what `.git`
+    /// holds below the folder `git`, or spells `.git` and goes on past it.
+    fn reaches_git_entry(&self, git: &GitFolder, paths: &GitPaths) -> bool {
+        let mut start = vec![false; self.tokens.len() + 1];
         start[0] = true;
-        let mut states = match head {
+        let states = match git.head {
             Some(head) => {
-                let before = run_at(&tokens, &optional, start, head, |position, at| {
-                    takes(prefix[position], at)
-                });
-                if spells_git_and_goes_on(&tokens, &optional, &before, fold, &takes) {
+                let before = self.run(start, head, |position| git.prefix[position]);
+                if spells_git_and_goes_on(
+                    &self.tokens,
+                    &self.optional,
+                    &before,
+                    self.fold,
+                    &|c, at| self.takes(c, at),
+                ) {
                     return true;
                 }
-                run_at(
-                    &tokens,
-                    &optional,
-                    before,
-                    prefix.len() - head,
-                    |position, at| takes(prefix[head + position], at),
-                )
+                self.run(before, git.prefix.len() - head, |position| {
+                    git.prefix[head + position]
+                })
             }
-            None => run_at(&tokens, &optional, start, prefix.len(), |position, at| {
-                takes(prefix[position], at)
-            }),
+            None => self.run(start, git.prefix.len(), |position| git.prefix[position]),
         };
-        states = slash(states);
+        self.reaches_through_names(self.slash(states), paths)
+    }
+
+    /// Whether the pattern can match a path of up to [`GIT_DEPTH`] of the
+    /// names and shapes in `paths`, from the positions live in `states`.
+    fn reaches_through_names(&self, mut states: Vec<bool>, paths: &GitPaths) -> bool {
+        let end = self.tokens.len();
         // The positions already read from, so that each is read once.
         let mut seen = states.clone();
         for _ in 0..GIT_DEPTH {
             if !states.contains(&true) {
                 return false;
             }
-            // What one part of the path, a name or a shape, leaves.
-            let mut after = vec![false; end + 1];
-            let mut add = |reached: Vec<bool>| {
-                for (into, live) in after.iter_mut().zip(reached) {
-                    *into |= live;
-                }
-            };
-            for name in &names {
-                add(run_at(
-                    &tokens,
-                    &optional,
-                    states.clone(),
-                    name.len(),
-                    |position, at| takes(name[position], at),
-                ));
-            }
-            for shape in &shapes {
-                add(run_at(
-                    &tokens,
-                    &optional,
-                    states.clone(),
-                    shape.len(),
-                    |position, at| match shape[position].as_slice() {
-                        [c] => takes(*c, at),
-                        _ => hex[at],
-                    },
-                ));
-            }
+            let after = self.after_one_part(&states, paths);
             if after[end] {
                 return true;
             }
-            let next = slash(after);
+            let next = self.slash(after);
             states = next
                 .iter()
                 .zip(&seen)
@@ -141,7 +191,34 @@ pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
             }
         }
         false
-    })
+    }
+
+    /// What one part of the path, a name or a shape, leaves live from
+    /// `states`.
+    fn after_one_part(&self, states: &[bool], paths: &GitPaths) -> Vec<bool> {
+        let mut after = vec![false; self.tokens.len() + 1];
+        let mut add = |reached: Vec<bool>| {
+            for (into, live) in after.iter_mut().zip(reached) {
+                *into |= live;
+            }
+        };
+        for name in &paths.names {
+            add(self.run(states.to_vec(), name.len(), |position| name[position]));
+        }
+        for shape in &paths.shapes {
+            add(run_at(
+                &self.tokens,
+                &self.optional,
+                states.to_vec(),
+                shape.len(),
+                |position, at| match shape[position].as_slice() {
+                    [c] => self.takes(*c, at),
+                    _ => self.hex[at],
+                },
+            ));
+        }
+        after
+    }
 }
 
 /// Whether, from the positions marked in `before`, `tokens` spell `.git`
