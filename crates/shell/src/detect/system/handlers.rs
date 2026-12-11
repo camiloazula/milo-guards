@@ -1,5 +1,7 @@
 //! The handlers of the arms of the system table that take more than a few lines: disks, permissions, power, the registry, boot settings, services and scheduled jobs.
 
+use milo_guards_core::reasons::{CHANGES_PERMISSIONS, EVERYONE_CHANGES};
+
 use super::{lower_words, FREE_SPACE};
 use crate::detect::files::item_paths;
 use crate::detect::settings::firewall;
@@ -7,7 +9,6 @@ use crate::detect::Checker;
 use crate::powershell::{Params, SET_ACL};
 use crate::unit::{has_flag, has_switch, operands, plain, Arg, Unit};
 use crate::Rule;
-
 impl Checker<'_> {
     /// A disk tool: format or repartition a disk, unless it only lists.
     pub(super) fn format_disk(&mut self, unit: &Unit, key: &str) {
@@ -31,9 +32,9 @@ impl Checker<'_> {
                         .any(|right| lower.contains(right))
             });
             if everyone {
-                self.add(Rule::Permissions, "lets everyone change it", Some(target));
+                self.add(Rule::Permissions, EVERYONE_CHANGES, Some(target));
             }
-            self.permissions(unit, &[target], "changes permissions of");
+            self.permissions(unit, &[target], CHANGES_PERMISSIONS);
         }
     }
 
@@ -48,7 +49,7 @@ impl Checker<'_> {
         self.permissions(
             unit,
             &targets.iter().collect::<Vec<_>>(),
-            "changes permissions of",
+            CHANGES_PERMISSIONS,
         );
     }
 

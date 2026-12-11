@@ -4,6 +4,8 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use milo_guards_core::reasons::TOO_DEEP;
+
 use crate::unit::{self, Arg, Defining, OpensFrom, RepeatBody, Split, Stage};
 use crate::Rule;
 
@@ -377,8 +379,7 @@ impl Walker<'_> {
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, background: bool) -> bool {
         if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
-            self.split
-                .problem(Rule::Unreadable, "nests too deeply to read", None);
+            self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return false;
         }
         if self.reads_again(node) {
@@ -614,8 +615,7 @@ impl Walker<'_> {
         level: usize,
     ) -> usize {
         if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
-            self.split
-                .problem(Rule::Unreadable, "nests too deeply to read", None);
+            self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return first;
         }
         let mut next = first;

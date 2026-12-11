@@ -159,6 +159,16 @@ the rule and shows the reason.
 The types `Assessment` and `Finding` do not bound their rule type, so they work
 for any type; the test kit asks for `RuleName` where it needs the names.
 
+### Shared reasons
+
+The shell guard reads the code a line hands an interpreter, and the script
+guard judges the same code directly, with the shell guard's rule names and
+reasons. The words they share (`runs code the guard does not read`,
+`is too long to read`, `delete inside the workspace, or ask the user`, and the
+rest) are `pub const`s of core's `reasons` module that both guards use, so the
+two cannot drift apart; the front door's `agree` tests still compare the
+answers.
+
 ## The path model
 
 The path model answers one question: where does this path land, and so what

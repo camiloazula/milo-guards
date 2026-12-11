@@ -15,6 +15,7 @@
 //! - the path model: [`Resolver`] says where a path spelled out as text
 //!   lands ([`Place`]), by its spelling alone, for POSIX and Windows
 //!   ([`Flavour`]);
+//! - the [`reasons`] the shell guard and the script guard say in the same words;
 //! - for guard crates, helpers that take a path's spelling apart
 //!   ([`spelling`]);
 //! - behind the internal `__testing` feature, not for callers, the table
@@ -37,6 +38,7 @@
 mod canonical;
 mod paths;
 mod place;
+pub mod reasons;
 mod resolve;
 pub mod spelling;
 #[cfg(any(feature = "__testing", test))]

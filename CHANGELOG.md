@@ -6,6 +6,11 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`: a new public module `reasons` holds, as `pub const`s, the
+  reasons and the ways out that the shell guard and the script guard say in
+  the same words (`UNREAD`, `TOO_LONG`, `DELETE_INSIDE`, and the rest). Both
+  guards take them from there, so a caller that compares a reason with one
+  of these can use the constant; no reason changed.
 - `milo-guards-core`: `Assessment<R>` implements `FromIterator<Finding<R>>`:
   collecting findings gives `Safe` for none and `Risky` for any, so a caller
   that builds an assessment from findings (a test, a wrapper that merges

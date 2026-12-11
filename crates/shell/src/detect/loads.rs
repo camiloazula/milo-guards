@@ -3,6 +3,8 @@
 
 use std::rc::Rc;
 
+use milo_guards_core::reasons::UNREAD;
+
 use super::runs::{PathKind, TempFolders};
 use super::{Checker, MOST_OPTION_VALUES};
 use crate::launch::{is_node, loads_ruby_libraries, options, Options};
@@ -136,10 +138,6 @@ const PERL_LOADS: &str = "loads Perl code the guard does not read";
 /// Why a script a shell or a cmdlet runs by its path, from outside the
 /// workspace, is code the guard does not read.
 pub(super) const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
-
-/// Why a script a descriptor stands for, that the line does not show a file
-/// opened on, is code the guard does not read.
-pub(super) const UNSEEN_SCRIPT: &str = "runs a script only known when it runs";
 
 /// Why a folder a version manager is pointed at outside the workspace is
 /// code the guard does not read: the shim it runs hands the program to what
@@ -435,7 +433,7 @@ impl Checker<'_> {
             Some(text) if is_fetched(text) => {
                 self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
             }
-            Some(_) => self.add(Rule::Unknown, "runs code the guard does not read", None),
+            Some(_) => self.add(Rule::Unknown, UNREAD, None),
             None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
         }
     }

@@ -1,6 +1,8 @@
 //! The programs that run a script: how fish reads what it is given, and how a
 //! script handed to a `sh` is read as bash and as dash.
 
+use milo_guards_core::reasons::UNSEEN_SCRIPT;
+
 use super::{
     add_launched, aliases, command_after, define_aliases, fed, interpreters, is_shell, is_stdin,
     runs_users_shell, trap_inherited, unread_alias, unread_script, Launch, Operands, ShellFamily,
@@ -9,7 +11,6 @@ use crate::fish::Spelling;
 use crate::located::Source;
 use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
 use crate::{dotglob, extended, fish, unit, Rule, Shell};
-
 /// What the commands fish is given make of `key`, which `launch` read as
 /// POSIX does: `source` and `.` given no file (or `-`, after `--` or not)
 /// read their input, and one given a file after `--` runs it; `begin`, `and`,
@@ -265,11 +266,7 @@ fn script_to_read(
             source: written,
             ..
         } if key == "trap" => {
-            split.problem(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                Some(&written),
-            );
+            split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(&written));
             (Arg::Known(text), Some(written))
         }
         other => match crate::brace::ansi_word(&other) {

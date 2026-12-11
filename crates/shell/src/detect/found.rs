@@ -1,6 +1,8 @@
 //! How the checker notes a finding: about the line or about one of its words.
 
-use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Owned, Rule, Said, MOVED_OFF};
+use milo_guards_core::reasons::MOVED_OFF;
+
+use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Owned, Rule, Said};
 
 impl Checker<'_> {
     /// Note a finding of `rule` about the whole line, which the step of a

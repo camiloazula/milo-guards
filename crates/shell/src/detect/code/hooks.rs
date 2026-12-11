@@ -1,11 +1,12 @@
 //! Programs that install git hooks: `pre-commit`, `prek` and `husky`.
 
+use milo_guards_core::reasons::UNREAD;
+
 use super::repository::remote_repository;
 use crate::detect::Checker;
 use crate::said::Said;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
-
 impl Checker<'_> {
     /// `pre-commit` (and `prek`, which reads the same commands): `install`
     /// writes the git hook of each `-t` (`--hook-type`), `pre-commit` when
@@ -79,7 +80,7 @@ impl Checker<'_> {
             }
             "try-repo" => match operands.get(1).map(|repo| repo.known()) {
                 Some(Some(repo)) if !remote_repository(repo) => {
-                    self.add(Rule::Unknown, "runs code the guard does not read", None);
+                    self.add(Rule::Unknown, UNREAD, None);
                 }
                 Some(_) => self.add(Rule::RunDownloaded, Said::downloaded_script(), None),
                 None => {}

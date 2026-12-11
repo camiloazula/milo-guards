@@ -5,6 +5,8 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use milo_guards_core::reasons::TOO_DEEP;
+
 use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage};
 use crate::Rule;
@@ -245,8 +247,7 @@ impl Walker<'_> {
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
-            self.split
-                .problem(Rule::Unreadable, "nests too deeply to read", None);
+            self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
         let above = std::mem::replace(&mut self.split.depth.tree_level, level);
@@ -489,8 +490,7 @@ impl Walker<'_> {
     /// `(a | b) | c`: the inner pipe is part of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
         if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
-            self.split
-                .problem(Rule::Unreadable, "nests too deeply to read", None);
+            self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return first;
         }
         let mut next = first;

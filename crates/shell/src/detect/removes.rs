@@ -1,7 +1,9 @@
 //! The rules about what a line deletes and moves away: `rm`, `Remove-Item`,
 //! `mv`, and the links they follow.
 
-use super::{beyond_workspace, Checker, DELETE_INSIDE};
+use milo_guards_core::reasons::DELETE_INSIDE;
+
+use super::{beyond_workspace, Checker};
 use crate::path::{Access, Place};
 use crate::said::Said;
 use crate::unit::{Arg, Scope, Unit};

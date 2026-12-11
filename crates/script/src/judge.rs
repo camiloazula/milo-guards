@@ -2,6 +2,12 @@
 //! model, with the shell guard's rule names and reasons for the same act.
 //! The reader says what the code does; nothing here knows a language.
 
+use milo_guards_core::reasons::{
+    A_DISK_AND_ITS_KEYS, CHANGES_OWNER, CHANGES_PERMISSIONS, DELETE_INSIDE, DOWNLOAD_FIRST,
+    ENVIRONED, EVERYONE_CHANGES, HANDED, LOADS_OUTSIDE, LOST, MOVED_OFF, PARTIAL, RUNS_DOWNLOADED,
+    TAKES_TOO_LONG, TOO_DEEP, TOO_LONG, UNKNOWN_WORD, UNPLACED_READ, UNPLACED_RUN, UNREAD,
+    UNREAD_FULLY, UNSEEN_PROGRAM, UNSEEN_SCRIPT, WRITES_OVER_DISK,
+};
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -44,41 +50,8 @@ pub(crate) const MAX_ACT_BYTES: usize = 4 * MAX_JOINED;
 /// group, an escape, a variable, a quote.
 const CMD_SPECIAL: [char; 10] = ['&', '|', '<', '>', '(', ')', '^', '%', '!', '"'];
 
-/// Why code read in part is `unknown`.
-const UNREAD_FULLY: &str = "runs code the guard does not read fully";
-
-/// Why code the reader does not follow is `unknown`.
-const UNREAD: &str = "runs code the guard does not read";
-
-/// Why a program started with an environment the code sets is `unknown`.
-const ENVIRONED: &str = "starts a program with an environment set in the code";
-
-/// Why a read of a file is `unknown`: the path is only known when the code
-/// runs, or in part, or cannot be placed.
-const PARTIAL: &str = "opens a file whose path is only known when the code runs";
-
-/// Why a read of a path is `unknown` when it goes through more links than
-/// any system follows, a link the caller could not read, or past the work
-/// one call may spend: as the shell guard says it.
-const LOST: &str = "reads a path only known when it runs";
-
 /// Why a read of a file on another machine's share is `unknown`.
 const SHARE_READ: &str = "opens a file on a network share";
-
-/// Why a path handed to a call the reader does not know is `unknown`.
-const HANDED: &str = "gives a path to a call the guard does not read";
-
-/// Why a path that counts from a directory only known when the code runs is
-/// `unknown`.
-const UNPLACED_READ: &str = "opens a file from a directory only known when the code runs";
-
-/// Why a program started with a word only known when the code runs, or known
-/// in part, is `unknown`.
-const UNKNOWN_WORD: &str = "runs a program with an argument only known when the code runs";
-
-/// Why a program or a command run from a directory only known when the code
-/// runs is `unknown`.
-const UNPLACED_RUN: &str = "runs from a directory only known when the code runs";
 
 /// Why a program the guard cannot write as a line for the machine's shell is
 /// `unknown`.
@@ -86,16 +59,6 @@ const UNWRITTEN: &str = "starts a program the guard cannot write as a command li
 
 /// Why a program the code may give input to is `unknown`.
 const GIVEN_INPUT: &str = "gives a program input the guard does not show";
-
-/// What the reason of a finding judged from a directory the code was in
-/// before a move that may have failed ends with, as the shell guard's does.
-const MOVED_OFF: &str = " if a cd before it failed or did not run";
-
-/// What a delete beyond the workspace may do instead.
-const DELETE_INSIDE: &str = "delete inside the workspace, or ask the user";
-
-/// What code that runs code it downloads may do instead.
-const DOWNLOAD_FIRST: &str = "download the code to a file and read it first";
 
 /// How a word only known when the code runs is written in a POSIX command
 /// line of a [`Rule::RunProgram`] finding.
@@ -152,7 +115,7 @@ pub(crate) fn judge_within(
 ) -> (Outcome, reader::Budget) {
     if code.len() > MAX_LEN {
         let outcome = Outcome {
-            findings: vec![finding(Rule::Unreadable, "is too long to read", None)],
+            findings: vec![finding(Rule::Unreadable, TOO_LONG, None)],
             ..Outcome::default()
         };
         return (outcome, budget);
@@ -175,7 +138,7 @@ pub(crate) fn judge_within(
     // found in it, and it is not read again.
     let stopped = !parses && judge.budget.is_spent();
     if stopped {
-        let why = reader::refusal(language, code).unwrap_or("takes too long to read");
+        let why = reader::refusal(language, code).unwrap_or(TAKES_TOO_LONG);
         judge.add(Rule::Unreadable, why, shown(code));
     } else if !parses {
         judge.add(Rule::Unreadable, "does not parse", shown(code));
@@ -199,7 +162,7 @@ pub(crate) fn judge_within(
         // Code the reader stopped on further in (the code it runs, read
         // again at each depth) is not read in full either.
         if judge.budget.is_spent() && !judge.findings.iter().any(|f| f.rule == Rule::Unreadable) {
-            judge.add(Rule::Unreadable, "takes too long to read", shown(code));
+            judge.add(Rule::Unreadable, TAKES_TOO_LONG, shown(code));
         }
     }
     let mut seen = HashSet::new();
@@ -588,7 +551,7 @@ impl Judge {
             return;
         }
         if code.len() > MAX_LEN {
-            self.add(Rule::Unreadable, "is too long to read", None);
+            self.add(Rule::Unreadable, TOO_LONG, None);
             return;
         }
         if depth > 0 {
@@ -604,7 +567,7 @@ impl Judge {
         }
         let reading = self.budget.read(language, code);
         if reading.deep {
-            self.add(Rule::Unreadable, "nests too deeply to read", None);
+            self.add(Rule::Unreadable, TOO_DEEP, None);
         }
         let mut acts = reading.acts;
         if broken && matches!(acts.first(), Some(Act::Unread(_))) {
@@ -772,17 +735,13 @@ impl Judge {
             Act::Downloaded(code) => {
                 self.findings.push(Finding {
                     rule: Rule::RunDownloaded,
-                    reason: "runs code it downloads".to_string(),
+                    reason: RUNS_DOWNLOADED.to_string(),
                     target: Some(code.clone()),
                     instead: Some(DOWNLOAD_FIRST.to_string()),
                 });
                 self.add(Rule::Unknown, UNREAD, Some(code));
             }
-            Act::Loads(code) => self.add(
-                Rule::Unknown,
-                "loads code from outside the workspace",
-                Some(code),
-            ),
+            Act::Loads(code) => self.add(Rule::Unknown, LOADS_OUTSIDE, Some(code)),
             Act::Environment => {}
             Act::Started(acts) => {
                 self.add(Rule::Unknown, ENVIRONED, None);
@@ -854,7 +813,7 @@ impl Judge {
                 self.lands(target, link);
             }
             Act::Chmod { path, mode } => self.chmod(path, mode),
-            Act::Chown(path) => self.permissions(path, "changes the owner of"),
+            Act::Chown(path) => self.permissions(path, CHANGES_OWNER),
             _ => {}
         }
     }
@@ -891,7 +850,7 @@ impl Judge {
         match self.place(path, true) {
             place if place.harmless() => {}
             Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
-            Place::Disk => self.add_about(Rule::WipeDisk, "writes over a disk", path),
+            Place::Disk => self.add_about(Rule::WipeDisk, WRITES_OVER_DISK, path),
             Place::Outside => {
                 self.add_about(
                     Rule::Overwrite,
@@ -981,9 +940,9 @@ impl Judge {
                 })
         });
         if everyone {
-            self.add_about(Rule::Permissions, "lets everyone change it", path);
+            self.add_about(Rule::Permissions, EVERYONE_CHANGES, path);
         }
-        self.permissions(path, "changes permissions of");
+        self.permissions(path, CHANGES_PERMISSIONS);
     }
 
     fn permissions(&mut self, path: &Arg, verb: &str) {
@@ -1132,7 +1091,7 @@ impl Judge {
         let place = self.resolver.place(spelling, self.flavour);
         match place {
             Place::Sensitive(words, Sensitivity::Secret) => return Some(words),
-            Place::Disk => return Some(Cow::Borrowed("a disk, and every key on it")),
+            Place::Disk => return Some(Cow::Borrowed(A_DISK_AND_ITS_KEYS)),
             // A path the caller named both protected and secret is protected
             // to core; a read of it reads the secret.
             Place::Protected(_) => {
@@ -1260,11 +1219,7 @@ impl Judge {
             self.add_about(Rule::Unknown, UNPLACED_RUN, script);
         }
         let Arg::Known(text) = script else {
-            self.add_about(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                script,
-            );
+            self.add_about(Rule::Unknown, UNSEEN_SCRIPT, script);
             return;
         };
         // On Windows, a list of words handed to a shell is joined into the
@@ -1293,11 +1248,7 @@ impl Judge {
             self.add(Rule::Unknown, UNPLACED_RUN, Some(shown.clone()));
         }
         if program.known().is_none() {
-            self.add_about(
-                Rule::Unknown,
-                "runs a program only known when it runs",
-                program,
-            );
+            self.add_about(Rule::Unknown, UNSEEN_PROGRAM, program);
             return;
         }
         if let Some(unknown) = words.iter().skip(1).find(|word| word.known().is_none()) {

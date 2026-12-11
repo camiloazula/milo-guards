@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use crate::unit::{Arg, Flagged, Importing, Reads, Scope, Split, Unit};
 use crate::{Finding, Rule, Shell};
+use milo_guards_core::reasons::UNREAD;
 use milo_guards_core::Flavour;
 
 mod archives;
@@ -260,10 +261,6 @@ fn starts_no_shell(unit: &Unit) -> bool {
             .known()
             .is_some_and(|program| STARTS_NO_SHELL.contains(&program))
 }
-
-/// What the reason of a finding judged from another folder a `cd` before it
-/// may have left the line in ends with (see [`Unit::others`]).
-const MOVED_OFF: &str = " if a cd before it failed or did not run";
 
 /// The most distinct patterns the line is read for: each script the line
 /// runs is matched against every one of them (and PowerShell tries a name
@@ -750,7 +747,7 @@ impl Checker<'_> {
                 self.add(Rule::RunInput, "runs commands read from its input", None);
             }
             (Reads::Interpreter, false) => {
-                self.add(Rule::Unknown, "runs code the guard does not read", None);
+                self.add(Rule::Unknown, UNREAD, None);
             }
             (Reads::Nothing, _) => {}
         }
@@ -927,9 +924,6 @@ impl Checker<'_> {
         }
     }
 }
-
-/// What to do instead of deleting a place beyond the workspace.
-const DELETE_INSIDE: &str = "delete inside the workspace, or ask the user";
 
 /// Whether `place` is beyond the workspace: the home directory, a top-level
 /// or system folder, a folder holding the workspace, or anywhere else

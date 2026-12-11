@@ -3,6 +3,8 @@
 
 use std::rc::Rc;
 
+use milo_guards_core::reasons::{TAKES_TOO_LONG, TOO_LONG, UNSEEN_SCRIPT};
+
 use super::limits::{
     Recovery, LEXED_PIECE, MAX_DEPTH, MAX_LEN, MAX_LEXED, MAX_LEXED_BASE, MAX_NESTED_READ,
     MAX_QUIET, MAX_RECOVERIES, MAX_SCANNED, MAX_SCANNED_BASE,
@@ -256,7 +258,7 @@ pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool
         return false;
     }
     if text.len() > MAX_LEN {
-        split.problem(Rule::Unreadable, "is too long to read", None);
+        split.problem(Rule::Unreadable, TOO_LONG, None);
         return false;
     }
     depth == 0 || read_again(split, text, "starts too many scripts to read")
@@ -361,11 +363,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         return;
     }
     if shell == Shell::PowerShell && split.splits_script(text) {
-        split.problem(
-            Rule::Unknown,
-            "runs a script only known when it runs",
-            Some(text),
-        );
+        split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(text));
         return;
     }
     // A nested script (`bash -c 'cd x'`) runs in its own process: its `cd`
@@ -571,7 +569,7 @@ fn parse_reporting(
         || split.work.scanned_chars > scan_allowed
         || split.work.recoveries > MAX_RECOVERIES
     {
-        split.problem(Rule::Unreadable, "takes too long to read", None);
+        split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
         return None;
     }
     let mut parser = tree_sitter::Parser::new();
@@ -588,7 +586,7 @@ fn parse_reporting(
         match run.tree {
             Some(tree) if !tree.root_node().has_error() => return Some(tree),
             _ if run.over => {
-                split.problem(Rule::Unreadable, "takes too long to read", None);
+                split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
                 return None;
             }
             _ => {}
@@ -609,7 +607,7 @@ fn parse_reporting(
     split.work.scanned_chars = split.work.scanned_chars.saturating_add(run.scanned);
     split.work.recoveries = split.work.recoveries.saturating_add(run.recoveries);
     if run.over {
-        split.problem(Rule::Unreadable, "takes too long to read", None);
+        split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
         return None;
     }
     if let Some(tree) = run.tree {

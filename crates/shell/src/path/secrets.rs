@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use milo_guards_core::reasons::A_DISK_AND_ITS_KEYS;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::{Place, Sensitivity, Spelling};
 
@@ -101,7 +102,7 @@ impl ShellResolver {
         }
         match place {
             Place::Sensitive(words, Sensitivity::Secret) => return Some(words),
-            Place::Disk => return Some(Cow::Borrowed("a disk, and every key on it")),
+            Place::Disk => return Some(Cow::Borrowed(A_DISK_AND_ITS_KEYS)),
             // A path the caller named both protected and secret is
             // protected to core; a read of it reads the secret.
             Place::Protected(_) => {
