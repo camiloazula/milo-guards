@@ -238,7 +238,7 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one test over many cases, read top to bottom"
 )]

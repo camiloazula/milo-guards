@@ -66,7 +66,7 @@ jobs:
 ";
 
 #[test]
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one test over many cases, read top to bottom"
 )]

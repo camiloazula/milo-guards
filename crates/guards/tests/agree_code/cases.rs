@@ -224,7 +224,7 @@ pub(crate) fn shell_cases() -> Result<Vec<Code>, String> {
 
 /// Code made here: acts on files after moves, what the kernel serves, and
 /// the paths the caller protects and names as secrets.
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one test over many cases, read top to bottom"
 )]

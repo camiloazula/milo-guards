@@ -12,7 +12,7 @@ use std::time::Duration;
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one test over many cases, read top to bottom"
 )]
