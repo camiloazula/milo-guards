@@ -7,7 +7,7 @@ use super::{
     user_homes, within, Access, Hold, PlacedKey, Reading, ShellResolver, Start, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
-use crate::unit::Arg;
+use crate::unit::{Arg, Scope};
 use crate::Shell;
 
 impl ShellResolver {
@@ -24,7 +24,7 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(dir, arg, shell, hidden, access, Reading::Holding)
+        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Holding)
     }
 
     /// As [`place`](Self::place), for what a search finds (see [`FOUND`])
@@ -40,10 +40,9 @@ impl ShellResolver {
         picks: &dyn Fn(&str) -> bool,
     ) -> Place {
         self.locate(
-            dir,
+            Scope { dir, hidden },
             arg,
             shell,
-            hidden,
             Access::Item,
             Reading::Picked(picks),
         )
@@ -59,7 +58,7 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(dir, arg, shell, hidden, access, Reading::Into)
+        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Into)
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
@@ -79,25 +78,31 @@ impl ShellResolver {
         } else {
             Reading::Name
         };
-        self.locate(dir, arg, shell, hidden, access, reading)
+        self.locate(Scope { dir, hidden }, arg, shell, access, reading)
     }
 
     /// Where `arg` lands, a path already joined to where the line runs: a
     /// bare device name is read as written, as it is with no `cd` before it.
     pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
-        self.locate(None, arg, shell, hidden, Access::Item, Reading::Holding)
+        self.locate(
+            Scope { dir: None, hidden },
+            arg,
+            shell,
+            Access::Item,
+            Reading::Holding,
+        )
     }
 
     /// Where `arg` lands, read as `reading` says.
     pub(super) fn locate(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         access: Access,
         reading: Reading<'_>,
     ) -> Place {
+        let Scope { dir, hidden } = scope;
         if matches!(arg, Arg::Null) {
             return Place::Null;
         }

@@ -43,7 +43,8 @@ pub(crate) use parse::{
     read_from_variable, read_variable_command, script, script_in, split, split_on, text,
 };
 pub(crate) use split::{
-    Added, Binding, Exit, Importing, Link, List, Place, ReadingShell, RepeatBody, Split,
+    Added, Binding, Exit, Importing, Link, List, OpensBefore, Place, ReadingShell, RepeatBody,
+    Split,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,

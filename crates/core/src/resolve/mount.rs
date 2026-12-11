@@ -102,6 +102,20 @@ pub(super) struct Mounts {
     mac: bool,
 }
 
+/// A pattern that may pick a drive below a mount: where it starts, its parts
+/// from there, where a POSIX path is read, and the drive letters.
+#[derive(Clone, Copy)]
+pub(super) struct Pattern<'a> {
+    /// The folder the pattern starts in, already landed.
+    pub(super) folder: &'a Loc,
+    /// The pattern's parts from there.
+    pub(super) tail: &'a [String],
+    /// Where a POSIX path is read as a drive's.
+    pub(super) mapping: Option<&'a Root>,
+    /// The drive letters a mount may hold.
+    pub(super) letters: &'a [char],
+}
+
 impl Mounts {
     /// The tree of `folders`, each on the POSIX root and on `slash`, the
     /// root a POSIX `/` is read on. Only an absolute POSIX path names a
@@ -403,13 +417,16 @@ impl Mounts {
     /// counted against the budget: past it, the reading is `None`.
     pub(super) fn picked(
         &self,
-        folder: &Loc,
-        tail: &[String],
-        mapping: Option<&Root>,
-        letters: &[char],
+        pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
     ) -> Vec<Picked> {
+        let Pattern {
+            folder,
+            tail,
+            mapping,
+            letters,
+        } = *pattern;
         let mut readings = Vec::new();
         if !mapping.is_some_and(|root| folder.root.same(root)) {
             return readings;

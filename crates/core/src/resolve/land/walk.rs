@@ -3,11 +3,19 @@
 use super::{Landed, Picked, Start, Target, Tree, MOST_HOPS, NONE};
 use crate::canonical;
 use crate::resolve::matching::{fold, is_globstar};
-use crate::resolve::mount::{letter, Budget, Mounts};
+use crate::resolve::mount::{letter, Budget, Mounts, Pattern};
 use crate::resolve::windows::{short_name, windows_name};
 use crate::resolve::{Flavour, Loc, Root};
 use crate::spelling::glob::WILDCARDS;
 use std::collections::VecDeque;
+
+/// What a walk through the links reads and spends: the mounts and the
+/// budget.
+#[derive(Clone, Copy)]
+pub(super) struct Ground<'a> {
+    pub(super) mounts: &'a Mounts,
+    pub(super) budget: &'a Budget,
+}
 
 impl Tree {
     /// The node of a root, when anything is below it.
@@ -145,33 +153,29 @@ impl Tree {
     /// `letters`, where `mapping` says a POSIX path is read. Each name is
     /// matched once for each part, and every match and landing is counted
     /// against the budget: past it, the reading is `None`.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the pattern, where it is read and how its parts match"
-    )]
     pub(in crate::resolve) fn picked(
         &self,
         mounts: &Mounts,
-        folder: &Loc,
-        tail: &[String],
-        mapping: Option<&Root>,
-        letters: &[char],
+        pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
     ) -> Vec<Picked> {
         let mut readings = Vec::new();
-        let mut patterns: Vec<(Loc, Vec<String>, Option<Root>, usize)> =
-            vec![(folder.clone(), tail.to_vec(), mapping.cloned(), 0)];
+        let letters = pattern.letters;
+        let mut patterns: Vec<(Loc, Vec<String>, Option<Root>, usize)> = vec![(
+            pattern.folder.clone(),
+            pattern.tail.to_vec(),
+            pattern.mapping.cloned(),
+            0,
+        )];
         while let Some((folder, tail, mapping, level)) = patterns.pop() {
-            for (reading, mapping) in self.picked_once(
-                mounts,
-                &folder,
-                &tail,
-                mapping.as_ref(),
+            let again = Pattern {
+                folder: &folder,
+                tail: &tail,
+                mapping: mapping.as_ref(),
                 letters,
-                matches,
-                budget,
-            ) {
+            };
+            for (reading, mapping) in self.picked_once(mounts, &again, matches, budget) {
                 if let Some((loc, Some(rest))) = &reading {
                     if level < MOST_HOPS {
                         patterns.push((loc.clone(), rest.clone(), mapping, level + 1));
@@ -183,20 +187,19 @@ impl Tree {
         readings
     }
 
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the pattern, where it is read and how its parts match"
-    )]
     pub(super) fn picked_once(
         &self,
         mounts: &Mounts,
-        folder: &Loc,
-        tail: &[String],
-        mapping: Option<&Root>,
-        letters: &[char],
+        pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
     ) -> Vec<(Picked, Option<Root>)> {
+        let Pattern {
+            folder,
+            tail,
+            mapping,
+            letters,
+        } = *pattern;
         let mut readings = Vec::new();
         let start = Walk::of(self, mounts, folder, budget);
         let (link, mount) = (start.link(), start.mount());
@@ -234,7 +237,12 @@ impl Tree {
                     let name = letter.to_ascii_lowercase().to_string();
                     if matches(pattern, &name, windows) && picked.insert((letter, from)) {
                         readings.push((
-                            self.reading(mounts, Loc::at(Root::Drive(letter)), rest, None, budget),
+                            self.reading(
+                                Ground { mounts, budget },
+                                Loc::at(Root::Drive(letter)),
+                                rest,
+                                None,
+                            ),
                             None,
                         ));
                     }
@@ -264,14 +272,8 @@ impl Tree {
                 {
                     Some(target) => {
                         let target = &self.targets[target as usize];
-                        let mapping = match &target.start {
-                            Start::Root(root) => target.posix.then(|| root.clone()),
-                            _ => mapping.cloned(),
-                        };
-                        readings.push((
-                            self.through(mounts, &at, target, rest, mapping.clone(), budget),
-                            mapping,
-                        ));
+                        let ground = Ground { mounts, budget };
+                        readings.push(self.follow(ground, &at, target, rest, mapping));
                     }
                     None => stack.push((
                         link_child,
@@ -283,6 +285,27 @@ impl Tree {
             }
         }
         readings
+    }
+
+    /// Where the link `target` in the folder `at` lands, with `rest` after
+    /// it, and where a POSIX path is read from there: from `mapping`, unless
+    /// the link's target starts at a root of its own.
+    fn follow(
+        &self,
+        ground: Ground<'_>,
+        at: &Loc,
+        target: &Target,
+        rest: &[String],
+        mapping: Option<&Root>,
+    ) -> (Picked, Option<Root>) {
+        let mapping = match &target.start {
+            Start::Root(root) => target.posix.then(|| root.clone()),
+            _ => mapping.cloned(),
+        };
+        (
+            self.through(ground, at, target, rest, mapping.clone()),
+            mapping,
+        )
     }
 
     /// The names below a node of the link tree and a node of the mount tree,
@@ -340,12 +363,11 @@ impl Tree {
     /// with `rest` after it.
     pub(super) fn through(
         &self,
-        mounts: &Mounts,
+        ground: Ground<'_>,
         at: &Loc,
         target: &Target,
         rest: &[String],
         mapping: Option<Root>,
-        budget: &Budget,
     ) -> Picked {
         let (from, mapping) = match &target.start {
             Start::Lost => return None,
@@ -354,19 +376,19 @@ impl Tree {
         };
         let mut raw = from;
         raw.parts.extend(target.parts.iter().cloned());
-        self.reading(mounts, raw, rest, mapping, budget)
+        self.reading(ground, raw, rest, mapping)
     }
 
     /// `raw` with the plain parts of `rest` up to its next wildcard part,
     /// landed, and the parts from that one on.
     pub(super) fn reading(
         &self,
-        mounts: &Mounts,
+        ground: Ground<'_>,
         mut raw: Loc,
         rest: &[String],
         mapping: Option<Root>,
-        budget: &Budget,
     ) -> Picked {
+        let Ground { mounts, budget } = ground;
         if !budget.spend(rest.len()) {
             return None;
         }

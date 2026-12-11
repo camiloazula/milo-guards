@@ -6,7 +6,7 @@ use super::device::through_fd;
 use super::device::{device, parts};
 use super::land::Landed;
 use super::matching::{climbing, pattern_matches};
-use super::mount::Picked;
+use super::mount::{Pattern, Picked};
 use super::severity::Severity;
 use super::startup::{runs_on_its_own, STARTUP_WORDS};
 use super::windows::{
@@ -17,6 +17,14 @@ use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, WILDCARDS};
 use crate::{Place, Sensitivity, TopKind};
 use std::collections::HashSet;
+
+/// How a pattern's parts are matched: the system's rules for names, and
+/// whether a leading dot is picked.
+#[derive(Clone, Copy)]
+pub(super) struct Matching {
+    pub(super) flavour: Flavour,
+    pub(super) hidden: Dotglob,
+}
 
 impl Resolver {
     /// Where `path` lands. It never answers [`Place::Registry`]: a path this
@@ -300,7 +308,13 @@ impl Resolver {
             // link a path ends at, not on what it points to.
             let unfollowed = touch.follow == Follow::Link && cut.itself.is_some();
             if !unfollowed {
-                let found = self.place_cut(&cut, named.as_ref(), text, flavour, hidden, touch);
+                let found = self.place_cut(
+                    &cut,
+                    named.as_ref(),
+                    text,
+                    Matching { flavour, hidden },
+                    touch,
+                );
                 // A name a link lends counts only for what it means by name:
                 // a key, a protected path, a file that runs on its own.
                 // Where the name is otherwise (beyond the workspace, a system
@@ -319,7 +333,7 @@ impl Resolver {
                     itself: None,
                     lent: false,
                 };
-                places.push(self.place_cut(&link, None, text, flavour, hidden, touch));
+                places.push(self.place_cut(&link, None, text, Matching { flavour, hidden }, touch));
             }
             // A pattern a program expands for what acts on the names reads
             // the links it meets as names: only a drive in a mount is read
@@ -342,7 +356,7 @@ impl Resolver {
                     itself: None,
                     lent: false,
                 };
-                places.push(self.place_cut(&cut, None, &text, flavour, hidden, touch));
+                places.push(self.place_cut(&cut, None, &text, Matching { flavour, hidden }, touch));
             }
         }
     }
@@ -356,10 +370,10 @@ impl Resolver {
         cut: &Cut,
         named: Option<&Cow<'static, str>>,
         text: &str,
-        flavour: Flavour,
-        hidden: Dotglob,
+        matching: Matching,
         touch: Touch,
     ) -> (Place, Option<Cow<'static, str>>) {
+        let Matching { flavour, hidden } = matching;
         let (loc, tail) = (&cut.loc, cut.tail.as_deref());
         // Where a link lands may be a device: `/dev/null` through a link
         // is the null device.
@@ -381,7 +395,7 @@ impl Resolver {
             let place = Self::pattern_place(place, text, tail, flavour, hidden);
             let stripped = loc.stripped();
             let strip = stripped.as_ref().unwrap_or(loc);
-            match self.picks_protected(strip, tail, flavour, hidden, &place, touch.holding) {
+            match self.picks_protected(strip, tail, matching, &place, touch.holding) {
                 Some(words) => Place::Protected(words),
                 // A pattern that spells a secret the caller named out (`rm
                 // 'app/[id]/secret.json'`) is that secret: a shell hands it
@@ -617,14 +631,13 @@ impl Resolver {
             pattern_matches(part, name, flavour, hidden, windows)
         };
         let mapping = self.mapping(path, flavour);
-        self.tree.picked(
-            &cut.loc,
+        let pattern = Pattern {
+            folder: &cut.loc,
             tail,
-            mapping.as_ref(),
-            &self.letters,
-            &matches,
-            &self.budget,
-        )
+            mapping: mapping.as_ref(),
+            letters: &self.letters,
+        };
+        self.tree.picked(&pattern, &matches, &self.budget)
     }
 
     pub(super) fn picked(
@@ -642,24 +655,17 @@ impl Resolver {
             pattern_matches(part, name, flavour, hidden, windows)
         };
         let mapping = self.mapping(path, flavour);
+        let pattern = Pattern {
+            folder: &cut.loc,
+            tail,
+            mapping: mapping.as_ref(),
+            letters: &self.letters,
+        };
         match &self.links {
-            Some(links) => links.tree().picked(
-                &self.tree,
-                &cut.loc,
-                tail,
-                mapping.as_ref(),
-                &self.letters,
-                &matches,
-                &self.budget,
-            ),
-            None => self.tree.picked(
-                &cut.loc,
-                tail,
-                mapping.as_ref(),
-                &self.letters,
-                &matches,
-                &self.budget,
-            ),
+            Some(links) => links
+                .tree()
+                .picked(&self.tree, &pattern, &matches, &self.budget),
+            None => self.tree.picked(&pattern, &matches, &self.budget),
         }
     }
 }

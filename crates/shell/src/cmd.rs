@@ -20,6 +20,7 @@ mod reading;
 mod redirects;
 mod set_command;
 mod statements;
+use statements::Reread;
 mod text;
 
 pub(crate) use percent::extensions_off;
@@ -589,7 +590,12 @@ impl Walker<'_> {
         }
         let rest = format!("{rest}\n");
         let phase = percent::read(&rest, &[], self.itself.defined());
-        self.read_again(node, &rest, None, None, level, Some(&phase));
+        let reread = Reread {
+            text: &rest,
+            written: None,
+            phase: Some(&phase),
+        };
+        self.read_again(node, &reread, None, level);
     }
 
     /// Whether `line`, the text between a line break a caret joins and the
@@ -681,7 +687,12 @@ impl Walker<'_> {
             Some(again) => {
                 let again = format!("{again}\n");
                 let phase = percent::read(&again, &[], self.itself.defined());
-                self.read_again(node, &again, None, None, level, Some(&phase));
+                let reread = Reread {
+                    text: &again,
+                    written: None,
+                    phase: Some(&phase),
+                };
+                self.read_again(node, &reread, None, level);
             }
             None => self
                 .split

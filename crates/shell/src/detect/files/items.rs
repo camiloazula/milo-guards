@@ -211,6 +211,15 @@ pub(super) fn from_pipe(unit: &Unit) -> bool {
     unit.stage.is_some_and(|stage| stage.index > 0)
 }
 
+/// The operands of a `Copy-Item` or `Move-Item`, the paths its parameters
+/// name, and the readings of its positions.
+#[derive(Clone, Copy)]
+struct Readings<'a> {
+    operands: &'a [&'a Arg],
+    paths: &'a [&'a Arg],
+    positions: &'a [Vec<&'a Arg>],
+}
+
 impl Checker<'_> {
     /// `Copy-Item` and `Move-Item`. `-Path` is position 0 and `-Destination`
     /// position 1. A comma list of sources is flattened into the arguments,
@@ -286,14 +295,12 @@ impl Checker<'_> {
             self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
             return;
         }
-        self.copy_item_unsure(
-            unit,
-            key,
-            &params,
-            &operands,
-            (&paths, &positions),
-            recursive,
-        );
+        let readings = Readings {
+            operands: &operands,
+            paths: &paths,
+            positions: &positions,
+        };
+        self.copy_item_unsure(unit, key, &params, &readings, recursive);
     }
 
     /// A copy with no destination to tell apart from its sources: each operand
@@ -303,10 +310,14 @@ impl Checker<'_> {
         unit: &Unit,
         key: &str,
         params: &Params<'_>,
-        operands: &[&Arg],
-        (paths, positions): (&[&Arg], &[Vec<&Arg>]),
+        readings: &Readings<'_>,
         recursive: bool,
     ) {
+        let Readings {
+            operands,
+            paths,
+            positions,
+        } = *readings;
         let shell = unit.shell;
         // The operands that are sources whatever the reading: the paths
         // named, or the first position.

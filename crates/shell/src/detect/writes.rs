@@ -405,6 +405,15 @@ fn landings_in_bound(folder: &str, names: &[&str]) -> bool {
 /// `copied_by` in `send/copies.rs`).
 pub(super) const MAX_LANDING_BYTES: usize = 256 * 1024;
 
+/// The words of a reason for a write: what it does, and what it does it to.
+#[derive(Clone, Copy)]
+struct Words<'a> {
+    /// What the program does (`writes to`, `truncates`).
+    verb: &'a str,
+    /// What it does it to (`a file`, `a folder`).
+    what: &'a str,
+}
+
 impl Checker<'_> {
     pub(super) fn write(&mut self, shell: Shell, scope: Scope<'_>, target: &Arg, verb: &str) {
         self.write_as(shell, scope, target, verb, Access::Content);
@@ -421,7 +430,16 @@ impl Checker<'_> {
         verb: &str,
     ) {
         let before = self.found.len();
-        self.write_to(shell, scope, target, verb, "a folder", Access::Content);
+        self.write_to(
+            shell,
+            scope,
+            target,
+            Words {
+                verb,
+                what: "a folder",
+            },
+            Access::Content,
+        );
         if self.found.len() == before {
             self.changes_in(shell, scope, target);
         }
@@ -436,7 +454,16 @@ impl Checker<'_> {
         verb: &str,
         access: Access,
     ) {
-        self.write_to(shell, scope, target, verb, "a file", access);
+        self.write_to(
+            shell,
+            scope,
+            target,
+            Words {
+                verb,
+                what: "a file",
+            },
+            access,
+        );
     }
 
     /// A write to `target`, which is a `what` in the words of a reason, by
@@ -446,10 +473,10 @@ impl Checker<'_> {
         shell: Shell,
         scope: Scope<'_>,
         target: &Arg,
-        verb: &str,
-        what: &str,
+        words: Words<'_>,
         access: Access,
     ) {
+        let Words { verb, what } = words;
         self.selinux_file(shell, scope.dir, target);
         match self.place_into(shell, scope, target, access) {
             place if place.harmless() => {}

@@ -12,6 +12,16 @@ use crate::source_text;
 use crate::unit;
 use crate::unit::Stage;
 
+/// A text of cmd to read again: the text as cmd reads it, the part of the
+/// source it is with a line break after (when it is one), and how cmd's first
+/// phase reads it, when the text is not already as the grammar is handed it.
+#[derive(Clone, Copy)]
+pub(super) struct Reread<'a> {
+    pub(super) text: &'a str,
+    pub(super) written: Option<&'a str>,
+    pub(super) phase: Option<&'a percent::Phase>,
+}
+
 impl Walker<'_> {
     /// The grammar reads an `if` or a `for` only at the start of a line:
     /// after `&&`, `||` or `|` (`ver && if exist q rd /s /q C:\x`) it is a
@@ -84,7 +94,12 @@ impl Walker<'_> {
             format!("{command}\n")
         };
         let phase = percent::read(&text, &[], self.itself.defined());
-        self.read_again(node, &text, written, stage, level, Some(&phase));
+        let reread = Reread {
+            text: &text,
+            written,
+            phase: Some(&phase),
+        };
+        self.read_again(node, &reread, stage, level);
         true
     }
 
@@ -97,12 +112,11 @@ impl Walker<'_> {
     pub(super) fn read_again(
         &mut self,
         node: Node<'_>,
-        text: &str,
-        written: Option<&str>,
+        reread: &Reread<'_>,
         stage: Option<Stage>,
         level: usize,
-        phase: Option<&percent::Phase>,
     ) {
+        let Reread { text, written, .. } = *reread;
         if !unit::read_again(
             self.split,
             text,
@@ -120,7 +134,7 @@ impl Walker<'_> {
                 None => self.split.begin_text(text, &[]),
             }
         }
-        self.read_text(node, text, stage, level, phase);
+        self.read_text(node, reread, stage, level);
         self.split.end_text();
         self.split.leave_command();
     }
@@ -147,7 +161,12 @@ impl Walker<'_> {
     ) {
         if error && !phase.joined.is_empty() {
             let apart = escaped_quotes_as_letters(text, phase, false);
-            self.read_again(node, &apart, None, None, level, None);
+            let reread = Reread {
+                text: &apart,
+                written: None,
+                phase: None,
+            };
+            self.read_again(node, &reread, None, level);
         }
         // The line is read so once, from its top (`level` 0), and each text
         // inside it with it, not again by each text (`BothWays`): else each
@@ -158,7 +177,12 @@ impl Walker<'_> {
         if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
             let off = percent::read(text, &[], false);
             let on = std::mem::replace(&mut self.itself, Itself::Undefined);
-            self.read_again(node, text, None, None, level, Some(&off));
+            let reread = Reread {
+                text,
+                written: None,
+                phase: Some(&off),
+            };
+            self.read_again(node, &reread, None, level);
             self.itself = on;
         }
     }
@@ -169,11 +193,11 @@ impl Walker<'_> {
     pub(super) fn read_text(
         &mut self,
         node: Node<'_>,
-        text: &str,
+        reread: &Reread<'_>,
         stage: Option<Stage>,
         level: usize,
-        phase: Option<&percent::Phase>,
     ) {
+        let Reread { text, phase, .. } = *reread;
         let language = tree_sitter_batch::LANGUAGE.into();
         let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, true));
         let parsed = parsed.as_deref().unwrap_or(text);

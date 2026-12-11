@@ -27,6 +27,7 @@ mod locations;
 mod notes;
 mod notices;
 mod opens;
+pub(crate) use opens::OpensBefore;
 mod options;
 mod output;
 mod places;

@@ -2,7 +2,7 @@
 
 use super::walk::{find, landed_root};
 use super::{Held, Target, Tree, MOST_ROUNDS};
-use crate::resolve::mount::{Budget, Mounts};
+use crate::resolve::mount::Budget;
 use crate::resolve::{Depth, Holding, Loc, Resolver};
 use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
@@ -90,7 +90,6 @@ impl Tree {
         named: &[(Loc, Target)],
         places: &[Option<Loc>],
         lands: &[Option<Loc>],
-        mounts: &Mounts,
         budget: &Budget,
     ) {
         let mut plain = paths.clone();
@@ -105,7 +104,7 @@ impl Tree {
         let mut links: Vec<(u32, Held, Option<Loc>)> = Vec::with_capacity(named.len());
         for (((spelled, _), place), landed) in named.iter().zip(places).zip(lands) {
             let at = place.as_ref().unwrap_or(spelled);
-            let Some(node) = self.node_of(at, mounts, budget) else {
+            let Some(node) = self.node_of(at, budget) else {
                 continue;
             };
             let own = match landed {
@@ -126,7 +125,7 @@ impl Tree {
                 .map(|(_, own, landed)| {
                     let below = landed
                         .as_ref()
-                        .and_then(|loc| self.node_of(loc, mounts, budget))
+                        .and_then(|loc| self.node_of(loc, budget))
                         .and_then(|node| self.nodes[node as usize].held.as_ref());
                     below.map_or_else(|| own.clone(), |below| own.max(below))
                 })
@@ -177,7 +176,7 @@ impl Tree {
     }
 
     /// The node `loc` (already landed) is, when it is in the tree.
-    pub(super) fn node_of(&self, loc: &Loc, _mounts: &Mounts, budget: &Budget) -> Option<u32> {
+    pub(super) fn node_of(&self, loc: &Loc, budget: &Budget) -> Option<u32> {
         let mut at = self.root(&loc.root)?;
         for part in &loc.parts {
             at = self.child(at, part, &loc.root, budget)?;
@@ -193,7 +192,7 @@ impl Tree {
                 reaches: false,
             });
         }
-        let node = self.node_of(loc, &Mounts::default(), budget)?;
+        let node = self.node_of(loc, budget)?;
         self.nodes[node as usize].held.clone()
     }
 

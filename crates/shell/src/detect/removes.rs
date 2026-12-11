@@ -9,6 +9,15 @@ use crate::said::Said;
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
+/// How the wildcards of a delete match: whether the program matches names
+/// that start with a dot itself, and which names of file it may act on, when
+/// it is a search.
+#[derive(Clone, Copy, Default)]
+struct Matching<'a> {
+    hidden: bool,
+    picks: Option<&'a dyn Fn(&str) -> bool>,
+}
+
 /// What a program deletes of a link it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OfLink {
@@ -38,7 +47,7 @@ impl Checker<'_> {
                 } else {
                     OfLink::Itself
                 };
-                checker.delete_one(unit, target, verb, false, None, link);
+                checker.delete_one(unit, target, verb, &Matching::default(), link);
             });
         }
     }
@@ -52,7 +61,15 @@ impl Checker<'_> {
         verb: &str,
         hidden: bool,
     ) {
-        self.delete_picked(unit, targets, verb, hidden, None);
+        self.delete_picked(
+            unit,
+            targets,
+            verb,
+            &Matching {
+                hidden,
+                picks: None,
+            },
+        );
     }
 
     /// [`Checker::delete`] of what a search finds, where `picks` says which
@@ -64,7 +81,15 @@ impl Checker<'_> {
         verb: &str,
         picks: &dyn Fn(&str) -> bool,
     ) {
-        self.delete_picked(unit, targets, verb, false, Some(picks));
+        self.delete_picked(
+            unit,
+            targets,
+            verb,
+            &Matching {
+                hidden: false,
+                picks: Some(picks),
+            },
+        );
     }
 
     fn delete_picked(
@@ -72,12 +97,11 @@ impl Checker<'_> {
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
-        hidden: bool,
-        picks: Option<&dyn Fn(&str) -> bool>,
+        matching: &Matching<'_>,
     ) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, hidden, picks, OfLink::Followed);
+                checker.delete_one(unit, target, verb, matching, OfLink::Followed);
             });
         }
     }
@@ -89,10 +113,10 @@ impl Checker<'_> {
         unit: &Unit,
         target: &Arg,
         verb: &str,
-        hidden: bool,
-        picks: Option<&dyn Fn(&str) -> bool>,
+        matching: &Matching<'_>,
         link: OfLink,
     ) {
+        let Matching { hidden, picks } = *matching;
         {
             let (found, listed_hidden) = self.expand(unit, target);
             let scope = Scope {
