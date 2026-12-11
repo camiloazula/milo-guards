@@ -45,125 +45,142 @@ pub(super) struct XargsOptions {
 /// `--max-lines`) takes no word of its own.
 pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
     let names: Vec<&str> = XARGS_LONG.iter().map(|(name, _)| *name).collect();
-    let mut replace = None;
-    let mut arg_file = None;
-    let mut at = 0;
-    while let Some(arg) = args.get(at) {
+    let mut found = XargsOptions {
+        at: 0,
+        replace: None,
+        arg_file: None,
+    };
+    while let Some(arg) = args.get(found.at) {
         let Some(text) = arg.known() else {
             // An option whose value is only known when it runs, attached to
             // it (`--max-args="$N"`, `-n$N`), is one word of xargs's own; one
             // whose value says what xargs puts the words in place of, or
             // where it reads them from, is not read.
             if xargs_valued(arg, &names) {
-                at += 1;
+                found.at += 1;
                 continue;
             }
             break;
         };
-        match text {
+        found.at += match text {
             "-I" | "-J" => {
-                replace = args.get(at + 1).and_then(Arg::known).map(str::to_string);
-                at += 2;
+                found.replace = args
+                    .get(found.at + 1)
+                    .and_then(Arg::known)
+                    .map(str::to_string);
+                2
             }
             "-a" => {
-                arg_file = args.get(at + 1).cloned();
-                at += 2;
+                found.arg_file = args.get(found.at + 1).cloned();
+                2
             }
-            "-n" | "-P" | "-L" | "-s" | "-d" | "-E" | "-R" | "-S" => at += 2,
+            "-n" | "-P" | "-L" | "-s" | "-d" | "-E" | "-R" | "-S" => 2,
             text if text.starts_with("--") && text.len() > 2 => {
-                let (name, value) = text[2..]
-                    .split_once('=')
-                    .map_or((&text[2..], None), |(name, value)| (name, Some(value)));
-                let found = unit::long_named(name, &names)
-                    .and_then(|full| XARGS_LONG.iter().find(|(known, _)| *known == full));
-                match found {
-                    Some(("replace", _)) => {
-                        replace = Some(value.unwrap_or("{}").to_string());
-                        at += 1;
-                    }
-                    Some(("arg-file", _)) => {
-                        arg_file = match value {
-                            Some(value) => Some(Arg::Known(value.to_string())),
-                            None => args.get(at + 1).cloned(),
-                        };
-                        at += if value.is_some() { 1 } else { 2 };
-                    }
-                    Some((_, Some(true))) if value.is_none() => at += 2,
-                    _ => at += 1,
-                }
+                found.long_option(&text[2..], args, &names)
             }
             text if text.starts_with("-I") => {
-                replace = Some(text[2..].to_string());
-                at += 1;
+                found.replace = Some(text[2..].to_string());
+                1
             }
             text if text.starts_with("-i") => {
-                replace = Some(if text.len() > 2 {
+                found.replace = Some(if text.len() > 2 {
                     text[2..].to_string()
                 } else {
                     "{}".to_string()
                 });
-                at += 1;
+                1
             }
-            // A cluster of flags that ends in one that takes a value
-            // (`-0a FILE`, `-tn 1`) takes the next word as that value, and
-            // one with it attached (`-0aFILE`) takes none. `-e`, `-i` and
-            // `-l` take only the rest of their word, so the cluster ends at
-            // the first of them.
-            text if text.starts_with('-') && text.len() > 1 => {
-                let bundle = &text[1..];
-                let valued = bundle
-                    .char_indices()
-                    .find(|(_, letter)| "adEILnPsRSJeil".contains(*letter));
-                at += match valued {
-                    Some((place, letter @ ('I' | 'J'))) => {
-                        // The string `-I` and `-J` put each word in place of:
-                        // the rest of the word, or the next one.
-                        let rest = &bundle[place + letter.len_utf8()..];
-                        if rest.is_empty() {
-                            replace = args.get(at + 1).and_then(Arg::known).map(str::to_string);
-                            2
-                        } else {
-                            replace = Some(rest.to_string());
-                            1
-                        }
-                    }
-                    // `-i` takes only the rest of its word as its string, and
-                    // `{}` without one.
-                    Some((place, 'i')) => {
-                        let rest = &bundle[place + 1..];
-                        replace = Some(if rest.is_empty() {
-                            "{}".to_string()
-                        } else {
-                            rest.to_string()
-                        });
-                        1
-                    }
-                    Some((place, 'a')) => {
-                        let rest = &bundle[place + 1..];
-                        if rest.is_empty() {
-                            arg_file = args.get(at + 1).cloned();
-                            2
-                        } else {
-                            arg_file = Some(Arg::Known(rest.to_string()));
-                            1
-                        }
-                    }
-                    Some((place, letter))
-                        if place + letter.len_utf8() == bundle.len()
-                            && !matches!(letter, 'e' | 'i' | 'l') =>
-                    {
-                        2
-                    }
-                    _ => 1,
-                };
-            }
+            text if text.starts_with('-') && text.len() > 1 => found.bundle(&text[1..], args),
             _ => break,
+        };
+    }
+    found
+}
+
+impl XargsOptions {
+    /// Read the long option `long`, the word without its `--`: how many words
+    /// it takes.
+    fn long_option(&mut self, long: &str, args: &[Arg], names: &[&str]) -> usize {
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        let found = unit::long_named(name, names)
+            .and_then(|full| XARGS_LONG.iter().find(|(known, _)| *known == full));
+        match found {
+            Some(("replace", _)) => {
+                self.replace = Some(value.unwrap_or("{}").to_string());
+                1
+            }
+            Some(("arg-file", _)) => {
+                self.arg_file = match value {
+                    Some(value) => Some(Arg::Known(value.to_string())),
+                    None => args.get(self.at + 1).cloned(),
+                };
+                if value.is_some() {
+                    1
+                } else {
+                    2
+                }
+            }
+            Some((_, Some(true))) if value.is_none() => 2,
+            _ => 1,
         }
     }
-    XargsOptions {
-        at,
-        replace,
-        arg_file,
+
+    /// Read a cluster of flags, the word without its `-`: how many words it
+    /// takes. One that ends in a flag that takes a value (`-0a FILE`, `-tn 1`)
+    /// takes the next word as that value, and one with it attached
+    /// (`-0aFILE`) takes none. `-e`, `-i` and `-l` take only the rest of their
+    /// word, so the cluster ends at the first of them.
+    fn bundle(&mut self, bundle: &str, args: &[Arg]) -> usize {
+        let valued = bundle
+            .char_indices()
+            .find(|(_, letter)| "adEILnPsRSJeil".contains(*letter));
+        match valued {
+            Some((place, letter @ ('I' | 'J'))) => {
+                // The string `-I` and `-J` put each word in place of: the
+                // rest of the word, or the next one.
+                let rest = &bundle[place + letter.len_utf8()..];
+                if rest.is_empty() {
+                    self.replace = args
+                        .get(self.at + 1)
+                        .and_then(Arg::known)
+                        .map(str::to_string);
+                    2
+                } else {
+                    self.replace = Some(rest.to_string());
+                    1
+                }
+            }
+            // `-i` takes only the rest of its word as its string, and `{}`
+            // without one.
+            Some((place, 'i')) => {
+                let rest = &bundle[place + 1..];
+                self.replace = Some(if rest.is_empty() {
+                    "{}".to_string()
+                } else {
+                    rest.to_string()
+                });
+                1
+            }
+            Some((place, 'a')) => {
+                let rest = &bundle[place + 1..];
+                if rest.is_empty() {
+                    self.arg_file = args.get(self.at + 1).cloned();
+                    2
+                } else {
+                    self.arg_file = Some(Arg::Known(rest.to_string()));
+                    1
+                }
+            }
+            Some((place, letter))
+                if place + letter.len_utf8() == bundle.len()
+                    && !matches!(letter, 'e' | 'i' | 'l') =>
+            {
+                2
+            }
+            _ => 1,
+        }
     }
 }
 
