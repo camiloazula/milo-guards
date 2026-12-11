@@ -1,0 +1,307 @@
+//! Matching names and patterns: case and canonical folding, a pattern part
+//! against a name, and a whole pattern against the names of a path.
+
+use super::windows::{short_form, short_name};
+use super::Flavour;
+use crate::canonical;
+use crate::spelling::glob;
+
+/// Whether a spelled name is the protected `name`: the same without case on
+/// every host (some file systems on POSIX hosts ignore it, and what a
+/// protected path is spelled as is the caller's to say), canonically the
+/// same (see [`same_canonical`]), or, on Windows, its 8.3 short name.
+pub(super) fn same_name(spelled: &str, name: &str, windows: bool) -> bool {
+    same_fold(spelled, name)
+        || same_canonical(spelled, name)
+        || (windows && spelled.contains('~') && short_name(spelled, name))
+}
+
+/// Whether two names that are not both ASCII are canonically the same
+/// without case: equal once decomposed ([`canonical::decomposed`]), by
+/// [`fold`]. APFS and HFS+ open `café` spelled with one `é` or with `e` and a
+/// combining accent as one file, and HFS+ keeps the second on disk. Names
+/// that differ in their marks stay apart. A place is never judged the
+/// workspace by it: [`Loc::holds`] compares the workspace as spelled; only
+/// [`Resolver::workspace_of`], which folds case as well, reads either
+/// spelling as the workspace's.
+pub(super) fn same_canonical(a: &str, b: &str) -> bool {
+    !(a.is_ascii() && b.is_ascii()) && {
+        let (a, b) = (canonical::decomposed(a), canonical::decomposed(b));
+        a.iter().map(|&c| fold(c)).eq(b.iter().map(|&c| fold(c)))
+    }
+}
+
+/// The most parts of one pattern that are read as `.` and `..`: each makes
+/// three readings, so more would be too many to read.
+pub(crate) const MOST_CLIMBING: usize = 4;
+
+/// The other readings of a POSIX pattern with parts that can match `..`: a
+/// part that starts with a literal dot and matches `..` (`.*`, `.?`, `.[.]`,
+/// `.[!a]`) stands for `.` and `..` as well as the names it picks, in an old
+/// shell that matches them (bash 3.2, dash; bash 5 and zsh do not, and the
+/// guard cannot know which runs the line). Each reading puts `.` or `..`
+/// for such a part; none when no part can. PowerShell and cmd wildcards are
+/// not read this way.
+pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
+    if flavour != Flavour::Posix || !text.contains('.') || !glob::has_wildcard(text) {
+        return Vec::new();
+    }
+    let parts: Vec<&str> = text.split('/').collect();
+    let can: Vec<usize> = parts
+        .iter()
+        .enumerate()
+        .filter(|(_, part)| {
+            part.starts_with('.')
+                && glob::has_wildcard(part)
+                && glob::matches(part, "..", Flavour::Posix, false)
+        })
+        .map(|(at, _)| at)
+        .take(MOST_CLIMBING)
+        .collect();
+    if can.is_empty() {
+        return Vec::new();
+    }
+    // Each such part is its own name (0), `.` (1) or `..` (2); all names is
+    // the text itself.
+    let total = 3_usize.pow(u32::try_from(can.len()).unwrap_or(0));
+    (1..total)
+        .map(|mut choice| {
+            let mut read = parts.clone();
+            for &at in &can {
+                read[at] = match choice % 3 {
+                    1 => ".",
+                    2 => "..",
+                    _ => read[at],
+                };
+                choice /= 3;
+            }
+            read.join("/")
+        })
+        .collect()
+}
+
+/// `c` as the widest reading of "the same without case" has it: the one
+/// character its upper case is, then the one its lower case is, so the long
+/// s `ſ`, the Kelvin sign `K`, the Ångström sign `Å`, the Ohm sign `Ω` and the
+/// capital sharp s `ẞ` are an `s`, a `k`, an `å`, an `ω` and a `ß`; a
+/// character whose case is more than one stays itself. APFS folds this far;
+/// NTFS does not (its table maps `ſ` up and leaves the signs alone), so this
+/// is used only where matching too much fails closed (the home directory,
+/// the sensitive places, protected paths and `.git`), and never for the
+/// workspace or a temporary folder, where it would make another folder the
+/// agent's own.
+pub(super) fn fold(c: char) -> char {
+    let upper = single(c.to_uppercase()).unwrap_or(c);
+    single(upper.to_lowercase()).unwrap_or(upper)
+}
+
+/// The one character `chars` yields; `None` for none or several.
+pub(super) fn single(mut chars: impl Iterator<Item = char>) -> Option<char> {
+    let only = chars.next()?;
+    chars.next().is_none().then_some(only)
+}
+
+/// Whether two names are the same without case, by [`fold`].
+pub(super) fn same_fold(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+        || (!(a.is_ascii() && b.is_ascii()) && a.chars().map(fold).eq(b.chars().map(fold)))
+}
+
+/// Whether a pattern part can pick `name`, the name of a protected path or
+/// of a secret the caller named: as [`pattern_matches`], or as the name
+/// itself, spelled out. A shell that finds no match for a pattern hands it on
+/// as written (`cat app/[id]/x.json` opens `app/[id]/x.json` when `[id]`
+/// matches no `i` or `d`), and a word the line quotes, escapes or gives a
+/// literal path parameter is that name, so a bracket or a star there may be a
+/// character of the name. Matching it too fails closed.
+pub(super) fn named_matches(
+    part: &str,
+    name: &str,
+    flavour: Flavour,
+    hidden: bool,
+    windows: bool,
+) -> bool {
+    pattern_matches(part, name, flavour, hidden, windows)
+        // A name with a wildcard character in it can be a pattern part
+        // spelled out that the pattern does not match, and a name that is not
+        // all ASCII can be the same name by a fold the pattern does not make
+        // (`ſ` for `s`, the Kelvin sign for `k`); any other is read as the
+        // pattern reads it already.
+        || ((has_wild_character(name) || !(part.is_ascii() && name.is_ascii()))
+            && same_name(part, name, windows))
+}
+
+/// Whether a name holds a character a pattern reads as a wildcard.
+pub(super) fn has_wild_character(name: &str) -> bool {
+    name.bytes()
+        .any(|byte| matches!(byte, b'*' | b'?' | b'[' | b']' | b'`'))
+}
+
+/// Whether a pattern part can pick `name`, or on Windows its short name,
+/// without case.
+pub(super) fn pattern_matches(
+    part: &str,
+    name: &str,
+    flavour: Flavour,
+    hidden: bool,
+    windows: bool,
+) -> bool {
+    if !could_pick(part, name, windows) {
+        return false;
+    }
+    let fold = |part: &str, name: &str| {
+        if is_plain_pattern(part) && name.is_ascii() {
+            return plain_matches(part.as_bytes(), name.as_bytes(), hidden);
+        }
+        glob::matches(part, name, flavour, hidden)
+            || glob::matches(&part.to_lowercase(), &name.to_lowercase(), flavour, hidden)
+    };
+    // A pattern and a name that are not both ASCII are matched as well with
+    // the marks of both dropped, as APFS and HFS+ read them: the disk may keep
+    // either canonical spelling, so `caf?` and `caf[é]` pick `café` both ways
+    // (see [`same_canonical`]). Every caller fails closed on a match too many.
+    fold(part, name)
+        || (!(part.is_ascii() && name.is_ascii())
+            && fold(
+                &canonical::without_marks(part),
+                &canonical::without_marks(name),
+            ))
+        || (windows && short_form(name).is_some_and(|short| fold(part, &short)))
+}
+
+/// Whether a pattern part may pick `name` (see [`pattern_matches`]), by a
+/// test that is cheaper than matching and never says no where matching says
+/// yes: a pattern is matched against every protected path, startup file and
+/// secret below its folder, and a line can hold thousands of patterns, each
+/// its own (PowerShell's `sc *a0 x;.\b;sc *a1 x;.\b;…` to the length limit
+/// took half a second).
+///
+/// Every letter and digit of the part before its first `[` (a class) and
+/// first backtick (which makes the next character itself on Windows) is a
+/// literal of every reading of it, as written and in lower case, and a
+/// literal takes one character of the name. An ASCII name holds no other
+/// character that such a literal takes without case, and its short name
+/// holds none but the name's own, `~`, `1` and `.`, so a name without one of
+/// them, in any case, is not picked. A name that is not ASCII is matched, as
+/// a character of it may be one of these without case (the Kelvin sign is a
+/// `k`).
+pub(super) fn could_pick(part: &str, name: &str, windows: bool) -> bool {
+    !name.is_ascii()
+        || part
+            .bytes()
+            .take_while(|byte| !matches!(byte, b'[' | b'`'))
+            .filter(u8::is_ascii_alphanumeric)
+            .all(|needed| {
+                (windows && needed == b'1')
+                    || name.bytes().any(|byte| byte.eq_ignore_ascii_case(&needed))
+            })
+}
+
+/// Whether a pattern part is ASCII with no class and no backtick: one whose
+/// every character is a `*`, a `?` or itself, in every flavour and reading,
+/// which [`plain_matches`] reads.
+pub(super) fn is_plain_pattern(part: &str) -> bool {
+    part.is_ascii() && !part.contains(['[', '`'])
+}
+
+/// [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name,
+/// without building the pattern's tokens or a name in lower case for each
+/// name: as written and in lower case, the two readings of such a part pick
+/// a name the same without case in ASCII, which this matches. `hidden` is as
+/// for [`glob::matches`]: without it a name that starts with `.` is picked
+/// only by a part that starts with one.
+pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: bool) -> bool {
+    if !hidden && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
+        return false;
+    }
+    let (mut at, mut on) = (0, 0);
+    // Where the last `*` was and the name position it has taken up to.
+    let mut star: Option<(usize, usize)> = None;
+    while on < name.len() {
+        match part.get(at) {
+            Some(b'*') => {
+                star = Some((at, on));
+                at += 1;
+            }
+            Some(&byte) if byte == b'?' || byte.eq_ignore_ascii_case(&name[on]) => {
+                at += 1;
+                on += 1;
+            }
+            _ => match star {
+                Some((from, taken)) => {
+                    star = Some((from, taken + 1));
+                    at = from + 1;
+                    on = taken + 1;
+                }
+                None => return false,
+            },
+        }
+    }
+    part[at..].iter().all(|byte| *byte == b'*')
+}
+
+/// Whether a pattern part is nothing but two or more stars.
+pub(super) fn is_globstar(part: &str) -> bool {
+    part.len() >= 2 && part.bytes().all(|b| b == b'*')
+}
+
+/// Whether the pattern parts `tail` pick the names `names` in order. A part
+/// that is nothing but two or more stars may stand for any number of names
+/// (a shell with `globstar`) that a `*` could match, all the rest of them
+/// when it is the last, and the last name itself too. `whole` asks that every name be reached; when
+/// it is not, a pattern that ends first picks the folder holding the rest.
+/// The pattern going on past the last name is below it, which counts only
+/// when `below` says the last name is a folder.
+pub(super) fn picks(
+    tail: &[&str],
+    names: &[String],
+    whole: bool,
+    below: bool,
+    matches: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    picks_from_each(tail, names, whole, below, matches)[0]
+}
+
+/// [`picks`] for every part the pattern may start at: entry `i` says whether
+/// the parts `tail[i..]` pick `names`. The table is built from the end, so
+/// asking it of every start costs no more than asking it of the first, where
+/// a call of [`picks`] for each start took time in the square of the
+/// pattern's length.
+pub(super) fn picks_from_each(
+    tail: &[&str],
+    names: &[String],
+    whole: bool,
+    below: bool,
+    matches: &dyn Fn(&str, &str) -> bool,
+) -> Vec<bool> {
+    // `reach[j]`: parts `i..` pick names `j..`, built from the end.
+    let mut reach = vec![false; names.len() + 1];
+    let mut starts = vec![false; tail.len() + 1];
+    // Whether the parts `i..` are all globstars, kept as `i` comes down, so
+    // no row reads the rest of the pattern again.
+    let mut globstars = true;
+    for i in (0..=tail.len()).rev() {
+        globstars &= tail.get(i).is_none_or(|part| is_globstar(part));
+        let mut row = vec![false; names.len() + 1];
+        for j in (0..=names.len()).rev() {
+            row[j] = if j == names.len() {
+                // Every name reached: more of the pattern goes below the
+                // last one, which only a folder has.
+                below || globstars
+            } else if i == tail.len() {
+                !whole
+            } else if is_globstar(tail[i]) {
+                // As many names as it takes, the last one included: a name
+                // the stars take is what a part after them goes below.
+                i + 1 == tail.len()
+                    || reach[j]
+                    || (matches("*", &names[j]) && row.get(j + 1).copied().unwrap_or(false))
+            } else {
+                matches(tail[i], &names[j]) && reach.get(j + 1).copied().unwrap_or(false)
+            };
+        }
+        starts[i] = row[0];
+        reach = row;
+    }
+    starts
+}
