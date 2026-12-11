@@ -4,6 +4,7 @@
 use tree_sitter::Node;
 
 use super::{bare, unwrap, written, HOOKS};
+use crate::powershell::kinds;
 use crate::unit::Split;
 use crate::{unit, Rule};
 
@@ -15,7 +16,7 @@ use crate::{unit, Rule};
 pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
     let name = member.named_child(0)?;
     match name.kind() {
-        "simple_name" => Some(bare(unit::text(&name, source))),
+        kinds::SIMPLE_NAME => Some(bare(unit::text(&name, source))),
         _ => plain_text(name, source),
     }
 }
@@ -23,15 +24,15 @@ pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
 /// The text a string literal holds, in lower case, when nothing in it is only
 /// known when it runs: single-quoted, or double-quoted with no `$` part.
 pub(crate) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
-    if node.kind() != "string_literal" {
+    if node.kind() != kinds::STRING_LITERAL {
         return None;
     }
     let text = unit::text(&node, source);
     let quote = text.chars().next()?;
     let inner = text.get(1..text.len().checked_sub(1)?)?;
     let plain = match node.named_child(0) {
-        Some(part) if part.kind() == "verbatim_string_characters" => quote == '\'',
-        Some(part) if part.kind() == "expandable_string_literal" => {
+        Some(part) if part.kind() == kinds::VERBATIM_STRING_CHARACTERS => quote == '\'',
+        Some(part) if part.kind() == kinds::EXPANDABLE_STRING_LITERAL => {
             quote == '"' && part.named_child_count() == 0
         }
         _ => false,
@@ -53,7 +54,7 @@ pub(super) fn member(node: Node<'_>, source: &str) -> Option<String> {
     let mut cursor = node.walk();
     let name = node
         .named_children(&mut cursor)
-        .filter(|child| child.kind() == "member_name")
+        .filter(|child| child.kind() == kinds::MEMBER_NAME)
         .last()?;
     Some(bare(unit::text(&name, source)))
 }
@@ -82,10 +83,10 @@ pub(crate) fn hook(split: &mut Split, node: Node<'_>, source: &str) {
 pub(crate) fn assigned_member(node: Node<'_>, source: &str) -> Option<String> {
     let mut left = node.named_child(0)?;
     // The grammar wraps the target in a chain of one-child nodes.
-    while left.kind() != "member_access" && left.named_child_count() == 1 {
+    while left.kind() != kinds::MEMBER_ACCESS && left.named_child_count() == 1 {
         left = left.named_child(0)?;
     }
-    if left.kind() != "member_access" {
+    if left.kind() != kinds::MEMBER_ACCESS {
         return None;
     }
     member(left, source)
@@ -97,7 +98,7 @@ pub(crate) fn sets_hook(node: Node<'_>, source: &str) -> bool {
     let mut cursor = node.walk();
     let member = node
         .named_children(&mut cursor)
-        .find(|child| child.kind() == "member_name");
+        .find(|child| child.kind() == kinds::MEMBER_NAME);
     member
         .and_then(|member| called(member, source))
         .and_then(|method| {
@@ -138,7 +139,7 @@ pub(crate) fn hook_call(
 pub(crate) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
     let list = children
         .iter()
-        .find(|child| child.kind() == "argument_list")?;
+        .find(|child| child.kind() == kinds::ARGUMENT_LIST)?;
     list.named_child(0)?.named_child(0)
 }
 
@@ -147,7 +148,7 @@ pub(crate) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tr
 pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
     let mut node = first_argument(children)?;
     loop {
-        if node.kind() == "string_literal" {
+        if node.kind() == kinds::STRING_LITERAL {
             return Some(node);
         }
         if node.named_child_count() != 1 {
@@ -163,10 +164,10 @@ pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree
 /// the chain goes on.
 pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option<Node<'tree>>) {
     match node.kind() {
-        "element_access" | "invokation_expression" => {
+        kinds::ELEMENT_ACCESS | kinds::INVOKATION_EXPRESSION => {
             let mut cursor = node.walk();
             let named = node.named_children(&mut cursor).skip(1).any(|part| {
-                let parts = if part.kind() == "argument_list" {
+                let parts = if part.kind() == kinds::ARGUMENT_LIST {
                     part.named_child(0).map_or(Vec::new(), |list| {
                         let mut cursor = list.walk();
                         list.named_children(&mut cursor).collect()
@@ -180,7 +181,7 @@ pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option
                 return (true, None);
             }
         }
-        "member_access" | "parenthesized_expression" => {}
+        kinds::MEMBER_ACCESS | kinds::PARENTHESIZED_EXPRESSION => {}
         _ => return (false, None),
     }
     (false, node.named_child(0).map(unwrap))
@@ -189,7 +190,8 @@ pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option
 /// Whether an expression is text that names a hook (`'CommandNotFoundAction'`).
 pub(super) fn hook_text(node: Node<'_>, source: &str) -> bool {
     let node = unwrap(node);
-    node.kind() == "string_literal" && HOOKS.contains(&bare(unit::text(&node, source)).as_str())
+    node.kind() == kinds::STRING_LITERAL
+        && HOOKS.contains(&bare(unit::text(&node, source)).as_str())
 }
 
 /// Whether any argument a method call is given is `test`; `children` are the
@@ -197,7 +199,7 @@ pub(super) fn hook_text(node: Node<'_>, source: &str) -> bool {
 pub(crate) fn any_argument(children: &[Node<'_>], test: impl Fn(Node<'_>) -> bool) -> bool {
     let Some(list) = children
         .iter()
-        .find(|child| child.kind() == "argument_list")
+        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
         .and_then(|list| list.named_child(0))
     else {
         return false;
@@ -211,9 +213,9 @@ pub(crate) fn any_argument(children: &[Node<'_>], test: impl Fn(Node<'_>) -> boo
 /// grammar wraps it; `None` when it sets a variable.
 pub(crate) fn assigned_target(node: Node<'_>) -> Option<Node<'_>> {
     let mut left = node.named_child(0)?;
-    if left.kind() == "left_assignment_expression" {
+    if left.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         left = left.named_child(0)?;
     }
     let left = unwrap(left);
-    matches!(left.kind(), "member_access" | "element_access").then_some(left)
+    matches!(left.kind(), kinds::MEMBER_ACCESS | kinds::ELEMENT_ACCESS).then_some(left)
 }

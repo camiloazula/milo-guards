@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use super::blocks;
+use crate::powershell::kinds;
 use crate::unit;
 
 mod session;
@@ -115,10 +116,10 @@ impl Variables {
             let set = set
                 || matches!(
                     node.kind(),
-                    "left_assignment_expression" | "script_parameter"
+                    kinds::LEFT_ASSIGNMENT_EXPRESSION | kinds::SCRIPT_PARAMETER
                 );
             match node.kind() {
-                "variable" => {
+                kinds::VARIABLE => {
                     let text = unit::text(&node, source);
                     // A splat may hold `-OutVariable sb`, unless it is a
                     // table the line writes out (see below).
@@ -134,15 +135,15 @@ impl Variables {
                     let at = last_use.entry(name).or_default();
                     *at = (*at).max(node.start_byte());
                 }
-                "foreach_statement" => {
+                kinds::FOREACH_STATEMENT => {
                     let mut cursor = node.walk();
                     for child in node.named_children(&mut cursor) {
-                        if child.kind() == "variable" {
+                        if child.kind() == kinds::VARIABLE {
                             *sets.entry(normal(unit::text(&child, source))).or_default() += 2;
                         }
                     }
                 }
-                "assignment_expression" => {
+                kinds::ASSIGNMENT_EXPRESSION => {
                     if let Some((name, value)) = candidate(node, source, &top) {
                         candidates.push((name, value));
                     }
@@ -158,7 +159,7 @@ impl Variables {
                         }
                     }
                 }
-                "pipeline_chain" => {
+                kinds::PIPELINE_CHAIN => {
                     let mut cursor = node.walk();
                     piped.extend(
                         node.named_children(&mut cursor)
@@ -166,10 +167,10 @@ impl Variables {
                             .map(|stage| stage.id()),
                     );
                 }
-                "command" => {
+                kinds::COMMAND => {
                     all &= !sets_variables(node, source, piped.contains(&node.id()));
                     unread |= node.child(0).is_some_and(|first| {
-                        first.kind() == "command_invokation_operator"
+                        first.kind() == kinds::COMMAND_INVOKATION_OPERATOR
                             && unit::text(&first, source) == "."
                     }) || command_name(node, source).is_some_and(|name| {
                         matches!(super::canonical(&name), "import-module" | "ipmo")
@@ -179,17 +180,17 @@ impl Variables {
                 }
                 // `data sb { … }` sets `$sb`; a trap may run before an
                 // assignment the line makes ahead of it.
-                "data_statement" | "trap_statement" => all = false,
-                "type_spec" => {
+                kinds::DATA_STATEMENT | kinds::TRAP_STATEMENT => all = false,
+                kinds::TYPE_SPEC => {
                     let spec = unit::text(&node, source).to_ascii_lowercase();
                     all &= spec != "ref" && !spec.contains("psreference");
                 }
-                "member_name" => {
+                kinds::MEMBER_NAME => {
                     all &= blocks::called(node, source).is_some_and(|name| {
                         !(VARIABLE_MEMBERS.contains(&name.as_str()) || (set && name == "value"))
                     });
                 }
-                "generic_token" | "string_literal" => {
+                kinds::GENERIC_TOKEN | kinds::STRING_LITERAL => {
                     // A path on the `Variable:` or `Alias:` drive, and a
                     // member `ForEach-Object` is given by name.
                     let text = unit::text(&node, source).to_ascii_lowercase();
@@ -199,14 +200,14 @@ impl Variables {
                         && !VARIABLE_MEMBERS.contains(&bare.as_str())
                         && bare != "value";
                 }
-                "member_access" | "element_access" | "invokation_expression" => {
+                kinds::MEMBER_ACCESS | kinds::ELEMENT_ACCESS | kinds::INVOKATION_EXPRESSION => {
                     // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
                     // change what it is called on, and a member or item set
                     // changes a table or list another variable may hold.
-                    changes |= node.kind() == "invokation_expression" || set;
+                    changes |= node.kind() == kinds::INVOKATION_EXPRESSION || set;
                     if let Some(object) = node.named_child(0) {
                         let object = unwrap_parens(object);
-                        if object.kind() == "variable" {
+                        if object.kind() == kinds::VARIABLE {
                             reached.insert(normal(unit::text(&object, source)));
                         }
                     }
@@ -272,7 +273,7 @@ impl Variables {
     /// where it is used, when the line shows it.
     pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<Held> {
         let node = blocks::unwrap(node);
-        if node.kind() != "variable" {
+        if node.kind() != kinds::VARIABLE {
             return None;
         }
         let text = unit::text(&node, source);
@@ -291,7 +292,7 @@ impl Variables {
     pub(super) fn splat(&self, node: Node<'_>, source: &str) -> Option<&[(String, String)]> {
         let node = blocks::unwrap(node);
         let text = unit::text(&node, source);
-        if node.kind() != "variable" || !text.starts_with('@') || text.contains(':') {
+        if node.kind() != kinds::VARIABLE || !text.starts_with('@') || text.contains(':') {
             return None;
         }
         let value = self.known.get(&normal(text))?;
@@ -341,7 +342,7 @@ impl Variables {
                 }
                 passed.push((node.id(), obscure));
                 match node.kind() {
-                    "member_access" | "invokation_expression" => {
+                    kinds::MEMBER_ACCESS | kinds::INVOKATION_EXPRESSION => {
                         let name =
                             member_name(node).and_then(|member| blocks::called(member, source));
                         match name {
@@ -349,7 +350,7 @@ impl Variables {
                                 break 'found true;
                             }
                             Some(name)
-                                if node.kind() == "member_access"
+                                if node.kind() == kinds::MEMBER_ACCESS
                                     && !matches!(
                                         name.as_str(),
                                         "psobject" | "psbase" | "psadapted" | "psextended"
@@ -357,10 +358,10 @@ impl Variables {
                             _ => obscure = true,
                         }
                     }
-                    "element_access" => obscure = true,
-                    "parenthesized_expression" => {}
-                    "command" => break 'found obscure && reads_session(node, source),
-                    "variable" => {
+                    kinds::ELEMENT_ACCESS => obscure = true,
+                    kinds::PARENTHESIZED_EXPRESSION => {}
+                    kinds::COMMAND => break 'found obscure && reads_session(node, source),
+                    kinds::VARIABLE => {
                         let text = unit::text(&node, source);
                         let name = normal(text);
                         break 'found obscure
@@ -451,16 +452,16 @@ pub(super) fn root_link<'tree>(
     node: Node<'tree>,
     source: &str,
 ) -> Result<Node<'tree>, Option<String>> {
-    if node.kind() == "left_assignment_expression" {
+    if node.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         return node.named_child(0).ok_or(None);
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "member_access"
-        | "element_access"
-        | "invokation_expression"
-        | "parenthesized_expression" => node.named_child(0).ok_or(None),
-        "variable" => Err(Some(normal(unit::text(&node, source)))),
+        kinds::MEMBER_ACCESS
+        | kinds::ELEMENT_ACCESS
+        | kinds::INVOKATION_EXPRESSION
+        | kinds::PARENTHESIZED_EXPRESSION => node.named_child(0).ok_or(None),
+        kinds::VARIABLE => Err(Some(normal(unit::text(&node, source)))),
         _ => Err(None),
     }
 }
@@ -470,11 +471,11 @@ pub(super) fn root_link<'tree>(
 fn single(node: Node<'_>, source: &str) -> Option<String> {
     let left = node.named_child(0)?;
     let mut target = left;
-    if target.kind() == "left_assignment_expression" {
+    if target.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         target = target.named_child(0)?;
     }
     let target = blocks::unwrap(target);
-    (target.kind() == "variable").then(|| normal(unit::text(&target, source)))
+    (target.kind() == kinds::VARIABLE).then(|| normal(unit::text(&target, source)))
 }
 
 /// A variable the assignment `node` sets for certain: a plain `=` to a
@@ -490,7 +491,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     let mut cursor = node.walk();
     let operator = node
         .children(&mut cursor)
-        .find(|child| child.kind() == "assignement_operator")?;
+        .find(|child| child.kind() == kinds::ASSIGNEMENT_OPERATOR)?;
     if unit::text(&operator, source) != "=" {
         return None;
     }
@@ -505,7 +506,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     };
     let collection = matches!(
         blocks::unwrap(value).kind(),
-        "array_literal_expression" | "hash_literal_expression"
+        kinds::ARRAY_LITERAL_EXPRESSION | kinds::HASH_LITERAL_EXPRESSION
     );
     Some((
         name,
@@ -526,7 +527,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
 /// it binds stay few. `None` for anything else.
 fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let value = blocks::unwrap(value);
-    if value.kind() != "hash_literal_expression" {
+    if value.kind() != kinds::HASH_LITERAL_EXPRESSION {
         return None;
     }
     let Some(body) = value.named_child(0) else {
@@ -535,16 +536,16 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut cursor = body.walk();
     for entry in body.named_children(&mut cursor) {
-        if entry.kind() != "hash_entry" || entry.named_child_count() != 2 {
+        if entry.kind() != kinds::HASH_ENTRY || entry.named_child_count() != 2 {
             return None;
         }
         let key = entry.named_child(0)?;
         let key = blocks::unwrap(
             key.named_child(0)
-                .filter(|_| key.kind() == "key_expression")?,
+                .filter(|_| key.kind() == kinds::KEY_EXPRESSION)?,
         );
         let key = match key.kind() {
-            "simple_name" => unit::text(&key, source).to_string(),
+            kinds::SIMPLE_NAME => unit::text(&key, source).to_string(),
             _ => literal_text(key, source)?,
         };
         let named = key.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -571,7 +572,7 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
 /// inside.
 fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     let node = blocks::unwrap(node);
-    if node.kind() != "string_literal" {
+    if node.kind() != kinds::STRING_LITERAL {
         return None;
     }
     let text = unit::text(&node, source);
@@ -596,17 +597,17 @@ fn top_level(root: Node<'_>) -> HashSet<usize> {
     let mut top = HashSet::new();
     let mut cursor = root.walk();
     for statements in root.named_children(&mut cursor) {
-        if statements.kind() != "statement_list" {
+        if statements.kind() != kinds::STATEMENT_LIST {
             continue;
         }
         let mut cursor = statements.walk();
         for pipeline in statements.named_children(&mut cursor) {
-            if pipeline.kind() != "pipeline" || pipeline.named_child_count() != 1 {
+            if pipeline.kind() != kinds::PIPELINE || pipeline.named_child_count() != 1 {
                 continue;
             }
             if let Some(assignment) = pipeline
                 .named_child(0)
-                .filter(|only| only.kind() == "assignment_expression")
+                .filter(|only| only.kind() == kinds::ASSIGNMENT_EXPRESSION)
             {
                 top.insert(assignment.id());
             }
@@ -651,7 +652,7 @@ fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
     let mut cursor = elements.walk();
     let stores = elements
         .named_children(&mut cursor)
-        .filter(|element| element.kind() == "command_parameter")
+        .filter(|element| element.kind() == kinds::COMMAND_PARAMETER)
         .any(|element| {
             let name = unit::text(&element, source)
                 .trim_start_matches('-')
@@ -673,25 +674,25 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "string_literal"
-        | "integer_literal"
-        | "real_literal"
-        | "generic_token"
-        | "script_block_expression" => true,
-        "variable" => {
+        kinds::STRING_LITERAL
+        | kinds::INTEGER_LITERAL
+        | kinds::REAL_LITERAL
+        | kinds::GENERIC_TOKEN
+        | kinds::SCRIPT_BLOCK_EXPRESSION => true,
+        kinds::VARIABLE => {
             matches!(
                 normal(unit::text(&node, source)).as_str(),
                 "true" | "false" | "null"
             ) || variables.is_some_and(|variables| variables.held(node, source).is_some())
         }
-        "array_literal_expression" => {
+        kinds::ARRAY_LITERAL_EXPRESSION => {
             let mut cursor = node.walk();
             let all = node
                 .named_children(&mut cursor)
                 .all(|item| inert(item, source, variables, depth + 1));
             all
         }
-        "hash_literal_expression" => {
+        kinds::HASH_LITERAL_EXPRESSION => {
             let Some(body) = node.named_child(0) else {
                 // `@{}`
                 return true;
@@ -700,9 +701,9 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
             let all = body.named_children(&mut cursor).all(|entry| {
                 let mut cursor = entry.walk();
                 let value = entry.named_children(&mut cursor).last();
-                entry.kind() == "hash_entry"
+                entry.kind() == kinds::HASH_ENTRY
                     && value.is_some_and(|value| {
-                        value.kind() != "key_expression"
+                        value.kind() != kinds::KEY_EXPRESSION
                             && inert(value, source, variables, depth + 1)
                     })
             });
@@ -720,18 +721,18 @@ fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
     }
     let node = blocks::unwrap(node);
     match node.kind() {
-        "generic_token" | "command_parameter" | "command_argument_sep" => true,
+        kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER | kinds::COMMAND_ARGUMENT_SEP => true,
         // A splat is held to a table the line writes out once the line is
         // read (see [`Variables::read`]).
-        "variable" => unit::text(&node, source).starts_with('@'),
-        "string_literal" => match node.named_child(0) {
-            Some(part) if part.kind() == "verbatim_string_characters" => true,
-            Some(part) if part.kind() == "expandable_string_literal" => {
+        kinds::VARIABLE => unit::text(&node, source).starts_with('@'),
+        kinds::STRING_LITERAL => match node.named_child(0) {
+            Some(part) if part.kind() == kinds::VERBATIM_STRING_CHARACTERS => true,
+            Some(part) if part.kind() == kinds::EXPANDABLE_STRING_LITERAL => {
                 part.named_child_count() == 0
             }
             _ => false,
         },
-        "array_literal_expression" => {
+        kinds::ARRAY_LITERAL_EXPRESSION => {
             let mut cursor = node.walk();
             let all = node
                 .named_children(&mut cursor)

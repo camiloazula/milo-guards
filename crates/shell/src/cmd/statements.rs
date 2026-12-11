@@ -7,6 +7,7 @@ use super::{
     assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent, phase_problems,
     span, unescape, Itself, Walker, DELIMITERS,
 };
+use crate::cmd::kinds;
 use crate::unit;
 use crate::unit::Stage;
 
@@ -28,7 +29,7 @@ impl Walker<'_> {
     /// on, cannot make the line be read again and again.
     #[inline(never)]
     pub(super) fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) -> bool {
-        let call = node.kind() == "call_stmt";
+        let call = node.kind() == kinds::CALL_STMT;
         let Some((word, _)) = parts(node, self.source) else {
             return false;
         };
@@ -55,7 +56,7 @@ impl Walker<'_> {
             };
         let name = word
             .first()
-            .filter(|name| name.kind() == "command_name")
+            .filter(|name| name.kind() == kinds::COMMAND_NAME)
             .map(|name| unit::text(name, self.source))
             .unwrap_or_default();
         let later = !call && node.start_byte() != 0 && is(name, &["if", "for"]);

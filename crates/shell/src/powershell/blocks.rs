@@ -4,6 +4,7 @@
 
 use tree_sitter::Node;
 
+use crate::powershell::kinds;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
 
@@ -649,11 +650,11 @@ pub(super) fn plain_default(key: Node<'_>, source: &str) -> bool {
 /// The item an assignment to an item sets (`$x['key'] = …`): its index.
 pub(super) fn assigned_key(left: Node<'_>) -> Option<Node<'_>> {
     let mut left = left;
-    if left.kind() == "left_assignment_expression" {
+    if left.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION {
         left = left.named_child(0)?;
     }
     let left = unwrap(left);
-    if left.kind() != "element_access" {
+    if left.kind() != kinds::ELEMENT_ACCESS {
         return None;
     }
     left.named_child(1)

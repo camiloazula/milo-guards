@@ -7,6 +7,7 @@ use super::aliases::{Set, Stands};
 use super::blocks;
 use super::params::{by_position, SET_ALIAS, SET_ITEM};
 use super::{is_splat, Walker};
+use crate::powershell::kinds;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
 
@@ -18,7 +19,7 @@ fn assigned_list(node: Node<'_>) -> Node<'_> {
         node = blocks::unwrap(node);
         if !matches!(
             node.kind(),
-            "left_assignment_expression" | "parenthesized_expression"
+            kinds::LEFT_ASSIGNMENT_EXPRESSION | kinds::PARENTHESIZED_EXPRESSION
         ) || node.named_child_count() != 1
         {
             return node;
@@ -37,12 +38,12 @@ fn assigned_variable(node: Node<'_>) -> Option<Node<'_>> {
     loop {
         node = blocks::unwrap(node);
         node = match node.kind() {
-            "variable" => return Some(node),
-            "cast_expression" => {
+            kinds::VARIABLE => return Some(node),
+            kinds::CAST_EXPRESSION => {
                 let last = node.named_child_count().checked_sub(1)?;
                 node.named_child(u32::try_from(last).ok()?)?
             }
-            "expression_with_unary_operator" | "parenthesized_expression"
+            kinds::EXPRESSION_WITH_UNARY_OPERATOR | kinds::PARENTHESIZED_EXPRESSION
                 if node.named_child_count() == 1 =>
             {
                 node.named_child(0)?
@@ -60,10 +61,10 @@ fn left_variables(left: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = left.walk();
     loop {
         let node = cursor.node();
-        if node.kind() == "variable" {
+        if node.kind() == kinds::VARIABLE {
             found.push(node);
         }
-        if node.kind() != "assignment_expression" && cursor.goto_first_child() {
+        if node.kind() != kinds::ASSIGNMENT_EXPRESSION && cursor.goto_first_child() {
             continue;
         }
         loop {
@@ -117,8 +118,8 @@ impl Walker<'_> {
     pub(super) fn define(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
-            "command" => found.extend(self.alias_command(node)),
-            "assignment_expression" => found.extend(self.assigned_name(node)),
+            kinds::COMMAND => found.extend(self.alias_command(node)),
+            kinds::ASSIGNMENT_EXPRESSION => found.extend(self.assigned_name(node)),
             _ => {}
         });
         for (name, stands, text) in found {
@@ -244,7 +245,7 @@ impl Walker<'_> {
         let text = unit::text(&node, self.source);
         let left = assigned_list(whole);
         let targets: Vec<Option<Node<'_>>> = match left.kind() {
-            "array_literal_expression" if left.named_child_count() > 1 => {
+            kinds::ARRAY_LITERAL_EXPRESSION if left.named_child_count() > 1 => {
                 let mut cursor = left.walk();
                 let targets = left
                     .named_children(&mut cursor)
@@ -258,7 +259,7 @@ impl Walker<'_> {
         // The value each target takes, when it is written out.
         let values: Vec<Node<'_>> = if targets.len() == 1 {
             vec![value]
-        } else if value.kind() == "array_literal_expression" {
+        } else if value.kind() == kinds::ARRAY_LITERAL_EXPRESSION {
             let mut cursor = value.walk();
             let values: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
             if values.len() == targets.len() {

@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use super::{unquoted, unquoted_any, Scan, Walker};
+use crate::cmd::kinds;
 use crate::unit::Arg;
 use crate::{path, unit, Rule, Shell};
 
@@ -19,19 +20,19 @@ impl Walker<'_> {
         let mut input = false;
         for child in node.named_children(&mut cursor) {
             match child.kind() {
-                "redirect_op" => {
+                kinds::REDIRECT_OP => {
                     reads = unit::text(&child, self.source)
                         .trim_start_matches(|c: char| c.is_ascii_digit())
                         .starts_with('<');
                 }
-                "redirect_target" if reads => {
+                kinds::REDIRECT_TARGET if reads => {
                     let target = self.quoted_value(child);
                     input |= !target
                         .known()
                         .is_some_and(|target| path::null_device(target, Shell::Cmd));
                     reads = false;
                 }
-                "fd_redirect" => input |= self.duplicates_input(child),
+                kinds::FD_REDIRECT => input |= self.duplicates_input(child),
                 _ => {}
             }
         }
@@ -60,7 +61,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let source = match node
             .named_children(&mut cursor)
-            .find(|child| child.kind() == "variable_reference")
+            .find(|child| child.kind() == kinds::VARIABLE_REFERENCE)
         {
             Some(variable) => self.value(&[variable]),
             None => Arg::Known(rest.to_string()),
@@ -76,8 +77,8 @@ impl Walker<'_> {
         let mut inputs = Vec::new();
         for child in node.named_children(&mut cursor) {
             match child.kind() {
-                "redirect_op" => operator = Some(unit::text(&child, self.source)),
-                "redirect_target" => {
+                kinds::REDIRECT_OP => operator = Some(unit::text(&child, self.source)),
+                kinds::REDIRECT_TARGET => {
                     let target_text = unit::text(&child, self.source);
                     let duplicates = operator.is_some_and(|op| op.ends_with('&'));
                     let writes = operator.is_some_and(|op| op.contains('>') && !duplicates);

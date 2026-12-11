@@ -14,6 +14,7 @@ use super::Walker;
 use crate::dotglob;
 use crate::extended;
 use crate::launch::{self, ShellFamily};
+use crate::posix::kinds;
 use crate::startup;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
@@ -45,7 +46,7 @@ impl Walker<'_> {
             return false;
         }
         let values: Vec<Arg> = match assignment.child_by_field_name("value") {
-            Some(value) if value.kind() == "array" => {
+            Some(value) if value.kind() == kinds::ARRAY => {
                 let mut cursor = value.walk();
                 value
                     .named_children(&mut cursor)

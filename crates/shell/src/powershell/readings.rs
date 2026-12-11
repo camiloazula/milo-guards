@@ -10,6 +10,7 @@ use super::params::Params;
 use super::words::{attach_colon, only_child};
 use super::{is_script_block, names_block, Walker, EVENTS};
 use crate::launch;
+use crate::powershell::kinds;
 use crate::unit::{self, Arg, Listing, Stage, Unit, VariablesMark};
 use crate::{Rule, Shell};
 
@@ -150,7 +151,7 @@ impl Walker<'_> {
         // `& x` and `. x` run the path `x` names.
         unit.called = node
             .child(0)
-            .is_some_and(|first| first.kind() == "command_invokation_operator");
+            .is_some_and(|first| first.kind() == kinds::COMMAND_INVOKATION_OPERATOR);
         // A block or a script run by a name only known when it runs (`& $b`)
         // may move the session; one written out (`& { … }`) is read.
         unit.relocates = key.is_none()
@@ -245,7 +246,7 @@ impl Walker<'_> {
             return;
         };
         let text = unit::text(object, self.source);
-        if object.kind() == "variable" && self.is_item(text) {
+        if object.kind() == kinds::VARIABLE && self.is_item(text) {
             self.stop_unit(vec![Arg::Input], Vec::new(), Vec::new(), self.item);
         } else if self.holds.contains(&object.id()) {
             let listings = self.listings(node);
@@ -326,13 +327,13 @@ impl Walker<'_> {
         // strings is its items, as a comma list is.
         if program == Some("start-process") {
             let mut array = element;
-            while array.kind() == "unary_expression" && array.named_child_count() == 1 {
+            while array.kind() == kinds::UNARY_EXPRESSION && array.named_child_count() == 1 {
                 match array.named_child(0) {
                     Some(inner) => array = inner,
                     None => break,
                 }
             }
-            if array.kind() == "array_expression" {
+            if array.kind() == kinds::ARRAY_EXPRESSION {
                 if let Some(items) = self.literal_array(array) {
                     return items;
                 }
@@ -351,21 +352,21 @@ impl Walker<'_> {
                 return;
             }
             match node.kind() {
-                "string_literal" => items.push(self.expr(node)),
-                "statement_list"
-                | "pipeline"
-                | "pipeline_chain"
-                | "logical_expression"
-                | "bitwise_expression"
-                | "comparison_expression"
-                | "additive_expression"
-                | "multiplicative_expression"
-                | "format_expression"
-                | "range_expression"
-                | "array_literal_expression"
-                | "unary_expression"
-                | "verbatim_string_characters"
-                | "expandable_string_literal" => {}
+                kinds::STRING_LITERAL => items.push(self.expr(node)),
+                kinds::STATEMENT_LIST
+                | kinds::PIPELINE
+                | kinds::PIPELINE_CHAIN
+                | kinds::LOGICAL_EXPRESSION
+                | kinds::BITWISE_EXPRESSION
+                | kinds::COMPARISON_EXPRESSION
+                | kinds::ADDITIVE_EXPRESSION
+                | kinds::MULTIPLICATIVE_EXPRESSION
+                | kinds::FORMAT_EXPRESSION
+                | kinds::RANGE_EXPRESSION
+                | kinds::ARRAY_LITERAL_EXPRESSION
+                | kinds::UNARY_EXPRESSION
+                | kinds::VERBATIM_STRING_CHARACTERS
+                | kinds::EXPANDABLE_STRING_LITERAL => {}
                 _ => plain = false,
             }
         });
@@ -380,7 +381,8 @@ impl Walker<'_> {
     fn item_use(&self, node: Node<'_>) -> ItemUse {
         let mut holds = false;
         unit::for_each_node(node, |inner| {
-            holds |= inner.kind() == "variable" && self.is_item(unit::text(&inner, self.source));
+            holds |=
+                inner.kind() == kinds::VARIABLE && self.is_item(unit::text(&inner, self.source));
         });
         if !holds {
             return ItemUse::Absent;
@@ -390,24 +392,26 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             let next = match (node.kind(), children.as_slice()) {
-                ("variable", _) => {
+                (kinds::VARIABLE, _) => {
                     return if self.is_item(unit::text(&node, self.source)) {
                         ItemUse::Own
                     } else {
                         ItemUse::Other
                     };
                 }
-                ("member_access", [object, member]) => {
-                    let own = object.kind() == "variable"
+                (kinds::MEMBER_ACCESS, [object, member]) => {
+                    let own = object.kind() == kinds::VARIABLE
                         && self.is_item(unit::text(object, self.source))
-                        && member.kind() == "member_name"
+                        && member.kind() == kinds::MEMBER_NAME
                         && ["id", "name", "processname"]
                             .iter()
                             .any(|own| unit::text(member, self.source).eq_ignore_ascii_case(own));
                     return if own { ItemUse::Own } else { ItemUse::Other };
                 }
                 // `"$_"` and `"$($_.Id)"`: a string that is one expansion.
-                ("string_literal", [literal]) if literal.kind() == "expandable_string_literal" => {
+                (kinds::STRING_LITERAL, [literal])
+                    if literal.kind() == kinds::EXPANDABLE_STRING_LITERAL =>
+                {
                     match literal
                         .named_children(&mut literal.walk())
                         .collect::<Vec<_>>()
@@ -425,27 +429,31 @@ impl Walker<'_> {
                 // `[int]$_.Id`: a cast of the value, which the grammar holds
                 // in an operator's layer (`-not $_.Id` is one too, and not a
                 // cast).
-                ("expression_with_unary_operator", [cast]) if cast.kind() == "cast_expression" => {
+                (kinds::EXPRESSION_WITH_UNARY_OPERATOR, [cast])
+                    if cast.kind() == kinds::CAST_EXPRESSION =>
+                {
                     *cast
                 }
                 // `[int]$_.Id`: a cast of the value.
-                ("cast_expression", [kind, value]) if kind.kind() == "type_literal" => *value,
+                (kinds::CAST_EXPRESSION, [kind, value]) if kind.kind() == kinds::TYPE_LITERAL => {
+                    *value
+                }
                 (
-                    "parenthesized_expression"
-                    | "sub_expression"
-                    | "array_expression"
-                    | "statement_list"
-                    | "pipeline"
-                    | "pipeline_chain"
-                    | "unary_expression"
-                    | "array_literal_expression"
-                    | "logical_expression"
-                    | "bitwise_expression"
-                    | "comparison_expression"
-                    | "additive_expression"
-                    | "multiplicative_expression"
-                    | "format_expression"
-                    | "range_expression",
+                    kinds::PARENTHESIZED_EXPRESSION
+                    | kinds::SUB_EXPRESSION
+                    | kinds::ARRAY_EXPRESSION
+                    | kinds::STATEMENT_LIST
+                    | kinds::PIPELINE
+                    | kinds::PIPELINE_CHAIN
+                    | kinds::UNARY_EXPRESSION
+                    | kinds::ARRAY_LITERAL_EXPRESSION
+                    | kinds::LOGICAL_EXPRESSION
+                    | kinds::BITWISE_EXPRESSION
+                    | kinds::COMPARISON_EXPRESSION
+                    | kinds::ADDITIVE_EXPRESSION
+                    | kinds::MULTIPLICATIVE_EXPRESSION
+                    | kinds::FORMAT_EXPRESSION
+                    | kinds::RANGE_EXPRESSION,
                     [only],
                 ) => *only,
                 _ => return ItemUse::Other,
@@ -459,7 +467,7 @@ impl Walker<'_> {
     fn unread_item(&self, elements: Node<'_>) -> bool {
         let mut cursor = elements.walk();
         let other = elements.named_children(&mut cursor).any(|element| {
-            if element.kind() == "array_literal_expression" {
+            if element.kind() == kinds::ARRAY_LITERAL_EXPRESSION {
                 let mut items = element.walk();
                 let other = element
                     .named_children(&mut items)
@@ -480,17 +488,17 @@ impl Walker<'_> {
         // The block's one statement, through the grammar's layers.
         let mut node = block;
         for kind in [
-            "script_block_expression",
-            "script_block",
-            "script_block_body",
-            "statement_list",
+            kinds::SCRIPT_BLOCK_EXPRESSION,
+            kinds::SCRIPT_BLOCK,
+            kinds::SCRIPT_BLOCK_BODY,
+            kinds::STATEMENT_LIST,
         ] {
             while node.kind() != kind {
                 node = only_child(node)?;
             }
             node = only_child(node)?;
         }
-        while node.kind() != "comparison_expression" {
+        while node.kind() != kinds::COMPARISON_EXPRESSION {
             node = only_child(node)?;
         }
         let mut cursor = node.walk();
@@ -514,7 +522,7 @@ impl Walker<'_> {
             return None;
         }
         let mut member = *left;
-        while member.kind() != "member_access" {
+        while member.kind() != kinds::MEMBER_ACCESS {
             member = only_child(member)?;
         }
         let mut cursor = member.walk();
@@ -522,12 +530,12 @@ impl Walker<'_> {
         let [item, property] = parts.as_slice() else {
             return None;
         };
-        if item.kind() != "variable"
+        if item.kind() != kinds::VARIABLE
             || !matches!(
                 unit::text(item, self.source).to_ascii_lowercase().as_str(),
                 "$_" | "$psitem"
             )
-            || property.kind() != "member_name"
+            || property.kind() != kinds::MEMBER_NAME
         {
             return None;
         }
@@ -536,7 +544,7 @@ impl Walker<'_> {
             return None;
         }
         let mut value = *right;
-        while value.kind() != "string_literal" {
+        while value.kind() != kinds::STRING_LITERAL {
             value = only_child(value)?;
         }
         let Arg::Known(value) = self.expr(value) else {
@@ -559,13 +567,13 @@ impl Walker<'_> {
         let mut cursor = elements.walk();
         for element in elements.named_children(&mut cursor) {
             match element.kind() {
-                "command_argument_sep" => {
+                kinds::COMMAND_ARGUMENT_SEP => {
                     if unit::text(&element, self.source).contains(':') {
                         attach_colon(&mut args);
                     }
                 }
-                "redirection" | "comment" => {}
-                "array_literal_expression" => {
+                kinds::REDIRECTION | kinds::COMMENT => {}
+                kinds::ARRAY_LITERAL_EXPRESSION => {
                     let mut items = element.walk();
                     for item in element.named_children(&mut items) {
                         args.extend(self.element_args(item, program));

@@ -9,6 +9,7 @@ use crate::unit::{self, Arg, OpensFrom, Split, Stage};
 use crate::Rule;
 
 mod commands;
+mod kinds;
 mod lines;
 mod percent;
 mod programs;
@@ -162,10 +163,10 @@ fn escaped_quotes_as_letters(text: &str, phase: &percent::Phase, join: bool) -> 
 fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
     let mut names = Vec::new();
     unit::for_each_node(root, |node| {
-        if node.kind() == "variable_name"
+        if node.kind() == kinds::VARIABLE_NAME
             && node
                 .parent()
-                .is_some_and(|parent| parent.kind() == "variable_assignment")
+                .is_some_and(|parent| parent.kind() == kinds::VARIABLE_ASSIGNMENT)
         {
             names.push(unit::text(&node, text).to_string());
         }
@@ -250,48 +251,48 @@ impl Walker<'_> {
         // [`Split::statement`]).
         if matches!(
             node.kind(),
-            "pipe_stmt"
-                | "cond_exec"
-                | "redirect_stmt"
-                | "variable_assignment"
-                | "for_stmt"
-                | "if_stmt"
+            kinds::PIPE_STMT
+                | kinds::COND_EXEC
+                | kinds::REDIRECT_STMT
+                | kinds::VARIABLE_ASSIGNMENT
+                | kinds::FOR_STMT
+                | kinds::IF_STMT
         ) {
             self.split.statement();
         }
         match node.kind() {
-            "cmd" | "call_stmt" => self.command_node(node, stage, level),
-            "pipe_stmt" => {
+            kinds::CMD | kinds::CALL_STMT => self.command_node(node, stage, level),
+            kinds::PIPE_STMT => {
                 let pipeline = self.split.pipeline(stage);
                 self.pipe_in(node, pipeline, 0, level);
             }
             // The right side of `&&` and `||` may not run, and the right
             // side of `||` runs only when the left failed: a `cd` on the
             // left may not have moved the line.
-            "cond_exec" => self.cond_node(node, stage, level),
+            kinds::COND_EXEC => self.cond_node(node, stage, level),
             // `cmd < f`, `cmd > f`, `< f cmd`: a file redirected onto the
             // command's input feeds the units it runs.
-            "redirect_stmt" => self.redirected_node(node, stage, level),
-            "redirection" => {
+            kinds::REDIRECT_STMT => self.redirected_node(node, stage, level),
+            kinds::REDIRECTION => {
                 self.redirect(node);
             }
-            "variable_assignment" => {
+            kinds::VARIABLE_ASSIGNMENT => {
                 self.assignment(node);
                 self.children(node, stage, level);
             }
-            "comment" => {
+            kinds::COMMENT => {
                 self.joined_line(node, level);
                 self.comment(node, level);
             }
-            "label" => {
+            kinds::LABEL => {
                 self.joined_line(node, level);
                 self.label(node);
             }
-            "parenthesized" => self.block(node, stage, level),
+            kinds::PARENTHESIZED => self.block(node, stage, level),
             // `for %%i in (…) do …`: what it does runs once for each item.
-            "for_stmt" => self.for_node(node, stage, level),
+            kinds::FOR_STMT => self.for_node(node, stage, level),
             // What a condition guards may not run.
-            "if_stmt" => {
+            kinds::IF_STMT => {
                 self.split.branches += 1;
                 self.children(node, stage, level);
                 self.split.branches -= 1;
@@ -313,7 +314,7 @@ impl Walker<'_> {
             _ => node.byte_range(),
         };
         self.split.enter_command(range);
-        if node.kind() == "call_stmt" {
+        if node.kind() == kinds::CALL_STMT {
             self.called_set(unit::text(&node, self.source));
         }
         if !self.statement(node, stage, level) {
@@ -335,7 +336,7 @@ impl Walker<'_> {
             // When the right side of `||` ends cmd (`cd s || exit`),
             // the rest of the line runs only where the left side
             // took it.
-            if child.kind() == "||" {
+            if child.kind() == kinds::DOUBLE_PIPE {
                 if stage.is_none()
                     && child
                         .next_named_sibling()
@@ -359,7 +360,7 @@ impl Walker<'_> {
                     self.split.exited(exit);
                 }
             } else {
-                self.split.list_head(child.kind() == "cond_exec");
+                self.split.list_head(child.kind() == kinds::COND_EXEC);
                 self.walk(child, stage, level + 1);
                 self.split.list_head(false);
             }
@@ -380,10 +381,10 @@ impl Walker<'_> {
         // ranges of the line's findings.
         let mut commands = children
             .iter()
-            .filter(|child| child.kind() != "redirection");
+            .filter(|child| child.kind() != kinds::REDIRECTION);
         let outer_redirected = self.redirected.take();
         if let (Some(only), None) = (commands.next(), commands.next()) {
-            if matches!(only.kind(), "cmd" | "call_stmt") {
+            if matches!(only.kind(), kinds::CMD | kinds::CALL_STMT) {
                 self.redirected = Some((only.id(), node.byte_range()));
             }
         }
@@ -393,10 +394,10 @@ impl Walker<'_> {
         let outer = self.input;
         self.input |= children
             .iter()
-            .any(|child| child.kind() == "redirection" && self.reads_input(*child));
+            .any(|child| child.kind() == kinds::REDIRECTION && self.reads_input(*child));
         for child in children
             .iter()
-            .filter(|child| child.kind() != "redirection")
+            .filter(|child| child.kind() != kinds::REDIRECTION)
         {
             let first = self.split.units.len();
             self.walk(*child, stage, level + 1);
@@ -413,7 +414,7 @@ impl Walker<'_> {
         let before = self.split.open_from(from);
         for child in children
             .iter()
-            .filter(|child| child.kind() == "redirection")
+            .filter(|child| child.kind() == kinds::REDIRECTION)
         {
             inputs.extend(self.redirect(*child));
         }
@@ -449,7 +450,7 @@ impl Walker<'_> {
         let mut at = node;
         while let Some(parent) = at
             .parent()
-            .filter(|parent| matches!(parent.kind(), "command_sep" | "cond_exec"))
+            .filter(|parent| matches!(parent.kind(), kinds::COMMAND_SEP | kinds::COND_EXEC))
         {
             end = Some(parent.id());
             at = parent;
@@ -488,7 +489,7 @@ impl Walker<'_> {
         let mut next = first;
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() == "pipe_stmt" {
+            if child.kind() == kinds::PIPE_STMT {
                 next = self.pipe_in(child, pipeline, next, level + 1);
             } else {
                 let stage = Stage {
@@ -646,7 +647,7 @@ impl Walker<'_> {
         let text = unit::text(&node, self.source);
         if node
             .parent()
-            .is_some_and(|parent| parent.kind() == "goto_stmt")
+            .is_some_and(|parent| parent.kind() == kinds::GOTO_STMT)
         {
             if text.contains(['&', '|', '<', '>']) {
                 self.split
@@ -691,16 +692,16 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             let children = node.named_children(&mut cursor);
             match node.kind() {
-                "exit_stmt" => return true,
-                "cmd" => {
+                kinds::EXIT_STMT => return true,
+                kinds::CMD => {
                     let mut name = false;
                     let mut help = false;
                     for child in children {
                         match child.kind() {
-                            "command_name" => {
+                            kinds::COMMAND_NAME => {
                                 name = unit::text(&child, self.source).eq_ignore_ascii_case("exit");
                             }
-                            "argument_list" => {
+                            kinds::ARGUMENT_LIST => {
                                 let mut cursor = child.walk();
                                 help = child.named_children(&mut cursor).any(|argument| {
                                     unit::text(&argument, self.source).contains("/?")
@@ -711,7 +712,7 @@ impl Walker<'_> {
                     }
                     return name && !help;
                 }
-                "parenthesized" | "command_sep" => match children.last() {
+                kinds::PARENTHESIZED | kinds::COMMAND_SEP => match children.last() {
                     Some(last) => node = last,
                     None => return false,
                 },
@@ -732,15 +733,15 @@ fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t
     // the program whatever its kind, so no command goes unread.
     let name = children
         .iter()
-        .find(|child| child.kind() == "command_name")
+        .find(|child| child.kind() == kinds::COMMAND_NAME)
         .or_else(|| {
             children
                 .iter()
-                .find(|child| child.kind() != "argument_list")
+                .find(|child| child.kind() != kinds::ARGUMENT_LIST)
         })?;
     let pieces: Vec<Node<'_>> = children
         .iter()
-        .find(|child| child.kind() == "argument_list")
+        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
         .map(|list| {
             let mut cursor = list.walk();
             list.named_children(&mut cursor).collect()

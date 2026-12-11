@@ -16,6 +16,7 @@ use super::{msys_drive, msys_switch, Walker};
 use crate::dotglob;
 use crate::extended::{self, Reading};
 use crate::launch;
+use crate::posix::kinds;
 use crate::startup::{self, Startup};
 use crate::unit::{self, Arg, Stage, Unit};
 use crate::{Rule, Shell};
@@ -96,7 +97,7 @@ fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = command.walk();
     command
         .children(&mut cursor)
-        .filter(|child| child.kind() == "variable_assignment")
+        .filter(|child| child.kind() == kinds::VARIABLE_ASSIGNMENT)
         .collect()
 }
 
@@ -243,7 +244,8 @@ impl Walker<'_> {
     fn skip_assignments_after_cut(&mut self, nodes: &mut Vec<Node<'_>>) {
         let mut skipped = 0;
         while let Some(first) = nodes.get(skipped).copied().filter(|first| {
-            launch::is_assignment(unit::text(first, self.source)) && first.kind() != "command_name"
+            launch::is_assignment(unit::text(first, self.source))
+                && first.kind() != kinds::COMMAND_NAME
         }) {
             self.split.problem(
                 Rule::Unknown,
@@ -271,7 +273,7 @@ impl Walker<'_> {
         // `bash <(curl -s https://x)`: a process substitution whose commands
         // download, run as a script, is a download.
         for arg in nodes.iter() {
-            if arg.kind() == "process_substitution" && self.downloads(*arg) {
+            if arg.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
                 self.split
                     .downloads
                     .insert(unit::text(arg, self.source).to_string());
@@ -602,9 +604,9 @@ impl Walker<'_> {
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                if child.kind() == "variable_assignment" {
+                if child.kind() == kinds::VARIABLE_ASSIGNMENT {
                     walker.children(child, None, level + 1);
-                } else if child.kind() == "file_redirect" {
+                } else if child.kind() == kinds::FILE_REDIRECT {
                     walker.walk_redirect(child, None, level, own.clone());
                 } else {
                     walker.walk(child, None, level + 1);
@@ -679,7 +681,9 @@ impl Walker<'_> {
         let args = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                "variable_assignment" => Arg::Unknown(unit::text(&child, self.source).to_string()),
+                kinds::VARIABLE_ASSIGNMENT => {
+                    Arg::Unknown(unit::text(&child, self.source).to_string())
+                }
                 _ => self.arg(child),
             })
             .collect();
@@ -691,7 +695,7 @@ impl Walker<'_> {
     /// `$(<file)` prints the file, as `cat file` does.
     #[inline(never)]
     pub(super) fn substituted(&mut self, node: Node<'_>) {
-        if node.kind() != "command_substitution" {
+        if node.kind() != kinds::COMMAND_SUBSTITUTION {
             return;
         }
         let mut cursor = node.walk();
@@ -724,7 +728,7 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
                 match child.kind() {
-                    "command" => {
+                    kinds::COMMAND => {
                         let downloader = child
                             .child_by_field_name("name")
                             .and_then(|name| self.arg(name).known().map(str::to_string))
@@ -736,7 +740,7 @@ impl Walker<'_> {
                             return true;
                         }
                     }
-                    "pipeline" | "list" | "redirected_statement" if level < 4 => {
+                    kinds::PIPELINE | kinds::LIST | kinds::REDIRECTED_STATEMENT if level < 4 => {
                         pending.push((child, level + 1));
                     }
                     _ => {}

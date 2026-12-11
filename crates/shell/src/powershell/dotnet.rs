@@ -5,6 +5,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::{variable_name, variables, Walker};
+use crate::powershell::kinds;
 use crate::said::Said;
 use crate::startup;
 use crate::unit::{self, Arg, Stage, Unit};
@@ -109,7 +110,7 @@ pub(super) fn process_by_id(text: &str) -> Option<String> {
 fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
     let Some(list) = children
         .iter()
-        .find(|child| child.kind() == "argument_list")
+        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
         .and_then(|list| list.named_child(0))
     else {
         return Vec::new();
@@ -189,10 +190,10 @@ impl Walker<'_> {
     pub(super) fn opens_stream(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node_until(node, |inner| {
-            if found || (inner.id() != node.id() && inner.kind() == "assignment_expression") {
+            if found || (inner.id() != node.id() && inner.kind() == kinds::ASSIGNMENT_EXPRESSION) {
                 return false;
             }
-            if inner.kind() == "member_name" {
+            if inner.kind() == kinds::MEMBER_NAME {
                 found = unit::text(&inner, self.source).eq_ignore_ascii_case("getstream");
             }
             !found
@@ -203,7 +204,7 @@ impl Walker<'_> {
     /// Whether the object of a method call is a network stream: one opened
     /// in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
-        if object.kind() == "variable" {
+        if object.kind() == kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
                 .is_some_and(|name| self.streams.contains(&name));
         }
@@ -235,7 +236,7 @@ impl Walker<'_> {
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let unit = |program: &str, args: Vec<Arg>| {
@@ -252,7 +253,7 @@ impl Walker<'_> {
         // The type a static method is called on (`[IO.File]`), as written.
         let type_name = children
             .first()
-            .filter(|object| object.kind() == "type_literal")
+            .filter(|object| object.kind() == kinds::TYPE_LITERAL)
             .map(|object| {
                 unit::text(object, self.source)
                     .trim_matches(['[', ']'])
@@ -349,7 +350,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), "::" | "."))
+            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
             .map(|child| child.kind());
         let arguments = self.call_arguments(children);
         let targets: Vec<Arg> = match operator {
@@ -359,7 +360,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         for target in targets {
@@ -395,7 +396,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), "::" | "."))
+            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
             .map(|child| child.kind());
         let arguments = argument_nodes(children);
         // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
@@ -417,7 +418,7 @@ impl Walker<'_> {
                 let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
                     return false;
                 };
-                let literal = object.kind() == "type_literal";
+                let literal = object.kind() == kinds::TYPE_LITERAL;
                 if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
                     return false;
                 }
@@ -433,7 +434,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let push = |walker: &mut Self, program: &str, args: Vec<Arg>| {
@@ -468,14 +469,14 @@ impl Walker<'_> {
     /// `[IO.Compression.ZipArchiveMode]::Read`.
     fn reads_only(&self, mode: Node<'_>) -> bool {
         let mode = blocks::unwrap(mode);
-        if mode.kind() == "member_access" {
+        if mode.kind() == kinds::MEMBER_ACCESS {
             let mut cursor = mode.walk();
             let parts: Vec<Node<'_>> = mode.named_children(&mut cursor).collect();
             return match parts.as_slice() {
                 [object, member] => {
-                    object.kind() == "type_literal"
+                    object.kind() == kinds::TYPE_LITERAL
                         && names_type(*object, self.source, "system.io.compression.ziparchivemode")
-                        && member.kind() == "member_name"
+                        && member.kind() == kinds::MEMBER_NAME
                         && unit::text(member, self.source).eq_ignore_ascii_case("read")
                 }
                 _ => false,
@@ -495,7 +496,10 @@ impl Walker<'_> {
     pub(super) fn dotnet(&mut self, node: Node<'_>, stage: Option<Stage>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-        let Some(member) = children.iter().find(|child| child.kind() == "member_name") else {
+        let Some(member) = children
+            .iter()
+            .find(|child| child.kind() == kinds::MEMBER_NAME)
+        else {
             return false;
         };
         // A name only known when it runs (`.$m(…)`, `."Invoke$x"(…)`,
@@ -556,10 +560,12 @@ impl Walker<'_> {
         // `$t::Create(…)`: a type only known when it runs may be
         // `[scriptblock]`.
         let mut cursor = node.walk();
-        let unknown_type = node.children(&mut cursor).any(|child| child.kind() == "::")
+        let unknown_type = node
+            .children(&mut cursor)
+            .any(|child| child.kind() == kinds::DOUBLE_COLON)
             && children
                 .first()
-                .is_some_and(|object| blocks::unwrap(*object).kind() != "type_literal");
+                .is_some_and(|object| blocks::unwrap(*object).kind() != kinds::TYPE_LITERAL);
         // A type that touches the file system, registry or network: only
         // then is a generic method (`Copy`, `Open`, `Replace`) a file write,
         // not a string or list method.
@@ -599,7 +605,7 @@ impl Walker<'_> {
             // Code built from a download runs what it downloads.
             if children
                 .iter()
-                .find(|child| child.kind() == "argument_list")
+                .find(|child| child.kind() == kinds::ARGUMENT_LIST)
                 .is_some_and(|list| self.downloads(*list))
             {
                 self.split.problem(

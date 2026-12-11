@@ -7,6 +7,7 @@ use super::assignments::{
 };
 use super::Walker;
 use crate::brace::Spelled;
+use crate::posix::kinds;
 use crate::unit::{Arg, Flag, Stage};
 use crate::{brace, dotglob, startup, unit};
 
@@ -72,7 +73,9 @@ impl Walker<'_> {
         let words: Vec<Arg> = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                "variable_assignment" => Arg::Unknown(unit::text(&child, self.source).to_string()),
+                kinds::VARIABLE_ASSIGNMENT => {
+                    Arg::Unknown(unit::text(&child, self.source).to_string())
+                }
                 _ => self.arg(child),
             })
             .collect();
@@ -158,7 +161,9 @@ impl Walker<'_> {
         let words = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                "variable_assignment" => Arg::Unknown(unit::text(&child, self.source).to_string()),
+                kinds::VARIABLE_ASSIGNMENT => {
+                    Arg::Unknown(unit::text(&child, self.source).to_string())
+                }
                 _ => self.arg(child),
             });
         // Only the words up to the first name are read.
@@ -183,10 +188,10 @@ impl Walker<'_> {
         }
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() != "variable_assignment" && self.arg_hides(child) {
+            if child.kind() != kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
                 self.split.hide();
             }
-            if child.kind() != "variable_assignment" {
+            if child.kind() != kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
                 let text = unit::text(&child, self.source);
                 // What the declaration is given is read as written: a brace

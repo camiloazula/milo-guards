@@ -6,6 +6,7 @@ use tree_sitter::Node;
 
 use super::params::{parameter, Params};
 use super::Walker;
+use crate::powershell::kinds;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
@@ -88,7 +89,7 @@ impl Walker<'_> {
     /// deepest nesting recurses through.
     #[inline(never)]
     pub(super) fn end_body(&mut self, node: Node<'_>) {
-        let name = (node.kind() == "function_statement")
+        let name = (node.kind() == kinds::FUNCTION_STATEMENT)
             .then(|| self.function_name(node))
             .flatten();
         self.split.end_body(name.as_deref());

@@ -4,6 +4,7 @@
 use tree_sitter::Node;
 
 use super::find_unquoted;
+use crate::cmd::kinds;
 use crate::unit;
 
 /// The characters that end the name of a built-in command where the line goes
@@ -156,9 +157,9 @@ pub(super) fn is_rem(text: &str) -> bool {
 /// `::`.
 pub(super) fn after_label(node: Node<'_>, source: &str) -> bool {
     node.parent()
-        .is_some_and(|parent| parent.kind() == "parenthesized")
+        .is_some_and(|parent| parent.kind() == kinds::PARENTHESIZED)
         && node.prev_named_sibling().is_some_and(|before| {
-            before.kind() == "label"
-                || (before.kind() == "comment" && unit::text(&before, source).starts_with(':'))
+            before.kind() == kinds::LABEL
+                || (before.kind() == kinds::COMMENT && unit::text(&before, source).starts_with(':'))
         })
 }

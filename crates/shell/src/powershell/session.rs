@@ -12,6 +12,7 @@ use super::params::{Param, Params, NEW_ITEM, START_PROCESS};
 use super::variables;
 use super::Walker;
 use crate::launch;
+use crate::powershell::kinds;
 use crate::startup;
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Rule, Shell};
@@ -239,7 +240,7 @@ impl Walker<'_> {
         });
         let value = match right {
             Some(mut right) if plain => {
-                while right.kind() != "string_literal" && right.named_child_count() == 1 {
+                while right.kind() != kinds::STRING_LITERAL && right.named_child_count() == 1 {
                     match right.named_child(0) {
                         Some(only) => right = only,
                         None => break,
@@ -251,7 +252,7 @@ impl Walker<'_> {
                     // expand in a string (`$env:GIT_CONFIG_GLOBAL =
                     // '~\.gitconfig'`).
                     Arg::Known(text)
-                        if right.kind() == "string_literal"
+                        if right.kind() == kinds::STRING_LITERAL
                             && terraform
                                 .as_deref()
                                 .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
@@ -261,7 +262,7 @@ impl Walker<'_> {
                     {
                         Arg::Known(format!(".\\{text}"))
                     }
-                    known @ Arg::Known(_) if right.kind() == "string_literal" => known,
+                    known @ Arg::Known(_) if right.kind() == kinds::STRING_LITERAL => known,
                     // `$env:BASH_ENV = $null` removes the variable, and so
                     // does `$env:PAGER = $null` (a command a program runs).
                     Arg::Null
@@ -426,11 +427,11 @@ impl Walker<'_> {
         let mut cursor = elements.walk();
         let words: Vec<Node<'_>> = elements
             .named_children(&mut cursor)
-            .filter(|word| !matches!(word.kind(), "command_argument_sep" | "comment"))
+            .filter(|word| !matches!(word.kind(), kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT))
             .collect();
         let mut set = Vec::new();
         for (at, word) in words.iter().enumerate() {
-            if word.kind() != "command_parameter" {
+            if word.kind() != kinds::COMMAND_PARAMETER {
                 continue;
             }
             let typed = unit::text(word, self.source)
@@ -446,11 +447,11 @@ impl Walker<'_> {
                 continue;
             };
             let table = blocks::unwrap(value);
-            let body = (table.kind() == "hash_literal_expression")
+            let body = (table.kind() == kinds::HASH_LITERAL_EXPRESSION)
                 .then(|| table.named_child(0))
                 .flatten();
             let Some(body) = body else {
-                if table.kind() != "hash_literal_expression" {
+                if table.kind() != kinds::HASH_LITERAL_EXPRESSION {
                     set.push((
                         None,
                         Arg::Unknown(unit::text(&value, self.source).to_string()),
@@ -464,11 +465,11 @@ impl Walker<'_> {
                 let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
                 let key = parts.first().and_then(|key| key.named_child(0));
                 let name = key.and_then(|key| match key.kind() {
-                    "simple_name" => Some(unit::text(&key, self.source).to_string()),
+                    kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
                     _ => blocks::plain_text(blocks::unwrap(key), self.source),
                 });
                 let value = parts.last().filter(|value| {
-                    entry.kind() == "hash_entry" && value.kind() != "key_expression"
+                    entry.kind() == kinds::HASH_ENTRY && value.kind() != kinds::KEY_EXPRESSION
                 });
                 let value = match value {
                     Some(value) => self.environment_value(*value),
@@ -525,8 +526,8 @@ impl Walker<'_> {
         let mut commands = Vec::new();
         let mut chains = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
-            "command" => commands.push(node),
-            "pipeline_chain" => chains.push(node),
+            kinds::COMMAND => commands.push(node),
+            kinds::PIPELINE_CHAIN => chains.push(node),
             _ => {}
         });
         let mut location = [false; 2];
@@ -559,7 +560,7 @@ impl Walker<'_> {
             let mut cursor = chain.walk();
             let stages: Vec<Node<'_>> = chain
                 .named_children(&mut cursor)
-                .filter(|stage| stage.kind() == "command")
+                .filter(|stage| stage.kind() == kinds::COMMAND)
                 .collect();
             let Some(last) = stages
                 .iter()
@@ -765,7 +766,7 @@ impl Walker<'_> {
             }
             // `$PSDefaultParameterValues = @{ '*:Encoding' = $enc }`
             let table = blocks::unwrap(value);
-            if table.kind() == "hash_literal_expression" {
+            if table.kind() == kinds::HASH_LITERAL_EXPRESSION {
                 let Some(body) = table.named_child(0) else {
                     return false;
                 };
@@ -776,8 +777,8 @@ impl Walker<'_> {
                     let key = parts.first().and_then(|key| key.named_child(0));
                     let value = parts
                         .last()
-                        .filter(|value| value.kind() != "key_expression");
-                    entry.kind() != "hash_entry"
+                        .filter(|value| value.kind() != kinds::KEY_EXPRESSION);
+                    entry.kind() != kinds::HASH_ENTRY
                         || !value.is_some_and(|value| {
                             key.is_some_and(|key| blocks::plain_default(key, self.source))
                                 || self.variables.inert(*value, self.source)
@@ -813,7 +814,7 @@ impl Walker<'_> {
         }
         let method = children
             .iter()
-            .find(|child| child.kind() == "member_name")
+            .find(|child| child.kind() == kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         // A method only known when it runs may be one of them.
         self.split.defaults |= matches!(method.as_deref(), None | Some("add" | "set_item"));
@@ -822,7 +823,7 @@ impl Walker<'_> {
         }
         let values = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .and_then(|list| list.named_child(0));
         let unread = values.is_some_and(|values| {
             let mut cursor = values.walk();

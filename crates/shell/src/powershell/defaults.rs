@@ -21,6 +21,7 @@ use tree_sitter::Node;
 
 use super::session::{session_drive, Session};
 use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
+use crate::powershell::kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -128,8 +129,12 @@ fn printed(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
         match parent.kind() {
-            "pipeline" | "pipeline_chain" if parent.named_child_count() == 1 => node = parent,
-            "statement_list" => return parent.parent().is_some_and(|top| top.parent().is_none()),
+            kinds::PIPELINE | kinds::PIPELINE_CHAIN if parent.named_child_count() == 1 => {
+                node = parent
+            }
+            kinds::STATEMENT_LIST => {
+                return parent.parent().is_some_and(|top| top.parent().is_none())
+            }
             _ => return false,
         }
     }
@@ -141,11 +146,11 @@ fn printed(node: Node<'_>) -> bool {
 fn chain(kind: &str) -> bool {
     matches!(
         kind,
-        "left_assignment_expression"
-            | "member_access"
-            | "element_access"
-            | "invokation_expression"
-            | "parenthesized_expression"
+        kinds::LEFT_ASSIGNMENT_EXPRESSION
+            | kinds::MEMBER_ACCESS
+            | kinds::ELEMENT_ACCESS
+            | kinds::INVOKATION_EXPRESSION
+            | kinds::PARENTHESIZED_EXPRESSION
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
@@ -163,10 +168,10 @@ impl Walker<'_> {
         let mut uses = Vec::new();
         let mut commands = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
-            "assignment_expression" => assignments.push(node),
-            "variable" => uses.push(node),
-            "command" => commands.push(node),
-            "invokation_expression" => calls.push(node),
+            kinds::ASSIGNMENT_EXPRESSION => assignments.push(node),
+            kinds::VARIABLE => uses.push(node),
+            kinds::COMMAND => commands.push(node),
+            kinds::INVOKATION_EXPRESSION => calls.push(node),
             _ => {}
         });
         // The variable each chain starts at, when it is this one: worked out
@@ -229,7 +234,7 @@ impl Walker<'_> {
             }
             // `$PSDefaultParameterValues = @{ 'Remove-Item:Path' = '~' }`
             let table = blocks::unwrap(value);
-            if table.kind() != "hash_literal_expression" {
+            if table.kind() != kinds::HASH_LITERAL_EXPRESSION {
                 unread = true;
                 continue;
             }
@@ -243,9 +248,9 @@ impl Walker<'_> {
                 let key = parts.first().and_then(|key| key.named_child(0));
                 let value = parts
                     .last()
-                    .filter(|value| value.kind() != "key_expression");
+                    .filter(|value| value.kind() != kinds::KEY_EXPRESSION);
                 match (entry.kind(), value) {
-                    ("hash_entry", Some(value)) => pairs.push((key, *value, true)),
+                    (kinds::HASH_ENTRY, Some(value)) => pairs.push((key, *value, true)),
                     _ => unread = true,
                 }
             }
@@ -264,7 +269,7 @@ impl Walker<'_> {
             }
             let method = children
                 .iter()
-                .find(|child| child.kind() == "member_name")
+                .find(|child| child.kind() == kinds::MEMBER_NAME)
                 .and_then(|member| blocks::called(*member, self.source));
             match method.as_deref() {
                 // A method only known when it runs may add one.
@@ -273,7 +278,7 @@ impl Walker<'_> {
                 Some("add" | "set_item") => {
                     let values = children
                         .iter()
-                        .find(|child| child.kind() == "argument_list")
+                        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
                         .and_then(|list| list.named_child(0));
                     let Some(values) = values else {
                         continue;
@@ -347,7 +352,7 @@ impl Walker<'_> {
     fn names_table_in(&self, children: &[Node<'_>]) -> bool {
         let Some(list) = children
             .iter()
-            .find(|child| child.kind() == "argument_list")
+            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
             .and_then(|list| list.named_child(0))
         else {
             return false;
@@ -389,9 +394,13 @@ impl Walker<'_> {
             .is_some_and(|elements| {
                 let mut cursor = elements.walk();
                 let found = elements.named_children(&mut cursor).any(|element| {
-                    let word = matches!(element.kind(), "generic_token" | "command_parameter");
+                    let word = matches!(
+                        element.kind(),
+                        kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER
+                    );
                     if !word
-                        && (element.kind() == "command_argument_sep" || blocks::written(element))
+                        && (element.kind() == kinds::COMMAND_ARGUMENT_SEP
+                            || blocks::written(element))
                     {
                         return false;
                     }
@@ -474,14 +483,14 @@ impl Walker<'_> {
     /// known when it runs.
     pub(super) fn environment_value(&self, node: Node<'_>) -> Arg {
         let mut value = node;
-        while value.kind() != "string_literal" && value.named_child_count() == 1 {
+        while value.kind() != kinds::STRING_LITERAL && value.named_child_count() == 1 {
             match value.named_child(0) {
                 Some(only) => value = only,
                 None => break,
             }
         }
         match self.expr(value) {
-            known @ Arg::Known(_) if value.kind() == "string_literal" => known,
+            known @ Arg::Known(_) if value.kind() == kinds::STRING_LITERAL => known,
             Arg::Null => Arg::Null,
             _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
         }

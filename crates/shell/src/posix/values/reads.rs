@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use super::{DECLARERS, SETTERS};
+use crate::posix::kinds;
 use crate::posix::Walker;
 use crate::unit::Arg;
 use crate::values::Value;
@@ -17,14 +18,14 @@ impl Walker<'_> {
     pub(crate) fn reads_again(&mut self, node: Node<'_>) -> bool {
         self.set_here(node);
         match node.kind() {
-            "variable_assignment" => self.array_keys(node),
-            "command" => {
+            kinds::VARIABLE_ASSIGNMENT => self.array_keys(node),
+            kinds::COMMAND => {
                 // The assignments in front of a command are not walked as
                 // nodes of their own.
                 let mut cursor = node.walk();
                 let prefixes: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
-                    .filter(|child| child.kind() == "variable_assignment")
+                    .filter(|child| child.kind() == kinds::VARIABLE_ASSIGNMENT)
                     .collect();
                 for prefix in prefixes {
                     self.set_here(prefix);
@@ -32,11 +33,13 @@ impl Walker<'_> {
                 }
                 self.command_reads(node);
             }
-            "declaration_command" => {
+            kinds::DECLARATION_COMMAND => {
                 let mut cursor = node.walk();
                 let words: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
-                    .filter(|child| !matches!(child.kind(), "variable_assignment" | "word"))
+                    .filter(|child| {
+                        !matches!(child.kind(), kinds::VARIABLE_ASSIGNMENT | kinds::WORD)
+                    })
                     .collect();
                 for word in words {
                     let arg = self.arg(word);
@@ -46,17 +49,17 @@ impl Walker<'_> {
                     }
                 }
             }
-            "expansion" => self.expansion(node),
-            "arithmetic_expansion" => self.arithmetic(node),
-            "compound_statement" if self.is_arithmetic_command(node) => self.arithmetic(node),
-            "subscript" => self.subscript(node),
-            "c_style_for_statement" => self.arithmetic_for(node),
-            "test_command" => {
+            kinds::EXPANSION => self.expansion(node),
+            kinds::ARITHMETIC_EXPANSION => self.arithmetic(node),
+            kinds::COMPOUND_STATEMENT if self.is_arithmetic_command(node) => self.arithmetic(node),
+            kinds::SUBSCRIPT => self.subscript(node),
+            kinds::C_STYLE_FOR_STATEMENT => self.arithmetic_for(node),
+            kinds::TEST_COMMAND => {
                 self.arithmetic_tests(node);
                 self.tested_names(node);
             }
-            "unset_command" => self.unset_names(node),
-            "command_substitution" => {
+            kinds::UNSET_COMMAND => self.unset_names(node),
+            kinds::COMMAND_SUBSTITUTION => {
                 self.misread_arithmetic(node);
                 return self.escaped_backticks(node);
             }
@@ -98,7 +101,9 @@ impl Walker<'_> {
         ) else {
             return;
         };
-        if array.kind() != "array" || self.split.values.is_associative(&self.assigned_name(name)) {
+        if array.kind() != kinds::ARRAY
+            || self.split.values.is_associative(&self.assigned_name(name))
+        {
             return;
         }
         let mut cursor = array.walk();
@@ -201,13 +206,14 @@ impl Walker<'_> {
     pub(super) fn tested_names(&mut self, test: Node<'_>) {
         let mut names = Vec::new();
         unit::for_each_node(test, |node| {
-            if node.kind() != "unary_expression" {
+            if node.kind() != kinds::UNARY_EXPRESSION {
                 return;
             }
             let mut cursor = node.walk();
             let mut children = node.named_children(&mut cursor);
             let tests_set = children.next().is_some_and(|operator| {
-                operator.kind() == "test_operator" && unit::text(&operator, self.source) == "-v"
+                operator.kind() == kinds::TEST_OPERATOR
+                    && unit::text(&operator, self.source) == "-v"
             });
             if tests_set {
                 names.extend(children.next());

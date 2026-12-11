@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use crate::posix::join::backtick_codes;
+use crate::posix::kinds;
 use crate::posix::Walker;
 use crate::{startup, unit, values, Rule, Shell};
 
@@ -46,7 +47,7 @@ impl Walker<'_> {
             let mut quoted = Vec::new();
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                if child.kind() == "concatenation" {
+                if child.kind() == kinds::CONCATENATION {
                     let mut inner = child.walk();
                     quoted.extend(child.named_children(&mut inner));
                 } else {
@@ -56,8 +57,8 @@ impl Walker<'_> {
             for part in quoted {
                 let text = unit::text(&part, self.source);
                 let inner = match part.kind() {
-                    "raw_string" => text.strip_prefix('\''),
-                    "ansi_c_string" => text.strip_prefix("$'"),
+                    kinds::RAW_STRING => text.strip_prefix('\''),
+                    kinds::ANSI_C_STRING => text.strip_prefix("$'"),
                     _ => None,
                 }
                 .and_then(|inner| inner.strip_suffix('\''));
@@ -105,8 +106,8 @@ impl Walker<'_> {
         let mut up = node.parent();
         while let Some(parent) = up {
             match parent.kind() {
-                "string" | "heredoc_body" => return true,
-                "expansion" | "concatenation" => up = parent.parent(),
+                kinds::STRING | kinds::HEREDOC_BODY => return true,
+                kinds::EXPANSION | kinds::CONCATENATION => up = parent.parent(),
                 _ => return false,
             }
         }

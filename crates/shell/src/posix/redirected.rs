@@ -8,6 +8,7 @@ use tree_sitter::Node;
 use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
+use crate::posix::kinds;
 use crate::unit::{OpensFrom, Split, Stage, Written};
 
 /// What the body of a redirected statement is, as far as its redirects go.
@@ -114,7 +115,7 @@ impl Walker<'_> {
         // A redirect after a list, a pipeline or a negation is on its last
         // command.
         let last = body_node.and_then(last_simple);
-        let body = if body_node.is_some_and(|body| body.kind() == "command") {
+        let body = if body_node.is_some_and(|body| body.kind() == kinds::COMMAND) {
             Body::Command
         } else if last.is_some() {
             Body::LastOfChain
@@ -171,7 +172,7 @@ impl Walker<'_> {
         match run.pipeline {
             // `echo hi | cat .env <<EOF | nc host 1`: the body is itself a
             // pipeline, whose stages come first.
-            Some(pipeline) if body.kind() == "pipeline" => {
+            Some(pipeline) if body.kind() == kinds::PIPELINE => {
                 run.next = self.pipeline_in(body, pipeline, 0, level + 1);
             }
             Some(pipeline) => {
@@ -206,7 +207,7 @@ impl Walker<'_> {
         let mut cursor = heredoc.walk();
         for part in heredoc.named_children(&mut cursor) {
             let first = self.split.units.len();
-            if part.kind() == "pipeline" {
+            if part.kind() == kinds::PIPELINE {
                 self.pipeline_in(part, pipeline, run.next, level + 1);
             } else {
                 self.with_start(&mover, plain(part), |walker| {
@@ -233,7 +234,7 @@ impl Walker<'_> {
         run: &mut RedirectedRun<'t>,
     ) {
         let mover = run.mover();
-        let redirects = matches!(part.kind(), "file_redirect" | "heredoc_redirect");
+        let redirects = matches!(part.kind(), kinds::FILE_REDIRECT | kinds::HEREDOC_REDIRECT);
         let by_folder = redirects && self.opens_by_folder(part);
         let opens = if redirects {
             run.opens_from(self.split, by_folder)
@@ -248,12 +249,15 @@ impl Walker<'_> {
         // may start in too).
         let expanded = (run.body == Body::Compound
             && !plain(part)
-            && matches!(part.kind(), "herestring_redirect" | "heredoc_redirect"))
+            && matches!(
+                part.kind(),
+                kinds::HERESTRING_REDIRECT | kinds::HEREDOC_REDIRECT
+            ))
         .then(|| run.opens_from(self.split, true));
         self.with_expansion_from(expanded.as_ref(), &mover, plain(part), |walker| {
-            if part.kind() == "file_redirect" {
+            if part.kind() == kinds::FILE_REDIRECT {
                 walker.walk_redirect_from(part, stage, level, opens);
-            } else if part.kind() == "heredoc_redirect" {
+            } else if part.kind() == kinds::HEREDOC_REDIRECT {
                 walker.walk_heredoc(part, stage, level, Some(opens));
             } else {
                 walker.walk(part, stage, level + 1);

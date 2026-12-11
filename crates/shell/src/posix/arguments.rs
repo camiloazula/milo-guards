@@ -13,6 +13,7 @@ use super::words::{
 };
 use super::{bare_balance, Walker};
 use crate::launch;
+use crate::posix::kinds;
 use crate::unit::{self, Arg};
 
 /// The words zsh reads another way with `extendedglob` on, where they stand
@@ -111,7 +112,7 @@ impl Walker<'_> {
             // and the rest of the brace list its last `{` opens as the next
             // one. The shell reads a `{` for the first and the list for the
             // rest.
-            let opening = arg.kind() == "word"
+            let opening = arg.kind() == kinds::WORD
                 && launch::opens_group(unit::text(&arg, self.source))
                 && touching.is_some_and(|next| {
                     crate::path::brace_list(&format!("{{{}", unit::text(&next, self.source)))

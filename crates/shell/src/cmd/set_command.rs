@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use super::{
     expand, unescape, unquoted_any, unquoted_operator, without_substitutions, Scan, Walker,
 };
+use crate::cmd::kinds;
 use crate::unit::Arg;
 use crate::{startup, unit};
 
@@ -85,7 +86,7 @@ impl Walker<'_> {
         // `set /p NAME=prompt`: the grammar holds the name a level down.
         if let Some(prompt) = children
             .iter()
-            .find(|child| child.kind() == "prompt_assignment")
+            .find(|child| child.kind() == kinds::PROMPT_ASSIGNMENT)
             .copied()
         {
             let mut cursor = prompt.walk();
@@ -96,7 +97,7 @@ impl Walker<'_> {
         // line starts runs first.
         if let Some(sum) = children
             .iter()
-            .find(|child| child.kind() == "arithmetic_assignment")
+            .find(|child| child.kind() == kinds::ARITHMETIC_ASSIGNMENT)
         {
             let text = unit::text(sum, self.source);
             for name in arithmetic_names(text) {
@@ -114,7 +115,7 @@ impl Walker<'_> {
         // `set %n%=x.sh`: a name only known when it runs may be `BASH_ENV`.
         if children
             .iter()
-            .any(|child| child.kind() == "variable_reference")
+            .any(|child| child.kind() == kinds::VARIABLE_REFERENCE)
         {
             startup::environment(
                 self.split,
@@ -125,7 +126,7 @@ impl Walker<'_> {
         }
         let Some(written_name) = children
             .iter()
-            .find(|child| child.kind() == "variable_name")
+            .find(|child| child.kind() == kinds::VARIABLE_NAME)
             .map(|name| unit::text(name, self.source).trim())
         else {
             return;
@@ -144,15 +145,23 @@ impl Walker<'_> {
         let plain = children.iter().all(|child| {
             matches!(
                 child.kind(),
-                "set_keyword" | "variable_name" | "assignment_value" | "quoted_assignment_value"
+                kinds::SET_KEYWORD
+                    | kinds::VARIABLE_NAME
+                    | kinds::ASSIGNMENT_VALUE
+                    | kinds::QUOTED_ASSIGNMENT_VALUE
             )
         });
         let written = children
             .iter()
-            .find(|child| matches!(child.kind(), "assignment_value" | "quoted_assignment_value"))
+            .find(|child| {
+                matches!(
+                    child.kind(),
+                    kinds::ASSIGNMENT_VALUE | kinds::QUOTED_ASSIGNMENT_VALUE
+                )
+            })
             .map_or("", |value| {
                 let text = unit::text(value, self.source);
-                if value.kind() == "quoted_assignment_value" {
+                if value.kind() == kinds::QUOTED_ASSIGNMENT_VALUE {
                     text
                 } else {
                     unquoted_operator(text).map_or(text, |at| &text[..at])

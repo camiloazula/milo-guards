@@ -9,6 +9,7 @@ use super::{
     GET_VARIABLE_VALUES,
 };
 use crate::detect::DOWNLOADERS;
+use crate::powershell::kinds;
 use crate::unit::{Arg, Stage};
 use crate::{unit, Shell};
 
@@ -40,7 +41,7 @@ impl Walker<'_> {
     pub(super) fn downloads(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node(node, |inner| match inner.kind() {
-            "command" => {
+            kinds::COMMAND => {
                 if let Some(Arg::Known(name)) = inner
                     .child_by_field_name("command_name")
                     .map(|name| self.name(name))
@@ -50,11 +51,11 @@ impl Walker<'_> {
             }
             // `(…).DownloadString('url')`, which the grammar reads as a member
             // and its call, or a member alone when it is an argument.
-            "invokation_expression" | "member_access" => {
+            kinds::INVOKATION_EXPRESSION | kinds::MEMBER_ACCESS => {
                 let mut cursor = inner.walk();
                 let member = inner
                     .named_children(&mut cursor)
-                    .find(|child| child.kind() == "member_name")
+                    .find(|child| child.kind() == kinds::MEMBER_NAME)
                     .map(|member| unit::text(&member, self.source).to_ascii_lowercase());
                 // `GetString` decodes bytes (`Encoding.GetString`) and
                 // downloads nothing; `HttpClient.GetStringAsync` does.
@@ -111,8 +112,8 @@ impl Walker<'_> {
         let mut cursor = elements.walk();
         for element in elements.named_children(&mut cursor) {
             match element.kind() {
-                "command_argument_sep" | "comment" | "redirection" => continue,
-                "command_parameter" => {
+                kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT | kinds::REDIRECTION => continue,
+                kinds::COMMAND_PARAMETER => {
                     let name = unit::text(&element, self.source)
                         .trim_start_matches('-')
                         .to_ascii_lowercase();
@@ -233,7 +234,7 @@ impl Walker<'_> {
     pub(super) fn switch_file(&mut self, condition: Node<'_>) {
         let Some(file) = condition
             .named_child(0)
-            .filter(|child| child.kind() == "switch_filename")
+            .filter(|child| child.kind() == kinds::SWITCH_FILENAME)
         else {
             return;
         };

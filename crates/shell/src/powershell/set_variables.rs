@@ -3,6 +3,7 @@
 
 use tree_sitter::Node;
 
+use crate::powershell::kinds;
 use crate::unit;
 use crate::unit::Arg;
 
@@ -18,12 +19,12 @@ pub(crate) fn variables(node: Node<'_>, source: &str) -> Vec<String> {
     unit::for_each_node_until(node, |inner| {
         let nested = inner.id() != node.id();
         match inner.kind() {
-            "variable" => {
+            kinds::VARIABLE => {
                 names.extend(variable_name(unit::text(&inner, source)));
                 false
             }
-            "command" if nested => false,
-            "assignment_expression" if nested => {
+            kinds::COMMAND if nested => false,
+            kinds::ASSIGNMENT_EXPRESSION if nested => {
                 if let Some(left) = inner.named_child(0) {
                     names.extend(variables(left, source));
                 }

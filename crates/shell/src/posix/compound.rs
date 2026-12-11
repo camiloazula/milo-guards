@@ -4,6 +4,7 @@ use tree_sitter::Node;
 
 use super::assignments::assigns_in_test;
 use super::Walker;
+use crate::posix::kinds;
 use crate::unit::Stage;
 use crate::{dotglob, unit, Rule};
 
@@ -69,11 +70,13 @@ impl Walker<'_> {
     /// walk recurses through.
     #[inline(never)]
     pub(super) fn compound_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let body = !matches!(node.kind(), "if_statement" | "case_statement");
-        if matches!(node.kind(), "for_statement" | "case_statement") && self.cut_children(node) {
+        let body = !matches!(node.kind(), kinds::IF_STATEMENT | kinds::CASE_STATEMENT);
+        if matches!(node.kind(), kinds::FOR_STATEMENT | kinds::CASE_STATEMENT)
+            && self.cut_children(node)
+        {
             self.split.read_as_two(Some(node.kind()));
         }
-        if node.kind() == "for_statement"
+        if node.kind() == kinds::FOR_STATEMENT
             && node
                 .child_by_field_name("variable")
                 .is_some_and(|name| unit::text(&name, self.source) == dotglob::GLOBIGNORE)
@@ -83,7 +86,7 @@ impl Walker<'_> {
         // `for f in *git(D); do rm -rf "$f"; done`: the body works
         // on names the qualifier let a wildcard match.
         let mut cursor = node.walk();
-        if node.kind() == "for_statement"
+        if node.kind() == kinds::FOR_STATEMENT
             && node
                 .children_by_field_name("value", &mut cursor)
                 .any(|word| self.qualified(word))
@@ -97,7 +100,8 @@ impl Walker<'_> {
         let taken = self.always_taken(node);
         // The variable of `for` and `select` is set for the body
         // (`for PATH in /x; do …`).
-        self.split.note_assigned(node.kind() == "for_statement");
+        self.split
+            .note_assigned(node.kind() == kinds::FOR_STATEMENT);
         self.split.branches += 1;
         self.split.taken += usize::from(taken);
         self.split.bodies += usize::from(body);
@@ -109,12 +113,12 @@ impl Walker<'_> {
         if let Some(function) = &function {
             let here = function.here.clone();
             self.function_children(node, stage, level, &here);
-        } else if node.kind() == "for_statement" {
+        } else if node.kind() == kinds::FOR_STATEMENT {
             self.loop_children(node, stage, level);
         } else {
             self.children(node, stage, level);
         }
-        if node.kind() == "for_statement" {
+        if node.kind() == kinds::FOR_STATEMENT {
             self.bind_loop(node, start);
         }
         if body {
@@ -125,7 +129,7 @@ impl Walker<'_> {
         // A function defined here may stand for a program of the same
         // name (`node() { NODE_OPTIONS=… command node "$@"; }`) from
         // here on.
-        self.split.assigned_earlier |= node.kind() == "function_definition";
+        self.split.assigned_earlier |= node.kind() == kinds::FUNCTION_DEFINITION;
         self.split.repeats -= usize::from(body);
         self.split.bodies -= usize::from(body);
         self.split.taken -= usize::from(taken);
@@ -138,7 +142,7 @@ impl Walker<'_> {
         let mut hidden = false;
         let mut assigns = false;
         unit::for_each_node(node, |inner| {
-            hidden |= inner.kind() == "raw_string" && {
+            hidden |= inner.kind() == kinds::RAW_STRING && {
                 let text = unit::text(&inner, self.source);
                 text.contains("$(") || text.contains('`')
             };

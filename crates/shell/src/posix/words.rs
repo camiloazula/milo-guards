@@ -9,6 +9,7 @@ use super::cuts::{after_name, cut_after, cut_chain};
 use super::{bare_balance, Walker, OPAQUE};
 use crate::brace::{self, Made, Spelled};
 use crate::launch;
+use crate::posix::kinds;
 use crate::unit::{self, Arg};
 
 /// A brace word spelled out: the arguments it is, instead of the `count`
@@ -147,7 +148,9 @@ pub(super) fn heredoc_fed(raw: &str, strips: bool, quoted: bool, runs: bool) -> 
 /// one (`${x:-$(…)}`, `$(( $(…) ))`): an expansion that runs a command.
 pub(super) fn runs_command(node: Node<'_>) -> bool {
     let mut runs = false;
-    unit::for_each_node(node, |inner| runs |= inner.kind() == "command_substitution");
+    unit::for_each_node(node, |inner| {
+        runs |= inner.kind() == kinds::COMMAND_SUBSTITUTION
+    });
     runs
 }
 
@@ -213,7 +216,7 @@ pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Ar
 /// `~"/x"`, `~'/x'`, `~\/x`, `~a"b"/x`. Asked only of a word whose value
 /// starts with `~`: one from `$HOME` (`"$HOME"/x`) is the home directory.
 fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
-    let concatenated = node.kind() == "concatenation";
+    let concatenated = node.kind() == kinds::CONCATENATION;
     let first = if concatenated {
         node.named_child(0)
     } else {
@@ -224,7 +227,7 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
     };
     let text = unit::text(&first, source);
     match first.kind() {
-        "word" | "number" => {
+        kinds::WORD | kinds::NUMBER => {
             let prefix = text.split('/').next().unwrap_or(text);
             text.starts_with("\\~")
                 || prefix.contains('\\')
@@ -232,8 +235,8 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
                 // the quoted text.
                 || (concatenated && !text.contains('/') && node.named_child_count() > 1)
         }
-        "raw_string" | "ansi_c_string" => true,
-        "string" => text.starts_with("\"~") || text == "\"\"",
+        kinds::RAW_STRING | kinds::ANSI_C_STRING => true,
+        kinds::STRING => text.starts_with("\"~") || text == "\"\"",
         _ => false,
     }
 }
@@ -426,7 +429,7 @@ impl Walker<'_> {
     ) -> Option<()> {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            "word" | "number" => {
+            kinds::WORD | kinds::NUMBER => {
                 let mut escaped = false;
                 for c in source.chars() {
                     if escaped {
@@ -439,12 +442,12 @@ impl Walker<'_> {
                     }
                 }
             }
-            "raw_string"
-            | "string"
-            | "simple_expansion"
-            | "expansion"
-            | "command_substitution"
-            | "arithmetic_expansion" => {
+            kinds::RAW_STRING
+            | kinds::STRING
+            | kinds::SIMPLE_EXPANSION
+            | kinds::EXPANSION
+            | kinds::COMMAND_SUBSTITUTION
+            | kinds::ARITHMETIC_EXPANSION => {
                 if let Arg::Known(text) = self.arg(node) {
                     chars.extend(text.chars().map(|c| (c, false)));
                 } else {
@@ -452,7 +455,7 @@ impl Walker<'_> {
                     *unknown = true;
                 }
             }
-            "concatenation" => {
+            kinds::CONCATENATION => {
                 let mut cursor = node.walk();
                 for part in node.children(&mut cursor) {
                     if !part.is_named() {
@@ -519,7 +522,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            "word" | "number" => {
+            kinds::WORD | kinds::NUMBER => {
                 // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
                 if let Some(rest) = source
                     .strip_prefix("~+")
@@ -544,18 +547,18 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            "raw_string" => Arg::Known(
+            kinds::RAW_STRING => Arg::Known(
                 source
                     .strip_prefix('\'')
                     .and_then(|inner| inner.strip_suffix('\''))
                     .unwrap_or(source)
                     .to_string(),
             ),
-            "string" => self.string(node),
+            kinds::STRING => self.string(node),
             // `'rm -rf '"$d"`: known text and expansions side by side. A
             // value only when every part is; otherwise a template, which a
             // script can still be read from.
-            "concatenation" => {
+            kinds::CONCATENATION => {
                 let mut value = String::new();
                 let mut template = String::new();
                 let mut partial = false;
@@ -592,7 +595,9 @@ impl Walker<'_> {
                         Arg::Unknown(_) | Arg::Input | Arg::Null
                             if matches!(
                                 part.kind(),
-                                "simple_expansion" | "expansion" | "command_substitution"
+                                kinds::SIMPLE_EXPANSION
+                                    | kinds::EXPANSION
+                                    | kinds::COMMAND_SUBSTITUTION
                             ) =>
                         {
                             partial = true;
@@ -614,8 +619,8 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            "simple_expansion" | "expansion" => self.variable(source),
-            "command_name" => match node.named_child(0) {
+            kinds::SIMPLE_EXPANSION | kinds::EXPANSION => self.variable(source),
+            kinds::COMMAND_NAME => match node.named_child(0) {
                 Some(child) => self.arg(child),
                 None => Arg::Unknown(source.to_string()),
             },
@@ -645,12 +650,12 @@ impl Walker<'_> {
             template.push_str(&gap);
             let written = unit::text(&child, self.source);
             match child.kind() {
-                "string_content" => {
+                kinds::STRING_CONTENT => {
                     let text = unescape_quoted(written);
                     value.push_str(&text);
                     template.push_str(&text);
                 }
-                "simple_expansion" | "expansion" => match self.variable(written) {
+                kinds::SIMPLE_EXPANSION | kinds::EXPANSION => match self.variable(written) {
                     Arg::Known(text) => {
                         value.push_str(&text);
                         template.push_str(&text);

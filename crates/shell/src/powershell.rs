@@ -15,6 +15,7 @@ mod defaults;
 mod dotnet;
 mod elements;
 mod jobs;
+mod kinds;
 mod listings;
 mod locations;
 pub(crate) mod native;
@@ -153,7 +154,7 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     // usual place.
     let mut names = Vec::new();
     unit::for_each_node(tree.root_node(), |node| {
-        if node.kind() == "assignment_expression" {
+        if node.kind() == kinds::ASSIGNMENT_EXPRESSION {
             if let Some(left) = node.named_child(0) {
                 let left = unit::text(&left, text).trim();
                 let name = left
@@ -171,11 +172,11 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     }
     // `foreach ($c in …)`: the variable holds one item of what it walks.
     unit::for_each_node(tree.root_node(), |node| {
-        if node.kind() == "foreach_statement" {
+        if node.kind() == kinds::FOREACH_STATEMENT {
             let mut cursor = node.walk();
             let variable = node
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == "variable");
+                .find(|child| child.kind() == kinds::VARIABLE);
             if let Some(variable) = variable {
                 let name = unit::text(&variable, text).trim();
                 let name = name
@@ -222,8 +223,10 @@ fn is_script_block(node: Node<'_>) -> bool {
     let mut node = node;
     loop {
         match node.kind() {
-            "script_block_expression" => return true,
-            "array_literal_expression" | "unary_expression" if node.named_child_count() == 1 => {
+            kinds::SCRIPT_BLOCK_EXPRESSION => return true,
+            kinds::ARRAY_LITERAL_EXPRESSION | kinds::UNARY_EXPRESSION
+                if node.named_child_count() == 1 =>
+            {
                 match node.named_child(0) {
                     Some(only) => node = only,
                     None => return false,
@@ -240,7 +243,7 @@ fn is_script_block(node: Node<'_>) -> bool {
 fn names_block(node: Node<'_>) -> bool {
     let mut node = node;
     loop {
-        if node.kind() == "script_block_expression" {
+        if node.kind() == kinds::SCRIPT_BLOCK_EXPRESSION {
             return true;
         }
         if node.named_child_count() != 1 {
@@ -258,8 +261,10 @@ fn is_splat(node: Node<'_>, source: &str) -> bool {
     let mut node = node;
     loop {
         match node.kind() {
-            "variable" => return unit::text(&node, source).starts_with('@'),
-            "array_literal_expression" | "unary_expression" if node.named_child_count() == 1 => {
+            kinds::VARIABLE => return unit::text(&node, source).starts_with('@'),
+            kinds::ARRAY_LITERAL_EXPRESSION | kinds::UNARY_EXPRESSION
+                if node.named_child_count() == 1 =>
+            {
                 match node.named_child(0) {
                     Some(only) => node = only,
                     None => return false,
@@ -328,13 +333,15 @@ fn plain(node: Node<'_>) -> bool {
     let plain = node
         .named_children(&mut cursor)
         .all(|part| match part.kind() {
-            "command_name" => part.named_child_count() == 0,
-            "command_elements" => {
+            kinds::COMMAND_NAME => part.named_child_count() == 0,
+            kinds::COMMAND_ELEMENTS => {
                 let mut cursor = part.walk();
                 let words = part.named_children(&mut cursor).all(|element| {
                     matches!(
                         element.kind(),
-                        "generic_token" | "command_parameter" | "command_argument_sep"
+                        kinds::GENERIC_TOKEN
+                            | kinds::COMMAND_PARAMETER
+                            | kinds::COMMAND_ARGUMENT_SEP
                     ) && element.named_child_count() == 0
                 });
                 words
@@ -401,17 +408,20 @@ impl Walker<'_> {
             // `a && b`, `a || b`: the right side may not run, and the right
             // side of `||` runs only when the left failed, so a `cd` on the
             // left may not have moved the line.
-            "pipeline" => self.chain_node(node, stage, level),
-            "pipeline_chain" => self.pipeline_node(node, stage, level),
-            "command" => self.command_node(node, stage, level),
+            kinds::PIPELINE => self.chain_node(node, stage, level),
+            kinds::PIPELINE_CHAIN => self.pipeline_node(node, stage, level),
+            kinds::COMMAND => self.command_node(node, stage, level),
             // `trap { … }`: its block runs on a terminating error, later.
-            "trap_statement" => self.trap_node(node, stage, level),
+            kinds::TRAP_STATEMENT => self.trap_node(node, stage, level),
             // `foreach ($l in …) { … }`: the variable holds each item of what
             // the collection runs prints, and the body runs once for each.
-            "foreach_statement" => self.foreach(node, stage, level),
+            kinds::FOREACH_STATEMENT => self.foreach(node, stage, level),
             // A loop, or a function that is called more than once, runs
             // what it holds again with other values.
-            "for_statement" | "while_statement" | "do_statement" | "function_statement" => {
+            kinds::FOR_STATEMENT
+            | kinds::WHILE_STATEMENT
+            | kinds::DO_STATEMENT
+            | kinds::FUNCTION_STATEMENT => {
                 self.repeated_node(node, stage, level);
             }
             // What a condition guards, or a `try` may stop short of, may not
@@ -419,14 +429,14 @@ impl Walker<'_> {
             // `switch (…) { … }` runs a clause for each item of what its
             // condition runs prints, or of the lines of the file `-File`
             // names, which a clause reads as `$_` (or `$PSItem`).
-            "switch_statement" => self.switch(node, stage, level),
-            "if_statement" | "try_statement" => self.branch_node(node, stage, level),
-            "redirection" => self.redirection_node(node, level),
-            "comparison_expression" | "comparison_argument_expression" => {
+            kinds::SWITCH_STATEMENT => self.switch(node, stage, level),
+            kinds::IF_STATEMENT | kinds::TRY_STATEMENT => self.branch_node(node, stage, level),
+            kinds::REDIRECTION => self.redirection_node(node, level),
+            kinds::COMPARISON_EXPRESSION | kinds::COMPARISON_ARGUMENT_EXPRESSION => {
                 self.comparison_node(node, stage, level);
             }
-            "invokation_expression" => self.invokation_node(node, stage, level),
-            "assignment_expression" => self.assignment_node(node, stage, level),
+            kinds::INVOKATION_EXPRESSION => self.invokation_node(node, stage, level),
+            kinds::ASSIGNMENT_EXPRESSION => self.assignment_node(node, stage, level),
             _ => self.children(node, stage, level),
         }
     }
@@ -440,7 +450,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let mut at = 0;
         for child in node.named_children(&mut cursor) {
-            if child.kind() == "pipeline_chain_tail" {
+            if child.kind() == kinds::PIPELINE_CHAIN_TAIL {
                 if unit::text(&child, self.source) == "||" {
                     self.split.list_or(&list);
                 }
@@ -481,11 +491,11 @@ impl Walker<'_> {
         // The right side of an `&&` after a chain that is not one
         // command runs when the chain succeeded, not when a `cd` in
         // it did (`-not (Set-Location s) && …`).
-        let command = matches!(stages.as_slice(), [only] if only.kind() == "command");
+        let command = matches!(stages.as_slice(), [only] if only.kind() == kinds::COMMAND);
         for (index, child) in stages.iter().enumerate() {
             // A value that is piped on (`'DROP TABLE t' | psql`) is
             // a stage that says it, as `Write-Output` would.
-            if child.kind() == "logical_expression" && index + 1 < stages.len() {
+            if child.kind() == kinds::LOGICAL_EXPRESSION && index + 1 < stages.len() {
                 self.value_stage(*child, Stage { pipeline, index });
             }
             // The first command in a `ForEach-Object` block reads
@@ -576,7 +586,7 @@ impl Walker<'_> {
     #[inline(never)]
     fn repeated_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A function named as a location cmdlet stands in for it.
-        if node.kind() == "function_statement" && self.names_location(node) {
+        if node.kind() == kinds::FUNCTION_STATEMENT && self.names_location(node) {
             self.split.lose_locations();
         }
         self.split.repeats += 1;
@@ -675,12 +685,12 @@ impl Walker<'_> {
             let first = self.split.units.len();
             self.walk(child, stage, level + 1);
             match child.kind() {
-                "variable" => {
+                kinds::VARIABLE => {
                     names = variable_name(unit::text(&child, self.source))
                         .into_iter()
                         .collect();
                 }
-                "statement_block" => {}
+                kinds::STATEMENT_BLOCK => {}
                 _ => {
                     let uses = variables(child, self.source);
                     self.hold(&names, first, uses);
@@ -702,7 +712,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
             let first = self.split.units.len();
-            let condition = child.kind() == "switch_condition";
+            let condition = child.kind() == kinds::SWITCH_CONDITION;
             if condition {
                 self.switch_file(child);
             }
@@ -750,13 +760,13 @@ impl Walker<'_> {
         // The chain of expressions a value is wrapped in, one child each.
         while matches!(
             node.kind(),
-            "logical_expression"
-                | "bitwise_expression"
-                | "comparison_expression"
-                | "additive_expression"
-                | "multiplicative_expression"
-                | "format_expression"
-                | "range_expression"
+            kinds::LOGICAL_EXPRESSION
+                | kinds::BITWISE_EXPRESSION
+                | kinds::COMPARISON_EXPRESSION
+                | kinds::ADDITIVE_EXPRESSION
+                | kinds::MULTIPLICATIVE_EXPRESSION
+                | kinds::FORMAT_EXPRESSION
+                | kinds::RANGE_EXPRESSION
         ) {
             let mut cursor = node.walk();
             let mut children = node.named_children(&mut cursor);
@@ -782,7 +792,7 @@ impl Walker<'_> {
             // it does not move the session.
             let job = children
                 .get(at + 1)
-                .is_some_and(|next| next.kind() == "background_operator");
+                .is_some_and(|next| next.kind() == kinds::BACKGROUND_OPERATOR);
             self.split.branches += usize::from(job);
             self.walk(child, stage, level + 1);
             self.split.branches -= usize::from(job);
@@ -812,7 +822,7 @@ impl Walker<'_> {
         };
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() == "command_elements" {
+            if child.kind() == kinds::COMMAND_ELEMENTS {
                 let mut inner = child.walk();
                 for element in child.named_children(&mut inner) {
                     self.command_child(element, level + 2, &mut state);
@@ -843,7 +853,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let name = node
             .named_children(&mut cursor)
-            .find(|child| child.kind() == "function_name")?;
+            .find(|child| child.kind() == kinds::FUNCTION_NAME)?;
         let name = unit::text(&name, self.source).to_ascii_lowercase();
         let bare = [
             "global:",
@@ -870,7 +880,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for (at, child) in children.iter().enumerate() {
-            if child.kind() != "comparison_operator" {
+            if child.kind() != kinds::COMPARISON_OPERATOR {
                 continue;
             }
             let operator = unit::text(child, self.source).to_ascii_lowercase();
@@ -882,7 +892,7 @@ impl Walker<'_> {
                 continue;
             };
             let right = blocks::unwrap(*right);
-            let unread = if right.kind() == "array_literal_expression" {
+            let unread = if right.kind() == kinds::ARRAY_LITERAL_EXPRESSION {
                 // The pattern of `-replace` is never run; every other value
                 // may be the block.
                 let mut cursor = right.walk();

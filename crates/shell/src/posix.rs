@@ -27,6 +27,7 @@ mod exports;
 mod failing_redirects;
 mod fork_bomb;
 mod join;
+mod kinds;
 mod lists;
 mod redirected;
 mod redirects;
@@ -247,7 +248,7 @@ fn comment_after_escaped_blank(root: Node<'_>, text: &str) -> bool {
     let mut cursor = root.walk();
     loop {
         let node = cursor.node();
-        if node.kind() == "comment" {
+        if node.kind() == kinds::COMMENT {
             let at = node.start_byte();
             if at >= 2 && matches!(bytes[at - 1], b' ' | b'\t' | 0x0b | 0x0c) {
                 // The run of backslashes before the blank is odd.
@@ -347,20 +348,20 @@ impl Walker<'_> {
         if !self.enter(node, level, background) {
             return;
         }
-        if node.kind() == "redirected_statement" {
+        if node.kind() == kinds::REDIRECTED_STATEMENT {
             self.statement_redirects = node
                 .child_by_field_name("body")
                 .map(|body| (body.id(), Self::redirect_ranges(node)));
         }
         if matches!(
             node.kind(),
-            "redirected_statement"
-                | "variable_assignment"
-                | "array"
-                | "unset_command"
-                | "case_item"
-                | "test_command"
-                | "expansion"
+            kinds::REDIRECTED_STATEMENT
+                | kinds::VARIABLE_ASSIGNMENT
+                | kinds::ARRAY
+                | kinds::UNSET_COMMAND
+                | kinds::CASE_ITEM
+                | kinds::TEST_COMMAND
+                | kinds::EXPANSION
         ) && self.cut_named(node)
         {
             self.split.read_as_two(Some(node.kind()));
@@ -393,7 +394,7 @@ impl Walker<'_> {
         }
         if CHAINS.contains(&node.kind()) {
             self.chain.get_or_insert(node.id());
-        } else if node.kind() != "command" && self.chain.is_some() {
+        } else if node.kind() != kinds::COMMAND && self.chain.is_some() {
             self.contexts.push((node.id(), self.chain.take()));
         }
         true
@@ -416,10 +417,10 @@ impl Walker<'_> {
             };
             first = child;
         }
-        if first.kind() == "compound_statement" {
+        if first.kind() == kinds::COMPOUND_STATEMENT {
             let at = self.split.begin_repeat(false, false);
             self.split.repeat_until(at, Some(first.id()));
-        } else if first.kind() == "command"
+        } else if first.kind() == kinds::COMMAND
             && first
                 .child_by_field_name("name")
                 .is_some_and(|name| bare_word(name, self.source, "do"))
@@ -445,7 +446,7 @@ impl Walker<'_> {
         }
         self.split.left(node.id(), self.chain);
         // `! cd s && rm -rf ../x` runs `rm` when the `cd` failed.
-        if node.kind() == "negated_command" {
+        if node.kind() == kinds::NEGATED_COMMAND {
             self.split.statement();
         }
         self.split.branches -= usize::from(background);
@@ -455,64 +456,66 @@ impl Walker<'_> {
         match node.kind() {
             // The assignments in front of a command are that command's, which
             // `command` reads; what they hold is still walked.
-            "command" => self.command_node(node, stage, level),
+            kinds::COMMAND => self.command_node(node, stage, level),
             // `cmd < f`, `cmd > f`, `cmd <<EOF`.
             // The redirects of a command are for its input too: a
             // here-document it reads its code from.
-            "redirected_statement" => self.statement(node, stage, level),
+            kinds::REDIRECTED_STATEMENT => self.statement(node, stage, level),
             // `GLOBIGNORE=x` on a line of its own, or after `export`: the
             // shell has it from here on.
-            "variable_assignment" => {
+            kinds::VARIABLE_ASSIGNMENT => {
                 self.split.note_assigned(true);
                 self.assignment(node);
                 self.assigned(node, level);
             }
             // The right side of `&&` and `||` may not run.
-            "list" => self.list(node, stage, level),
+            kinds::LIST => self.list(node, stage, level),
             // `unset GLOBIGNORE` turns bash's option off as `shopt -u` does;
             // `unset -f GLOBIGNORE` removes a function, not the variable.
-            "unset_command" => self.unset_node(node, stage, level),
+            kinds::UNSET_COMMAND => self.unset_node(node, stage, level),
             // `export "GLOBIGNORE=x"`, `declare 'GLOBIGNORE=x'`: a quoted
             // assignment is a string, not an assignment node.
-            "declaration_command" => self.declaration_node(node, stage, level),
+            kinds::DECLARATION_COMMAND => self.declaration_node(node, stage, level),
             // `(( GLOBIGNORE=1 ))`
-            "binary_expression" => self.binary_node(node, stage, level),
+            kinds::BINARY_EXPRESSION => self.binary_node(node, stage, level),
             // `: ${GLOBIGNORE:=x}`: the expansion sets it.
-            "expansion" => self.expansion_node(node, stage, level),
+            kinds::EXPANSION => self.expansion_node(node, stage, level),
             // `(( GLOBIGNORE++ ))`, `(( --GLOBIGNORE ))`: an empty variable
             // becomes 1 or -1.
-            "postfix_expression" | "unary_expression" => self.counted_node(node, stage, level),
+            kinds::POSTFIX_EXPRESSION | kinds::UNARY_EXPRESSION => {
+                self.counted_node(node, stage, level)
+            }
             // What may not run, may run more than once, or runs when the
             // line calls it. A function body or a loop may run after the
             // line has turned the option on, which the walk's end settles.
-            "if_statement"
-            | "case_statement"
-            | "while_statement"
-            | "for_statement"
-            | "c_style_for_statement"
-            | "function_definition" => self.compound_node(node, stage, level),
-            "pipeline" => {
+            kinds::IF_STATEMENT
+            | kinds::CASE_STATEMENT
+            | kinds::WHILE_STATEMENT
+            | kinds::FOR_STATEMENT
+            | kinds::C_STYLE_FOR_STATEMENT
+            | kinds::FUNCTION_DEFINITION => self.compound_node(node, stage, level),
+            kinds::PIPELINE => {
                 let pipeline = self.split.pipeline(stage);
                 self.pipeline_in(node, pipeline, 0, level);
             }
-            "file_redirect" => {
+            kinds::FILE_REDIRECT => {
                 self.lost_unread(node);
                 self.redirect(node);
                 self.children(node, None, level);
             }
-            "herestring_redirect" => {
+            kinds::HERESTRING_REDIRECT => {
                 self.lost_unread(node);
                 self.children(node, stage, level);
             }
             // The grammar reads `$(…)` in a here-document's body but not a
             // backtick substitution, which the shell runs when the delimiter
             // is not quoted: `heredoc_backticks` reads those as code.
-            "heredoc_redirect" => self.walk_heredoc(node, stage, level, None),
+            kinds::HEREDOC_REDIRECT => self.walk_heredoc(node, stage, level, None),
             // `[[ 'a[$(cmd)]' -eq 0 ]]`: the shell evaluates an arithmetic
             // operand, subscript and all, so a quoted `$(…)` runs.
-            "test_command" => self.test_node(node, stage, level),
+            kinds::TEST_COMMAND => self.test_node(node, stage, level),
             // A subshell's `cd` does not move the rest of the line.
-            "subshell" | "command_substitution" | "process_substitution" => {
+            kinds::SUBSHELL | kinds::COMMAND_SUBSTITUTION | kinds::PROCESS_SUBSTITUTION => {
                 self.apart_node(node, stage, level);
             }
             _ => self.children(node, stage, level),
@@ -548,7 +551,7 @@ impl Walker<'_> {
     fn function_start(&mut self, node: Node<'_>) -> Option<Box<Defining>> {
         let name = node
             .child_by_field_name("name")
-            .filter(|_| node.kind() == "function_definition")?;
+            .filter(|_| node.kind() == kinds::FUNCTION_DEFINITION)?;
         let name = unit::text(&name, self.source);
         self.split.define_function(name);
         let opens = node
@@ -582,14 +585,18 @@ impl Walker<'_> {
             if !child.is_named() {
                 continue;
             }
-            if matches!(child.kind(), "file_redirect" | "heredoc_redirect") {
+            if matches!(child.kind(), kinds::FILE_REDIRECT | kinds::HEREDOC_REDIRECT) {
                 self.split.definition_redirects();
             }
             match child.kind() {
-                "file_redirect" => self.walk_redirect_from(*child, stage, level, from.clone()),
-                "heredoc_redirect" => self.walk_heredoc(*child, stage, level, Some(from.clone())),
+                kinds::FILE_REDIRECT => self.walk_redirect_from(*child, stage, level, from.clone()),
+                kinds::HEREDOC_REDIRECT => {
+                    self.walk_heredoc(*child, stage, level, Some(from.clone()))
+                }
                 _ => {
-                    let background = all.get(at + 1).is_some_and(|next| next.kind() == "&");
+                    let background = all
+                        .get(at + 1)
+                        .is_some_and(|next| next.kind() == kinds::AMPERSAND);
                     self.walk_in(*child, stage, level + 1, background);
                 }
             }
@@ -615,7 +622,7 @@ impl Walker<'_> {
         let mut next = first;
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() == "pipeline" {
+            if child.kind() == kinds::PIPELINE {
                 next = self.pipeline_in(child, pipeline, next, level + 1);
             } else {
                 let stage = Stage {
@@ -683,7 +690,9 @@ impl Walker<'_> {
         let all: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for (at, child) in all.iter().enumerate() {
             if child.is_named() {
-                let background = all.get(at + 1).is_some_and(|next| next.kind() == "&");
+                let background = all
+                    .get(at + 1)
+                    .is_some_and(|next| next.kind() == kinds::AMPERSAND);
                 self.walk_in(*child, stage, level + 1, background);
             }
             if Some(child.id()) == last {
@@ -705,7 +714,9 @@ impl Walker<'_> {
         let all: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for (at, child) in all.iter().enumerate() {
             if child.is_named() {
-                let background = all.get(at + 1).is_some_and(|next| next.kind() == "&");
+                let background = all
+                    .get(at + 1)
+                    .is_some_and(|next| next.kind() == kinds::AMPERSAND);
                 self.walk_in(*child, stage, level + 1, background);
             }
         }

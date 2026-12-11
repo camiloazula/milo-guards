@@ -1,6 +1,8 @@
 //! The cmdlets that run a script block, the properties that take one, and
 //! the names around them, as tables.
 
+use crate::powershell::kinds;
+
 /// How a cmdlet takes the script block it runs by position.
 #[derive(Clone, Copy)]
 pub(super) enum Positional {
@@ -424,23 +426,23 @@ pub(crate) const HOOKS: [&str; 4] = [
 /// The nodes the grammar wraps an expression in, each holding one thing when
 /// nothing is applied to it.
 pub(crate) const WRAPPERS: [&str; 19] = [
-    "pipeline",
-    "pipeline_chain",
-    "logical_expression",
-    "bitwise_expression",
-    "comparison_expression",
-    "additive_expression",
-    "multiplicative_expression",
-    "format_expression",
-    "range_expression",
-    "array_literal_expression",
-    "unary_expression",
-    "argument_expression",
-    "logical_argument_expression",
-    "bitwise_argument_expression",
-    "comparison_argument_expression",
-    "additive_argument_expression",
-    "multiplicative_argument_expression",
-    "format_argument_expression",
-    "range_argument_expression",
+    kinds::PIPELINE,
+    kinds::PIPELINE_CHAIN,
+    kinds::LOGICAL_EXPRESSION,
+    kinds::BITWISE_EXPRESSION,
+    kinds::COMPARISON_EXPRESSION,
+    kinds::ADDITIVE_EXPRESSION,
+    kinds::MULTIPLICATIVE_EXPRESSION,
+    kinds::FORMAT_EXPRESSION,
+    kinds::RANGE_EXPRESSION,
+    kinds::ARRAY_LITERAL_EXPRESSION,
+    kinds::UNARY_EXPRESSION,
+    kinds::ARGUMENT_EXPRESSION,
+    kinds::LOGICAL_ARGUMENT_EXPRESSION,
+    kinds::BITWISE_ARGUMENT_EXPRESSION,
+    kinds::COMPARISON_ARGUMENT_EXPRESSION,
+    kinds::ADDITIVE_ARGUMENT_EXPRESSION,
+    kinds::MULTIPLICATIVE_ARGUMENT_EXPRESSION,
+    kinds::FORMAT_ARGUMENT_EXPRESSION,
+    kinds::RANGE_ARGUMENT_EXPRESSION,
 ];

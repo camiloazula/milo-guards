@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use super::ARITHMETIC_TESTS;
+use crate::posix::kinds;
 use crate::posix::Walker;
 use crate::{unit, values, Rule};
 
@@ -35,14 +36,14 @@ impl Walker<'_> {
         while let Some(at) = stack.pop() {
             let text = unit::text(&at, self.source);
             match at.kind() {
-                "command_substitution" => {
+                kinds::COMMAND_SUBSTITUTION => {
                     output = true;
                     continue;
                 }
-                "process_substitution" => continue,
-                "arithmetic_expansion" if at.id() != node.id() => continue,
-                "expansion" if text.starts_with("${#") => continue,
-                "expansion" if text.starts_with("${!") => {
+                kinds::PROCESS_SUBSTITUTION => continue,
+                kinds::ARITHMETIC_EXPANSION if at.id() != node.id() => continue,
+                kinds::EXPANSION if text.starts_with("${#") => continue,
+                kinds::EXPANSION if text.starts_with("${!") => {
                     if let Some((name, rest)) = Self::parts(text) {
                         if !Self::listing(&name, rest) {
                             let (named, _) = self.split.values.named_by(name.name);
@@ -52,32 +53,32 @@ impl Walker<'_> {
                     }
                     continue;
                 }
-                "special_variable_name" => {
+                kinds::SPECIAL_VARIABLE_NAME => {
                     if matches!(text, "@" | "*") {
                         found.push(values::POSITIONAL.to_string());
                     }
                     continue;
                 }
-                "subscript" => {
+                kinds::SUBSCRIPT => {
                     if let Some(name) = at.child_by_field_name("name") {
                         found.push(unit::text(&name, self.source).to_string());
                     }
                     continue;
                 }
-                "variable_name" => {
+                kinds::VARIABLE_NAME => {
                     found.push(text.to_string());
                     continue;
                 }
-                "word" | "number" | "string_content" | "raw_string" => {
+                kinds::WORD | kinds::NUMBER | kinds::STRING_CONTENT | kinds::RAW_STRING => {
                     found.extend(values::names(text));
                     continue;
                 }
                 // `x = 1` and `i=0` (in a `for ((…))`) set `x`, not read it.
-                "variable_assignment" => {
+                kinds::VARIABLE_ASSIGNMENT => {
                     stack.extend(at.child_by_field_name("value"));
                     continue;
                 }
-                "binary_expression" => {
+                kinds::BINARY_EXPRESSION => {
                     let mut cursor = at.walk();
                     let plain = at
                         .children(&mut cursor)
@@ -121,7 +122,9 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node
             .named_children(&mut cursor)
-            .filter(|child| child.kind() != "do_group" && child.kind() != "compound_statement")
+            .filter(|child| {
+                child.kind() != kinds::DO_GROUP && child.kind() != kinds::COMPOUND_STATEMENT
+            })
             .collect();
         for part in parts {
             self.arithmetic(part);
@@ -148,13 +151,16 @@ impl Walker<'_> {
         let mut sides = Vec::new();
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
-            if matches!(at.kind(), "command_substitution" | "process_substitution") {
+            if matches!(
+                at.kind(),
+                kinds::COMMAND_SUBSTITUTION | kinds::PROCESS_SUBSTITUTION
+            ) {
                 continue;
             }
             let mut cursor = at.walk();
-            let arithmetic = at.kind() == "binary_expression"
+            let arithmetic = at.kind() == kinds::BINARY_EXPRESSION
                 && at.children(&mut cursor).any(|child| {
-                    child.kind() == "test_operator"
+                    child.kind() == kinds::TEST_OPERATOR
                         && ARITHMETIC_TESTS.contains(&unit::text(&child, self.source))
                 });
             if arithmetic {
