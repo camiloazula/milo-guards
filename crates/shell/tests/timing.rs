@@ -2127,7 +2127,7 @@ fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
     // source, once for each of thousands of destinations): 0.7 s at 64 KB,
     // 10 times as long as at 16 KB. And different words, each read with each
     // name, took seconds (9.5 s at 14 KB, counted now: `MAX_ITEM_PAIRS` in
-    // `detect/files.rs`).
+    // `detect/files/items.rs`).
     let (shell, paths) = (Shell::Posix, posix());
     for (head, option) in [
         ("aws s3 cp ", "--zz x "),
