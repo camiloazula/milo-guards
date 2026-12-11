@@ -2,6 +2,7 @@
 
 use tree_sitter::Node;
 
+use crate::sink::ActSink;
 use crate::{named_path, Act};
 
 use super::args::Args;
@@ -131,7 +132,7 @@ impl Reader<'_> {
             | "import" => true,
             "identifier" => {
                 let text = self.text(function);
-                match self.aliases.get(text) {
+                match self.cache.aliases.get(text) {
                     Some(resolved) => Self::names_only(resolved),
                     None => GLOBAL_FUNCTIONS.contains(&text) || self.callables.contains(text),
                 }
@@ -154,7 +155,7 @@ impl Reader<'_> {
                     let module = match root.kind() {
                         "identifier" => {
                             let root = self.text(root);
-                            self.aliases.contains_key(root) || !self.bound.contains(root)
+                            self.cache.aliases.contains_key(root) || !self.bound.contains(root)
                         }
                         "this" => false,
                         _ => true,

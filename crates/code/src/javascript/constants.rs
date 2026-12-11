@@ -63,7 +63,7 @@ impl Reader<'_> {
     /// One round of noting the strings the names are set to
     /// ([`Self::collect_constants`]).
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
-        self.constants_on = true;
+        self.cache.constants_on = true;
         for &node in found {
             let looped = node.kind() == "for_in_statement";
             let (name, value) = if node.kind() == "variable_declarator" {
@@ -137,7 +137,7 @@ impl Reader<'_> {
                 self.constants.note(name, value);
             }
         }
-        self.constants_on = false;
+        self.cache.constants_on = false;
     }
 
     /// The names a binding pattern sets: `x`, `[x, ...y]`, `{ a: x, ...r }`,
@@ -378,7 +378,7 @@ impl Reader<'_> {
         let mut inner = Reader::new(
             &ended,
             self.budget,
-            self.aliases.clone(),
+            self.cache.aliases.clone(),
             self.modules.clone(),
             self.nesting + 1,
         );

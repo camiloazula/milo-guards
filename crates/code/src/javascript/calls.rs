@@ -2,6 +2,8 @@
 
 use tree_sitter::Node;
 
+use crate::fileop::apply_file_op;
+use crate::sink::ActSink;
 use crate::unit::{Arg, MAX_TREE_DEPTH};
 use crate::{mode, writes, Act, Ancestor, Language};
 
@@ -82,10 +84,7 @@ impl Reader<'_> {
             name.as_deref().and_then(kind)
         };
         match kind {
-            Some(Kind::Remove) => {
-                let target = self.target(&args, 0);
-                self.act(target.map(Act::Remove));
-            }
+            Some(Kind::File(op)) => apply_file_op(self, op, &args),
             Some(Kind::Write) => {
                 let target = self.target(&args, 0);
                 self.act(target.map(Act::Write));
@@ -106,20 +105,6 @@ impl Reader<'_> {
                 let target = self.target(&args, 1);
                 self.act(target.map(Act::Write));
             }
-            Some(Kind::Move) => {
-                let from = self.target(&args, 0);
-                let to = self.target(&args, 1);
-                self.act(from.zip(to).map(|(from, to)| Act::Move { from, to }));
-            }
-            Some(Kind::Link) => {
-                let target = self.target(&args, 0);
-                let link = self.target(&args, 1);
-                self.act(
-                    target
-                        .zip(link)
-                        .map(|(target, link)| Act::Link { target, link }),
-                );
-            }
             Some(Kind::Chmod) => {
                 let path = self.target(&args, 0);
                 let mode = args.get(1).map_or_else(
@@ -130,14 +115,6 @@ impl Reader<'_> {
                     },
                 );
                 self.act(path.map(|path| Act::Chmod { path, mode }));
-            }
-            Some(Kind::Chown) => {
-                let target = self.target(&args, 0);
-                self.act(target.map(Act::Chown));
-            }
-            Some(Kind::Chdir) => {
-                let target = self.target(&args, 0);
-                self.act(target.map(Act::Chdir));
             }
             Some(Kind::Kill) => match args.get(0) {
                 // A spread may hold the process id, or come before it.
@@ -610,14 +587,6 @@ impl Reader<'_> {
         self.keep_collapsed(collapsed);
         for list in lists {
             self.reading.acts.push(Act::Program(list));
-        }
-    }
-
-    /// Keep the paths of the words a bound made ones only known when the
-    /// code runs (see [`crate::Collapsed`]).
-    pub(super) fn keep_collapsed(&mut self, collapsed: Vec<Arg>) {
-        for path in collapsed {
-            self.collapsed.keep(&mut self.reading.acts, path);
         }
     }
 

@@ -16,7 +16,8 @@ impl<'s> Reader<'s> {
     /// What a name stands for in this code: what `require`, `import` or a
     /// destructuring bound it to, or itself.
     pub(super) fn resolve(&self, name: &str) -> String {
-        self.aliases
+        self.cache
+            .aliases
             .get(name)
             .cloned()
             .unwrap_or_else(|| fresh(name))
@@ -54,20 +55,21 @@ impl<'s> Reader<'s> {
         let mut inner = Reader::new(
             &ended,
             self.budget,
-            self.aliases.clone(),
+            self.cache.aliases.clone(),
             self.modules.clone(),
             self.nesting + 1,
         );
         inner.collect_aliases(root);
         let mut shares = inner.reading.deep
             || inner
+                .cache
                 .aliases
                 .iter()
                 .any(|(name, value)| *value != self.resolve(name) && inner.followed(value));
         walk(self.budget, root, |node, _, _| {
             if matches!(node.kind(), "identifier" | "shorthand_property_identifier") {
                 let name = unit::text(&node, &ended);
-                if let Some(value) = self.aliases.get(name) {
+                if let Some(value) = self.cache.aliases.get(name) {
                     shares |= *value != fresh(name) && self.followed(value);
                 }
             }
@@ -78,48 +80,6 @@ impl<'s> Reader<'s> {
             shares = inner.shared;
         }
         shares
-    }
-
-    /// Bind `name` to `value`. A name already worked out may have been
-    /// worked out from what `name` stood for, so a change drops them all.
-    pub(super) fn alias(&mut self, name: String, value: String) {
-        if self.aliases.get(&name) != Some(&value) {
-            self.forget();
-            self.aliases.insert(name, value);
-        }
-    }
-
-    /// Whether the dotted name of a node is kept once worked out (see
-    /// [`Self::names`]): while the reader walks the code, and before it
-    /// whenever no string is put back as a constant, which a name worked out
-    /// may be made of. Never once the code is found too deep to read, since
-    /// an answer cut short at the depth limit is no answer for the node.
-    pub(super) fn keeps_names(&self) -> bool {
-        self.walking_or_free() && !self.reading.deep
-    }
-
-    /// Drop the names worked out.
-    pub(super) fn forget(&mut self) {
-        self.names.clear();
-        self.kept = 0;
-    }
-
-    /// Keep the name of a node, while the names kept take no more than
-    /// [`unit::NAMES_KEPT`] bytes: a name of thousands of bytes read from
-    /// each of thousands of nodes would otherwise be held thousands of
-    /// times. A name not kept is worked out again where it is asked.
-    pub(super) fn keep(&mut self, node: usize, name: Option<&String>) {
-        let size = name.map_or(0, String::len) + unit::NAME_ENTRY;
-        if self.kept.saturating_add(size) <= unit::NAMES_KEPT {
-            self.kept += size;
-            self.budget.names_held(self.kept);
-            self.names.insert(node, name.cloned());
-        }
-    }
-
-    /// Whether names worked out are asked of, and kept in, [`Self::names`].
-    pub(super) fn walking_or_free(&self) -> bool {
-        self.walking || !self.constants_on
     }
 
     pub(super) fn collect_aliases(&mut self, root: Node<'_>) {
@@ -175,12 +135,14 @@ impl<'s> Reader<'s> {
             for part in clause.named_children(&mut inner) {
                 match part.kind() {
                     "identifier" => {
-                        self.alias(self.text(part).to_string(), module.clone());
+                        self.cache
+                            .alias(self.text(part).to_string(), module.clone());
                         self.modules.insert(module.clone());
                     }
                     "namespace_import" => {
                         if let Some(name) = part.named_child(0) {
-                            self.alias(self.text(name).to_string(), module.clone());
+                            self.cache
+                                .alias(self.text(name).to_string(), module.clone());
                             self.modules.insert(module.clone());
                         }
                     }
@@ -199,7 +161,7 @@ impl<'s> Reader<'s> {
                                     continue;
                                 };
                                 let member = member(&module, &property);
-                                self.alias(self.text(alias).to_string(), member);
+                                self.cache.alias(self.text(alias).to_string(), member);
                             }
                         }
                     }
@@ -225,7 +187,8 @@ impl<'s> Reader<'s> {
         }
         match name.kind() {
             "identifier" => {
-                self.alias(self.text(name).to_string(), from.to_string());
+                self.cache
+                    .alias(self.text(name).to_string(), from.to_string());
             }
             // `{ rmSync: r = null }`: the name takes the member.
             "assignment_pattern" => {
@@ -240,7 +203,7 @@ impl<'s> Reader<'s> {
                         "shorthand_property_identifier_pattern" => {
                             let property = self.text(part);
                             let member = member(from, property);
-                            self.alias(property.to_string(), member);
+                            self.cache.alias(property.to_string(), member);
                         }
                         // `{ rmSync = null }`: the member, with a default for
                         // when it is not there.
@@ -248,7 +211,7 @@ impl<'s> Reader<'s> {
                             if let Some(left) = part.child_by_field_name("left") {
                                 let property = self.text(left);
                                 let member = member(from, property);
-                                self.alias(property.to_string(), member);
+                                self.cache.alias(property.to_string(), member);
                             }
                         }
                         "pair_pattern" => {

@@ -5,9 +5,13 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::{Act, Constants, Reading};
+use crate::fileop::PathArgs;
+use crate::names::NameCache;
 use crate::scan;
-use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::sink::ActSink;
+use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+
+use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
 mod calls;
@@ -19,6 +23,8 @@ mod methods;
 mod tables;
 mod values;
 mod walk;
+
+use self::args::Args;
 
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     let ended = end_hashbang(code);
@@ -183,25 +189,16 @@ struct Reader<'s> {
     budget: &'s Budget,
     /// The grammar's id of the field `right`, the value of an assignment.
     right: u16,
-    /// What each name a `require`, an `import` or a destructuring binds
-    /// stands for: `rm` from `const { rm } = require('fs/promises')` is
-    /// `fs.promises.rm`.
-    aliases: HashMap<String, String>,
+    /// What the names the code binds stand for, and the names worked out.
+    cache: NameCache,
     /// The modules `require` and `import` named: an object that holds the
     /// calls the reader looks for, which handed on as a value may come back
     /// under a name it does not follow.
     modules: HashSet<String>,
-    /// The dotted name of each node, found once: a chain of members is asked
-    /// for from each node in it, and would be built again each time. Only
-    /// filled once the names `require` and `import` bound are all known.
-    names: HashMap<usize, Option<String>>,
-    /// The bytes the names in `names` take (see [`unit::NAMES_KEPT`]).
-    kept: usize,
-    walking: bool,
     reading: Reading,
     /// The paths of the words a bound made ones only known when the code
     /// runs, kept as paths handed to a call it does not know.
-    collapsed: super::Collapsed,
+    collapsed: Collapsed,
     /// How many pieces of literal code (`eval("…")`) this code is inside.
     nesting: usize,
     /// Whether literal code given to `eval` in this code, or in code inside
@@ -210,10 +207,6 @@ struct Reader<'s> {
     /// The strings each name is set to in the code, as the reader knows
     /// them.
     constants: Constants,
-    /// Whether a name is put back as its constant. Only where a file is
-    /// read: a path the reader cannot name is no more than unknown, and a
-    /// delete or a write to it is judged as such.
-    constants_on: bool,
     /// Every name the code binds itself (set, looped over, a parameter, a
     /// function, a class, a `catch`): a call on one is a method of a value,
     /// not a function of a module.
@@ -225,6 +218,18 @@ struct Reader<'s> {
     /// The names of the methods and functions the code defines, which a
     /// method call on a value of its own may be (`obj.run()` with a `run() {}`).
     methods: HashSet<String>,
+}
+
+impl ActSink for Reader<'_> {
+    fn sink(&mut self) -> (&mut Reading, &mut Collapsed) {
+        (&mut self.reading, &mut self.collapsed)
+    }
+}
+
+impl PathArgs<Args<'_>> for Reader<'_> {
+    fn path_target(&mut self, args: &Args<'_>, at: usize, _names: &[&str]) -> Option<Arg> {
+        self.target(args, at)
+    }
 }
 
 impl<'s> Reader<'s> {
@@ -241,17 +246,13 @@ impl<'s> Reader<'s> {
             right: tree_sitter::Language::from(tree_sitter_javascript::LANGUAGE)
                 .field_id_for_name("right")
                 .map_or(0, u16::from),
-            aliases,
+            cache: NameCache::new(aliases),
             modules,
-            names: HashMap::new(),
-            kept: 0,
-            walking: false,
             reading: Reading::default(),
-            collapsed: super::Collapsed::default(),
+            collapsed: Collapsed::default(),
             nesting,
             shared: false,
             constants: Constants::default(),
-            constants_on: false,
             bound: HashSet::new(),
             callables: HashSet::new(),
             methods: HashSet::new(),

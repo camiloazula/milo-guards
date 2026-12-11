@@ -2,6 +2,8 @@
 
 use tree_sitter::Node;
 
+use crate::fileop::apply_file_op;
+use crate::sink::ActSink;
 use crate::unit::Arg;
 use crate::{mode, writes, Act, Ancestor};
 
@@ -11,10 +13,6 @@ use super::kinds::{kind, Kind};
 use super::Reader;
 
 impl Reader<'_> {
-    pub(super) fn act(&mut self, act: Option<Act>) {
-        self.reading.acts.extend(act);
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "logic over the line limit, to be split into named steps"
@@ -40,10 +38,7 @@ impl Reader<'_> {
         // What starts a program is run from where `cwd` says.
         let before = self.reading.acts.len();
         match kind {
-            Some(Kind::Remove) => {
-                let target = self.target(&args, 0, &["path"]);
-                self.act(target.map(Act::Remove));
-            }
+            Some(Kind::File(op)) => apply_file_op(self, op, &args),
             Some(Kind::Copy) => {
                 // The source of a copy is read, unless it is a URL.
                 if !matches!(
@@ -93,20 +88,6 @@ impl Reader<'_> {
                     self.reading.acts.push(Act::Read(source));
                 }
             }
-            Some(Kind::Move) => {
-                let from = self.target(&args, 0, &["src", "old"]);
-                let to = self.target(&args, 1, &["dst", "new"]);
-                self.act(from.zip(to).map(|(from, to)| Act::Move { from, to }));
-            }
-            Some(Kind::Link) => {
-                let target = self.target(&args, 0, &["src"]);
-                let link = self.target(&args, 1, &["dst"]);
-                self.act(
-                    target
-                        .zip(link)
-                        .map(|(target, link)| Act::Link { target, link }),
-                );
-            }
             Some(Kind::Write) => {
                 let target = self.target(&args, 0, &["path", "base_name", "database"]);
                 let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
@@ -132,14 +113,6 @@ impl Reader<'_> {
                 }
                 None => {}
             },
-            Some(Kind::Chown) => {
-                let target = self.target(&args, 0, &["path"]);
-                self.act(target.map(Act::Chown));
-            }
-            Some(Kind::Chdir) => {
-                let target = self.target(&args, 0, &["path"]);
-                self.act(target.map(Act::Chdir));
-            }
             Some(Kind::Fchdir) => {
                 self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
                     self.text(call),
@@ -533,14 +506,6 @@ impl Reader<'_> {
         self.keep_collapsed(collapsed);
         for list in lists {
             self.reading.acts.push(Act::Program(list));
-        }
-    }
-
-    /// Keep the paths of the words a bound made ones only known when the
-    /// code runs (see [`crate::Collapsed`]).
-    pub(super) fn keep_collapsed(&mut self, collapsed: Vec<Arg>) {
-        for path in collapsed {
-            self.collapsed.keep(&mut self.reading.acts, path);
         }
     }
 }

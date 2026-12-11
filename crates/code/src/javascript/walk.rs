@@ -14,8 +14,8 @@ impl Reader<'_> {
     /// in it.
     pub(super) fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
-        self.forget();
-        self.walking = true;
+        self.cache.forget();
+        self.cache.walking = true;
         walk(self.budget, root, |node, field, above| {
             // A name written with an escape (`\u0072mSync`) is the name it
             // spells; the reader does not decode it, so it follows none.

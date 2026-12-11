@@ -67,7 +67,7 @@ impl Reader<'_> {
 
     /// One round of noting the strings the names are set to ([`Self::collect_constants`]).
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
-        self.constants_on = true;
+        self.cache.constants_on = true;
         for &node in found {
             if node.kind() == "as_pattern" {
                 // `with tarfile.open(…) as t`.
@@ -156,7 +156,7 @@ impl Reader<'_> {
                 self.constants.note_folder(name, folder);
             }
         }
-        self.constants_on = false;
+        self.cache.constants_on = false;
     }
 
     /// The names a binding pattern sets: `x`, `x, y`, `(x, y)`, `[x, *y]`,
@@ -367,7 +367,7 @@ impl Reader<'_> {
             let mut inner = Reader::new(
                 &translated,
                 self.budget,
-                self.aliases.clone(),
+                self.cache.aliases.clone(),
                 self.modules.clone(),
                 self.nesting + 1,
             );

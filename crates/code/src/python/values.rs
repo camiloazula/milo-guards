@@ -2,6 +2,7 @@
 
 use tree_sitter::Node;
 
+use crate::sink::ActSink;
 use crate::unit::{Arg, MAX_TREE_DEPTH};
 use crate::{environment, join, path, read_path, Expansion, Holds, Parts};
 
@@ -51,10 +52,10 @@ impl Reader<'_> {
                 }
             }
         }
-        self.constants_on = true;
+        self.cache.constants_on = true;
         self.constants.lost = false;
         let all = self.all_parts(nodes);
-        self.constants_on = false;
+        self.cache.constants_on = false;
         let mut args: Vec<Arg> = Vec::new();
         for parts in all {
             let arg = read_path(parts, text);
@@ -137,8 +138,8 @@ impl Reader<'_> {
                 self.reading.deep = true;
                 return None;
             }
-            if self.walking_or_free() && value.id() != node.id() {
-                if let Some(known) = self.names.get(&value.id()) {
+            if self.cache.walking_or_free() && value.id() != node.id() {
+                if let Some(known) = self.cache.known(value.id()) {
                     break known.clone();
                 }
             }
@@ -149,9 +150,9 @@ impl Reader<'_> {
             value = value.child_by_field_id(self.right)?;
             level += 1;
         };
-        if self.keeps_names() {
+        if self.cache.keeps_names(self.reading.deep) {
             for link in links.into_iter().skip(1) {
-                self.keep(link, name.as_ref());
+                self.cache.keep(self.budget, link, name.as_ref());
             }
         }
         name
@@ -166,15 +167,15 @@ impl Reader<'_> {
         // would use what the passes before it work out stops at its root,
         // so they work out no more, and each chain too deep for the limit
         // is told once, not again for each of its links.
-        if self.reading.deep && !self.walking {
+        if self.reading.deep && !self.cache.walking {
             return None;
         }
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;
             return None;
         }
-        if self.walking_or_free() {
-            if let Some(known) = self.names.get(&node.id()) {
+        if self.cache.walking_or_free() {
+            if let Some(known) = self.cache.known(node.id()) {
                 return known.clone();
             }
         }
@@ -189,8 +190,8 @@ impl Reader<'_> {
         {
             return None;
         }
-        if self.keeps_names() {
-            self.keep(node.id(), name.as_ref());
+        if self.cache.keeps_names(self.reading.deep) {
+            self.cache.keep(self.budget, node.id(), name.as_ref());
         }
         name
     }
@@ -199,15 +200,15 @@ impl Reader<'_> {
         match node.kind() {
             "identifier" => {
                 let name = self.text(node);
-                Some(rebase(&self.aliases.get(name).cloned().unwrap_or_else(
-                    || {
+                Some(rebase(
+                    &self.cache.aliases.get(name).cloned().unwrap_or_else(|| {
                         if PATHS.contains(&name) {
                             format!("pathlib.{name}")
                         } else {
                             name.to_string()
                         }
-                    },
-                )))
+                    }),
+                ))
             }
             "attribute" => {
                 let object = node.child_by_field_name("object")?;
@@ -290,7 +291,7 @@ impl Reader<'_> {
     /// [`crate::MAX_STRING`] is not known.
     pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let parts = self.parts_of(node, level);
-        if self.constants_on && parts.text.len() > crate::MAX_STRING {
+        if self.cache.constants_on && parts.text.len() > crate::MAX_STRING {
             self.constants.lost = true;
             return Parts::unknown();
         }
@@ -358,11 +359,13 @@ impl Reader<'_> {
                 }
             }
             "call" => self.parts_of_call(node, level),
-            "identifier" if self.constants_on => match self.constants.holds(self.text(node)) {
-                Holds::One(text) => Parts::whole(text),
-                Holds::Below(folder) => Parts::partial(folder),
-                Holds::Nothing | Holds::Lost => Parts::unknown(),
-            },
+            "identifier" if self.cache.constants_on => {
+                match self.constants.holds(self.text(node)) {
+                    Holds::One(text) => Parts::whole(text),
+                    Holds::Below(folder) => Parts::partial(folder),
+                    Holds::Nothing | Holds::Lost => Parts::unknown(),
+                }
+            }
             "attribute" => {
                 let (Some(object), Some(attribute)) = (
                     node.child_by_field_name("object"),
@@ -405,7 +408,7 @@ impl Reader<'_> {
         for node in nodes {
             let part = self.parts(*node, level + 1);
             text = join(&text, &part.text);
-            if self.constants.over(self.constants_on, &text) {
+            if self.constants.over(self.cache.constants_on, &text) {
                 return Parts::unknown();
             }
             if !part.whole {
@@ -471,7 +474,7 @@ impl Reader<'_> {
                     };
                     let value = self.parts(expression, level + 1);
                     text.push_str(&value.text);
-                    if self.constants.over(self.constants_on, &text) {
+                    if self.constants.over(self.cache.constants_on, &text) {
                         return Parts::unknown();
                     }
                     if !value.whole {
@@ -602,7 +605,7 @@ impl Reader<'_> {
                             }
                             let part = self.parts(item, level + 1);
                             text.push_str(&part.text);
-                            if self.constants.over(self.constants_on, &text) {
+                            if self.constants.over(self.cache.constants_on, &text) {
                                 return Parts::unknown();
                             }
                             if !part.whole {

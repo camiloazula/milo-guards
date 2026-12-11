@@ -1,18 +1,17 @@
 //! What a call to a JavaScript name does, and the modules and globals that tell which.
 
+use crate::fileop::FileOp;
+
 /// What a call to a qualified name does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
-    Remove,
+    /// A call that acts on a path or two, and does nothing else with them.
+    File(FileOp),
     /// The first argument is written, made or truncated.
     Write,
     /// The second argument is written.
     Copy,
-    Move,
-    Link,
     Chmod,
-    Chown,
-    Chdir,
     /// `process.kill(pid, signal)` and `Deno.kill(pid, signal)`.
     Kill,
     /// `fs.openSync(path, flags)`.
@@ -71,25 +70,25 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
     let call = call.strip_prefix("promises.").unwrap_or(call);
     let call = call.strip_suffix("Sync").unwrap_or(call);
     Some(match (extra, call) {
-        (true, "remove" | "emptyDir") => Kind::Remove,
+        (true, "remove" | "emptyDir") => Kind::File(FileOp::Remove),
         (
             true,
             "outputFile" | "ensureFile" | "ensureDir" | "mkdirs" | "mkdirp" | "outputJson"
             | "writeJson" | "createFile",
         ) => Kind::Write,
         (true, "copy") => Kind::Copy,
-        (true, "move") => Kind::Move,
-        (_, "rm" | "unlink" | "rmdir") => Kind::Remove,
+        (true, "move") => Kind::File(FileOp::Move),
+        (_, "rm" | "unlink" | "rmdir") => Kind::File(FileOp::Remove),
         (
             _,
             "writeFile" | "appendFile" | "createWriteStream" | "WriteStream" | "truncate" | "mkdir"
             | "mkdtemp",
         ) => Kind::Write,
         (_, "copyFile" | "cp") => Kind::Copy,
-        (_, "rename") => Kind::Move,
-        (_, "symlink" | "link") => Kind::Link,
+        (_, "rename") => Kind::File(FileOp::Move),
+        (_, "symlink" | "link") => Kind::File(FileOp::Link),
         (_, "chmod" | "lchmod") => Kind::Chmod,
-        (_, "chown" | "lchown") => Kind::Chown,
+        (_, "chown" | "lchown") => Kind::File(FileOp::Chown),
         (_, "open") => Kind::Open,
         (_, "readFile" | "createReadStream" | "ReadStream") => Kind::ReadFile,
         (true, "readJson" | "readJSON") => Kind::ReadFile,
@@ -101,7 +100,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
 pub(super) fn whole(name: &str) -> Option<Kind> {
     Some(match name {
         "rimraf" | "rimraf.sync" | "rimraf.rimraf" | "rimraf.rimrafSync" | "Deno.remove"
-        | "Deno.removeSync" => Kind::Remove,
+        | "Deno.removeSync" => Kind::File(FileOp::Remove),
         "Deno.writeTextFile"
         | "Deno.writeTextFileSync"
         | "Deno.writeFile"
@@ -113,11 +112,11 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
         | "Deno.create"
         | "Deno.createSync" => Kind::Write,
         "Deno.copyFile" | "Deno.copyFileSync" => Kind::Copy,
-        "Deno.rename" | "Deno.renameSync" => Kind::Move,
-        "Deno.symlink" | "Deno.symlinkSync" | "Deno.link" | "Deno.linkSync" => Kind::Link,
+        "Deno.rename" | "Deno.renameSync" => Kind::File(FileOp::Move),
+        "Deno.symlink" | "Deno.symlinkSync" | "Deno.link" | "Deno.linkSync" => Kind::File(FileOp::Link),
         "Deno.chmod" | "Deno.chmodSync" => Kind::Chmod,
-        "Deno.chown" | "Deno.chownSync" => Kind::Chown,
-        "Deno.chdir" | "process.chdir" => Kind::Chdir,
+        "Deno.chown" | "Deno.chownSync" => Kind::File(FileOp::Chown),
+        "Deno.chdir" | "process.chdir" => Kind::File(FileOp::Chdir),
         "process.kill" | "Deno.kill" => Kind::Kill,
         "Deno.open" | "Deno.openSync" => Kind::DenoOpen,
         "Deno.readTextFile" | "Deno.readTextFileSync" | "Deno.readFile" | "Deno.readFileSync" => {

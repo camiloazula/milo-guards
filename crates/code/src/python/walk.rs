@@ -114,8 +114,8 @@ impl Reader<'_> {
     /// read: the line is unreadable whatever else is in it.
     pub(super) fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
-        self.forget();
-        self.walking = true;
+        self.cache.forget();
+        self.cache.walking = true;
         walk(self.budget, root, |node, field, above| {
             // Python reads a name in its NFKC form (`ｒｅｍｏｖｅ` is `remove`),
             // which the reader does not compute: a name that is not ASCII is

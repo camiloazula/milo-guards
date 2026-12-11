@@ -17,7 +17,8 @@ impl<'s> Reader<'s> {
     /// What a name stands for in this code: what `import` bound it to, or
     /// itself.
     pub(super) fn resolve(&self, name: &str) -> String {
-        self.aliases
+        self.cache
+            .aliases
             .get(name)
             .map_or_else(|| fresh(name), |value| rebase(value))
     }
@@ -48,23 +49,23 @@ impl<'s> Reader<'s> {
         let mut inner = Reader::new(
             &translated,
             self.budget,
-            self.aliases.clone(),
+            self.cache.aliases.clone(),
             self.modules.clone(),
             self.nesting + 1,
         );
         inner.collect_imports(root);
         // A name bound again to something else the reader follows is one
         // `bind` has already marked unread in the inner reading.
-        let mut shares = inner.reading.deep
-            || !inner.reading.acts.is_empty()
-            || inner
-                .aliases
-                .iter()
-                .any(|(name, value)| rebase(value) != self.resolve(name) && inner.followed(value));
+        let mut shares =
+            inner.reading.deep
+                || !inner.reading.acts.is_empty()
+                || inner.cache.aliases.iter().any(|(name, value)| {
+                    rebase(value) != self.resolve(name) && inner.followed(value)
+                });
         walk(self.budget, root, |node, field, _| {
             if node.kind() == "identifier" && field != Some("attribute") {
                 let name = self.text_of(node, &translated);
-                if let Some(value) = self.aliases.get(name) {
+                if let Some(value) = self.cache.aliases.get(name) {
                     shares |= self.resolve(name) != fresh(name) && self.followed(value);
                 }
             }
@@ -183,54 +184,12 @@ impl<'s> Reader<'s> {
     /// reader cannot follow, when either of the two is one it looks for:
     /// the line is unread.
     pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
-        if let Some(before) = self.aliases.get(name) {
+        if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {
                 self.reading.unread(self.text(at));
             }
         }
-        self.alias(name.to_string(), value);
-    }
-
-    /// Bind `name` to `value`. A name already worked out may have been
-    /// worked out from what `name` stood for, so a change drops them all.
-    pub(super) fn alias(&mut self, name: String, value: String) {
-        if self.aliases.get(&name) != Some(&value) {
-            self.forget();
-            self.aliases.insert(name, value);
-        }
-    }
-
-    /// Drop the names worked out.
-    pub(super) fn forget(&mut self) {
-        self.names.clear();
-        self.kept = 0;
-    }
-
-    /// Keep the name of a node, while the names kept take no more than
-    /// [`unit::NAMES_KEPT`] bytes: a name of thousands of bytes read from
-    /// each of thousands of nodes would otherwise be held thousands of
-    /// times. A name not kept is worked out again where it is asked.
-    pub(super) fn keep(&mut self, node: usize, name: Option<&String>) {
-        let size = name.map_or(0, String::len) + unit::NAME_ENTRY;
-        if self.kept.saturating_add(size) <= unit::NAMES_KEPT {
-            self.kept += size;
-            self.budget.names_held(self.kept);
-            self.names.insert(node, name.cloned());
-        }
-    }
-
-    /// Whether names worked out are asked of, and kept in, [`Self::names`]:
-    /// while the reader walks the code, and before it whenever no string is
-    /// put back as a constant, which a name worked out may be made of.
-    pub(super) fn walking_or_free(&self) -> bool {
-        self.walking || !self.constants_on
-    }
-
-    /// Whether a name worked out is kept: never once the code is found too
-    /// deep to read, since an answer cut short at the depth limit is no
-    /// answer for the node.
-    pub(super) fn keeps_names(&self) -> bool {
-        self.walking_or_free() && !self.reading.deep
+        self.cache.alias(name.to_string(), value);
     }
 
     /// Whether `name`, a dotted name the reader found, is one it reads calls
@@ -312,7 +271,7 @@ impl<'s> Reader<'s> {
         ] {
             let qualified = format!("{module}.{name}");
             if kind(&qualified).is_some() || qualified.starts_with("pathlib.") {
-                self.alias(name.to_string(), qualified);
+                self.cache.alias(name.to_string(), qualified);
             }
         }
     }

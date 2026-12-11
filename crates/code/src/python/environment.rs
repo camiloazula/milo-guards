@@ -157,7 +157,7 @@ impl Reader<'_> {
             return self.is_module(&name)
                 || self.is_module(root)
                 || BUILTIN_CLASSES.contains(&root)
-                || self.aliases.contains_key(root);
+                || self.cache.aliases.contains_key(root);
         }
         match object.kind() {
             "subscript" => object

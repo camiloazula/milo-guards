@@ -5,9 +5,13 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use super::{Act, Constants, Reading};
+use crate::fileop::PathArgs;
+use crate::names::NameCache;
 use crate::scan;
-use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::sink::ActSink;
+use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+
+use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
 mod calls;
@@ -20,6 +24,8 @@ mod methods;
 mod tables;
 mod values;
 mod walk;
+
+use self::args::Args;
 
 pub(crate) use self::encoding::declares_other_encoding;
 
@@ -205,24 +211,16 @@ struct Reader<'s> {
     budget: &'s Budget,
     /// The grammar's id of the field `right`, the value of an assignment.
     right: u16,
-    /// What each name `import` binds stands for: `rm` from `from os import
-    /// remove as rm` is `os.remove`.
-    aliases: HashMap<String, String>,
+    /// What the names the code binds stand for, and the names worked out.
+    cache: NameCache,
     /// The modules `import` and `__import__` bound, by their real names: a
     /// module reaches the modules it imported, so one handed on as a value
     /// can be used under a name the reader does not follow.
     modules: HashSet<String>,
-    /// The dotted name of each node, found once: a chain of attributes is
-    /// asked for from each node in it, and would be built again each time.
-    /// Only filled once the names `import` bound are all known.
-    names: HashMap<usize, Option<String>>,
-    /// The bytes the names in `names` take (see [`unit::NAMES_KEPT`]).
-    kept: usize,
-    walking: bool,
     reading: Reading,
     /// The paths of the words a bound made ones only known when the code
     /// runs, kept as paths handed to a call it does not know.
-    collapsed: super::Collapsed,
+    collapsed: Collapsed,
     /// How many pieces of literal code (`exec("…")`) this code is inside.
     nesting: usize,
     /// Whether literal code given to `exec` or `eval` in this code, or in
@@ -231,10 +229,6 @@ struct Reader<'s> {
     /// The strings each name is set to in the code, as the reader knows
     /// them.
     constants: Constants,
-    /// Whether a name is put back as its constant. Only where a file is
-    /// read: a path the reader cannot name is no more than unknown, and a
-    /// delete or a write to it is judged as such.
-    constants_on: bool,
     /// What the names the code sets to an archive or a config parser stand
     /// for (`TAR`, `ZIP`, `CONFIG`, or more than one): a method call on one
     /// of them reads a file.
@@ -251,6 +245,18 @@ struct Reader<'s> {
     methods: HashSet<String>,
 }
 
+impl ActSink for Reader<'_> {
+    fn sink(&mut self) -> (&mut Reading, &mut Collapsed) {
+        (&mut self.reading, &mut self.collapsed)
+    }
+}
+
+impl PathArgs<Args<'_>> for Reader<'_> {
+    fn path_target(&mut self, args: &Args<'_>, at: usize, names: &[&str]) -> Option<Arg> {
+        self.target(args, at, names)
+    }
+}
+
 impl<'s> Reader<'s> {
     fn new(
         src: &'s str,
@@ -265,17 +271,13 @@ impl<'s> Reader<'s> {
             right: tree_sitter::Language::from(tree_sitter_python::LANGUAGE)
                 .field_id_for_name("right")
                 .map_or(0, u16::from),
-            aliases,
+            cache: NameCache::new(aliases),
             modules,
-            names: HashMap::new(),
-            kept: 0,
-            walking: false,
             reading: Reading::default(),
-            collapsed: super::Collapsed::default(),
+            collapsed: Collapsed::default(),
             nesting,
             shared: false,
             constants: Constants::default(),
-            constants_on: false,
             objects: HashMap::new(),
             bound: HashSet::new(),
             callables: HashSet::new(),

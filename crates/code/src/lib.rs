@@ -54,14 +54,17 @@
 //! ```
 
 mod constants;
+mod fileop;
 mod javascript;
 mod literals;
+mod names;
 #[cfg(feature = "perl")]
 mod perl;
 mod python;
 #[cfg(feature = "ruby")]
 mod ruby;
 mod scan;
+mod sink;
 mod source;
 mod strict;
 #[cfg(feature = "__testing")]

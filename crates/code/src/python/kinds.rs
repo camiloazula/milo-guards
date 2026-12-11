@@ -1,13 +1,14 @@
 //! What a call to a qualified name does, and the modules and names that tell which.
 
+use crate::fileop::FileOp;
+
 /// What a call to a qualified name does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
-    Remove,
+    /// A call that acts on a path or two, and does nothing else with them.
+    File(FileOp),
     /// The destination (second argument) is written.
     Copy,
-    Move,
-    Link,
     /// The first argument is written, made or truncated.
     Write,
     Chmod,
@@ -19,8 +20,6 @@ pub(super) enum Kind {
     FileInput,
     /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
     Kill,
-    Chown,
-    Chdir,
     /// `os.fchdir(fd)`: a directory only known when it runs.
     Fchdir,
     /// `open(path, mode)` and the calls that open a file the same way.
@@ -137,7 +136,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "os.removedirs"
         | "shutil.rmtree"
         | "send2trash.send2trash"
-        | "distutils.dir_util.remove_tree" => Kind::Remove,
+        | "distutils.dir_util.remove_tree" => Kind::File(FileOp::Remove),
         "shutil.copy"
         | "shutil.copy2"
         | "shutil.copyfile"
@@ -151,8 +150,8 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "os.rename"
         | "os.replace"
         | "os.renames"
-        | "distutils.file_util.move_file" => Kind::Move,
-        "os.symlink" | "os.link" => Kind::Link,
+        | "distutils.file_util.move_file" => Kind::File(FileOp::Move),
+        "os.symlink" | "os.link" => Kind::File(FileOp::Link),
         "os.truncate"
         | "os.mkdir"
         | "os.makedirs"
@@ -165,8 +164,8 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         "shutil.copymode" | "shutil.copystat" => Kind::CopyMode,
         "fileinput.input" | "fileinput.FileInput" => Kind::FileInput,
         "os.kill" | "os.killpg" => Kind::Kill,
-        "os.chown" | "os.lchown" | "shutil.chown" => Kind::Chown,
-        "os.chdir" | "contextlib.chdir" => Kind::Chdir,
+        "os.chown" | "os.lchown" | "shutil.chown" => Kind::File(FileOp::Chown),
+        "os.chdir" | "contextlib.chdir" => Kind::File(FileOp::Chdir),
         "os.fchdir" => Kind::Fchdir,
         "open" | "builtins.open" | "io.open" | "io.FileIO" | "codecs.open" | "gzip.open"
         | "bz2.open" | "lzma.open" | "tarfile.open" | "zipfile.ZipFile" => Kind::Open,
