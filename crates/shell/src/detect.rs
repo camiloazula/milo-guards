@@ -2,7 +2,7 @@
 //! and judges every path by where it resolves.
 
 use crate::located::{Ident, Owned};
-use crate::path::{self, Access, Place, ShellResolver};
+use crate::path::{self, Access, Place, Replaces, ShellResolver};
 use crate::said::Said;
 use crate::startup;
 use milo_guards_core::spelling::glob;
@@ -862,13 +862,13 @@ impl Checker<'_> {
         shell: Shell,
         scope: Scope<'_>,
         arg: &Arg,
-        below: bool,
+        replaces: Replaces,
     ) -> Option<&'static str> {
         self.resolver.startup(
             &path::within(scope.dir, arg, shell),
             shell,
             scope.hidden,
-            below,
+            replaces,
         )
     }
 
@@ -876,7 +876,10 @@ impl Checker<'_> {
     /// no code, so one on the list of what a tool runs on its own is not a
     /// finding (`mkdir -p .github/workflows`); what is written into it is.
     fn make_folder(&mut self, shell: Shell, scope: Scope<'_>, target: &Arg, access: Access) {
-        if self.startup(shell, scope, target, false).is_none() {
+        if self
+            .startup(shell, scope, target, Replaces::Itself)
+            .is_none()
+        {
             self.write_as(shell, scope, target, "creates", access);
         }
     }

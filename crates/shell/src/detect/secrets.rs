@@ -13,6 +13,7 @@ use std::borrow::Cow;
 
 use super::Checker;
 use crate::effect::{operands as table, received};
+use crate::path::Links;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 
@@ -369,7 +370,11 @@ impl Checker<'_> {
                         folder,
                         scope.shell,
                         scope.hidden,
-                        reach.follows,
+                        if reach.follows {
+                            Links::Followed
+                        } else {
+                            Links::Kept
+                        },
                     )
                 });
                 if let Some(words) = holds {

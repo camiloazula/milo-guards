@@ -26,7 +26,7 @@ use milo_guards_core::Sensitivity;
 use super::operands::{shape, takes_no_paths, Context, Opened};
 use super::paths::Landed;
 use super::Kind;
-use crate::path::{self, Place};
+use crate::path::{self, Place, Reads};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;
 
@@ -173,7 +173,16 @@ impl Context<'_> {
             || ((how.deep || pattern)
                 && self
                     .resolver
-                    .reaches_secret(from, shell, how.hidden, how.deep))
+                    .reaches_secret(
+                    from,
+                    shell,
+                    how.hidden,
+                    if how.deep {
+                        Reads::Folder
+                    } else {
+                        Reads::Pattern
+                    },
+                ))
             // A PowerShell or cmd wildcard is the program's own: with a recursion it
             // is a filter on every folder below the one it starts in.
             || (how.deep
@@ -183,7 +192,7 @@ impl Context<'_> {
                     &Arg::Known(path::pattern_folder(from.text())),
                     shell,
                     how.hidden,
-                    true,
+                    Reads::Folder,
                 ));
         // Past the work the line may spend, a pattern or a deep read may
         // reach anything: not beyond, not known.

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use super::downloads::{certutil_writes, downloads_to};
 use super::{files, Checker};
-use crate::path::{Access, Place};
+use crate::path::{Access, Place, Replaces};
 use crate::powershell::Params;
 use crate::unit::{may_split, operands, unknown_start, Arg, Scope, Unit};
 use crate::{Rule, Shell};
@@ -568,7 +568,7 @@ impl Checker<'_> {
         // A recursive copy can replace anything below a folder that holds a
         // file a tool runs on its own (`cp -r x .github`).
         if recursive {
-            if let Some(words) = self.startup(shell, scope, destination, true) {
+            if let Some(words) = self.startup(shell, scope, destination, Replaces::Below) {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
@@ -617,7 +617,16 @@ impl Checker<'_> {
             // as a folder here, nor is a source that is a pattern read as a
             // name: only a destination that is a folder for certain is.
             let started = self
-                .startup(shell, scope, &landing, recursive)
+                .startup(
+                    shell,
+                    scope,
+                    &landing,
+                    if recursive {
+                        Replaces::Below
+                    } else {
+                        Replaces::Itself
+                    },
+                )
                 .filter(|_| folder_for_sure && !glob::has_wildcard(leaf));
             if let Some(words) = started {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);

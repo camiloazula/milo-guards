@@ -37,11 +37,12 @@ pub(crate) use self::names::{
     climb, extension, found_below, found_in, pattern_folder, whole_folder, whole_of, FOUND, WHOLE,
 };
 use self::names::{marked_folder, spelled_flavour};
+pub(crate) use self::protected::Replaces;
 pub(crate) use self::shares::{
     directory_drive, drive_of, mounts_windows, on_admin_share, share_on_unknown_server,
 };
 use self::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive, Linked};
-pub(crate) use self::within::{listed, within};
+pub(crate) use self::within::{listed, within, Found};
 
 /// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
 /// are Windows ones.
@@ -299,6 +300,24 @@ enum Hold {
 const MOST_PLACED: usize = 4_096;
 const LONGEST_PLACED: usize = 1_024;
 
+/// What a read of a path reaches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reads {
+    /// The files a pattern picks, or the one the path names.
+    Pattern,
+    /// A folder and everything below it.
+    Folder,
+}
+
+/// What a reader does with the links it meets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Links {
+    /// It reads them as they are.
+    Kept,
+    /// It opens what they point to.
+    Followed,
+}
+
 impl ShellResolver {
     /// Whether the machine the paths describe is a Windows one, where a
     /// list of folders is split at `;` whatever the shell of the line.
@@ -469,10 +488,17 @@ impl ShellResolver {
     }
 
     /// Whether reading `arg` (joined to where an earlier `cd` moved), as a
-    /// pattern the shell expands or, when `deep`, as a folder read with
+    /// pattern the shell expands or, when `reads` says a folder, as a folder read with
     /// everything below it, can reach a secret that its place does not say.
     /// What cannot be spelled out can.
-    pub(crate) fn reaches_secret(&self, arg: &Arg, shell: Shell, hidden: bool, deep: bool) -> bool {
+    pub(crate) fn reaches_secret(
+        &self,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        reads: Reads,
+    ) -> bool {
+        let deep = reads == Reads::Folder;
         let Some(text) = arg.known() else {
             return true;
         };
@@ -491,7 +517,7 @@ impl ShellResolver {
             if let Some((qualifier, rest)) = text.split_once("::") {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider.eq_ignore_ascii_case("filesystem")
-                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, hidden, deep);
+                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, hidden, reads);
             }
         }
         match start(text, shell) {
@@ -607,7 +633,7 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-        follows: bool,
+        links: Links,
     ) -> Option<&'static str> {
         let shell = self.reading_of(dir, arg, shell);
         // A plain name holds no home directory, named secrets or not.
@@ -631,7 +657,7 @@ impl ShellResolver {
         }
         // A folder that holds a link the caller named holds what the link
         // lands on, for a reader that follows the links it meets.
-        if follows {
+        if links == Links::Followed {
             let linked = self.linked_of(text, shell);
             if linked.is_some() {
                 return linked;
