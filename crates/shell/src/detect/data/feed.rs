@@ -533,7 +533,7 @@ impl Checker<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(at, unit)| {
-                    unit.bare_exec && (fed.contains(at) || split.fed_to(*at).next().is_some())
+                    unit.form.bare_exec && (fed.contains(at) || split.fed_to(*at).next().is_some())
                 })
                 .map(|(at, _)| at)
                 .collect()

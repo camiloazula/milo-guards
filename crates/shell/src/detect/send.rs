@@ -291,7 +291,7 @@ impl Checker<'_> {
                     // copies, and the words a function is called with in its
                     // call.
                     && (index > 0 || copies.is_empty())
-                    && !(unit.repeated && is_parameter(file.arg.text()))
+                    && !(unit.standing.repeated && is_parameter(file.arg.text()))
                 {
                     // A file only known when it runs, or one the value of an
                     // `--expand-…` option names where it runs, to send: any

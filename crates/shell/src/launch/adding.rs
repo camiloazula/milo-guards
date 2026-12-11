@@ -206,7 +206,7 @@ fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>
 /// (`alias g=git; g clean -fdx` runs `git clean -fdx`), and say whether that
 /// added the unit: it did when the alias has more than one reading.
 fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -> bool {
-    !unit.aliased
+    !unit.read_as.aliased
         && unit.shell == Shell::Posix
         && !unit.args.is_empty()
         && unit
@@ -294,7 +294,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // has it: a path (`/usr/bin/time`) and a plain `sh`'s `time` are the
     // program, which runs its first word.
     if key == "time" && (split.reading_shell.plain || unit.program.text() != key) {
-        unit.plain_time = true;
+        unit.form.plain_time = true;
     }
 }
 

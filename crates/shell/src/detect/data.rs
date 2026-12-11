@@ -391,7 +391,7 @@ impl Checker<'_> {
         let scope = if acts.moves_folder {
             crate::unit::Scope {
                 dir: Some(&moved),
-                hidden: unit.hidden,
+                hidden: unit.standing.hidden,
             }
         } else {
             unit.scope()

@@ -332,7 +332,7 @@ impl<'a> Operands<'a> {
         match self.unit {
             Some(unit) => {
                 assignment_at(unit, at, self.fish)
-                    && !unit.plain_time
+                    && !unit.form.plain_time
                     && unit.wrappers.iter().all(|wrapper| is_shell_word(wrapper))
             }
             None => self.args.get(at).is_some_and(is_assignment_word),

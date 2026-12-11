@@ -38,7 +38,7 @@ pub(crate) struct Dotglob {
     /// Whether the command being added has a word with zsh's `(D)` glob
     /// qualifier, which lets that command's wildcards match a leading dot
     /// without any option on: `rm -rf *git(D)`. It belongs to the command
-    /// alone, so it is not part of [`Split::dotglob`].
+    /// alone, so it is not part of [`ShellOptions::hidden`].
     pub(in crate::unit) qualified: bool,
 }
 

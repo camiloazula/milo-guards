@@ -95,14 +95,14 @@ impl Split {
     /// Add `opening`, and note the descriptor when it is the redirect of an
     /// `exec` with no command (`exec 3< x`): that opens it in the shell
     /// itself, for every command after it, whatever a group's redirect
-    /// opened (see [`Self::reopened`]).
+    /// opened (see [`Redirections::reopened`]).
     fn note_opening(&mut self, opening: Opening) {
         let bare_exec = opening.units.len() == 1
             && self
                 .output
                 .units
                 .get(opening.units.start)
-                .is_some_and(|unit| unit.bare_exec);
+                .is_some_and(|unit| unit.form.bare_exec);
         if bare_exec {
             self.redirections.reopened.insert(opening.number);
         }

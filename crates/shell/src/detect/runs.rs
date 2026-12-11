@@ -168,7 +168,7 @@ fn runs_as_script(unit: &Unit, path: &str) -> bool {
         Some(extension) => extensions
             .iter()
             .any(|script| extension.eq_ignore_ascii_case(script)),
-        None => unit.called,
+        None => unit.form.called,
     }
 }
 
@@ -609,7 +609,7 @@ impl Checker<'_> {
                 if self.found.len() == before {
                     let scope = Scope {
                         dir,
-                        hidden: unit.hidden,
+                        hidden: unit.standing.hidden,
                     };
                     self.runs_outside_from(
                         unit,

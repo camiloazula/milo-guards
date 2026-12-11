@@ -11,7 +11,7 @@ pub(crate) struct Repeats {
 /// A zsh `repeat` whose body the walk is reading as a loop's (see
 /// [`Split::begin_repeat`]): how many groups and `do` lists were open
 /// before it, which it closes when they are all that is open again, where
-/// its start is among [`Split::bodies_began`], whether it may close (the
+/// its start is among [`Bodies::began`], whether it may close (the
 /// command that starts it has been read, and a short body has left its
 /// chain), and whether it is short: `repeat N` and a command, which repeats
 /// the chain of `&&`, `||` and `|` that command starts, not a group or a

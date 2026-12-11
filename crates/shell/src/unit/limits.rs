@@ -112,7 +112,8 @@ pub(crate) enum Recovery {
 pub(super) const MAX_CALL_STARTS: usize = 32;
 
 /// The most other folders the line is kept as maybe being in (see
-/// [`Split::elsewhere`]): each is a folder a run of a file the line wrote is
+/// [`Locations::elsewhere`]): each is a folder a run of a file the line wrote
+/// is
 /// judged from, and past this many the line may be anywhere, so such a run is
 /// unknown.
 pub(super) const MAX_ELSEWHERE: usize = 8;

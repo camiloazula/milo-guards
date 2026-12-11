@@ -411,7 +411,7 @@ impl Split {
     /// The function bodies a `cd` came after (see [`Self::end_body`]) may
     /// run again, from where each call of their name is made, and a zsh
     /// `TRAP…` function, which zsh calls itself when the signal comes,
-    /// from where the line ends too: each joins [`Self::reruns`] with those
+    /// from where the line ends too: each joins [`Bodies::reruns`] with those
     /// folders. The folders are kept by name, at most [`MAX_ELSEWHERE`] of
     /// them, so a line of many calls is read once.
     fn place_calls(&mut self) {
@@ -476,7 +476,7 @@ impl Split {
     }
 
     /// Note where the `cd` read now is among the units (see
-    /// [`Self::moved_at`]).
+    /// [`Cds::places`]).
     pub(super) fn note_moved(&mut self) {
         let at = if self.depth.repeats > 0 {
             self.bodies.began.first().map_or(0, |body| body.units)
@@ -615,7 +615,7 @@ impl Split {
 
     /// Note where the line ends, once the line itself is read and before
     /// the walk puts it back where it began: every folder it may be in then
-    /// (see [`Self::end`]).
+    /// (see [`Locations::at_end`]).
     pub(crate) fn note_end(&mut self) {
         self.locations.at_end = std::iter::once(&self.locations.dir)
             .chain(&self.locations.elsewhere)

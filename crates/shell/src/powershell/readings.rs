@@ -123,7 +123,7 @@ impl Walker<'_> {
         if let Some(key) = key.as_deref() {
             self.env_item(key, &unit.args);
         }
-        unit.downloaded = reader.downloads && key.as_deref() == Some("invoke-expression");
+        unit.acts.downloaded = reader.downloads && key.as_deref() == Some("invoke-expression");
         self.note_how_it_runs(node, key.as_deref(), &reader.shapes, &mut unit);
         let at = unit.stage;
         let scope = self.add_unit(node, key.as_deref(), unit);
@@ -149,12 +149,12 @@ impl Walker<'_> {
         unit: &mut Unit,
     ) {
         // `& x` and `. x` run the path `x` names.
-        unit.called = node
+        unit.form.called = node
             .child(0)
             .is_some_and(|first| first.kind() == kinds::COMMAND_INVOKATION_OPERATOR);
         // A block or a script run by a name only known when it runs (`& $b`)
         // may move the session; one written out (`& { … }`) is read.
-        unit.relocates = key.is_none()
+        unit.acts.relocates = key.is_none()
             && !node
                 .child_by_field_name("command_name")
                 .is_some_and(names_block);

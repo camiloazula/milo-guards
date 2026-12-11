@@ -784,7 +784,7 @@ fn sets_from_output(arg: &Arg) -> bool {
 /// shell's own for the rest of the line: `exec < .env`, and with only
 /// options, `exec -a name < .env`, `exec -- < .env`.
 fn replaces_input(unit: &Unit) -> bool {
-    unit.bare_exec
+    unit.form.bare_exec
 }
 
 /// The variables a builtin sets from what it reads: `read`'s names (or

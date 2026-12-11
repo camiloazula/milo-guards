@@ -166,7 +166,7 @@ impl Split {
     }
 
     /// Note inline Python read whole that imports a module, run from the
-    /// folder the line has moved to (see [`Split::importing`]).
+    /// folder the line has moved to (see [`Output::importing`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes an import")
@@ -217,7 +217,7 @@ impl Split {
     /// Note a project a runner sets up from its file in `folder` (from where
     /// the line is), whose code it runs: `unknown` when that folder is not
     /// the workspace's, judged with the directories as an import is (see
-    /// [`Split::importing`]).
+    /// [`Output::importing`]).
     pub(crate) fn project_file(
         &mut self,
         folder: &Arg,

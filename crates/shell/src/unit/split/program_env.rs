@@ -50,7 +50,8 @@ pub(crate) struct ProgramEnv {
     /// on a line of its own, set a loop's variable (`for` and `select`,
     /// whatever its name: zsh ties `path` to `PATH`) or put an assignment in
     /// front of a call to a function it defines, wherever it stands:
-    /// [`Self::assigned_earlier`] without the definition of a function, for
+    /// [`ProgramEnv::assigned_earlier`] without the definition of a function,
+    /// for
     /// code that runs later than where it stands (a loop's body, a trap, a
     /// function).
     pub(in crate::unit) assigned_anywhere: bool,

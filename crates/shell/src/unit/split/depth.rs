@@ -9,11 +9,11 @@ pub(crate) struct Depth {
     /// a process of its own: the right side of `&&` and `||`, a branch, a
     /// loop, a function body, a background command.
     pub(crate) branches: usize,
-    /// How many of [`Self::branches`] are an `if true; then …; fi` (see
+    /// How many of [`Depth::branches`] are an `if true; then …; fi` (see
     /// `Walker::always_taken`): it still counts as a branch for everything
     /// else, and is left out only for whether a `cd` in it may not have run.
     pub(crate) always_taken: usize,
-    /// How many of [`Self::branches`] are the right side of `&&` or `||` in
+    /// How many of [`Depth::branches`] are the right side of `&&` or `||` in
     /// a list (see [`Self::link_start`]): a `cd` there is left out of
     /// whether it may not have run, which the list says for itself, once,
     /// when that side ends.
@@ -38,7 +38,7 @@ pub(crate) struct Depth {
     /// that reads them is one.
     pub(crate) tree_base: usize,
     /// The level, in its own script, of the node being read: what a script
-    /// it starts adds to [`Split::base`].
+    /// it starts adds to [`Depth::tree_base`].
     pub(crate) tree_level: usize,
     /// How deep the line is inside a statement that may not run, or a
     /// declaration that may not set what it is given, though the line reads

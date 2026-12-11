@@ -26,7 +26,7 @@ pub(crate) struct Link {
     /// Every folder the line may have been in when it began.
     pub(super) places: Vec<Dir>,
     /// Whether the left side ends with a plain `cd` that may have failed
-    /// (see [`Split::stayed`]): when this side does not run, that `cd`
+    /// (see [`Locations::stayed`]): when this side does not run, that `cd`
     /// failed, and the line is where it stayed, not where it went.
     pub(super) after_cd: bool,
 }
@@ -42,7 +42,7 @@ pub(crate) struct Chain {
     /// them, until an `||` (see [`Self::or`]).
     pub(super) stops: Vec<Dir>,
     /// The same for a plain `cd` that may have failed (see
-    /// [`Split::stayed`]): the folders the line stayed in, kept from the
+    /// [`Locations::stayed`]): the folders the line stayed in, kept from the
     /// right side of the `&&` after it, which runs only when it ran.
     pub(super) stayed: Vec<Dir>,
     /// Whether the list has an `||`: a command after one runs when a side

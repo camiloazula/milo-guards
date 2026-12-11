@@ -9,12 +9,15 @@ use crate::startup::Startup;
 use crate::Shell;
 
 mod args;
+mod facts;
 mod limits;
 mod locations;
 mod parse;
 mod split;
 mod variables;
 mod walk;
+
+pub(crate) use facts::{Acts, Form, ReadAs, Standing};
 
 pub(crate) use args::{
     could_be, flagged, has_flag, has_switch, is_switch, long_named, may_be_option, may_split,
@@ -129,10 +132,6 @@ pub(crate) enum Reads {
 
 /// One program the line runs.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact the walker learned about the unit; none combine into a state"
-)]
 pub(crate) struct Unit {
     /// The shell whose syntax its arguments are in.
     pub(crate) shell: Shell,
@@ -146,17 +145,8 @@ pub(crate) struct Unit {
     /// quoted or escaped (`'time'`, `\time`) is marked too: it is the
     /// program, not the shell's word.
     pub(crate) lookalikes: Vec<bool>,
-    /// Whether its program is the program `time` and not the shell's word of
-    /// that name, which steps over assignments: written as a path, or quoted
-    /// or escaped (`/usr/bin/time`, `'time'`, `\time`), or read by a shell
-    /// that has no such word (dash). Its first word is the program to run,
-    /// whatever it looks like.
-    pub(crate) plain_time: bool,
-    /// Whether it is `exec` with no command to run, only options (`exec`,
-    /// `exec -a name`, `exec --`, `exec -c -l`): its redirects are the
-    /// shell's own for the rest of the line. Set once, when the unit is
-    /// added, so asking is no read of its arguments.
-    pub(crate) bare_exec: bool,
+    /// What shape the unit's program word has.
+    pub(crate) form: Form,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
@@ -170,17 +160,13 @@ pub(crate) struct Unit {
     /// paths resolve from there.
     pub(crate) dir: Dir,
     /// The other folders the line may be in when it runs, because a `cd`
-    /// before it may not have run (see [`Split::elsewhere`]): a script it
+    /// before it may not have run (see [`Locations::elsewhere`]): a script it
     /// runs may be the file of that name in any of them.
     pub(crate) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` before it failed
-    /// (see [`Split::stayed`]): a script it runs may be the file of that
+    /// (see [`Locations::stayed`]): a script it runs may be the file of that
     /// name in any of them.
     pub(crate) stayed: Vec<Dir>,
-    /// Whether the plain `cd`s before it that may have failed left the line
-    /// in more folders than the guard follows (see [`Split::adrift`]): it
-    /// may then be in a folder only known when it runs.
-    pub(crate) adrift: bool,
     /// The folders a loop or a function body it sits in may run it again
     /// from (see [`Split::end_body`]), empty when none may: a pass of the
     /// loop after the first starts where the last left the line, and a call
@@ -190,45 +176,15 @@ pub(crate) struct Unit {
     /// the body of a loop ends. Its paths are judged from each of them too
     /// (see [`Unit::again`]).
     pub(crate) rerun: Folders,
-    /// Whether an earlier unit in the line turned on a shell option that
-    /// lets a wildcard match a leading dot (`shopt -s dotglob`, `setopt
-    /// globdots`, a non-empty `GLOBIGNORE`): its patterns can match `.git`.
-    pub(crate) hidden: bool,
+    /// What the line was like where the unit stands.
+    pub(crate) standing: Standing,
     /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
     /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
     /// script. The files the line sets for every shell it starts are in
-    /// [`Split::startup`] (see [`crate::startup`]).
+    /// [`ProgramEnv::startup`] (see [`crate::startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
-    /// Whether it sits in a loop or a function body, which runs it again
-    /// with other values: a variable it reads can name a different thing
-    /// each time, so every one of them together.
-    pub(crate) repeated: bool,
-    /// Whether the script it runs is a download (`Invoke-Expression` given
-    /// `(iwr url)`), which only runs when it does.
-    pub(crate) downloaded: bool,
-    /// Whether it may move a PowerShell session to a place the guard cannot
-    /// follow: a script block or a script run by a name only known when it
-    /// runs (`& $b`, `. $b`) may hold a `cd`, and the session has one
-    /// location, whatever scope the block runs in.
-    pub(crate) relocates: bool,
-    /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`,
-    /// `. x`): a name that is a path is run whatever it is called, a script
-    /// when it has no extension, where a bare path alone is run as the
-    /// program it names.
-    pub(crate) called: bool,
-    /// Whether it is run for each file a `find` that follows the places it
-    /// searches finds (`find -L data -exec rm -rf {} +`): a link among them
-    /// is gone through, so a program that acts on a link it is given acts
-    /// on what the link points to.
-    pub(crate) followed: bool,
-    /// Whether it is a POSIX command of one word, no builtin, run after the
-    /// line may have turned zsh's `autocd` on: zsh runs it as a `cd` to the
-    /// word when that names a folder (see [`Split::autocd`]).
-    pub(crate) autocd: bool,
-    /// Whether it is what a use of an alias the line defines runs: the
-    /// alias's last command with the use's words after its own (see
-    /// [`Split::alias_command`]). It is not expanded again.
-    pub(crate) aliased: bool,
+    /// What running the unit does beyond what its words say.
+    pub(crate) acts: Acts,
     /// The `Get-Process` listings written inside the arguments of a
     /// `Stop-Process` (`-InputObject (Get-Process)`), which it stops.
     pub(crate) listings: Vec<Listing>,
@@ -249,7 +205,8 @@ pub(crate) struct Unit {
     /// see [`Unit::list`].
     pub(crate) joined: Vec<bool>,
     /// The values the line gives the variables a program reads as its own
-    /// arguments where it runs, by name (see [`Split::argument_variables`]):
+    /// arguments where it runs, by name (see
+    /// [`ProgramEnv::argument_variables`]):
     /// `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, which terraform reads as
     /// arguments of its command, `npm_config_call`, the command `npx`
     /// runs, the editor, pager and shell `psql` runs (`PAGER`), the config
@@ -278,10 +235,8 @@ pub(crate) struct Unit {
     /// is read for its ranges (see [`crate::located::Words`]); it takes no
     /// part in what the unit is.
     pub(crate) words: Worded,
-    /// Whether it is a reading of a command with the words the shell makes
-    /// of its brace lists, besides the one as the line writes it: what it
-    /// finds that the other found too is said once. Set as it is added.
-    pub(crate) spelled: bool,
+    /// How the walk came to read the unit.
+    pub(crate) read_as: ReadAs,
 }
 
 /// A `Get-Process` written inside an argument: its own arguments, and what
@@ -345,11 +300,13 @@ impl Unit {
     pub(crate) fn new(shell: Shell, program: Arg, args: Vec<Arg>, stage: Option<Stage>) -> Self {
         Self {
             shell,
+            standing: Standing::default(),
+            read_as: ReadAs::default(),
+            form: Form::default(),
+            acts: Acts::default(),
             program,
             args,
             lookalikes: Vec::new(),
-            plain_time: false,
-            bare_exec: false,
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -357,17 +314,8 @@ impl Unit {
             dir: None,
             elsewhere: Vec::new(),
             stayed: Vec::new(),
-            adrift: false,
             rerun: Rc::default(),
-            hidden: false,
             startup: Rc::default(),
-            repeated: false,
-            downloaded: false,
-            relocates: false,
-            called: false,
-            followed: false,
-            autocd: false,
-            aliased: false,
             listings: Vec::new(),
             unread_item: false,
             listed: Vec::new(),
@@ -377,7 +325,6 @@ impl Unit {
             names: None,
             place: Placed::default(),
             words: Worded::default(),
-            spelled: false,
         }
     }
 
@@ -459,7 +406,7 @@ impl Unit {
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
             dir: self.dir.as_deref(),
-            hidden: self.hidden,
+            hidden: self.standing.hidden,
         }
     }
 
@@ -483,7 +430,7 @@ impl Unit {
             self.dir.as_deref(),
             &self.elsewhere,
             &self.stayed,
-            self.adrift,
+            self.standing.adrift,
         )
     }
 
@@ -519,7 +466,10 @@ impl Unit {
             dir,
             elsewhere: Vec::new(),
             stayed: Vec::new(),
-            adrift: false,
+            standing: Standing {
+                adrift: false,
+                ..self.standing.clone()
+            },
             rerun: Rc::default(),
             ..self.clone()
         }
@@ -533,7 +483,8 @@ impl Unit {
     }
 }
 
-/// The functions that [`Split::reaching`] keeps, by name, and the first unit
+/// The functions that [`Definitions::reaching`] keeps, by name, and the first
+/// unit
 /// that may call each name, so that which functions a unit may call, and
 /// whether a name was called before, are lookups and not a read of every
 /// function or every earlier unit.
@@ -559,7 +510,7 @@ struct Names {
 }
 
 impl Names {
-    /// Note that the function `name` is `at` in [`Split::reaching`]. When
+    /// Note that the function `name` is `at` in [`Definitions::reaching`]. When
     /// `replaces`, the definition surely runs in the line's own shell, so it
     /// takes the place of the earlier functions of the same name; otherwise
     /// it is kept beside them.
@@ -740,7 +691,7 @@ pub(crate) struct Write {
     pub(crate) also: bool,
     /// Whether `dir`, one of those other folders, is only one because the
     /// command as written leads somewhere a reading with a value of a `cd`
-    /// leads to as well (see [`Split::valued_others`]): no `cd` that failed
+    /// leads to as well (see [`Readings::valued_others`]): no `cd` that failed
     /// left the line there.
     pub(crate) valued: bool,
 }

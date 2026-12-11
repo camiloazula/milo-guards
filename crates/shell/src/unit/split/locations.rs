@@ -26,7 +26,7 @@ pub(crate) struct Locations {
     /// runs (see [`Unit::others`]), which stands for every folder such a
     /// `cd` may leave the line in, so none is kept (see [`Self::set_stayed`]).
     pub(in crate::unit) adrift: bool,
-    /// The other folders the line may be in now, besides [`Self::dir`]:
+    /// The other folders the line may be in now, besides [`Locations::dir`]:
     /// where it was before each `cd` that may not have run (in a branch,
     /// after `&&` or `||` or on the left of `||`, in a loop or a function
     /// body, in a pipeline stage or behind a wrapper, but not in an `if
@@ -41,7 +41,7 @@ pub(crate) struct Locations {
     pub(in crate::unit) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` failed: one that
     /// is not in a branch, a loop, a function body, a pipeline stage or
-    /// behind a wrapper (those are [`Self::elsewhere`]'s). A `cd` to a
+    /// behind a wrapper (those are [`Locations::elsewhere`]'s). A `cd` to a
     /// folder that is not there prints an error and the shell (POSIX, cmd,
     /// PowerShell) runs the next command where it was, so a later command's
     /// paths and redirects are judged from each of these as well (see
@@ -53,13 +53,13 @@ pub(crate) struct Locations {
     /// through a folder the line came through and is taken as run. At most
     /// [`MAX_ELSEWHERE`]; past that, each file written so far is judged by
     /// its name (see [`Self::written_by_name`]), none are kept, and the line
-    /// is [`Self::adrift`].
+    /// is [`Locations::adrift`].
     pub(in crate::unit) stayed: Vec<Dir>,
-    /// The folders the last unit added to [`Self::stayed`], when it is a
+    /// The folders the last unit added to [`Locations::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
     pub(in crate::unit) last_stayed: Vec<Dir>,
     /// How many of `writes`, and of `units`, have been judged by their name
-    /// when the folders in [`Self::stayed`] were too many.
+    /// when the folders in [`Locations::stayed`] were too many.
     pub(in crate::unit) named_writes: usize,
     pub(in crate::unit) named_units: usize,
     /// The shell of the last unit the walk added, whose spelling of a folder

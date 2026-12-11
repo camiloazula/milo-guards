@@ -176,7 +176,7 @@ impl Split {
     /// loop, a function body, a subshell or a command of its own. A value it
     /// sets here takes the place of the ones before it; any other is one
     /// more the variable may hold. A declaration that may fail and a
-    /// statement whose redirect may fail (see [`Split::failing`]) are not
+    /// statement whose redirect may fail (see [`Depth::failing`]) are not
     /// sure either: the variable then holds what it did.
     pub(crate) fn sure(&self) -> bool {
         self.depth.branches == 0
@@ -495,7 +495,7 @@ impl Split {
         }
     }
 
-    /// Keep the first `len` of [`Split::argument_variables`]: those noted
+    /// Keep the first `len` of [`ProgramEnv::argument_variables`]: those noted
     /// after are the program's that was added.
     pub(crate) fn truncate_argument_variables(&mut self, len: usize) {
         self.program_env.argument_variables.truncate(len);

@@ -90,7 +90,7 @@ impl Split {
         self.definitions.functions.push(name.to_string());
     }
 
-    /// Turn `autocd` on for the rest of the shell (see [`Self::autocd`]).
+    /// Turn `autocd` on for the rest of the shell (see [`Autocd::on`]).
     pub(crate) fn turn_autocd_on(&mut self) {
         self.options.autocd.turn_on();
     }
@@ -181,7 +181,7 @@ impl Split {
         }
         for &at in &self.bodies.in_body {
             if let Some(unit) = self.output.units.get_mut(at) {
-                unit.hidden = true;
+                unit.standing.hidden = true;
             }
         }
         for &at in &self.bodies.write_in_body {

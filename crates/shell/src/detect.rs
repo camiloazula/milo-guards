@@ -326,7 +326,7 @@ struct Checker<'a> {
     /// the shell that wrote it: every file it matches is written.
     patterns: Vec<WrittenPattern>,
     /// The file name of each file the line writes where it may be in more
-    /// than one folder (see [`Split::unsure_writes`]), in lower case: when a
+    /// than one folder (see [`Output::unsure_writes`]), in lower case: when a
     /// `cd` before it did not run, the file is in a folder the walk may no
     /// longer have, so a script of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
@@ -370,7 +370,8 @@ struct Checker<'a> {
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
     /// The redirects on each descriptor number, by index in
-    /// [`Split::openings`], the last of those on one range of units and one
+    /// [`Redirections::openings`], the last of those on one range of units and
+    /// one
     /// width of what they are written on: worked
     /// out once for the line, when a script is first read from a descriptor,
     /// so each is a lookup, not a scan of every redirect.
@@ -552,7 +553,7 @@ impl Checker<'_> {
     }
 
     /// Note a file the line writes from a folder it may not have when a
-    /// later run is read (see [`Split::unsure_writes`]): a script of that
+    /// later run is read (see [`Output::unsure_writes`]): a script of that
     /// name, in any folder, may be it.
     fn written_anywhere(&mut self, target: &Arg, shell: Shell) {
         let Arg::Known(text) = target else {
@@ -768,7 +769,8 @@ impl Checker<'_> {
         let producer = stage
             .and_then(|stage| self.producers.get(&stage))
             .and_then(|&at| self.split.output.units.get(at));
-        let mut hidden = producer.is_some_and(|producer| producer.hidden || lists_hidden(producer));
+        let mut hidden =
+            producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
             return (vec![Arg::Unknown("<input>".to_string())], hidden);
         };
@@ -781,7 +783,7 @@ impl Checker<'_> {
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);
-                hidden |= other.hidden || lists_hidden(other);
+                hidden |= other.standing.hidden || lists_hidden(other);
             }
         }
         (found, hidden)

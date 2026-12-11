@@ -11,7 +11,7 @@ use super::{
     Operands, SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
 };
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Reads, Unit};
+use crate::unit::{has_flag, Arg, Form, Reads, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -29,7 +29,7 @@ pub(super) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Uni
     let mut lookalikes = unit.lookalikes_after(start);
     // A `time` written quoted or escaped is the program, wherever it stands,
     // and so is the one a program `time` runs.
-    let plain_time = unit.lookalike(start) || unit.plain_time;
+    let plain_time = unit.lookalike(start) || unit.form.plain_time;
     let Unit {
         shell,
         args,
@@ -74,7 +74,10 @@ pub(super) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Uni
     wrappers.push(key);
     Unit {
         lookalikes,
-        plain_time,
+        form: Form {
+            plain_time,
+            ..Form::default()
+        },
         wrappers,
         stdin,
         startup,
@@ -604,7 +607,7 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
     Some(match call.key {
         "cmd" => cmd(args, unit.shell),
         "powershell" | "pwsh" => powershell(args),
-        "invoke-expression" if powershell_line && unit.downloaded => Launch::Downloaded,
+        "invoke-expression" if powershell_line && unit.acts.downloaded => Launch::Downloaded,
         "invoke-expression" if powershell_line => match expression_script(args) {
             Some(script) => Launch::Script(Shell::PowerShell, script.clone(), Source::arg(script)),
             None => Launch::Reads(Reads::Shell),

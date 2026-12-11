@@ -360,42 +360,15 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
         .last()
         .map(|folder| (*folder).clone());
     let launch = Launch::Replace(Box::new(Unit {
-        shell: unit.shell,
-        program: program.clone(),
-        args,
-        lookalikes: Vec::new(),
-        plain_time: false,
-        bare_exec: false,
         wrappers,
-        stage: unit.stage,
-        reads: Reads::Nothing,
-        stdin: None,
-        dir: None,
-        elsewhere: Vec::new(),
-        stayed: Vec::new(),
-        adrift: false,
-        rerun: Rc::default(),
-        hidden: false,
         // `-Environment @{ BASH_ENV = … }` is for the program it starts.
         startup: Rc::clone(&unit.startup),
-        repeated: false,
-        downloaded: false,
-        relocates: false,
-        called: false,
-        followed: false,
-        autocd: false,
-        aliased: false,
-        listings: Vec::new(),
-        unread_item: false,
-        listed: Vec::new(),
-        joined: Vec::new(),
-        argument_variables: unit::Noted::default(),
         depth: unit.depth,
         names: unit.names.clone(),
         place: unit.place.clone(),
         // Its arguments are not the unit's.
         words: crate::located::Worded::default(),
-        spelled: false,
+        ..Unit::new(unit.shell, program.clone(), args, unit.stage)
     }));
     in_folder(folder, launch)
 }

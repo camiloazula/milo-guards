@@ -16,7 +16,7 @@ pub(crate) struct Began {
     pub(super) importing: usize,
     pub(super) moved: usize,
     pub(super) location_steps: usize,
-    /// How many values of [`Split::argument_variables`] there were.
+    /// How many values of [`ProgramEnv::argument_variables`] there were.
     pub(super) variables: usize,
 }
 
@@ -41,12 +41,12 @@ pub(crate) struct BodyStart {
     /// function's definition begin, once the walk is there.
     pub(super) redirects: Option<(usize, usize)>,
     /// Where the walk had the line, then each other folder it may have
-    /// been in ([`Split::elsewhere`], [`Split::stayed`]).
+    /// been in ([`Locations::elsewhere`], [`Locations::stayed`]).
     pub(super) places: Vec<Dir>,
     pub(super) adrift: bool,
-    /// [`Split::relative_moves`] then.
+    /// [`Cds::relative`] then.
     pub(super) relative_moves: usize,
-    /// How many values of [`Split::argument_variables`] there were.
+    /// How many values of [`ProgramEnv::argument_variables`] there were.
     pub(super) variables: usize,
 }
 
@@ -129,7 +129,7 @@ pub(crate) struct Bodies {
     pub(in crate::unit) reruns: Vec<Body>,
     /// The actions that run later in this shell (a `trap`'s script).
     pub(in crate::unit) later: Vec<Later>,
-    /// Whether the line has an action that runs later (see [`Self::later`]),
+    /// Whether the line has an action that runs later (see [`Bodies::later`]),
     /// kept once those are settled.
     pub(in crate::unit) ever_later: bool,
     /// The values of the variables Ruby loads code through that each loop

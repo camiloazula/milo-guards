@@ -454,7 +454,7 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
             unit.shell,
             unit.dir.as_deref(),
             &target,
-            unit.hidden,
+            unit.standing.hidden,
         );
         context.land(unit.shell, None, &at, place, Manner::default());
         if matches!(place, Place::Unknown) {

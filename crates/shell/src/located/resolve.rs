@@ -41,17 +41,17 @@ pub(crate) enum Ident {
 /// is what it judged: the step of [`crate::detect`] that found it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// What splitting found, by its place in [`Split::findings`].
+    /// What splitting found, by its place in [`Output::findings`].
     Line(usize),
-    /// What the unit at this place in [`Split::units`] found.
+    /// What the unit at this place in [`Output::units`] found.
     Unit(usize),
-    /// What the read through `<` at this place in [`Split::reads`] found.
+    /// What the read through `<` at this place in [`Output::reads`] found.
     Read(usize),
-    /// What the write at this place in [`Split::writes`] found.
+    /// What the write at this place in [`Output::writes`] found.
     Write(usize),
-    /// Inline code not read whole, at this place in [`Split::unread`].
+    /// Inline code not read whole, at this place in [`Output::unread`].
     Unread(usize),
-    /// Inline Python that imports, at this place in [`Split::importing`].
+    /// Inline Python that imports, at this place in [`Output::importing`].
     Importing(usize),
     /// What a unit's step said of the whole line.
     Whole,

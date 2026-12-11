@@ -359,7 +359,7 @@ impl Checker<'_> {
         }
         let (found, hidden) = self.expand(unit, arg);
         let scope = Scope {
-            hidden: unit.hidden || hidden,
+            hidden: unit.standing.hidden || hidden,
             ..unit.scope()
         };
         let item = self.handed_by_get_item(unit);

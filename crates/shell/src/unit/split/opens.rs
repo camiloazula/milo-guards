@@ -113,7 +113,7 @@ impl Split {
     /// `by_folder` is as for [`Self::starts_in`]. When the body holds a `cd`
     /// that may not have run, the redirect still opens from where it started;
     /// a later run of a file it wrote is also judged from where the line
-    /// began (see [`Self::elsewhere`]).
+    /// began (see [`Locations::elsewhere`]).
     pub(crate) fn opens_before(
         &mut self,
         start: OpensFrom,
@@ -198,7 +198,7 @@ impl Split {
     }
 
     /// The first of `units` that moves the line (`cd`, `pushd`,
-    /// `Set-Location`), by its place in [`Self::units`]. The units are only
+    /// `Set-Location`), by its place in [`Output::units`]. The units are only
     /// added to, so a range holds the same units each time it is asked for:
     /// each range is read once, however often it is asked for.
     fn mover(&mut self, units: Range<usize>) -> Option<usize> {
@@ -226,7 +226,7 @@ impl Split {
     /// <<< "$(cat ../x)"`) starts where the `cd` does, not where it goes.
     /// When the `cd` starts from a folder that is not certain (a loop or a
     /// function body runs again from where its last pass went, see
-    /// [`Self::unsure_starts`]), the line may also be where it went. When
+    /// [`Cds::unsure_starts`]), the line may also be where it went. When
     /// none of `units` moves the line, or `plain` says what is read holds
     /// nothing that runs (`cd sub`), nothing changes. Kept in the split, not
     /// in the walk's frame, which recurses once for each level of the parse
@@ -242,7 +242,7 @@ impl Split {
                 unit.dir.clone(),
                 unit.elsewhere.clone(),
                 unit.stayed.clone(),
-                unit.adrift,
+                unit.standing.adrift,
             );
             if self.cds.unsure_starts.contains(&mover) {
                 elsewhere.extend(self.places());
@@ -427,7 +427,7 @@ impl Split {
     }
 
     /// Every folder the line may be in now: where the walk has it, then the
-    /// others (see [`Self::elsewhere`]).
+    /// others (see [`Locations::elsewhere`]).
     pub(super) fn places(&self) -> Vec<Dir> {
         std::iter::once(self.locations.dir.clone())
             .chain(self.locations.elsewhere.iter().cloned())

@@ -18,7 +18,7 @@ pub(crate) struct Definitions {
     /// The units of each function body and alias the line defines, by name:
     /// what a call of the name runs (see [`Split::bodies_of`]).
     pub(in crate::unit) bodies: HashMap<String, Vec<Range<usize>>>,
-    /// The names among [`Split::called_bodies`] an `alias` defines, whose
+    /// The names among [`Definitions::bodies`] an `alias` defines, whose
     /// call is its value followed by the call's words (see
     /// [`Split::is_alias`]).
     pub(in crate::unit) aliases: HashSet<String>,
@@ -50,7 +50,8 @@ pub(crate) struct Definitions {
     /// function the line defines further on, which the assignment is set
     /// for.
     pub(in crate::unit) prefix_words: Vec<String>,
-    /// Whether one of [`Self::prefix_words`] is a function the line defines,
+    /// Whether one of [`Definitions::prefix_words`] is a function the line
+    /// defines,
     /// worked out once the line is read.
     pub(in crate::unit) prefix_calls_function: std::cell::Cell<Option<bool>>,
 }

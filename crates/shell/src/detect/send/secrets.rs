@@ -130,7 +130,7 @@ impl Checker<'_> {
                         .homed(
                             &drive,
                             unit.shell,
-                            unit.hidden,
+                            unit.standing.hidden,
                             crate::detect::secrets::Via::Plain,
                         )
                         .unwrap_or(drive),
@@ -233,7 +233,7 @@ impl Checker<'_> {
                 } else {
                     crate::detect::secrets::Via::Plain
                 };
-                if let Some(home) = self.homed(arg, unit.shell, unit.hidden, via) {
+                if let Some(home) = self.homed(arg, unit.shell, unit.standing.hidden, via) {
                     return Some(home);
                 }
                 // A word of cmd has no name to read, only a key below it.
@@ -347,7 +347,7 @@ impl Checker<'_> {
         let homed = self.homed(
             arg,
             unit.shell,
-            unit.hidden,
+            unit.standing.hidden,
             crate::detect::secrets::Via::Plain,
         );
         let arg = homed.as_ref().unwrap_or(arg);
@@ -400,7 +400,7 @@ impl Checker<'_> {
                             unit.dir.as_deref(),
                             arg,
                             unit.shell,
-                            unit.hidden,
+                            unit.standing.hidden,
                         )
                     })
                     .flatten()
@@ -424,7 +424,7 @@ impl Checker<'_> {
         if is_environ(text) {
             return PlaceWords::Secret(ENVIRONMENT);
         }
-        if let Some(words) = secret_name(text, unit.shell, unit.hidden, glob) {
+        if let Some(words) = secret_name(text, unit.shell, unit.standing.hidden, glob) {
             return PlaceWords::Secret(words);
         }
         if public_key(text) {
@@ -456,8 +456,12 @@ impl Checker<'_> {
         let windows = unit.shell != Shell::Posix || self.split.on_windows();
         is_pattern
             .then(|| {
-                self.resolver
-                    .picks_secret(unit.dir.as_deref(), arg, unit.shell, unit.hidden)
+                self.resolver.picks_secret(
+                    unit.dir.as_deref(),
+                    arg,
+                    unit.shell,
+                    unit.standing.hidden,
+                )
             })
             .flatten()
             .or_else(|| {
@@ -477,8 +481,12 @@ impl Checker<'_> {
             .or_else(|| {
                 windows
                     .then(|| {
-                        self.resolver
-                            .secret(unit.dir.as_deref(), arg, unit.shell, unit.hidden)
+                        self.resolver.secret(
+                            unit.dir.as_deref(),
+                            arg,
+                            unit.shell,
+                            unit.standing.hidden,
+                        )
                     })
                     .flatten()
             })

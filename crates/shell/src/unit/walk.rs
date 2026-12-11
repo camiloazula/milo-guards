@@ -84,7 +84,7 @@ pub(crate) struct Start {
     /// The other folders the line may be in then (as [`Unit::others`]).
     pub(super) others: Vec<Dir>,
     /// Whether a `cd` that may not have run is among what left it there
-    /// (see [`Split::unsure_writes`]).
+    /// (see [`Output::unsure_writes`]).
     pub(super) unsure: bool,
     /// For [`OpensFrom::Both`], where the unit went.
     pub(super) went: Went,
@@ -124,7 +124,7 @@ impl OpensFrom {
 /// A redirect of a file onto the units of a statement: `cmd < f`, `cmd > f`.
 #[derive(Debug, Clone)]
 pub(crate) struct Redirect {
-    /// The units it applies to, by index in [`Split::units`].
+    /// The units it applies to, by index in [`Output::units`].
     pub(crate) units: Range<usize>,
     pub(crate) target: Arg,
     /// Whether it feeds the units' input (`<`), and not their output.
@@ -142,7 +142,7 @@ pub(crate) struct Redirect {
 /// (`bash /dev/fd/3`).
 #[derive(Debug, Clone)]
 pub(crate) struct Opening {
-    /// The units it applies to, by index in [`Split::units`]: those the
+    /// The units it applies to, by index in [`Output::units`]: those the
     /// shell opens it for (a redirect after a list or a pipeline is the last
     /// command's alone, see [`Written::placed`]).
     pub(crate) units: Range<usize>,
@@ -152,7 +152,7 @@ pub(crate) struct Opening {
     /// two redirects on one descriptor, the shell opens the one on the wider
     /// one first, so the narrower one is what the command gets.
     pub(crate) width: usize,
-    /// Its index in [`Split::redirects`] when it names a file; `None` when
+    /// Its index in [`Redirections::files`] when it names a file; `None` when
     /// it feeds text, copies or closes a descriptor: what it opens is then
     /// not a file the line shows.
     pub(crate) redirect: Option<usize>,
@@ -183,14 +183,14 @@ pub(crate) struct Written {
 /// `<(…)`, in its here-document, in the value of an argument.
 #[derive(Debug, Clone)]
 pub(crate) struct Nested {
-    /// The command's own units, by index in [`Split::units`].
+    /// The command's own units, by index in [`Output::units`].
     pub(crate) command: Range<usize>,
     /// The units that run for it.
     pub(crate) inside: Range<usize>,
 }
 
 /// The last commands of the values an `alias` gives one name (see
-/// [`Split::alias_commands`]).
+/// [`Definitions::alias_commands`]).
 pub(crate) enum AliasCommands<'a> {
     /// The line defines the name more times than the guard keeps.
     Unread,

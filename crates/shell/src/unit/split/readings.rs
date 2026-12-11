@@ -22,7 +22,7 @@ pub(crate) struct Readings {
     /// was.
     pub(in crate::unit) valued_other: bool,
     /// The units the line may be in another folder for, only because of that
-    /// (see [`Self::valued_other`]), by their place in `units`: a finding
+    /// (see [`Readings::valued_other`]), by their place in `units`: a finding
     /// from there does not say a `cd` failed or did not run.
     pub(crate) valued_others: HashSet<usize>,
 }

@@ -164,19 +164,19 @@ impl Split {
         self.locations.pwd.physical
     }
 
-    /// Whether the line runs on Windows (see [`Split::windows`]).
+    /// Whether the line runs on Windows (see [`Platform::windows`]).
     pub(crate) fn on_windows(&self) -> bool {
         self.platform.windows
     }
 
     /// Whether the caller names a root of Git Bash or Cygwin as a mount of
-    /// the drives (see [`Split::mounted`]).
+    /// the drives (see [`Platform::mounted`]).
     pub(crate) fn mounted(&self) -> bool {
         self.platform.mounted
     }
 
     /// Note that the line has a `start` read as cmd's only because of the
-    /// mount (see [`Split::mounted_start`]).
+    /// mount (see [`Platform::mounted_start`]).
     pub(crate) fn note_mounted_start(&mut self) {
         self.platform.mounted_start = true;
     }
@@ -214,11 +214,11 @@ impl Split {
         unit.dir.clone_from(&self.locations.dir);
         unit.elsewhere.clone_from(&self.locations.elsewhere);
         unit.stayed.clone_from(&self.locations.stayed);
-        unit.adrift = self.locations.adrift;
+        unit.standing.adrift = self.locations.adrift;
         unit.argument_variables = self.program_env.argument_variables.clone();
         self.locations.last_stayed.clear();
-        unit.hidden = self.hidden();
-        unit.repeated = self.depth.repeats > 0;
+        unit.standing.hidden = self.hidden();
+        unit.standing.repeated = self.depth.repeats > 0;
         self.note_call(&unit);
         self.definitions.renaming |= unit
             .key()
@@ -276,7 +276,7 @@ impl Split {
         // A reading with the words a brace list makes moves nothing: `ls {,}`
         // is `ls` with no words, which is not an autocd of `ls`.
         let autocd = self.autocd_on() && self.runs_as_cd(&unit);
-        unit.autocd = autocd && !self.readings.spelled;
+        unit.read_as.autocd = autocd && !self.readings.spelled;
         // Where it would be one and the line as written is not, the line is
         // somewhere only known when it runs.
         if autocd && self.readings.spelled {
@@ -357,14 +357,14 @@ impl Split {
         } else if let Some(target) = moved {
             self.move_line(&target, unit.shell, unsure);
         }
-        unit.spelled = self.readings.spelled;
+        unit.read_as.spelled = self.readings.spelled;
         if self.readings.valued_other {
             self.readings.valued_others.insert(self.output.units.len());
         }
         self.program_env.sets |= sets_environment(&unit)
             || (self.reading_shell.family.is_some()
                 && unit.key().is_some_and(|key| key == "setenv"));
-        unit.bare_exec = unit.shell == Shell::Posix
+        unit.form.bare_exec = unit.shell == Shell::Posix
             && unit.key().is_some_and(|key| key == "exec")
             && crate::launch::after_getopt(&unit.args, "a", &[]).is_none();
         self.output.units.push(unit);

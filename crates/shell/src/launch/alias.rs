@@ -118,7 +118,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
                 unit::AliasCommands::Unread => None,
             });
         let (Some(name), Some(commands)) = (name, commands) else {
-            current.aliased = true;
+            current.read_as.aliased = true;
             readings.push(current);
             continue;
         };
@@ -128,12 +128,12 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
                 "runs an alias the line defines more times than the guard reads",
                 Some(&name),
             );
-            current.aliased = true;
+            current.read_as.aliased = true;
             readings.push(current);
             continue;
         };
         if commands.is_empty() {
-            current.aliased = true;
+            current.read_as.aliased = true;
             readings.push(current);
             continue;
         }
@@ -151,7 +151,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
                     "uses aliases in more ways than the guard reads",
                     unit.program.known(),
                 );
-                current.aliased = true;
+                current.read_as.aliased = true;
                 readings.push(current);
                 return Some(readings);
             }
@@ -167,7 +167,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
 pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     let mut unit = used.clone();
     unit.program = last.program.clone();
-    unit.plain_time = last.plain_time;
+    unit.form.plain_time = last.form.plain_time;
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
     // Which words only read as assignments, when both units know theirs.
     unit.lookalikes =

@@ -79,7 +79,7 @@ impl Split {
         // The folders a plain `cd` that failed left the line in move
         // on too; a `cd` that may not have run keeps them as they were,
         // and a plain one that may have failed keeps every folder the
-        // line may be in now (see [`Self::stayed`]).
+        // line may be in now (see [`Locations::stayed`]).
         let mut stayed: Vec<Dir> = self
             .locations
             .stayed
@@ -126,7 +126,7 @@ impl Split {
     /// that may move the line (`moves`: `& $b`, `iex $s`), which may save or
     /// take a folder too.
     pub(super) fn location_step(&mut self, unit: &Unit, moves: bool) -> Option<Saved> {
-        if unit.relocates || (moves && unit.key().as_deref() == Some("invoke-expression")) {
+        if unit.acts.relocates || (moves && unit.key().as_deref() == Some("invoke-expression")) {
             self.powershell.stack_steps += 1;
             self.powershell.stacks.lost = true;
             return None;
@@ -286,7 +286,7 @@ impl Split {
     }
 
     /// Say the line may also be in each of `folders` (see
-    /// [`Self::elsewhere`]), once each and not where the walk has it; more
+    /// [`Locations::elsewhere`]), once each and not where the walk has it; more
     /// than [`MAX_ELSEWHERE`] is one folder only known when it runs.
     pub(super) fn set_elsewhere(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
@@ -335,10 +335,12 @@ impl Split {
     }
 
     /// Say a plain `cd` that failed may have left the line in each of
-    /// `folders` (see [`Self::stayed`]), once each and not where the walk has
+    /// `folders` (see [`Locations::stayed`]), once each and not where the walk
+    /// has
     /// it; past [`MAX_ELSEWHERE`], the files written so far are judged by
     /// their name instead (see [`Self::written_by_name`]), and the line is
-    /// [`Self::adrift`]. Once it is, it may be anywhere already: no folder is
+    /// [`Locations::adrift`]. Once it is, it may be anywhere already: no folder
+    /// is
     /// kept, and the files written since are judged by their name too.
     pub(super) fn set_stayed(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
@@ -352,7 +354,7 @@ impl Split {
 
     /// Past the most folders a plain `cd` that failed may have left the line
     /// in, the line may be in any of them: each file written so far counts
-    /// as written in every folder by its name (see [`Self::unsure_writes`]),
+    /// as written in every folder by its name (see [`Output::unsure_writes`]),
     /// so a later run of a script of that name, from any folder, may be it,
     /// and a run of another name stays what it was.
     fn written_by_name(&mut self) {
@@ -381,7 +383,7 @@ impl Split {
                         shell: unit.shell,
                         target,
                         dir: unit.dir.clone(),
-                        hidden: unit.hidden,
+                        hidden: unit.standing.hidden,
                         place: unit.place.clone(),
                         spot: None,
                         also: false,

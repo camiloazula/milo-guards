@@ -48,8 +48,13 @@ impl Checker<'_> {
             Arg::Known(text) => {
                 !(text.starts_with('~') || key == "git" && git_unplaced(value))
                     && matches!(
-                        self.resolver
-                            .place_name(dir, value, shell, unit.hidden, Access::Item),
+                        self.resolver.place_name(
+                            dir,
+                            value,
+                            shell,
+                            unit.standing.hidden,
+                            Access::Item
+                        ),
                         Place::Home { exact: true }
                     )
             }

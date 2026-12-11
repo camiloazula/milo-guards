@@ -44,7 +44,7 @@ impl Split {
     /// a `cd` on the left may not have moved the line, and the line may be
     /// where the list began or in any folder it may have stopped in. A plain
     /// `cd` just before it that failed is when it runs (see
-    /// [`Self::stayed`]).
+    /// [`Locations::stayed`]).
     pub(crate) fn list_or(&mut self, list: &List) {
         self.locations.last_stayed.clear();
         self.lists.chain.or = true;
@@ -58,7 +58,8 @@ impl Split {
     /// The right side of the `||` about to be read ends the shell (`cd s ||
     /// exit`): the rest of the line runs only when the left side did not
     /// fail, so a plain `cd` that ends it ran (none of the folders it may
-    /// have stayed in, see [`Self::stayed`]), and so did every right side of
+    /// have stayed in, see [`Locations::stayed`]), and so did every right side
+    /// of
     /// `&&` in it (none of the folders it may have stopped in, see
     /// [`Chain`]). Note where the line is then, before [`Self::list_or`] says
     /// the left side may have failed, which only the right side reads;
@@ -79,7 +80,7 @@ impl Split {
 
     /// The right side of `||` that ended the shell has been read: put the
     /// line back where [`Self::exits_after`] noted it, for what comes after.
-    /// The `cd`s read since still count as read (see [`Self::moves`]), which
+    /// The `cd`s read since still count as read (see [`Cds::in_shell`]), which
     /// only makes a later action less certain of where it runs.
     pub(crate) fn exited(&mut self, exit: Exit) {
         self.locations.dir = exit.dir;

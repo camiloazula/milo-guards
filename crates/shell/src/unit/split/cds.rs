@@ -28,11 +28,13 @@ pub(crate) struct Cds {
     /// in a folder its first pass may end in (see [`Split::end_body`]).
     pub(in crate::unit) relative: usize,
     /// The units that move the line from a folder that is not certain (see
-    /// [`Self::maybe_moved`]; a loop or a function body runs again from where
+    /// [`Locations::maybe_moved`]; a loop or a function body runs again from
+    /// where
     /// its last `cd` went), by their place in `units`.
     pub(in crate::unit) unsure_starts: HashSet<usize>,
     /// The units that move the line from a folder that may hold code (see
-    /// [`Self::dir_code`]), by their place in `units`: what the shell expands
+    /// [`Locations::dir_code`]), by their place in `units`: what the shell
+    /// expands
     /// for one before it runs is read from there (see [`Self::enter_start`]).
     pub(in crate::unit) code_starts: HashSet<usize>,
     /// For each [`Self::enter_start`] not yet put back, where the command it

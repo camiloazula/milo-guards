@@ -93,7 +93,7 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
             }
             let mut found = Unit::new(Shell::Posix, (*program).clone(), args, None);
             found.wrappers.push("find".to_string());
-            found.followed = follows;
+            found.acts.followed = follows;
             found.startup = Rc::clone(&unit.startup);
             add(split, found, depth);
         }

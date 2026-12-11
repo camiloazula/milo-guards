@@ -22,7 +22,7 @@ impl Checker<'_> {
     pub(super) fn delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, false, None, !unit.followed);
+                checker.delete_one(unit, target, verb, false, None, !unit.acts.followed);
             });
         }
     }
@@ -80,7 +80,7 @@ impl Checker<'_> {
         {
             let (found, listed_hidden) = self.expand(unit, target);
             let scope = Scope {
-                hidden: unit.hidden || listed_hidden || hidden,
+                hidden: unit.standing.hidden || listed_hidden || hidden,
                 ..unit.scope()
             };
             for arg in found {
@@ -136,7 +136,7 @@ impl Checker<'_> {
     /// is the link, unless a trailing separator says to go through it. Every
     /// other move is judged through the link.
     pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
-        self.move_from(unit, sources, verb, !unit.followed);
+        self.move_from(unit, sources, verb, !unit.acts.followed);
     }
 
     /// [`Checker::move_away`]; `itself` says the program moves a link it is

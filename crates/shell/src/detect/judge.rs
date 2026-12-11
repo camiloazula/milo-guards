@@ -184,7 +184,7 @@ impl<'a> Judging<'a> {
             self.checker.loose(at, before);
             // What a reading with the words a brace list makes finds that the
             // command as written found too is said once.
-            if unit.spelled {
+            if unit.read_as.spelled {
                 let own: Vec<Finding> = self
                     .checker
                     .found
@@ -422,7 +422,7 @@ impl Checker<'_> {
             for target in targets {
                 self.written(unit.dir.as_deref(), &target, unit.shell);
                 // Written where a `cd` that may not have run may have left the
-                // line, as for a redirect (see [`Split::unsure_writes`]).
+                // line, as for a redirect (see [`Output::unsure_writes`]).
                 if !unit.elsewhere.is_empty() {
                     self.written_anywhere(&target, unit.shell);
                 }

@@ -422,7 +422,7 @@ pub(crate) fn matters_to_ruby(name: &str) -> bool {
 /// other programs run that a variable names (`GIT_SSH_COMMAND`,
 /// `LESSOPEN`; see [`crate::launch::is_command_variable`]). The line's
 /// values of these are noted where it sets them (see
-/// [`Split::argument_variables`]).
+/// [`ProgramEnv::argument_variables`]).
 pub(crate) fn read_as_arguments(name: &str) -> bool {
     SETTINGS_VARIABLES.contains(&name)
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")

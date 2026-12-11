@@ -110,7 +110,7 @@ pub(super) fn computed(arg: &Arg, unit: &Unit, split: &Split) -> bool {
         Arg::Input => true,
         // The null value is no word, and holds no list.
         Arg::Null => false,
-        Arg::Unknown(_) | Arg::Template { .. } if unit.repeated => true,
+        Arg::Unknown(_) | Arg::Template { .. } if unit.standing.repeated => true,
         Arg::Unknown(_) | Arg::Template { .. } => {
             let text = arg.text();
             // A word splits where an expansion in it is not quoted:

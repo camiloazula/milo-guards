@@ -446,7 +446,7 @@ impl Walker<'_> {
         self.split.platform.slashed.extend(msys.slashed);
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.lookalikes = looks;
-        unit.plain_time = plain_time;
+        unit.form.plain_time = plain_time;
         if self.split.placing.is_some() {
             // The arguments the grammar left out of the tree (a `-`) have
             // no word of their own.

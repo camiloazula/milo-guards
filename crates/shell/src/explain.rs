@@ -302,13 +302,13 @@ fn of_unit<'a>(
                     .filter(|_| !option)
                     .and_then(|text| {
                         *placed
-                            .entry((dir, shell_name(unit.shell), unit.hidden, text))
+                            .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
                             .or_insert_with(|| {
                                 resolved(
                                     arg,
                                     unit.dir.as_deref(),
                                     unit.shell,
-                                    unit.hidden,
+                                    unit.standing.hidden,
                                     resolver,
                                     false,
                                 )
@@ -319,7 +319,7 @@ fn of_unit<'a>(
             .collect(),
         wrappers: unit.wrappers.clone(),
         dir: folder(unit.dir.as_ref(), folders),
-        hidden: unit.hidden,
+        hidden: unit.standing.hidden,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
             index: stage.index,

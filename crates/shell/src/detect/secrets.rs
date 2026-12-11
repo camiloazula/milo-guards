@@ -102,7 +102,7 @@ impl Checker<'_> {
         let scope = Scope {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.hidden,
+            hidden: unit.standing.hidden,
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
@@ -195,7 +195,7 @@ impl Checker<'_> {
         let scope = Scope {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.hidden,
+            hidden: unit.standing.hidden,
         };
         // `find -exec` runs the program for each file it finds, so a place
         // it names stands for what is under it.

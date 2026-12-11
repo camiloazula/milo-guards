@@ -41,7 +41,7 @@ pub(crate) struct Read {
 }
 
 /// Inline Python read whole that imports a module (see
-/// [`Split::importing`]).
+/// [`Output::importing`]).
 #[derive(Debug, Clone)]
 pub(crate) struct Importing {
     /// The folder the line had moved to when the code ran.
@@ -84,7 +84,8 @@ pub(crate) struct Output {
     pub(crate) writes: Vec<Write>,
     /// The redirects' writes made where the line may be in more than one
     /// folder, because a `cd` before them may not have run (see
-    /// [`Self::elsewhere`]): when it did not, the file is in a folder the walk
+    /// [`Locations::elsewhere`]): when it did not, the file is in a folder the
+    /// walk
     /// may no longer have once a later `cd` moves the line on, so a later
     /// run of a script of its name, from any folder, may be it. Only that
     /// judgement reads these.

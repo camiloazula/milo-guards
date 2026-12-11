@@ -84,7 +84,7 @@ impl Walker<'_> {
     }
 
     /// Run `body` with the reading of the words a brace list makes on or off
-    /// (see [`Split::spelled_reading`]).
+    /// (see [`Readings::spelled`]).
     pub(super) fn with_spelled<R>(&mut self, on: bool, body: impl FnOnce(&mut Self) -> R) -> R {
         let before = std::mem::replace(&mut self.split.readings.spelled, on);
         let result = body(self);

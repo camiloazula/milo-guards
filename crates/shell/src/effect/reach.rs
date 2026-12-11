@@ -83,7 +83,7 @@ pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
         () => Walk::Stays,
     };
     Manner {
-        hidden: unit.hidden,
+        hidden: unit.standing.hidden,
         deep,
         walk,
         follows: deep && follows_links(unit, key),
