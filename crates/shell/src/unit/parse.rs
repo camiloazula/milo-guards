@@ -7,7 +7,9 @@ use super::limits::{
     Recovery, LEXED_PIECE, MAX_DEPTH, MAX_LEN, MAX_LEXED, MAX_LEXED_BASE, MAX_NESTED_READ,
     MAX_QUIET, MAX_RECOVERIES, MAX_SCANNED, MAX_SCANNED_BASE,
 };
-use super::split::{CmdState, Platform, PowerShellState, Split};
+use super::split::{
+    Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
+};
 use super::{Arg, Unit};
 use crate::located::Placing;
 use crate::{Rule, Shell};
@@ -61,7 +63,7 @@ pub(crate) fn split_on(
     // A function body or a loop may run after the line turns `extendedglob`
     // or `autocd` on, wherever it is written: read the line again, reading
     // their words with it on.
-    if (split.ever_extended || split.ever_autocd)
+    if (split.options.extended.ever || split.options.autocd.ever)
         && !(split.in_body.is_empty()
             && split.write_in_body.is_empty()
             && split.read_in_body.is_empty())
@@ -211,8 +213,17 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
 #[inline(never)]
 fn start_again_extended(split: &mut Split) {
     let fresh = Split {
-        extended_bodies: split.ever_extended,
-        autocd_bodies: split.ever_autocd,
+        options: ShellOptions {
+            extended: ExtendedGlob {
+                bodies: split.options.extended.ever,
+                ..ExtendedGlob::default()
+            },
+            autocd: Autocd {
+                bodies: split.options.autocd.ever,
+                ..Autocd::default()
+            },
+            ..ShellOptions::default()
+        },
         cmd: CmdState {
             current: split.cmd.current,
             home: split.cmd.home,

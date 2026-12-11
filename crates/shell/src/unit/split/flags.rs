@@ -10,7 +10,7 @@ use crate::Shell;
 impl Split {
     /// Whether a wildcard in what comes next may match a leading dot.
     pub(crate) fn hidden(&self) -> bool {
-        self.dotglob.any() || self.qualified
+        self.options.hidden.any() || self.options.dotglob.qualified
     }
 
     /// Say the command being added has a word with a `(D)` glob qualifier,
@@ -22,39 +22,39 @@ impl Split {
     /// it hands what it matched on, so a script that is made of those names
     /// reads them as hidden ones too.
     pub(crate) fn qualify(&mut self, on: bool) -> bool {
-        let before = self.qualified;
-        self.qualified = on || before;
+        let before = self.options.dotglob.qualified;
+        self.options.dotglob.qualified = on || before;
         before
     }
 
     /// Put back what [`Self::qualify`] said, once the command is added.
     pub(crate) fn restore_qualified(&mut self, before: bool) {
-        self.qualified = before;
+        self.options.dotglob.qualified = before;
     }
 
     /// Whether the command being added hands the option to a shell it
     /// starts.
     pub(crate) fn scoped_hidden(&self) -> bool {
-        self.scoped_dotglob
+        self.options.dotglob.scoped
     }
 
     /// The options as the shell has them, to put back after a subshell or a
     /// script in a process of its own, whose change must not reach the rest
     /// of the line.
     pub(crate) fn hidden_snapshot(&self) -> Hidden {
-        self.dotglob
+        self.options.hidden
     }
 
     pub(crate) fn restore_hidden(&mut self, hidden: Hidden) {
-        self.dotglob = hidden;
+        self.options.hidden = hidden;
     }
 
     pub(super) fn set_flag(&mut self, flag: Flag, on: bool) {
         match flag {
-            Flag::Bash => self.dotglob.bash = on,
-            Flag::Zsh => self.dotglob.zsh = on,
+            Flag::Bash => self.options.hidden.bash = on,
+            Flag::Zsh => self.options.hidden.zsh = on,
         }
-        self.ever_dotglob |= on;
+        self.options.dotglob.ever |= on;
     }
 
     /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`,
@@ -67,22 +67,22 @@ impl Split {
     /// shell's own. The shell is not known, and a function body the line
     /// exports may run in it, so both flags go on.
     pub(crate) fn hide_for_script(&mut self) {
-        self.dotglob = self.dotglob.or(Hidden::ON);
-        self.ever_dotglob = true;
+        self.options.hidden = self.options.hidden.or(Hidden::ON);
+        self.options.dotglob.ever = true;
     }
 
     /// Turn zsh's `extendedglob` on for the rest of the shell, or for a
     /// script started with it (`zsh -o extendedglob -c '…'`).
     pub(crate) fn extend_glob(&mut self) {
-        self.dotglob.extended = true;
-        self.ever_extended = true;
+        self.options.hidden.extended = true;
+        self.options.extended.ever = true;
     }
 
     /// Whether the words of what comes next are read as zsh reads them
     /// with `extendedglob` on: it is on, or the line turns it on somewhere
     /// and this is a function body or a loop, which may run after.
     pub(crate) fn extended_glob(&self) -> bool {
-        self.dotglob.extended || (self.extended_bodies && self.bodies > 0)
+        self.options.extended_glob(self.bodies > 0)
     }
 
     /// Note that the line defines the function `name`.
@@ -92,15 +92,14 @@ impl Split {
 
     /// Turn `autocd` on for the rest of the shell (see [`Self::autocd`]).
     pub(crate) fn turn_autocd_on(&mut self) {
-        self.autocd = true;
-        self.ever_autocd = true;
+        self.options.autocd.turn_on();
     }
 
     /// Whether a command of one word that names a folder runs as a `cd` to
     /// it here: `autocd` is on, or the line turns it on somewhere and this
     /// is a function body, a loop, an alias or a trap, which may run after.
     pub(super) fn autocd_on(&self) -> bool {
-        self.autocd || (self.autocd_bodies && self.bodies > 0)
+        self.options.autocd.applies(self.bodies > 0)
     }
 
     /// Whether zsh, with `autocd` on, may run `unit` as a `cd` to its
@@ -146,7 +145,7 @@ impl Split {
     /// Say a function the line defines runs with the option on, as a
     /// `GLOBIGNORE=x f` in front of its call does.
     pub(crate) fn hide_functions(&mut self) {
-        self.ever_dotglob = true;
+        self.options.dotglob.ever = true;
     }
 
     /// Turn one option off, when the line is `certain` to run that in this
@@ -155,8 +154,8 @@ impl Split {
     pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
         if certain && self.branches == 0 {
             match flag {
-                Flag::Bash => self.dotglob.bash = false,
-                Flag::Zsh => self.dotglob.zsh = false,
+                Flag::Bash => self.options.hidden.bash = false,
+                Flag::Zsh => self.options.hidden.zsh = false,
             }
         }
     }
@@ -164,20 +163,20 @@ impl Split {
     /// Say the command being added hands the option on when `on`, and say
     /// what it was, for [`Split::unscope_hidden`] to put back.
     pub(crate) fn scope_hidden(&mut self, on: bool) -> bool {
-        let outer = self.scoped_dotglob;
-        self.scoped_dotglob |= on;
+        let outer = self.options.dotglob.scoped;
+        self.options.dotglob.scoped |= on;
         outer
     }
 
     pub(crate) fn unscope_hidden(&mut self, outer: bool) {
-        self.scoped_dotglob = outer;
+        self.options.dotglob.scoped = outer;
     }
 
     /// After the walk: a function body or a loop may run after the line has
     /// turned the option on, so when it ever did, what they hold is judged
     /// with it on.
     pub(crate) fn hide_bodies(&mut self) {
-        if !self.ever_dotglob {
+        if !self.options.dotglob.ever {
             return;
         }
         for &at in &self.in_body {

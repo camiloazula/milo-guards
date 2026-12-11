@@ -27,7 +27,7 @@ impl Split {
     /// Whether the line sets `CDPATH` and moves: the folder `cd` finds on it
     /// is the name `PWD` takes.
     fn moves_by_cdpath(&self) -> bool {
-        self.moved > 0 && (self.cdable || self.reassigned("CDPATH"))
+        self.moved > 0 && (self.options.cdable || self.reassigned("CDPATH"))
     }
 
     /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it, which the

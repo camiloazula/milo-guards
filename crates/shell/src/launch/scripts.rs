@@ -313,7 +313,7 @@ pub(super) fn add_script(
             // `autocd` too, which an `eval`, a `trap` or an
             // alias turns on for the line, as each runs in
             // this shell.
-            let outer_autocd = split.autocd;
+            let outer_autocd = split.options.autocd.on;
             if starts_autocd {
                 split.turn_autocd_on();
             }
@@ -372,7 +372,7 @@ pub(super) fn add_script(
                 split.end_later(began, inherited);
             }
             if !matches!(key, "eval" | "trap" | "alias") {
-                split.autocd = outer_autocd;
+                split.options.autocd.on = outer_autocd;
             }
             if !matches!(key, "eval" | "trap") {
                 split.restore_hidden(outer);

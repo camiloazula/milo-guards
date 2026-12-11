@@ -8,7 +8,7 @@ use std::rc::Rc;
 use super::locations::{by_cdpath, cdable, makes_physical, moves_to, names_defaults, Dir};
 use super::parse::{sets_environment, Parsed};
 use super::variables::{Attributes, Carried, NodeOptions, Noted, RubyValue};
-use super::walk::{Assigned, Flag, Hidden, Nested, Opening, OpensFrom, Reaching, Redirect};
+use super::walk::{Assigned, Flag, Nested, Opening, OpensFrom, Reaching, Redirect};
 use super::{Arg, Names, Stage, Unit, Write};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
 use crate::located::Placing;
@@ -27,6 +27,7 @@ mod functions;
 mod kept;
 mod notes;
 mod opens;
+mod options;
 mod output;
 mod places;
 mod platform;
@@ -42,6 +43,7 @@ mod zsh_repeat;
 pub(crate) use chain::{Chain, Link, List};
 pub(crate) use cmd_state::CmdState;
 pub(crate) use kept::Kept;
+pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use output::{Binding, Importing, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
 pub(crate) use platform::Platform;
@@ -177,27 +179,6 @@ pub(crate) struct Split {
     /// when the folders in [`Self::stayed`] were too many.
     pub(super) named_writes: usize,
     pub(super) named_units: usize,
-    /// Whether the line may have turned on bash's `cdable_vars` or zsh's
-    /// `cdablevars`: a `cd` to a name that is not a folder then goes to the
-    /// folder the variable of that name holds, as one by `CDPATH` goes to
-    /// a place only known when it runs (see [`by_cdpath`]).
-    pub(super) cdable: bool,
-    /// Whether the line may have turned on zsh's `autocd`: a command of one
-    /// word that is no builtin and no function or alias the line defines
-    /// (`/etc`, `..`, `src`) then runs as a `cd` to it when it names a
-    /// folder, and as itself when it does not, so as a plain `cd` that may
-    /// fail (see [`Unit::autocd`]). zsh reads it only from commands it reads
-    /// on its input, and bash (`shopt -s autocd`) only in an interactive
-    /// shell, which may be how the line is given; turning it off is not
-    /// read, so once on it stays on.
-    pub(crate) autocd: bool,
-    /// Whether the line ever turned `autocd` on, in this shell or in a
-    /// script it ran (see [`Self::turn_autocd_on`]).
-    pub(super) ever_autocd: bool,
-    /// Whether the line is read a second time because it turns `autocd` on
-    /// and has a function body, a loop, an alias or a trap, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
-    pub(super) autocd_bodies: bool,
     /// The folders the last unit added to [`Self::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
     pub(super) last_stayed: Vec<Dir>,
@@ -234,15 +215,9 @@ pub(crate) struct Split {
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).
     pub(crate) values: crate::values::Values,
-    /// Whether the shell reading the line has turned on a option that lets a
-    /// wildcard match a leading dot, bash's or zsh's. Once on it stays on,
-    /// except that a subshell or a script in a process of its own gives it
-    /// back as it was, and only a certain off switch turns it off.
-    pub(super) dotglob: Hidden,
-    /// Whether the command being added hands the option to a shell it
-    /// starts, and not to itself: `GLOBIGNORE=x bash -c '…'`. The shell that
-    /// expands the command's own wildcards has run them before it applies.
-    pub(super) scoped_dotglob: bool,
+    /// The options of the shell reading the line that change what a word
+    /// reaches.
+    pub(crate) options: ShellOptions,
     /// The values `NODE_OPTIONS` is given for the program being added: a
     /// prefix assignment, `env NODE_OPTIONS=…`, an `export` earlier in the
     /// line. Node reads them as its own options, and a script it starts gets
@@ -339,11 +314,6 @@ pub(crate) struct Split {
     /// what `import json` loads. Judged with the directories, where the
     /// line is judged.
     pub(crate) importing: Vec<Importing>,
-    /// Whether the command being added has a word with zsh's `(D)` glob
-    /// qualifier, which lets that command's wildcards match a leading dot
-    /// without any option on: `rm -rf *git(D)`. It belongs to the command
-    /// alone, so it is not part of [`Split::dotglob`].
-    pub(super) qualified: bool,
     /// How deep the line is inside something that may not run, or runs in
     /// a process of its own: the right side of `&&` and `||`, a branch, a
     /// loop, a function body, a background command.
@@ -382,16 +352,6 @@ pub(crate) struct Split {
     /// is a file or what a pipe gives (`type x.py | cmd /c python`, `cmd
     /// /c python < x.py`): what the script runs is handed that input.
     pub(crate) inherits_input: usize,
-    /// Whether the line ever turned the option on, in this shell or in a
-    /// script it ran, even if it turned it off again.
-    pub(super) ever_dotglob: bool,
-    /// Whether the line ever turned zsh's `extendedglob` on, in this shell or
-    /// in a script it ran, even if it turned it off again.
-    pub(super) ever_extended: bool,
-    /// Whether the line is read a second time because it turns
-    /// `extendedglob` on and has a function body or a loop, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
-    pub(super) extended_bodies: bool,
     /// Each function the line defines, by name, with the units of its body:
     /// a call runs them, handed the call's input.
     pub(crate) function_bodies: Vec<(String, Range<usize>)>,
@@ -734,7 +694,7 @@ impl Split {
                 && unit.stage.is_none()
                 && self.branches == 0
             {
-                self.dotglob.extended = false;
+                self.options.hidden.extended = false;
             }
         }
         if self.bodies > 0 {
@@ -814,9 +774,9 @@ impl Split {
             }
             moved = moved.and_then(|target| self.cmd_target(&unit, target));
         }
-        self.cdable |= unit.shell == Shell::Posix && cdable(&unit);
+        self.options.cdable |= unit.shell == Shell::Posix && cdable(&unit);
         self.powershell.sets_defaults |= unit.shell == Shell::PowerShell && names_defaults(&unit);
-        if unit.shell == Shell::Posix && (self.cdable || self.reassigned("CDPATH")) {
+        if unit.shell == Shell::Posix && (self.options.cdable || self.reassigned("CDPATH")) {
             moved = moved.map(|target| by_cdpath(&unit, target));
         }
         // A `Pop-Location` the line is certain to run, of a folder the line
