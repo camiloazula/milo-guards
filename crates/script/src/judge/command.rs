@@ -1,0 +1,210 @@
+//! The command line a program the code starts is written as, for the
+//! machine's shell, which the caller hands to the shell guard.
+
+use super::directories::windows_joined;
+use super::{
+    Arg, Dir, Judge, Moved, Rule, POSIX_RESERVED, UNKNOWN_POSIX, UNKNOWN_WORD, UNPLACED_RUN,
+    UNSEEN_PROGRAM, UNSEEN_SCRIPT, UNWRITTEN,
+};
+
+impl Judge {
+    /// The move a command line starts with when the code runs it from
+    /// another directory than where it started, in the machine's shell:
+    /// `cd -- DIR && ` (cmd: `cd /d DIR && `), with a directory only known
+    /// when it runs written as a word that is.
+    pub(super) fn moved_line(&self) -> Moved {
+        let dir = match &self.here.dir {
+            Dir::Start => return Moved::Here,
+            Dir::At(dir) => Some(dir.as_str()),
+            Dir::Unknown => None,
+        };
+        if self.windows() {
+            match dir {
+                // A directory that starts as a switch does is read as one.
+                Some(dir) if dir.starts_with(['/', '-']) => Moved::Unwritten,
+                // cmd has no word the shell guard reads as a folder only
+                // known when it runs, as a POSIX shell's `"$UNKNOWN"` is.
+                None => Moved::Unwritten,
+                Some(dir) => cmd_word(dir, false).map_or(Moved::Unwritten, |dir| {
+                    Moved::By(format!("cd /d {dir} && "))
+                }),
+            }
+        } else {
+            Moved::By(match dir {
+                Some(dir) => format!("cd -- {} && ", posix_word(dir, false)),
+                None => format!("cd -- {UNKNOWN_POSIX} && "),
+            })
+        }
+    }
+
+    /// A finding that the code starts a program, with its command line, or
+    /// with none and a second `unknown` that says why.
+    pub(super) fn run(&mut self, reason: &str, line: Option<String>, shown: String) {
+        let unwritten = line.is_none();
+        self.add(Rule::RunProgram, reason, line);
+        if unwritten {
+            self.add(Rule::Unknown, UNWRITTEN, Some(shown));
+        }
+    }
+
+    /// A command line a shell runs: the machine's shell, `sh` on a POSIX
+    /// machine and `cmd` on Windows.
+    pub(super) fn script(&mut self, script: &Arg, unplaced: bool) {
+        if unplaced {
+            self.add_about(Rule::Unknown, UNPLACED_RUN, script);
+        }
+        let Arg::Known(text) = script else {
+            self.add_about(Rule::Unknown, UNSEEN_SCRIPT, script);
+            return;
+        };
+        // On Windows, a list of words handed to a shell is joined into the
+        // line, which the act does not give, and a line that starts with a
+        // quote has its quotes taken off by `cmd /c` as cmd's own rules say.
+        let unwritten = self.windows() && (self.listed_shell || text.trim_start().starts_with('"'));
+        let line = match self.moved_line() {
+            _ if unwritten => None,
+            Moved::Here => Some(text.clone()),
+            Moved::Unwritten => None,
+            Moved::By(cd) if self.windows() => {
+                (!text.contains(['"', '\n', '\r'])).then(|| format!("{cd}cmd /c \"{text}\""))
+            }
+            Moved::By(cd) => Some(format!("{cd}sh -c {}", posix_word(text, false))),
+        };
+        self.run("runs a command in a shell", line, text.clone());
+    }
+
+    /// A program and its arguments, run without a shell.
+    pub(super) fn program(&mut self, words: &[Arg], unplaced: bool) {
+        let Some(program) = words.first() else {
+            return;
+        };
+        let shown = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
+        if unplaced {
+            self.add(Rule::Unknown, UNPLACED_RUN, Some(shown.clone()));
+        }
+        if program.known().is_none() {
+            self.add_about(Rule::Unknown, UNSEEN_PROGRAM, program);
+            return;
+        }
+        if let Some(unknown) = words.iter().skip(1).find(|word| word.known().is_none()) {
+            self.add_about(Rule::Unknown, UNKNOWN_WORD, unknown);
+        }
+        let windows = self.windows();
+        if windows {
+            // On Windows the words are joined into one line as Windows joins
+            // them, and a program may hand that line on to cmd (cmd itself, a
+            // batch file, a launcher): a target is only words that cmd and
+            // the C runtime both read as themselves, bare or in plain double
+            // quotes for a space, and none where the code may hand a shell a
+            // list.
+            let joined: Option<Vec<String>> = words
+                .iter()
+                .enumerate()
+                .map(|(at, arg)| {
+                    let text = arg.known()?;
+                    if at == 0 && cmd_reads_as_its_own(text) {
+                        return None;
+                    }
+                    windows_joined(text)
+                })
+                .collect();
+            let line = match (self.moved_line(), joined) {
+                _ if self.listed_shell => None,
+                (Moved::Here, Some(joined)) => Some(joined.join(" ")),
+                (Moved::By(cd), Some(joined)) => Some(format!("{cd}{}", joined.join(" "))),
+                _ => None,
+            };
+            self.run("runs a program", line, shown);
+            return;
+        }
+        let spelled: Vec<String> = words
+            .iter()
+            .enumerate()
+            .map(|(at, arg)| match arg {
+                Arg::Known(text) => posix_word(text, at == 0),
+                Arg::Below { folder, .. } => {
+                    format!("{}{UNKNOWN_POSIX}", posix_word(folder, false))
+                }
+                Arg::Unknown(_) => UNKNOWN_POSIX.to_string(),
+            })
+            .collect();
+        let line = match self.moved_line() {
+            Moved::Here => Some(spelled.join(" ")),
+            Moved::By(cd) => Some(format!("{cd}{}", spelled.join(" "))),
+            Moved::Unwritten => None,
+        };
+        self.run("runs a program", line, shown);
+    }
+}
+
+/// Whether cmd reads a program's name as its own, in a command's place: a
+/// keyword (`if`, `for`, `rem`), a leading `@`, or a leading `/` or `-`,
+/// which it reads as a switch.
+pub(super) fn cmd_reads_as_its_own(name: &str) -> bool {
+    name.starts_with(['@', '/', '-'])
+        || ["if", "for", "rem"]
+            .iter()
+            .any(|word| name.eq_ignore_ascii_case(word))
+}
+
+/// `text` as one word of a POSIX shell line: as it is when every character
+/// is one a shell reads as itself or as a pattern (so the shell guard reads
+/// a `~`, a wildcard and a brace list in it as it reads them in the code),
+/// single-quoted otherwise, and single-quoted when it is a word the shell
+/// reads as its own (`{`, `if`) or, as the program (`first`), when it holds
+/// a `=`, which makes it an assignment.
+pub(super) fn posix_word(text: &str, first: bool) -> String {
+    let plain = !text.is_empty()
+        && !text.starts_with('#')
+        && !POSIX_RESERVED.contains(&text)
+        && (!first || !text.contains('='))
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-~*?[]{},=:@%+^".contains(c));
+    if plain {
+        text.to_string()
+    } else {
+        quoted(text)
+    }
+}
+
+/// `text` single-quoted for a POSIX shell.
+pub(super) fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// `text` as one word of a cmd line that cmd hands the program as it is: bare
+/// when every character is one cmd reads as itself, double-quoted otherwise,
+/// and quoted when it is a word cmd reads as its own in a command's place
+/// (`if`, `for`, `rem`, a leading `@`). `None` when cmd cannot carry it: a
+/// `"`, a `%` (which cmd expands even in quotes), a control character, or a
+/// backslash at the end of a quoted word (which the program reads as
+/// escaping the quote).
+pub(super) fn cmd_word(text: &str, first: bool) -> Option<String> {
+    if text.is_empty() {
+        return Some("\"\"".to_string());
+    }
+    // A program named as a switch is (`/bin/rm`) is read as one by cmd.
+    if text.contains(['"', '%'])
+        || text.chars().any(char::is_control)
+        || (first && text.starts_with(['/', '-']))
+    {
+        return None;
+    }
+    let reserved = first
+        && (text.starts_with('@')
+            || ["if", "for", "rem"]
+                .iter()
+                .any(|word| text.eq_ignore_ascii_case(word)));
+    let plain = !reserved
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "\\/._-:~*?@+[]{}#$'".contains(c));
+    if plain {
+        Some(text.to_string())
+    } else if text.ends_with('\\') {
+        None
+    } else {
+        Some(format!("\"{text}\""))
+    }
+}
