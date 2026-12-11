@@ -138,15 +138,20 @@ does plainly. So a field added later breaks the code that builds one, as
 **`RuleName`** is a trait that a guard's enum of rules implements. The enum is
 the guard's, and each guard calls it `Rule`; the trait is not called `Rule` so
 the two never clash where both are in scope, as at the front door's root. The
-trait asks for `Copy + Eq + Hash + Debug` and one method,
-`name(self) -> &'static str`: the rule's stable name on the wire. It is for
-generic code, such as the test kit. A guard's enum also has an inherent `name`,
-so a caller that holds the enum imports nothing.
+trait asks for `Copy + Eq + Hash + Debug + 'static`, the list `ALL` of every
+rule, and `name(self) -> &'static str`: the rule's stable name on the wire. It
+provides `from_name(&str) -> Option<Self>`, the inverse, for a caller that reads
+rule names from its own policy config. It is for generic code, such as the test
+kit. A guard's enum also has an inherent `name` and `ALL`, so a caller that
+holds the enum imports nothing.
 
 - A wire name is `snake_case`: `delete`, `wipe_disk`, `git_history`.
 - It never changes once a caller uses it, whatever the variant is called in
   code. To change what a rule means, add a new rule.
-- Each guard tests that its names are what its page says.
+- Each guard tests that its names are what its page says (`tests/names.rs`),
+  and core's `testing::check_rule_names` holds the rest for every guard: `ALL`
+  lists each rule once, the names are unique and `snake_case`, and `from_name`
+  gives each rule back.
 
 A reason is for a person. A wire name is for a program. A caller matches on
 the rule and shows the reason.

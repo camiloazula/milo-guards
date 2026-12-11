@@ -177,6 +177,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }

@@ -18,11 +18,45 @@ use std::hash::Hash;
 /// The trait is called `RuleName`, not `Rule`, so that it never clashes with
 /// a guard's enum when both are in scope, as they are at the root of the
 /// front-door crate.
-pub trait RuleName: Copy + Eq + Hash + Debug {
+pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
+    /// Every rule of the guard, in the order its design page lists them.
+    const ALL: &'static [Self];
+
     /// The rule's stable name on the wire (`delete`, `wipe_disk`). It never
     /// changes once a caller uses it, whatever the variant is called in
     /// code.
     fn name(self) -> &'static str;
+
+    /// The rule with this wire name, for a caller that reads rule names from
+    /// its own policy config; `None` for a name that is no rule's.
+    ///
+    /// ```
+    /// use milo_guards_core::RuleName;
+    ///
+    /// #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    /// enum Rule {
+    ///     Delete,
+    ///     WipeDisk,
+    /// }
+    ///
+    /// impl RuleName for Rule {
+    ///     const ALL: &'static [Self] = &[Self::Delete, Self::WipeDisk];
+    ///
+    ///     fn name(self) -> &'static str {
+    ///         match self {
+    ///             Self::Delete => "delete",
+    ///             Self::WipeDisk => "wipe_disk",
+    ///         }
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(Rule::from_name("wipe_disk"), Some(Rule::WipeDisk));
+    /// assert_eq!(Rule::from_name("Delete"), None);
+    /// ```
+    #[must_use]
+    fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|rule| rule.name() == name)
+    }
 }
 
 /// What a guard concluded about what an agent is about to do.

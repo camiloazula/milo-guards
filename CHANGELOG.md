@@ -6,6 +6,13 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`: `RuleName` has a new required constant `ALL`, the list
+  of every rule (and requires `'static`), and a provided
+  `from_name(&str) -> Option<Self>`, so a caller that reads rule names from
+  its policy config can turn a name into a rule. Each guard's `Rule` implements
+  both; a caller that implements `RuleName` for its own type must add
+  `const ALL: &'static [Self]`. The new `check_rule_names` of the test kit
+  holds every guard to them.
 - `milo-guards-shell`: `classify(command, shell, paths)` is renamed `judge`
   and takes the shell first, `judge(shell, command, paths)`, like
   `milo_guards_file::judge(access, path, paths)` and

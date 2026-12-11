@@ -8,6 +8,8 @@
 //! milo-guards-core = { workspace = true, features = ["__testing"] }
 //! ```
 
+use std::collections::HashSet;
+
 use crate::{Assessment, Flavour, Paths, Place, Resolver, RuleName, Spelling};
 
 /// The counted work one resolver may spend walking paths through drive
@@ -121,6 +123,35 @@ pub fn windows() -> Paths {
     )
 }
 
+/// A guard's `RuleName` keeps its promises: every rule is listed once in
+/// `ALL`, every wire name is unique and `snake_case`, and `from_name` gives
+/// each rule back by its name and nothing for any other.
+///
+/// The names themselves are pinned by each guard's own test, which names
+/// each one.
+///
+/// # Panics
+///
+/// When a promise is broken, naming the rule.
+pub fn check_rule_names<R: RuleName>() {
+    let mut names = HashSet::new();
+    let mut rules = HashSet::new();
+    assert!(!R::ALL.is_empty(), "ALL lists no rule");
+    for rule in R::ALL {
+        let name = rule.name();
+        assert!(rules.insert(*rule), "{rule:?} is listed twice in ALL");
+        assert!(names.insert(name), "{name} is the name of two rules");
+        assert!(
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+            "{name} is not snake_case"
+        );
+        assert_eq!(R::from_name(name), Some(*rule), "{name}");
+    }
+    assert_eq!(R::from_name(""), None);
+    assert_eq!(R::from_name("no_such_rule"), None);
+    assert_eq!(R::from_name("DELETE"), None);
+}
+
 /// The rules `input` breaks under `judge`, in order.
 pub fn rules<R: RuleName>(input: &str, judge: impl Fn(&str) -> Assessment<R>) -> Vec<R> {
     judge(input)
@@ -180,12 +211,39 @@ mod tests {
     }
 
     impl RuleName for Toy {
+        const ALL: &'static [Self] = &[Self::Bad, Self::Worse];
+
         fn name(self) -> &'static str {
             match self {
                 Self::Bad => "bad",
                 Self::Worse => "worse",
             }
         }
+    }
+
+    /// A toy whose list names a rule twice.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    struct Twice;
+
+    impl RuleName for Twice {
+        const ALL: &'static [Self] = &[Self, Self];
+
+        fn name(self) -> &'static str {
+            "twice"
+        }
+    }
+
+    #[test]
+    fn a_guard_that_keeps_the_promises_passes_the_names_check() {
+        check_rule_names::<Toy>();
+        assert_eq!(Toy::from_name("worse"), Some(Toy::Worse));
+        assert_eq!(Toy::from_name("good"), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "is listed twice in ALL")]
+    fn a_rule_listed_twice_fails_the_names_check() {
+        check_rule_names::<Twice>();
     }
 
     /// A guard that calls `bad` and `worse` risky, and nothing else.
