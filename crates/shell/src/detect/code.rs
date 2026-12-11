@@ -14,6 +14,7 @@ mod work_tree;
 
 impl Checker<'_> {
     /// Git, and code run through awk, expect, `AppleScript` or .NET.
+    #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn code(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         match key {

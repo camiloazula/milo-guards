@@ -62,6 +62,37 @@ impl Checker<'_> {
                 None,
             );
         }
+        self.read_awk_programs(programs, &mut libraries, &mut extension);
+        if let Some(arg) = extension {
+            self.add(
+                Rule::Unknown,
+                "loads an awk extension the guard does not read",
+                arg,
+            );
+        }
+        self.report_libraries(&libraries);
+        let in_place = in_place_of(&libraries);
+        // Each file awk reads, but `-` (its input) and an assignment
+        // (`x=1`), which it reads as one.
+        self.flagged(in_place, |checker| {
+            for operand in operands.iter().filter(|operand| {
+                !operand
+                    .known()
+                    .is_some_and(|text| text == "-" || assigns(text))
+            }) {
+                checker.write(unit.shell, unit.scope(), operand, "edits");
+            }
+        });
+    }
+
+    /// Reads the awk code of each program, for what it runs and the libraries
+    /// and extensions it loads.
+    fn read_awk_programs<'a>(
+        &mut self,
+        programs: Vec<Value<'a>>,
+        libraries: &mut Vec<Library<'a>>,
+        extension: &mut Option<Option<&'a Arg>>,
+    ) {
         for program in programs {
             match program.known() {
                 Some(code) => {
@@ -75,7 +106,7 @@ impl Checker<'_> {
                     for directive in directives(code) {
                         match directive {
                             Directive::Include(library) => libraries.push(library),
-                            Directive::Load => extension = Some(extension.flatten()),
+                            Directive::Load => *extension = Some(extension.flatten()),
                         }
                     }
                 }
@@ -86,13 +117,10 @@ impl Checker<'_> {
                 ),
             }
         }
-        if let Some(arg) = extension {
-            self.add(
-                Rule::Unknown,
-                "loads an awk extension the guard does not read",
-                arg,
-            );
-        }
+    }
+
+    /// Says so when a library the code loads is one the guard does not read.
+    fn report_libraries(&mut self, libraries: &[Library<'_>]) {
         if libraries.iter().any(|library| *library != Library::InPlace) {
             self.add(
                 Rule::Unknown,
@@ -103,27 +131,6 @@ impl Checker<'_> {
                 }),
             );
         }
-        let in_place = if libraries.contains(&Library::InPlace) {
-            Flagged::Written
-        } else if libraries
-            .iter()
-            .any(|library| matches!(library, Library::Unread(_)))
-        {
-            Flagged::Unread
-        } else {
-            Flagged::Absent
-        };
-        // Each file awk reads, but `-` (its input) and an assignment
-        // (`x=1`), which it reads as one.
-        self.flagged(in_place, |checker| {
-            for operand in operands.iter().filter(|operand| {
-                !operand
-                    .known()
-                    .is_some_and(|text| text == "-" || assigns(text))
-            }) {
-                checker.write(unit.shell, unit.scope(), operand, "edits");
-            }
-        });
     }
 }
 
@@ -463,4 +470,19 @@ fn awk_runs_commands(code: &str) -> bool {
             _ => false,
         }
     })
+}
+
+/// What the libraries an awk program includes say of editing in place: an
+/// `inplace` library does so, one the guard does not read may.
+fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
+    if libraries.contains(&Library::InPlace) {
+        Flagged::Written
+    } else if libraries
+        .iter()
+        .any(|library| matches!(library, Library::Unread(_)))
+    {
+        Flagged::Unread
+    } else {
+        Flagged::Absent
+    }
 }
