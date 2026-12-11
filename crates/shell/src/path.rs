@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::{Flavour, Paths, Spelling};
 
-pub(crate) use milo_guards_core::{Place, TopKind};
+pub(crate) use milo_guards_core::{Place, SessionKind, TopKind};
 
 use crate::unit::Arg;
 use crate::Shell;
@@ -200,8 +200,8 @@ fn in_temp(rest: &str) -> String {
 /// environment or its variables, the words for which.
 fn session(name: &str) -> Option<Place> {
     match name {
-        "env" | "environment" => Some(Place::Session("the session's environment")),
-        "variable" => Some(Place::Session("a session variable")),
+        "env" | "environment" => Some(Place::Session(SessionKind::Environment)),
+        "variable" => Some(Place::Session(SessionKind::Variables)),
         _ => None,
     }
 }

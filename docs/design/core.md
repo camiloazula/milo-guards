@@ -179,7 +179,7 @@ does touching it mean? The answer is a **`Place`**.
 | `Inside` | Inside a workspace folder. The agent's to change. |
 | `Temp { exact }` | A temporary directory itself, or a path under one. |
 | `Null` | A device that discards or echoes: `/dev/null`, `NUL`. |
-| `Session(words)` | What lives only as long as the shell session: PowerShell's `Env:` and `Variable:` drives, the session's environment and variables. |
+| `Session(kind)` | What lives only as long as the shell session: PowerShell's `Env:` and `Variable:` drives, the session's environment and variables; `kind` is a `SessionKind` (`Environment`, `Variables`), whose `words()` are the words of a reason. |
 | `Workspace { exact }` | A workspace folder itself, or a folder holding one. |
 | `Home { exact }` | The home directory itself, or a folder holding it. |
 | `Top(kind)` | The root of a disk, a system folder, or a top-level folder; `kind` is a `TopKind` (`DiskRoot`, `System`, `TopLevel`), whose `words()` are the words of a reason. |

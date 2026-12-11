@@ -23,9 +23,9 @@ pub enum Place {
     /// What lives only as long as the shell session and changes nothing on
     /// the disk: PowerShell's `Env:` and `Variable:` drives, which hold the
     /// session's environment and variables, as `$env:FOO = 'bar'` sets them.
-    /// The words name which. The resolver never answers it, since no file
+    /// The kind says which. The resolver never answers it, since no file
     /// path is one; a guard that reads such paths names it.
-    Session(&'static str),
+    Session(SessionKind),
     /// A workspace folder itself (`exact`), or a folder holding one.
     Workspace {
         /// The workspace folder itself, not a folder holding it.
@@ -62,6 +62,9 @@ pub enum Place {
 }
 
 /// Which kind of top of a disk a [`Place::Top`] is.
+///
+/// Exhaustive on purpose, like [`Sensitivity`]: a kind added later must break
+/// each guard's `match` at compile time rather than fall into a fallback arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TopKind {
     /// The root of a disk (`/`, `C:\`).
@@ -84,12 +87,35 @@ impl TopKind {
     }
 }
 
+/// Which part of a PowerShell session a [`Place::Session`] is.
+///
+/// Exhaustive on purpose, like [`TopKind`]: a kind added later must break
+/// each guard's `match` at compile time rather than fall into a fallback arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionKind {
+    /// The session's environment (the `Env:` drive).
+    Environment,
+    /// The session's variables (the `Variable:` drive).
+    Variables,
+}
+
+impl SessionKind {
+    /// The kind in the words of a reason: `deletes {words}`.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Environment => "the session's environment",
+            Self::Variables => "a session variable",
+        }
+    }
+}
+
 /// The words of [`Place::Unknown`], for what is not a place yet.
 pub(crate) const UNKNOWN_WORDS: &str = "a path only known when it runs";
 
 /// What touching a [`Place::Sensitive`] path means.
 ///
-/// Exhaustive on purpose, unlike [`Place`]: what a read of a place means is a
+/// Exhaustive on purpose, like [`Place`]: what a read of a place means is a
 /// policy a guard decides for each kind, so a kind added later must break
 /// each guard's `match` at compile time rather than fall into a fallback arm
 /// that reads it as harmless.
@@ -142,7 +168,7 @@ impl Place {
             Self::Home { exact: false } => "a folder holding your home directory",
             Self::Top(kind) => kind.words(),
             Self::Sensitive(words, _) | Self::Protected(words) => words,
-            Self::Session(words) => words,
+            Self::Session(kind) => kind.words(),
             Self::Registry => "the registry",
             Self::Disk => "a disk",
             Self::Outside => "a path outside the workspace",
@@ -160,7 +186,7 @@ mod tests {
         assert!(Place::Inside.harmless());
         assert!(Place::Temp { exact: false }.harmless());
         assert!(Place::Null.harmless());
-        assert!(Place::Session("the session's environment").harmless());
+        assert!(Place::Session(SessionKind::Environment).harmless());
         for place in [
             Place::Temp { exact: true },
             Place::Workspace { exact: true },
@@ -189,9 +215,10 @@ mod tests {
             (Place::Temp { exact: false }, "a temporary file"),
             (Place::Null, "nothing"),
             (
-                Place::Session("the session's environment"),
+                Place::Session(SessionKind::Environment),
                 "the session's environment",
             ),
+            (Place::Session(SessionKind::Variables), "a session variable"),
             (Place::Workspace { exact: true }, "the whole workspace"),
             (
                 Place::Workspace { exact: false },

@@ -15,7 +15,6 @@
 //! - the path model: [`Resolver`] says where a path spelled out as text
 //!   lands ([`Place`]), by its spelling alone, for POSIX and Windows
 //!   ([`Flavour`]);
-//! - the [`reasons`] the shell guard and the script guard say in the same words;
 //! - for guard crates, helpers that take a path's spelling apart
 //!   ([`spelling`]);
 //! - behind the internal `__testing` feature, not for callers, the table
@@ -38,6 +37,7 @@
 mod canonical;
 mod paths;
 mod place;
+#[doc(hidden)]
 pub mod reasons;
 mod resolve;
 pub mod spelling;
@@ -49,7 +49,7 @@ mod verdict;
 pub use paths::{
     Link, Links, Paths, Protected, ProtectedKind, Secret, MOST_LINKS, MOST_LINK_PARTS,
 };
-pub use place::{Place, Sensitivity, TopKind};
+pub use place::{Place, Sensitivity, SessionKind, TopKind};
 pub use resolve::{Flavour, Resolver, Spelling};
 pub use verdict::{Assessment, Finding, RuleName};
 
