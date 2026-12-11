@@ -57,7 +57,6 @@ kinds! {
         PROCESS_SUBSTITUTION = "process_substitution",
         RAW_STRING = "raw_string",
         REDIRECTED_STATEMENT = "redirected_statement",
-        SELECT = "select",
         SIMPLE_EXPANSION = "simple_expansion",
         SPECIAL_VARIABLE_NAME = "special_variable_name",
         STRING = "string",
@@ -67,7 +66,6 @@ kinds! {
         TERNARY_EXPRESSION = "ternary_expression",
         TEST_COMMAND = "test_command",
         TEST_OPERATOR = "test_operator",
-        THEN = "then",
         UNARY_EXPRESSION = "unary_expression",
         UNSET_COMMAND = "unset_command",
         VARIABLE_ASSIGNMENT = "variable_assignment",
@@ -80,6 +78,8 @@ kinds! {
         DOLLAR = "$",
         AMPERSAND = "&",
         DOUBLE_PIPE = "||",
+        SELECT = "select",
+        THEN = "then",
     }
 }
 
@@ -90,19 +90,21 @@ mod tests {
     #[test]
     fn each_kind_named_is_a_kind_of_the_grammar() {
         let language: tree_sitter::Language = tree_sitter_bash::LANGUAGE.into();
-        for kind in NAMED {
-            assert_ne!(
-                language.id_for_node_kind(kind, true),
-                0,
-                "{kind} is not a named kind"
-            );
-        }
-        for kind in ANONYMOUS {
-            assert_ne!(
-                language.id_for_node_kind(kind, false),
-                0,
-                "{kind} is not a token kind"
-            );
-        }
+        let missing_named: Vec<&&str> = NAMED
+            .iter()
+            .filter(|kind| language.id_for_node_kind(kind, true) == 0)
+            .collect();
+        let missing_tokens: Vec<&&str> = ANONYMOUS
+            .iter()
+            .filter(|kind| language.id_for_node_kind(kind, false) == 0)
+            .collect();
+        assert!(
+            missing_named.is_empty(),
+            "not named kinds: {missing_named:?}"
+        );
+        assert!(
+            missing_tokens.is_empty(),
+            "not token kinds: {missing_tokens:?}"
+        );
     }
 }
