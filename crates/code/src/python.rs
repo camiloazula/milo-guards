@@ -2612,6 +2612,10 @@ impl<'s> Reader<'s> {
         self.reading.acts.extend(act);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn call<'t>(&mut self, call: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(function) = call.child_by_field_name("function") else {
             return;
@@ -3477,6 +3481,10 @@ impl<'s> Reader<'s> {
 
     /// A method call on something the reader cannot name: `Path` methods,
     /// and files' and archives' own.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
         if function.kind() != "attribute" {
             return;

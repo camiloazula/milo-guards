@@ -144,13 +144,19 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
 pedantic = { level = "warn", priority = -1 }
 # The one nursery lint with clear value.
 redundant_clone = "warn"
+# On, at the limit in clippy.toml (`too-many-lines-threshold`): a function
+# past it is hard to read. A function over it carries
+# `#[expect(clippy::too_many_lines, reason = "...")]`: a table read top to
+# bottom says so, and logic not yet split says that. `expect`, not `allow`:
+# once a function is split, the unfulfilled expectation fails the lint, so
+# the attribute goes with it.
+too_many_lines = "warn"
 module_name_repetitions = "allow"   # `shell::Shell` style is fine
 missing_errors_doc = "allow"         # we don't doc internal error variants
 missing_panics_doc = "allow"         # we don't doc internal panic conditions
 must_use_candidate = "allow"         # noisy on small accessors
 return_self_not_must_use = "allow"   # noisy for builder methods
 similar_names = "allow"              # `arg` / `args`, `dir` / `dirs`, etc.
-too_many_lines = "allow"             # a rule's table reads clearer in one place
 unused_self = "allow"                # often intentional for trait-shaped methods
 match_same_arms = "allow"            # explicit arms aid readability over fall-through
 items_after_statements = "allow"     # localised helper fns inside callers are fine

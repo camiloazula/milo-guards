@@ -158,6 +158,10 @@ fn spell(code: &str) -> Option<String> {
     scan(code, true).or_else(|_| scan(code, false)).ok()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn scan(code: &str, blocks: bool) -> Result<String, Fail> {
     let mut out = String::with_capacity(code.len());
     let mut frames = vec![Frame::Code {

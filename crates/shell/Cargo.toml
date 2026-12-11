@@ -29,9 +29,9 @@ inline = ["dep:milo-guards-code"]
 # well, with the reader's `ruby` feature. Off, with `inline` on, every Ruby
 # line is `unknown` and the Ruby grammar is not built.
 ruby = ["inline", "milo-guards-code/ruby"]
-# Builds the reader's `perl` feature too, for the Perl a line gives `perl`
-# inline. The shell does not hand it Perl yet: every Perl line is `unknown`
-# with it on or off.
+# Reads the Perl a line gives `perl` inline (`perl -e`, `perl -E`, a
+# here-document) as well, with the reader's `perl` feature. Off, with
+# `inline` on, every Perl line is `unknown` and the Perl grammar is not built.
 perl = ["inline", "milo-guards-code/perl"]
 # What only the guard's own tests read: the count of bytes its grammars'
 # lexers are handed for a line (`MAX_LEXED` in `src/unit.rs`), how the

@@ -631,6 +631,10 @@ fn tokenize_prefix(
     (tokens, closed)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn tokenize_into(
     text: &str,
     dialect: Dialect,
@@ -2120,6 +2124,10 @@ fn read_tokens(tokens: &[Token], scope: Scope) -> Reading {
 
 /// What the `MongoDB` shell script in `text` does: drops a database or a
 /// collection, or deletes every document of one.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(super) fn mongo(text: &str, holes: bool) -> Reading {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();

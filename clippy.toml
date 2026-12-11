@@ -10,6 +10,12 @@
 # there as in the library.
 check-incompatible-msrv-in-tests = true
 
+# A function of more lines than this (blank and comment lines not counted)
+# is flagged by `too_many_lines` (Cargo.toml, [workspace.lints.clippy]).
+# Clippy's default is 100; this is lowered toward it as long functions are
+# split, never raised.
+too-many-lines-threshold = 150
+
 # unwrap/expect/panic are idiomatic inside tests; only flag them in
 # production code paths.
 allow-unwrap-in-tests = true

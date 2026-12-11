@@ -771,6 +771,10 @@ impl Checker<'_> {
     /// origin main`, `git push "-$F" origin main`, see [`may_be_option`])
     /// is taken as given, and the finding says it may (see [`hedged`]); an
     /// option that keeps work is taken only as written.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn git(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;

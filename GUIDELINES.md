@@ -153,6 +153,10 @@ crates depend on each other and how that is enforced is in
   [CONTRIBUTING.md](CONTRIBUTING.md#case-files)
 - **Do not re-enable the disabled clippy lints**, and gate a deliberate panic
   behind `#[allow(..., reason = "...")]`.
+- **A function stays under the line limit** (`too-many-lines-threshold` in
+  `clippy.toml`). A table read top to bottom, or logic not yet split, carries
+  `#[expect(clippy::too_many_lines, reason = "...")]` saying which; the
+  limit only goes down.
   [Architecture](docs/design/architecture.md)
 - **The coverage floor never goes down.**
   [CONTRIBUTING.md](CONTRIBUTING.md#the-gates)

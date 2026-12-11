@@ -1980,6 +1980,10 @@ impl Walker<'_> {
     /// The unit `node` runs when its program is `program`; its key. `first`
     /// is false for each reading after the first, which reads again only what
     /// the program changes.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn reading(
         &mut self,
         node: Node<'_>,

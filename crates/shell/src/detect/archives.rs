@@ -974,6 +974,10 @@ impl Zip {
 /// may end it (it may start with `-` or be `@`), so the list is closed
 /// after it. The value of an option that may split into words when it runs
 /// is a member too (see [`may_split`]).
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 fn zip(args: &[Arg], shell: Shell) -> Zip {
     let unread = may_be_option(args, shell, |start| {
         could_be(start, Some('m'), Some("move"))

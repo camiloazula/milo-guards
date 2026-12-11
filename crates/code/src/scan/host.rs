@@ -84,6 +84,10 @@ const OPERAND_KEYWORDS: [&str; 14] = [
 /// outside strings, templates' text, regular expressions and comments, and
 /// everywhere after a place the scan cannot tell code from them. Linear in the
 /// length of the code, with no recursion.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn javascript(code: &str) -> usize {
     if code.is_ascii() && !code.bytes().any(|byte| matches!(byte, 0x1c..=0x1f)) {
         return 0;

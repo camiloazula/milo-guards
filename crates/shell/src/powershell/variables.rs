@@ -193,6 +193,10 @@ const MAX_SPLATTED: usize = 16;
 
 impl Variables {
     /// Read the variables the line under `root` sets.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
         if !source

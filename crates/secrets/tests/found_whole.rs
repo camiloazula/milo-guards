@@ -27,6 +27,10 @@ fn a_mongodb_atlas_uri_is_found_whole() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one test over many cases, read top to bottom"
+)]
 fn every_kind_of_key_in_every_dress_is_found_whole() {
     let mut bad = Vec::new();
     let aws = format!("AKIA{}", "Q7FAKE2TESTK3YZW");

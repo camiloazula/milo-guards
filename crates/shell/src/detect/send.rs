@@ -641,6 +641,10 @@ impl Checker<'_> {
 
     /// One pass of [`Self::trace`], with the files known so far to be
     /// written from a secret.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "logic over the line limit, to be split into named steps"
+    )]
     fn trace_with(&self, written: HashMap<String, Hit>) -> Flow {
         let units = &self.split.units;
         let mut flow = Flow {

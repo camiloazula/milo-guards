@@ -67,6 +67,10 @@ impl Say<'_> {
 
 impl Checker<'_> {
     /// Containers, clusters, infrastructure stacks and cloud resources.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table of programs, one arm each, read top to bottom"
+    )]
     pub(super) fn resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {
             if let Some((flagged, reason)) = cloud_cmdlet(key, &unit.args, self.split.defaults) {

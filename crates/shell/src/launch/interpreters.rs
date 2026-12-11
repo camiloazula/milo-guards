@@ -1482,6 +1482,10 @@ impl Options {
 
 /// Read the options of the interpreter `key`, its own arguments (see
 /// [`own_args`]), up to the script, the module, or the code it is given.
+#[expect(
+    clippy::too_many_lines,
+    reason = "logic over the line limit, to be split into named steps"
+)]
 pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
     let (code_short, code_long) = code_options(key);
     let valued = valued_options(key);

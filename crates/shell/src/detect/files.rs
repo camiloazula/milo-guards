@@ -52,6 +52,10 @@ impl Checker<'_> {
     }
 
     /// Deleting, moving, copying and writing files.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a table of programs, one arm each, read top to bottom"
+    )]
     pub(super) fn files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
