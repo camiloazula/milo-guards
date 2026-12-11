@@ -84,211 +84,287 @@ const OPERAND_KEYWORDS: [&str; 14] = [
 /// outside strings, templates' text, regular expressions and comments, and
 /// everywhere after a place the scan cannot tell code from them. Linear in the
 /// length of the code, with no recursion.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(crate) fn javascript(code: &str) -> usize {
     if code.is_ascii() && !code.bytes().any(|byte| matches!(byte, 0x1c..=0x1f)) {
         return 0;
     }
-    let chars: Vec<char> = code.chars().collect();
-    let mut stack = vec![State::Code(0)];
-    let mut found = 0;
-    // Whether the scan is past a place it cannot tell code from the rest.
-    let mut loose = false;
-    let mut last = Last::Operand;
-    let mut word = String::new();
-    // Whether only white space came since the line began.
-    let mut first = true;
-    let mut i = 0;
-    // Whether only white space and comments came since the code began, where
-    // a hashbang may stand.
-    let mut head = true;
-    while let Some(&c) = chars.get(i) {
-        let next = chars.get(i + 1).copied();
-        let state = stack.last().copied().unwrap_or(State::Code(0));
-        if loose {
-            found += usize::from(asked(&chars, i));
-            i += 1;
-            continue;
+    HostScan::new(code).run()
+}
+
+/// Whether the cursor moves on past the character a step read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cursor {
+    /// One character on.
+    Advance,
+    /// Not: the step changed the state, and the same character is read in
+    /// it.
+    Stay,
+}
+
+/// The scan of the characters a JavaScript code holds where the grammar's
+/// scanner asks the host's C library about them.
+struct HostScan {
+    chars: Vec<char>,
+    /// Where the cursor is.
+    i: usize,
+    stack: Vec<State>,
+    /// The characters found.
+    found: usize,
+    /// Whether the scan is past a place it cannot tell code from the rest.
+    loose: bool,
+    last: Last,
+    /// The name being read.
+    word: String,
+    /// Whether only white space came since the line began.
+    first: bool,
+    /// Whether only white space and comments came since the code began,
+    /// where a hashbang may stand.
+    head: bool,
+}
+
+impl HostScan {
+    fn new(code: &str) -> Self {
+        Self {
+            chars: code.chars().collect(),
+            i: 0,
+            stack: vec![State::Code(0)],
+            found: 0,
+            loose: false,
+            last: Last::Operand,
+            word: String::new(),
+            first: true,
+            head: true,
         }
-        match state {
-            State::Quote(open) => match c {
-                '\\' => i += escape(&chars, i),
-                c if c == open => {
-                    stack.pop();
-                    last = Last::Value;
-                }
-                '\n' | '\r' => {
-                    // A string does not run past a line.
-                    stack.pop();
-                    last = Last::Value;
-                    first = true;
-                }
-                _ => {}
-            },
-            State::Template => match c {
-                '\\' => i += escape(&chars, i),
-                '`' => {
-                    stack.pop();
-                    last = Last::Value;
-                }
-                '$' if next == Some('{') => {
-                    stack.push(State::Code(1));
-                    last = Last::Operand;
-                    i += 1;
-                }
-                _ => {}
-            },
-            State::Line => {
-                if line_end(c) {
-                    stack.pop();
-                    found += usize::from(asked(&chars, i));
-                    first = true;
-                }
-            }
-            State::Block => {
-                if c == '*' && next == Some('/') {
-                    stack.pop();
-                    i += 1;
-                }
-            }
-            State::Regex { class } => match c {
-                '\\' => i += 1,
-                '[' => {
-                    stack.pop();
-                    stack.push(State::Regex { class: true });
-                }
-                ']' if class => {
-                    stack.pop();
-                    stack.push(State::Regex { class: false });
-                }
-                '/' if !class => {
-                    stack.pop();
-                    last = Last::Value;
-                }
-                '\n' => {
-                    // A regular expression does not run past a line.
-                    stack.pop();
-                    last = Last::Value;
-                    first = true;
-                }
-                _ => {}
-            },
-            State::Code(depth) => {
-                if i == 0 && c == '\u{feff}' && !comment_follows(&chars, 1) {
-                    // A byte-order mark at the very start: the scanner
-                    // asks about it only to see whether an HTML-like
-                    // comment follows, and none does.
-                    i += 1;
-                    continue;
-                }
-                let at_line_start = first;
-                if c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
-                    word.clear();
-                }
-                if line_end(c) {
-                    first = true;
-                } else if !c.is_whitespace() {
-                    first = false;
-                }
-                if head {
-                    if c == '#' && next == Some('!') {
-                        // A hashbang, as the grammar reads one after the
-                        // white space and comments that start the code.
-                        head = false;
-                        stack.push(State::Line);
-                        continue;
-                    }
-                    if !(c.is_whitespace()
-                        || blank(c)
-                        || (c == '/' && matches!(next, Some('/' | '*'))))
-                    {
-                        head = false;
-                    }
-                }
-                if c.is_ascii() && blank(c) {
-                    // An ASCII control Microsoft's library reads as a space.
-                    found += 1;
-                }
-                if !c.is_ascii() {
-                    found += usize::from(asked(&chars, i));
-                    // A name, as far as the scan needs to know.
-                    last = Last::Value;
-                    word.clear();
-                    i += 1;
-                    continue;
-                }
-                match c {
-                    '\'' | '"' => stack.push(State::Quote(c)),
-                    '`' => stack.push(State::Template),
-                    '/' if next == Some('/') => {
-                        stack.push(State::Line);
-                        i += 1;
-                    }
-                    '/' if next == Some('*') => {
-                        stack.push(State::Block);
-                        i += 1;
-                    }
-                    '/' => match last {
-                        Last::Operand => stack.push(State::Regex { class: false }),
-                        Last::Value => last = Last::Operand,
-                        Last::Either => loose = true,
-                    },
-                    '{' if depth > 0 => {
-                        stack.pop();
-                        stack.push(State::Code(depth + 1));
-                        last = Last::Operand;
-                    }
-                    '}' if depth == 1 => {
-                        // The end of a template's `${ … }`.
-                        stack.pop();
-                    }
-                    '}' if depth > 1 => {
-                        stack.pop();
-                        stack.push(State::Code(depth - 1));
-                        last = Last::Either;
-                    }
-                    ')' | ']' | '}' => last = Last::Either,
-                    '<' if i_starts(&chars, i, "<!--") => loose = true,
-                    '-' if i_starts(&chars, i, "-->") => loose = true,
-                    '<' if next.is_some_and(|b| {
-                        !b.is_ascii()
-                            || b.is_ascii_alphabetic()
-                            || matches!(b, '_' | '$' | '>' | '/')
-                    }) && (last != Last::Value || at_line_start) =>
-                    {
-                        // JSX.
-                        loose = true;
-                    }
-                    '+' | '-' if next == Some(c) => {
-                        last = Last::Either;
-                        i += 1;
-                    }
-                    c if c.is_ascii_alphanumeric() || c == '_' || c == '$' => {
-                        word.push(c);
-                        let ends = next
-                            .is_none_or(|n| !(n.is_ascii_alphanumeric() || n == '_' || n == '$'));
-                        if ends {
-                            last = if OPERAND_KEYWORDS.contains(&word.as_str()) {
-                                Last::Operand
-                            } else if matches!(word.as_str(), "await" | "yield" | "of" | "let") {
-                                Last::Either
-                            } else {
-                                Last::Value
-                            };
-                        }
-                    }
-                    c if c.is_whitespace() => {}
-                    '.' if next.is_some_and(|n| n.is_ascii_digit()) => last = Last::Value,
-                    _ => last = Last::Operand,
-                }
-            }
-        }
-        i += 1;
     }
-    found
+
+    /// Walk the whole code, and how many characters it holds where the
+    /// scanner asks.
+    fn run(mut self) -> usize {
+        while let Some(&c) = self.chars.get(self.i) {
+            let next = self.chars.get(self.i + 1).copied();
+            let state = self.stack.last().copied().unwrap_or(State::Code(0));
+            if self.loose {
+                self.found += usize::from(asked(&self.chars, self.i));
+                self.i += 1;
+                continue;
+            }
+            let cursor = match state {
+                State::Quote(open) => {
+                    self.in_quote(c, open);
+                    Cursor::Advance
+                }
+                State::Template => {
+                    self.in_template(c, next);
+                    Cursor::Advance
+                }
+                State::Line => {
+                    self.in_line(c);
+                    Cursor::Advance
+                }
+                State::Block => {
+                    if c == '*' && next == Some('/') {
+                        self.stack.pop();
+                        self.i += 1;
+                    }
+                    Cursor::Advance
+                }
+                State::Regex { class } => {
+                    self.in_regex(c, class);
+                    Cursor::Advance
+                }
+                State::Code(depth) => self.in_code(c, next, depth),
+            };
+            if cursor == Cursor::Advance {
+                self.i += 1;
+            }
+        }
+        self.found
+    }
+
+    /// A token ends: a value, an operand or either.
+    fn pop_to(&mut self, last: Last) {
+        self.stack.pop();
+        self.last = last;
+    }
+
+    /// Read `c` in a string quoted with `open`.
+    fn in_quote(&mut self, c: char, open: char) {
+        match c {
+            '\\' => self.i += escape(&self.chars, self.i),
+            c if c == open => self.pop_to(Last::Value),
+            '\n' | '\r' => {
+                // A string does not run past a line.
+                self.pop_to(Last::Value);
+                self.first = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Read `c` in a template's text.
+    fn in_template(&mut self, c: char, next: Option<char>) {
+        match c {
+            '\\' => self.i += escape(&self.chars, self.i),
+            '`' => self.pop_to(Last::Value),
+            '$' if next == Some('{') => {
+                self.stack.push(State::Code(1));
+                self.last = Last::Operand;
+                self.i += 1;
+            }
+            _ => {}
+        }
+    }
+
+    /// Read `c` in a line comment.
+    fn in_line(&mut self, c: char) {
+        if line_end(c) {
+            self.stack.pop();
+            self.found += usize::from(asked(&self.chars, self.i));
+            self.first = true;
+        }
+    }
+
+    /// Read `c` in a regular expression, in a class (`[…]`) or not.
+    fn in_regex(&mut self, c: char, class: bool) {
+        match c {
+            '\\' => self.i += 1,
+            '[' => {
+                self.stack.pop();
+                self.stack.push(State::Regex { class: true });
+            }
+            ']' if class => {
+                self.stack.pop();
+                self.stack.push(State::Regex { class: false });
+            }
+            '/' if !class => self.pop_to(Last::Value),
+            '\n' => {
+                // A regular expression does not run past a line.
+                self.pop_to(Last::Value);
+                self.first = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Read `c` in code inside `depth` braces of a template's `${`.
+    fn in_code(&mut self, c: char, next: Option<char>, depth: usize) -> Cursor {
+        if self.i == 0 && c == '\u{feff}' && !comment_follows(&self.chars, 1) {
+            // A byte-order mark at the very start: the scanner asks about it
+            // only to see whether an HTML-like comment follows, and none
+            // does.
+            return Cursor::Advance;
+        }
+        let at_line_start = self.first;
+        if c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$')) {
+            self.word.clear();
+        }
+        if line_end(c) {
+            self.first = true;
+        } else if !c.is_whitespace() {
+            self.first = false;
+        }
+        if self.head && self.hashbang(c, next) {
+            return Cursor::Stay;
+        }
+        if c.is_ascii() && blank(c) {
+            // An ASCII control Microsoft's library reads as a space.
+            self.found += 1;
+        }
+        if !c.is_ascii() {
+            self.found += usize::from(asked(&self.chars, self.i));
+            // A name, as far as the scan needs to know.
+            self.last = Last::Value;
+            self.word.clear();
+            return Cursor::Advance;
+        }
+        self.ascii(c, next, depth, at_line_start);
+        Cursor::Advance
+    }
+
+    /// Whether `c` starts a hashbang at the start of the code, as the grammar
+    /// reads one after the white space and comments that start it: then it
+    /// is a line comment.
+    fn hashbang(&mut self, c: char, next: Option<char>) -> bool {
+        if c == '#' && next == Some('!') {
+            self.head = false;
+            self.stack.push(State::Line);
+            return true;
+        }
+        if !(c.is_whitespace() || blank(c) || (c == '/' && matches!(next, Some('/' | '*')))) {
+            self.head = false;
+        }
+        false
+    }
+
+    /// Read the ASCII character `c` in code: it starts a string, a comment,
+    /// a template, JSX, or is a name, a bracket or an operator.
+    fn ascii(&mut self, c: char, next: Option<char>, depth: usize, at_line_start: bool) {
+        match c {
+            '\'' | '"' => self.stack.push(State::Quote(c)),
+            '`' => self.stack.push(State::Template),
+            '/' if next == Some('/') => {
+                self.stack.push(State::Line);
+                self.i += 1;
+            }
+            '/' if next == Some('*') => {
+                self.stack.push(State::Block);
+                self.i += 1;
+            }
+            '/' => match self.last {
+                Last::Operand => self.stack.push(State::Regex { class: false }),
+                Last::Value => self.last = Last::Operand,
+                Last::Either => self.loose = true,
+            },
+            '{' if depth > 0 => {
+                self.stack.pop();
+                self.stack.push(State::Code(depth + 1));
+                self.last = Last::Operand;
+            }
+            '}' if depth == 1 => {
+                // The end of a template's `${ … }`.
+                self.stack.pop();
+            }
+            '}' if depth > 1 => {
+                self.stack.pop();
+                self.stack.push(State::Code(depth - 1));
+                self.last = Last::Either;
+            }
+            ')' | ']' | '}' => self.last = Last::Either,
+            '<' if i_starts(&self.chars, self.i, "<!--") => self.loose = true,
+            '-' if i_starts(&self.chars, self.i, "-->") => self.loose = true,
+            '<' if next.is_some_and(|b| {
+                !b.is_ascii() || b.is_ascii_alphabetic() || matches!(b, '_' | '$' | '>' | '/')
+            }) && (self.last != Last::Value || at_line_start) =>
+            {
+                // JSX.
+                self.loose = true;
+            }
+            '+' | '-' if next == Some(c) => {
+                self.last = Last::Either;
+                self.i += 1;
+            }
+            c if c.is_ascii_alphanumeric() || c == '_' || c == '$' => self.name_char(c, next),
+            c if c.is_whitespace() => {}
+            '.' if next.is_some_and(|n| n.is_ascii_digit()) => self.last = Last::Value,
+            _ => self.last = Last::Operand,
+        }
+    }
+
+    /// A character of a name; at its end, what the name makes of the `/`
+    /// after it.
+    fn name_char(&mut self, c: char, next: Option<char>) {
+        self.word.push(c);
+        let ends = next.is_none_or(|n| !(n.is_ascii_alphanumeric() || n == '_' || n == '$'));
+        if ends {
+            self.last = if OPERAND_KEYWORDS.contains(&self.word.as_str()) {
+                Last::Operand
+            } else if matches!(self.word.as_str(), "await" | "yield" | "of" | "let") {
+                Last::Either
+            } else {
+                Last::Value
+            };
+        }
+    }
 }
 
 /// How many characters after a backslash in a string or a template the grammar
