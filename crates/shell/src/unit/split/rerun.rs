@@ -1,0 +1,109 @@
+//! What the walk keeps of a loop, a function body or an action that runs later, to read again from another folder.
+
+use std::ops::Range;
+
+use crate::unit::locations::Dir;
+use crate::unit::variables::RubyValue;
+
+/// Where the walk was when an action that runs later began.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Began {
+    pub(super) units: usize,
+    pub(super) writes: usize,
+    pub(super) reads: usize,
+    pub(super) findings: usize,
+    pub(super) importing: usize,
+    pub(super) moved: usize,
+    pub(super) location_steps: usize,
+    /// How many values of [`Split::argument_variables`] there were.
+    pub(super) variables: usize,
+}
+
+impl Began {
+    /// How many `cd`s the walk had read in all.
+    pub(crate) fn moved(&self) -> usize {
+        self.moved
+    }
+}
+
+/// Where the walk was when a loop or a function body began: how much of
+/// the line it had read, how many `cd`s this shell had run, and the walk
+/// had read, and every folder the line may have been in.
+#[derive(Debug)]
+pub(crate) struct BodyStart {
+    pub(super) units: usize,
+    pub(super) writes: usize,
+    pub(super) reads: usize,
+    pub(super) moves: usize,
+    pub(super) moved: usize,
+    /// Where the body's own redirects end and the ones written on a
+    /// function's definition begin, once the walk is there.
+    pub(super) redirects: Option<(usize, usize)>,
+    /// Where the walk had the line, then each other folder it may have
+    /// been in ([`Split::elsewhere`], [`Split::stayed`]).
+    pub(super) places: Vec<Dir>,
+    pub(super) adrift: bool,
+    /// [`Split::relative_moves`] then.
+    pub(super) relative_moves: usize,
+    /// How many values of [`Split::argument_variables`] there were.
+    pub(super) variables: usize,
+}
+
+/// What the walk added while it read a loop or a function body that may
+/// run again from another folder: its units and its redirects' writes and
+/// reads, and the folders the walk knows it may run again from (see
+/// [`Unit::rerun`]).
+#[derive(Debug)]
+pub(crate) struct Body {
+    pub(super) units: Range<usize>,
+    pub(super) writes: Range<usize>,
+    pub(super) reads: Range<usize>,
+    pub(super) from: Vec<Dir>,
+    /// Whether it may also run again from a folder only known when it runs.
+    pub(super) again: bool,
+}
+
+/// A function body read (see [`Split::end_body`]): how many `cd`s the walk
+/// had read when it began, and the function's name as a call names it.
+#[derive(Debug)]
+pub(crate) struct FunctionRun {
+    pub(super) body: Body,
+    pub(super) moved: usize,
+    pub(super) name: String,
+}
+
+/// An action that runs later, in this shell, from wherever the line has
+/// moved to by then (a `trap`'s script, a PowerShell event's block): the
+/// units and writes it added, and how many `cd`s the line had read when it
+/// ended.
+#[derive(Debug)]
+pub(crate) struct Later {
+    pub(super) units: Range<usize>,
+    pub(super) writes: Range<usize>,
+    pub(super) reads: Range<usize>,
+    pub(super) importing: Range<usize>,
+    /// The `cd`s this shell had run, and all the `cd`s read, when it ended.
+    pub(super) moves: usize,
+    pub(super) moved: usize,
+    /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
+    /// runs from where a subshell moved to, so any `cd` counts.
+    pub(super) inherited: bool,
+    /// The values the variables Ruby loads code through were given in the
+    /// action, and how many values the line had when it ended: the action
+    /// runs after the ones the line gives later, and a `DEBUG` trap's runs
+    /// before each command.
+    pub(super) own: Vec<RubyValue>,
+    pub(super) after: usize,
+}
+
+impl Later {
+    /// Whether a `cd` has come since, given how many the shell has run and
+    /// how many the walk has read.
+    pub(super) fn moved_since(&self, moves: usize, moved: usize) -> bool {
+        if self.inherited {
+            self.moved != moved
+        } else {
+            self.moves != moves
+        }
+    }
+}

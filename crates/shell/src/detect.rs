@@ -7,7 +7,6 @@ use crate::said::Said;
 use crate::startup;
 use milo_guards_core::spelling::glob;
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -24,9 +23,12 @@ use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
 pub(crate) use loads::{rubyopt_loads, Load};
+use owners::{address, Current, Owners};
 use runs::script_operand;
 pub(crate) use transfers::{aria2c_hooks, curl_long_names};
 use transfers::{expanded, formats_from_files, logged_to};
+pub(crate) use wording::{hedged, UNREAD_OPTION};
+use wording::{named, named_in_unknown_folder};
 pub(crate) use writes::written_by;
 use writes::{
     dd_outputs, or_here, sources_and_destination, CONTENTS, COPY_VALUED, MAX_LANDING_BYTES,
@@ -39,9 +41,11 @@ mod downloads;
 mod editors;
 mod elsewhere;
 mod files;
+mod found;
 mod judge;
 mod listings;
 mod loads;
+mod owners;
 mod patches;
 mod processes;
 mod regex;
@@ -54,6 +58,7 @@ mod send;
 mod settings;
 mod system;
 mod transfers;
+mod wording;
 mod writes;
 
 /// Programs that run what they wrap as root or administrator.
@@ -399,108 +404,6 @@ struct Checker<'a> {
     standing: Vec<(Option<Owned>, String)>,
 }
 
-/// The unit [`Checker::unit`] is judging, which may be a copy of the one at
-/// `at` run from another folder: where its arguments and its program are
-/// in memory.
-#[derive(Clone, Copy)]
-struct Current {
-    args: usize,
-    len: usize,
-    program: usize,
-    at: usize,
-}
-
-/// What an argument handed to a rule is, by where it is in memory: each
-/// unit's arguments, each unit's program and each redirect's file of the
-/// split, sorted by where they start. A rule hands on the argument it
-/// judged by reference, so its address is that argument's, and no other
-/// argument has it: no two equal words are told apart by what they read
-/// as, but by which one the rule was handed.
-#[derive(Default)]
-struct Owners {
-    /// Where each starts and ends, and what it is.
-    spans: Vec<(usize, usize, Owner)>,
-}
-
-#[derive(Clone, Copy)]
-enum Owner {
-    Args(usize),
-    Program(usize),
-    Write(usize),
-    Read(usize),
-    Redirect(usize),
-}
-
-/// The size of an [`Arg`], which places one in a unit's arguments.
-const ARG: usize = size_of::<Arg>();
-
-/// Where `arg` is in memory.
-pub(super) fn address(arg: &Arg) -> usize {
-    std::ptr::from_ref(arg) as usize
-}
-
-impl Owners {
-    fn of(split: &Split) -> Self {
-        let mut spans = Vec::new();
-        for (at, unit) in split.units.iter().enumerate() {
-            if let (Some(first), false) = (unit.args.first(), unit.args.is_empty()) {
-                let start = address(first);
-                spans.push((start, start + unit.args.len() * ARG, Owner::Args(at)));
-            }
-            let program = address(&unit.program);
-            spans.push((program, program + ARG, Owner::Program(at)));
-        }
-        for (at, write) in split.writes.iter().enumerate() {
-            let target = address(&write.target);
-            spans.push((target, target + ARG, Owner::Write(at)));
-        }
-        for (at, read) in split.reads.iter().enumerate() {
-            let target = address(&read.target);
-            spans.push((target, target + ARG, Owner::Read(at)));
-        }
-        for (at, redirect) in split.redirects.iter().enumerate() {
-            let target = address(&redirect.target);
-            spans.push((target, target + ARG, Owner::Redirect(at)));
-        }
-        spans.sort_by_key(|(start, _, _)| *start);
-        Self { spans }
-    }
-
-    /// What the argument at `address` is, when it is one of the split's.
-    fn ident(&self, address: usize) -> Option<Owned> {
-        let at = self
-            .spans
-            .partition_point(|(start, _, _)| *start <= address);
-        let (start, end, owner) = *self.spans.get(at.checked_sub(1)?)?;
-        if address >= end || !(address - start).is_multiple_of(ARG) {
-            return None;
-        }
-        Some(match owner {
-            Owner::Args(unit) => Owned::Arg {
-                unit,
-                at: (address - start) / ARG,
-            },
-            Owner::Program(unit) => Owned::Program(unit),
-            Owner::Write(at) => Owned::Write(at),
-            Owner::Read(at) => Owned::Read(at),
-            Owner::Redirect(at) => Owned::Redirect(at),
-        })
-    }
-}
-
-impl Current {
-    fn ident(self, address: usize) -> Option<Owned> {
-        if address == self.program {
-            return Some(Owned::Program(self.at));
-        }
-        let offset = address.checked_sub(self.args)?;
-        (offset < self.len * ARG && offset.is_multiple_of(ARG)).then_some(Owned::Arg {
-            unit: self.at,
-            at: offset / ARG,
-        })
-    }
-}
-
 impl<'a> Checker<'a> {
     /// A checker of `split` that has found nothing yet, with the stages of
     /// its pipelines indexed once, so each unit's pipeline questions are
@@ -715,186 +618,6 @@ impl Checker<'_> {
             (pattern.folder.is_none() || folder.is_none() || pattern.folder == folder)
                 && glob::matches(&pattern.name, name, flavour, true)
         })
-    }
-
-    /// Note a finding of `rule` about the whole line, which the step of a
-    /// unit says (see [`Checker::whole`]).
-    fn add_whole(&mut self, rule: Rule, said: impl Into<Said>) {
-        let finding = said.into().finding(rule, None);
-        self.whole.push(finding.clone());
-        self.found.push(finding);
-    }
-
-    /// Note a finding of `rule` about `target`: its reason, and what to do
-    /// instead where there is a real way out (see [`Said`]). When the line
-    /// is read for its ranges, `target` is told by where it is in memory:
-    /// an argument, the program or a redirect's file of the split, or of
-    /// the unit being judged (see [`Owners`]); anything else (a value the
-    /// rule made) is no word of the line.
-    fn add(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&Arg>) {
-        let finding = said
-            .into()
-            .finding(rule, target.map(|arg| arg.text().to_string()));
-        if let Some(idents) = self.idents.as_mut() {
-            let ident = target.and_then(|arg| {
-                let at = address(arg);
-                self.current
-                    .and_then(|current| current.ident(at))
-                    .or_else(|| self.owners.ident(at))
-                    .map(Ident::Is)
-                    .or_else(|| {
-                        // A value the argument being judged expands to: that
-                        // argument, which holds it, or is it.
-                        let (ident, text) = self.standing.last()?;
-                        let ident = (*ident)?;
-                        Some(if text == arg.text() {
-                            Ident::Is(ident)
-                        } else {
-                            Ident::Holds(ident)
-                        })
-                    })
-            });
-            idents.entry(finding.clone()).or_insert(ident);
-        }
-        self.found.push(finding);
-    }
-
-    /// What `arg` is, by where it is in memory, when the line is read for
-    /// its ranges.
-    fn ident_of(&self, arg: &Arg) -> Option<Owned> {
-        self.idents.as_ref()?;
-        let at = address(arg);
-        self.current
-            .and_then(|current| current.ident(at))
-            .or_else(|| self.owners.ident(at))
-    }
-
-    /// Run `judge`, which judges `arg` by what it expands to: a finding about
-    /// one of those values is about `arg` (see [`Checker::add`]).
-    fn judging<R>(&mut self, arg: &Arg, judge: impl FnOnce(&mut Self) -> R) -> R {
-        if self.idents.is_none() {
-            return judge(self);
-        }
-        let ident = self.ident_of(arg);
-        self.standing.push((ident, arg.text().to_string()));
-        let result = judge(self);
-        self.standing.pop();
-        result
-    }
-
-    /// [`Checker::add`] of a finding about `target`, a value read from the
-    /// argument `owned` (a secret a flow traced from the word that names
-    /// it, told when the flow read it): that argument is what it judged.
-    fn add_from(&mut self, rule: Rule, said: impl Into<Said>, target: &Arg, owned: Option<Owned>) {
-        let finding = said.into().finding(rule, Some(target.text().to_string()));
-        if let Some(idents) = self.idents.as_mut() {
-            let at = self.current.map(|current| current.at);
-            // The flow says which word it read the secret from, but not that
-            // the command it belongs to reads it (it takes a program's
-            // operands for what it reads): a word of the sending command, or
-            // a redirect's file, is that word; one of another command places
-            // the finding at both commands.
-            let ident = owned.map(|owned| match owned {
-                Owned::Arg { unit, .. } | Owned::Program(unit) if Some(unit) != at => {
-                    Ident::Spans(unit)
-                }
-                owned => Ident::Is(owned),
-            });
-            idents.entry(finding.clone()).or_insert(ident);
-        }
-        self.found.push(finding);
-    }
-
-    /// `changed`, what a finding became, keeps what `was` judged.
-    fn same_ident(&mut self, was: &Finding, changed: &Finding) {
-        if let Some(idents) = self.idents.as_mut() {
-            let ident = idents.get(was).copied().flatten();
-            idents.entry(changed.clone()).or_insert(ident);
-        }
-    }
-
-    /// Say of each finding from `before` on that only an option the line
-    /// does not show makes the program do it (see [`hedged`]).
-    fn hedge(&mut self, before: usize) {
-        let mut changes = Vec::new();
-        for finding in self.found.iter_mut().skip(before) {
-            let was = self.idents.is_some().then(|| finding.clone());
-            finding.reason = hedged(&finding.reason);
-            changes.extend(was.map(|was| (was, finding.clone())));
-        }
-        for (was, changed) in changes {
-            self.same_ident(&was, &changed);
-        }
-    }
-
-    /// What `act` finds, when an option that turns it on is given: as
-    /// found when it is written out, said as what the program may do when
-    /// only an argument only known when it runs may be it (see [`hedged`]).
-    fn flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
-        let before = self.found.len();
-        match flagged {
-            Flagged::Absent => {}
-            Flagged::Written => act(self),
-            Flagged::Unread => {
-                act(self);
-                self.hedge(before);
-            }
-        }
-    }
-
-    /// The unit at `at` reads a file the code names without the guard
-    /// knowing the whole path (see [`Split::loose`]): it is `unknown`, unless
-    /// the unit found a key in the part that is known, from `before` on.
-    fn loose(&mut self, at: usize, before: usize) {
-        let Some(finding) = self.split.loose.get(&at) else {
-            return;
-        };
-        if !self.found[before..]
-            .iter()
-            .any(|found| found.rule == Rule::ReadSecret)
-        {
-            self.found.push(finding.clone());
-        }
-    }
-
-    /// The findings from `own` on were judged from another folder a `cd`
-    /// before the unit may have left the line in (see [`Unit::others`]): one
-    /// the unit made from where the walk has the line (from `before`) is
-    /// that one, and any other says where it comes from, so a caller sees
-    /// what to change (`&&` after the `cd`, or `|| exit`).
-    fn moved_off(&mut self, before: usize, own: usize) {
-        let mine = self.found[before..own].to_vec();
-        self.moved_off_from(&mine, own);
-    }
-
-    /// Keep each finding from `mine` on once: drop the ones already found
-    /// from `before` on.
-    fn once(&mut self, before: usize, mine: usize) {
-        let found = self.found.split_off(mine);
-        for finding in found {
-            if !self.found[before..].contains(&finding) {
-                self.found.push(finding);
-            }
-        }
-    }
-
-    /// As [`Self::moved_off`], with what was found from where the walk has
-    /// the line given as `mine`.
-    fn moved_off_from(&mut self, mine: &[Finding], own: usize) {
-        let others = self.found.split_off(own);
-        for mut finding in others {
-            if mine.contains(&finding) {
-                continue;
-            }
-            let was = self.idents.is_some().then(|| finding.clone());
-            finding.reason.push_str(MOVED_OFF);
-            if let Some(was) = was {
-                self.same_ident(&was, &finding);
-            }
-            if !self.found[own..].contains(&finding) {
-                self.found.push(finding);
-            }
-        }
     }
 
     /// Judge `unit`, the one at `at`; `runs` says whether to judge a run of
@@ -1189,104 +912,6 @@ impl Checker<'_> {
     }
 }
 
-/// The word `arg` with each folder only known when it runs taken off the
-/// front of a name the line wrote out (`"$PWD/.env"` after a `cd` to a name
-/// that may hold code, `"$x/.env"`): the name, as the rules that follow a
-/// secret read it, since a secret is named by its file name wherever the
-/// folder is. `None` when no name is left to read or the word holds another
-/// expansion past the last folder.
-fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
-    let Arg::Template { text, .. } = arg else {
-        return None;
-    };
-    // A share of a server only known when it runs may be this machine's
-    // disk, which its name says (`//$HOST/C$/x`): the word stays as it is
-    // for the path model to read.
-    if path::on_admin_share(text) {
-        return Some(Arg::Known(text.clone()));
-    }
-    let folder = format!("{}/", crate::posix::OPAQUE);
-    if !text.contains(&folder) {
-        return None;
-    }
-    // A folder is a whole part of the path: a value after other text of a
-    // part below a folder written out (`~/.ssh$Y/id_rsa`) is in the name of
-    // a folder the word names. What stands before the first separator may be
-    // an option or a field (`-T$X/.env`, `f=@$X/.env`).
-    if text
-        .match_indices(&folder)
-        .any(|(at, _)| text[..at].rfind('/').is_some_and(|slash| slash + 1 < at))
-    {
-        return None;
-    }
-    let name = text.replace(&folder, "");
-    if name.contains(crate::posix::OPAQUE) {
-        return None;
-    }
-    // A `..` after a folder only known when it runs may leave it for any
-    // other: what stays a name is the file the word ends in (`"$x/../.env"`
-    // is `.env`), a name of one part.
-    // A `name/..` pair of the word goes first.
-    let mut parts: Vec<&str> = Vec::new();
-    for part in name
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-    {
-        if part == ".." && parts.last().is_some_and(|last| *last != "..") {
-            parts.pop();
-        } else {
-            parts.push(part);
-        }
-    }
-    if let Some((last, folders)) = parts.split_last() {
-        if !folders.is_empty() && *last != ".." && folders.iter().all(|part| *part == "..") {
-            return Some(Arg::Known((*last).to_string()));
-        }
-    }
-    Some(Arg::Known(name))
-}
-
-/// `unit` with its words read by the name they end in, for the rules that
-/// follow a secret (`secret_read`, `send`, `secrets`): `curl -T "$PWD/.env"`
-/// sends `.env` from wherever `$PWD` is. The words of any other rule stay as
-/// the line wrote them, only known when it runs.
-fn named(unit: &Unit) -> Cow<'_, Unit> {
-    if unit.shell != Shell::Posix {
-        return Cow::Borrowed(unit);
-    }
-    let names: Vec<Option<Arg>> = unit.args.iter().map(named_in_unknown_folder).collect();
-    if names.iter().all(Option::is_none) {
-        return Cow::Borrowed(unit);
-    }
-    let args = unit
-        .args
-        .iter()
-        .zip(names)
-        .map(|(arg, name)| name.unwrap_or_else(|| arg.clone()))
-        .collect();
-    Cow::Owned(Unit {
-        args,
-        ..Unit::clone(unit)
-    })
-}
-
-/// How a reason ends when only an option the line does not show, an
-/// argument only known when it runs that may be it, makes the program do
-/// what it says: `may force a push with an option only known when it runs`.
-/// `effect` reads such a finding as not understood, not as a change.
-pub(crate) const UNREAD_OPTION: &str = " with an option only known when it runs";
-
-/// The verbs a reason may join to its first with `and` or `or` (`rewrites
-/// or deletes`), which [`hedged`] puts in their plain form too.
-const JOINED_VERBS: [&str; 6] = [
-    "deletes",
-    "recreates",
-    "removes",
-    "destroys",
-    "writes",
-    "throws",
-];
-
 /// What to do instead of deleting a place beyond the workspace.
 const DELETE_INSIDE: &str = "delete inside the workspace, or ask the user";
 
@@ -1299,46 +924,4 @@ fn beyond_workspace(place: Place) -> bool {
         place,
         Place::Outside | Place::Home { .. } | Place::Top(_) | Place::Workspace { exact: false }
     )
-}
-
-/// `reason`, a finding's, said of what a program may do when only an
-/// option the line does not show turns it on: `deletes a tag` becomes `may
-/// delete a tag with an option only known when it runs`.
-pub(crate) fn hedged(reason: &str) -> String {
-    if reason.ends_with(UNREAD_OPTION) {
-        return reason.to_string();
-    }
-    let mut out = String::from("may");
-    let mut joined = false;
-    for (at, word) in reason.split(' ').enumerate() {
-        out.push(' ');
-        if at == 0 || (joined && JOINED_VERBS.contains(&word)) {
-            out.push_str(&plain_verb(word));
-        } else {
-            out.push_str(word);
-        }
-        joined = matches!(word, "and" | "or");
-    }
-    // A reason with a comma in it (`leaves a swarm, even as its last
-    // manager`) takes one before the option too.
-    if reason.contains(',') {
-        out.push(',');
-    }
-    out.push_str(UNREAD_OPTION);
-    out
-}
-
-/// A verb of the third person in its plain form: `deletes` is `delete`,
-/// `pushes` `push` and `empties` `empty`.
-fn plain_verb(word: &str) -> Cow<'_, str> {
-    if let Some(stem) = word.strip_suffix("ies") {
-        return Cow::Owned(format!("{stem}y"));
-    }
-    if let Some(stem) = word
-        .strip_suffix("es")
-        .filter(|stem| stem.ends_with("sh") || stem.ends_with("ch") || stem.ends_with("ss"))
-    {
-        return Cow::Borrowed(stem);
-    }
-    Cow::Borrowed(word.strip_suffix('s').unwrap_or(word))
 }

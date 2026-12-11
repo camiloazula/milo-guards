@@ -13,21 +13,36 @@ use super::walk::{Assigned, Flag, Hidden, Nested, Opening, OpensFrom, Reaching, 
 use super::{Arg, Names, Stage, Unit, Write};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
 use crate::launch::ShellFamily;
-use crate::located::{Placed, Placing};
+use crate::located::Placing;
 use crate::startup::Startup;
 use crate::{dotglob, extended, startup, Finding, Rule, Shell};
 
 mod assignments;
 mod bodies;
+mod chain;
 mod code;
 mod flags;
 mod flow;
 mod folders;
 mod functions;
+mod kept;
 mod notes;
 mod opens;
+mod output;
+mod places;
 mod problems;
 mod redirects;
+mod rerun;
+mod stacks;
+mod zsh_repeat;
+
+pub(crate) use chain::{Chain, Link, List};
+pub(crate) use kept::Kept;
+pub(crate) use output::{Binding, Importing, Read};
+pub(crate) use places::{Exit, Moved, Place, Pwd};
+pub(crate) use rerun::{Began, Body, BodyStart, FunctionRun, Later};
+pub(crate) use stacks::{Locations, Saved, Stack};
+pub(crate) use zsh_repeat::{Repeating, Repeats};
 
 #[derive(Debug, Default)]
 #[allow(
@@ -674,87 +689,6 @@ pub(crate) struct Split {
     pub(crate) defaults_given: usize,
 }
 
-/// What the line does to `PWD`, read from the whole line.
-#[derive(Debug, Default)]
-pub(super) struct Pwd {
-    /// Whether a `cd` or `pushd` of the line, anywhere in it (a loop, a
-    /// function, a trap action, a subshell), ever landed on a name that may
-    /// hold code: `PWD` was that name for as long as the line stayed there.
-    unplain: bool,
-    /// Whether the line makes `PWD` the physical path, which resolves the
-    /// links on the way: `cd -P`, `set -P`, `set -o physical`.
-    physical: bool,
-    /// Whether a POSIX `cd` of the line went to a target with a name after a
-    /// `..` (`link/../etc`, `../x`): bash and zsh follow it physically when
-    /// the folded folder does not exist, so the `..` the line's folder holds
-    /// are not folded by spelling.
-    climbed: bool,
-    /// The first `PS4` or `BASH_ENV` value the line wrote with `$PWD` in it,
-    /// to judge against every `cd` of the line once it is all read.
-    used: Option<String>,
-}
-
-/// PowerShell's location stacks as the line leaves them: `Push-Location`
-/// saves where the line is on a stack, and `Pop-Location` goes back to the
-/// last folder saved there. Only a step the line is certain to take, in
-/// order, is kept: one in a branch, a loop, a function body, the right side
-/// of `&&` or `||`, an action that runs later or behind a wrapper may or may
-/// not run, or run again, so after it every stack holds what is only known
-/// when it runs. A stack the line did not fill held what the session had
-/// before the line, which the line does not show.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Locations {
-    /// Each stack the line saved a folder on, by name in lower case, with
-    /// the folders saved, the last on top.
-    stacks: Vec<(String, Vec<Saved>)>,
-    /// The stack `Push-Location` and `Pop-Location` use when not given one,
-    /// which `Set-Location -StackName` picks.
-    default: Stack,
-    /// Whether a step the line may or may not have taken came before: no
-    /// stack can be read then.
-    lost: bool,
-}
-
-/// The stack the location cmdlets use when not given one.
-#[derive(Debug, Clone, Default)]
-enum Stack {
-    /// The session's own, named `default`.
-    #[default]
-    Session,
-    /// One the line picked, by name in lower case.
-    Named(String),
-    /// One only known when it runs.
-    Unknown,
-}
-
-/// Where the line was when `Push-Location` saved it, which a `Pop-Location`
-/// goes back to.
-#[derive(Debug, Clone)]
-struct Saved {
-    dir: Dir,
-    dir_code: bool,
-    elsewhere: Vec<Dir>,
-    stayed: Vec<Dir>,
-}
-
-/// What a line holds that only [`crate::effect`] reads.
-#[derive(Debug, Default)]
-pub(crate) struct Kept {
-    /// Whether the line is read for `effect`: nothing below is kept if not.
-    pub(crate) on: bool,
-    /// The variables the line sets or unsets, as written (`PATH`,
-    /// `env:TEMP`): one can change which program runs or what it does.
-    pub(crate) sets: Vec<String>,
-    /// The variables of `for` loops that could be one of those: a loop's
-    /// own variable is only a name for each of its words.
-    pub(crate) loops: Vec<String>,
-    /// Whether the line holds something that runs or changes without being
-    /// a unit (a method call in PowerShell), or that cannot be told.
-    pub(crate) opaque: bool,
-    /// Whether a wrapper the line uses writes (`time -o FILE`).
-    pub(crate) changes: bool,
-}
-
 /// The most readings of a line's commands with the values it gives their
 /// variables (see [`Split::valued_units`]): past it the line is `unknown`.
 const MOST_VALUED: usize = 256;
@@ -768,290 +702,6 @@ const MOST_VALUED_WORK: usize = 1 << 15;
 /// well ([`MOST_VALUED_WORK`]), but a long value used many times is copied in
 /// full each time.
 const MOST_VALUED_BYTES: usize = 1 << 18;
-
-/// A `for` variable and the words it takes, over the units of the body.
-#[derive(Debug, Clone)]
-pub(crate) struct Binding {
-    pub(crate) variable: String,
-    pub(crate) words: Vec<String>,
-    /// What an unquoted expansion of the variable is split at.
-    pub(crate) ifs: Rc<crate::values::Splits>,
-    /// The units added while the loop was read, by index in the split.
-    pub(crate) units: Range<usize>,
-    /// The redirects from a file added while it was read.
-    pub(crate) reads: Range<usize>,
-}
-
-/// A read a redirect makes: `< file`.
-#[derive(Debug, Clone)]
-pub(crate) struct Read {
-    pub(crate) shell: Shell,
-    pub(crate) target: Arg,
-    /// As [`Unit::dir`].
-    pub(crate) dir: Dir,
-    /// As [`Unit::hidden`].
-    pub(crate) hidden: bool,
-    /// As [`Write::place`].
-    pub(crate) place: Placed,
-    /// As [`Write::spot`].
-    pub(crate) spot: Option<usize>,
-}
-
-/// Inline Python read whole that imports a module (see
-/// [`Split::importing`]).
-#[derive(Debug, Clone)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag says one thing about where the code runs, and none follows from another"
-)]
-pub(crate) struct Importing {
-    /// The folder the line had moved to when the code ran.
-    pub(crate) dir: Dir,
-    /// Whether the code sits in a function body or a loop, which runs again
-    /// after any `cd` of the line.
-    pub(crate) repeated: bool,
-    /// What it comes to when that folder is not the workspace's.
-    pub(crate) finding: Finding,
-    /// As [`Unit::place`]: the code.
-    pub(crate) place: Placed,
-    /// The shell the folder is written for.
-    pub(crate) shell: Shell,
-    /// Whether the code is only run on a machine that reads the names of
-    /// variables in any case (a Windows one), the project being named by a
-    /// variable written in another case.
-    pub(crate) windows_only: bool,
-    /// Whether the code is in a body that runs later (a loop, a function, a
-    /// trap), so the environment it is given is the line's last: it is read
-    /// whole only when the line sets none.
-    pub(crate) late: bool,
-    /// Whether the folder the code runs in matters: it does for Python's
-    /// imports and a project file, not for code that imports nothing.
-    pub(crate) folder: bool,
-}
-
-/// Where the walk was when an action that runs later began.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Began {
-    units: usize,
-    writes: usize,
-    reads: usize,
-    findings: usize,
-    importing: usize,
-    moved: usize,
-    location_steps: usize,
-    /// How many values of [`Split::argument_variables`] there were.
-    variables: usize,
-}
-
-impl Began {
-    /// How many `cd`s the walk had read in all.
-    pub(crate) fn moved(&self) -> usize {
-        self.moved
-    }
-}
-
-/// Where the walk was when a loop or a function body began: how much of
-/// the line it had read, how many `cd`s this shell had run, and the walk
-/// had read, and every folder the line may have been in.
-#[derive(Debug)]
-pub(super) struct BodyStart {
-    units: usize,
-    writes: usize,
-    reads: usize,
-    moves: usize,
-    moved: usize,
-    /// Where the body's own redirects end and the ones written on a
-    /// function's definition begin, once the walk is there.
-    redirects: Option<(usize, usize)>,
-    /// Where the walk had the line, then each other folder it may have
-    /// been in ([`Split::elsewhere`], [`Split::stayed`]).
-    places: Vec<Dir>,
-    adrift: bool,
-    /// [`Split::relative_moves`] then.
-    relative_moves: usize,
-    /// How many values of [`Split::argument_variables`] there were.
-    variables: usize,
-}
-
-/// The `repeat` bodies, `do` lists and waits a script read in the middle
-/// of them sets aside (see [`Split::take_repeats`]).
-pub(crate) struct Repeats {
-    repeating: Vec<Repeating>,
-    dos: usize,
-    waits: Vec<(usize, usize)>,
-}
-
-/// A zsh `repeat` whose body the walk is reading as a loop's (see
-/// [`Split::begin_repeat`]): how many groups and `do` lists were open
-/// before it, which it closes when they are all that is open again, where
-/// its start is among [`Split::bodies_began`], whether it may close (the
-/// command that starts it has been read, and a short body has left its
-/// chain), and whether it is short: `repeat N` and a command, which repeats
-/// the chain of `&&`, `||` and `|` that command starts, not a group or a
-/// list after `do`.
-#[derive(Debug)]
-pub(crate) struct Repeating {
-    groups: usize,
-    dos: usize,
-    body: usize,
-    read: bool,
-    short: bool,
-}
-
-/// What the walk added while it read a loop or a function body that may
-/// run again from another folder: its units and its redirects' writes and
-/// reads, and the folders the walk knows it may run again from (see
-/// [`Unit::rerun`]).
-#[derive(Debug)]
-pub(super) struct Body {
-    units: Range<usize>,
-    writes: Range<usize>,
-    reads: Range<usize>,
-    from: Vec<Dir>,
-    /// Whether it may also run again from a folder only known when it runs.
-    again: bool,
-}
-
-/// A function body read (see [`Split::end_body`]): how many `cd`s the walk
-/// had read when it began, and the function's name as a call names it.
-#[derive(Debug)]
-pub(super) struct FunctionRun {
-    body: Body,
-    moved: usize,
-    name: String,
-}
-
-/// Where a command moved the line to, set aside while what the shell
-/// expands for it before it runs is read from where it started (see
-/// [`Split::enter_start`]).
-#[derive(Debug)]
-pub(super) struct Moved {
-    /// The unit that moves the line, by its place in [`Split::units`].
-    mover: usize,
-    /// How many `cd`s this shell had run then (see [`Split::moves_so_far`]).
-    moves: usize,
-    dir: Dir,
-    dir_code: bool,
-    elsewhere: Vec<Dir>,
-    stayed: Vec<Dir>,
-    adrift: bool,
-    last_stayed: Vec<Dir>,
-}
-
-/// Where the line was, to put back after a subshell or a nested script
-/// whose `cd` must not reach the rest of the line.
-#[derive(Debug, Clone)]
-pub(crate) struct Place {
-    dir: Dir,
-    dir_code: bool,
-    drive: Option<char>,
-    drive_guess: bool,
-    moves: usize,
-    later: usize,
-    maybe_moved: bool,
-    elsewhere: Vec<Dir>,
-    stayed: Vec<Dir>,
-    locations: Locations,
-}
-
-/// Where the line is when the right side of an `||` ends the shell (see
-/// [`Split::exits_after`]): the rest of the line runs only when the left side
-/// did not fail.
-#[derive(Debug)]
-pub(crate) struct Exit {
-    dir: Dir,
-    dir_code: bool,
-    drive: Option<char>,
-    drive_guess: bool,
-    maybe_moved: bool,
-    elsewhere: Vec<Dir>,
-    stayed: Vec<Dir>,
-}
-
-/// A list of commands joined by `&&` or `||` being read, from
-/// [`Split::list_start`] to [`Split::list_end`].
-#[derive(Debug)]
-pub(crate) struct List {
-    /// How many `cd`s this shell had run when the list began.
-    moves: usize,
-    /// Every folder the line may have been in when the list began.
-    places: Vec<Dir>,
-    /// The chain of the list this one is in, given back when this one ends;
-    /// `None` when this list is the left side of the one being read, whose
-    /// chain it is part of.
-    outer: Option<Chain>,
-}
-
-/// The right side of `&&` or `||` in a list, from [`Split::link_start`] to
-/// [`Split::link_end`].
-#[derive(Debug)]
-pub(crate) struct Link {
-    /// How many `cd`s this shell had run when it began.
-    moves: usize,
-    /// Every folder the line may have been in when it began.
-    places: Vec<Dir>,
-    /// Whether the left side ends with a plain `cd` that may have failed
-    /// (see [`Split::stayed`]): when this side does not run, that `cd`
-    /// failed, and the line is where it stayed, not where it went.
-    after_cd: bool,
-}
-
-/// What a list of commands joined by `&&` or `||` (its left sides that are
-/// lists themselves included) leaves for the commands after it.
-#[derive(Debug, Default)]
-pub(super) struct Chain {
-    /// The folders the list may have stopped in: where the line was before
-    /// each right side that moved it, which may not have run, and where the
-    /// list began. A command later in the list runs only when the ones
-    /// before it let it, so only a command after the list may be in one of
-    /// them, until an `||` (see [`Self::or`]).
-    stops: Vec<Dir>,
-    /// The same for a plain `cd` that may have failed (see
-    /// [`Split::stayed`]): the folders the line stayed in, kept from the
-    /// right side of the `&&` after it, which runs only when it ran.
-    stayed: Vec<Dir>,
-    /// Whether the list has an `||`: a command after one runs when a side
-    /// before it failed, or when the left of the `||` ran without the ones
-    /// between, so from then on each folder the list may have stopped in is
-    /// one the rest of it may run in too.
-    or: bool,
-}
-
-/// An action that runs later, in this shell, from wherever the line has
-/// moved to by then (a `trap`'s script, a PowerShell event's block): the
-/// units and writes it added, and how many `cd`s the line had read when it
-/// ended.
-#[derive(Debug)]
-pub(super) struct Later {
-    units: Range<usize>,
-    writes: Range<usize>,
-    reads: Range<usize>,
-    importing: Range<usize>,
-    /// The `cd`s this shell had run, and all the `cd`s read, when it ended.
-    moves: usize,
-    moved: usize,
-    /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
-    /// runs from where a subshell moved to, so any `cd` counts.
-    inherited: bool,
-    /// The values the variables Ruby loads code through were given in the
-    /// action, and how many values the line had when it ended: the action
-    /// runs after the ones the line gives later, and a `DEBUG` trap's runs
-    /// before each command.
-    own: Vec<RubyValue>,
-    after: usize,
-}
-
-impl Later {
-    /// Whether a `cd` has come since, given how many the shell has run and
-    /// how many the walk has read.
-    fn moved_since(&self, moves: usize, moved: usize) -> bool {
-        if self.inherited {
-            self.moved != moved
-        } else {
-            self.moves != moves
-        }
-    }
-}
 
 impl Split {
     /// Count one more fork of the line into two readings; `false` once
