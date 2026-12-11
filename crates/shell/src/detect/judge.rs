@@ -8,7 +8,7 @@ use super::writes::{writes_by_cmdlet, written_with};
 use super::{data, Checker};
 use crate::located::{Ident, Origin};
 use crate::path::Resolver;
-use crate::unit::{Arg, Split};
+use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 
 /// What the rules found in a split line: the findings of the whole line,
@@ -82,10 +82,6 @@ pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Ve
 
 /// [`findings`], for a line `nest` deep in the programs database clients
 /// run (see [`data::Nest`]), and run by the line `outer` judges.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 fn judge(
     split: &Split,
     resolver: &Resolver,
@@ -95,139 +91,224 @@ fn judge(
     let mut checker = Checker::new(split, resolver);
     checker.data.nest = nest;
     if let Some(outer) = outer {
-        checker.written.clone_from(&outer.written);
-        checker.unplaced_write = outer.unplaced_write;
-        checker.patterns.clone_from(&outer.patterns);
-        checker.unsure_names.clone_from(&outer.unsure_names);
-        checker.anywhere = outer.anywhere;
+        checker.inherit_from(outer);
     }
     checker.found.clone_from(&split.findings);
     checker.note_writes();
     checker.flow = checker.trace();
-    // Where each finding came from, when the line is read for its ranges:
-    // each step only adds to the end of `found`, so what it added is its.
-    let mut origins = Origins::new(split.placing.is_some());
-    origins.mark(&checker.found, Origin::Line);
-    // What each step adds to `found` is what that step found: the findings
-    // from `split.findings` come first, and are the line's own.
-    let mut line = checker.found.clone();
-    let mut units = Vec::with_capacity(split.units.len());
-    let mut said: HashSet<Finding> = checker.found.iter().cloned().collect();
-    for (at, unit) in split.units.iter().enumerate() {
-        let before = checker.found.len();
-        checker.unit(at, unit, true);
+    let mut judging = Judging::new(split, checker);
+    judging.judge_units();
+    judging.judge_reads();
+    judging.judge_writes();
+    judging.add_unread();
+    judging.finish()
+}
+
+/// A redirect as it is judged from one folder: the same file from the same
+/// folder is judged once.
+#[derive(Hash, PartialEq, Eq)]
+struct WriteKey<'s> {
+    shell: Shell,
+    dir: Option<&'s Arg>,
+    hidden: bool,
+    target: &'s Arg,
+    also: bool,
+    valued: bool,
+}
+
+impl<'s> WriteKey<'s> {
+    fn of(write: &'s Write) -> Self {
+        Self {
+            shell: write.shell,
+            dir: write.dir.as_deref(),
+            hidden: write.hidden,
+            target: &write.target,
+            also: write.also,
+            valued: write.valued,
+        }
+    }
+}
+
+/// What the redirects judged so far remember: each judged once from each
+/// folder, and what the redirect being read found from the folders the walk
+/// has the line in (the writes of one redirect come together, those first):
+/// from another folder the line may be in, the same finding is that one.
+#[derive(Default)]
+struct WriteMemo<'s> {
+    judged: HashMap<WriteKey<'s>, Vec<Finding>>,
+    /// The target of the redirect being read.
+    plain_target: Option<&'s Arg>,
+    /// What it found from the folders the walk has the line in.
+    plain: Vec<Finding>,
+}
+
+/// The state of judging one line: the checker, and what each step has added
+/// to what the line, each unit and each redirect found.
+struct Judging<'a> {
+    split: &'a Split,
+    checker: Checker<'a>,
+    /// Where each finding came from, in step with the checker's findings,
+    /// when the line is read for its ranges. Each step only adds to the end
+    /// of `found`, so what it added is its.
+    origins: Origins,
+    /// What each step adds to `found` is what that step found: the findings
+    /// from `split.findings` come first, and are the line's own.
+    line: Vec<Finding>,
+    units: Vec<Vec<Finding>>,
+    writes: Vec<Vec<Finding>>,
+}
+
+impl<'a> Judging<'a> {
+    fn new(split: &'a Split, checker: Checker<'a>) -> Self {
+        let mut origins = Origins::new(split.placing.is_some());
+        origins.mark(&checker.found, Origin::Line);
+        Self {
+            split,
+            line: checker.found.clone(),
+            units: Vec::with_capacity(split.units.len()),
+            writes: Vec::with_capacity(split.writes.len()),
+            origins,
+            checker,
+        }
+    }
+
+    /// Judge each unit, from the folder the walk has it in and from every
+    /// other folder it may be run from.
+    fn judge_units(&mut self) {
+        let split = self.split;
+        let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
+        for (at, unit) in split.units.iter().enumerate() {
+            let before = self.checker.found.len();
+            self.checker.unit(at, unit, true);
+            self.judge_other_folders(at, unit, before);
+            self.checker.loose(at, before);
+            // What a reading with the words a brace list makes finds that the
+            // command as written found too is said once.
+            if unit.spelled {
+                let own: Vec<Finding> = self
+                    .checker
+                    .found
+                    .drain(before..)
+                    .filter(|found| !said.contains(found))
+                    .collect();
+                self.checker.found.extend(own);
+            }
+            said.extend(self.checker.found[before..].iter().cloned());
+            self.origins.mark(&self.checker.found, |_| Origin::Unit(at));
+            self.units.push(self.checker.found[before..].to_vec());
+        }
+    }
+
+    /// Judge `unit`, whose own findings start at `before`, from the other
+    /// folders the line may be in.
+    fn judge_other_folders(&mut self, at: usize, unit: &Unit, before: usize) {
         // A `cd` before it that may not have run, or may have failed, may
         // have left the line in another folder: its paths are judged from
         // there too. A run of a file the line wrote is judged from each of
         // them already.
-        let own = checker.found.len();
+        let own = self.checker.found.len();
         // The other folder the line may be in only because the command as
         // written leads somewhere a reading with a value leads to as well is
         // not one a `cd` that failed left it in: what is found there is
         // said as it is.
-        let valued = split.valued_others.contains(&at);
+        let valued = self.split.valued_others.contains(&at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()
             .partition(|dir| valued && unit.elsewhere.contains(dir));
         for dir in moved {
-            checker.unit(at, &unit.in_folder(dir), false);
+            self.checker.unit(at, &unit.in_folder(dir), false);
         }
-        checker.moved_off(before, own);
-        for dir in quiet {
-            let mine = checker.found.len();
-            checker.unit(at, &unit.in_folder(dir), false);
-            checker.once(before, mine);
-        }
+        self.checker.moved_off(before, own);
         // A loop or a function body may run it again from another folder,
         // one the walk knows or one only known when it runs: what that finds
         // is said as it is.
-        for dir in unit.again() {
-            let mine = checker.found.len();
-            checker.unit(at, &unit.in_folder(dir), false);
-            checker.once(before, mine);
+        for dir in quiet.into_iter().chain(unit.again()) {
+            let mine = self.checker.found.len();
+            self.checker.unit(at, &unit.in_folder(dir), false);
+            self.checker.once(before, mine);
         }
-        checker.loose(at, before);
-        // What a reading with the words a brace list makes finds that the
-        // command as written found too is said once.
-        if unit.spelled {
-            let own: Vec<Finding> = checker
-                .found
-                .drain(before..)
-                .filter(|found| !said.contains(found))
-                .collect();
-            checker.found.extend(own);
-        }
-        said.extend(checker.found[before..].iter().cloned());
-        origins.mark(&checker.found, |_| Origin::Unit(at));
-        units.push(checker.found[before..].to_vec());
     }
-    // A read through `<` is not a unit's: it belongs to the line.
-    let before = checker.found.len();
-    for at in 0..split.reads.len() {
-        checker.redirected_read(at);
-        origins.mark(&checker.found, |_| Origin::Read(at));
-    }
-    line.extend_from_slice(&checker.found[before..]);
-    let mut writes: Vec<Vec<Finding>> = Vec::with_capacity(split.writes.len());
-    // A redirect is written from each folder the line may be in, and a
-    // folder a `cd` that may have failed left the line in stays one of them
-    // for the units after it: the same file from the same folder is judged
-    // once.
-    type Key<'s> = (Shell, Option<&'s Arg>, bool, &'s Arg, bool, bool);
-    let mut judged: HashMap<Key<'_>, Vec<Finding>> = HashMap::new();
-    // What the redirect being read found from the folders the walk has the
-    // line in (the writes of one redirect come together, those first): from
-    // another folder the line may be in, the same finding is that one.
-    let mut plain: (Option<&Arg>, Vec<Finding>) = (None, Vec::new());
-    for write in &split.writes {
-        if !write.also && plain.0 != Some(&write.target) {
-            plain = (Some(&write.target), Vec::new());
+
+    /// A read through `<` is not a unit's: it belongs to the line.
+    fn judge_reads(&mut self) {
+        let before = self.checker.found.len();
+        for at in 0..self.split.reads.len() {
+            self.checker.redirected_read(at);
+            self.origins.mark(&self.checker.found, |_| Origin::Read(at));
         }
-        let key = (
-            write.shell,
-            write.dir.as_deref(),
-            write.hidden,
-            &write.target,
-            write.also,
-            write.valued,
-        );
-        let found = if let Some(found) = judged.get(&key) {
-            checker.found.extend_from_slice(found);
+        self.line.extend_from_slice(&self.checker.found[before..]);
+    }
+
+    /// Judge each redirect. It is written from each folder the line may be
+    /// in, and a folder a `cd` that may have failed left the line in stays
+    /// one of them for the units after it: the same file from the same
+    /// folder is judged once.
+    fn judge_writes(&mut self) {
+        let split = self.split;
+        let mut memo = WriteMemo::default();
+        for write in &split.writes {
+            let found = self.judge_write(write, &mut memo);
+            self.writes.push(found);
+            let at = self.writes.len() - 1;
+            self.origins
+                .mark(&self.checker.found, |_| Origin::Write(at));
+        }
+    }
+
+    /// What one redirect finds, from the folder it is written from.
+    fn judge_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
+        if !write.also && memo.plain_target != Some(&write.target) {
+            memo.plain_target = Some(&write.target);
+            memo.plain = Vec::new();
+        }
+        let key = WriteKey::of(write);
+        let found = if let Some(found) = memo.judged.get(&key) {
+            self.checker.found.extend_from_slice(found);
             found.clone()
         } else {
-            let before = checker.found.len();
-            checker.write(write.shell, write.scope(), &write.target, "writes to");
-            if write.valued {
-                // The folder is only the one a value of a `cd` leads to,
-                // not one a `cd` that failed left the line in: what is
-                // found there is said as it is.
-                let others = checker.found.split_off(before);
-                for finding in others {
-                    if !plain.1.contains(&finding) && !checker.found[before..].contains(&finding) {
-                        checker.found.push(finding);
-                    }
-                }
-            } else if write.also {
-                let mine = std::mem::take(&mut plain.1);
-                checker.moved_off_from(&mine, before);
-                plain.1 = mine;
-            }
-            let found = checker.found[before..].to_vec();
-            judged.insert(key, found.clone());
+            let found = self.write_afresh(write, &mut memo.plain);
+            memo.judged.insert(key, found.clone());
             found
         };
         if !write.also {
-            plain.1.extend_from_slice(&found);
+            memo.plain.extend_from_slice(&found);
         }
-        writes.push(found);
-        let at = writes.len() - 1;
-        origins.mark(&checker.found, |_| Origin::Write(at));
+        found
     }
-    // Inline code the guard did not read whole is `unknown`, but only where
-    // nothing else was found: a line that already asks, or that the guard is
-    // certain of (a delete, a write, a key), says so.
-    if checker.found.is_empty() {
+
+    /// Judge a redirect not judged from this folder before. `plain` is what
+    /// the same redirect found from the folders the walk has the line in.
+    fn write_afresh(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
+        let before = self.checker.found.len();
+        self.checker
+            .write(write.shell, write.scope(), &write.target, "writes to");
+        if write.valued {
+            // The folder is only the one a value of a `cd` leads to,
+            // not one a `cd` that failed left the line in: what is
+            // found there is said as it is.
+            let others = self.checker.found.split_off(before);
+            for finding in others {
+                if !plain.contains(&finding) && !self.checker.found[before..].contains(&finding) {
+                    self.checker.found.push(finding);
+                }
+            }
+        } else if write.also {
+            let mine = std::mem::take(plain);
+            self.checker.moved_off_from(&mine, before);
+            *plain = mine;
+        }
+        self.checker.found[before..].to_vec()
+    }
+
+    /// Inline code the guard did not read whole is `unknown`, but only where
+    /// nothing else was found: a line that already asks, or that the guard is
+    /// certain of (a delete, a write, a key), says so.
+    fn add_unread(&mut self) {
+        if !self.checker.found.is_empty() {
+            return;
+        }
+        let split = self.split;
         let mut unread = split.unread.clone();
         let mut importing = None;
         // Code that imports is read whole only where Python looks first for
@@ -236,46 +317,60 @@ fn judge(
             importing = split
                 .importing
                 .iter()
-                .position(|code| !checker.imports_in_workspace(code));
+                .position(|code| !self.checker.imports_in_workspace(code));
             unread.extend(
                 importing
                     .and_then(|at| split.importing.get(at))
                     .map(|code| code.finding.clone()),
             );
         }
-        line.extend_from_slice(&unread);
-        checker.found.extend_from_slice(&unread);
+        self.line.extend_from_slice(&unread);
+        self.checker.found.extend_from_slice(&unread);
         match importing {
-            Some(at) => origins.mark(&checker.found, |_| Origin::Importing(at)),
-            None => origins.mark(&checker.found, Origin::Unread),
+            Some(at) => self
+                .origins
+                .mark(&self.checker.found, |_| Origin::Importing(at)),
+            None => self.origins.mark(&self.checker.found, Origin::Unread),
         }
     }
-    let mut seen = HashSet::new();
-    let mut origins = origins.list.into_iter();
-    let mut kept = Vec::new();
-    let whole = std::mem::take(&mut checker.whole);
-    let idents = checker.idents.take().unwrap_or_default();
-    checker.found.retain(|finding| {
-        let origin = origins.next();
-        let first = seen.insert(finding.clone());
-        if first {
-            kept.extend(origin.map(|origin| {
-                if whole.contains(finding) {
-                    Origin::Whole
-                } else {
-                    origin
-                }
-            }));
+
+    /// The answer: each finding once, with where its first one came from.
+    fn finish(self) -> Judged {
+        let Self {
+            mut checker,
+            origins,
+            line,
+            units,
+            writes,
+            ..
+        } = self;
+        let mut seen = HashSet::new();
+        let mut origins = origins.list.into_iter();
+        let mut kept = Vec::new();
+        let whole = std::mem::take(&mut checker.whole);
+        let idents = checker.idents.take().unwrap_or_default();
+        checker.found.retain(|finding| {
+            let origin = origins.next();
+            let first = seen.insert(finding.clone());
+            if first {
+                kept.extend(origin.map(|origin| {
+                    if whole.contains(finding) {
+                        Origin::Whole
+                    } else {
+                        origin
+                    }
+                }));
+            }
+            first
+        });
+        Judged {
+            found: checker.found,
+            line,
+            units,
+            writes,
+            origins: kept,
+            idents,
         }
-        first
-    });
-    Judged {
-        found: checker.found,
-        line,
-        units,
-        writes,
-        origins: kept,
-        idents,
     }
 }
 
@@ -363,6 +458,16 @@ impl Checker<'_> {
         for write in &split.unsure_writes {
             self.written_anywhere(&write.target, write.shell);
         }
+    }
+
+    /// Start from what `outer`, the line that runs this one, has written:
+    /// a file it writes is one this line may run.
+    pub(super) fn inherit_from(&mut self, outer: &Checker<'_>) {
+        self.written.clone_from(&outer.written);
+        self.unplaced_write = outer.unplaced_write;
+        self.patterns.clone_from(&outer.patterns);
+        self.unsure_names.clone_from(&outer.unsure_names);
+        self.anywhere = outer.anywhere;
     }
 
     /// Note as the line's own the files `other`, the line of a program it
