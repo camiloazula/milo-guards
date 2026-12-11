@@ -225,6 +225,10 @@ pub(super) const NODE_VALUES: [&str; 58] = [
 ];
 
 /// The options table of the interpreter `key`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a table of what each interpreter reads, one arm each"
+)]
 pub(super) fn table(key: &str) -> Table {
     let plain = Table {
         attached: &[],
