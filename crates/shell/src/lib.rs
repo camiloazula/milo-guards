@@ -259,8 +259,21 @@ impl milo_guards_core::RuleName for Rule {
     }
 }
 
-/// A line read once: split into units and judged by the rules. `effect`
-/// says the split also keeps what only [`effect`] reads. [`classify`],
+/// What a line is read for, which says what the walk keeps besides what it
+/// finds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// What [`classify`] and [`explain`] judge.
+    Classify,
+    /// Where in the line each finding is, for [`locate`]: the walk keeps
+    /// where each part of the line is.
+    Locate,
+    /// What the line does, for [`effect`]: the split keeps what only
+    /// [`effect`] reads.
+    Effect,
+}
+
+/// A line read once: split into units and judged by the rules. [`classify`],
 /// [`effect`] and [`explain`] each take their answer from it, so they cannot
 /// disagree about what the units are or what they found.
 struct Reading {
@@ -313,10 +326,10 @@ impl Reading {
             })
     }
 
-    /// `effect` says the line is also read for [`effect`], and `places` that
-    /// the walk keeps where each part of the line is, for [`locate`]: what
-    /// is found is the same either way.
-    fn new(command: &str, shell: Shell, paths: &Paths, effect: bool, places: bool) -> Self {
+    /// Read `command` for `purpose`: what is found is the same whatever it
+    /// is.
+    fn new(command: &str, shell: Shell, paths: &Paths, purpose: Purpose) -> Self {
+        let effect = purpose == Purpose::Effect;
         let split = unit::split_on(
             command,
             shell,
@@ -326,7 +339,7 @@ impl Reading {
                 path::mounts_windows(paths),
             ),
             effect,
-            places,
+            purpose == Purpose::Locate,
         );
         let mut resolver = path::Resolver::new(paths);
         resolver.made(&split.drives);
@@ -366,7 +379,7 @@ impl Reading {
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn classify(command: &str, shell: Shell, paths: &Paths) -> Assessment {
     assessed(
-        Reading::new(command, shell, paths, false, false)
+        Reading::new(command, shell, paths, Purpose::Classify)
             .judged
             .found,
     )
@@ -434,7 +447,7 @@ pub struct Located {
 /// ```
 #[must_use = "the findings are the answer: they say what is risky and where"]
 pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
-    let reading = Reading::new(command, shell, paths, false, true);
+    let reading = Reading::new(command, shell, paths, Purpose::Locate);
     located::locate(command, &reading)
 }
 
@@ -480,7 +493,7 @@ fn assessed(findings: Vec<Finding>) -> Assessment {
 /// ```
 #[must_use = "the effect is the answer: it says whether the line only reads"]
 pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
-    Reading::new(command, shell, paths, true, false).effect()
+    Reading::new(command, shell, paths, Purpose::Effect).effect()
 }
 
 /// Show how `command`, run by `shell` with the directories in `paths`, was
@@ -509,7 +522,7 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
 /// ```
 #[must_use = "the explanation is the answer: it shows how the line was read"]
 pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
-    let reading = Reading::new(command, shell, paths, false, false);
+    let reading = Reading::new(command, shell, paths, Purpose::Classify);
     explain::explanation(command, shell, &reading)
 }
 
@@ -625,7 +638,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// ```
 #[must_use = "the paths are the answer: they are what the line reads"]
 pub fn effect_paths(command: &str, shell: Shell, paths: &Paths) -> Option<Vec<ReadPath>> {
-    let reading = Reading::new(command, shell, paths, true, false);
+    let reading = Reading::new(command, shell, paths, Purpose::Effect);
     if !matches!(reading.effect(), Effect::ReadsOnly(_)) {
         return None;
     }
