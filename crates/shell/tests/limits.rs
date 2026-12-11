@@ -988,7 +988,7 @@ fn a_script_after_the_recoveries_are_spent_is_not_parsed() {
 
 #[test]
 fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
-    // `MAX_ITEM_PAIRS` in `detect/files.rs`: `Copy-Item` and `Move-Item`
+    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`: `Copy-Item` and `Move-Item`
     // read each operand as the destination of the others, once for each
     // spelling, so 64 different paths are read and 65 are too many.
     for cmdlet in ["Copy-Item", "Move-Item"] {
@@ -1011,7 +1011,7 @@ fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
 
 #[test]
 fn the_most_paths_a_copy_that_may_land_anywhere_is_read_for_is_the_limit() {
-    // `MAX_ITEM_PAIRS` in `detect/files.rs`, for a copy from a bucket given
+    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`, for a copy from a bucket given
     // options the guard does not know the arity of: each word that is not a
     // bucket's may be where it lands, and is read with the names of every
     // word, so 64 different words (the two operands among them) are read and
