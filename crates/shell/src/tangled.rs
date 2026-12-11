@@ -25,6 +25,8 @@
 //! everything, so a mistake can only count more. The walk is one pass over
 //! the text.
 
+use std::ops::ControlFlow;
+
 use crate::unit::MAX_TREE_DEPTH;
 use crate::Shell;
 
@@ -522,148 +524,201 @@ impl Brackets {
 
 /// What a POSIX script's counts read (see the module comment).
 fn posix(bytes: &[u8]) -> Counted {
-    let mut counted = Counted::with_capacity(bytes.len());
-    let mut at = 0;
-    let (mut double, mut comment, mut dollar) = (false, false, false);
-    let mut waiting: Vec<Heredoc> = Vec::new();
-    let mut brackets = Brackets::default();
-    while let Some(&byte) = bytes.get(at) {
-        if comment && byte != b'\n' {
-            counted.push(byte, Kind::Comment);
-            at += 1;
-            continue;
+    let mut walk = Walk {
+        bytes,
+        counted: Counted::with_capacity(bytes.len()),
+        at: 0,
+        double: false,
+        comment: false,
+        dollar: false,
+        waiting: Vec::new(),
+        brackets: Brackets::default(),
+    };
+    while let Some(&byte) = bytes.get(walk.at) {
+        if let ControlFlow::Break(from) = walk.step(byte) {
+            return walk.counted.rest(bytes, from);
         }
-        comment = false;
-        if double {
-            match byte {
-                b'\\' => {
-                    counted.extend(bytes.get(at..at + 2).unwrap_or(&bytes[at..]), Kind::Text);
-                    at += 2;
-                }
-                b'"' => {
-                    counted.push(byte, Kind::Text);
-                    double = false;
-                    at += 1;
-                }
-                // A backquote's substitution in a string holds quotes and
-                // backslashes of its own.
-                b'`' => return counted.rest(bytes, at),
-                // A `$(` in a string is code up to its `)`, and the string
-                // goes on after it.
-                b'$' if bytes.get(at + 1) == Some(&b'(') => {
-                    counted.push(byte, Kind::Code);
-                    at = brackets.substitution(&mut counted, bytes, at + 1, true);
-                    double = false;
-                }
-                _ => {
-                    counted.push(byte, Kind::Text);
-                    at += 1;
-                }
-            }
-            continue;
+    }
+    walk.counted
+}
+
+/// The state of the walk over a POSIX script that [`posix`] makes. A method
+/// that returns `Break(from)` ends the walk: everything from `from` on is
+/// counted as code.
+struct Walk<'b> {
+    bytes: &'b [u8],
+    counted: Counted,
+    /// Where the walk stands.
+    at: usize,
+    /// Whether it is in a double-quoted string.
+    double: bool,
+    /// Whether it is in a comment, which ends at a line break.
+    comment: bool,
+    /// Whether the byte before was a `$`.
+    dollar: bool,
+    /// The here-documents the line started, whose bodies follow it.
+    waiting: Vec<Heredoc>,
+    brackets: Brackets,
+}
+
+impl Walk<'_> {
+    /// Count `byte`, at the position, as `kind` and move past it.
+    fn take(&mut self, byte: u8, kind: Kind) {
+        self.counted.push(byte, kind);
+        self.at += 1;
+    }
+
+    /// Count the two bytes at the position (an escape) as `kind`.
+    fn escape(&mut self, kind: Kind) {
+        let at = self.at;
+        self.counted.extend(
+            self.bytes.get(at..at + 2).unwrap_or(&self.bytes[at..]),
+            kind,
+        );
+        self.at += 2;
+    }
+
+    fn step(&mut self, byte: u8) -> ControlFlow<usize> {
+        if self.comment && byte != b'\n' {
+            self.take(byte, Kind::Comment);
+            return ControlFlow::Continue(());
         }
-        let after_dollar = std::mem::replace(&mut dollar, false);
+        self.comment = false;
+        if self.double {
+            return self.in_string(byte);
+        }
+        let after_dollar = std::mem::replace(&mut self.dollar, false);
+        let (bytes, at) = (self.bytes, self.at);
         match byte {
-            b'\\' => {
-                counted.extend(bytes.get(at..at + 2).unwrap_or(&bytes[at..]), Kind::Code);
-                at += 2;
-            }
+            b'\\' => self.escape(Kind::Code),
             b'\'' => match single_closed(bytes, at + 1, after_dollar) {
                 Some(end) => {
-                    counted.push(b'x', Kind::Code);
-                    at = end + 1;
+                    self.counted.push(b'x', Kind::Code);
+                    self.at = end + 1;
                 }
-                None => return counted.rest(bytes, at),
+                None => return ControlFlow::Break(at),
             },
             b'"' => {
-                counted.push(byte, Kind::Text);
-                double = true;
-                at += 1;
+                self.take(byte, Kind::Text);
+                self.double = true;
             }
             b'#' if at == 0 || breaks_word(bytes[at - 1]) => {
-                counted.push(byte, Kind::Comment);
-                comment = true;
-                at += 1;
+                self.take(byte, Kind::Comment);
+                self.comment = true;
             }
-            b'(' if after_dollar => at = brackets.substitution(&mut counted, bytes, at, false),
+            b'(' if after_dollar => {
+                self.at = self
+                    .brackets
+                    .substitution(&mut self.counted, bytes, at, false);
+            }
             b'(' => {
                 let arithmetic = bytes.get(at + 1) == Some(&b'(');
-                brackets.push(if arithmetic {
+                self.brackets.push(if arithmetic {
                     Bracket::Arithmetic
                 } else {
                     Bracket::Plain
                 });
-                counted.push(byte, Kind::Code);
-                at += 1;
+                self.take(byte, Kind::Code);
             }
-            b'[' if after_dollar || brackets.open.last() == Some(&Bracket::Square) => {
-                brackets.push(Bracket::Square);
-                counted.push(byte, Kind::Code);
-                at += 1;
+            b'[' if after_dollar || self.brackets.open.last() == Some(&Bracket::Square) => {
+                self.brackets.push(Bracket::Square);
+                self.take(byte, Kind::Code);
             }
             b')' | b']' => {
-                if brackets.close(byte) == Some(Bracket::Substitution { string: true }) {
-                    double = true;
+                if self.brackets.close(byte) == Some(Bracket::Substitution { string: true }) {
+                    self.double = true;
                 }
-                counted.push(byte, Kind::Code);
-                at += 1;
+                self.take(byte, Kind::Code);
             }
             // A `case` pattern closes with a `)` that opened nothing, which
             // in brackets would close the wrong one.
-            b'c' if !brackets.open.is_empty()
+            b'c' if !self.brackets.open.is_empty()
                 && (at == 0 || breaks_word(bytes[at - 1]))
                 && bytes[at..].starts_with(b"case")
                 && bytes.get(at + 4).is_none_or(|byte| breaks_word(*byte)) =>
             {
-                return counted.rest(bytes, at);
+                return ControlFlow::Break(at);
             }
-            b'<' => {
-                let run = bytes[at..].iter().take_while(|byte| **byte == b'<').count();
-                counted.extend(&bytes[at..at + run], Kind::Code);
-                at += run;
-                // In arithmetic, `<<` is a shift.
-                if run == 2 && brackets.arithmetic == 0 {
-                    let Some((heredoc, end)) = heredoc(bytes, at) else {
-                        return counted.rest(bytes, at);
-                    };
-                    counted.extend(&bytes[at..end], Kind::Code);
-                    at = end;
-                    waiting.push(heredoc);
-                }
-            }
-            b'\n' => {
-                counted.push(byte, Kind::Code);
-                at += 1;
-                // The bodies of the here-documents the line started follow
-                // it, in order.
-                for heredoc in waiting.drain(..) {
-                    let Some(close) = heredoc.body_end(bytes, at) else {
-                        return counted.rest(bytes, at);
-                    };
-                    if !close.exact {
-                        // The grammar ends the body at a line that starts
-                        // with the delimiter after the blanks at the start
-                        // of the line, and reads the rest of that line, and
-                        // what follows, as code.
-                        if !heredoc.literal(&bytes[at..close.line]) {
-                            counted.heredoc_body(&bytes[at..close.line]);
-                        }
-                        return counted.rest(bytes, close.line);
-                    }
-                    if !heredoc.literal(&bytes[at..close.end]) {
-                        counted.heredoc_body(&bytes[at..close.end]);
-                    }
-                    at = close.end;
-                }
-            }
+            b'<' => return self.angle(),
+            b'\n' => return self.heredoc_bodies(),
             _ => {
-                counted.push(byte, Kind::Code);
-                dollar = byte == b'$';
-                at += 1;
+                self.take(byte, Kind::Code);
+                self.dollar = byte == b'$';
             }
         }
+        ControlFlow::Continue(())
     }
-    counted
+
+    /// A byte in a double-quoted string.
+    fn in_string(&mut self, byte: u8) -> ControlFlow<usize> {
+        match byte {
+            b'\\' => self.escape(Kind::Text),
+            b'"' => {
+                self.take(byte, Kind::Text);
+                self.double = false;
+            }
+            // A backquote's substitution in a string holds quotes and
+            // backslashes of its own.
+            b'`' => return ControlFlow::Break(self.at),
+            // A `$(` in a string is code up to its `)`, and the string
+            // goes on after it.
+            b'$' if self.bytes.get(self.at + 1) == Some(&b'(') => {
+                self.counted.push(byte, Kind::Code);
+                self.at =
+                    self.brackets
+                        .substitution(&mut self.counted, self.bytes, self.at + 1, true);
+                self.double = false;
+            }
+            _ => self.take(byte, Kind::Text),
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// A run of `<`, which is a here-document's start when it is `<<`.
+    fn angle(&mut self) -> ControlFlow<usize> {
+        let (bytes, at) = (self.bytes, self.at);
+        let run = bytes[at..].iter().take_while(|byte| **byte == b'<').count();
+        self.counted.extend(&bytes[at..at + run], Kind::Code);
+        self.at += run;
+        // In arithmetic, `<<` is a shift.
+        if run == 2 && self.brackets.arithmetic == 0 {
+            let Some((heredoc, end)) = heredoc(bytes, self.at) else {
+                return ControlFlow::Break(self.at);
+            };
+            self.counted.extend(&bytes[self.at..end], Kind::Code);
+            self.at = end;
+            self.waiting.push(heredoc);
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// A line break, and the bodies of the here-documents the line started,
+    /// which follow it in order.
+    fn heredoc_bodies(&mut self) -> ControlFlow<usize> {
+        self.take(b'\n', Kind::Code);
+        let bytes = self.bytes;
+        for heredoc in self.waiting.drain(..) {
+            let at = self.at;
+            let Some(close) = heredoc.body_end(bytes, at) else {
+                return ControlFlow::Break(at);
+            };
+            if !close.exact {
+                // The grammar ends the body at a line that starts
+                // with the delimiter after the blanks at the start
+                // of the line, and reads the rest of that line, and
+                // what follows, as code.
+                if !heredoc.literal(&bytes[at..close.line]) {
+                    self.counted.heredoc_body(&bytes[at..close.line]);
+                }
+                return ControlFlow::Break(close.line);
+            }
+            if !heredoc.literal(&bytes[at..close.end]) {
+                self.counted.heredoc_body(&bytes[at..close.end]);
+            }
+            self.at = close.end;
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 /// How many bytes of the start of `body`, a here-document's body that is

@@ -8,6 +8,7 @@ use crate::launch::FIND_VALUED;
 use crate::unit::{has_flag, Arg, Unit};
 
 /// The table for a POSIX shell.
+#[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
 pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
     let args = unit.args.as_slice();
     match key {

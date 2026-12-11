@@ -400,11 +400,14 @@ pub(super) struct Reading<'a> {
 /// not take outside the work tree, except for the operands of `--no-index`,
 /// and what follows `--`, which are places.
 pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<Reading<'a>> {
-    let opts = opts(subcommand)?;
-    let (mut changes, mut unknown, mut no_index) = (false, false, false);
-    let mut paths: Vec<Cow<'a, Arg>> = Vec::new();
-    let mut operands: Vec<&Arg> = Vec::new();
-    let known = |text: &str| Cow::Owned(Arg::Known(text.to_string()));
+    let mut scan = Scan {
+        opts: opts(subcommand)?,
+        changes: false,
+        unknown: false,
+        no_index: false,
+        paths: Vec::new(),
+        operands: Vec::new(),
+    };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let (head, tail) = match arg {
@@ -414,96 +417,141 @@ pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<Reading<'a>>
                 true,
             ),
             Arg::Unknown(_) | Arg::Input | Arg::Null => {
-                unknown = true;
+                scan.unknown = true;
                 continue;
             }
         };
         if head == "--" && !tail {
-            paths.extend(iter.by_ref().map(Cow::Borrowed));
+            scan.paths.extend(iter.by_ref().map(Cow::Borrowed));
             break;
         }
         if let Some(long) = head.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            if tail && value.is_none() {
-                unknown = true;
-            } else if name == "output" {
-                changes = true;
-            } else if opts.files.contains(&name) {
-                match value {
-                    Some(_) if tail => paths.push(Cow::Borrowed(arg)),
-                    Some(value) => paths.push(known(value)),
-                    None => match iter.next() {
-                        Some(next) if dashed(next) => unknown = true,
-                        next => paths.extend(next.map(Cow::Borrowed)),
-                    },
-                }
-            } else if opts.valued.contains(&name) {
-                match value {
-                    Some(_) => unknown |= tail && !inert(arg),
-                    None => {
-                        unknown |= iter.next().is_some_and(|next| dashed(next) || !inert(next));
-                    }
-                }
-            } else if opts.flag(name) {
-                no_index |= name == "no-index";
-                unknown |= value.is_some() && tail && !inert(arg);
-            } else {
-                unknown = true;
-            }
+            scan.long(arg, long, tail, &mut iter);
         } else if let Some(bundle) = head.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
-            for (at, letter) in bundle.char_indices() {
-                let rest = &bundle[at + letter.len_utf8()..];
-                let attached = !rest.is_empty() || tail;
-                if opts.short_files.contains(letter) {
-                    if tail {
-                        paths.push(Cow::Borrowed(arg));
-                    } else if attached {
-                        paths.push(known(rest));
-                    } else {
-                        match iter.next() {
-                            Some(next) if dashed(next) => unknown = true,
-                            next => paths.extend(next.map(Cow::Borrowed)),
-                        }
-                    }
-                    break;
-                }
-                if opts.short_valued.contains(letter) {
-                    if attached {
-                        unknown |= tail && !inert(arg);
-                    } else {
-                        unknown |= iter.next().is_some_and(|next| dashed(next) || !inert(next));
-                    }
-                    break;
-                }
-                if opts.attached.contains(letter) {
-                    unknown |= tail && !inert(arg);
-                    break;
-                }
-                if !opts.shorts.contains(letter) && !letter.is_ascii_digit() {
-                    unknown = true;
-                    break;
-                }
-            }
+            scan.bundle(arg, bundle, tail, &mut iter);
         } else {
-            unknown |= tail;
-            operands.push(arg);
+            scan.unknown |= tail;
+            scan.operands.push(arg);
         }
     }
-    if no_index {
-        paths.extend(operands.iter().copied().map(Cow::Borrowed));
+    Some(scan.finish())
+}
+
+/// The state of reading the arguments of a git subcommand that only reads.
+struct Scan<'a> {
+    opts: &'static Opts,
+    /// An option that writes (`--output`).
+    changes: bool,
+    unknown: bool,
+    /// `--no-index`: the operands are places.
+    no_index: bool,
+    paths: Vec<Cow<'a, Arg>>,
+    operands: Vec<&'a Arg>,
+}
+
+impl<'a> Scan<'a> {
+    /// Take the file the next argument gives, which is unknown when it could
+    /// be an option.
+    fn file_next(&mut self, iter: &mut std::slice::Iter<'a, Arg>) {
+        match iter.next() {
+            Some(next) if dashed(next) => self.unknown = true,
+            next => self.paths.extend(next.map(Cow::Borrowed)),
+        }
     }
-    let effect = if changes {
-        Kind::Changes
-    } else if unknown {
-        Kind::Unknown
-    } else {
-        Kind::Reads
-    };
-    Some(Reading {
-        effect,
-        paths,
-        operands,
-    })
+
+    /// Whether the next argument, taken as the value of an option, may be
+    /// one or code that runs.
+    fn value_unread(iter: &mut std::slice::Iter<'a, Arg>) -> bool {
+        iter.next().is_some_and(|next| dashed(next) || !inert(next))
+    }
+
+    /// A long option (`long` is what follows its `--`), with the value it
+    /// holds or takes.
+    fn long(&mut self, arg: &'a Arg, long: &str, tail: bool, iter: &mut std::slice::Iter<'a, Arg>) {
+        let known = |text: &str| Cow::Owned(Arg::Known(text.to_string()));
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        if tail && value.is_none() {
+            self.unknown = true;
+        } else if name == "output" {
+            self.changes = true;
+        } else if self.opts.files.contains(&name) {
+            match value {
+                Some(_) if tail => self.paths.push(Cow::Borrowed(arg)),
+                Some(value) => self.paths.push(known(value)),
+                None => self.file_next(iter),
+            }
+        } else if self.opts.valued.contains(&name) {
+            match value {
+                Some(_) => self.unknown |= tail && !inert(arg),
+                None => self.unknown |= Self::value_unread(iter),
+            }
+        } else if self.opts.flag(name) {
+            self.no_index |= name == "no-index";
+            self.unknown |= value.is_some() && tail && !inert(arg);
+        } else {
+            self.unknown = true;
+        }
+    }
+
+    /// A bundle of short options (`bundle` is what follows its `-`).
+    fn bundle(
+        &mut self,
+        arg: &'a Arg,
+        bundle: &str,
+        tail: bool,
+        iter: &mut std::slice::Iter<'a, Arg>,
+    ) {
+        let opts = self.opts;
+        for (at, letter) in bundle.char_indices() {
+            let rest = &bundle[at + letter.len_utf8()..];
+            let attached = !rest.is_empty() || tail;
+            if opts.short_files.contains(letter) {
+                if tail {
+                    self.paths.push(Cow::Borrowed(arg));
+                } else if attached {
+                    self.paths.push(Cow::Owned(Arg::Known(rest.to_string())));
+                } else {
+                    self.file_next(iter);
+                }
+                break;
+            }
+            if opts.short_valued.contains(letter) {
+                if attached {
+                    self.unknown |= tail && !inert(arg);
+                } else {
+                    self.unknown |= Self::value_unread(iter);
+                }
+                break;
+            }
+            if opts.attached.contains(letter) {
+                self.unknown |= tail && !inert(arg);
+                break;
+            }
+            if !opts.shorts.contains(letter) && !letter.is_ascii_digit() {
+                self.unknown = true;
+                break;
+            }
+        }
+    }
+
+    fn finish(mut self) -> Reading<'a> {
+        if self.no_index {
+            self.paths
+                .extend(self.operands.iter().copied().map(Cow::Borrowed));
+        }
+        let effect = if self.changes {
+            Kind::Changes
+        } else if self.unknown {
+            Kind::Unknown
+        } else {
+            Kind::Reads
+        };
+        Reading {
+            effect,
+            paths: self.paths,
+            operands: self.operands,
+        }
+    }
 }
