@@ -10,6 +10,7 @@ use super::{bare_balance, Walker, OPAQUE};
 use crate::brace::{self, Made, Spelled};
 use crate::launch;
 use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg};
 
 /// A brace word spelled out: the arguments it is, instead of the `count`
@@ -157,18 +158,7 @@ pub(super) fn runs_command(node: Node<'_>) -> bool {
 /// A bare word as the program receives it: a backslash keeps the next
 /// character (`\rm` is `rm`).
 fn unescape(word: &str) -> String {
-    let mut value = String::with_capacity(word.len());
-    let mut chars = word.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(next) = chars.next() {
-                value.push(next);
-            }
-        } else {
-            value.push(c);
-        }
-    }
-    value
+    source_text::unescape_with(word, '\\')
 }
 
 /// `value`, the word at `node`, as the path it names when the `~` it starts
@@ -363,7 +353,7 @@ impl Walker<'_> {
     /// grammar cuts a word that has a substitution in backticks inside a
     /// list, or an escape after its `{`).
     pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> WordEnd {
-        let mut open = bare_balance(self.source.get(start..end).unwrap_or_default());
+        let mut open = bare_balance(source_text::slice(self.source, start..end));
         let (mut end, mut joined) = (end, 0);
         while open > 0 {
             let Some(next) = after.get(joined).filter(|next| next.start_byte() == end) else {
@@ -484,7 +474,7 @@ impl Walker<'_> {
     /// makes the whole word only known when it runs.
     fn cut_arg(&self, node: Node<'_>) -> Arg {
         let end = cut_chain(node, self.source).end;
-        let source = self.source.get(node.start_byte()..end).unwrap_or_default();
+        let source = source_text::slice(self.source, node.start_byte()..end);
         let mut template = String::new();
         let mut runs = false;
         let mut piece = Some(node);
@@ -645,7 +635,7 @@ impl Walker<'_> {
         let mut at = start;
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let gap = unescape_quoted(self.source.get(at..child.start_byte()).unwrap_or_default());
+            let gap = unescape_quoted(source_text::slice(self.source, at..child.start_byte()));
             value.push_str(&gap);
             template.push_str(&gap);
             let written = unit::text(&child, self.source);
@@ -674,7 +664,7 @@ impl Walker<'_> {
             }
             at = child.end_byte();
         }
-        let rest = unescape_quoted(self.source.get(at..end).unwrap_or_default());
+        let rest = unescape_quoted(source_text::slice(self.source, at..end));
         value.push_str(&rest);
         template.push_str(&rest);
         if partial {

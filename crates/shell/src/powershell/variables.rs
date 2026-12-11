@@ -12,6 +12,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use crate::powershell::kinds;
+use crate::source_text;
 use crate::unit;
 
 mod session;
@@ -339,11 +340,7 @@ impl Variables {
     /// Read the variables the line under `root` sets.
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
-        if !source
-            .get(root.byte_range())
-            .unwrap_or_default()
-            .contains('$')
-        {
+        if !source_text::slice(source, root.byte_range()).contains('$') {
             return Self::default();
         }
         let mut scan = Scan::new(root, source);

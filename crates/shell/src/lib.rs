@@ -68,6 +68,7 @@ mod posix;
 mod powershell;
 mod said;
 mod sed;
+mod source_text;
 mod startup;
 mod tangled;
 #[cfg(feature = "__testing")]

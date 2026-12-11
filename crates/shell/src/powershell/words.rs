@@ -8,6 +8,7 @@ use super::quoting::variable_word;
 use super::session::place_variable;
 use super::Walker;
 use crate::powershell::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg, Split};
 
 /// The one named child of `node`, when it has just one.
@@ -69,19 +70,10 @@ pub(super) fn comma_item(item: &str, source: &str) -> Arg {
     }
 }
 
+/// A bare word as PowerShell hands it on: a backtick keeps the next
+/// character.
 pub(super) fn unescape(text: &str) -> String {
-    let mut value = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c == '`' {
-            if let Some(next) = chars.next() {
-                value.push(next);
-            }
-        } else {
-            value.push(c);
-        }
-    }
-    value
+    source_text::unescape_with(text, '`')
 }
 
 /// What a parameter word is (`--execute='DROP TABLE t'`,
@@ -563,9 +555,10 @@ impl Walker<'_> {
                 let mut at = start;
                 let mut cursor = literal.walk();
                 for child in literal.named_children(&mut cursor) {
-                    let (before, made) = unescape_expandable(
-                        self.source.get(at..child.start_byte()).unwrap_or_default(),
-                    );
+                    let (before, made) = unescape_expandable(source_text::slice(
+                        self.source,
+                        at..child.start_byte(),
+                    ));
                     splits.extend(made);
                     value.push_str(&before);
                     if child.kind() != kinds::VARIABLE {
@@ -582,8 +575,7 @@ impl Walker<'_> {
                     }
                     at = child.end_byte();
                 }
-                let (rest, made) =
-                    unescape_expandable(self.source.get(at..end).unwrap_or_default());
+                let (rest, made) = unescape_expandable(source_text::slice(self.source, at..end));
                 splits.extend(made);
                 value.push_str(&rest);
                 // A string of nothing but `$null` is still the null value.

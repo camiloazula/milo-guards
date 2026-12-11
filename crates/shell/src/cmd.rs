@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage};
 use crate::Rule;
 
@@ -666,7 +667,7 @@ impl Walker<'_> {
             // does not (`rem.x`, `rem/x`, `rem,x`, `@rem=x`): what follows,
             // to the end of the line, is skipped too, with the line a caret
             // and a line break join to it.
-            let after = self.source.get(node.end_byte()..).unwrap_or_default();
+            let after = source_text::slice(self.source, node.end_byte()..);
             if after.starts_with(REM_ENDS) {
                 self.joined_after(node, first_line(after), level);
             }

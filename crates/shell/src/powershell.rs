@@ -396,12 +396,7 @@ impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
-        if self.split.placing.is_some() {
-            let written = self.source.get(range.clone()).unwrap_or_default();
-            self.split.spot(range, arg, written, whole)
-        } else {
-            None
-        }
+        self.split.spot_in(self.source, range, arg, whole)
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {

@@ -10,6 +10,7 @@ use super::{
     DELIMITERS,
 };
 use crate::cmd::kinds;
+use crate::source_text;
 use crate::unit;
 use crate::unit::Arg;
 
@@ -25,7 +26,7 @@ impl Walker<'_> {
         let Some(range) = span(pieces) else {
             return vec![Reading::program(Arg::Unknown(String::new()))];
         };
-        let whole = self.source.get(range.clone()).unwrap_or_default();
+        let whole = source_text::slice(self.source, range.clone());
         let raw = whole.trim_start_matches(DELIMITERS);
         let start = range.start + (whole.len() - raw.len());
         if raw.is_empty() {
@@ -222,11 +223,7 @@ impl Walker<'_> {
         let (Some(start), Some(end)) = (spans.get(first), spans.last()) else {
             return;
         };
-        let written = self
-            .source
-            .get(start.start..end.end)
-            .unwrap_or_default()
-            .to_string();
+        let written = source_text::slice(self.source, start.start..end.end).to_string();
         let mut joined = Some(String::new());
         for (at, arg) in args.iter().enumerate().skip(first) {
             let gap = at
@@ -255,10 +252,9 @@ impl Walker<'_> {
     /// One argument made of touching pieces.
     pub(super) fn value(&self, pieces: &[Node<'_>]) -> Arg {
         let source = match (pieces.first(), pieces.last()) {
-            (Some(first), Some(last)) => self
-                .source
-                .get(first.start_byte()..last.end_byte())
-                .unwrap_or_default(),
+            (Some(first), Some(last)) => {
+                source_text::slice(self.source, first.start_byte()..last.end_byte())
+            }
             _ => "",
         };
         let mut value = String::new();
@@ -289,7 +285,7 @@ impl Walker<'_> {
     pub(super) fn quoted_value(&self, target: Node<'_>) -> Arg {
         // The grammar ends the target at a space inside the quotes; cmd ends it
         // at the closing quote.
-        let rest = self.source.get(target.start_byte()..).unwrap_or_default();
+        let rest = source_text::slice(self.source, target.start_byte()..);
         let source = match rest.strip_prefix('"').and_then(|inner| inner.find('"')) {
             Some(close) => &rest[..close + 2],
             None => unit::text(&target, self.source),

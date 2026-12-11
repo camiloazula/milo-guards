@@ -212,6 +212,20 @@ impl Split {
         self.end_text();
     }
 
+    /// Keep the word at `range` of `source`, the text being read, as
+    /// [`Self::spot`] does, when the line is read for its ranges.
+    pub(crate) fn spot_in(
+        &mut self,
+        source: &str,
+        range: Range<usize>,
+        arg: &Arg,
+        whole: bool,
+    ) -> Option<usize> {
+        self.placing.as_ref()?;
+        let written = crate::source_text::slice(source, range.clone());
+        self.spot(range, arg, written, whole)
+    }
+
     /// Keep the word at `range` of the text being read, written `written`
     /// there, which the guard read as `arg`; its place in the spots. `whole`
     /// says the word is that one argument, not one of several it holds.

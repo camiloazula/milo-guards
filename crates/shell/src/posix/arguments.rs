@@ -14,6 +14,7 @@ use super::words::{
 use super::{bare_balance, Walker};
 use crate::launch;
 use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg};
 
 /// The words zsh reads another way with `extendedglob` on, where they stand
@@ -137,7 +138,7 @@ impl Walker<'_> {
     /// none), is a plain character there.
     fn translated_word(&mut self, arg: Node<'_>, string: Node<'_>, read: &mut Arguments) {
         let range = arg.start_byte()..string.end_byte();
-        let word = self.source.get(range.clone()).unwrap_or_default();
+        let word = source_text::slice(self.source, range.clone());
         if let Arg::Known(inner) = self.arg(string) {
             if inner.starts_with('~') {
                 read.readings.push(ZshReading {
@@ -167,10 +168,11 @@ impl Walker<'_> {
         read.args.push(match self.arg(next) {
             Arg::Known(text) => Arg::Known(format!("{{{text}")),
             _ => Arg::Unknown(
-                self.source
-                    .get(arg.end_byte().saturating_sub(1)..next.end_byte())
-                    .unwrap_or_default()
-                    .to_string(),
+                source_text::slice(
+                    self.source,
+                    arg.end_byte().saturating_sub(1)..next.end_byte(),
+                )
+                .to_string(),
             ),
         });
         // Words the shell reads apart from what the grammar read: each is in
@@ -269,7 +271,7 @@ impl Walker<'_> {
         let alts = self.lost_alternatives(&lost_ranges, before);
         if let Some(lost) = self.lost.as_ref().filter(|lost| lost.command == node.id()) {
             for (at, (range, word)) in lost.ranges.iter().zip(&lost.words).enumerate() {
-                let written = self.source.get(range.clone()).unwrap_or_default();
+                let written = source_text::slice(self.source, range.clone());
                 if only_reads_as_assignment(word, written) || quoted_time(word, written) {
                     read.lookalikes.push(before + at);
                 }
@@ -302,12 +304,12 @@ impl Walker<'_> {
             let start = first.start;
             let mut end = first.end;
             let mut last = each;
-            let mut open = bare_balance(self.source.get(start..end).unwrap_or_default());
+            let mut open = bare_balance(source_text::slice(self.source, start..end));
             while open > 0 {
                 let Some(next) = ranges.get(last + 1).filter(|next| next.start == end) else {
                     break;
                 };
-                open += bare_balance(self.source.get(next.start..next.end).unwrap_or_default());
+                open += bare_balance(source_text::slice(self.source, next.start..next.end));
                 end = next.end;
                 last += 1;
             }

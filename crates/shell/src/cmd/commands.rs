@@ -11,6 +11,7 @@ use super::{
 };
 use crate::cmd::kinds;
 use crate::powershell::native;
+use crate::source_text;
 use crate::unit::{Arg, Stage, Unit};
 use crate::{launch, unit, Rule, Shell};
 
@@ -50,10 +51,7 @@ impl Walker<'_> {
                 .is_some_and(|program| program.eq_ignore_ascii_case("rem"))
         }) {
             if let Some(range) = span(&word) {
-                let skipped = self
-                    .source
-                    .get(range.end..node.end_byte())
-                    .unwrap_or_default();
+                let skipped = source_text::slice(self.source, range.end..node.end_byte());
                 self.joined_after(node, skipped, level);
             }
         }
@@ -135,12 +133,7 @@ impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
-        if self.split.placing.is_some() {
-            let written = self.source.get(range.clone()).unwrap_or_default();
-            self.split.spot(range, arg, written, whole)
-        } else {
-            None
-        }
+        self.split.spot_in(self.source, range, arg, whole)
     }
 
     /// Keep the words of a command: its first word, `word`, as the program

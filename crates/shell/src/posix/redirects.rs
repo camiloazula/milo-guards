@@ -11,6 +11,7 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
 use crate::{Rule, Shell};
 
@@ -565,7 +566,7 @@ impl Walker<'_> {
                     .get(..from)
                     .and_then(|before| before.rfind('\n'))
                     .map_or(0, |newline| newline + 1);
-                let raw = self.source.get(from..end).unwrap_or_default();
+                let raw = source_text::slice(self.source, from..end);
                 // The delimiter is quoted when any part of it is: `'EOF'`,
                 // `"EOF"`, `\EOF`.
                 let quoted = kind(kinds::HEREDOC_START).is_some_and(|start| {

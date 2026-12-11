@@ -8,6 +8,7 @@ use super::{
     span, unescape, Itself, Walker, DELIMITERS,
 };
 use crate::cmd::kinds;
+use crate::source_text;
 use crate::unit;
 use crate::unit::Stage;
 
@@ -39,7 +40,7 @@ impl Walker<'_> {
         // cmd skips the `,`, `;` and `=` before the name and ends it at the
         // first one after, as at a space (see `Self::word`): `ca^ll,,rd` is
         // `call rd`.
-        let whole = self.source.get(range.clone()).unwrap_or_default();
+        let whole = source_text::slice(self.source, range.clone());
         let raw = whole.trim_start_matches(DELIMITERS);
         let (raw, rest) = match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
             Some(end) => (&raw[..end], raw[end..].trim_start_matches(DELIMITERS)),
@@ -70,11 +71,8 @@ impl Walker<'_> {
             .then(|| self.source.get(from..node.end_byte()))
             .flatten();
         let text = if spelled {
-            let before = self.source.get(from..range.start).unwrap_or_default();
-            let after = self
-                .source
-                .get(range.end..node.end_byte())
-                .unwrap_or_default();
+            let before = source_text::slice(self.source, from..range.start);
+            let after = source_text::slice(self.source, range.end..node.end_byte());
             let rest = if rest.is_empty() {
                 String::new()
             } else {
@@ -82,7 +80,7 @@ impl Walker<'_> {
             };
             format!("{before}{bare}{rest}{after}\n")
         } else {
-            let command = self.source.get(from..node.end_byte()).unwrap_or_default();
+            let command = source_text::slice(self.source, from..node.end_byte());
             format!("{command}\n")
         };
         let phase = percent::read(&text, &[], self.itself.defined());

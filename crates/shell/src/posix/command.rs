@@ -17,6 +17,7 @@ use crate::dotglob;
 use crate::extended::{self, Reading};
 use crate::launch;
 use crate::posix::kinds;
+use crate::source_text;
 use crate::startup::{self, Startup};
 use crate::unit::{self, Arg, Stage, Unit};
 use crate::{Rule, Shell};
@@ -304,13 +305,13 @@ impl Walker<'_> {
         // The grammar leaves a `-` that is the last word before a
         // here-document out of the tree (`cat a - <<EOF` has the argument
         // `a` only): it is an argument all the same.
-        let lost = dashes_before_heredoc(self.source.get(node.end_byte()..).unwrap_or_default());
+        let lost = dashes_before_heredoc(source_text::slice(self.source, node.end_byte()..));
         args.extend(std::iter::repeat_n(Arg::Known("-".to_string()), lost));
         // A here-document or here-string is the program's input. tree-sitter
         // drops a lone `-` before the redirect (`python3 - <<'PY'`), which
         // names that input, so it is put back when the lines above did not.
         let (input, from) = self.input(node)?;
-        let gap = self.source.get(node.start_byte()..from).unwrap_or_default();
+        let gap = source_text::slice(self.source, node.start_byte()..from);
         if lost == 0
             && gap.split_whitespace().any(|word| word == "-")
             && !args.iter().any(|arg| arg.known() == Some("-"))

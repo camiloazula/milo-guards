@@ -316,9 +316,8 @@ impl Walker<'_> {
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
         if self.split.placing.is_some() {
-            let written = self.source.get(range.clone()).unwrap_or_default();
             let end = range.end;
-            let at = self.split.spot(range, arg, written, whole);
+            let at = self.split.spot_in(self.source, range, arg, whole);
             // A `(D)` taken out after the word is the word's.
             if self.marks.contains(&end) {
                 self.split.spot_past_cut(at, end);

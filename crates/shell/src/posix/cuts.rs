@@ -9,6 +9,7 @@ use tree_sitter::Node;
 use super::{gap_has_escaped_blank, Walker};
 use crate::launch;
 use crate::posix::kinds;
+use crate::source_text;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -415,7 +416,7 @@ impl Walker<'_> {
                 break None;
             };
             taken += 1;
-            let written = source.get(at.clone()).unwrap_or_default();
+            let written = source_text::slice(source, at.clone());
             if launch::is_assignment(written) {
                 unknown.push(written.to_string());
                 continue;
