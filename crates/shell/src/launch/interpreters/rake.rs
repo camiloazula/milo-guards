@@ -166,124 +166,163 @@ pub(crate) struct RakeOptions {
 /// `--trace=[OUT]` and `--backtrace=[OUT]` take only what follows an `=`; a
 /// long one is read by any start of its name only it has.
 pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
-    let mut found = RakeOptions::default();
-    let mut iter = args.iter().peekable();
-    while let Some(arg) = iter.next() {
+    let mut reading = RakeReading {
+        words: args.iter().peekable(),
+        found: RakeOptions::default(),
+    };
+    while let Some(arg) = reading.words.next() {
         let Some(text) = arg.known() else {
-            found.unplaced = true;
-            return found;
+            reading.found.unplaced = true;
+            break;
         };
         if text == "--" {
-            // No more options, but rake still sets each `NAME=VALUE` that
-            // follows in its environment.
-            for arg in iter.by_ref() {
-                match arg.known() {
-                    None => found.unplaced = true,
-                    Some(text) => {
-                        if let Some((name, value)) = text.split_once('=') {
-                            found
-                                .variables
-                                .push((name.to_string(), Arg::Known(value.to_string())));
-                        }
-                    }
-                }
-            }
+            reading.set_variables_after_dashes();
             break;
         }
-        // The value an option that may have one takes: the next word, when it
-        // does not start with a dash.
-        let placed = |iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>| match iter.peek() {
-            Some(next) if next.known().is_some_and(|word| !word.starts_with('-')) => {
-                iter.next().cloned()
-            }
-            Some(next) if next.known().is_none() => iter.next().cloned(),
-            _ => None,
-        };
-        if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            let Some(name) = rake_long(name) else {
-                found.unplaced = true;
-                return found;
-            };
-            if name == "require" {
-                found.unplaced = true;
-                return found;
-            }
-            match name {
-                "system" => found.system = true,
-                "no-system" | "nosystem" => found.system = false,
-                _ => {}
-            }
-            let given = value.map(|value| Arg::Known(value.to_string()));
-            let value = if RAKE_CODE.contains(&name) || RAKE_VALUE.contains(&name) {
-                given.or_else(|| iter.next().cloned())
-            } else if RAKE_OPTIONAL.contains(&name) && !matches!(name, "backtrace" | "trace") {
-                given.or_else(|| placed(&mut iter))
-            } else {
-                given
-            };
-            if RAKE_CODE.contains(&name) {
-                found.pieces.extend(value);
-            } else if matches!(name, "rakelibdir" | "rakelib") {
-                found.lists.extend(value);
-            } else if matches!(name, "libdir" | "rakefile" | "directory") {
-                found.paths.extend(value);
-            }
+        let placed = if let Some(long) = text.strip_prefix("--") {
+            reading.long_option(long)
         } else if let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
-            for (at, letter) in bundle.char_indices() {
-                let rest = &bundle[at + letter.len_utf8()..];
-                match letter {
-                    'e' | 'p' | 'E' | 'I' | 'R' | 'r' => {
-                        if letter == 'r' {
-                            found.unplaced = true;
-                            return found;
-                        }
-                        let value = if rest.is_empty() {
-                            iter.next().cloned()
-                        } else {
-                            Some(Arg::Known(rest.to_string()))
-                        };
-                        if matches!(letter, 'e' | 'p' | 'E') {
-                            found.pieces.extend(value);
-                        } else if letter == 'R' {
-                            found.lists.extend(value);
-                        } else {
-                            found.paths.extend(value);
-                        }
-                        break;
-                    }
-                    'D' | 'C' | 'j' | 'f' | 'T' | 'W' => {
-                        let value = if rest.is_empty() {
-                            placed(&mut iter)
-                        } else {
-                            Some(Arg::Known(rest.to_string()))
-                        };
-                        if matches!(letter, 'C' | 'f') {
-                            found.paths.extend(value);
-                        }
-                        break;
-                    }
-                    'g' => found.system = true,
-                    'G' => found.system = false,
-                    'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 't' | 'v' | 'V' | 'X' | 'h'
-                    | 'H' => {}
-                    _ => {
-                        found.unplaced = true;
-                        return found;
+            reading.bundle(bundle)
+        } else {
+            if let Some((name, value)) = text.split_once('=') {
+                // `NAME=VALUE` is set in rake's environment (`\w+` as the
+                // name: a word of any other name sets nothing that a reader
+                // looks for).
+                reading
+                    .found
+                    .variables
+                    .push((name.to_string(), Arg::Known(value.to_string())));
+            }
+            true
+        };
+        if !placed {
+            break;
+        }
+    }
+    reading.found
+}
+
+/// The options of a rake line being read, one word at a time.
+struct RakeReading<'a> {
+    words: std::iter::Peekable<std::slice::Iter<'a, Arg>>,
+    found: RakeOptions,
+}
+
+impl RakeReading<'_> {
+    /// The value an option that may have one takes: the next word, when it
+    /// does not start with a dash.
+    fn placed(&mut self) -> Option<Arg> {
+        match self.words.peek() {
+            Some(next) if next.known().is_some_and(|word| !word.starts_with('-')) => {
+                self.words.next().cloned()
+            }
+            Some(next) if next.known().is_none() => self.words.next().cloned(),
+            _ => None,
+        }
+    }
+
+    /// After a `--` there are no more options, but rake still sets each
+    /// `NAME=VALUE` that follows in its environment.
+    fn set_variables_after_dashes(&mut self) {
+        for arg in self.words.by_ref() {
+            match arg.known() {
+                None => self.found.unplaced = true,
+                Some(text) => {
+                    if let Some((name, value)) = text.split_once('=') {
+                        self.found
+                            .variables
+                            .push((name.to_string(), Arg::Known(value.to_string())));
                     }
                 }
             }
-        } else if let Some((name, value)) = text.split_once('=') {
-            // `NAME=VALUE` is set in rake's environment (`\w+` as the name: a
-            // word of any other name sets nothing that a reader looks for).
-            found
-                .variables
-                .push((name.to_string(), Arg::Known(value.to_string())));
         }
     }
-    found
+
+    /// Read the long option `long`, the word without its `--`: whether it
+    /// could be placed.
+    fn long_option(&mut self, long: &str) -> bool {
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        let Some(name) = rake_long(name) else {
+            self.found.unplaced = true;
+            return false;
+        };
+        if name == "require" {
+            self.found.unplaced = true;
+            return false;
+        }
+        match name {
+            "system" => self.found.system = true,
+            "no-system" | "nosystem" => self.found.system = false,
+            _ => {}
+        }
+        let given = value.map(|value| Arg::Known(value.to_string()));
+        let value = if RAKE_CODE.contains(&name) || RAKE_VALUE.contains(&name) {
+            given.or_else(|| self.words.next().cloned())
+        } else if RAKE_OPTIONAL.contains(&name) && !matches!(name, "backtrace" | "trace") {
+            given.or_else(|| self.placed())
+        } else {
+            given
+        };
+        if RAKE_CODE.contains(&name) {
+            self.found.pieces.extend(value);
+        } else if matches!(name, "rakelibdir" | "rakelib") {
+            self.found.lists.extend(value);
+        } else if matches!(name, "libdir" | "rakefile" | "directory") {
+            self.found.paths.extend(value);
+        }
+        true
+    }
+
+    /// Read the letters of the bundle of short options `bundle`: whether they
+    /// could be placed.
+    fn bundle(&mut self, bundle: &str) -> bool {
+        for (at, letter) in bundle.char_indices() {
+            let rest = &bundle[at + letter.len_utf8()..];
+            match letter {
+                'r' => {
+                    self.found.unplaced = true;
+                    return false;
+                }
+                'e' | 'p' | 'E' | 'I' | 'R' => {
+                    let value = if rest.is_empty() {
+                        self.words.next().cloned()
+                    } else {
+                        Some(Arg::Known(rest.to_string()))
+                    };
+                    if matches!(letter, 'e' | 'p' | 'E') {
+                        self.found.pieces.extend(value);
+                    } else if letter == 'R' {
+                        self.found.lists.extend(value);
+                    } else {
+                        self.found.paths.extend(value);
+                    }
+                    break;
+                }
+                'D' | 'C' | 'j' | 'f' | 'T' | 'W' => {
+                    let value = if rest.is_empty() {
+                        self.placed()
+                    } else {
+                        Some(Arg::Known(rest.to_string()))
+                    };
+                    if matches!(letter, 'C' | 'f') {
+                        self.found.paths.extend(value);
+                    }
+                    break;
+                }
+                'g' => self.found.system = true,
+                'G' => self.found.system = false,
+                'A' | 'B' | 'n' | 'm' | 'N' | 'P' | 'q' | 's' | 't' | 'v' | 'V' | 'X' | 'h'
+                | 'H' => {}
+                _ => {
+                    self.found.unplaced = true;
+                    return false;
+                }
+            }
+        }
+        true
+    }
 }
 
 /// `rake -e CODE` (`--execute`, and `-p`, `--execute-print`, `-E`,
