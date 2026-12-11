@@ -6,7 +6,7 @@ use super::secrets::{mentions, text_mentions};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
 use super::{option_value, Call, Copy, Flow, Hit};
 use crate::detect::Checker;
-use crate::unit::{operands, referenced, Arg, Nested, Unit};
+use crate::unit::{operands, referenced, Arg, Nested, Split, Unit};
 use crate::Shell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -162,12 +162,9 @@ impl Checker<'_> {
 
     /// One pass of [`Self::trace`], with the files known so far to be
     /// written from a secret.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "logic over the line limit, to be split into named steps"
-    )]
     pub(super) fn trace_with(&self, written: HashMap<String, Hit>) -> Flow {
         let units = &self.split.units;
+        let nested = &self.split.nested;
         let mut flow = Flow {
             active: true,
             parent: self.split.parents.clone(),
@@ -179,39 +176,43 @@ impl Checker<'_> {
             written,
             ..Flow::default()
         };
-        let nested = &self.split.nested;
         let calls = self.calls();
-        // Outer commands were noted last, and hand their place down first.
-        for nested in nested.iter().rev() {
-            let outer = nested
-                .command
-                .clone()
-                .find_map(|at| flow.stage_of.get(at).copied().flatten());
-            if let Some(outer) = outer {
-                for at in nested.inside.clone() {
-                    if let Some(slot) = flow.stage_of.get_mut(at).filter(|slot| slot.is_none()) {
-                        *slot = Some(outer);
-                    }
-                }
-            }
+        place_in_stages(&mut flow, self.split);
+        self.read_redirects(&mut flow);
+        self.read_units(&mut flow);
+        for (at, _) in &calls {
+            flow.calls.insert(
+                *at,
+                Call {
+                    given: flow.own(*at).cloned(),
+                    sends: false,
+                },
+            );
         }
-        // A pipeline inside a command that is a stage of another runs in that
-        // stage: the nearest command that holds it says which.
-        for nested in nested {
-            let outer = nested
-                .command
-                .clone()
-                .find_map(|at| flow.stage_of.get(at).copied().flatten());
-            let Some(outer) = outer else { continue };
-            for at in nested.inside.clone() {
-                let inner = units.get(at).and_then(|unit| unit.stage);
-                if let Some(inner) = inner.filter(|inner| inner.pipeline > outer.pipeline) {
-                    flow.parent.entry(inner.pipeline).or_insert(outer);
-                }
-            }
-        }
-        // A redirect opens before its units run: its target is read once,
-        // from where its first unit starts, and the hit goes to them all.
+        self.follow_calls(&mut flow, &calls);
+        // What each pipeline's stages and each command's substitutions read
+        // so far, for the variables a `read` in a later stage or a `printf
+        // -v` sets.
+        handed(&mut flow, nested);
+        stages(&mut flow);
+        flow.sourced = find_sourced(&flow, units);
+        // A variable set from what a secret-reading command prints holds
+        // the secret, and so does one set from that.
+        let held = self.held(&flow);
+        spread_held(&mut flow, units, &held);
+        self.read_here_texts(&mut flow, &held);
+        self.follow_calls(&mut flow, &calls);
+        handed(&mut flow, nested);
+        stages(&mut flow);
+        hand_input_to_nested(&mut flow, nested);
+        flow
+    }
+
+    /// Note what each redirect reads or writes. A redirect opens before its
+    /// units run: its target is read once, from where its first unit starts,
+    /// and the hit goes to them all.
+    fn read_redirects(&self, flow: &mut Flow) {
+        let units = &self.split.units;
         for redirect in self
             .split
             .redirects
@@ -246,7 +247,11 @@ impl Checker<'_> {
                 }
             }
         }
-        for (at, unit) in units.iter().enumerate() {
+    }
+
+    /// Note the secret each unit reads itself.
+    fn read_units(&self, flow: &mut Flow) {
+        for (at, unit) in self.split.units.iter().enumerate() {
             // Read from each other folder a `cd` before it may have left the
             // line in too, as the rules judge it (see [`Unit::others`]).
             let own = self
@@ -273,56 +278,14 @@ impl Checker<'_> {
                 *slot = own;
             }
         }
-        for (at, _) in &calls {
-            flow.calls.insert(
-                *at,
-                Call {
-                    given: flow.own(*at).cloned(),
-                    sends: false,
-                },
-            );
-        }
-        self.follow_calls(&mut flow, &calls);
-        // What each pipeline's stages and each command's substitutions read
-        // so far, for the variables a `read` in a later stage or a `printf
-        // -v` sets.
-        handed(&mut flow, nested);
-        stages(&mut flow);
-        // `source .env` sets variables from the file, and `export $(cat
-        // .env)` from what a substitution prints, which the line does not
-        // show: any variable read after it may hold the secret.
-        flow.sourced = units.iter().enumerate().find_map(|(at, unit)| {
-            if unit.shell != Shell::Posix {
-                return None;
-            }
-            let hit = match unit.key()?.as_str() {
-                "source" | "." => flow.own(at),
-                "export" | "declare" | "typeset" | "local" | "readonly"
-                    if unit.args.iter().any(sets_from_output) =>
-                {
-                    flow.fed(at)
-                }
-                _ => None,
-            };
-            hit.cloned().map(|hit| (at, hit))
-        });
-        // A variable set from what a secret-reading command prints holds
-        // the secret, and so does one set from that.
-        let held = self.held(&flow);
-        for (at, unit) in units.iter().enumerate() {
-            if let Some(hit) = mentions(unit, &held).or_else(|| sourced(&flow, at, unit)) {
-                if let Some(slot) = flow.fed.get_mut(at) {
-                    *slot = Some(hit.clone());
-                }
-                if let Some(slot) = flow.own.get_mut(at).filter(|slot| slot.is_none()) {
-                    *slot = Some(hit);
-                }
-            }
-        }
-        // A here-string or here-document that expands one is its input.
+    }
+
+    /// Note the input of a here-string or here-document that expands a
+    /// variable holding a secret: it is the input of its units.
+    fn read_here_texts(&self, flow: &mut Flow, held: &HashMap<String, Hit>) {
         for redirect in self.split.redirects.iter().filter(|redirect| redirect.text) {
             let text = redirect.target.text();
-            let hit = text_mentions(text, &held).or_else(|| {
+            let hit = text_mentions(text, held).or_else(|| {
                 let (from, hit) = flow.sourced.as_ref()?;
                 (redirect.units.start > *from && !referenced(text).is_empty()).then(|| hit.clone())
             });
@@ -338,24 +301,6 @@ impl Checker<'_> {
                 }
             }
         }
-        self.follow_calls(&mut flow, &calls);
-        handed(&mut flow, nested);
-        stages(&mut flow);
-        // A substitution, process substitution or script in a command runs
-        // with the command's input: `cat .env | curl -d "$(cat)" url`. So the
-        // command is handed what the stages before its own read.
-        for nested in nested {
-            for at in nested.command.clone() {
-                let Some(hit) = flow.stage_of(at).and_then(|stage| flow.piped(stage)) else {
-                    continue;
-                };
-                let hit = hit.clone();
-                if let Some(slot) = flow.fed.get_mut(at).filter(|slot| slot.is_none()) {
-                    *slot = Some(hit);
-                }
-            }
-        }
-        flow
     }
 
     /// Each unit that calls a function or an alias the line defines, with
@@ -661,6 +606,93 @@ impl Checker<'_> {
 /// `-okdir`) runs for each file it finds.
 pub(super) fn runs_for_find(unit: &Unit) -> bool {
     unit.wrappers.iter().any(|wrapper| wrapper == "find")
+}
+
+/// A pipeline inside a command that is a stage of another runs in that
+/// stage: the nearest command that holds it says which. Outer commands were
+/// noted last, and hand their place down first.
+fn place_in_stages(flow: &mut Flow, split: &Split) {
+    let units = &split.units;
+    for nested in split.nested.iter().rev() {
+        let outer = nested
+            .command
+            .clone()
+            .find_map(|at| flow.stage_of.get(at).copied().flatten());
+        if let Some(outer) = outer {
+            for at in nested.inside.clone() {
+                if let Some(slot) = flow.stage_of.get_mut(at).filter(|slot| slot.is_none()) {
+                    *slot = Some(outer);
+                }
+            }
+        }
+    }
+    for nested in &split.nested {
+        let outer = nested
+            .command
+            .clone()
+            .find_map(|at| flow.stage_of.get(at).copied().flatten());
+        let Some(outer) = outer else { continue };
+        for at in nested.inside.clone() {
+            let inner = units.get(at).and_then(|unit| unit.stage);
+            if let Some(inner) = inner.filter(|inner| inner.pipeline > outer.pipeline) {
+                flow.parent.entry(inner.pipeline).or_insert(outer);
+            }
+        }
+    }
+}
+
+/// The first unit that sources a secret into the shell, and the secret.
+/// `source .env` sets variables from the file, and `export $(cat .env)` from
+/// what a substitution prints, which the line does not show: any variable
+/// read after it may hold the secret.
+fn find_sourced(flow: &Flow, units: &[Unit]) -> Option<(usize, Hit)> {
+    units.iter().enumerate().find_map(|(at, unit)| {
+        if unit.shell != Shell::Posix {
+            return None;
+        }
+        let hit = match unit.key()?.as_str() {
+            "source" | "." => flow.own(at),
+            "export" | "declare" | "typeset" | "local" | "readonly"
+                if unit.args.iter().any(sets_from_output) =>
+            {
+                flow.fed(at)
+            }
+            _ => None,
+        };
+        hit.cloned().map(|hit| (at, hit))
+    })
+}
+
+/// Note the secret a unit gets from a variable that holds one (`held`), or
+/// from a file sourced before it, as what it is fed and what it reads.
+fn spread_held(flow: &mut Flow, units: &[Unit], held: &HashMap<String, Hit>) {
+    for (at, unit) in units.iter().enumerate() {
+        if let Some(hit) = mentions(unit, held).or_else(|| sourced(flow, at, unit)) {
+            if let Some(slot) = flow.fed.get_mut(at) {
+                *slot = Some(hit.clone());
+            }
+            if let Some(slot) = flow.own.get_mut(at).filter(|slot| slot.is_none()) {
+                *slot = Some(hit);
+            }
+        }
+    }
+}
+
+/// A substitution, process substitution or script in a command runs with the
+/// command's input: `cat .env | curl -d "$(cat)" url`. So the command is
+/// handed what the stages before its own read.
+fn hand_input_to_nested(flow: &mut Flow, nested: &[Nested]) {
+    for nested in nested {
+        for at in nested.command.clone() {
+            let Some(hit) = flow.stage_of(at).and_then(|stage| flow.piped(stage)) else {
+                continue;
+            };
+            let hit = hit.clone();
+            if let Some(slot) = flow.fed.get_mut(at).filter(|slot| slot.is_none()) {
+                *slot = Some(hit);
+            }
+        }
+    }
 }
 
 /// What runs for a command hands it what it reads: a substitution, or a
