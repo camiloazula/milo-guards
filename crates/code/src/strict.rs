@@ -39,14 +39,18 @@ use tree_sitter::Node;
 mod perl_subset;
 
 use super::{Ancestor, Language};
-use crate::unit::{Budget, Parsed, MAX_TREE_DEPTH};
+#[cfg(feature = "perl")]
+use crate::unit::Parsed;
+use crate::unit::{Budget, MAX_TREE_DEPTH};
 
 mod javascript;
 mod python;
+#[cfg(feature = "ruby")]
 mod ruby;
 
 use self::javascript::javascript;
 use self::python::python;
+#[cfg(feature = "ruby")]
 use self::ruby::ruby;
 
 /// Whether `code` is read whole: nothing in it is outside the subset above.
