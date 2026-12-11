@@ -13,7 +13,7 @@ use super::words::literal_tilde;
 use super::Walker;
 use crate::dotglob;
 use crate::extended;
-use crate::launch;
+use crate::launch::{self, ShellFamily};
 use crate::startup;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
@@ -81,7 +81,7 @@ impl Walker<'_> {
             self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
-                let fish = self.split.dialect == Some("fish");
+                let fish = self.split.dialect == Some(ShellFamily::Fish);
                 self.split.note_append(name, value, source, fish, sure);
             } else {
                 self.split
@@ -236,7 +236,7 @@ impl Walker<'_> {
         // fish's `builtin set -x NAME …` is the `set` itself; a word of it
         // that is an option (`builtin -q set`) only asks.
         let (mut program, mut args) = (program, args);
-        while dialect == "fish" && program == Some("builtin") {
+        while dialect == ShellFamily::Fish && program == Some("builtin") {
             match args.split_first() {
                 Some((first, rest)) if first.known().is_some_and(|word| !word.starts_with('-')) => {
                     (program, args) = (first.known(), rest);
@@ -246,12 +246,12 @@ impl Walker<'_> {
         }
         let mut appends = false;
         let at = match (dialect, program) {
-            ("csh" | "tcsh", Some("setenv")) => 0,
-            ("csh" | "tcsh", Some("set")) => {
+            (ShellFamily::Csh | ShellFamily::Tcsh, Some("setenv")) => 0,
+            (ShellFamily::Csh | ShellFamily::Tcsh, Some("set")) => {
                 self.tied_set(args);
                 return;
             }
-            ("fish", Some("set")) => {
+            (ShellFamily::Fish, Some("set")) => {
                 let mut at = 0;
                 let (mut exports, mut unexports, mut reads) = (false, false, false);
                 while let Some(arg) = args.get(at) {
@@ -480,7 +480,7 @@ impl Walker<'_> {
                 let sure = !scoped && self.split.sure() && !locked;
                 if appends {
                     let source = unit::text(&assignment, self.source);
-                    let fish = self.split.dialect == Some("fish");
+                    let fish = self.split.dialect == Some(ShellFamily::Fish);
                     self.split.note_append(name, value, source, fish, sure);
                 } else {
                     // A command's own value in front of git, written from the

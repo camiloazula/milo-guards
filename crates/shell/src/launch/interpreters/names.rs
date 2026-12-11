@@ -3,37 +3,83 @@
 
 use crate::unit::Arg;
 
+/// The shells the guard tells apart: each reads its options and its script
+/// as it does, and a name that stands for another shell's (`rbash`, `posh`)
+/// is read as that shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellFamily {
+    Sh,
+    Bash,
+    Zsh,
+    Dash,
+    Ksh,
+    Mksh,
+    Ash,
+    Yash,
+    Hush,
+    Fish,
+    Csh,
+    Tcsh,
+}
+
 /// The POSIX shells, which run a script with `-c` or read one from their
 /// input, and the shell each other name is read as: a version of one (`bash5`,
 /// `zsh-5.9`, `ksh93`) is that shell, and so are `rbash`, `lksh`, `oksh`,
 /// `pdksh` and `posh` of the one they are made of.
-pub(super) const SHELLS: [(&str, &str); 17] = [
-    ("sh", "sh"),
-    ("bash", "bash"),
-    ("rbash", "bash"),
-    ("zsh", "zsh"),
-    ("dash", "dash"),
-    ("posh", "dash"),
-    ("ksh", "ksh"),
-    ("oksh", "ksh"),
-    ("pdksh", "ksh"),
-    ("mksh", "mksh"),
-    ("lksh", "mksh"),
-    ("ash", "ash"),
-    ("yash", "yash"),
-    ("hush", "hush"),
-    ("fish", "fish"),
-    ("csh", "csh"),
-    ("tcsh", "tcsh"),
+const SHELLS: [(&str, ShellFamily); 17] = [
+    ("sh", ShellFamily::Sh),
+    ("bash", ShellFamily::Bash),
+    ("rbash", ShellFamily::Bash),
+    ("zsh", ShellFamily::Zsh),
+    ("dash", ShellFamily::Dash),
+    ("posh", ShellFamily::Dash),
+    ("ksh", ShellFamily::Ksh),
+    ("oksh", ShellFamily::Ksh),
+    ("pdksh", ShellFamily::Ksh),
+    ("mksh", ShellFamily::Mksh),
+    ("lksh", ShellFamily::Mksh),
+    ("ash", ShellFamily::Ash),
+    ("yash", ShellFamily::Yash),
+    ("hush", ShellFamily::Hush),
+    ("fish", ShellFamily::Fish),
+    ("csh", ShellFamily::Csh),
+    ("tcsh", ShellFamily::Tcsh),
 ];
 
-/// The shell `key` is read as, by its name or a version or a build of it:
-/// `None` for a program that is no shell (`bashtop`, `zshdb`, `fishnet`).
+impl ShellFamily {
+    /// The shell `key` is read as, by its name or a version or a build of
+    /// it: `None` for a program that is no shell (`bashtop`, `zshdb`,
+    /// `fishnet`).
+    pub(crate) fn of(key: &str) -> Option<Self> {
+        SHELLS.iter().find_map(|(name, family)| {
+            let rest = key.strip_prefix(name)?;
+            named_build(rest).then_some(*family)
+        })
+    }
+
+    /// The name of the family, as the shell is called.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Sh => "sh",
+            Self::Bash => "bash",
+            Self::Zsh => "zsh",
+            Self::Dash => "dash",
+            Self::Ksh => "ksh",
+            Self::Mksh => "mksh",
+            Self::Ash => "ash",
+            Self::Yash => "yash",
+            Self::Hush => "hush",
+            Self::Fish => "fish",
+            Self::Csh => "csh",
+            Self::Tcsh => "tcsh",
+        }
+    }
+}
+
+/// The name of the shell `key` is read as (see [`ShellFamily::of`]): for a
+/// caller outside the launch layer, which compares shells by name.
 pub(crate) fn shell_family(key: &str) -> Option<&'static str> {
-    SHELLS.iter().find_map(|(name, family)| {
-        let rest = key.strip_prefix(name)?;
-        named_build(rest).then_some(*family)
-    })
+    ShellFamily::of(key).map(ShellFamily::name)
 }
 
 /// The words a build of a shell is named by after its name (`bash-static`).
@@ -70,7 +116,7 @@ pub(super) fn version(piece: &str) -> bool {
 
 /// Whether `key` is a POSIX shell (see [`shell_family`]).
 pub(crate) fn is_shell(key: &str) -> bool {
-    shell_family(key).is_some()
+    ShellFamily::of(key).is_some()
 }
 
 /// Language interpreters that read code from their input when given no

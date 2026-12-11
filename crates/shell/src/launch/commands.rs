@@ -1,7 +1,7 @@
 //! The words that start a command of their own (`coproc`, `time`, `!`, `{`,
 //! `repeat`), and the assignments that stand before a command.
 
-use super::{runs, Launch};
+use super::{runs, Launch, ShellFamily};
 use crate::unit::{Arg, Split, Unit};
 use std::borrow::Cow;
 
@@ -107,7 +107,7 @@ pub(super) const LOOKS_LIKE_ASSIGNMENT: &str = "runs a program named like a vari
 /// over (`time -p PATH=/tmp/e f`): it is a command with an assignment in front
 /// of it.
 pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
-    let fish = split.dialect == Some("fish");
+    let fish = split.dialect == Some(ShellFamily::Fish);
     let Some(first) = (0..unit.args.len().min(8)).find(|&at| assignment_at(unit, at, fish)) else {
         return;
     };
@@ -139,10 +139,10 @@ pub(super) fn coproc_groups(own: &[Arg]) -> usize {
 ///
 /// fish's `begin`, `and`, `or` and `not` start one too: each runs the
 /// command after the `NAME=value` words it is given, as `time` does.
-pub(super) fn starts_command(key: &str, dialect: Option<&str>) -> bool {
+pub(super) fn starts_command(key: &str, dialect: Option<ShellFamily>) -> bool {
     matches!(key, "time" | "!" | "repeat" | "nocorrect")
         || opens_group(key)
-        || (dialect == Some("fish") && matches!(key, "begin" | "and" | "or" | "not"))
+        || (dialect == Some(ShellFamily::Fish) && matches!(key, "begin" | "and" | "or" | "not"))
 }
 
 /// Whether `text` is a `{` stuck to a word (`{rm`), which zsh runs as a

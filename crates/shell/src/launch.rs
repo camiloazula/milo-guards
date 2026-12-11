@@ -73,7 +73,7 @@ pub(crate) use interpreters::{
     loads_rake_project, loads_ruby_libraries, long_option, options, own_args, pattern_places,
     perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake,
     runs_template, shell_family, single_dash, tool_loads, valued_options, Dashed, FishCodes,
-    Options, BUN_VALUES, DENO_VALUES,
+    Options, ShellFamily, BUN_VALUES, DENO_VALUES,
 };
 use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited};
 pub(crate) use named::{
@@ -263,9 +263,9 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
 /// that start a command of their own (`time`, `!`, `{`, zsh's `repeat`)
 /// hand it the assignments among `own`, the words before it (`time FOO=1
 /// cmd`).
-fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<&str>) -> bool {
+fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<ShellFamily>) -> bool {
     if starts_command(key, dialect) {
-        return (0..start).any(|at| assignment_at(unit, at, dialect == Some("fish")));
+        return (0..start).any(|at| assignment_at(unit, at, dialect == Some(ShellFamily::Fish)));
     }
     !matches!(
         key,

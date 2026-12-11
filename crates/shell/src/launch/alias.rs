@@ -1,6 +1,6 @@
 //! The aliases a line defines, and the uses of them it has after.
 
-use super::{add_launched, fish_aliases, Definition, MAX_FORKS};
+use super::{add_launched, fish_aliases, Definition, ShellFamily, MAX_FORKS};
 use crate::fish::Spelling;
 use crate::unit::{Arg, Split, Unit};
 use crate::{fish, unit, Rule, Shell};
@@ -15,7 +15,7 @@ use crate::{fish, unit, Rule, Shell};
 pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, depth: usize) {
     // Each name and value, and where the value is: the argument it is a
     // part of, by where it is in memory, and from where in it.
-    let fish = split.dialect == Some("fish");
+    let fish = split.dialect == Some(ShellFamily::Fish);
     let definitions: Vec<Definition> = split
         .units
         .get(shell_at)

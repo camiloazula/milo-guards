@@ -23,7 +23,7 @@
 //! alias and saves nothing, so a `-s` whose every operand is `NAME=BODY` is
 //! zsh's. Inside `fish -c` it is a save in either form.
 
-use super::interpreters::{fish_codes, shell_family};
+use super::interpreters::{fish_codes, ShellFamily};
 use crate::unit::Arg;
 
 /// What is known of the shell that reads the line.
@@ -227,7 +227,7 @@ const FUNCSAVE: [Opt; 3] = [
 /// builtins and functions above, which only a POSIX shell (`posix`) runs,
 /// and only when the code is not known to be another shell's.
 pub(super) fn written(key: &str, args: &[Arg], posix: bool, code: Code) -> Vec<Arg> {
-    if shell_family(key) == Some("fish") {
+    if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         return fish_codes(args).files;
     }
     if !posix || code == Code::Other {

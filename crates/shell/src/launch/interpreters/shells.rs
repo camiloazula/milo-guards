@@ -1,7 +1,7 @@
 //! What a POSIX shell, csh and `trap` run: a `-c` script, a script file or
 //! their input, and the options in front of them.
 
-use super::{bash_long, cluster, fish, is_stdin, long_option, shell_family, Launch};
+use super::{bash_long, cluster, fish, is_stdin, long_option, Launch, ShellFamily};
 use crate::located::Source;
 use crate::unit::{Arg, Reads};
 use crate::Shell;
@@ -12,9 +12,9 @@ use crate::Shell;
 /// does not know, or that means one thing in one shell of that name and
 /// another in another (`sh -O`), is not guessed at: the line is unknown.
 pub(crate) fn shell(key: &str, args: &[Arg], line: Shell) -> Launch {
-    match shell_family(key) {
-        Some("fish") => fish(key, args).unwrap_or_else(|| generic(key, args)),
-        Some("csh" | "tcsh") => csh(key, args, line),
+    match ShellFamily::of(key) {
+        Some(ShellFamily::Fish) => fish(key, args).unwrap_or_else(|| generic(key, args)),
+        Some(ShellFamily::Csh | ShellFamily::Tcsh) => csh(key, args, line),
         _ => generic(key, args),
     }
 }
@@ -32,13 +32,13 @@ pub(crate) enum Dashed {
 }
 
 pub(crate) fn single_dash(key: &str, text: &str) -> Dashed {
-    let family = shell_family(key);
+    let family = ShellFamily::of(key);
     let named = text
         .strip_prefix('-')
         .filter(|name| !name.starts_with('-') && bash_long(name));
     match (family, named) {
-        (Some("bash"), Some(_)) => Dashed::Long(format!("-{text}")),
-        (Some("sh"), Some(_)) => Dashed::Either,
+        (Some(ShellFamily::Bash), Some(_)) => Dashed::Long(format!("-{text}")),
+        (Some(ShellFamily::Sh), Some(_)) => Dashed::Either,
         _ => Dashed::No,
     }
 }

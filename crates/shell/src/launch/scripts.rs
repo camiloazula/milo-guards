@@ -3,7 +3,7 @@
 
 use super::{
     add_launched, aliases, command_after, define_aliases, fed, interpreters, is_shell, is_stdin,
-    runs_users_shell, shell_family, trap_inherited, unread_alias, unread_script, Launch, Operands,
+    runs_users_shell, trap_inherited, unread_alias, unread_script, Launch, Operands, ShellFamily,
 };
 use crate::fish::Spelling;
 use crate::located::Source;
@@ -113,8 +113,13 @@ pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
 /// The shell `key` is, when it is csh, tcsh or fish: the shells whose
 /// commands the guard reads with the POSIX grammar though they are not POSIX
 /// ones.
-pub(super) fn foreign_dialect(key: &str) -> Option<&'static str> {
-    shell_family(key).filter(|family| matches!(*family, "csh" | "tcsh" | "fish"))
+pub(super) fn foreign_dialect(key: &str) -> Option<ShellFamily> {
+    ShellFamily::of(key).filter(|family| {
+        matches!(
+            family,
+            ShellFamily::Csh | ShellFamily::Tcsh | ShellFamily::Fish
+        )
+    })
 }
 
 /// Whether `key` hands the script it is given to `/bin/sh`: `sh` and `posh`
@@ -125,7 +130,7 @@ pub(super) fn foreign_dialect(key: &str) -> Option<&'static str> {
 /// openSUSE, which keeps it in POSIX mode.
 pub(super) fn runs_sh(key: &str) -> bool {
     key.starts_with("posh")
-        || shell_family(key) == Some("sh")
+        || ShellFamily::of(key) == Some(ShellFamily::Sh)
         || matches!(
             key,
             "watch" | "git" | "npx" | "npm" | "pnpm" | "pnpx" | "pnx" | "yarn" | "bunx" | "mise"
@@ -193,9 +198,9 @@ pub(super) fn add_plain(
 /// other shell has the word, and what is not a shell (`eval`, `trap`) runs
 /// its script where it stands (`outer`).
 pub(super) fn time_is_program(key: &str, outer: bool, second: bool) -> bool {
-    match shell_family(key) {
-        Some("dash") if !key.starts_with("posh") => true,
-        Some("ash") => true,
+    match ShellFamily::of(key) {
+        Some(ShellFamily::Dash) if !key.starts_with("posh") => true,
+        Some(ShellFamily::Ash) => true,
         Some(_) => second,
         None if runs_sh(key) => second,
         None => outer,
@@ -326,7 +331,7 @@ pub(super) fn add_script(
                 (split.dialect, split.other_shell, split.plain_sh);
             if is_shell(key) {
                 split.dialect = foreign_dialect(key);
-                split.other_shell = split.dialect != Some("fish");
+                split.other_shell = split.dialect != Some(ShellFamily::Fish);
             } else if runs_users_shell(key) {
                 // The user's own shell, which may be fish, whatever shell's
                 // code the program is named in.

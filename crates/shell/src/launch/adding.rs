@@ -7,9 +7,9 @@ use super::{
     coproc_groups, coproc_opens_only, env_sets, fed, find_exec, fish_codes, fish_files,
     fish_launch, foreign_dialect, inner, is_assignment_word, is_ruby, is_shell, keeps_its_words,
     launch, loads_foreign, named, note_stepped_assignments, opens_group, repeat_opens_only,
-    ruby_moved, runs_users_shell, runs_variable, sets_environment, shell_family, split_input,
-    start, starts_command, time_is_program, tools, wrappers, zip_options, Hands, Launch, Operands,
-    MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
+    ruby_moved, runs_users_shell, runs_variable, sets_environment, split_input, start,
+    starts_command, time_is_program, tools, wrappers, zip_options, Hands, Launch, Operands,
+    ShellFamily, MAX_FISH_CODES, MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
@@ -171,7 +171,7 @@ fn read_program(
     // of the `repeat` before it runs the command after it.
     if key == "do" && unit.shell == Shell::Posix && std::mem::take(&mut split.repeat_do) {
         *given = Some(command_after(
-            Operands::of(&unit, split.dialect == Some("fish")),
+            Operands::of(&unit, split.dialect == Some(ShellFamily::Fish)),
             0,
             true,
         ));
@@ -322,7 +322,7 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
     }
     // What fish writes besides: its own output files, and what it keeps for
     // later shells.
-    let code = if split.dialect == Some("fish") {
+    let code = if split.dialect == Some(ShellFamily::Fish) {
         fish_files::Code::Fish
     } else if split.other_shell {
         fish_files::Code::Other
@@ -337,7 +337,7 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
 /// Whether `unit`, a fish, is given more commands than the line may give
 /// fish in all (see [`MAX_FISH_CODES`]), which is noted when it is.
 fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bool {
-    if shell_family(key) != Some("fish") {
+    if ShellFamily::of(key) != Some(ShellFamily::Fish) {
         return false;
     }
     let codes = fish_codes(&unit.args).codes.len();
@@ -367,7 +367,7 @@ fn next_launch(
     if key == "start" && unit.shell == Shell::Posix && (split.on_windows() || split.mounted()) {
         return git_bash_start(split, unit);
     }
-    let fish = split.dialect == Some("fish");
+    let fish = split.dialect == Some(ShellFamily::Fish);
     let launched = launch(key, unit, input, fish);
     let launched = if fish {
         fish_launch(key, unit, launched)
@@ -441,7 +441,7 @@ fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch
         key if unit.shell == Shell::Posix
             && (key == "coproc" || starts_command(key, split.dialect)) =>
         {
-            assigned_before(unit, launched, split.dialect == Some("fish"))
+            assigned_before(unit, launched, split.dialect == Some(ShellFamily::Fish))
         }
         _ => Vec::new(),
     };
@@ -564,7 +564,7 @@ fn add_commands(
         split.dialect = foreign_dialect(key);
         // A shell other than fish (`bash`, `zsh`, `tcsh`): what it is given
         // is not fish's.
-        split.other_shell = split.dialect != Some("fish");
+        split.other_shell = split.dialect != Some(ShellFamily::Fish);
     } else if runs_users_shell(key) {
         split.dialect = None;
         split.other_shell = false;

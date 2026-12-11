@@ -1,7 +1,7 @@
 //! The short options of a shell in one word (`-xec`) and its long options,
 //! read as the shell reads them.
 
-use super::{fish_option, fish_valued, shell_family};
+use super::{fish_option, fish_valued, ShellFamily};
 
 /// How a shell takes the rest of a word that has a letter taking a value.
 #[derive(Clone, Copy, PartialEq)]
@@ -31,8 +31,8 @@ pub(super) struct Letters {
 }
 
 pub(super) fn letters(key: &str) -> Letters {
-    match shell_family(key).unwrap_or(key) {
-        "bash" => Letters {
+    match ShellFamily::of(key) {
+        Some(ShellFamily::Bash) => Letters {
             known: Some("abcefhiklmnprstuvxBCDEHIPT"),
             valued: "oO",
             ambiguous: "",
@@ -41,43 +41,43 @@ pub(super) fn letters(key: &str) -> Letters {
         // `sh` may be bash, dash, zsh or any other: `O` takes a name in
         // bash and is a flag in zsh, `o` takes the rest of its word or the
         // next, and `T` takes a value in mksh.
-        "sh" => Letters {
+        Some(ShellFamily::Sh) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHP"),
             valued: "o",
             ambiguous: "OT",
             rest: Rest::Either,
         },
-        "dash" => Letters {
+        Some(ShellFamily::Dash) => Letters {
             known: Some("abcefhiklmnpqstuvxBCEHIPTV"),
             valued: "o",
             ambiguous: "",
             rest: Rest::NextWord,
         },
-        "ash" => Letters {
+        Some(ShellFamily::Ash) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHIPT"),
             valued: "o",
             ambiguous: "",
             rest: Rest::NextWord,
         },
-        "ksh" => Letters {
+        Some(ShellFamily::Ksh) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHIP"),
             valued: "o",
             ambiguous: "T",
             rest: Rest::Either,
         },
-        "yash" => Letters {
+        Some(ShellFamily::Yash) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHIPT"),
             valued: "o",
             ambiguous: "",
             rest: Rest::Either,
         },
-        "mksh" => Letters {
+        Some(ShellFamily::Mksh) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHIP"),
             valued: "oT",
             ambiguous: "",
             rest: Rest::IsValue,
         },
-        "zsh" => Letters {
+        Some(ShellFamily::Zsh) => Letters {
             known: None,
             valued: "o",
             ambiguous: "",
@@ -85,21 +85,21 @@ pub(super) fn letters(key: &str) -> Letters {
         },
         // `-c`'s value is its command (see [`fish_codes`]); `-C`, `-d`, `-D`,
         // `-f`, `-o` and `-p` take a value.
-        "fish" => Letters {
+        Some(ShellFamily::Fish) => Letters {
             known: Some("chilnNPv"),
             valued: "CdDfop",
             ambiguous: "",
             rest: Rest::IsValue,
         },
         // hush: the table of busybox's is not kept, and `-o` is not read.
-        "hush" => Letters {
+        Some(ShellFamily::Hush) => Letters {
             known: Some("cefilnsx"),
             valued: "",
             ambiguous: "o",
             rest: Rest::NextWord,
         },
         // csh and tcsh: `-D` of tcsh is `-Dname=value`.
-        _ => Letters {
+        Some(ShellFamily::Csh | ShellFamily::Tcsh) | None => Letters {
             known: Some("bcefFilmnqstvVxX"),
             valued: "D",
             ambiguous: "",
@@ -191,10 +191,12 @@ pub(crate) fn long_option(key: &str, text: &str) -> Long {
     let (name, value) = name
         .split_once('=')
         .map_or((name, None), |(name, value)| (name, Some(value)));
-    let (known, valued) = match shell_family(key).unwrap_or(key) {
-        "bash" | "sh" => (bash_long(name), matches!(name, "rcfile" | "init-file")),
-        "zsh" => (true, name == "emulate"),
-        "fish" => {
+    let (known, valued) = match ShellFamily::of(key) {
+        Some(ShellFamily::Bash | ShellFamily::Sh) => {
+            (bash_long(name), matches!(name, "rcfile" | "init-file"))
+        }
+        Some(ShellFamily::Zsh) => (true, name == "emulate"),
+        Some(ShellFamily::Fish) => {
             let option = fish_option(name);
             (option.is_some(), option.is_some_and(fish_valued))
         }
