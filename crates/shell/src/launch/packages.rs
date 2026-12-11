@@ -4,7 +4,7 @@
 //! (`shx`, `cross-env`, `concurrently`, `npm-run-all`), and the programs a
 //! package installs under another name (`aws-cdk` is `cdk`).
 
-use super::wrappers::subcommand;
+use super::wrappers::listed_subcommand;
 use super::{after_assignments, after_options, join, Launch, MAX_FORKS};
 use crate::located::Source;
 use crate::unit::{Arg, Unit, MAX_LEN};
@@ -277,7 +277,7 @@ pub(super) fn yarn_workspace(args: &[Arg], values: &[&str]) -> Option<Vec<Arg>> 
     let mut changed = false;
     while let Some(step) = args
         .get(at..)
-        .and_then(|rest| subcommand(rest, values, &["workspace", "workspaces"]))
+        .and_then(|rest| listed_subcommand(rest, values, &["workspace", "workspaces"]))
     {
         let word = |offset: usize| args.get(at + step + offset).and_then(Arg::known);
         let next = match (word(0), word(1)) {

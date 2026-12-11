@@ -30,7 +30,7 @@ exclude_re = [
     # looks at any wrapper: with `+` the walk may take off more wrappers
     # than the line allows, but the script is the first thing it reads, and
     # no wrapper stands in front of it, so no input differs.
-    '^crates/shell/src/launch\.rs:\d+:\d+: replace - with \+ in add_plain$',
+    '^crates/shell/src/launch/scripts\.rs:\d+:\d+: replace - with \+ in add_plain$',
     # The shell guard's `place_calls` keeps at most `MAX_ELSEWHERE` folders
     # for each function the line calls; they come only from `add_folder`,
     # which adds no folder only known when it runs and refuses one past

@@ -12,6 +12,7 @@ use super::variables::{Attributes, Carried, NodeOptions, Noted, RubyValue};
 use super::walk::{Assigned, Flag, Hidden, Nested, Opening, OpensFrom, Reaching, Redirect};
 use super::{Arg, Names, Stage, Unit, Write};
 use crate::extended::{AUTO_CD, EXTENDED_GLOB};
+use crate::launch::ShellFamily;
 use crate::located::{Placed, Placing};
 use crate::startup::Startup;
 use crate::{dotglob, extended, startup, Finding, Rule, Shell};
@@ -343,10 +344,9 @@ pub(crate) struct Split {
     /// from there does not say a `cd` failed or did not run.
     pub(crate) valued_others: HashSet<usize>,
     /// The shell whose commands are being read, when the grammar reads them
-    /// as POSIX ones and they are csh's, tcsh's or fish's (`"csh"`,
-    /// `"tcsh"`, `"fish"`): its `setenv` and `set -x` export a variable as
+    /// as POSIX ones and they are csh's, tcsh's or fish's: its `setenv` and `set -x` export a variable as
     /// `export` does.
-    pub(crate) dialect: Option<&'static str>,
+    pub(crate) dialect: Option<ShellFamily>,
     /// Whether the commands being read are known to be another shell's than
     /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
     /// (`set -U`, `alias -s`, `abbr`) are not read in them.
