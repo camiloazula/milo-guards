@@ -158,152 +158,148 @@ fn spell(code: &str) -> Option<String> {
     scan(code, true).or_else(|_| scan(code, false)).ok()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
+/// Spell `code` the POSIX way, with its blocks of `begin;` as groups when
+/// `blocks` says so.
 fn scan(code: &str, blocks: bool) -> Result<String, Fail> {
-    let mut out = String::with_capacity(code.len());
-    let mut frames = vec![Frame::Code {
-        open: None,
-        last: None,
-        groups: 0,
-        outer: None,
-    }];
-    let mut words = Words::commands();
-    let mut chars = code.chars().peekable();
-    // Whether the next character starts a word: where a `#` is a comment.
-    let mut starts = true;
-    while let Some(c) = chars.next() {
-        let was = std::mem::replace(&mut starts, false);
-        if matches!(frames.last().ok_or(Fail::Unsure)?, Frame::Double) {
-            match c {
-                '"' => {
-                    frames.pop();
-                    out.push(c);
-                }
-                '\\' => {
-                    out.push(c);
-                    if let Some(next) =
-                        chars.next_if(|next| matches!(next, '\\' | '"' | '$' | '\n'))
-                    {
-                        out.push(next);
-                    }
-                }
-                '$' if chars.peek() == Some(&'(') => {
-                    chars.next();
-                    open(&mut frames, &mut out, &mut words)?;
-                    starts = true;
-                }
-                '`' => return Err(Fail::Unsure),
-                _ => out.push(c),
+    Speller::new(code, blocks).run()
+}
+
+/// The state of one pass of [`scan`], with a method per kind of character.
+struct Speller<'a> {
+    out: String,
+    frames: Vec<Frame>,
+    words: Words,
+    chars: Scan<'a>,
+    /// Whether the next character starts a word: where a `#` is a comment.
+    starts: bool,
+    /// Whether the character being read started one.
+    was: bool,
+    blocks: bool,
+}
+
+impl<'a> Speller<'a> {
+    fn new(code: &'a str, blocks: bool) -> Self {
+        Self {
+            out: String::with_capacity(code.len()),
+            frames: vec![Frame::Code {
+                open: None,
+                last: None,
+                groups: 0,
+                outer: None,
+            }],
+            words: Words::commands(),
+            chars: code.chars().peekable(),
+            starts: true,
+            was: false,
+            blocks,
+        }
+    }
+
+    fn run(mut self) -> Result<String, Fail> {
+        while let Some(c) = self.chars.next() {
+            self.was = std::mem::replace(&mut self.starts, false);
+            if matches!(self.frames.last().ok_or(Fail::Unsure)?, Frame::Double) {
+                self.double(c)?;
+                continue;
             }
-            continue;
+            // A character that ends a word ends the one it is after.
+            if matches!(c, ' ' | '\t' | ';' | '\n' | '|' | '&' | '<' | '>' | ')')
+                && end_word(
+                    &mut self.words,
+                    &mut self.out,
+                    &mut self.chars,
+                    &mut self.frames,
+                    Some(c),
+                    self.blocks,
+                )? == Ended::Block
+            {
+                self.starts = true;
+                continue;
+            }
+            self.code(c)?;
         }
-        // A character that ends a word ends the one it is after.
-        if matches!(c, ' ' | '\t' | ';' | '\n' | '|' | '&' | '<' | '>' | ')')
-            && end_word(
-                &mut words,
-                &mut out,
-                &mut chars,
-                &mut frames,
-                Some(c),
-                blocks,
-            )? == Ended::Block
-        {
-            starts = true;
-            continue;
+        end_word(
+            &mut self.words,
+            &mut self.out,
+            &mut self.chars,
+            &mut self.frames,
+            None,
+            self.blocks,
+        )?;
+        match self.frames.as_slice() {
+            [Frame::Code {
+                open: None,
+                groups: 0,
+                ..
+            }] => Ok(self.out),
+            [Frame::Code { open: None, .. }] => Err(Fail::Blocks),
+            _ => Err(Fail::Unsure),
         }
+    }
+
+    /// A character in double quotes.
+    fn double(&mut self, c: char) -> Result<(), Fail> {
         match c {
+            '"' => {
+                self.frames.pop();
+                self.out.push(c);
+            }
             '\\' => {
-                words.touch(out.len(), false);
-                let next = chars.next().ok_or(Fail::Unsure)?;
-                if next == '\n' || next.is_ascii_punctuation() || next == ' ' {
-                    out.push('\\');
-                    out.push(next);
-                } else if next.is_ascii_alphanumeric() {
-                    let spelled = escape(next, &mut chars).ok_or(Fail::Unsure)?;
-                    // A digit before a redirect would make it one of a file
-                    // descriptor.
-                    if spelled.is_ascii_digit() && matches!(chars.peek(), Some('<' | '>')) {
-                        return Err(Fail::Unsure);
-                    }
-                    // An escape in the name of what reads as `NAME=value`
-                    // makes the word no assignment to fish, and plain text
-                    // would make it one to the grammar: it is spelled with a
-                    // backslash, which the grammar reads as no assignment
-                    // either.
-                    let name = words
-                        .word
-                        .as_ref()
-                        .and_then(|word| out.get(word.start..))
-                        .is_some_and(|word| !word.contains('='));
-                    if name && equals_ahead(&chars) {
-                        out.push('\\');
-                    }
-                    out.push(spelled);
-                } else {
-                    return Err(Fail::Unsure);
+                self.out.push(c);
+                if let Some(next) = self
+                    .chars
+                    .next_if(|next| matches!(next, '\\' | '"' | '$' | '\n'))
+                {
+                    self.out.push(next);
                 }
             }
+            '$' if self.chars.peek() == Some(&'(') => {
+                self.chars.next();
+                open(&mut self.frames, &mut self.out, &mut self.words)?;
+                self.starts = true;
+            }
+            '`' => return Err(Fail::Unsure),
+            _ => self.out.push(c),
+        }
+        Ok(())
+    }
+
+    /// A character among commands, after the ones that end a word.
+    fn code(&mut self, c: char) -> Result<(), Fail> {
+        match c {
+            '\\' => self.escaped()?,
             '\'' => {
-                words.touch(out.len(), false);
-                single(&mut chars, &mut out).ok_or(Fail::Unsure)?;
+                self.words.touch(self.out.len(), false);
+                single(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?;
             }
             '"' => {
-                words.touch(out.len(), false);
-                nest(&mut frames, Frame::Double)?;
-                out.push(c);
+                self.words.touch(self.out.len(), false);
+                nest(&mut self.frames, Frame::Double)?;
+                self.out.push(c);
             }
-            '$' if chars.peek() == Some(&'(') => {
-                chars.next();
-                words.touch(out.len(), false);
-                open(&mut frames, &mut out, &mut words)?;
-                starts = true;
+            '$' if self.chars.peek() == Some(&'(') => {
+                self.chars.next();
+                self.words.touch(self.out.len(), false);
+                open(&mut self.frames, &mut self.out, &mut self.words)?;
+                self.starts = true;
             }
             '(' => {
-                words.touch(out.len(), false);
-                open(&mut frames, &mut out, &mut words)?;
-                starts = true;
+                self.words.touch(self.out.len(), false);
+                open(&mut self.frames, &mut self.out, &mut self.words)?;
+                self.starts = true;
             }
-            ')' => {
-                let Some(Frame::Code {
-                    open: Some(at),
-                    last,
-                    groups: 0,
-                    outer,
-                }) = frames.pop()
-                else {
-                    return Err(Fail::Blocks);
-                };
-                // The substitution is a part of the word it is in.
-                words = outer.unwrap_or_default();
-                // A process substitution is one only among commands: in a
-                // double quote POSIX reads `<(` as text.
-                let among_commands = matches!(frames.last(), Some(Frame::Code { .. }));
-                close(&mut out, at, last, among_commands).ok_or(Fail::Unsure)?;
-            }
-            '>' => {
-                if let Redirect::Pipe(at, plain) =
-                    redirect_out(&mut chars, &mut out).ok_or(Fail::Unsure)?
-                {
-                    if let Some(Frame::Code { last, .. }) = frames.last_mut() {
-                        *last = Some((at, plain));
-                    }
-                    words.separate();
-                    starts = true;
-                }
-            }
+            ')' => self.close_substitution()?,
+            '>' => self.redirect_out()?,
             '<' => {
                 // `<?` is a read in fish 4.
-                if !out.ends_with('<') {
-                    chars.next_if_eq(&'?');
+                if !self.out.ends_with('<') {
+                    self.chars.next_if_eq(&'?');
                 }
-                out.push(c);
+                self.out.push(c);
             }
-            '&' if !was
-                && !out.ends_with(['<', '>', '&', '|'])
-                && chars.peek().is_some_and(|next| in_word(*next)) =>
+            '&' if !self.was
+                && !self.out.ends_with(['<', '>', '&', '|'])
+                && self.chars.peek().is_some_and(|next| in_word(*next)) =>
             {
                 // fish 3.4 and later: an `&` before a character of a word,
                 // in a word, is part of it; an earlier fish ends the word
@@ -312,58 +308,124 @@ fn scan(code: &str, blocks: bool) -> Result<String, Fail> {
                 return Err(Fail::Unsure);
             }
             '`' => return Err(Fail::Unsure),
-            '#' => {
-                if !was {
-                    // Part of a word, unless a redirect or a space fish and
-                    // the grammar may not agree on stands before it.
-                    let before = out.chars().next_back().ok_or(Fail::Unsure)?;
-                    if before == '<' || before == '>' || !before.is_ascii_graphic() {
-                        return Err(Fail::Unsure);
-                    }
-                    words.touch(out.len(), false);
-                    out.push(c);
-                    continue;
-                }
-                out.push(c);
-                for rest in chars.by_ref() {
-                    out.push(rest);
-                    if rest == '\n' {
-                        starts = true;
-                        words.separate();
-                        break;
-                    }
-                }
-                if let Some(Frame::Code { last, .. }) = frames.last_mut() {
-                    *last = Some((out.len(), false));
-                }
-            }
+            '#' => self.hash(c)?,
             '|' | '&' | ';' | '\n' => {
-                let plain = c == '|' && !out.ends_with(['|', '&']);
-                if let Some(Frame::Code { last, .. }) = frames.last_mut() {
-                    *last = Some((out.len(), plain));
-                }
-                out.push(c);
-                words.separate();
-                starts = true;
+                let plain = c == '|' && !self.out.ends_with(['|', '&']);
+                self.set_last(self.out.len(), plain);
+                self.out.push(c);
+                self.words.separate();
+                self.starts = true;
             }
             _ => {
-                starts = c == ' ' || c == '\t';
-                if !starts {
-                    words.touch(out.len(), true);
+                self.starts = c == ' ' || c == '\t';
+                if !self.starts {
+                    self.words.touch(self.out.len(), true);
                 }
-                out.push(c);
+                self.out.push(c);
             }
         }
+        Ok(())
     }
-    end_word(&mut words, &mut out, &mut chars, &mut frames, None, blocks)?;
-    match frames.as_slice() {
-        [Frame::Code {
-            open: None,
+
+    /// Record where the last stage of the commands in the innermost frame
+    /// ends, and whether it is a plain one.
+    fn set_last(&mut self, at: usize, plain: bool) {
+        if let Some(Frame::Code { last, .. }) = self.frames.last_mut() {
+            *last = Some((at, plain));
+        }
+    }
+
+    /// A backslash and the character after it.
+    fn escaped(&mut self) -> Result<(), Fail> {
+        self.words.touch(self.out.len(), false);
+        let next = self.chars.next().ok_or(Fail::Unsure)?;
+        if next == '\n' || next.is_ascii_punctuation() || next == ' ' {
+            self.out.push('\\');
+            self.out.push(next);
+        } else if next.is_ascii_alphanumeric() {
+            let spelled = escape(next, &mut self.chars).ok_or(Fail::Unsure)?;
+            // A digit before a redirect would make it one of a file
+            // descriptor.
+            if spelled.is_ascii_digit() && matches!(self.chars.peek(), Some('<' | '>')) {
+                return Err(Fail::Unsure);
+            }
+            // An escape in the name of what reads as `NAME=value`
+            // makes the word no assignment to fish, and plain text
+            // would make it one to the grammar: it is spelled with a
+            // backslash, which the grammar reads as no assignment
+            // either.
+            let name = self
+                .words
+                .word
+                .as_ref()
+                .and_then(|word| self.out.get(word.start..))
+                .is_some_and(|word| !word.contains('='));
+            if name && equals_ahead(&self.chars) {
+                self.out.push('\\');
+            }
+            self.out.push(spelled);
+        } else {
+            return Err(Fail::Unsure);
+        }
+        Ok(())
+    }
+
+    /// The `)` that ends a substitution.
+    fn close_substitution(&mut self) -> Result<(), Fail> {
+        let Some(Frame::Code {
+            open: Some(at),
+            last,
             groups: 0,
-            ..
-        }] => Ok(out),
-        [Frame::Code { open: None, .. }] => Err(Fail::Blocks),
-        _ => Err(Fail::Unsure),
+            outer,
+        }) = self.frames.pop()
+        else {
+            return Err(Fail::Blocks);
+        };
+        // The substitution is a part of the word it is in.
+        self.words = outer.unwrap_or_default();
+        // A process substitution is one only among commands: in a
+        // double quote POSIX reads `<(` as text.
+        let among_commands = matches!(self.frames.last(), Some(Frame::Code { .. }));
+        close(&mut self.out, at, last, among_commands).ok_or(Fail::Unsure)?;
+        Ok(())
+    }
+
+    /// A `>` and what makes it a redirect or a pipe.
+    fn redirect_out(&mut self) -> Result<(), Fail> {
+        if let Redirect::Pipe(at, plain) =
+            redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
+        {
+            self.set_last(at, plain);
+            self.words.separate();
+            self.starts = true;
+        }
+        Ok(())
+    }
+
+    /// A `#`: part of a word, or a comment to the end of the line.
+    fn hash(&mut self, c: char) -> Result<(), Fail> {
+        if !self.was {
+            // Part of a word, unless a redirect or a space fish and
+            // the grammar may not agree on stands before it.
+            let before = self.out.chars().next_back().ok_or(Fail::Unsure)?;
+            if before == '<' || before == '>' || !before.is_ascii_graphic() {
+                return Err(Fail::Unsure);
+            }
+            self.words.touch(self.out.len(), false);
+            self.out.push(c);
+            return Ok(());
+        }
+        self.out.push(c);
+        for rest in self.chars.by_ref() {
+            self.out.push(rest);
+            if rest == '\n' {
+                self.starts = true;
+                self.words.separate();
+                break;
+            }
+        }
+        self.set_last(self.out.len(), false);
+        Ok(())
     }
 }
 
