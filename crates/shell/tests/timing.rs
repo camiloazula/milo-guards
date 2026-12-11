@@ -1693,7 +1693,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
         // secret, a tenth of a millisecond each, half a second at the length
         // limit: the same one again (`placed` in `path.rs`), and each its
         // own, with letters and digits or with none (`could_pick` and
-        // `plain_matches` in core's `resolve.rs`).
+        // `plain_matches` in core's `resolve/matching.rs`).
         (
             Shell::PowerShell,
             Grows,
