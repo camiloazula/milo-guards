@@ -311,7 +311,7 @@ itself.
   protected paths, the secrets a caller names and `.git`. Those places also
   compare in either canonical spelling (Unicode's canonical equivalence: `é` as one character, or as `e`
   and a combining accent, which APFS and HFS+ open as one name), from the
-  Unicode 17.0 tables in `src/canonical.rs`; names whose marks differ stay
+  Unicode 17.0 tables in `src/canonical/` (one file per table); names whose marks differ stay
   apart. The workspace and the temporary folders compare
   as spelled on POSIX and by ASCII case on Windows, where matching too much
   would make another folder the agent's own: `C:\Users\me\worK` is not the

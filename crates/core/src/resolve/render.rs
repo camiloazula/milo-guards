@@ -1,0 +1,111 @@
+//! A path's key and absolute text, and where it is located.
+
+use super::device::device;
+use super::windows::verbatim;
+use super::windows::{drive, windows_root};
+use super::{Flavour, Loc, Resolver, Root, Spelling};
+use crate::spelling::glob::{self};
+use std::path::PathBuf;
+
+impl Resolver {
+    /// A string that is the same for two spellings of the one file, for
+    /// matching a script a line both writes and runs. `None` when `path` is
+    /// not one definite file: a device or a wildcard.
+    #[must_use]
+    pub fn key(&self, path: Spelling<'_>, flavour: Flavour) -> Option<String> {
+        let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        if device || glob::has_wildcard(path.text()) || self.elsewhere(path, flavour) {
+            return None;
+        }
+        self.locate(path, flavour).map(|loc| loc.key())
+    }
+
+    /// The absolute path `path` names, as it is spelled: `~` and `..` applied
+    /// and the working directory put in front of a relative one, and nothing
+    /// else read, so a symbolic link is not followed and a name is not folded
+    /// to the case the disk keeps. A Windows long path is written as the plain
+    /// path it names (`\\?\C:\x` is `C:\x`). `None` when the path is not one
+    /// definite place on a disk: a device, or a path on another drive's own
+    /// working directory (`D:x` from `C:`). A wildcard is not read: it is a
+    /// part of the name, so the caller says the folder it expands in.
+    #[must_use]
+    pub fn absolute(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
+        self.render_absolute(path, flavour, false)
+    }
+
+    /// The absolute path the system opens when it is handed `path`: like
+    /// [`absolute`](Self::absolute), with `~` expanded, `.` dropped and the
+    /// working directory put in front of a relative one, but a `..` is kept
+    /// where it was written. The system applies a `..` after it has followed
+    /// the link before it, so `link/../x` is the parent of what `link` points
+    /// to, not the folder `link` is in: only a caller that can look at the
+    /// disk can say where it lands, by walking the parts in order and
+    /// following each link before the next `..` (what `canonicalize` does). A
+    /// `..` with nothing above it (`/..`) is dropped, as the system does. `None`
+    /// in the same cases as `absolute`.
+    #[must_use]
+    pub fn opened(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
+        self.render_absolute(path, flavour, true)
+    }
+
+    pub(super) fn render_absolute(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        keep: bool,
+    ) -> Option<PathBuf> {
+        let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        if device || self.elsewhere(path, flavour) {
+            return None;
+        }
+        Some(PathBuf::from(
+            self.locate_dots(path, flavour, keep).render(),
+        ))
+    }
+
+    /// The plain path a Windows long path names (`\\?\C:\x` is `C:\x`,
+    /// `\\?\UNC\server\share\x` is `\\server\share\x`); `None` for a path
+    /// that is not one.
+    pub(super) fn plain(&self, path: Spelling<'_>, flavour: Flavour) -> Option<String> {
+        let Spelling::Plain(text) = path else {
+            return None;
+        };
+        if flavour != Flavour::Windows || verbatim(text).is_none() {
+            return None;
+        }
+        match windows_root(text)? {
+            (Root::Drive(letter), rest) => Some(format!("{letter}:\\{rest}")),
+            (Root::Unc(share), rest) => Some(format!("\\\\{}\\{rest}", share.replace('/', "\\"))),
+            (Root::Unix, _) => None,
+        }
+    }
+
+    /// Whether `path` is on a drive's own working directory (`C:x`, `C:`)
+    /// and the working directory is not on that drive, so which folder it
+    /// is depends on the process: known only when it runs.
+    pub(super) fn elsewhere(&self, path: Spelling<'_>, flavour: Flavour) -> bool {
+        let Spelling::Plain(text) = path else {
+            return false;
+        };
+        flavour == Flavour::Windows
+            && drive(text).is_some_and(|(letter, rest)| {
+                !rest.starts_with(flavour.separators())
+                    && !matches!(self.cwd.root, Root::Drive(cwd) if cwd == letter)
+            })
+    }
+
+    /// The location a path names, made absolute however it was spelled, and
+    /// landed (the first of [`landings`](Self::landings)); `None` for a
+    /// landing past the budget.
+    pub(super) fn locate(&self, path: Spelling<'_>, flavour: Flavour) -> Option<Loc> {
+        self.landings(path, flavour)
+            .into_iter()
+            .next()
+            .flatten()
+            .map(|landed| landed.loc.firm())
+    }
+}
