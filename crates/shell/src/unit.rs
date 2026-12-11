@@ -27,10 +27,9 @@ pub(crate) use args::{
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
-pub(crate) use limits::{
-    Recovery, LEXED_PIECE, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_LEXED, MAX_LEXED_BASE,
-    MAX_TREE_DEPTH,
-};
+pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
+#[cfg(feature = "__testing")]
+pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use locations::{moves_to, Dir};
 use locations::{others, same_folder, Folders};
 #[cfg(feature = "inline")]

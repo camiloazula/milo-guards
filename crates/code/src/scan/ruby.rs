@@ -14,6 +14,7 @@ mod tests;
 use self::lexer::RubyLexer;
 pub(crate) use self::raw::ruby_raw;
 pub(crate) use self::raw::ruby_refusal;
+#[cfg(feature = "__testing")]
 pub(crate) use self::raw::Raw;
 
 /// The most Ruby literals (strings, symbols, regular expressions, command
