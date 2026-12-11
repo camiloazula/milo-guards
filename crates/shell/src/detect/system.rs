@@ -38,7 +38,7 @@ impl Checker<'_> {
             }
             "icacls" | "cacls" => self.icacls(unit),
             "takeown" => {
-                if let Some(target) = value_after(args, &["/f", "/F"]) {
+                if let Some(target) = word_after_first(args, &["/f", "/F"]) {
                     self.permissions(unit, &[target], "takes ownership of");
                 }
             }
@@ -491,8 +491,13 @@ fn owner_and_targets(args: &[Arg]) -> (Option<&Arg>, Vec<&Arg>) {
     (first, iter.collect())
 }
 
-/// The argument after the first of `names`.
-fn value_after<'a>(args: &'a [Arg], names: &[&str]) -> Option<&'a Arg> {
+/// The argument right after the first one that is one of `names`.
+///
+/// It reads the whole argument list: `--` does not end it, and a value
+/// joined to the option with `=` or in the same word is not read, only the
+/// next argument. `last_option_value` in `send` and `option_value` in
+/// `launch` read an option by other rules.
+fn word_after_first<'a>(args: &'a [Arg], names: &[&str]) -> Option<&'a Arg> {
     let at = args
         .iter()
         .position(|arg| arg.known().is_some_and(|text| names.contains(&text)))?;

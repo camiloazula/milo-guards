@@ -9,7 +9,7 @@ use super::tables::{
 };
 use super::trace::runs_for_find;
 use super::web::named;
-use super::{option_value, Hit};
+use super::{last_option_value, Hit};
 use crate::detect::files::remote;
 use crate::detect::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
@@ -42,7 +42,7 @@ impl Checker<'_> {
                 .filter(|redirect| redirect.text && redirect.units.contains(&at))
                 .filter_map(|redirect| ansi_c(redirect.target.text())),
         );
-        let batch = option_value(&unit.args, "-b");
+        let batch = last_option_value(&unit.args, "-b");
         let from_input = batch.as_ref().is_none_or(|file| {
             file.known()
                 .is_some_and(|file| named(file, false).arg.known() == Some("-"))

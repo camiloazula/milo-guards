@@ -4,7 +4,7 @@
 use super::copies::{candidates, copied_by, network_device};
 use super::secrets::{mentions, text_mentions};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
-use super::{option_value, Call, Copy, Flow, Hit};
+use super::{last_option_value, Call, Copy, Flow, Hit};
 use crate::detect::Checker;
 use crate::unit::{operands, referenced, Arg, Nested, Split, Unit};
 use crate::Shell;
@@ -803,7 +803,7 @@ fn sets(unit: &Unit) -> Vec<String> {
                 &["-a", "-d", "-i", "-n", "-N", "-p", "-t", "-u"],
             ));
             names.extend(
-                option_value(args, "-a")
+                last_option_value(args, "-a")
                     .as_ref()
                     .and_then(Arg::known)
                     .map(str::to_string),
@@ -820,7 +820,7 @@ fn sets(unit: &Unit) -> Vec<String> {
                 .cloned()
                 .unwrap_or_else(|| "MAPFILE".to_string())]
         }
-        "printf" => option_value(args, "-v")
+        "printf" => last_option_value(args, "-v")
             .as_ref()
             .and_then(Arg::known)
             .map(str::to_string)
