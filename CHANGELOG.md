@@ -535,6 +535,14 @@ a caller is here, what it changes inside a guard is in the commits.
   with one was `unreadable` already (a terminal acts on it), and is, with
   `unknown` beside it where a scanner asks; none became `safe`.
 
+- `milo-guards-shell`: the guard reads a program's options with one reader
+  now, not six that disagreed. Answers that moved: `su -fc CMD` (a bundle) and
+  `su` or `fzf --preview` given a value that is only known when it runs are
+  read as running that command; `grep -2r KEY ~` is read as recursive (a bundle
+  that starts with a digit was not); `read -ra NAME` is read as filling the
+  array `NAME`; and `sftp -qb FILE` is read as taking its commands from `FILE`, not from the
+  input before it, where `-b` alone already was. No other answer moved.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and
