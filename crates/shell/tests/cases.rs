@@ -373,19 +373,45 @@ fn every_case_file_is_checked_by_the_test_file_of_its_name() {
         .iter()
         .filter(|name| {
             let call = format!("common::cases::check(\"{name}\")");
-            std::fs::read_to_string(tests.join(format!("{name}.rs")))
-                .map_or(true, |source| !source.contains(&call))
+            !test_source(&tests, name).contains(&call)
         })
         .map(|name| format!("tests/cases/{name}.cases: tests/{name}.rs does not call `common::cases::check(\"{name}\")`"))
         .collect();
     assert!(unchecked.is_empty(), "{}", unchecked.join("\n"));
 }
 
+/// The source of the test of the case file `name` in `tests`: `NAME.rs`, or
+/// every file of the folder `NAME/` when the test is split into modules.
+fn test_source(tests: &std::path::Path, name: &str) -> String {
+    let mut source = std::fs::read_to_string(tests.join(format!("{name}.rs"))).unwrap_or_default();
+    let mut folders = vec![tests.join(name)];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                source.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
+            }
+        }
+    }
+    source
+}
+
 /// The build a case file's test runs in: the `#![cfg(...)]` its test file
 /// starts with (`inline_off.rs` runs without the `inline` feature), or none.
 fn build(name: &str) -> String {
     let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    std::fs::read_to_string(tests.join(format!("{name}.rs")))
+    let file = tests.join(format!("{name}.rs"));
+    let file = if file.is_file() {
+        file
+    } else {
+        tests.join(name).join("main.rs")
+    };
+    std::fs::read_to_string(file)
         .unwrap_or_default()
         .lines()
         .find(|line| line.starts_with("#![cfg("))
