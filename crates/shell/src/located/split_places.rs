@@ -4,7 +4,10 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Cut, Edit, Fit, From, Here, Kind, Launcher, Map, Placed, Placing, Source, Spot, Text};
+use super::{
+    Cut, Edit, Fit, From, Here, Kind, Launcher, Map, Placed, Placing, Source, Spot, Text,
+    Uncompared,
+};
 use crate::unit::{Arg, Split};
 
 impl Split {
@@ -281,7 +284,7 @@ impl Split {
     /// here.
     #[inline(never)]
     pub(crate) fn placed_here(&self) -> Placed {
-        Placed(
+        Uncompared(
             self.placing
                 .as_deref()
                 .map(|placing| Rc::new(placing.here())),

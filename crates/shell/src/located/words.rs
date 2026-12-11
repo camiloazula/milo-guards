@@ -40,16 +40,24 @@ pub(crate) struct Words {
     pub(crate) args: Vec<Option<usize>>,
 }
 
-/// [`Words`], on a unit. It takes no part in what the unit is (see
-/// [`Placed`]).
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Worded(pub(crate) Option<Rc<Words>>);
+/// A value that takes no part in what the thing that holds it is: any two are
+/// equal. A unit holds where it was read from, and a launch the arguments a
+/// script was made of, and two the same but for those are the same, so the
+/// walk, which compares them, reads the line the same way whether or not it
+/// keeps them.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Uncompared<T>(pub(crate) T);
 
-impl PartialEq for Worded {
+impl<T> PartialEq for Uncompared<T> {
+    /// Always equal: the value is no part of what is compared.
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
+
+/// [`Words`], on a unit. It takes no part in what the unit is (see
+/// [`Placed`]).
+pub(crate) type Worded = Uncompared<Option<Rc<Words>>>;
 
 impl Worded {
     /// The words of what is left of a unit when its first `start` arguments
@@ -117,14 +125,7 @@ pub(crate) struct Here {
 /// ranges. It takes no part in what the unit is: two units the same but for
 /// where they are written are the same, so the walk, which compares units,
 /// reads the line the same way whether or not it keeps them.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Placed(pub(crate) Option<Rc<Here>>);
-
-impl PartialEq for Placed {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
+pub(crate) type Placed = Uncompared<Option<Rc<Here>>>;
 
 /// A text the walk is reading, and where it is in the line.
 #[derive(Debug)]
@@ -147,19 +148,13 @@ pub(super) struct Text {
 /// what follows `--eval=`), or a run of arguments joined by a space
 /// (`eval rm -rf ~`). Told by where the arguments are in memory, never by
 /// what they read as. It takes no part in what a launch is.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Source(pub(super) Option<Cut>);
+pub(crate) type Source = Uncompared<Option<Cut>>;
 
+/// How a script is cut out of the arguments of the unit that runs it.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum Cut {
+pub(crate) enum Cut {
     Arg { at: usize, offset: usize },
     Join { first: usize, count: usize },
-}
-
-impl PartialEq for Source {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
 }
 
 /// Where `arg` is in memory.

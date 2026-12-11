@@ -36,7 +36,7 @@ pub(crate) use self::map::{diffed, verified, Edit, Fit, Map};
 pub use self::resolve::Covers;
 pub(crate) use self::resolve::{counted, locate, Ident, Origin, Owned};
 use self::words::{Cut, Text};
-pub(crate) use self::words::{Here, Kind, Placed, Source, Spot, Worded};
+pub(crate) use self::words::{Here, Kind, Placed, Source, Spot, Uncompared, Worded};
 
 /// Where the script or code about to be read comes from (see
 /// [`Split::launch`]): a part of one word, from where in its value it
@@ -352,13 +352,13 @@ mod tests {
         let Some(value) = args[0].known() else {
             unreachable!("a known argument");
         };
-        let Source(Some(Cut::Arg { at, offset })) = Source::part(&args[0], &value[7..]) else {
+        let Uncompared(Some(Cut::Arg { at, offset })) = Source::part(&args[0], &value[7..]) else {
             unreachable!("a part of the argument");
         };
         assert_eq!((Source::index(at, &args), offset), (Some(0), 7));
         // The same text elsewhere is no part of it.
         assert!(Source::part(&args[0], "rm").0.is_none());
-        let Source(Some(Cut::Arg { at, .. })) = Source::arg(&args[1]) else {
+        let Uncompared(Some(Cut::Arg { at, .. })) = Source::arg(&args[1]) else {
             unreachable!("an argument");
         };
         assert_eq!(Source::index(at, &args), Some(1));
