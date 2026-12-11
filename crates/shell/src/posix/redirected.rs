@@ -265,7 +265,7 @@ impl Walker<'_> {
         });
         run.after.push(PartUnits {
             node: part,
-            inside: vec![first..self.split.units.len()],
+            inside: std::iter::once(first..self.split.units.len()).collect(),
         });
     }
 

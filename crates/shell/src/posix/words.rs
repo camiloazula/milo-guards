@@ -149,7 +149,7 @@ pub(super) fn heredoc_fed(raw: &str, strips: bool, quoted: bool, runs: bool) -> 
 pub(super) fn runs_command(node: Node<'_>) -> bool {
     let mut runs = false;
     unit::for_each_node(node, |inner| {
-        runs |= inner.kind() == kinds::COMMAND_SUBSTITUTION
+        runs |= inner.kind() == kinds::COMMAND_SUBSTITUTION;
     });
     runs
 }

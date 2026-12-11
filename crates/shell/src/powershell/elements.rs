@@ -26,16 +26,21 @@ struct Dangling {
     arg_index: usize,
 }
 
-/// What the elements of one command have been read as, and what the next
-/// one needs to know of the ones before it.
-pub(super) struct ElementReader<'k> {
+/// The program an element reader reads the elements of.
+struct Program<'k> {
     /// The key of the program, when it is known.
-    program_key: Option<&'k str>,
+    key: Option<&'k str>,
     /// Whether this is the first reading of the name, which reads again only
     /// what the program changes after it.
     first: bool,
     /// Whether the program is a native one, not a cmdlet.
     native: bool,
+}
+
+/// What the elements of one command have been read as, and what the next
+/// one needs to know of the ones before it.
+pub(super) struct ElementReader<'k> {
+    program: Program<'k>,
     pub(super) args: Vec<Arg>,
     pub(super) shapes: Vec<blocks::Shape>,
     /// Whether an argument is a download, as `iex (iwr url)` runs one.
@@ -56,9 +61,11 @@ pub(super) struct ElementReader<'k> {
 impl<'k> ElementReader<'k> {
     pub(super) fn new(program_key: Option<&'k str>, first: bool) -> Self {
         Self {
-            program_key,
-            first,
-            native: !program_key.is_some_and(is_cmdlet),
+            program: Program {
+                key: program_key,
+                first,
+                native: !program_key.is_some_and(is_cmdlet),
+            },
             args: Vec::new(),
             shapes: Vec::new(),
             downloads: false,
@@ -150,7 +157,7 @@ impl Walker<'_> {
         // A native program is not handed `$null` at all: the arguments after
         // it move up (`git $null push` is `git push`). A cmdlet binds it, and
         // a string that holds it is a value.
-        if reader.native && self.is_null(element) {
+        if reader.program.native && self.is_null(element) {
             return false;
         }
         // A `1>` word and the file after it are a redirect, not arguments
@@ -207,7 +214,7 @@ impl Walker<'_> {
         let (own, rest) = verbatim
             .split_once('|')
             .map_or((verbatim, None), |(own, rest)| (own, Some(rest)));
-        let key = reader.program_key.unwrap_or_default();
+        let key = reader.program.key.unwrap_or_default();
         for word in native::words(key, &reader.args, own) {
             let arg = if key == "cmd" {
                 Arg::Known(word)
@@ -217,7 +224,7 @@ impl Walker<'_> {
             reader.args.push(arg);
             reader.shapes.push(blocks::Shape::default());
         }
-        if let Some(rest) = rest.filter(|_| reader.first) {
+        if let Some(rest) = rest.filter(|_| reader.program.first) {
             unit::script(self.split, rest, Shell::PowerShell, self.depth + 1);
         }
     }
@@ -256,7 +263,7 @@ impl Walker<'_> {
             return;
         }
         attach_colon(&mut reader.args);
-        if reader.native
+        if reader.program.native
             && text == ":"
             && reader.after_argument
             && reader.last_end == Some(element.start_byte())
@@ -273,7 +280,7 @@ impl Walker<'_> {
                 &mut reader.args,
                 &mut reader.shapes,
                 item,
-                reader.program_key,
+                reader.program.key,
                 index > 0,
             );
         }
@@ -323,7 +330,7 @@ impl Walker<'_> {
                 &mut reader.args,
                 &mut reader.shapes,
                 element,
-                reader.program_key,
+                reader.program.key,
                 joined,
             );
         }

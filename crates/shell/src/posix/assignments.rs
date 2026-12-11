@@ -40,7 +40,7 @@ pub(super) fn assigned_names<'t>(
                 names.extend(node.child_by_field_name("name").map(|name| {
                     let text = unit::text(&name, source);
                     text.split('[').next().unwrap_or(text).to_string()
-                }))
+                }));
             }
             // `: ${CDPATH:=/}` sets it when it is empty.
             kinds::EXPANSION => names.extend(default_set(unit::text(&node, source))),

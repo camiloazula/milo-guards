@@ -483,7 +483,7 @@ impl Walker<'_> {
             // `(( GLOBIGNORE++ ))`, `(( --GLOBIGNORE ))`: an empty variable
             // becomes 1 or -1.
             kinds::POSTFIX_EXPRESSION | kinds::UNARY_EXPRESSION => {
-                self.counted_node(node, stage, level)
+                self.counted_node(node, stage, level);
             }
             // What may not run, may run more than once, or runs when the
             // line calls it. A function body or a loop may run after the
@@ -591,7 +591,7 @@ impl Walker<'_> {
             match child.kind() {
                 kinds::FILE_REDIRECT => self.walk_redirect_from(*child, stage, level, from.clone()),
                 kinds::HEREDOC_REDIRECT => {
-                    self.walk_heredoc(*child, stage, level, Some(from.clone()))
+                    self.walk_heredoc(*child, stage, level, Some(from.clone()));
                 }
                 _ => {
                     let background = all

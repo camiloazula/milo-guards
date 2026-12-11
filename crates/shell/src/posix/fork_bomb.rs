@@ -479,7 +479,7 @@ impl Inner {
             // Each stage of a pipeline of two or more runs as a process.
             kinds::PIPELINE => scope.forks |= node.named_child_count() > 1,
             kinds::SUBSHELL | kinds::COMMAND_SUBSTITUTION | kinds::PROCESS_SUBSTITUTION => {
-                scope.forks = true
+                scope.forks = true;
             }
             kinds::LIST | kinds::IF_STATEMENT | kinds::ELIF_CLAUSE | kinds::CASE_STATEMENT => {
                 if !self.condition.contains(&child.id()) {

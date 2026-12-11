@@ -2,6 +2,8 @@
 //! the walk; one that comes from anywhere else (`$b`, `(Get-Block)`,
 //! `[scriptblock]::Create($code)`) is code the guard does not read.
 
+use std::iter::Peekable;
+
 use tree_sitter::Node;
 
 use crate::powershell::kinds;
@@ -15,7 +17,7 @@ pub(super) use self::hooks::{
     any_argument, assigned_member, assigned_target, called, first_argument, first_string, hook,
     hook_call, hook_link, plain_text, sets_hook,
 };
-use self::tables::{Positional, Properties, CMDLETS, PLAIN_MEMBERS, PROPERTIES};
+use self::tables::{Cmdlet, Positional, Properties, CMDLETS, PLAIN_MEMBERS, PROPERTIES};
 pub(super) use self::tables::{HOOKS, SHARED_VALUES, WRAPPERS};
 
 /// What the grammar says of an argument, beside its value: the walk flattens
@@ -84,10 +86,6 @@ fn names(name: &str, fulls: &[&str]) -> bool {
 /// and so is what a splat may hold. True when it is a `ForEach-Object` that
 /// calls a method which stops a process on each item (`% Kill`), which the
 /// caller judges as the `Stop-Process` it stands for.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn check(
     split: &mut Split,
     key: &str,
@@ -116,168 +114,227 @@ pub(super) fn check(
         .zip(shapes)
         .map(|(arg, shape)| Item { arg, shape: *shape })
         .collect();
-    let mut unread = false;
-    // A script file only known when it runs (`-FilePath $f`).
-    let mut file_unread = false;
-    let mut named = false;
-    let mut written_out = false;
-    let mut bound = Vec::new();
-    let mut positional = Vec::new();
-    // What `ForEach-Object` is given as a member name by `-MemberName`, and
-    // the arguments it is given for the member by `-ArgumentList`.
-    let mut members: Vec<&Arg> = Vec::new();
-    let mut arguments: Vec<&Item<'_>> = Vec::new();
-    let mut iter = items.iter().peekable();
-    while let Some(item) = iter.next() {
-        if item.shape.splat {
-            continue;
-        }
-        let Some(name) = parameter(item.arg) else {
-            positional.push(item);
-            continue;
-        };
-        let colon = item.arg.known().is_some_and(|text| text.ends_with(':'));
-        if names(&name, cmdlet.blocks) {
-            named = true;
-            bound.push(name);
-            if let Some(value) = iter.next() {
-                unread |= !value.shape.block;
-                written_out |= value.shape.block;
-                // A list of blocks (`-Process { 1 }, { 2 }`) is all blocks.
-                while let Some(more) = iter.next_if(|next| next.shape.joined) {
-                    unread |= !more.shape.block;
-                }
-            }
-        } else if colon
-            || ((names(&name, cmdlet.values) || names(&name, &SHARED_VALUES))
-                && iter
-                    .peek()
-                    .is_some_and(|next| parameter(next.arg).is_none()))
-        {
-            // A parameter written with a colon (`-Confirm:$false`) takes the
-            // argument after it, whatever its name.
-            let for_each = key == "foreach-object";
-            let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
-            // A parameter that holds a place by position (`-Name`) leaves
-            // the next place to the arguments that follow.
-            bound.push(name.clone());
-            if let Some(value) = iter.next() {
-                if matches!(
-                    key,
-                    "invoke-command" | "start-job" | "start-threadjob" | "register-scheduledjob"
-                ) && names(&name, &["filepath", "literalpath"])
-                    && value.arg.known().is_none()
-                {
-                    file_unread = true;
-                }
-                if for_each && names(&name, &["membername"]) {
-                    members.push(value.arg);
-                }
-                if list {
-                    arguments.push(value);
-                }
-            }
-            // A list belongs to the parameter: `-ArgumentList $x, $y`.
-            while let Some(more) = iter.next_if(|next| next.shape.joined) {
-                if list {
-                    arguments.push(more);
-                }
-            }
-        }
-    }
-    let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
-    written_out |= positional.iter().any(|item| item.shape.block);
+    let mut given = Given::read(key, cmdlet, &items);
+    given.written_out |= given.positional.iter().any(|item| item.shape.block);
     // `ForEach-Object` calls a member when it is given `-MemberName` or a
     // word first (a string never converts to a block): what comes after is
     // the member's arguments, not blocks.
-    let first_word = positional
+    let first_word = given
+        .positional
         .first()
         .filter(|item| !item.shape.block && item.arg.known().is_some())
         .copied();
-    let member_call = key == "foreach-object" && (!members.is_empty() || first_word.is_some());
-    unread |= match cmdlet.positional {
-        Some(Positional::Every) if member_call => false,
-        Some(Positional::Every) => positional.iter().any(loose),
-        Some(Positional::One) if !cmdlet.slots.is_empty() => {
-            let free = cmdlet.slots.iter().enumerate().filter(|(_, slot)| {
-                !bound
-                    .iter()
-                    .any(|name| slot.iter().any(|full| full.starts_with(name.as_str())))
-            });
-            positional.iter().zip(free).any(|(item, (index, slot))| {
-                // A place for a name (`Register-ScheduledJob`'s) holds no block.
-                if !slot.iter().any(|full| cmdlet.blocks.contains(full)) {
-                    false
-                } else if index == 0 {
-                    loose(item)
-                } else {
-                    !item.shape.block
-                }
-            })
-        }
-        Some(Positional::One) => {
-            !named
-                && !positional.iter().any(|item| item.shape.block)
-                && positional.iter().any(loose)
-        }
-        Some(Positional::First) => {
-            let property = items
-                .iter()
-                .filter_map(|item| parameter(item.arg))
-                .any(|name| names(&name, &["property"]));
-            !named && !property && positional.first().is_some_and(loose)
-        }
-        None => false,
-    };
+    let member_call =
+        key == "foreach-object" && (!given.members.is_empty() || first_word.is_some());
+    given.unread |= given.positional_unread(cmdlet, &items, member_call);
     if member_call {
-        if members.is_empty() {
-            if let Some(word) = first_word {
-                members.push(word.arg);
-                arguments.extend(positional.iter().skip(1));
-            }
-        } else {
-            arguments.extend(positional.iter());
-        }
-        stops = member_names(split, &members, &arguments, command, depth);
+        given.take_member_call(first_word);
+        stops = member_names(split, &given.members, &given.arguments, command, depth);
     }
     // A splat holds parameters the line does not write out: a block, or one
     // more than the one written. The cmdlets that run one block only are
     // safe beside a block written out.
-    if items.iter().any(|item| item.shape.splat) && !(cmdlet.lone && written_out) {
-        unread = true;
-    }
-    if unread {
-        split.problem(
-            Rule::Unknown,
-            "runs a script block only known when it runs",
-            Some(command),
-        );
-    }
-    // Given no block, no argument where one goes and nothing in its place,
-    // the block can only come from `$PSDefaultParameterValues`, set anywhere
-    // in the session.
     let splat = items.iter().any(|item| item.shape.splat);
-    if let Some(instead) = cmdlet.instead {
-        if !named
-            && !splat
-            && positional.is_empty()
-            && !bound.iter().any(|name| names(name, instead))
-        {
+    if splat && !(cmdlet.lone && given.written_out) {
+        given.unread = true;
+    }
+    given.report(split, cmdlet, splat, command);
+    stops
+}
+
+/// What the arguments of a cmdlet that runs script blocks give it.
+#[derive(Default)]
+struct Given<'i, 'a> {
+    /// Something that may be a block only known when it runs.
+    unread: bool,
+    /// A script file only known when it runs (`-FilePath $f`).
+    file_unread: bool,
+    /// A block written out is among the arguments.
+    written_out: bool,
+    /// How many parameters that take a block were named.
+    named_blocks: usize,
+    /// The names of the parameters that hold a place by name.
+    bound: Vec<String>,
+    positional: Vec<&'i Item<'a>>,
+    /// What `ForEach-Object` is given as a member name by `-MemberName`.
+    members: Vec<&'a Arg>,
+    /// The arguments it is given for the member by `-ArgumentList`.
+    arguments: Vec<&'i Item<'a>>,
+}
+
+impl<'i, 'a> Given<'i, 'a> {
+    /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
+    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [Item<'a>]) -> Self {
+        let mut given = Self::default();
+        let mut iter = items.iter().peekable();
+        while let Some(item) = iter.next() {
+            if item.shape.splat {
+                continue;
+            }
+            let Some(name) = parameter(item.arg) else {
+                given.positional.push(item);
+                continue;
+            };
+            let colon = item.arg.known().is_some_and(|text| text.ends_with(':'));
+            if names(&name, cmdlet.blocks) {
+                given.block_parameter(name, &mut iter);
+            } else if colon
+                || ((names(&name, cmdlet.values) || names(&name, &SHARED_VALUES))
+                    && iter
+                        .peek()
+                        .is_some_and(|next| parameter(next.arg).is_none()))
+            {
+                given.value_parameter(key, name, &mut iter);
+            }
+        }
+        given
+    }
+
+    /// A parameter that takes a block, and its value.
+    fn block_parameter(
+        &mut self,
+        name: String,
+        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+    ) {
+        self.named_blocks += 1;
+        self.bound.push(name);
+        if let Some(value) = iter.next() {
+            self.unread |= !value.shape.block;
+            self.written_out |= value.shape.block;
+            // A list of blocks (`-Process { 1 }, { 2 }`) is all blocks.
+            while let Some(more) = iter.next_if(|next| next.shape.joined) {
+                self.unread |= !more.shape.block;
+            }
+        }
+    }
+
+    /// A parameter that takes a value that is not a block, and its value.
+    ///
+    /// A parameter written with a colon (`-Confirm:$false`) takes the
+    /// argument after it, whatever its name.
+    fn value_parameter(
+        &mut self,
+        key: &str,
+        name: String,
+        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+    ) {
+        let for_each = key == "foreach-object";
+        let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
+        let member = for_each && names(&name, &["membername"]);
+        let file = matches!(
+            key,
+            "invoke-command" | "start-job" | "start-threadjob" | "register-scheduledjob"
+        ) && names(&name, &["filepath", "literalpath"]);
+        // A parameter that holds a place by position (`-Name`) leaves
+        // the next place to the arguments that follow.
+        self.bound.push(name);
+        if let Some(value) = iter.next() {
+            if file && value.arg.known().is_none() {
+                self.file_unread = true;
+            }
+            if member {
+                self.members.push(value.arg);
+            }
+            if list {
+                self.arguments.push(value);
+            }
+        }
+        // A list belongs to the parameter: `-ArgumentList $x, $y`.
+        while let Some(more) = iter.next_if(|next| next.shape.joined) {
+            if list {
+                self.arguments.push(more);
+            }
+        }
+    }
+
+    /// Whether the arguments by position may hold a block only known when it
+    /// runs, as the cmdlet takes them.
+    fn positional_unread(&self, cmdlet: &Cmdlet, items: &[Item<'_>], member_call: bool) -> bool {
+        let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
+        let positional = &self.positional;
+        match cmdlet.positional {
+            Some(Positional::Every) if member_call => false,
+            Some(Positional::Every) => positional.iter().any(loose),
+            Some(Positional::One) if !cmdlet.slots.is_empty() => {
+                let free = cmdlet.slots.iter().enumerate().filter(|(_, slot)| {
+                    !self
+                        .bound
+                        .iter()
+                        .any(|name| slot.iter().any(|full| full.starts_with(name.as_str())))
+                });
+                positional.iter().zip(free).any(|(item, (index, slot))| {
+                    // A place for a name (`Register-ScheduledJob`'s) holds no block.
+                    if !slot.iter().any(|full| cmdlet.blocks.contains(full)) {
+                        false
+                    } else if index == 0 {
+                        loose(item)
+                    } else {
+                        !item.shape.block
+                    }
+                })
+            }
+            Some(Positional::One) => {
+                self.named_blocks == 0
+                    && !positional.iter().any(|item| item.shape.block)
+                    && positional.iter().any(loose)
+            }
+            Some(Positional::First) => {
+                let property = items
+                    .iter()
+                    .filter_map(|item| parameter(item.arg))
+                    .any(|name| names(&name, &["property"]));
+                self.named_blocks == 0 && !property && positional.first().is_some_and(loose)
+            }
+            None => false,
+        }
+    }
+
+    /// The member a `ForEach-Object` calls, and its arguments: the first
+    /// word and the rest by position, or what `-MemberName` left.
+    fn take_member_call(&mut self, first_word: Option<&'i Item<'a>>) {
+        if self.members.is_empty() {
+            if let Some(word) = first_word {
+                self.members.push(word.arg);
+                self.arguments.extend(self.positional.iter().skip(1));
+            }
+        } else {
+            self.arguments.extend(self.positional.iter());
+        }
+    }
+
+    /// Say what the arguments leave unknown.
+    fn report(&self, split: &mut Split, cmdlet: &Cmdlet, splat: bool, command: &str) {
+        if self.unread {
             split.problem(
                 Rule::Unknown,
-                "runs a script block only a default parameter value gives",
+                "runs a script block only known when it runs",
+                Some(command),
+            );
+        }
+        // Given no block, no argument where one goes and nothing in its
+        // place, the block can only come from `$PSDefaultParameterValues`,
+        // set anywhere in the session.
+        if let Some(instead) = cmdlet.instead {
+            if self.named_blocks == 0
+                && !splat
+                && self.positional.is_empty()
+                && !self.bound.iter().any(|name| names(name, instead))
+            {
+                split.problem(
+                    Rule::Unknown,
+                    "runs a script block only a default parameter value gives",
+                    Some(command),
+                );
+            }
+        }
+        if self.file_unread {
+            split.problem(
+                Rule::Unknown,
+                "runs a script only known when it runs",
                 Some(command),
             );
         }
     }
-    if file_unread {
-        split.problem(
-            Rule::Unknown,
-            "runs a script only known when it runs",
-            Some(command),
-        );
-    }
-    stops
 }
 
 /// A property given to `Sort-Object`, `Select-Object` and the like, by name
@@ -341,7 +398,7 @@ fn properties(
 /// The rest of a list an argument starts: the arguments the walk joins to it
 /// (`Name, Length`), and the one after a word the grammar reads with its
 /// comma (`Name, @{e=$b}`, where `Name,` is one word).
-fn rest_of_list<'a, I>(iter: &mut std::iter::Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
+fn rest_of_list<'a, I>(iter: &mut Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
 where
     I: Iterator<Item = (&'a Arg, &'a Shape)>,
 {

@@ -52,9 +52,6 @@ use std::borrow::Cow;
 
 mod varies;
 
-use self::varies::{
-    assignment, delimiter, keyword, open, push_body, Delimiter, Document, Frame, Posix,
-};
 pub(crate) use self::varies::{posix_varies, Varies};
 
 /// Why a text with a character a scanner may read by the host's library is

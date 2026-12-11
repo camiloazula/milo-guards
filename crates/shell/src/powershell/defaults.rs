@@ -130,7 +130,7 @@ fn printed(node: Node<'_>) -> bool {
     while let Some(parent) = node.parent() {
         match parent.kind() {
             kinds::PIPELINE | kinds::PIPELINE_CHAIN if parent.named_child_count() == 1 => {
-                node = parent
+                node = parent;
             }
             kinds::STATEMENT_LIST => {
                 return parent.parent().is_some_and(|top| top.parent().is_none())
