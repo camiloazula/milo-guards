@@ -2,8 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::unit::MAX_TREE_DEPTH;
-use crate::{environment, Parts};
+use crate::scripting::ScriptReader;
+use crate::unit::{Arg, Budget};
+use crate::{environment, Parts, Reading};
 
 use super::Reader;
 
@@ -29,89 +30,6 @@ pub(super) fn is_plain_string(node: Node<'_>) -> bool {
 }
 
 impl Reader<'_, '_> {
-    /// What `node` is as a string, as far as the reader knows it. However
-    /// the evaluation goes back into itself (an interpolation, a join, a
-    /// call), it goes no deeper than [`MAX_TREE_DEPTH`], so no code
-    /// overflows the stack.
-    pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
-        if level > MAX_TREE_DEPTH || self.nesting > MAX_TREE_DEPTH || !self.budget.walk(1) {
-            return Parts::unknown();
-        }
-        self.nesting += 1;
-        let parts = self.parts_of(node, level);
-        self.nesting -= 1;
-        parts
-    }
-
-    pub(super) fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
-        match node.kind() {
-            "string_literal" | "interpolated_string_literal" | "command_string" => {
-                self.literal(node, level)
-            }
-            "parenthesized_expression" if node.named_child_count() == 1 => node
-                .named_child(0)
-                .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
-            "binary_expression" => {
-                let (Some(left), Some(operator), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("operator"),
-                    node.child_by_field_name("right"),
-                ) else {
-                    return Parts::unknown();
-                };
-                if self.text(operator) != "." {
-                    return Parts::unknown();
-                }
-                let mut joined = self.parts(left, level + 1);
-                if !joined.whole {
-                    return joined;
-                }
-                let next = self.parts(right, level + 1);
-                joined.text.push_str(&next.text);
-                joined.whole = next.whole;
-                joined
-            }
-            "hash_element_expression" => self
-                .environment(node, level)
-                .map_or_else(Parts::unknown, Parts::whole),
-            "method_call_expression" => self.spec(node, level),
-            "function_call_expression" | "ambiguous_function_call_expression" => {
-                let Some(call) = self.shape(node) else {
-                    return Parts::unknown();
-                };
-                match (call.name.as_str(), call.args.as_slice()) {
-                    ("glob", [pattern, ..]) => self.globbed(*pattern, level),
-                    ("join", [separator, rest @ ..]) => {
-                        let Some(separator) = self.parts(*separator, level + 1).value() else {
-                            return Parts::unknown();
-                        };
-                        let mut joined = Parts::whole(String::new());
-                        for (at, item) in rest.iter().enumerate() {
-                            if at > 0 {
-                                joined.text.push_str(&separator);
-                            }
-                            let next = self.parts(*item, level + 1);
-                            joined.text.push_str(&next.text);
-                            if !next.whole {
-                                joined.whole = false;
-                                break;
-                            }
-                        }
-                        joined
-                    }
-                    _ => Parts::unknown(),
-                }
-            }
-            "fileglob_expression" => {
-                let pattern = node
-                    .child_by_field_name("content")
-                    .map_or("", |content| self.text(content));
-                glob_start(pattern)
-            }
-            _ => Parts::unknown(),
-        }
-    }
-
     /// The start of a `glob` pattern that is no wildcard.
     pub(super) fn globbed(&mut self, pattern: Node<'_>, level: usize) -> Parts {
         let parts = self.parts(pattern, level + 1);
@@ -237,5 +155,130 @@ impl Reader<'_, '_> {
         }
         text.push_str(self.src.get(at..content.end_byte()).unwrap_or_default());
         Parts::whole(text)
+    }
+}
+
+impl<'s> ScriptReader<'s> for Reader<'s, '_> {
+    fn src(&self) -> &'s str {
+        self.src
+    }
+
+    fn budget(&self) -> &Budget {
+        self.budget
+    }
+
+    fn reading_mut(&mut self) -> &mut Reading {
+        &mut self.reading
+    }
+
+    fn nesting_mut(&mut self) -> &mut usize {
+        &mut self.nesting
+    }
+
+    fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
+        match node.kind() {
+            "string_literal" | "interpolated_string_literal" | "command_string" => {
+                self.literal(node, level)
+            }
+            "parenthesized_expression" if node.named_child_count() == 1 => node
+                .named_child(0)
+                .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
+            "binary_expression" => {
+                let (Some(left), Some(operator), Some(right)) = (
+                    node.child_by_field_name("left"),
+                    node.child_by_field_name("operator"),
+                    node.child_by_field_name("right"),
+                ) else {
+                    return Parts::unknown();
+                };
+                if self.text(operator) != "." {
+                    return Parts::unknown();
+                }
+                let mut joined = self.parts(left, level + 1);
+                if !joined.whole {
+                    return joined;
+                }
+                let next = self.parts(right, level + 1);
+                joined.text.push_str(&next.text);
+                joined.whole = next.whole;
+                joined
+            }
+            "hash_element_expression" => self
+                .environment(node, level)
+                .map_or_else(Parts::unknown, Parts::whole),
+            "method_call_expression" => self.spec(node, level),
+            "function_call_expression" | "ambiguous_function_call_expression" => {
+                let Some(call) = self.shape(node) else {
+                    return Parts::unknown();
+                };
+                match (call.name.as_str(), call.args.as_slice()) {
+                    ("glob", [pattern, ..]) => self.globbed(*pattern, level),
+                    ("join", [separator, rest @ ..]) => {
+                        let Some(separator) = self.parts(*separator, level + 1).value() else {
+                            return Parts::unknown();
+                        };
+                        let mut joined = Parts::whole(String::new());
+                        for (at, item) in rest.iter().enumerate() {
+                            if at > 0 {
+                                joined.text.push_str(&separator);
+                            }
+                            let next = self.parts(*item, level + 1);
+                            joined.text.push_str(&next.text);
+                            if !next.whole {
+                                joined.whole = false;
+                                break;
+                            }
+                        }
+                        joined
+                    }
+                    _ => Parts::unknown(),
+                }
+            }
+            "fileglob_expression" => {
+                let pattern = node
+                    .child_by_field_name("content")
+                    .map_or("", |content| self.text(content));
+                glob_start(pattern)
+            }
+            _ => Parts::unknown(),
+        }
+    }
+
+    /// Each path `node` names: the words of `qw()`, the elements of an array
+    /// written out, or the one path.
+    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+        match node.kind() {
+            "quoted_word_list" => {
+                let content = node
+                    .child_by_field_name("content")
+                    .map_or("", |content| self.text(content));
+                if self.text(node).contains('\\') {
+                    return vec![Arg::Unknown(crate::shorten(self.text(node)))];
+                }
+                content
+                    .split_whitespace()
+                    .map(|word| Arg::Known(word.to_string()))
+                    .collect()
+            }
+            "anonymous_array_expression" => {
+                let mut cursor = node.walk();
+                let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+                let elements: Vec<Node<'_>> = children
+                    .into_iter()
+                    .flat_map(|child| self.items(child))
+                    .collect();
+                elements
+                    .into_iter()
+                    .flat_map(|element| match element.kind() {
+                        "anonymous_array_expression" => {
+                            vec![Arg::Unknown(crate::shorten(self.text(element)))]
+                        }
+                        _ => self.paths(element, read),
+                    })
+                    .collect()
+            }
+            _ if read => vec![self.read_arg(node)],
+            _ => vec![self.arg(node)],
+        }
     }
 }

@@ -64,6 +64,7 @@ mod python;
 #[cfg(feature = "ruby")]
 mod ruby;
 mod scan;
+mod scripting;
 mod sink;
 mod source;
 mod strict;

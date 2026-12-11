@@ -2,8 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::unit::{Arg, MAX_TREE_DEPTH};
-use crate::{environment, path, read_path, Parts};
+use crate::scripting::ScriptReader;
+use crate::unit::{Arg, Budget};
+use crate::{environment, Parts, Reading};
 
 use super::strings::{arguments, closing, unescape, unescape_single, Escape};
 use super::tables::MAX_PATH_CHAIN;
@@ -77,71 +78,6 @@ impl Reader<'_, '_> {
             };
         }
         joined
-    }
-
-    /// What `node` is as a string, as far as the reader knows it. However
-    /// the evaluation goes back into itself (a `#{…}`, a join, a call), it
-    /// goes no deeper than [`MAX_TREE_DEPTH`], so no code overflows the
-    /// stack.
-    pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
-        if level > MAX_TREE_DEPTH || self.nesting > MAX_TREE_DEPTH || !self.budget.walk(1) {
-            return Parts::unknown();
-        }
-        self.nesting += 1;
-        let parts = self.parts_of(node, level);
-        self.nesting -= 1;
-        parts
-    }
-
-    pub(super) fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
-        match node.kind() {
-            "string" => self.literal(node, level),
-            "chained_string" => {
-                let mut cursor = node.walk();
-                let pieces: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-                let mut joined = Parts::whole(String::new());
-                for piece in pieces {
-                    let next = self.parts(piece, level + 1);
-                    joined.text.push_str(&next.text);
-                    if !next.whole {
-                        joined.whole = false;
-                        break;
-                    }
-                }
-                joined
-            }
-            "parenthesized_statements" if node.named_child_count() == 1 => node
-                .named_child(0)
-                .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
-            "binary" => {
-                let (Some(left), Some(operator), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("operator"),
-                    node.child_by_field_name("right"),
-                ) else {
-                    return Parts::unknown();
-                };
-                if let Some(path) = self.pathname(node, 0) {
-                    return path;
-                }
-                if self.text(operator) != "+" {
-                    return Parts::unknown();
-                }
-                let mut joined = self.parts(left, level + 1);
-                if !joined.whole {
-                    return joined;
-                }
-                let next = self.parts(right, level + 1);
-                joined.text.push_str(&next.text);
-                joined.whole = next.whole;
-                joined
-            }
-            "element_reference" => self
-                .environment(node)
-                .map_or_else(Parts::unknown, Parts::whole),
-            "call" => self.parts_of_call(node, level),
-            _ => Parts::unknown(),
-        }
     }
 
     /// The directory `ENV["HOME"]` and the like name.
@@ -265,22 +201,89 @@ impl Reader<'_, '_> {
         Parts::whole(text)
     }
 
-    /// The path `node` names, as a delete or a write takes it.
-    pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
-        let parts = self.parts(node, 1);
-        path(parts.value(), self.text(node))
+    pub(super) fn path_of(&mut self, node: Node<'_>, read: bool) -> Arg {
+        if node.kind() == "splat_argument" {
+            return Arg::Unknown(crate::shorten(self.text(node)));
+        }
+        if read {
+            self.read_arg(node)
+        } else {
+            self.arg(node)
+        }
+    }
+}
+
+impl<'s> ScriptReader<'s> for Reader<'s, '_> {
+    fn src(&self) -> &'s str {
+        self.src
     }
 
-    /// The path `node` names, as a read takes it: a folder when only its
-    /// start is known.
-    pub(super) fn read_arg(&mut self, node: Node<'_>) -> Arg {
-        let parts = self.parts(node, 1);
-        read_path(parts, self.text(node))
+    fn budget(&self) -> &Budget {
+        self.budget
+    }
+
+    fn reading_mut(&mut self) -> &mut Reading {
+        &mut self.reading
+    }
+
+    fn nesting_mut(&mut self) -> &mut usize {
+        &mut self.nesting
+    }
+
+    fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
+        match node.kind() {
+            "string" => self.literal(node, level),
+            "chained_string" => {
+                let mut cursor = node.walk();
+                let pieces: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+                let mut joined = Parts::whole(String::new());
+                for piece in pieces {
+                    let next = self.parts(piece, level + 1);
+                    joined.text.push_str(&next.text);
+                    if !next.whole {
+                        joined.whole = false;
+                        break;
+                    }
+                }
+                joined
+            }
+            "parenthesized_statements" if node.named_child_count() == 1 => node
+                .named_child(0)
+                .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
+            "binary" => {
+                let (Some(left), Some(operator), Some(right)) = (
+                    node.child_by_field_name("left"),
+                    node.child_by_field_name("operator"),
+                    node.child_by_field_name("right"),
+                ) else {
+                    return Parts::unknown();
+                };
+                if let Some(path) = self.pathname(node, 0) {
+                    return path;
+                }
+                if self.text(operator) != "+" {
+                    return Parts::unknown();
+                }
+                let mut joined = self.parts(left, level + 1);
+                if !joined.whole {
+                    return joined;
+                }
+                let next = self.parts(right, level + 1);
+                joined.text.push_str(&next.text);
+                joined.whole = next.whole;
+                joined
+            }
+            "element_reference" => self
+                .environment(node)
+                .map_or_else(Parts::unknown, Parts::whole),
+            "call" => self.parts_of_call(node, level),
+            _ => Parts::unknown(),
+        }
     }
 
     /// Each path `node` names: the elements of an array (`%w[a b]` too), or
     /// the one path.
-    pub(super) fn args(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
         if node.kind() == "string_array" {
             let mut cursor = node.walk();
             let words: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -309,16 +312,5 @@ impl Reader<'_, '_> {
                 .collect();
         }
         vec![self.path_of(node, read)]
-    }
-
-    pub(super) fn path_of(&mut self, node: Node<'_>, read: bool) -> Arg {
-        if node.kind() == "splat_argument" {
-            return Arg::Unknown(crate::shorten(self.text(node)));
-        }
-        if read {
-            self.read_arg(node)
-        } else {
-            self.arg(node)
-        }
     }
 }

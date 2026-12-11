@@ -16,6 +16,7 @@ use tree_sitter::Node;
 
 use super::{walk, Act, Parts, Reading};
 use crate::scan;
+use crate::scripting::ScriptReader;
 use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
 
 mod calls;
@@ -242,15 +243,7 @@ struct Reader<'s, 'b> {
     nesting: usize,
 }
 
-impl<'s> Reader<'s, '_> {
-    fn text(&self, node: Node<'_>) -> &'s str {
-        unit::text(&node, self.src)
-    }
-
-    fn act(&mut self, act: Act) {
-        self.reading.acts.push(act);
-    }
-
+impl Reader<'_, '_> {
     fn unread(&mut self, node: Node<'_>) {
         let text = self.text(node).to_string();
         self.reading.unread(&text);

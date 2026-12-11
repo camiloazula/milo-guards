@@ -22,6 +22,7 @@ use tree_sitter::Node;
 
 use super::{walk, Act, Reading};
 use crate::scan;
+use crate::scripting::ScriptReader;
 use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
 
 mod calls;
@@ -208,14 +209,6 @@ impl<'s, 'b> Reader<'s, 'b> {
             declared: HashSet::new(),
             nesting: 0,
         }
-    }
-
-    fn text(&self, node: Node<'_>) -> &'s str {
-        unit::text(&node, self.src)
-    }
-
-    fn act(&mut self, act: Act) {
-        self.reading.acts.push(act);
     }
 
     fn unread(&mut self, node: Node<'_>) {

@@ -2,8 +2,9 @@
 
 use tree_sitter::Node;
 
+use crate::scripting::ScriptReader;
 use crate::unit::Arg;
-use crate::{kill, mode, named_path, path, read_path, Act};
+use crate::{kill, mode, named_path, Act};
 
 use super::shape::Shape;
 use super::tables::{is_file_test, COPY, LISTS, MOVE, PATH_MAKE, PATH_REMOVE, POSIX_PURE, PURE};
@@ -212,16 +213,6 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The paths from the argument `at` on, each made into an act.
-    pub(super) fn each(&mut self, args: &[Node<'_>], at: usize, read: bool, act: fn(Arg) -> Act) {
-        let Some(arg) = args.get(at) else {
-            return;
-        };
-        for path in self.paths(*arg, read) {
-            self.act(act(path));
-        }
-    }
-
     /// The arguments of `rmtree` and `mkpath`: paths, lists of them and
     /// arrays of them, with the numbers and the options hash that may follow
     /// left out.
@@ -259,57 +250,6 @@ impl Reader<'_, '_> {
         if let Some(to) = args.get(1).filter(|to| !self.handle(**to)) {
             let target = self.arg(*to);
             self.act(Act::Write(target));
-        }
-    }
-
-    /// The path `node` names, as a delete or a write takes it.
-    pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
-        let parts = self.parts(node, 1);
-        path(parts.value(), self.text(node))
-    }
-
-    /// The path `node` names, as a read takes it: a folder when only its
-    /// start is known.
-    pub(super) fn read_arg(&mut self, node: Node<'_>) -> Arg {
-        let parts = self.parts(node, 1);
-        read_path(parts, self.text(node))
-    }
-
-    /// Each path `node` names: the words of `qw()`, the elements of an array
-    /// written out, or the one path.
-    pub(super) fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
-        match node.kind() {
-            "quoted_word_list" => {
-                let content = node
-                    .child_by_field_name("content")
-                    .map_or("", |content| self.text(content));
-                if self.text(node).contains('\\') {
-                    return vec![Arg::Unknown(crate::shorten(self.text(node)))];
-                }
-                content
-                    .split_whitespace()
-                    .map(|word| Arg::Known(word.to_string()))
-                    .collect()
-            }
-            "anonymous_array_expression" => {
-                let mut cursor = node.walk();
-                let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-                let elements: Vec<Node<'_>> = children
-                    .into_iter()
-                    .flat_map(|child| self.items(child))
-                    .collect();
-                elements
-                    .into_iter()
-                    .flat_map(|element| match element.kind() {
-                        "anonymous_array_expression" => {
-                            vec![Arg::Unknown(crate::shorten(self.text(element)))]
-                        }
-                        _ => self.paths(element, read),
-                    })
-                    .collect()
-            }
-            _ if read => vec![self.read_arg(node)],
-            _ => vec![self.arg(node)],
         }
     }
 

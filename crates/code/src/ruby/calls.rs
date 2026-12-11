@@ -2,6 +2,7 @@
 
 use tree_sitter::Node;
 
+use crate::scripting::ScriptReader;
 use crate::unit::Arg;
 use crate::{kill, named_path, Act};
 
@@ -122,7 +123,7 @@ impl Reader<'_, '_> {
             }
             ("File", "delete" | "unlink") => {
                 for arg in &args {
-                    let paths = self.args(*arg, false);
+                    let paths = self.paths(*arg, false);
                     for path in paths {
                         self.act(Act::Remove(path));
                     }
@@ -174,7 +175,7 @@ impl Reader<'_, '_> {
             ("FileUtils", copy) if FILEUTILS_COPY.contains(&copy) => {
                 let tree = matches!(copy, "cp_r" | "copy_entry" | "cp_lr");
                 if let Some(from) = args.first() {
-                    for source in self.args(*from, true) {
+                    for source in self.paths(*from, true) {
                         self.act(if tree {
                             Act::ReadTree(source)
                         } else {
@@ -200,7 +201,7 @@ impl Reader<'_, '_> {
             ("File", "rename") | ("FileUtils", "mv" | "move") => {
                 if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
                     let target = self.arg(*to);
-                    for source in self.args(*from, false) {
+                    for source in self.paths(*from, false) {
                         self.act(Act::Move {
                             from: source,
                             to: target.clone(),
@@ -220,7 +221,7 @@ impl Reader<'_, '_> {
             ("FileUtils", link) if FILEUTILS_LINK.contains(&link) => {
                 if let (Some(targets), Some(link)) = (args.first(), args.get(1)) {
                     let link = self.arg(*link);
-                    for target in self.args(*targets, false) {
+                    for target in self.paths(*targets, false) {
                         self.act(Act::Link {
                             target,
                             link: link.clone(),
@@ -233,7 +234,7 @@ impl Reader<'_, '_> {
                 if let Some(given) = args.first() {
                     let given_mode = self.mode_of(*given);
                     for arg in args.iter().skip(1) {
-                        for path in self.args(*arg, false) {
+                        for path in self.paths(*arg, false) {
                             self.act(Act::Chmod {
                                 path,
                                 mode: given_mode.clone(),
@@ -245,7 +246,7 @@ impl Reader<'_, '_> {
             }
             ("File" | "FileUtils", "chown" | "lchown" | "chown_R") => {
                 for arg in args.iter().skip(2) {
-                    for path in self.args(*arg, false) {
+                    for path in self.paths(*arg, false) {
                         self.act(Act::Chown(path));
                     }
                 }
@@ -302,16 +303,6 @@ impl Reader<'_, '_> {
             if let Some(found) = self.parts(*arg, 1).value().as_deref().and_then(named_path) {
                 self.act(Act::Opaque(found));
             }
-        }
-    }
-
-    /// The paths from the argument `at` on, each made into an act.
-    pub(super) fn each(&mut self, args: &[Node<'_>], at: usize, read: bool, act: fn(Arg) -> Act) {
-        let Some(arg) = args.get(at) else {
-            return;
-        };
-        for path in self.args(*arg, read) {
-            self.act(act(path));
         }
     }
 }

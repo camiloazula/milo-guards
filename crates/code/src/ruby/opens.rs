@@ -2,6 +2,7 @@
 
 use tree_sitter::Node;
 
+use crate::scripting::ScriptReader;
 use crate::unit::Arg;
 use crate::{mode, named_path, path, read_path, writes, Act, Parts};
 

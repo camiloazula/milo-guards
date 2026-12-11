@@ -1,0 +1,78 @@
+//! What the Ruby and Perl readers share: reading the text of a node, adding
+//! an act, and the paths an argument names.
+
+use tree_sitter::Node;
+
+use crate::unit::{self, Arg, Budget, MAX_TREE_DEPTH};
+use crate::{path, read_path, Act, Parts, Reading};
+
+/// A reader of a language that builds the paths of its arguments from the
+/// strings it finds in them, and calls them as written.
+pub(crate) trait ScriptReader<'s> {
+    /// The code the reader reads.
+    fn src(&self) -> &'s str;
+
+    /// The work the parses of this code may do.
+    fn budget(&self) -> &Budget;
+
+    /// The reading the acts go to.
+    fn reading_mut(&mut self) -> &mut Reading;
+
+    /// How deep the evaluation of a string is (see [`Self::parts`]).
+    fn nesting_mut(&mut self) -> &mut usize;
+
+    /// The string `node` is made of, found one level of the tree down.
+    fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts;
+
+    /// Each path `node` names: the elements of a list, or the one path. The
+    /// paths of a `read` are folders when only their start is known.
+    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg>;
+
+    /// The text of `node` in the code.
+    fn text(&self, node: Node<'_>) -> &'s str {
+        unit::text(&node, self.src())
+    }
+
+    /// Add `act` to the reading.
+    fn act(&mut self, act: Act) {
+        self.reading_mut().acts.push(act);
+    }
+
+    /// What `node` is as a string, as far as the reader knows it. However
+    /// the evaluation goes back into itself (an interpolation, a join, a
+    /// call), it goes no deeper than [`MAX_TREE_DEPTH`], so no code
+    /// overflows the stack.
+    fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        if level > MAX_TREE_DEPTH || *self.nesting_mut() > MAX_TREE_DEPTH || !self.budget().walk(1)
+        {
+            return Parts::unknown();
+        }
+        *self.nesting_mut() += 1;
+        let parts = self.parts_of(node, level);
+        *self.nesting_mut() -= 1;
+        parts
+    }
+
+    /// The path `node` names, as a delete or a write takes it.
+    fn arg(&mut self, node: Node<'_>) -> Arg {
+        let parts = self.parts(node, 1);
+        path(parts.value(), self.text(node))
+    }
+
+    /// The path `node` names, as a read takes it: a folder when only its
+    /// start is known.
+    fn read_arg(&mut self, node: Node<'_>) -> Arg {
+        let parts = self.parts(node, 1);
+        read_path(parts, self.text(node))
+    }
+
+    /// The paths from the argument `at` on, each made into an act.
+    fn each(&mut self, args: &[Node<'_>], at: usize, read: bool, act: fn(Arg) -> Act) {
+        let Some(arg) = args.get(at) else {
+            return;
+        };
+        for path in self.paths(*arg, read) {
+            self.act(act(path));
+        }
+    }
+}

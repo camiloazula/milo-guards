@@ -156,3 +156,8 @@ pub(super) fn is_fileutils(name: &str) -> bool {
             "mv" | "move" | "chmod" | "chmod_R" | "chown" | "chown_R" | "cd" | "chdir"
         )
 }
+
+/// The most rounds of finding the names a fetch reaches: a name set from
+/// another that holds a fetch fetches too, and each round adds the names set
+/// from the ones found before it.
+pub(super) const MAX_FETCH_ROUNDS: usize = 4;

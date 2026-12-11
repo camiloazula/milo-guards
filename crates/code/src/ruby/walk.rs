@@ -2,9 +2,11 @@
 
 use tree_sitter::Node;
 
+use crate::scripting::ScriptReader;
 use crate::{path, unit, Act, Language};
 
 use super::strings::arguments;
+use super::tables::MAX_FETCH_ROUNDS;
 use super::{Reader, Receiver};
 
 impl Reader<'_, '_> {
@@ -42,7 +44,7 @@ impl Reader<'_, '_> {
         self.fileutils = includes;
         // A name set from another that holds a fetch fetches too, to a
         // few rounds.
-        for _ in 0..4 {
+        for _ in 0..MAX_FETCH_ROUNDS {
             let mut more = false;
             for (left, right) in &fetching {
                 let name = self.text(*left).to_string();

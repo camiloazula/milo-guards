@@ -2,6 +2,8 @@
 
 use tree_sitter::Node;
 
+use crate::scripting::ScriptReader;
+
 use super::tables::MAX_ITEMS;
 use super::Reader;
 
