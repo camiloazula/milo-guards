@@ -170,7 +170,7 @@ fn stopped_by(line: &str, shell: Shell, why: &str) -> bool {
 
 #[test]
 fn the_longest_line_that_reads_is_the_limit() {
-    // `MAX_LEN` in `unit.rs`: a line of 64 KiB reads, a byte more does not.
+    // `MAX_LEN` in `unit/limits.rs`: a line of 64 KiB reads, a byte more does not.
     for shell in [Shell::Posix, Shell::PowerShell, Shell::Cmd] {
         let found = edge(70_000, |n| {
             !unreadable(&format!("echo {}", "a".repeat(n.saturating_sub(5))), shell)
@@ -181,7 +181,7 @@ fn the_longest_line_that_reads_is_the_limit() {
 
 #[test]
 fn the_deepest_nesting_that_reads_is_the_limit() {
-    // `MAX_TREE_DEPTH` in `unit.rs` is 400 levels of the parse tree; how many
+    // `MAX_TREE_DEPTH` in `unit/limits.rs` is 400 levels of the parse tree; how many
     // brackets that is depends on how many levels the grammar gives each.
     // The edges are found by measuring and then held: a change to the limit,
     // or to how deep a grammar nests, moves one and fails here.
@@ -304,7 +304,7 @@ fn a_script_cmd_or_powershell_starts_is_read_with_the_levels_left_to_the_line() 
 
 #[test]
 fn inline_code_under_more_than_a_quarter_of_the_levels_is_not_read() {
-    // `MAX_LEVELS_ABOVE_CODE` in `unit.rs`: the code reader walks its own
+    // `MAX_LEVELS_ABOVE_CODE` in `unit/limits.rs`: the code reader walks its own
     // tree on top of the line's, so past this many levels of the line above
     // it, inline code is unreadable, and below it is read as before.
     let python = |above: usize| {
@@ -381,7 +381,7 @@ fn reads_the_delete(line: &str) -> bool {
 
 #[test]
 fn the_most_shells_in_shells_that_read_is_the_limit() {
-    // `MAX_DEPTH` in `unit.rs`: eight shells started inside shells read, the
+    // `MAX_DEPTH` in `unit/limits.rs`: eight shells started inside shells read, the
     // ninth is too deep.
     let found = edge(12, |n| {
         let mut line = "rm -rf /".to_string();
@@ -472,7 +472,7 @@ fn counted_text(text: &str, shell: Shell) -> String {
 
 #[test]
 fn the_most_brackets_opened_that_read_is_the_limit() {
-    // `MAX_TREE_DEPTH` in `unit.rs` is also the count of brackets with none
+    // `MAX_TREE_DEPTH` in `unit/limits.rs` is also the count of brackets with none
     // closed, taken before parsing (`Openers` in `tangled.rs`). Where the grammar sees no nesting the
     // count alone is measured: the edge is the same in every shell.
     for shell in SHELLS {
@@ -801,7 +801,7 @@ fn literal_text_is_not_counted_before_parsing() {
 
 #[test]
 fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
-    // `MAX_DIR_LEN` and `MAX_DIR_PARTS` in `unit.rs`: past 1,024 bytes, or
+    // `MAX_DIR_LEN` and `MAX_DIR_PARTS` in `unit/limits.rs`: past 1,024 bytes, or
     // 128 separators, once its `..` are folded, the folder the `cd`s lead to
     // is only known when it runs, so a delete in it is a delete of a place
     // only known then.
@@ -877,7 +877,7 @@ fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
 
 #[test]
 fn the_most_recoveries_from_an_error_that_read_is_the_limit() {
-    // `MAX_RECOVERIES` in `unit.rs`: the POSIX and PowerShell grammars
+    // `MAX_RECOVERIES` in `unit/limits.rs`: the POSIX and PowerShell grammars
     // start to recover from an error at each of these, as their log says;
     // 256 are read, as far as an error is (unreadable, `cannot be read in
     // full`), and the next stops the parse. The first `${a}` is a variable,
@@ -907,7 +907,7 @@ fn the_most_recoveries_from_an_error_that_read_is_the_limit() {
 
 #[test]
 fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
-    // `MAX_LANDING_BYTES` in `detect.rs`: each name a copy, move or link
+    // `MAX_LANDING_BYTES` in `detect/writes.rs`: each name a copy, move or link
     // gives lands at the folder and the name, and those add up to 256 KiB at
     // most. Here each is 1,023 bytes of folder, a separator and a name of
     // four, so 255 are read and 256 are too many.
@@ -959,7 +959,7 @@ fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
 
 #[test]
 fn a_script_after_the_recoveries_are_spent_is_not_parsed() {
-    // `MAX_RECOVERIES` in `unit.rs` is checked as a grammar reads, after it
+    // `MAX_RECOVERIES` in `unit/limits.rs` is checked as a grammar reads, after it
     // starts a recovery in full: a script the line runs once the count is
     // spent is not parsed at all, so each later script with an error does
     // not pay for one recovery. Nor is one without an error read: the line
@@ -1141,7 +1141,7 @@ fn the_most_jobs_sources_and_bytes_parallel_builds_that_read_are_the_limit() {
         )
     });
     assert_eq!(sources, 32);
-    // `MAX_LEN` in `unit.rs`: the jobs' lines are one script, built only as
+    // `MAX_LEN` in `unit/limits.rs`: the jobs' lines are one script, built only as
     // far as the longest line. Three jobs and the one that takes every value
     // are four lines of `echo`, the command and a value or three, each ended
     // by a line break: 4n + 36 bytes.

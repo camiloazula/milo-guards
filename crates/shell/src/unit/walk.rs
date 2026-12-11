@@ -1,0 +1,311 @@
+//! What the walk of a line keeps as it goes: the flags it latches, where a unit
+//! opens from, and what a redirect, an opening or a function definition holds.
+
+use std::ops::Range;
+
+use super::locations::Dir;
+use super::Arg;
+use crate::Shell;
+
+/// One of the two options in [`Hidden`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Flag {
+    Bash,
+    Zsh,
+}
+
+/// The two options that let a wildcard match a leading dot: bash's (`shopt
+/// -s dotglob`, `GLOBIGNORE`) and zsh's (`setopt globdots`). Each has its own
+/// off switch, which is an error in the other shell and so clears only its
+/// own; hidden names match when either is on.
+///
+/// zsh's `extendedglob` (see [`crate::extended`]) is kept with them: it
+/// does not make a wildcard match a leading dot, but reaches as far and is
+/// given back the same way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Hidden {
+    pub(super) bash: bool,
+    pub(super) zsh: bool,
+    pub(super) extended: bool,
+}
+
+impl Hidden {
+    pub(super) const ON: Self = Self {
+        bash: true,
+        zsh: true,
+        extended: false,
+    };
+
+    pub(super) fn any(self) -> bool {
+        self.bash || self.zsh
+    }
+
+    /// Either shell's flag on in `self` or `other`.
+    pub(crate) fn or(self, other: Self) -> Self {
+        Self {
+            bash: self.bash || other.bash,
+            zsh: self.zsh || other.zsh,
+            extended: self.extended || other.extended,
+        }
+    }
+}
+
+/// The folder a redirect opens its file from. A redirect on a `cd` is opened
+/// before the `cd` runs, so from the folder the `cd` starts in, not the one
+/// it goes to.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum OpensFrom {
+    /// Where the line is when the redirect is read.
+    #[default]
+    Line,
+    /// The folder a unit starts in, with the others the line may be in then
+    /// (see [`Start`]).
+    Start(Box<Start>),
+    /// The folder a unit starts in, with the others the line may be in then,
+    /// and also where the line is when the redirect is read (where the unit
+    /// goes): the folder the unit starts in is not certain, because its body
+    /// runs more than once or an earlier `cd` may not have moved the line,
+    /// so either may be the one.
+    Both(Box<Start>),
+    /// Any of these folders, and also where the line is when the redirect is
+    /// read: a call to a function whose body moves the line starts in the
+    /// folder the line is in when it is called, which is not known; the
+    /// folders it was defined in are the ones the walk can name.
+    Among(Vec<Dir>),
+}
+
+/// The folder a unit starts in, as [`OpensFrom`] names it. Kept behind a
+/// box, so an [`OpensFrom`], which the walk holds at every level it
+/// recurses through, stays small.
+#[derive(Debug, Clone)]
+pub(crate) struct Start {
+    /// As [`Unit::dir`]; `None`: where the line began.
+    pub(super) dir: Dir,
+    /// The other folders the line may be in then (as [`Unit::others`]).
+    pub(super) others: Vec<Dir>,
+    /// Whether a `cd` that may not have run is among what left it there
+    /// (see [`Split::unsure_writes`]).
+    pub(super) unsure: bool,
+    /// For [`OpensFrom::Both`], where the unit went.
+    pub(super) went: Went,
+}
+
+/// Where a unit that [`OpensFrom::Both`] names went.
+#[derive(Debug, Clone)]
+pub(super) enum Went {
+    /// Where the line is when the redirect is read.
+    Here,
+    /// This folder (`None`: where the line began). It is not where the line
+    /// is while what the unit's command expands is read from where it
+    /// started (see [`Split::enter_start`]).
+    To(Dir),
+}
+
+impl OpensFrom {
+    pub(super) fn start(dir: Dir, others: Vec<Dir>, unsure: bool) -> Self {
+        Self::Start(Box::new(Start {
+            dir,
+            others,
+            unsure,
+            went: Went::Here,
+        }))
+    }
+
+    pub(super) fn both(dir: Dir, others: Vec<Dir>, went: Went) -> Self {
+        Self::Both(Box::new(Start {
+            dir,
+            others,
+            unsure: true,
+            went,
+        }))
+    }
+}
+
+/// A redirect of a file onto the units of a statement: `cmd < f`, `cmd > f`.
+#[derive(Debug, Clone)]
+pub(crate) struct Redirect {
+    /// The units it applies to, by index in [`Split::units`].
+    pub(crate) units: Range<usize>,
+    pub(crate) target: Arg,
+    /// Whether it feeds the units' input (`<`), and not their output.
+    pub(crate) input: bool,
+    /// Whether the target is the text fed, a here-string or a
+    /// here-document, and not a file.
+    pub(crate) text: bool,
+    /// The word of its file, when the line is read for its ranges (see
+    /// [`Write::spot`]).
+    pub(crate) spot: Option<usize>,
+}
+
+/// A redirect written on a descriptor by number (`3< file`, `3<<< text`,
+/// `3> file`), for the script a command is given as that descriptor
+/// (`bash /dev/fd/3`).
+#[derive(Debug, Clone)]
+pub(crate) struct Opening {
+    /// The units it applies to, by index in [`Split::units`]: those the
+    /// shell opens it for (a redirect after a list or a pipeline is the last
+    /// command's alone, see [`Written::placed`]).
+    pub(crate) units: Range<usize>,
+    /// The number of the descriptor.
+    pub(crate) number: u64,
+    /// The width in bytes of the command, group or loop it is written on: of
+    /// two redirects on one descriptor, the shell opens the one on the wider
+    /// one first, so the narrower one is what the command gets.
+    pub(crate) width: usize,
+    /// Its index in [`Split::redirects`] when it names a file; `None` when
+    /// it feeds text, copies or closes a descriptor: what it opens is then
+    /// not a file the line shows.
+    pub(crate) redirect: Option<usize>,
+    /// The folders the shell opens its file from (see [`OpensFrom`]): where
+    /// a group's starts, not where its commands go; empty when it names no
+    /// file.
+    pub(crate) from: Vec<Dir>,
+}
+
+/// How a redirect is written on a descriptor: its number, the width in
+/// bytes of what it is written on (see [`Opening`]) and the folders the
+/// shell opens its file from. The number is `None` when the redirect writes
+/// none and the operator names none either (`<&` is the input's, `>&` the
+/// output's), or when the number is no number (`{fd}`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Written {
+    pub(crate) descriptor: Option<u64>,
+    pub(crate) width: usize,
+    pub(crate) from: Vec<Dir>,
+    /// The units the shell opens it on when that is fewer than the units
+    /// the redirect is held on: the last command of a list or a pipeline
+    /// that ends in it (`a | b 3< f` opens `f` for `b` only, though the
+    /// redirect is held on both). `None` when they are the same.
+    pub(crate) placed: Option<Range<usize>>,
+}
+
+/// Units a command is handed the result of: what runs in its `$(…)` and
+/// `<(…)`, in its here-document, in the value of an argument.
+#[derive(Debug, Clone)]
+pub(crate) struct Nested {
+    /// The command's own units, by index in [`Split::units`].
+    pub(crate) command: Range<usize>,
+    /// The units that run for it.
+    pub(crate) inside: Range<usize>,
+}
+
+/// The last commands of the values an `alias` gives one name (see
+/// [`Split::alias_commands`]).
+pub(crate) enum AliasCommands<'a> {
+    /// The line defines the name more times than the guard keeps.
+    Unread,
+    /// The unit of each value's last command.
+    Known(&'a [usize]),
+}
+
+/// A variable set from what a substitution prints: `k=$(cat f)`.
+#[derive(Debug, Clone)]
+pub(crate) struct Assigned {
+    pub(crate) name: String,
+    pub(crate) inside: Range<usize>,
+    /// The variables the value names itself: `j=$k`, `j="$k-x"`.
+    pub(crate) uses: Vec<String>,
+}
+
+/// The variables `text` names, as `$k`, `${k}` and `${k:-x}` do (`$key` is
+/// not `k`).
+pub(crate) fn referenced(text: &str) -> Vec<String> {
+    text.split('$')
+        .skip(1)
+        .filter_map(|piece| {
+            let piece = piece.strip_prefix('{').unwrap_or(piece);
+            let end = piece
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(piece.len());
+            piece.get(..end).filter(|name| !name.is_empty())
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// The variables PowerShell `text` names, in lower case as PowerShell
+/// matches them, without a scope: `$k`, `${K}` and `$script:k` all name `k`
+/// (`$env:k` names the environment, `env`).
+pub(crate) fn referenced_powershell(text: &str) -> Vec<String> {
+    const SCOPES: [&str; 5] = ["script", "global", "local", "private", "using"];
+    text.split('$')
+        .skip(1)
+        .filter_map(|piece| {
+            let piece = piece.strip_prefix('{').unwrap_or(piece);
+            let name = |piece: &str| {
+                let end = piece
+                    .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .unwrap_or(piece.len());
+                piece.get(..end).unwrap_or_default().to_ascii_lowercase()
+            };
+            let first = name(piece);
+            let scoped = piece
+                .get(first.len()..)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .filter(|_| SCOPES.contains(&first.as_str()))
+                .map(name);
+            Some(scoped.unwrap_or(first)).filter(|name| !name.is_empty())
+        })
+        .collect()
+}
+
+/// The variables `text` names in `shell`: see [`referenced`] and
+/// [`referenced_powershell`].
+pub(crate) fn referenced_in(text: &str, shell: Shell) -> Vec<String> {
+    match shell {
+        Shell::PowerShell => referenced_powershell(text),
+        Shell::Posix | Shell::Cmd => referenced(text),
+    }
+}
+
+/// A function definition, noted where it begins (see [`Split::defining`]).
+#[derive(Debug)]
+pub(crate) struct Defining {
+    /// The function's name, as a call names it.
+    pub(crate) name: String,
+    /// Where the line is when the definition begins.
+    pub(super) dir: Dir,
+    /// How many `cd`s this shell had run, as the walk counts them (a
+    /// subshell gives them back), and how many units the walk had.
+    pub(super) moves: usize,
+    pub(super) first: usize,
+    /// Whether where the line is then is not certain (see
+    /// [`Split::opens_here`]).
+    pub(super) unsure: bool,
+    /// Whether the definition has a redirect of a file named by a folder.
+    pub(super) opens: bool,
+    /// Whether the definition surely runs in the line's own shell, and so
+    /// takes the place of an earlier definition of the same name.
+    pub(super) replaces: bool,
+    /// Where the definition's redirect opens its file from: at each call,
+    /// from the folder the call is made in.
+    pub(crate) here: OpensFrom,
+}
+
+/// A function that a call reaches from a folder the walk cannot always name:
+/// its body moves the line, which the walk applies once, where the function
+/// is defined; or its definition is redirected, which is opened at each call.
+#[derive(Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a separate fact about the function that the walk latches"
+)]
+pub(super) struct Reaching {
+    pub(super) name: String,
+    /// Where the line was when the definition began.
+    pub(super) dir: Dir,
+    /// How many `cd`s the walk had read when the definition ended.
+    pub(super) moved: usize,
+    /// Whether where the line was then is not certain.
+    pub(super) unsure: bool,
+    /// Whether the body moves the line, or calls a function that does.
+    pub(super) moves: bool,
+    /// Whether the definition has a redirect of a file named by a folder.
+    pub(super) opens: bool,
+    /// How many units that may call it the walk has read.
+    pub(super) calls: usize,
+    /// Whether it is called in a loop or a function body.
+    pub(super) looped: bool,
+    /// Whether a finding has said so already.
+    pub(super) flagged: bool,
+}
