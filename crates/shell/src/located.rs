@@ -33,8 +33,10 @@ mod words;
 
 use self::map::Piece;
 pub(crate) use self::map::{diffed, verified, Edit, Fit, Map};
+#[cfg(feature = "__testing")]
+pub(crate) use self::resolve::counted;
 pub use self::resolve::Covers;
-pub(crate) use self::resolve::{counted, locate, Ident, Origin, Owned};
+pub(crate) use self::resolve::{locate, Ident, Origin, Owned};
 use self::words::{Cut, Text};
 pub(crate) use self::words::{Here, Kind, Placed, Source, Spot, Uncompared, Worded};
 

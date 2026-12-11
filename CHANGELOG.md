@@ -600,6 +600,25 @@ a caller is here, what it changes inside a guard is in the commits.
   with one was `unreadable` already (a terminal acts on it), and is, with
   `unknown` beside it where a scanner asks; none became `safe`.
 
+- `milo-guards-shell`: the guard reads a program's options with one reader
+  now, not six that disagreed. Answers that moved: `su -fc CMD` (a bundle) and
+  `su` or `fzf --preview` given a value that is only known when it runs are
+  read as running that command; `grep -2r KEY ~` is read as recursive (a bundle
+  that starts with a digit was not); `read -ra NAME` is read as filling the
+  array `NAME`; and `sftp -qb FILE` is read as taking its commands from `FILE`, not from the
+  input before it, where `-b` alone already was. `sftp -Xbuffer=32768` reads
+  `-X` as taking its value (it was read as `-b uffer=32768`). Every `-c` of
+  `su` and `runuser`, `script` and `doppler` or `infisical run`, and every
+  `--preview` of `fzf` is read, not only the first, as the last one runs
+  (`su -ctrue -c 'rm -rf ~'` is `delete`). `podman exec -iu USER -l CMD`
+  starts the command at `CMD`, not at `USER`. No other answer moved.
+
+- `milo-guards-shell` and `milo-guards-code` build again with any set of
+  their features. Since the 0.4.0 file splits, the shell crate failed to
+  compile without the internal `__testing` feature (an import of a type
+  only that feature defines), and the code crate failed with Perl on and
+  Ruby off; a few re-exports only the test kit reads warned elsewhere.
+
 ## 0.3.38 (2026-12-05)
 
 A patch release, of five issues. What the shell guard answers changes, and

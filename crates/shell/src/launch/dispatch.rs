@@ -3,7 +3,7 @@
 
 use super::{
     after_getopt, after_options, after_options_by, aliases, archiver, aria2c, bun, bwrap, cmd,
-    command_after, coproc, deno, emulated, env, expression_script, faketime, first_option_value,
+    command_after, coproc, deno, each_script, emulated, env, expression_script, faketime,
     folder_option, fzf, getopt, git, in_folder, interpreter, interpreters, is_interpreter,
     is_shell, is_stdin, join, launchers, man_commands, mapfile, named, nix, opens_group, packages,
     parallel, powershell, proot, rsh, runner, runs, shell, sourced, split_filter, start,
@@ -11,7 +11,7 @@ use super::{
     Launch, Operands, SimpleWrapper, Word, BODY, COMPOUND, MULTI_CALL, RUN0_VALUES,
 };
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Form, Reads, Unit};
+use crate::unit::{has_flag, Arg, Form, OptionArgs, OptionSpec, Reads, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -260,7 +260,7 @@ fn script_options(call: &Call<'_>) -> Option<Launch> {
         "rsync" if call.not_cmd() => script(rsh(args)),
         // zsh's `emulate MODE -c ARG` runs ARG in that mode.
         "emulate" if call.not_cmd() => script(emulated(args)),
-        "su" => script(first_option_value(args, "-c", "--command")),
+        "su" => su(args),
         _ => return None,
     })
 }
@@ -734,4 +734,19 @@ pub(super) fn started_in(
         }
     });
     in_folder(folder, launch)
+}
+
+/// The commands `su` runs, each `-c` or `--command`, wherever it stands in
+/// the options: util-linux runs the last, and each one is read so that no
+/// other can hide behind it. A word that looks like an option is not taken as
+/// the value of another one, and a `--` does not end the search: the more
+/// cautious reading.
+fn su(args: &[Arg]) -> Launch {
+    let spec = OptionSpec::new()
+        .shorts("c")
+        .looking_at("gGsw")
+        .longs(&["command"])
+        .past_dashes();
+    let commands = OptionArgs::read(args, spec).values("c", &["command"]);
+    each_script(Shell::Posix, commands).unwrap_or(Launch::Itself)
 }

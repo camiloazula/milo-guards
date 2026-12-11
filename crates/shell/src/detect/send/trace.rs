@@ -4,9 +4,9 @@
 use super::copies::{candidates, copied_by, network_device};
 use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
-use super::{last_option_value, Call, Copy, Flow, Hit};
+use super::{Call, Copy, Flow, Hit};
 use crate::detect::Checker;
-use crate::unit::{operands, referenced, Arg, Nested, Split, Unit};
+use crate::unit::{operands, referenced, Arg, Nested, OptionArgs, OptionSpec, Split, Unit};
 use crate::Shell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -830,7 +830,7 @@ fn sets(unit: &Unit) -> Vec<String> {
                 &["-a", "-d", "-i", "-n", "-N", "-p", "-t", "-u"],
             ));
             names.extend(
-                last_option_value(args, "-a")
+                array_option(args)
                     .as_ref()
                     .and_then(Arg::known)
                     .map(str::to_string),
@@ -847,7 +847,8 @@ fn sets(unit: &Unit) -> Vec<String> {
                 .cloned()
                 .unwrap_or_else(|| "MAPFILE".to_string())]
         }
-        "printf" => last_option_value(args, "-v")
+        "printf" => OptionArgs::read(args, OptionSpec::new().shorts("v"))
+            .last_value("v", &[])
             .as_ref()
             .and_then(Arg::known)
             .map(str::to_string)
@@ -872,4 +873,12 @@ pub(super) fn is_parameter(text: &str) -> bool {
     name.is_some_and(|name| {
         matches!(name, "@" | "*") || (!name.is_empty() && name.chars().all(|c| c.is_ascii_digit()))
     })
+}
+
+/// The array `read -a` fills: the value of its last `-a`, alone, in a bundle
+/// (`-ra arr`) or attached (`-aarr`), past the values of the options of `read`
+/// that take one.
+fn array_option(args: &[Arg]) -> Option<Arg> {
+    let spec = OptionSpec::new().shorts("a").looking_at("dinNptu");
+    OptionArgs::read(args, spec).last_value("a", &[])
 }

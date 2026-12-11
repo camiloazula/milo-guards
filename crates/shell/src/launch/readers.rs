@@ -2,7 +2,10 @@
 //! is, and the values of the options a program reads as `getopt` does.
 
 use super::Launch;
-use crate::unit::{Arg, Unit};
+use crate::located::Source;
+pub(crate) use crate::unit::after_options;
+use crate::unit::{Arg, OptionArgs, OptionSpec, Unit};
+use crate::Shell;
 
 /// The multi-call firewall programs, which run the program they name.
 pub(super) const MULTI_CALL: [&str; 3] =
@@ -50,18 +53,6 @@ pub(super) fn after_assignments(args: &[Arg], start: usize) -> usize {
     at
 }
 
-/// The index of the first argument after a wrapper's options; `values`
-/// names the options that take the next argument as their value.
-pub(crate) fn after_options(args: &[Arg], values: &[&str]) -> Option<usize> {
-    after_options_by(args, |text, _| {
-        if values.contains(&text) {
-            Word::Value
-        } else {
-            Word::Flag
-        }
-    })
-}
-
 /// What a word that starts with a dash is, among a wrapper's options.
 pub(crate) enum Word {
     /// An option that takes nothing more.
@@ -102,7 +93,7 @@ pub(crate) fn after_options_by(
 /// of the bundle or, at its end, the next word (`-fo log`); a long option of
 /// `long` takes the next word unless its value follows `=`.
 pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<usize> {
-    after_options_by(args, |text, _| getopt_word(text, short, long))
+    OptionArgs::read(args, OptionSpec::getopt(short, long)).first_operand()
 }
 
 /// What the option `text` is among options read as [`after_getopt`] reads
@@ -128,56 +119,35 @@ pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> Word {
     Word::Flag
 }
 
-/// The value of the option `letter` (also in a bundle, `-qc CMD`, or
-/// attached, `-cCMD`) or `--name` (also `--name=value`), wherever it stands
-/// before a `--`, as a program that reads its options as `getopt` does finds
-/// it among its operands; `short` and `long` are the other options that take
-/// a value, whose values are skipped.
-pub(crate) fn getopt_value(
+/// The commands a program that reads its options as `getopt` does runs
+/// through a shell: the value of every option `letter` (also in a bundle,
+/// `-qc CMD`, or attached, `-cCMD`) or `--name` (also `--name=value`)
+/// before a `--`, each one read, so that neither the first nor the last can
+/// hide another. `short` and `long` are the other options that take a
+/// value, whose values are skipped. `None` when no such option is given.
+pub(crate) fn getopt_script(
     args: &[Arg],
     letter: Option<char>,
     name: &str,
     short: &str,
     long: &[&str],
-) -> Option<Arg> {
-    let mut at = 0;
-    while let Some(arg) = args.get(at) {
-        at += 1;
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            break;
-        }
-        if let Some(option) = text.strip_prefix("--") {
-            let (option, value) = option
-                .split_once('=')
-                .map_or((option, None), |(option, value)| (option, Some(value)));
-            if option == name {
-                return value.map_or_else(
-                    || args.get(at).cloned(),
-                    |value| Some(Arg::Known(value.to_string())),
-                );
-            }
-            if value.is_none() && long.contains(&option) {
-                at += 1;
-            }
-        } else if let Some(bundle) = text.strip_prefix('-') {
-            for (index, found) in bundle.char_indices() {
-                let rest = &bundle[index + found.len_utf8()..];
-                if Some(found) == letter {
-                    return if rest.is_empty() {
-                        args.get(at).cloned()
-                    } else {
-                        Some(Arg::Known(rest.to_string()))
-                    };
-                }
-                if short.contains(found) {
-                    at += usize::from(rest.is_empty());
-                    break;
-                }
-            }
-        }
-    }
-    None
+    shell: Shell,
+) -> Option<Launch> {
+    let mut shorts = short.to_string();
+    shorts.extend(letter);
+    let longs = [long, &[name]].concat();
+    let spec = OptionSpec::new().shorts(&shorts).longs(&longs);
+    let letter = letter.map(String::from).unwrap_or_default();
+    let values = OptionArgs::read(args, spec).values(&letter, &[name]);
+    each_script(shell, values)
+}
+
+/// The shell scripts `values` are, each one read: `None` when there is none.
+pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
+    values
+        .into_iter()
+        .map(|script| Launch::Script(shell, script, Source::NONE))
+        .reduce(|first, second| Launch::Either(Box::new(first), Box::new(second)))
 }
 
 /// The index after the subcommand `word`, when it is the first word after the
@@ -226,29 +196,6 @@ pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     } else {
         Arg::Unknown(line)
     }
-}
-
-/// The value of the first `short` or `--long` among `args`: the word after
-/// it, or what follows the `=` of `--long=value`.
-///
-/// It reads every word, so it does not stop at a `--` or at the program the
-/// options come before, and it does not read a short option in a bundle
-/// (`-qc CMD`) or joined to its value (`-cCMD`). [`getopt_value`] reads those.
-pub(crate) fn first_option_value(args: &[Arg], short: &str, long: &str) -> Option<Arg> {
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
-        if text == short || text == long {
-            return iter.next().cloned();
-        }
-        if let Some(value) = text
-            .strip_prefix(long)
-            .and_then(|rest| rest.strip_prefix('='))
-        {
-            return Some(Arg::Known(value.to_string()));
-        }
-    }
-    None
 }
 
 /// Arguments joined back into a line, as `eval`, `cmd /c` and

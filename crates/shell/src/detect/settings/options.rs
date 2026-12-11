@@ -2,7 +2,8 @@
 //! the short options in a bundle, and which take a value.
 
 use super::literal_start;
-use crate::unit::Arg;
+use crate::unit::Value;
+use crate::unit::{Arg, OptionArgs, OptionSpec};
 
 /// The first operand of a command.
 pub(super) enum Word {
@@ -70,35 +71,18 @@ pub(super) enum Given<'a> {
 /// or else the next argument as its value, which ends the bundle. Options
 /// end at `--`.
 pub(super) fn short_options<'a>(args: &'a [Arg], takes_value: &str) -> Vec<(char, Given<'a>)> {
-    let mut found = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            break;
-        }
-        let Some(bundle) = text
-            .strip_prefix('-')
-            .filter(|bundle| !bundle.starts_with('-'))
-        else {
-            continue;
-        };
-        for (at, letter) in bundle.char_indices() {
-            if !takes_value.contains(letter) {
-                found.push((letter, Given::Nothing));
-                continue;
-            }
-            let rest = &bundle[at + letter.len_utf8()..];
-            let given = if rest.is_empty() {
-                iter.next().map_or(Given::Nothing, Given::Next)
-            } else {
-                Given::Attached(rest)
+    OptionArgs::read(args, OptionSpec::new().shorts(takes_value))
+        .short_options()
+        .into_iter()
+        .map(|(letter, value)| {
+            let given = match value {
+                None => Given::Nothing,
+                Some(Value::Attached(rest)) => Given::Attached(rest),
+                Some(Value::Next(next)) => Given::Next(next),
             };
-            found.push((letter, given));
-            break;
-        }
-    }
-    found
+            (letter, given)
+        })
+        .collect()
 }
 
 /// The arguments of a program that reads them with `getopt_long`, told
@@ -118,34 +102,17 @@ pub(super) struct Walk<'a> {
 
 /// Walks `args` the way `getopt_long` does.
 pub(super) fn getopt_walk<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> Walk<'a> {
-    let mut walk = Walk {
-        operands: Vec::new(),
-        longs: Vec::new(),
-        unknown: false,
-    };
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.known() {
-            Some("--") => {
-                walk.operands.extend(iter);
-                break;
-            }
-            Some(text) if text.len() > 1 && text.starts_with('-') => {
-                if let Some(name) = text.strip_prefix("--") {
-                    walk.longs.push(name.split('=').next().unwrap_or(name));
-                }
-                if takes_value(text, shorts, longs) {
-                    iter.next();
-                }
-            }
-            Some(_) => walk.operands.push(arg),
-            None => {
-                walk.unknown |= may_be_option(arg);
-                walk.operands.push(arg);
-            }
-        }
+    let spec = OptionSpec::new()
+        .shorts(shorts)
+        .longs(longs)
+        .abbreviable(longs);
+    let parsed = OptionArgs::read(args, spec);
+    let unknown = parsed.unknown_words().any(may_be_option);
+    Walk {
+        operands: parsed.operands().collect(),
+        longs: parsed.long_names().collect(),
+        unknown,
     }
-    walk
 }
 
 /// Whether `text`, an option as written, takes the next argument as its

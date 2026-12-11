@@ -2,10 +2,9 @@
 //! `aws-vault`, `doppler`, `infisical`, `op`, `direnv` and `dotenv`.
 
 use super::{
-    after_getopt, after_known, cobra_option, getopt_subcommand, getopt_value, runs, unknown_before,
-    unknown_subcommand, Launch, UNKNOWN_OPTION,
+    after_getopt, after_known, cobra_option, getopt_script, getopt_subcommand, runs,
+    unknown_before, unknown_subcommand, Launch, UNKNOWN_OPTION,
 };
-use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
@@ -154,8 +153,10 @@ pub(crate) fn secrets_run(key: &str, unit: &Unit) -> Launch {
             return Launch::Opaque(UNKNOWN_OPTION);
         };
         let own = &args[sub + 1..];
-        if let Some(line) = getopt_value(own, None, "command", DOPPLER_SHORT, DOPPLER_LONG) {
-            return Launch::Script(system, line, Source::NONE);
+        if let Some(launch) =
+            getopt_script(own, None, "command", DOPPLER_SHORT, DOPPLER_LONG, system)
+        {
+            return launch;
         }
         return runs(args, Some(start));
     }
@@ -168,8 +169,8 @@ pub(crate) fn secrets_run(key: &str, unit: &Unit) -> Launch {
     };
     let own = &args[from..];
     if command {
-        if let Some(line) = getopt_value(own, None, "command", short, long) {
-            return Launch::Script(system, line, Source::NONE);
+        if let Some(launch) = getopt_script(own, None, "command", short, long, system) {
+            return launch;
         }
     }
     runs(args, after_getopt(own, short, long).map(|at| from + at))

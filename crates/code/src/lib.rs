@@ -65,6 +65,7 @@ mod reader;
 #[cfg(feature = "ruby")]
 mod ruby;
 mod scan;
+#[cfg(any(feature = "ruby", feature = "perl"))]
 mod scripting;
 mod sink;
 mod source;

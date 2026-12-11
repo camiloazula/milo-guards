@@ -6,7 +6,7 @@ mod handlers;
 use milo_guards_core::reasons::{CHANGES_OWNER, CHANGES_PERMISSIONS, EVERYONE_CHANGES};
 
 use super::{certutil_trusts, Checker};
-use crate::unit::{has_switch, plain, Arg, Unit};
+use crate::unit::{has_switch, plain, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
@@ -39,8 +39,8 @@ impl Checker<'_> {
             }
             "icacls" | "cacls" => self.icacls(unit),
             "takeown" => {
-                if let Some(target) = word_after_first(args, &["/f", "/F"]) {
-                    self.permissions(unit, &[target], "takes ownership of");
+                if let Some(target) = takeown_target(args) {
+                    self.permissions(unit, &[&target], "takes ownership of");
                 }
             }
             "set-acl" => self.set_acl(unit),
@@ -492,19 +492,6 @@ fn owner_and_targets(args: &[Arg]) -> (Option<&Arg>, Vec<&Arg>) {
     (first, iter.collect())
 }
 
-/// The argument right after the first one that is one of `names`.
-///
-/// It reads the whole argument list: `--` does not end it, and a value
-/// joined to the option with `=` or in the same word is not read, only the
-/// next argument. `last_option_value` in `send` and `option_value` in
-/// `launch` read an option by other rules.
-fn word_after_first<'a>(args: &'a [Arg], names: &[&str]) -> Option<&'a Arg> {
-    let at = args
-        .iter()
-        .position(|arg| arg.known().is_some_and(|text| names.contains(&text)))?;
-    args.get(at + 1)
-}
-
 /// The known arguments in lower case.
 fn lower_words(args: &[Arg]) -> Vec<String> {
     args.iter()
@@ -528,4 +515,15 @@ fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
         Some("//?") => shell == Shell::Posix,
         _ => false,
     }
+}
+
+/// The file `takeown` takes ownership of: the argument right after its
+/// first `/f` or `/F`. Its switches are read whole and `--` does not end
+/// them.
+fn takeown_target(args: &[Arg]) -> Option<Arg> {
+    let spec = OptionSpec::new()
+        .words(&["/f", "/F"])
+        .unbundled()
+        .past_dashes();
+    OptionArgs::read(args, spec).first_word_value(&["/f", "/F"])
 }

@@ -410,28 +410,3 @@ impl Checker<'_> {
         }
     }
 }
-
-/// The value of the last `option` given, apart (`-b file`) or joined to it
-/// (`-bfile`).
-///
-/// A later one replaces an earlier one, and nothing after `--` is read. Only
-/// the short option written as `option` is read, never a long one, and a
-/// value joined with `=` is read as it is written: `-b=file` is the value
-/// `=file`. `option_value` in `launch` and `word_after_first` in `system`
-/// read an option by other rules.
-fn last_option_value(args: &[Arg], option: &str) -> Option<Arg> {
-    let mut iter = args.iter();
-    let mut value = None;
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            break;
-        }
-        if text == option {
-            value = iter.next().cloned();
-        } else if let Some(rest) = text.strip_prefix(option).filter(|rest| !rest.is_empty()) {
-            value = Some(Arg::Known(rest.to_string()));
-        }
-    }
-    value
-}

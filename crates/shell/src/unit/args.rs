@@ -3,106 +3,9 @@
 
 use std::borrow::Cow;
 
+use super::options::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
-
-/// Whether a POSIX-style option is given: `short` in any bundle (`-rf`), or
-/// `--long` (also as `--long=value`). Options end at `--`.
-pub(crate) fn has_flag(args: &[Arg], short: Option<char>, long: Option<&str>) -> bool {
-    for arg in args {
-        let Some(text) = arg.known() else { continue };
-        if text == "--" {
-            return false;
-        }
-        if let Some(name) = text.strip_prefix("--") {
-            if long.is_some_and(|long| {
-                name == long
-                    || name
-                        .strip_prefix(long)
-                        .is_some_and(|rest| rest.starts_with('='))
-            }) {
-                return true;
-            }
-        } else if let Some(bundle) = text.strip_prefix('-') {
-            if bundle.starts_with(|c: char| c.is_ascii_alphabetic())
-                && short.is_some_and(|short| bundle.contains(short))
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// The values a POSIX-style option is given, in order: `--long value` and
-/// `--long=value` for each of `long`, and each of `short` alone (`-K f`),
-/// with its value attached (`-Kf`) or at the end of a cluster of flags
-/// (`-sK f`, `-sSKf`). `valued` holds the letters of the program that take
-/// a value, so a cluster is read to its first one: a letter after it is
-/// that option's value. Options end at `--`. A value attached to a word only
-/// known when it runs (`--long=$X`, `-K$X`) is that word's text after the
-/// option, only known when it runs too.
-pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &str) -> Vec<Arg> {
-    let mut values = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else {
-            // `--name=$VALUE` and `-o$VALUE`: the value is only known when
-            // it runs, as the next word's is.
-            values.extend(unknown_joined(arg, |name| {
-                name.strip_prefix("--")
-                    .is_some_and(|name| long.contains(&name))
-            }));
-            values.extend(unknown_attached(arg, |c| short.contains(c), valued));
-            continue;
-        };
-        if text == "--" {
-            break;
-        }
-        if let Some(name) = text.strip_prefix("--") {
-            let (name, attached) = name
-                .split_once('=')
-                .map_or((name, None), |(name, value)| (name, Some(value)));
-            if long.contains(&name) {
-                match attached {
-                    Some(value) => values.push(Arg::Known(value.to_string())),
-                    None => values.extend(iter.next().cloned()),
-                }
-            }
-            continue;
-        }
-        let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) else {
-            continue;
-        };
-        for (at, letter) in bundle.char_indices() {
-            let rest = &bundle[at + letter.len_utf8()..];
-            if short.contains(letter) {
-                if rest.is_empty() {
-                    values.extend(iter.next().cloned());
-                } else {
-                    values.push(Arg::Known(rest.to_string()));
-                }
-                break;
-            }
-            if valued.contains(letter) {
-                // Another option's value: the rest of the word, or the next,
-                // unless that is an option itself: a word that may be one is
-                // looked at, not passed over.
-                if rest.is_empty()
-                    && iter
-                        .as_slice()
-                        .first()
-                        .and_then(Arg::known)
-                        .is_none_or(|next| next.len() < 2 || !next.starts_with('-'))
-                {
-                    iter.next();
-                }
-                break;
-            }
-        }
-    }
-    values
-}
 
 /// The text of a word only known when it runs that a program reads its
 /// options from: a template's text, which has no quotes, and a word's source
@@ -248,36 +151,11 @@ pub(crate) fn operands_clustered<'a>(
     valued: &[&str],
     all: &[&str],
 ) -> Vec<&'a Arg> {
-    let mut operands = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.known() {
-            Some("--") => {
-                operands.extend(iter);
-                break;
-            }
-            Some(text) if text.starts_with("--") => {
-                if !text.contains('=')
-                    && long_named(&text[2..], all).is_some_and(|name| valued.contains(&name))
-                {
-                    iter.next();
-                }
-            }
-            Some(text) if text.len() > 1 && text.starts_with('-') => {
-                let bundle = &text[1..];
-                if let Some((at, letter)) = bundle
-                    .char_indices()
-                    .find(|(_, letter)| short.contains(*letter))
-                {
-                    if at + letter.len_utf8() == bundle.len() {
-                        iter.next();
-                    }
-                }
-            }
-            _ => operands.push(arg),
-        }
-    }
-    operands
+    let spec = OptionSpec::new()
+        .shorts(short)
+        .longs(valued)
+        .abbreviable(all);
+    OptionArgs::read(args, spec).operands().collect()
 }
 
 /// The long option of `all` that `name`, written without its `--` and with
