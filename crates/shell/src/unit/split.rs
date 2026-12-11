@@ -30,6 +30,7 @@ mod functions;
 mod kept;
 mod locations;
 mod notes;
+mod notices;
 mod opens;
 mod options;
 mod output;
@@ -52,6 +53,7 @@ pub(crate) use definitions::Definitions;
 pub(crate) use depth::Depth;
 pub(crate) use kept::Kept;
 pub(crate) use locations::Locations;
+pub(crate) use notices::{Notice, Notices};
 pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use output::{Binding, Importing, Read};
 pub(crate) use places::{Exit, Moved, Place, Pwd};
@@ -204,19 +206,11 @@ pub(crate) struct Split {
     pub(super) valued_work: usize,
     /// How many bytes those readings copy.
     pub(super) valued_bytes: usize,
-    /// Whether the line has said it has more readings with the values of
-    /// variables than it makes.
-    pub(super) valued_said: bool,
-    /// Whether the line has said it splits a value at an `IFS` only known
-    /// when it runs.
-    pub(super) ifs_said: bool,
     /// What the walk knows of the shell whose commands it reads: saved while
     /// the commands of a script of another shell are read.
     pub(crate) reading_shell: ReadingShell,
-    /// Whether the line has said it holds a brace list it does not spell out.
-    pub(super) unspelled_said: bool,
-    /// Whether the line has said it has a word the guard reads as two.
-    pub(super) two_said: bool,
+    /// The findings about the line's own limits that were said, each once.
+    pub(crate) notices: Notices,
     /// Whether a unit pushed so far sets the environment (see
     /// [`sets_environment`]): asked once for every unit that reads inline
     /// code, so noted as each is pushed, not found by a scan of them all.
@@ -254,13 +248,8 @@ pub(crate) struct Split {
     /// the shell sits, since a trap action, the next pass of a loop or a
     /// function body may run after the assignment.
     pub(crate) startup: Rc<Vec<Startup>>,
-    /// Whether the line has set more `BASH_ENV` files than it reads.
-    pub(super) startup_over: bool,
     /// The functions and aliases the line defines, and the calls of them.
     pub(crate) definitions: Definitions,
-    /// Whether a finding has said that the line defines more than
-    /// [`MAX_MOVING_FUNCTIONS`] of them.
-    pub(super) moving_flagged: bool,
     /// The variables the line made read-only, whose later assignments fail
     /// (`readonly`, `declare -r`), so what an assignment gives one is not
     /// surely what it holds after.
@@ -438,8 +427,7 @@ impl Split {
     /// The line sets more `BASH_ENV` files than are read: any shell it
     /// starts may run one of those left out.
     pub(crate) fn startup_overflow(&mut self) {
-        if !self.startup_over {
-            self.startup_over = true;
+        if self.notices.first(Notice::StartupFiles) {
             self.problem(
                 Rule::Unknown,
                 "sets BASH_ENV to more files than the guard reads",

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use super::Split;
+use super::{Notice, Split};
 use crate::unit::limits::{MAX_BODIES, MAX_MOVING_FUNCTIONS};
 use crate::unit::walk::{AliasCommands, Defining, Reaching};
 use crate::unit::Unit;
@@ -151,8 +151,7 @@ impl Split {
             // However the names are kept, a line that defines this many
             // (a name defined again counts again) is not worked out call by
             // call: it is not kept, and the line says so, once.
-            if !self.moving_flagged {
-                self.moving_flagged = true;
+            if self.notices.first(Notice::MovingFunctions) {
                 self.problem(
                     Rule::Unknown,
                     "defines more functions that move the line or redirect their definition than it reads, so a call to one is placed from a folder only known when it runs",

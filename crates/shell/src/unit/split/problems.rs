@@ -1,6 +1,6 @@
 //! The values a unit takes, and the problems the walk reports about a line.
 
-use super::{Binding, Split, MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::{Binding, Notice, Split, MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
 use crate::located::Worded;
 use crate::said::Said;
 use crate::unit::Unit;
@@ -10,7 +10,7 @@ impl Split {
     /// Note a word the guard reads as two: one the grammar cut apart at an
     /// escaped blank. Said once for the line.
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.two_said, true) {
+        if self.notices.first(Notice::TwoWords) {
             self.problem(Rule::Unknown, "has a word the guard reads as two", target);
         }
     }
@@ -66,7 +66,7 @@ impl Split {
         if held.lost {
             self.too_many_values(Some(unit.program.text()));
         }
-        if held.split_unknown && !std::mem::replace(&mut self.ifs_said, true) {
+        if held.split_unknown && self.notices.first(Notice::UnknownIfs) {
             self.problem(
                 Rule::Unknown,
                 "splits a value at characters only known when it runs",
@@ -125,7 +125,7 @@ impl Split {
     /// Note that the line gives its commands more readings with the values of
     /// their variables than the guard makes, once for the line.
     pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.valued_said, true) {
+        if self.notices.first(Notice::ValuedReadings) {
             self.problem(
                 Rule::Unknown,
                 "reads more values of variables than the guard reads",
@@ -137,7 +137,7 @@ impl Split {
     /// Note a word the guard does not spell out: a brace list it cannot read,
     /// or one in a command it reads as written only. Said once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
-        if !std::mem::replace(&mut self.unspelled_said, true) {
+        if self.notices.first(Notice::UnspelledBraces) {
             self.problem(
                 Rule::Unknown,
                 "holds a brace list the guard does not spell out",
