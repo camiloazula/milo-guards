@@ -316,109 +316,149 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
         }
         _ => return None,
     };
-    let rspec = tool == "rspec";
-    if !rspec && tool != "rubocop" {
-        return None;
-    }
-    let (libraries, lists): (&[&str], &[&str]) = if rspec {
-        (&RSPEC_LIBRARIES, &RSPEC_LISTS)
-    } else {
-        (&RUBOCOP_LIBRARIES, &[])
+    let mut reading = match tool.as_str() {
+        "rspec" => ToolReading::rspec(args),
+        "rubocop" => ToolReading::rubocop(args),
+        _ => return None,
     };
-    let (places, files): (&[&str], &[&str]) = if rspec {
-        (&RSPEC_PLACES, &[])
-    } else {
-        (&RUBOCOP_CONFIG, &RUBOCOP_FILES)
-    };
-    let mut found = ToolLoads::default();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
+    while let Some(arg) = reading.words.next() {
         let Some(text) = arg.known() else {
             // A word only known when it runs may be a file the tool is given.
-            found.files.push(arg.clone());
+            reading.found.files.push(arg.clone());
             continue;
         };
         if text == "--" {
-            found.files.extend(iter.by_ref().cloned());
+            reading.found.files.extend(reading.words.by_ref().cloned());
             break;
         }
-        let known = |value: &str| Arg::Known(value.to_string());
         if let Some(long) = text.strip_prefix("--") {
-            let (name, joined) = long
-                .split_once('=')
-                .map_or((long, None), |(name, joined)| (name, Some(joined)));
-            let starts = |names: &[&str]| {
-                !name.is_empty() && names.iter().any(|loader| loader.starts_with(name))
-            };
-            let target = if starts(libraries) {
-                Some(&mut found.libraries)
-            } else if starts(lists) {
-                Some(&mut found.paths)
-            } else {
-                None
-            };
-            if let Some(target) = target {
-                target.extend(joined.map(known).or_else(|| iter.next().cloned()));
-            } else if starts(places) || starts(files) {
-                let value = joined.map(known).or_else(|| iter.next().cloned());
-                if starts(files) {
-                    found.files.extend(value);
-                } else if rspec {
-                    found
-                        .places
-                        .extend(value.map(place_parts).unwrap_or_default());
-                } else {
-                    found.places.extend(value);
-                }
-            } else if joined.is_none() {
-                let takes = if rspec {
-                    RSPEC_VALUES.contains(&text)
-                } else {
-                    RUBOCOP_VALUES.contains(&text)
-                };
-                if takes {
-                    iter.next();
-                }
-            }
+            reading.long_option(text, long);
         } else if let Some(letters) = text.strip_prefix('-').filter(|l| !l.is_empty()) {
-            // A bundle of flags: each letter is read until one takes a value.
-            for (at, letter) in letters.char_indices() {
-                let rest = &letters[at + letter.len_utf8()..];
-                let target = match letter {
-                    'r' => Some(&mut found.libraries),
-                    'c' if !rspec => Some(&mut found.places),
-                    's' if !rspec => Some(&mut found.files),
-                    'I' | 'O' if rspec => Some(&mut found.paths),
-                    'P' if rspec => Some(&mut found.places),
-                    _ => None,
-                };
-                let takes = target.is_some()
-                    || if rspec {
-                        RSPEC_SHORT_VALUES.contains(&letter)
-                    } else {
-                        RUBOCOP_SHORT_VALUES.contains(&letter)
-                    };
-                if !takes {
-                    continue;
-                }
-                let value = if rest.is_empty() {
-                    iter.next().cloned()
-                } else {
-                    Some(known(rest))
-                };
-                if let Some(target) = target {
-                    match value {
-                        Some(value) if letter == 'P' => target.extend(place_parts(value)),
-                        value => target.extend(value),
-                    }
-                }
-                break;
-            }
+            reading.bundle(letters);
         } else {
-            found.files.push(arg.clone());
+            reading.found.files.push(arg.clone());
         }
     }
-    Some(found)
+    Some(reading.found)
+}
+
+/// The options of an `rspec` or `rubocop` line being read, one word at a
+/// time, with the names the tool reads its options by.
+struct ToolReading<'a> {
+    words: std::slice::Iter<'a, Arg>,
+    found: ToolLoads,
+    rspec: bool,
+    /// The long options that name a library to load, and those that name a
+    /// list of paths.
+    libraries: &'static [&'static str],
+    lists: &'static [&'static str],
+    /// The long options that name a place, and a file.
+    places: &'static [&'static str],
+    files: &'static [&'static str],
+}
+
+impl<'a> ToolReading<'a> {
+    fn rspec(args: &'a [Arg]) -> Self {
+        Self {
+            words: args.iter(),
+            found: ToolLoads::default(),
+            rspec: true,
+            libraries: &RSPEC_LIBRARIES,
+            lists: &RSPEC_LISTS,
+            places: &RSPEC_PLACES,
+            files: &[],
+        }
+    }
+
+    fn rubocop(args: &'a [Arg]) -> Self {
+        Self {
+            words: args.iter(),
+            found: ToolLoads::default(),
+            rspec: false,
+            libraries: &RUBOCOP_LIBRARIES,
+            lists: &[],
+            places: &RUBOCOP_CONFIG,
+            files: &RUBOCOP_FILES,
+        }
+    }
+
+    /// Read the long option `long`, the word `text` without its `--`.
+    fn long_option(&mut self, text: &str, long: &str) {
+        let (name, joined) = long
+            .split_once('=')
+            .map_or((long, None), |(name, joined)| (name, Some(joined)));
+        let starts = |names: &[&str]| {
+            !name.is_empty() && names.iter().any(|loader| loader.starts_with(name))
+        };
+        let known = |value: &str| Arg::Known(value.to_string());
+        let target = if starts(self.libraries) {
+            Some(&mut self.found.libraries)
+        } else if starts(self.lists) {
+            Some(&mut self.found.paths)
+        } else {
+            None
+        };
+        if let Some(target) = target {
+            target.extend(joined.map(known).or_else(|| self.words.next().cloned()));
+        } else if starts(self.places) || starts(self.files) {
+            let value = joined.map(known).or_else(|| self.words.next().cloned());
+            if starts(self.files) {
+                self.found.files.extend(value);
+            } else if self.rspec {
+                self.found
+                    .places
+                    .extend(value.map(place_parts).unwrap_or_default());
+            } else {
+                self.found.places.extend(value);
+            }
+        } else if joined.is_none() {
+            let takes = if self.rspec {
+                RSPEC_VALUES.contains(&text)
+            } else {
+                RUBOCOP_VALUES.contains(&text)
+            };
+            if takes {
+                self.words.next();
+            }
+        }
+    }
+
+    /// Read the bundle of flags `letters`: each letter is read until one takes
+    /// a value.
+    fn bundle(&mut self, letters: &str) {
+        for (at, letter) in letters.char_indices() {
+            let rest = &letters[at + letter.len_utf8()..];
+            let target = match letter {
+                'r' => Some(&mut self.found.libraries),
+                'c' if !self.rspec => Some(&mut self.found.places),
+                's' if !self.rspec => Some(&mut self.found.files),
+                'I' | 'O' if self.rspec => Some(&mut self.found.paths),
+                'P' if self.rspec => Some(&mut self.found.places),
+                _ => None,
+            };
+            let takes = target.is_some()
+                || if self.rspec {
+                    RSPEC_SHORT_VALUES.contains(&letter)
+                } else {
+                    RUBOCOP_SHORT_VALUES.contains(&letter)
+                };
+            if !takes {
+                continue;
+            }
+            let value = if rest.is_empty() {
+                self.words.next().cloned()
+            } else {
+                Some(Arg::Known(rest.to_string()))
+            };
+            if let Some(target) = target {
+                match value {
+                    Some(value) if letter == 'P' => target.extend(place_parts(value)),
+                    value => target.extend(value),
+                }
+            }
+            break;
+        }
+    }
 }
 
 #[cfg(test)]
