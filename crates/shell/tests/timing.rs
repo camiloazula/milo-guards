@@ -1147,7 +1147,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // thousands of names into a folder thousands of bytes long placed each
     // name with the whole folder, for every time it was given: each name is
     // now placed once, and the bytes placed are counted (`MAX_LANDING_BYTES`
-    // in `detect.rs`), also where the copies are followed for a send
+    // in `detect/writes.rs`), also where the copies are followed for a send
     // (`copied_by` in `detect/send.rs`). The log the recoveries are counted
     // from makes the lines that read the same 30 to 70 per cent slower (a
     // parse first runs without it for a line's first steps, `MAX_QUIET` in

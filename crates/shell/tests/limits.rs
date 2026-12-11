@@ -907,7 +907,7 @@ fn the_most_recoveries_from_an_error_that_read_is_the_limit() {
 
 #[test]
 fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
-    // `MAX_LANDING_BYTES` in `detect.rs`: each name a copy, move or link
+    // `MAX_LANDING_BYTES` in `detect/writes.rs`: each name a copy, move or link
     // gives lands at the folder and the name, and those add up to 256 KiB at
     // most. Here each is 1,023 bytes of folder, a separator and a name of
     // four, so 255 are read and 256 are too many.
