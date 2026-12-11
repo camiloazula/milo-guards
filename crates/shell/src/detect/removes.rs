@@ -1,0 +1,166 @@
+//! The rules about what a line deletes and moves away: `rm`, `Remove-Item`,
+//! `mv`, and the links they follow.
+
+use super::{beyond_workspace, Checker, DELETE_INSIDE};
+use crate::path::{Access, Place};
+use crate::said::Said;
+use crate::unit::{Arg, Scope, Unit};
+use crate::{path, Rule};
+
+impl Checker<'_> {
+    pub(super) fn delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
+        self.delete_matching(unit, targets, verb, false);
+    }
+
+    /// [`Checker::delete`] by a program that deletes a link it is given, not
+    /// what the link points to (`rm`, `unlink`, `rd /s`): a path that ends
+    /// at a link the caller named is the link, unless a trailing separator
+    /// says to go through it. Every other delete is judged through the link:
+    /// one that overwrites first (`shred`), one that empties a folder it is
+    /// given (`del`), and one that may follow a junction (`Remove-Item` in
+    /// Windows PowerShell 5.1, which the line does not tell from 7).
+    pub(super) fn delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
+        for target in targets {
+            self.judging(target, |checker| {
+                checker.delete_one(unit, target, verb, false, None, !unit.followed);
+            });
+        }
+    }
+
+    /// [`Checker::delete`], where `hidden` says the program matches the
+    /// wildcards itself, with names that start with a dot among them.
+    pub(super) fn delete_matching(
+        &mut self,
+        unit: &Unit,
+        targets: &[&Arg],
+        verb: &str,
+        hidden: bool,
+    ) {
+        self.delete_picked(unit, targets, verb, hidden, None);
+    }
+
+    /// [`Checker::delete`] of what a search finds, where `picks` says which
+    /// names of file it may act on (see [`Resolver::place_picked`]).
+    pub(super) fn delete_found(
+        &mut self,
+        unit: &Unit,
+        targets: &[&Arg],
+        verb: &str,
+        picks: &dyn Fn(&str) -> bool,
+    ) {
+        self.delete_picked(unit, targets, verb, false, Some(picks));
+    }
+
+    fn delete_picked(
+        &mut self,
+        unit: &Unit,
+        targets: &[&Arg],
+        verb: &str,
+        hidden: bool,
+        picks: Option<&dyn Fn(&str) -> bool>,
+    ) {
+        for target in targets {
+            self.judging(target, |checker| {
+                checker.delete_one(unit, target, verb, hidden, picks, false);
+            });
+        }
+    }
+
+    /// [`Checker::delete_picked`] of one target; `itself` says the program
+    /// deletes a link it is given (see [`Checker::delete_link`]).
+    fn delete_one(
+        &mut self,
+        unit: &Unit,
+        target: &Arg,
+        verb: &str,
+        hidden: bool,
+        picks: Option<&dyn Fn(&str) -> bool>,
+        itself: bool,
+    ) {
+        {
+            let (found, listed_hidden) = self.expand(unit, target);
+            let scope = Scope {
+                hidden: unit.hidden || listed_hidden || hidden,
+                ..unit.scope()
+            };
+            for arg in found {
+                // A folder handed on whole is deleted whole, in its own words.
+                let arg = match arg.known().and_then(path::whole_folder) {
+                    Some(folder) => Arg::Known(folder.to_string()),
+                    None => arg,
+                };
+                let place = match picks {
+                    Some(picks) => {
+                        self.resolver
+                            .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
+                    }
+                    None if itself => self.resolver.place_name(
+                        scope.dir,
+                        &arg,
+                        unit.shell,
+                        scope.hidden,
+                        Access::Item,
+                    ),
+                    None => self.place(unit.shell, scope, &arg, Access::Item),
+                };
+                match place {
+                    place if place.harmless() => {}
+                    Place::Registry => {
+                        self.add(Rule::SystemSettings, "changes the registry", Some(&arg));
+                    }
+                    Place::Disk => self.add(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg)),
+                    place => {
+                        let reason = format!("{verb} {}", place.words());
+                        let said = if beyond_workspace(place) {
+                            Said::instead(reason, DELETE_INSIDE)
+                        } else {
+                            Said::from(reason)
+                        };
+                        self.add(Rule::Delete, said, Some(&arg));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sources a move takes away: anything beyond the workspace and its
+    /// temporary files is lost where it was (`mv ~/x /tmp` and then
+    /// `rm -rf /tmp/x` deletes it). A registry key moved is a registry
+    /// change.
+    pub(super) fn move_away(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
+        self.move_from(unit, sources, verb, false);
+    }
+
+    /// [`Checker::move_away`] by POSIX `mv`, which moves a link it is given,
+    /// not what it points to: a source that ends at a link the caller named
+    /// is the link, unless a trailing separator says to go through it. Every
+    /// other move is judged through the link.
+    pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
+        self.move_from(unit, sources, verb, !unit.followed);
+    }
+
+    /// [`Checker::move_away`]; `itself` says the program moves a link it is
+    /// given (see [`Checker::move_link`]).
+    fn move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, itself: bool) {
+        for source in sources {
+            let scope = unit.scope();
+            let place = if itself {
+                self.resolver
+                    .place_name(scope.dir, source, unit.shell, scope.hidden, Access::Item)
+            } else {
+                self.place(unit.shell, scope, source, Access::Item)
+            };
+            match place {
+                place if place.harmless() => {}
+                Place::Registry => {
+                    self.add(Rule::SystemSettings, "changes the registry", Some(source));
+                }
+                place => self.add(
+                    Rule::Delete,
+                    format!("{verb} {}", place.words()),
+                    Some(source),
+                ),
+            }
+        }
+    }
+}

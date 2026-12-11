@@ -1,5 +1,5 @@
 //! The lines cmd's grammar reads in quadratic time below the budget of
-//! what its lexer is handed (`MAX_LEXED` in `src/unit.rs`), held to that
+//! what its lexer is handed (`MAX_LEXED` in `src/unit/limits.rs`), held to that
 //! count, not to the clock. The count is the same number on every machine,
 //! so this runs in every build, and it holds the work the guard lets the
 //! grammar do whatever the machine: a time bound on such a row measured the
@@ -211,7 +211,7 @@ fn a_nest_powershell_is_handed_hundreds_of_times_over_is_held_to_the_bytes_hande
     // grammar reads the line whole, with an error in it, and the bytes its
     // lexer is handed grow with the square of the depth. A parse starts one
     // recovery more than the nest is deep, so from 256 deep the recoveries
-    // counted stop it (`MAX_RECOVERIES` in `src/unit.rs`): each level then
+    // counted stop it (`MAX_RECOVERIES` in `src/unit/limits.rs`): each level then
     // adds 1,296 bytes, less than a whole parse would be handed. Past 400
     // deep the openers are counted before any grammar is handed a byte
     // (`MAX_TREE_DEPTH`), and the line is refused unread. So the depth and

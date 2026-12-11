@@ -169,7 +169,7 @@ row's share, the ones that pass too: `grep 'timing: '` in it, sorted,
 gives the rows nearest their bounds.
 
 A shape cmd's grammar reads in quadratic time below the budget of what its
-lexer is handed (`MAX_LEXED` in the shell guard's `src/unit.rs`), which stops
+lexer is handed (`MAX_LEXED` in the shell guard's `src/unit/limits.rs`), which stops
 it, is held to that count, not to the clock: its time grows with the square
 of its length up to the budget, so neither two lengths nor a fixed limit
 holds it honestly, and how much slower a machine reads this grammar is not
