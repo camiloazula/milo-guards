@@ -6,7 +6,7 @@
 //! operands are. A word only known when it runs may be an option or an
 //! operand, so [`OptionArgs`] keeps it apart and never answers "absent" for it.
 
-use super::args::{unknown_attached, unknown_joined};
+use super::args::{long_named, unknown_attached, unknown_joined};
 use super::Arg;
 
 /// How a program reads its options. The default is GNU `getopt_long`:
@@ -29,6 +29,10 @@ pub(crate) struct OptionSpec<'a> {
     /// Whether short flags bundle (`-rf`). Off, a word with one dash is one
     /// option, named by all of it.
     bundled: bool,
+    /// Every long option of the program, when it reads one by any prefix of
+    /// its name that no other starts with, as GNU programs do. Empty, a long
+    /// option is read as written.
+    abbreviable: &'a [&'a str],
     /// Whether `--` ends the options.
     dashes_end: bool,
     /// Whether options may follow operands. Off, the first operand ends them.
@@ -51,6 +55,7 @@ impl<'a> OptionSpec<'a> {
             long_values: &[],
             value_words: &[],
             bundled: true,
+            abbreviable: &[],
             dashes_end: true,
             permuted: true,
         }
@@ -78,6 +83,13 @@ impl<'a> OptionSpec<'a> {
     /// The words, as written, that take the next word as their value.
     pub(crate) const fn words(mut self, words: &'a [&'a str]) -> Self {
         self.value_words = words;
+        self
+    }
+
+    /// The long options of the program, which it reads by any unique prefix
+    /// of their names.
+    pub(crate) const fn abbreviable(mut self, all: &'a [&'a str]) -> Self {
+        self.abbreviable = all;
         self
     }
 
@@ -114,6 +126,16 @@ impl<'a> OptionSpec<'a> {
     }
 }
 
+impl OptionSpec<'_> {
+    /// Whether the long option `name`, as written, takes a value.
+    fn takes_long(&self, name: &str) -> bool {
+        if self.abbreviable.is_empty() {
+            return self.long_values.contains(&name);
+        }
+        long_named(name, self.abbreviable).is_some_and(|full| self.long_values.contains(&full))
+    }
+}
+
 /// What an option is called in the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Name<'a> {
@@ -128,7 +150,7 @@ enum Name<'a> {
 
 /// Where an option's value is.
 #[derive(Debug, Clone, Copy)]
-enum Value<'a> {
+pub(crate) enum Value<'a> {
     /// In the same word: `-Kfile`, `--name=file`.
     Attached(&'a str),
     /// In the next word.
@@ -136,7 +158,7 @@ enum Value<'a> {
 }
 
 impl Value<'_> {
-    fn arg(self) -> Arg {
+    pub(crate) fn arg(self) -> Arg {
         match self {
             Value::Attached(text) => Arg::Known(text.to_string()),
             Value::Next(arg) => arg.clone(),
@@ -162,9 +184,9 @@ enum Item<'a> {
 
 /// An argument list read by an [`OptionSpec`].
 #[derive(Debug)]
-pub(crate) struct OptionArgs<'a> {
+pub(crate) struct OptionArgs<'a, 's> {
     args: &'a [Arg],
-    spec: OptionSpec<'a>,
+    spec: OptionSpec<'s>,
     items: Vec<Item<'a>>,
     /// The indexes of the words that are operands, in order. Words only
     /// known when it runs are among them: they may be operands too.
@@ -177,14 +199,14 @@ pub(crate) struct OptionArgs<'a> {
 }
 
 /// The reading of one argument list: the loop state of [`OptionArgs::read`].
-struct Reader<'a> {
-    parsed: OptionArgs<'a>,
+struct Reader<'a, 's> {
+    parsed: OptionArgs<'a, 's>,
     at: usize,
 }
 
-impl<'a> OptionArgs<'a> {
+impl<'a, 's> OptionArgs<'a, 's> {
     /// The options and operands of `args`, read as `spec` says.
-    pub(crate) fn read(args: &'a [Arg], spec: OptionSpec<'a>) -> Self {
+    pub(crate) fn read(args: &'a [Arg], spec: OptionSpec<'s>) -> Self {
         let mut reader = Reader {
             parsed: Self {
                 args,
@@ -209,21 +231,45 @@ impl<'a> OptionArgs<'a> {
         self.operands.first().copied()
     }
 
-    /// The indexes of the operands, in order.
-    pub(crate) fn operand_indexes(&self) -> &[usize] {
-        &self.operands
-    }
-
     /// The operands, in order.
     pub(crate) fn operands(&self) -> impl Iterator<Item = &'a Arg> + '_ {
         let args = self.args;
         self.operands.iter().map(move |at| &args[*at])
     }
 
-    /// Whether a word only known when it runs stands among the options: it
-    /// may be an option, so no answer of "absent" is certain.
-    pub(crate) fn has_unknown(&self) -> bool {
-        !self.unknown.is_empty()
+    /// The words only known when it runs that stand among the options: each
+    /// may be an option, so no answer of "absent" is certain while there is
+    /// one.
+    pub(crate) fn unknown_words(&self) -> impl Iterator<Item = &'a Arg> + '_ {
+        let args = self.args;
+        self.unknown.iter().map(move |at| &args[*at])
+    }
+
+    /// The long options given, as written and without their `=value`, in
+    /// order.
+    pub(crate) fn long_names(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Option(Given {
+                name: Name::Long(name),
+                ..
+            }) => Some(*name),
+            _ => None,
+        })
+    }
+
+    /// The short options given, each letter of a bundle in order, with the
+    /// value of the one that takes it.
+    pub(crate) fn short_options(&self) -> Vec<(char, Option<Value<'a>>)> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Option(Given {
+                    name: Name::Short(letter),
+                    value,
+                }) => Some((*letter, *value)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Whether the option is certainly given: the short `short` (alone, in a
@@ -325,7 +371,7 @@ impl Name<'_> {
     }
 }
 
-impl<'a> Reader<'a> {
+impl<'a> Reader<'a, '_> {
     /// Reads the word at `at`. `false` when the options end there.
     fn step(&mut self) -> bool {
         let at = self.at;
@@ -380,7 +426,7 @@ impl<'a> Reader<'a> {
             .map_or((option, None), |(name, value)| (name, Some(value)));
         let value = match attached {
             Some(value) => Some(Value::Attached(value)),
-            None if self.parsed.spec.long_values.contains(&name) => self.next_value(),
+            None if self.parsed.spec.takes_long(name) => self.next_value(),
             None => None,
         };
         self.push_given(Name::Long(name), value);
@@ -495,7 +541,7 @@ mod tests {
 
     #[test]
     fn values_are_read_attached_apart_and_after_equals() {
-        let args = known(&["-Ka", "-K", "b", "--cfg=c", "--cfg", "d", "-sKe"]);
+        let args = known(&["-Ka", "-K", "b", "--cfg=c", "--cfg", "d", "-xKe", "-sKz"]);
         let values = option_values(&args, "K", &["cfg"], "s");
         assert_eq!(texts(values), ["a", "b", "c", "d", "e"]);
     }
@@ -512,7 +558,7 @@ mod tests {
     fn a_word_only_known_when_it_runs_gives_an_unknown_value() {
         let args = vec![Arg::Unknown("--cfg=$X".into()), Arg::Unknown("-K$Y".into())];
         let parsed = OptionArgs::read(&args, OptionSpec::new().shorts("K"));
-        assert!(parsed.has_unknown());
+        assert_eq!(parsed.unknown_words().count(), 2);
         let values = parsed.values("K", &["cfg"]);
         assert_eq!(values.len(), 2);
         assert!(values.iter().all(Arg::is_unknown));

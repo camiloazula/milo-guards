@@ -128,8 +128,7 @@ impl Checker<'_> {
                     self.add(Rule::Unknown, BEHIND, words.first());
                     return;
                 }
-                let split =
-                    crate::unit::split(&line, Shell::Posix, (None, None), Purpose::Classify);
+                let split = unit::split(&line, Shell::Posix, (None, None), Purpose::Classify);
                 self.judge_behind(at, &split);
             }
             // A word only known when it runs is part of the code the remote
@@ -150,7 +149,7 @@ impl Checker<'_> {
             self.add(Rule::Unknown, BEHIND, Some(program));
             return;
         }
-        let mut split = crate::unit::Split::default();
+        let mut split = unit::Split::default();
         let unit = Unit::new(Shell::Posix, program.clone(), args.to_vec(), None);
         crate::launch::add(&mut split, unit, 0);
         self.judge_behind(at, &split);
@@ -160,7 +159,7 @@ impl Checker<'_> {
     /// on another machine by the unit at `at`, which hands it its input.
     /// What its grammar cannot read, or a program only known when it runs,
     /// is `unknown` there as it is here.
-    fn judge_behind(&mut self, at: usize, split: &crate::unit::Split) {
+    fn judge_behind(&mut self, at: usize, split: &unit::Split) {
         let (texts, unseen) = self.passed_on(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.data.behind = self.data.behind + 1;

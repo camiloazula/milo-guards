@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use super::options::has_flag;
+use super::options::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
 
@@ -151,36 +151,11 @@ pub(crate) fn operands_clustered<'a>(
     valued: &[&str],
     all: &[&str],
 ) -> Vec<&'a Arg> {
-    let mut operands = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.known() {
-            Some("--") => {
-                operands.extend(iter);
-                break;
-            }
-            Some(text) if text.starts_with("--") => {
-                if !text.contains('=')
-                    && long_named(&text[2..], all).is_some_and(|name| valued.contains(&name))
-                {
-                    iter.next();
-                }
-            }
-            Some(text) if text.len() > 1 && text.starts_with('-') => {
-                let bundle = &text[1..];
-                if let Some((at, letter)) = bundle
-                    .char_indices()
-                    .find(|(_, letter)| short.contains(*letter))
-                {
-                    if at + letter.len_utf8() == bundle.len() {
-                        iter.next();
-                    }
-                }
-            }
-            _ => operands.push(arg),
-        }
-    }
-    operands
+    let spec = OptionSpec::new()
+        .shorts(short)
+        .longs(valued)
+        .abbreviable(all);
+    OptionArgs::read(args, spec).operands().collect()
 }
 
 /// The long option of `all` that `name`, written without its `--` and with

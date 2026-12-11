@@ -34,7 +34,7 @@ pub(crate) use limits::{
 };
 pub(crate) use locations::{moves_to, Dir};
 use locations::{others, same_folder, Folders};
-pub(crate) use options::{after_options, has_flag, option_values, OptionArgs, OptionSpec};
+pub(crate) use options::{after_options, has_flag, option_values, OptionArgs, OptionSpec, Value};
 #[cfg(feature = "inline")]
 pub(crate) use parse::within_limits;
 #[cfg(feature = "__testing")]
