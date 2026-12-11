@@ -18,9 +18,10 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::mount::{letter, Budget, Mounts};
+use super::severity::severity;
 use super::{
-    fold, is_globstar, severity, short_name, verbatim, windows_name, windows_root, Flavour, Loc,
-    Resolver, Root,
+    fold, is_globstar, short_name, verbatim, windows_name, windows_root, Flavour, Loc, Resolver,
+    Root,
 };
 use crate::spelling::glob::WILDCARDS;
 use crate::{canonical, Paths, Place, Protected, Secret};

@@ -1,0 +1,169 @@
+//! Whether a folder holds a protected path, and the workspace a path is in.
+
+use super::device::device;
+use super::matching::{climbing, picks};
+use super::windows::known_when_run;
+use super::{above, below, respell, Flavour, Loc, Resolver, Spelling};
+use crate::spelling::glob::{self};
+use std::path::PathBuf;
+
+impl Resolver {
+    /// The workspace folder `path` is in, or is, the deepest when folders
+    /// nest, as an absolute path: the top of the work tree a program such as
+    /// `git am` changes when it runs anywhere below it. `None` when `path`
+    /// is in no workspace folder, and when it is not one definite place on
+    /// a disk (a device, a wildcard, a path on another drive's own working
+    /// directory).
+    #[must_use]
+    pub fn workspace_of(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
+        let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        if device || glob::has_wildcard(path.text()) || self.elsewhere(path, flavour) {
+            return None;
+        }
+        let loc = self.locate(path, flavour)?;
+        self.workspaces
+            .iter()
+            .filter(|workspace| below(&loc, &workspace.loc))
+            .max_by_key(|workspace| workspace.loc.parts.len())
+            .map(|workspace| PathBuf::from(workspace.spelled.render()))
+    }
+
+    /// The caller's words for a protected path that a program can reach when
+    /// it changes files below `path` that the line does not name: the files
+    /// a search finds there, the ones a patch or an archive names, what a
+    /// recursive copy brings. That is a protected path `path` is, is under,
+    /// or holds, whatever else `path` is: the workspace itself, a temporary
+    /// folder and the home directory included, where [`place`](Self::place)
+    /// says only that (a verdict that is already risky keeps its own words
+    /// there, and what to say is the guard's). A pattern is read as for
+    /// `place`: it holds one when it can pick the path or a folder that holds
+    /// it, or go below a protected folder. `None` when no protected path is
+    /// there, and for a path known only when it runs (`place` says so).
+    #[must_use]
+    pub fn holds_protected(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        self.holds_where(path, flavour, hidden, None)
+    }
+
+    /// As [`holds_protected`](Self::holds_protected), for the files a search
+    /// picks by name below `path`: a protected file below `path` (not `path`
+    /// itself) whose name `acts_on` says the search never acts on is not
+    /// counted. A protected folder is, whatever its name, since what it
+    /// holds may have any name; and so is a file on Windows, which a
+    /// pattern may also pick by its short name.
+    #[must_use]
+    pub fn holds_protected_picked(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        acts_on: &dyn Fn(&str) -> bool,
+    ) -> Option<&'static str> {
+        self.holds_where(path, flavour, hidden, Some(acts_on))
+    }
+
+    pub(super) fn holds_where(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        acts_on: Option<&dyn Fn(&str) -> bool>,
+    ) -> Option<&'static str> {
+        // A part that can match `..` is read as `.` and `..` too (see
+        // `place_hidden`).
+        self.holds_one(path, flavour, hidden, acts_on).or_else(|| {
+            climbing(path.text(), flavour).iter().find_map(|variant| {
+                self.holds_one(respell(path, variant), flavour, hidden, acts_on)
+            })
+        })
+    }
+
+    pub(super) fn holds_one(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        acts_on: Option<&dyn Fn(&str) -> bool>,
+    ) -> Option<&'static str> {
+        if self.protected.is_empty()
+            || matches!(path, Spelling::Plain(text) if device(text, flavour).is_some())
+        {
+            return None;
+        }
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        let text = path.text();
+        if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
+            return None;
+        }
+        let hidden = hidden || flavour == Flavour::Windows;
+        // Each place the path lands, and for a pattern each drive in a mount
+        // it can pick.
+        self.cuts(path, text, flavour)
+            .into_iter()
+            .flatten()
+            .find_map(|cut| {
+                self.holds_at(&cut.loc, cut.tail.as_deref(), flavour, hidden, acts_on)
+                    .or_else(|| {
+                        self.picked(path, &cut, flavour, hidden)
+                            .into_iter()
+                            .flatten()
+                            .find_map(|(loc, tail)| {
+                                self.holds_at(&loc, tail.as_deref(), flavour, hidden, acts_on)
+                            })
+                    })
+            })
+    }
+
+    /// [`holds_protected`](Self::holds_protected) of one place a path lands,
+    /// cut at its first wildcard part.
+    pub(super) fn holds_at(
+        &self,
+        loc: &Loc,
+        tail: Option<&[String]>,
+        flavour: Flavour,
+        hidden: bool,
+        acts_on: Option<&dyn Fn(&str) -> bool>,
+    ) -> Option<&'static str> {
+        let stripped = loc.stripped();
+        let folder = stripped.as_ref().unwrap_or(loc);
+        let tail: Option<Vec<&str>> = tail.map(|tail| tail.iter().map(String::as_str).collect());
+        self.protected
+            .iter()
+            .find_map(|(protected, words, is_folder)| {
+                if below(folder, protected) {
+                    return Some(*words);
+                }
+                if !above(folder, protected) {
+                    return None;
+                }
+                // A search that never acts on the file's name does not
+                // reach it.
+                let unpicked = acts_on.is_some_and(|acts_on| {
+                    !*is_folder
+                        && !protected.windows()
+                        && protected.parts.len() > folder.parts.len()
+                        && protected.parts.last().is_some_and(|name| !acts_on(name))
+                });
+                if unpicked {
+                    return None;
+                }
+                let Some(tail) = tail.as_deref() else {
+                    return Some(*words);
+                };
+                let names = &protected.parts[folder.parts.len()..];
+                let windows = protected.windows();
+                let matches = self.matcher();
+                picks(tail, names, false, *is_folder, &|part, name| {
+                    matches(part, name, flavour, hidden, windows)
+                })
+                .then_some(*words)
+            })
+    }
+}

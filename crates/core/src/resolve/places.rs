@@ -1,0 +1,715 @@
+//! Where a path lands: its readings, cuts and landings, and the place each one is.
+
+use super::device::through_fd;
+use super::device::{device, parts};
+use super::land::Landed;
+use super::matching::{climbing, pattern_matches};
+use super::mount::Picked;
+use super::severity::severity;
+use super::startup::{runs_on_its_own, STARTUP_WORDS};
+use super::windows::{
+    disk_share, known_when_run, share_disk, share_drive, share_of, without_stream,
+};
+use super::{respell, Cut, Flavour, Loc, Resolver, Root, Spelling, Writes};
+use crate::spelling::glob::{self, WILDCARDS};
+use crate::{Place, Sensitivity};
+use std::collections::HashSet;
+
+impl Resolver {
+    /// Where `path` lands. It never answers [`Place::Registry`]: a path this
+    /// spelled out is a file path, and the guard that reads the syntax around
+    /// it says when it is not. It answers [`Place::Unknown`] only for a
+    /// Windows spelling that does not say which name it is (a `:` in a part
+    /// before the last, or a part before the last that ends in a space). A
+    /// stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its
+    /// path does.
+    #[must_use]
+    pub fn place(&self, path: Spelling<'_>, flavour: Flavour) -> Place {
+        self.place_hidden(path, flavour, false)
+    }
+
+    /// As [`place`](Self::place), for a pattern that may match hidden names
+    /// when `hidden` is set: the shell has `dotglob` (or `globdots`, or
+    /// `GLOBIGNORE`) on, so a wildcard matches a leading dot as it does on
+    /// the `Windows` flavour. `hidden` changes nothing on `Windows`, whose
+    /// wildcards always do, and nothing for a path without a wildcard.
+    #[must_use]
+    pub fn place_hidden(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
+        self.place_as(path, flavour, hidden, true, Writes::No).0
+    }
+
+    /// As [`place_hidden`](Self::place_hidden), for a path something is
+    /// written *into* (a copy's destination, a redirect's target): a folder
+    /// that merely holds a protected path is not a write of that path, so it
+    /// is not `Protected`, where `place_hidden` answers `Protected` for it.
+    /// A file a tool runs on its own (see [`startup`](Self::startup)) is
+    /// `Sensitive` with [`Sensitivity::Startup`]: writing it plants code, so
+    /// a path that only a write reaches says so, and a delete or a read, which
+    /// use [`place`](Self::place), do not. Everything else is the same.
+    #[must_use]
+    pub fn place_into(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
+        match self.place_as(path, flavour, hidden, false, Writes::To) {
+            (Place::Inside, Some(words)) => Place::Sensitive(words, Sensitivity::Startup),
+            (place, _) => place,
+        }
+    }
+
+    /// As [`place_hidden`](Self::place_hidden), for what acts on a name
+    /// itself (a delete, a rename, `unlink`): a path that ends at a link the
+    /// caller named is the link, not what it points to, and a pattern reads
+    /// the links it can pick as names. Without a link named it is
+    /// `place_hidden`.
+    // Not API: a question the guards ask of the links, which may change in
+    // any release.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn place_name(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
+        self.place_following(path, flavour, hidden, true, Writes::No, false)
+            .0
+    }
+
+    /// The words of a file a tool runs on its own that a write to `path` is,
+    /// in a workspace folder, at any depth: `.vscode/tasks.json`, `.envrc`,
+    /// `.husky/pre-commit`, `.github/workflows/ci.yml`... (the list is
+    /// `STARTUP`). A pattern that can pick one is one too. `None` for any
+    /// other path, and for one that is already something else (the
+    /// repository's history, a protected path, a key, beyond the workspace):
+    /// what those are is their own place's to say. Names compare as the
+    /// sensitive places do: without case on every host, by Windows short name
+    /// on Windows. Reading one is the agent's everyday work and is not
+    /// judged here.
+    #[must_use]
+    pub fn startup(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        self.place_as(path, flavour, hidden, true, Writes::To).1
+    }
+
+    /// As [`startup`](Self::startup), for a write that can replace anything
+    /// below `path` (a recursive copy): a folder that holds one counts too,
+    /// when the path itself ends in the first names of a place on the list
+    /// (`.github` holds `.github/workflows`, `.vscode` holds
+    /// `.vscode/tasks.json`). A workspace folder or any other folder holds
+    /// some below it that a name cannot tell, so it does not count.
+    #[must_use]
+    pub fn startup_below(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        self.place_as(path, flavour, hidden, true, Writes::Below).1
+    }
+    /// `holding` says whether a harmless folder that holds a protected path
+    /// is judged as that path. `writes` says whether the path is written,
+    /// and then the words of a file a tool runs on its own come with the
+    /// place when it is the workspace's own (for every reading, if any gives
+    /// them: the most serious place wins, and only an `Inside` one has them).
+    ///
+    /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`)
+    /// is judged as every way that part can be read, `.` and `..` as well as
+    /// a name, and the most serious place wins: an old shell (bash 3.2, dash)
+    /// expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`, and the guard cannot
+    /// know which shell runs the line.
+    pub(super) fn place_as(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        holding: bool,
+        writes: Writes,
+    ) -> (Place, Option<&'static str>) {
+        self.place_following(path, flavour, hidden, holding, writes, true)
+    }
+
+    /// [`place_as`](Self::place_as), where `follow` says whether a path that
+    /// ends at a link is read through it (a read, a write) or is the link
+    /// itself (a delete, a move).
+    pub(super) fn place_following(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        holding: bool,
+        writes: Writes,
+        follow: bool,
+    ) -> (Place, Option<&'static str>) {
+        let mut readings = self
+            .readings(path, flavour, hidden, holding, writes, follow)
+            .into_iter();
+        let mut best = readings.next().unwrap_or((Place::Unknown, None));
+        let mut words = best.1;
+        // With a mount named, a disk's root a reading reaches through it says
+        // more than another top-level folder of the same weight: `/mnt/*`
+        // picks the drives, and `/mnt/c/d` with `/mnt/c` a mount too is `D:`.
+        let drive = Place::Top("the root of the disk");
+        for reading in readings {
+            words = words.or(reading.1);
+            if severity(reading.0) > severity(best.0)
+                || (self.landing && reading.0 == drive && severity(reading.0) == severity(best.0))
+            {
+                best = reading;
+            }
+        }
+        (best.0, words.filter(|_| best.0 == Place::Inside))
+    }
+
+    /// Every place a path can land: where it is read as written, then where
+    /// each other reading of a POSIX pattern part that can match `..` puts it
+    /// (see `place_as`). A guard that asks a different question of the places
+    /// than `place` does (the shell guard asks whether a folder read all the
+    /// way down holds a secret) asks of each, so none keeps its own reading of
+    /// a pattern.
+    #[must_use]
+    pub fn places(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Vec<Place> {
+        self.readings(path, flavour, hidden, true, Writes::No, true)
+            .into_iter()
+            .map(|(place, _)| place)
+            .collect()
+    }
+
+    pub(super) fn readings(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        holding: bool,
+        writes: Writes,
+        follow: bool,
+    ) -> Vec<(Place, Option<&'static str>)> {
+        let mut places = Vec::new();
+        self.place_one(
+            path,
+            flavour,
+            hidden,
+            (holding, writes, follow),
+            &mut places,
+        );
+        for variant in climbing(path.text(), flavour) {
+            self.place_one(
+                respell(path, &variant),
+                flavour,
+                hidden,
+                (holding, writes, follow),
+                &mut places,
+            );
+        }
+        // A path that goes on past `/dev/fd` lands where only the system
+        // knows (see `through_fd`): as spelled, and as unknown.
+        if flavour == Flavour::Posix && matches!(path, Spelling::Plain(text) if through_fd(text)) {
+            places.push((Place::Unknown, None));
+        }
+        // An administrative share is a disk, which may be this machine's
+        // (see `share_drive`), and a share as spelled, which is outside: the
+        // more serious wins. A share of the caller's own is read as spelled
+        // (see `on_callers_share`), and as the disk too unless that is a
+        // path of the workspace: the caller's own place, whatever the disk.
+        if let Spelling::Plain(text) = path {
+            if flavour == Flavour::Windows && disk_share(text) {
+                let own = share_of(text).is_some_and(|(share, _)| self.on_callers_share(&share));
+                if !own {
+                    places.push((Place::Outside, None));
+                }
+                let held = own
+                    && places
+                        .iter()
+                        .any(|(place, _)| matches!(place, Place::Inside | Place::Workspace { .. }));
+                // A `C$` share not the caller's own is already the disk.
+                let spelled_as_disk =
+                    !own && share_of(text).is_some_and(|(s, _)| share_drive(&s).is_some());
+                if let Some(disk) = share_disk(text).filter(|_| !held && !spelled_as_disk) {
+                    self.place_one(
+                        Spelling::Plain(&disk),
+                        flavour,
+                        hidden,
+                        (holding, writes, follow),
+                        &mut places,
+                    );
+                }
+            }
+        }
+        places
+    }
+
+    /// The places one spelling of a path lands: where it is read as written,
+    /// and, for a pattern whose parts can pick a drive in a mount, where
+    /// each such drive lands with the rest of the pattern (see `mount`), so
+    /// the most serious wins.
+    pub(super) fn place_one(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        (holding, writes, follow): (bool, Writes, bool),
+        places: &mut Vec<(Place, Option<&'static str>)>,
+    ) {
+        if let Spelling::Plain(text) = path {
+            if let Some(device) = device(text, flavour) {
+                places.push((device, None));
+                return;
+            }
+            // As spelled, a path past `/dev/fd` is the device its parts
+            // name once `..` is applied: `/dev/fd/../null` is `/dev/null`.
+            if flavour == Flavour::Posix && through_fd(text) {
+                let spelled = format!("/{}", parts(text, flavour).join("/"));
+                if let Some(device) = device(&spelled, flavour) {
+                    places.push((device, None));
+                    return;
+                }
+            }
+        }
+        // A long path (`\\?\C:\x`) is the plain path it names.
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        // A stream of a file is that file, and one of a folder is in it.
+        let streamless = without_stream(path, flavour);
+        let path = streamless
+            .as_deref()
+            .map_or(path, |text| respell(path, text));
+        let text = path.text();
+        if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
+            places.push((Place::Unknown, None));
+            return;
+        }
+        let named = self.named_literally(path, flavour);
+        for cut in self.cuts(path, text, flavour) {
+            let Some(cut) = cut else {
+                // Through more links than any system follows, a link that
+                // cannot be read or placed, or past the budget: only known
+                // when it runs.
+                places.push((Place::Unknown, None));
+                continue;
+            };
+            // What acts on the name itself (a delete, a move) acts on the
+            // link a path ends at, not on what it points to.
+            let unfollowed = !follow && cut.itself.is_some();
+            if !unfollowed {
+                let found = self.place_cut(&cut, named, text, flavour, hidden, holding, writes);
+                // A name a link lends counts only for what it means by name:
+                // a key, a protected path, a file that runs on its own.
+                // Where the name is otherwise (beyond the workspace, a system
+                // folder, a share) is not where the file is.
+                if !cut.lent || meant_by_name(found) {
+                    places.push(found);
+                }
+            }
+            // A path that ends at a link is also the link itself, which a
+            // delete or a rename acts on: the more serious of the two wins.
+            if let Some(itself) = &cut.itself {
+                let link = Cut {
+                    loc: itself.clone(),
+                    tail: None,
+                    moved: false,
+                    itself: None,
+                    lent: false,
+                };
+                places.push(self.place_cut(&link, None, text, flavour, hidden, holding, writes));
+            }
+            // A pattern a program expands for what acts on the names reads
+            // the links it meets as names: only a drive in a mount is read
+            // through.
+            let picked = if follow {
+                self.picked(path, &cut, flavour, hidden)
+            } else {
+                self.picked_drives(path, &cut, flavour, hidden)
+            };
+            for reading in picked {
+                let Some((loc, tail)) = reading else {
+                    places.push((Place::Unknown, None));
+                    continue;
+                };
+                let text = tail.as_ref().map(|tail| tail.join("/")).unwrap_or_default();
+                let cut = Cut {
+                    loc,
+                    tail,
+                    moved: true,
+                    itself: None,
+                    lent: false,
+                };
+                places.push(self.place_cut(&cut, None, &text, flavour, hidden, holding, writes));
+            }
+        }
+    }
+
+    /// Where a path cut at `cut` lands. `named` is the secret the caller named
+    /// that the spelling it was cut from names read literally, `None` for a
+    /// reading through a drive a pattern picks, and `text` its text (the
+    /// pattern's, for its shape).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the questions `place_one` asks, passed on whole"
+    )]
+    pub(super) fn place_cut(
+        &self,
+        cut: &Cut,
+        named: Option<&'static str>,
+        text: &str,
+        flavour: Flavour,
+        hidden: bool,
+        holding: bool,
+        writes: Writes,
+    ) -> (Place, Option<&'static str>) {
+        let (loc, tail) = (&cut.loc, cut.tail.as_deref());
+        // Where a link lands may be a device: `/dev/null` through a link
+        // is the null device.
+        if cut.moved && tail.is_none() && matches!(loc.root, Root::Unix) {
+            if let Some(device) = device(&loc.render(), Flavour::Posix) {
+                return (device, None);
+            }
+        }
+        let pattern = tail.is_some();
+        // A pattern is judged by the folder before its first wildcard part,
+        // and what it can pick is read from its parts below.
+        let place = self.judge(loc, flavour, holding && !pattern);
+        let place = if pattern {
+            let place = Self::pattern_place(place, text, tail, flavour, hidden);
+            let stripped = loc.stripped();
+            let strip = stripped.as_ref().unwrap_or(loc);
+            match self.picks_protected(strip, tail, flavour, hidden, place, holding) {
+                Some(words) => Place::Protected(words),
+                // A pattern that spells a secret the caller named out (`rm
+                // 'app/[id]/secret.json'`) is that secret: a shell hands it
+                // on as written when it matches nothing, and a quoted word is
+                // that name.
+                None => named.map_or(place, |words| Place::Sensitive(words, Sensitivity::Secret)),
+            }
+        } else {
+            place
+        };
+        // Only the workspace's own paths: what is beyond it is risky already.
+        let startup = (writes != Writes::No && place == Place::Inside)
+            .then(|| runs_on_its_own(loc, tail, flavour, hidden, writes == Writes::Below))
+            .and_then(|runs| runs.then_some(STARTUP_WORDS));
+        (place, startup)
+    }
+
+    /// Where a path is cut at its first wildcard part, for each place it
+    /// lands (see [`landings`](Self::landings)): the location before it (the
+    /// whole path when there is none), and, for a pattern, the text of each
+    /// part from there on. `None` among them for a landing past the budget.
+    ///
+    /// Each part holding a wildcard stands for one entry, so a `..` after it
+    /// (`src/*/../../x`) still climbs; what a pattern matches lies in the
+    /// folder before its first wildcard part that no `..` cancels.
+    pub(super) fn cuts(
+        &self,
+        path: Spelling<'_>,
+        text: &str,
+        flavour: Flavour,
+    ) -> Vec<Option<Cut>> {
+        let marked = mark_wildcards(text, flavour);
+        let wildcards: Vec<&str> = text
+            .split(flavour.separators())
+            .filter(|part| part.contains(WILDCARDS))
+            .collect();
+        let mut cuts: Vec<Option<Cut>> = Vec::new();
+        let mut seen: HashSet<(String, Option<Vec<String>>, bool)> = HashSet::new();
+        let mut push = |cut: Option<Cut>, cuts: &mut Vec<Option<Cut>>| match cut {
+            Some(cut) => {
+                if seen.insert((cut.loc.key(), cut.tail.clone(), cut.lent)) {
+                    cuts.push(Some(cut));
+                }
+            }
+            None => {
+                if !cuts.iter().any(Option::is_none) {
+                    cuts.push(None);
+                }
+            }
+        };
+        let spelled = path.with(marked.as_deref().unwrap_or(text));
+        // Once a link's name holds a wildcard character, a pattern is also
+        // the path its text spells.
+        let literal =
+            marked.is_some() && self.links.as_ref().is_some_and(|links| links.tree().wild());
+        for (landings, marks) in [(self.landings(spelled, flavour), true)]
+            .into_iter()
+            .chain(literal.then(|| (self.landings(path, flavour), false)))
+        {
+            for landed in landings {
+                let Some(landed) = landed else {
+                    push(None, &mut cuts);
+                    continue;
+                };
+                let mut first = cut_of(landed.loc, &wildcards, marks);
+                first.moved = landed.hopped;
+                if first.tail.is_none() {
+                    first.itself = landed.itself;
+                }
+                push(Some(first), &mut cuts);
+                for name in landed.names {
+                    let mut cut = cut_of(name, &wildcards, marks);
+                    cut.moved = true;
+                    push(Some(cut), &mut cuts);
+                }
+                for name in landed.lent {
+                    let mut cut = cut_of(name, &wildcards, marks);
+                    cut.moved = true;
+                    cut.lent = true;
+                    push(Some(cut), &mut cuts);
+                }
+            }
+        }
+        cuts
+    }
+
+    /// Every place `path` lands, each a landing: with its `..` applied, and
+    /// each drive in a mount read as the drive (see `mount`); and, for a
+    /// relative POSIX path on Windows, also walked from each drive mount's
+    /// folder above the drive (Git Bash's `..` from `C:\` is `/`, where a
+    /// Windows program's is `C:\`). With a link named (see `land`), walked
+    /// part by part, a `..` after a link climbing from where it points (as a
+    /// system opens a path, and a shell's `cd -P` goes); walked with its
+    /// `..` applied to the text first (as Windows applies them, and a shell's
+    /// `cd` goes); and, for each `..` after the first link, with the `..`
+    /// before it applied to the text and the rest walked (a `cd` the shell
+    /// went to by the text, then a path opened from there). The guard does
+    /// not know which program reads it, so each is a place the path may
+    /// land. Without a mount or a link named, only the path as spelled, its
+    /// `..` applied. `None` among them for a landing that cannot be
+    /// finished.
+    pub(super) fn landings(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Landed>> {
+        let spelled = self.locate_dots(path, flavour, false);
+        if !self.landing {
+            return vec![Some(Landed::plain(spelled))];
+        }
+        let mapping = self.mapping(path, flavour);
+        let relative =
+            matches!(path, Spelling::Plain(text) if !text.starts_with(flavour.separators()));
+        let git_bash = self.cwd.windows() && flavour == Flavour::Posix && relative;
+        let Some(links) = self.links.as_ref().map(|links| links.tree()) else {
+            let mut landings: Vec<Option<Landed>> = self
+                .tree
+                .lands(spelled, mapping, None, &self.budget)
+                .into_iter()
+                .map(|landed| landed.map(Landed::plain))
+                .collect();
+            if git_bash {
+                for folder in &self.mounts {
+                    landings.extend(
+                        self.tree
+                            .lands(
+                                self.locate_dots(path, flavour, true),
+                                None,
+                                Some((folder.clone(), self.cwd.root.clone())),
+                                &self.budget,
+                            )
+                            .into_iter()
+                            .map(|landed| landed.map(Landed::plain)),
+                    );
+                }
+            }
+            return landings;
+        };
+        let kept = self.locate_dots(path, flavour, true);
+        let walked = links.land(
+            &self.tree,
+            kept.clone(),
+            mapping.clone(),
+            None,
+            &self.budget,
+        );
+        let first = walked.as_ref().and_then(|landed| landed.first_hop);
+        // Where one mount's folder is below another's, the walk through the
+        // mounts alone reads each (see `mount`): a path no link is on lands
+        // there too.
+        let overlapping: Vec<Option<Landed>> = if self.tree.any() {
+            self.tree
+                .lands(spelled.clone(), mapping.clone(), None, &self.budget)
+                .into_iter()
+                .skip(1)
+                .map(|landed| landed.map(Landed::plain))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let mut landings = vec![
+            walked,
+            links.land(&self.tree, spelled, mapping.clone(), None, &self.budget),
+        ];
+        landings.extend(overlapping);
+        if let Some(first) = first {
+            for (at, part) in kept.parts.iter().enumerate().skip(first) {
+                if part != ".." {
+                    continue;
+                }
+                let mut raw = Loc::at(kept.root.clone());
+                for part in &kept.parts[..at] {
+                    if part == ".." {
+                        raw.parts.pop();
+                    } else {
+                        raw.parts.push(part.clone());
+                    }
+                }
+                raw.parts.extend(kept.parts[at..].iter().cloned());
+                landings.push(links.land(&self.tree, raw, mapping.clone(), None, &self.budget));
+            }
+        }
+        if git_bash {
+            for folder in &self.mounts {
+                landings.push(links.land(
+                    &self.tree,
+                    kept.clone(),
+                    None,
+                    Some((folder.clone(), self.cwd.root.clone())),
+                    &self.budget,
+                ));
+            }
+        }
+        landings
+    }
+
+    /// Every location `path` names, each made absolute and landed (see
+    /// [`landings`](Self::landings)), with each name it has on the way, each
+    /// a link lends it and the link it ends at: `None` among them for a
+    /// landing that cannot be finished.
+    pub(super) fn locations(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Loc>> {
+        let mut locations = Vec::new();
+        for landed in self.landings(path, flavour) {
+            let Some(landed) = landed else {
+                locations.push(None);
+                continue;
+            };
+            locations.push(Some(landed.loc.firm()));
+            locations.extend(landed.names.into_iter().map(|name| Some(name.firm())));
+            locations.extend(landed.lent.into_iter().map(|name| Some(name.firm())));
+            locations.extend(landed.itself.map(|itself| Some(itself.firm())));
+        }
+        locations
+    }
+
+    /// The readings of a pattern cut at `cut` whose parts can pick a drive
+    /// in a mount below the folder it starts in (see `mount`): each where
+    /// the drive lands, with what is left of the pattern there; `None` for
+    /// one past the budget. Empty for a path that is no pattern, and when no
+    /// mount is named.
+    /// [`picked`](Self::picked), of the drives in a mount alone: a link a
+    /// pattern can pick is read as a name.
+    pub(super) fn picked_drives(
+        &self,
+        path: Spelling<'_>,
+        cut: &Cut,
+        flavour: Flavour,
+        hidden: bool,
+    ) -> Vec<Picked> {
+        let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
+            return Vec::new();
+        };
+        let hidden = hidden || flavour == Flavour::Windows;
+        let matches = |part: &str, name: &str, windows: bool| {
+            pattern_matches(part, name, flavour, hidden, windows)
+        };
+        let mapping = self.mapping(path, flavour);
+        self.tree.picked(
+            &cut.loc,
+            tail,
+            mapping.as_ref(),
+            &self.letters,
+            &matches,
+            &self.budget,
+        )
+    }
+
+    pub(super) fn picked(
+        &self,
+        path: Spelling<'_>,
+        cut: &Cut,
+        flavour: Flavour,
+        hidden: bool,
+    ) -> Vec<Picked> {
+        let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
+            return Vec::new();
+        };
+        let hidden = hidden || flavour == Flavour::Windows;
+        let matches = |part: &str, name: &str, windows: bool| {
+            pattern_matches(part, name, flavour, hidden, windows)
+        };
+        let mapping = self.mapping(path, flavour);
+        match &self.links {
+            Some(links) => links.tree().picked(
+                &self.tree,
+                &cut.loc,
+                tail,
+                mapping.as_ref(),
+                &self.letters,
+                &matches,
+                &self.budget,
+            ),
+            None => self.tree.picked(
+                &cut.loc,
+                tail,
+                mapping.as_ref(),
+                &self.letters,
+                &matches,
+                &self.budget,
+            ),
+        }
+    }
+}
+
+/// What a wildcard part becomes while a path is resolved, followed by its
+/// number among the wildcard parts: no real file name holds a NUL.
+pub(super) const WILDCARD: &str = "\u{0}*";
+
+/// `text` with each part that holds a wildcard replaced by [`WILDCARD`] and
+/// its number; `None` when it holds none.
+pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
+    if !glob::has_wildcard(text) {
+        return None;
+    }
+    let mut count = 0;
+    Some(
+        text.split(flavour.separators())
+            .map(|part| {
+                if part.contains(WILDCARDS) {
+                    count += 1;
+                    format!("{WILDCARD}{}", count - 1)
+                } else {
+                    part.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("/"),
+    )
+}
+
+/// Whether `found`, the place a name a link lends a path gives it, means
+/// something by the name alone: a key or another sensitive place, a
+/// protected path, a file a tool runs on its own.
+pub(super) fn meant_by_name(found: (Place, Option<&'static str>)) -> bool {
+    matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
+}
+
+/// `loc` cut at its first wildcard part (see [`Resolver::cuts`]): each part
+/// [`mark_wildcards`] marked is one, and `wildcards` gives its text back.
+pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], marks: bool) -> Cut {
+    let first = marks
+        .then(|| loc.parts.iter().position(|part| part.starts_with(WILDCARD)))
+        .flatten();
+    let tail = first.map(|at| {
+        loc.parts[at..]
+            .iter()
+            .map(|part| match part.strip_prefix(WILDCARD) {
+                Some(n) => n
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| wildcards.get(n).copied())
+                    .unwrap_or("*")
+                    .to_string(),
+                None => part.clone(),
+            })
+            .collect()
+    });
+    if let Some(at) = first {
+        loc.parts.truncate(at);
+    }
+    Cut {
+        loc,
+        tail,
+        moved: false,
+        itself: None,
+        lent: false,
+    }
+}

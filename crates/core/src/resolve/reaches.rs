@@ -1,0 +1,224 @@
+//! Whether reading a path can reach a secret below it.
+
+use super::matching::{picks, same_name};
+use super::windows::known_when_run;
+use super::{above, below, Cut, Flavour, Loc, Resolver, Root, Spelling};
+use crate::{Place, Sensitivity};
+
+impl Resolver {
+    /// Whether reading what `path` names can reach a secret
+    /// ([`Sensitivity::Secret`] place, core's own or one the caller named in
+    /// `Paths::secrets`) below it, that [`place`](Self::place) does not say.
+    /// A path that is itself a secret, or inside one, is `place`'s to say;
+    /// this is for a folder read whole, and for a pattern. Only a folder the
+    /// caller named has something below its name for a pattern to go into.
+    ///
+    /// With `deep`, what the path names is read with everything below it (a
+    /// recursive search, a listing of every name), so a folder holding a
+    /// secret reaches it, and so does a pattern that picks a folder holding
+    /// one. Without it only what the path names is read: a folder is not
+    /// opened, and a pattern reaches a secret only when it picks the secret
+    /// itself (or goes below it).
+    ///
+    /// A pattern is read as the shell reads it, with `hidden` for a shell
+    /// whose wildcards match a leading dot (`dotglob`); Windows wildcards
+    /// always do. A path known only when it runs may reach any, so it does.
+    #[must_use]
+    pub fn reaches_secret(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        deep: bool,
+    ) -> bool {
+        let long = self.plain(path, flavour);
+        let path = long.as_deref().map_or(path, Spelling::Plain);
+        if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
+            return true;
+        }
+        let text = path.text();
+        self.cuts(path, text, flavour).into_iter().any(|cut| {
+            let Some(cut) = cut else {
+                return true;
+            };
+            let tail = cut.tail.clone().unwrap_or_default();
+            if self.reaches_at(&cut.loc, &tail, flavour, hidden, deep) {
+                return true;
+            }
+            // A folder read all the way down that holds a mount's folder reads
+            // each drive in it.
+            if deep && cut.tail.is_none() && self.holds_drives(&cut.loc, path, flavour) {
+                let drives = self
+                    .letters
+                    .iter()
+                    .map(|&letter| Loc::at(Root::Drive(letter)));
+                if drives
+                    .into_iter()
+                    .any(|drive| self.reaches_at(&drive, &[], flavour, hidden, true))
+                {
+                    return true;
+                }
+            }
+            self.picked_reaches(path, &cut, flavour, hidden, deep)
+        })
+    }
+
+    /// Whether `folder`, where `path` lands, is or holds the folder of a
+    /// drive mount, read as one there (see [`mapping`](Self::mapping)).
+    pub(super) fn holds_drives(&self, folder: &Loc, path: Spelling<'_>, flavour: Flavour) -> bool {
+        self.landing
+            && self
+                .mapping(path, flavour)
+                .is_some_and(|root| folder.root.same(&root))
+            && self.tree.holds_mount(folder, &self.budget)
+    }
+
+    /// Whether a pattern reaches a secret through a drive in a mount it can
+    /// pick: what the drive's path lands on, or what the rest of the pattern
+    /// reaches there.
+    pub(super) fn picked_reaches(
+        &self,
+        path: Spelling<'_>,
+        cut: &Cut,
+        flavour: Flavour,
+        hidden: bool,
+        deep: bool,
+    ) -> bool {
+        self.picked(path, cut, flavour, hidden)
+            .into_iter()
+            .any(|reading| match reading {
+                // The drive's path itself is a secret: `place` says it of the
+                // pattern's own path, and of this one nothing does.
+                Some((loc, None)) => {
+                    self.secret_at(&loc.clone().firm()).is_some()
+                        || self.reaches_at(&loc, &[], flavour, hidden, deep)
+                }
+                Some((loc, Some(tail))) => self.reaches_at(&loc, &tail, flavour, hidden, deep),
+                None => true,
+            })
+    }
+
+    /// Whether reading from `loc`, the folder before a pattern's first
+    /// wildcard part (or the whole path), with the pattern's parts `tail`
+    /// (none for a plain path), reaches a secret (see `reaches_secret`).
+    pub(super) fn reaches_at(
+        &self,
+        loc: &Loc,
+        tail: &[String],
+        flavour: Flavour,
+        hidden: bool,
+        deep: bool,
+    ) -> bool {
+        let stripped = loc.stripped();
+        let folder = stripped.as_ref().unwrap_or(loc);
+        // Each secret, the folder it is looked up from, and whether it is a
+        // folder: core's own are read as folders, the caller's as it says.
+        let secrets = || {
+            self.secrets
+                .iter()
+                .map(|(entry, _, is_folder)| (entry, folder, *is_folder))
+                .chain(
+                    self.sensitive
+                        .iter()
+                        .filter(|(_, _, kind)| *kind == Sensitivity::Secret)
+                        .map(|(entry, ..)| (entry, folder, true)),
+                )
+        };
+        if secrets().any(|(entry, from, _)| below(from, entry)) {
+            return true;
+        }
+        let holds_homes = deep && self.holds_homes(folder);
+        if tail.is_empty() {
+            return holds_homes || (deep && secrets().any(|(entry, from, _)| above(from, entry)));
+        }
+        let windows = folder.windows();
+        let hidden = hidden || flavour == Flavour::Windows;
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        holds_homes
+            || secrets().any(|(entry, from, is_folder)| {
+                above(from, entry) && {
+                    let names = &entry.parts[from.parts.len()..];
+                    let matches = self.matcher();
+                    picks(&tail, names, !deep, is_folder, &|part, name| {
+                        matches(part, name, flavour, hidden, windows)
+                    })
+                }
+            })
+    }
+
+    /// The words of a key or a credential `loc` is, or is under: one the
+    /// caller named, or one core knows of.
+    pub(super) fn secret_at(&self, loc: &Loc) -> Option<&'static str> {
+        self.named_at(loc).or_else(|| {
+            self.sensitive_at(loc)
+                .filter(|(_, kind)| *kind == Sensitivity::Secret)
+                .map(|(words, _)| words)
+        })
+    }
+
+    /// Whether `folder` is, or holds, another user's home directory or the
+    /// root user's, whose own secrets are in it.
+    pub(super) fn holds_homes(&self, folder: &Loc) -> bool {
+        self.root_homes.iter().any(|home| above(folder, home))
+            || self.neighbours.iter().any(|homes| {
+                let shorter = folder.parts.len().min(homes.parts.len());
+                folder.parts.len() <= homes.parts.len() + 1
+                    && folder.root.same(&homes.root)
+                    && folder.parts[..shorter]
+                        .iter()
+                        .zip(&homes.parts)
+                        .all(|(spelled, name)| same_name(spelled, name, folder.windows()))
+            })
+    }
+
+    /// The words of a protected path that a pattern can pick, by name.
+    /// `folder` is where the pattern starts (the folder before its first
+    /// wildcard part), `tail` the pattern's parts from there, and `place`
+    /// what the pattern would be without the protected paths.
+    ///
+    /// The pattern's parts are matched against the path's names below
+    /// `folder`, one for one. A pattern that reaches the path itself, or goes
+    /// below it, picks it, and wins over any place but the workspace or a
+    /// temporary folder itself. One that stops at a folder holding the path
+    /// picks that folder, which counts only where the place is harmless and
+    /// the path is not only being written into (`holding`).
+    pub(super) fn picks_protected(
+        &self,
+        folder: &Loc,
+        tail: Option<&[String]>,
+        flavour: Flavour,
+        hidden: bool,
+        place: Place,
+        holding: bool,
+    ) -> Option<&'static str> {
+        let tail = tail?;
+        if matches!(
+            place,
+            Place::Workspace { exact: true }
+                | Place::Temp { exact: true }
+                | Place::Protected(_)
+                | Place::Disk
+                | Place::Registry
+                | Place::Unknown
+        ) {
+            return None;
+        }
+        let hidden = hidden || flavour == Flavour::Windows;
+        let folders = holding && place.harmless();
+        self.protected.iter().find_map(|(path, words, is_folder)| {
+            if !above(folder, path) {
+                return None;
+            }
+            let names = &path.parts[folder.parts.len()..];
+            let windows = path.windows();
+            let matches = self.matcher();
+            let reach = |whole: bool| {
+                let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+                picks(&tail, names, whole, *is_folder, &|part, name| {
+                    matches(part, name, flavour, hidden, windows)
+                })
+            };
+            (reach(true) || (folders && reach(false))).then_some(*words)
+        })
+    }
+}
