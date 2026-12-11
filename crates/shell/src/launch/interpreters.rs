@@ -1804,7 +1804,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: bool) -> 
     let code = code || read.runs_code;
     let file = read.script.is_some() || read.module.is_some();
     let stdin = args.iter().any(|arg| arg.known().is_some_and(is_stdin));
-    // Inline Python, JavaScript and Ruby are read, not left to the caller.
+    // Inline Python, JavaScript, Ruby and Perl are read, not left to the caller.
     if let (Some(language), Some(source)) = (inline::language(key), inline::code(key, args)) {
         return Launch::Inline(language, source);
     }

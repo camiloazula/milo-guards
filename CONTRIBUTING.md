@@ -638,7 +638,7 @@ that a folder is read whole. The answer is one or more questions asked of the
 `named=` (`named_secret`), `kernel=` and `git=` give the words or `none`;
 `absolute=` and `opened=` the path or `none`; `reaches=` (`reaches_secret`)
 and `network=` give `yes` or `no`. The code reader's case is `WHAT ANSWER... | CODE`: `WHAT` is
-`python`, `javascript`, `ruby`, `perl` (read, not understood yet), `python2` (`understand_python2`) or `module` (a
+`python`, `javascript`, `ruby`, `perl`, `python2` (`understand_python2`) or `module` (a
 module specifier), and the answer is `acts="..."` (the acts `read` finds,
 as `tests/common` spells them),
 `understand=yes|importing|no`, `other_encoding=yes|no` (Python), `parses=yes|no`,

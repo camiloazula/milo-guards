@@ -40,6 +40,7 @@ pub(crate) fn language(key: &str) -> Option<Language> {
         key if launch::is_python(key) && launch::is_interpreter(key) => Some(Language::Python),
         key if launch::is_irb(key) => Some(Language::Ruby),
         key if launch::is_ruby(key) => Some(Language::Ruby),
+        "perl" => Some(Language::Perl),
         _ => None,
     }
 }
@@ -134,14 +135,15 @@ pub(crate) fn code(key: &str, args: &[Arg]) -> Option<Code> {
         Language::JavaScript => script_code(args, launch::is_node(key)),
         Language::Ruby if launch::is_ruby(key) => ruby_code(args),
         Language::Ruby => None,
-        // The shell does not hand Perl to the reader: no key names it.
-        #[cfg(feature = "inline")]
+        Language::Perl if key == "perl" => perl_code(args),
         Language::Perl => None,
     }?;
     Some(Code {
         plain: !never_whole(key) && is_plain(key, args),
         python2,
-        folder_config: launch::is_ruby(key),
+        // Perl before 5.26 has `.` in `@INC`, and `-E` and `use` load
+        // `feature.pm` and the like from it.
+        folder_config: launch::is_ruby(key) || key == "perl",
         ..found
     })
 }
@@ -157,7 +159,7 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
     // known and plain, since a brace list or a wildcard may be expanded into
     // an option, which loads code, and so may a word only known when it
     // runs. A leading `--` is the one word that starts with a dash.
-    let arguments_only = launch::is_ruby(key)
+    let arguments_only = (launch::is_ruby(key) || key == "perl")
         && rest.iter().enumerate().all(|(at, arg)| {
             arg.known().is_some_and(|word| {
                 (!word.starts_with('-') || (at == 0 && word == "--"))
@@ -174,6 +176,7 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         key if launch::is_node(key) => &["-e", "-p", "--eval", "--print"],
         key if launch::is_python(key) => &["-c"],
         key if launch::is_ruby(key) => &["-e"],
+        "perl" => &["-e", "-E"],
         _ => &[],
     };
     (code.known().is_some() || crate::brace::ansi_word(code).is_some())
@@ -297,6 +300,100 @@ fn ruby_options(args: &[Arg]) -> Option<(Vec<Piece>, Option<Arg>)> {
         }
     }
     Some((pieces, dir))
+}
+
+/// What perl's options say, read up to its script or the code's arguments:
+/// the pieces of code `-e` and `-E` give, alone or in a bundle (`-le`,
+/// `-lne`, with the code attached, `-eCODE`). The switches that change
+/// nothing about what is loaded or how the code is read pass (`-w`, `-W`,
+/// `-X`, `-f`, `-a`, `-l` and `-0` with their digits); `-n` and `-p` pass
+/// too, though they wrap the code in a loop that opens the operands. `None`
+/// for any other: `-i`, which edits files in place (`perl_edits` judges it),
+/// the ones that load code or find it elsewhere (`-M`, `-m`, `-I`, `-x`, `-S`,
+/// `-s`, `-d`, `-D`), that read the code in another encoding or split by a
+/// pattern (`-C`, `-F`), that only check (`-c`, `-T`, `-t`, `-u`, `-U`), the
+/// long options and anything else.
+fn perl_options(args: &[Arg]) -> Option<Vec<Piece>> {
+    let mut pieces = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let text = arg.known()?;
+        // The script read from the input, a script, or the code's own
+        // arguments.
+        if text == "--" || text == "-" || !text.starts_with('-') {
+            break;
+        }
+        let bundle = text
+            .strip_prefix('-')
+            .filter(|rest| !rest.starts_with('-'))?;
+        let mut next = 0;
+        for (at, letter) in bundle.char_indices() {
+            if at < next {
+                continue;
+            }
+            let rest = &bundle[at + letter.len_utf8()..];
+            match letter {
+                'e' | 'E' => {
+                    let (value, source) = if rest.is_empty() {
+                        let next = iter.next()?;
+                        (next.clone(), Source::arg(next))
+                    } else {
+                        (Arg::Known(rest.to_string()), Source::part(arg, rest))
+                    };
+                    pieces.push((value, source));
+                    break;
+                }
+                // `-l` takes octal digits, `-0` octal or `x` and hex digits;
+                // the switches after them in the word are read.
+                'l' | '0' => {
+                    let hex = letter == '0' && rest.starts_with(['x', 'X']);
+                    let digits = rest
+                        .char_indices()
+                        .skip(usize::from(hex))
+                        .take_while(|(_, c)| {
+                            if hex {
+                                c.is_ascii_hexdigit()
+                            } else {
+                                matches!(c, '0'..='7')
+                            }
+                        })
+                        .count();
+                    next = at + letter.len_utf8() + digits + usize::from(hex);
+                }
+                'w' | 'W' | 'X' | 'f' | 'a' | 'n' | 'p' => {}
+                _ => return None,
+            }
+        }
+    }
+    Some(pieces)
+}
+
+/// `perl -e CODE`, read with [`perl_options`]. Perl joins the pieces of
+/// several `-e` with a line's end into one script, so they are read as one.
+fn perl_code(args: &[Arg]) -> Option<Code> {
+    let pieces = perl_options(args)?;
+    if pieces.is_empty() {
+        return None;
+    }
+    let joined: Option<Vec<&str>> = pieces.iter().map(|(piece, _)| piece.known()).collect();
+    let (pieces, sources) = match joined {
+        // One script of the pieces: it is no one argument's value, so its
+        // findings have no range of their own.
+        Some(texts) if texts.len() > 1 => (vec![Arg::Known(texts.join("\n"))], vec![Source::NONE]),
+        _ => pieces.into_iter().unzip(),
+    };
+    Some(Code {
+        pieces,
+        sources,
+        ..Code::default()
+    })
+}
+
+/// Whether the `perl` that `args` start runs only the Perl the guard reads:
+/// the code `-e` gives, or its input, as it is. None of its options loads
+/// other code first or finds the code elsewhere (see [`perl_options`]).
+pub(crate) fn perl_reads_input(args: &[Arg]) -> bool {
+    perl_options(args).is_some()
 }
 
 /// `ruby -e CODE`, read with [`ruby_options`]. Ruby joins the pieces of

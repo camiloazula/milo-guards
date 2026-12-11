@@ -1,14 +1,14 @@
 # milo-guards-code
 
-Reads Python, JavaScript and Ruby code and says what it is certain to do
+Reads Python, JavaScript, Ruby and Perl code and says what it is certain to do
 to files and what it runs, or that it does not understand it. Part of
 [milo-guards](https://github.com/camiloazula/milo-guards); a reader, not a guard.
 
 A shell line can hand an interpreter code (`python3 -c`, `node -e`, `ruby
--e`), and an agent can write a script or run a snippet directly. What
+-e`, `perl -e`), and an agent can write a script or run a snippet directly. What
 matters to a guard is which files the code deletes, writes, reads and
 moves, and what it runs. This crate reads Python, JavaScript (Node, Bun and
-Deno) and Ruby (behind its `ruby` feature, on by default) with their own
+Deno), Ruby and Perl (behind its `ruby` and `perl` features, on by default) with their own
 tree-sitter grammars and answers two questions of a piece of code:
 
 - **What is it certain to do?** `read` gives the `Act`s the code makes, in

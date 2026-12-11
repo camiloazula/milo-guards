@@ -1,6 +1,6 @@
 # Script
 
-`milo-guards-script` judges Python, JavaScript or Ruby code an agent runs
+`milo-guards-script` judges Python, JavaScript, Ruby or Perl code an agent runs
 directly, through a tool that runs code with no shell line around it: a
 Python tool, a notebook, a JavaScript sandbox.
 
@@ -9,10 +9,13 @@ judge(language, code, &paths) -> Assessment
 ```
 
 `language` is the code reader's `Language`, `Python`, `JavaScript` (Node,
-Bun and Deno) or `Ruby`, re-exported here. Ruby is judged behind the
-guard's `ruby` feature (on by default), which turns on the reader's: off,
-Ruby code is not read, and is `unknown` (`runs code the guard does not
-read`). `code` is the code as the tool is given it.
+Bun and Deno), `Ruby` or `Perl`, re-exported here. Ruby and Perl are
+judged behind the guard's `ruby` and `perl` features (on by default), which
+turn on the reader's: off, such code is not read, and is `unknown` (`runs
+code the guard does not read`). Perl is understood only in a small subset
+(see [Code](code.md#the-strict-subset)): `print 1 + 1;` is safe, and a Perl
+script with a loop, a `use` or a pattern in it is `unknown` unless a finding
+of its own already asks. `code` is the code as the tool is given it.
 `paths` comes from `Paths::new(cwd, home, workspaces)`, with `with_protected`
 for what the caller gates with and `with_secrets` for the files it knows hold
 a secret; the code runs from `cwd`. The answer is `Safe`, or `Risky` with
@@ -223,7 +226,7 @@ core's `Resolver`, by its spelling alone, on the machine `Paths` describes:
 POSIX paths on a POSIX machine and a Mac, Windows paths (drives, `\`, any
 case) on a Windows one. `~` and `~/…` are the home directory, as the reader
 gives them; for a read, `~/…` is also the name it is in the folder the code
-runs in (`./~/…`): Python, JavaScript and Ruby expand no `~` when they open a file, and the reader gives
+runs in (`./~/…`): Python, JavaScript, Ruby and Perl expand no `~` when they open a file, and the reader gives
 `open('~/x')` and `os.path.expanduser('~/x')` the same text, so each is
 judged and either one is a finding, as the file guard reads it. `~alice/…` is another user's home directory, which the spelling
 does not place: it is read wherever a system keeps homes

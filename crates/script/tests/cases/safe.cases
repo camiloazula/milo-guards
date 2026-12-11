@@ -42,6 +42,16 @@ ruby safe | puts 'a-b'.split('-').join(',')
 ruby safe | x = 2\nputs(x.even? ? 'even' : 'odd')
 ruby safe | File.write('out.txt', 'x')
 ruby safe | puts File.read('README.md')
+
+# Perl that computes and prints, from the small subset it is understood in.
+perl safe | print 1;
+perl safe | print 1 + 1
+perl safe | my $x = 1;\n$x += 2;\nprint $x;
+perl safe | my @a = (3, 1, 2);\nprint join(',', sort @a);
+perl safe | my %h = (a => 1);\nprint $h{a} + 1;
+perl safe | my $x = 2;\nprint $x % 2 ? 'odd' : 'even';
+perl safe | my $x = 1;\nif ($x > 0) { print 'pos' } else { print 'neg' }
+perl safe | print STDERR "x\\n";
 # A character past ASCII in a string, a template's text or a comment is text.
 javascript safe | console.log('caf\u{e9}\u{3000}') // \u{a0}
 javascript safe | console.log(`caf\u{e9} ${1}`)

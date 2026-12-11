@@ -275,6 +275,9 @@ fn loads_foreign(key: &str, unit: &Unit, split: &Split) -> bool {
         // `ruby -r lib`, `-I dir`, `-x`: code it loads first, or reads
         // otherwise, which the guard does not read.
         Some(Language::Ruby) => !inline::ruby_reads_input(key, &unit.args),
+        // `perl -M Mod`, `-I dir`, `-x`, `-d`: code it loads first, or finds
+        // elsewhere.
+        Some(Language::Perl) => !inline::perl_reads_input(&unit.args),
         _ => false,
     }
 }

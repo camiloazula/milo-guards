@@ -5,8 +5,8 @@
 //! -e`), and an agent can write a script or run a snippet directly. The code
 //! does what the shell commands that do the same would do, so what matters
 //! to a guard is which files it deletes, writes, reads and moves, and what it
-//! runs. This crate reads Python, JavaScript (Node, Bun and Deno) and Ruby
-//! (behind its `ruby` feature, on by default) with their own tree-sitter
+//! runs. This crate reads Python, JavaScript (Node, Bun and Deno), Ruby and
+//! Perl (behind its `ruby` and `perl` features, on by default) with their own tree-sitter
 //! grammars and answers two questions of a piece of code:
 //!
 //! - **What is it certain to do?** [`read`] gives the [`Act`]s the code
@@ -486,7 +486,9 @@ pub enum Understanding {
 /// Whether `code` is read whole: nothing in it is outside the allow-list.
 ///
 /// The code is held to a strict subset, for Python, JavaScript and Ruby alike
-/// (Ruby is held to more: see the crate's design page):
+/// (Ruby is held to more, and Perl, whose lexer reads a `/`, a `<` or a `{` by
+/// what comes before it, to a smaller one read from the text; see the crate's
+/// design page):
 ///
 /// - it parses, and holds at least one statement;
 /// - its statements are expression statements, assignments to a plain name

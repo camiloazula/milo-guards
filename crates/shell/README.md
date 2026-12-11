@@ -11,8 +11,8 @@ It works in three steps:
    and blocks are walked, every branch whether or not it would run; wrappers
    (`sudo`, `env`, `xargs`, `find -exec`) are taken off, and a shell started
    with a script (`bash -c`, `eval`, `cmd /c`, `powershell -Command`) has
-   that script split in its own grammar. Python, JavaScript and Ruby given
-   inline (`python3 -c`, `node -e`, `ruby -e`, a here-document) are read
+   that script split in its own grammar. Python, JavaScript, Ruby and Perl given
+   inline (`python3 -c`, `node -e`, `ruby -e`, `perl -e`, a here-document) are read
    with their own grammars, through `milo-guards-code`.
 2. **Detect** with rules that read a unit's program, flags, operands and
    redirects, never the raw text, and judge each path by where it resolves
@@ -49,7 +49,7 @@ milo-guards-shell = "0.3"
 ```
 
 The `inline` feature (on by default) reads the Python and JavaScript a line
-gives an interpreter, and `ruby` (on by default) its Ruby; off, such a line
+gives an interpreter, `ruby` (on by default) its Ruby and `perl` (on by default) its Perl; off, such a line
 is still found but none of its code is read, every inline line is
 `unknown`, and no grammar of the reader is built. If your
 program also links tree-sitter, it has to be on the 0.26 runtime.
