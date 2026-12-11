@@ -127,13 +127,13 @@ exclude_re = [
     # `true`, or to pass a part it would refuse (`windows && needed == b'1'`
     # as `||`), it only lets more parts on to matching, and no input differs
     # but in time (a line of thousands of patterns).
-    '^crates/core/src/resolve\.rs:\d+:\d+: replace could_pick -> bool with true$',
-    '^crates/core/src/resolve\.rs:\d+:\d+: replace && with \|\| in could_pick$',
+    '^crates/core/src/resolve/matching\.rs:\d+:\d+: replace could_pick -> bool with true$',
+    '^crates/core/src/resolve/matching\.rs:\d+:\d+: replace && with \|\| in could_pick$',
     # The core's `is_plain_pattern` picks `plain_matches` for a part with no
     # class and no backtick and an ASCII name; made `false`, `glob::matches`
     # reads it instead, and its own words say the two pick a name the same.
     # Only the time differs.
-    '^crates/core/src/resolve\.rs:\d+:\d+: replace is_plain_pattern -> bool with false$',
+    '^crates/core/src/resolve/matching\.rs:\d+:\d+: replace is_plain_pattern -> bool with false$',
     # The core's `climbing` hands back no readings at once for a flavour that
     # is not POSIX, a text with no `.` and a text with no wildcard:
     # `A || B || C`. With the second `||` made `&&`, a text with no `.` or no
@@ -142,7 +142,7 @@ exclude_re = [
     # whole text, so the same empty list comes back. The entry names the
     # column (57); the first `||` is caught (a Windows pattern that does not
     # climb, in `picks.cases`).
-    '^crates/core/src/resolve\.rs:\d+:57: replace \|\| with && in climbing$',
+    '^crates/core/src/resolve/matching\.rs:\d+:57: replace \|\| with && in climbing$',
     # The core's `sensitive_at` reads a path in another user's home directory
     # by what follows it: `loc.parts.len() > at`, the parts there are past
     # the home. At the home itself the tail is empty, and with `>=` the empty
@@ -226,7 +226,7 @@ exclude_re = [
     # `!` deleted it takes nothing, the letters needed are none, and every
     # part passes: the same as the entry above for `true`, only the time
     # differs.
-    '^crates/core/src/resolve\.rs:\d+:32: delete ! in could_pick$',
+    '^crates/core/src/resolve/matching\.rs:\d+:32: delete ! in could_pick$',
     # The core's `plain_matches` goes back to a `*` (`at = from + 1`) and to
     # the name's next letter (`on = taken + 1`) when a letter does not fit.
     # With `*` for the `+`, the first goes back to the `*` itself, which the
@@ -236,7 +236,7 @@ exclude_re = [
     # count. Each answers the same and costs a turn more; no input differs but
     # in time. The `+` of the star's own count (`taken + 1`) is caught: with
     # `*` the loop does not end (`*hs`, `tests/cases/picks.cases`).
-    '^crates/core/src/resolve\.rs:\d+:(31|32): replace \+ with \* in plain_matches$',
+    '^crates/core/src/resolve/matching\.rs:\d+:(31|32): replace \+ with \* in plain_matches$',
     # The core's `device` takes the parts of a POSIX spelling that are not
     # empty and not `.` (`!part.is_empty() && *part != "."`) to find `stdin`,
     # `stdout` or `stderr` with something after it. With `||` the empty and
@@ -244,7 +244,7 @@ exclude_re = [
     # answered `None` before, so what follows `stdout` that is empty or `.` is
     # followed by a part of a name, and `at + 1 < raw.len()` is true either
     # way.
-    '^crates/core/src/resolve\.rs:\d+:45: replace && with \|\| in device$',
+    '^crates/core/src/resolve/device\.rs:\d+:45: replace && with \|\| in device$',
     # The core's `Held::max` keeps the first of two that rank the same (the
     # place's severity, whether it reaches a key, its words): with `>=` the
     # second. Two places of the same words and severity are the same place
@@ -268,5 +268,5 @@ exclude_re = [
     # both ASCII and hold no wildcard, which the pattern already matches
     # without case and by a Windows short name, as `same_name` does, so no
     # input differs.
-    '^crates/core/src/resolve\.rs:\d+:\d+: replace has_wild_character -> bool with true$',
+    '^crates/core/src/resolve/matching\.rs:\d+:\d+: replace has_wild_character -> bool with true$',
 ]
