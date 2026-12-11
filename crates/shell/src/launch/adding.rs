@@ -20,10 +20,6 @@ use crate::{dotglob, inline, startup, unit, Rule, Shell};
 /// launch is `given` when there is one (one reading of a line that
 /// [`Launch::Either`] reads two ways). Both readings share the wrappers
 /// left, so a line past them is too wrapped however it forks.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(super) fn add_launched(
     split: &mut Split,
     mut unit: Unit,
@@ -34,122 +30,32 @@ pub(super) fn add_launched(
     unit.depth = depth;
     let mut given = given;
     for used in 0..wrappers {
-        // `alias g=git; g clean -fdx` runs `git clean -fdx`.
-        if given.is_none()
-            && !unit.aliased
-            && unit.shell == Shell::Posix
-            && !unit.args.is_empty()
-            && unit
-                .program
-                .known()
-                .is_some_and(|name| split.is_alias(name))
-            && add_aliased(split, &mut unit, depth, wrappers - used)
-        {
+        let left = wrappers - used;
+        // What the unit does besides what it runs is noted once, when it is
+        // first read: not again for each way it reads.
+        let first_reading = given.is_none();
+        if first_reading && expand_alias(split, &mut unit, depth, left) {
             return;
         }
         // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
         if unit.args.iter().any(dotglob::assigns_hiding) {
             split.scope_hidden(true);
         }
-        if unit.shell == Shell::Posix {
-            if let Some(program) = unit.program.known() {
-                // `command {rm,-rf,~}`: the shell spells the list out into
-                // words, and the first is the program.
-                if crate::path::brace_expansion(program) {
-                    split.problem(
-                        Rule::Unreadable,
-                        "runs a program a brace list names, which cannot be read",
-                        Some(program),
-                    );
-                    split.push(unit);
-                    return;
-                }
-                // `env ./* -rf /`: the first name a wildcard matches is the
-                // program. Where nothing wraps the program, the line's own
-                // grammar has said whether its wildcard is quoted.
-                if !unit.wrappers.is_empty() && unit::pattern(program) {
-                    unit.program = Arg::Unknown(program.to_string());
-                }
-            }
-        }
-        let Some(key) = unit.key() else {
-            split.problem(
-                Rule::Unknown,
-                "runs a program only known when it runs",
-                Some(unit.program.text()),
-            );
-            split.push(unit);
+        let Some((named, key)) = named_program(split, unit) else {
             return;
         };
+        unit = named;
         // `ruby -C DIR x.rb` runs the script in another folder.
-        if given.is_none() && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
+        if first_reading && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
             split.starts_elsewhere();
         }
-        // The words a brace list makes are one more reading of a command,
-        // not of one whose own change to the line they would make again or
-        // undo (an option it sets, a variable, a folder, a name it defines):
-        // it is read as written, and a list in it is unknown.
-        // A move to a folder a variable holds is read with each value, as one
-        // the line may make.
-        let moves = matches!(key.as_str(), "cd" | "chdir" | "pushd");
-        if split.spelled_reading && keeps_its_words(&key, &unit) && !(split.valued_reading && moves)
-        {
-            // The reading with the values of variables is no list the guard
-            // fails to spell out: it only is not made twice.
-            if !split.valued_reading {
-                split.unspelled(Some(unit.program.text()));
-            }
+        if skips_spelled_reading(split, &unit, &key) {
             return;
         }
-        // `ZIPOPT=-m zip …`: zip reads its options from there first, on
-        // Windows too (`$env:ZIPOPT`, `set ZIPOPT=`).
-        if key == "zip" && !split.zip_env.is_empty() {
-            zip_options(split, &mut unit);
-        }
-        // What the line sets for the program where it runs, which a runner
-        // reads (`npm_config_call='…' npx`).
-        unit.argument_variables = split.argument_variables.clone();
-        // The long options of the GNU programs the guard reads the options of
-        // are read by their whole names (`cp --target=DIR`).
-        if let Some(args) = crate::longs::whole(&key, &unit.args) {
-            unit.args = args;
-        }
-        // `time` is the shell's word only where it is written bare and the
-        // shell has it: a path (`/usr/bin/time`) and a plain `sh`'s `time`
-        // are the program, which runs its first word.
-        if key == "time" && (split.plain_sh || unit.program.text() != key) {
-            unit.plain_time = true;
-        }
+        settle_program(split, &mut unit, &key);
         let input = fed(&unit) || split.inherits_input > 0;
-        // `LD_PRELOAD=x.so cmd`: the program loads a library the line does
-        // not show, once for the unit however many ways it reads.
-        if given.is_none() && !STARTS_NOTHING.contains(&key.as_str()) {
-            if let Some(library) = named::loaded_library(&unit) {
-                split.problem(
-                    Rule::Unknown,
-                    "loads a library into the program",
-                    Some(&library),
-                );
-            }
-        }
-        // What a tracer, `script` or `time` writes its own output to, once
-        // for the unit however many ways it reads.
-        if given.is_none() && unit.shell != Shell::Cmd {
-            for output in tools::outputs(&key, &unit.args) {
-                output_of(split, &unit, output, depth);
-            }
-            // What fish writes besides: its own output files, and what it
-            // keeps for later shells.
-            let code = if split.dialect == Some("fish") {
-                fish_files::Code::Fish
-            } else if split.other_shell {
-                fish_files::Code::Other
-            } else {
-                fish_files::Code::Unknown
-            };
-            for file in fish_files::written(&key, &unit.args, unit.shell == Shell::Posix, code) {
-                split.write(unit.shell, file);
-            }
+        if first_reading {
+            note_beside_the_program(split, &unit, &key, depth);
         }
         // `repeat 3; do rm -rf build; done`: the `do` the walk read as the
         // list of the `repeat` before it runs the command after it.
@@ -160,108 +66,29 @@ pub(super) fn add_launched(
                 true,
             ));
         }
-        // A command the line names for the program in a variable it sets or
-        // an option (`GIT_SSH_COMMAND='…' git fetch`) runs besides, once for
-        // the unit however many ways it reads.
-        if given.is_none() && shell_family(&key) == Some("fish") {
-            let codes = fish_codes(&unit.args).codes.len();
-            if codes > 1 && !split.count_fish_codes(codes, MAX_FISH_CODES) {
-                split.problem(
-                    Rule::Unknown,
-                    "gives fish more commands than are read",
-                    Some(unit.program.text()),
-                );
-                split.push(unit);
-                return;
-            }
+        if first_reading && gives_fish_too_many_commands(split, &unit, &key) {
+            split.push(unit);
+            return;
         }
-        let launched = if let Some(launched) = given.take() {
-            launched
-        } else if key == "start"
-            && unit.shell == Shell::Posix
-            && (split.on_windows() || split.mounted())
-        {
-            // Git Bash's `start` runs `cmd //c start`: cmd's `start`, which
-            // runs the program after its title and options, a `//d` of them
-            // the `/d` the shell hands it where the walk did not read it so
-            // (a host that only names the mount, where the line without the
-            // mount does not know `start`, so its effect is not known).
-            if !split.on_windows() {
-                split.note_mounted_start();
-            }
-            let args: Vec<Arg> = unit
-                .args
-                .iter()
-                .map(|arg| {
-                    arg.known()
-                        .and_then(crate::posix::msys_switch)
-                        .map_or_else(|| arg.clone(), Arg::Known)
-                })
-                .collect();
-            start(&args)
-        } else {
-            let fish = split.dialect == Some("fish");
-            let launched = launch(&key, &unit, input, fish);
-            let launched = if fish {
-                fish_launch(&key, &unit, launched)
-            } else {
-                launched
-            };
-            both_readings(&key, named::with_commands(split, &key, &unit, launched))
-        };
-        // A runner that sets a project up from a file outside the workspace
-        // runs that file's code (`bundle exec --gemfile=/x/Gemfile`, `uv run
-        // --project /x`).
-        // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
-        // word steps over are in front of the command after them.
-        if unit.shell == Shell::Posix
-            && (key == "coproc" || key == "do" || starts_command(&key, split.dialect))
-        {
-            note_stepped_assignments(split, &unit);
+        let launched = next_launch(split, &unit, &key, input, given.take());
+        note_launched(split, &unit, &key);
+        if reads_unread_variable(split, &unit, &key, &launched) {
+            split.push(unit);
+            return;
         }
-        for (folder, windows_only) in wrappers::project_folders(&key, &unit) {
-            split.project_file(&folder, unit.program.text(), unit.shell, windows_only);
-        }
-        if let Some(reason) = wrappers::bundle_note(&key, &unit) {
-            split.problem(Rule::Unknown, reason, Some(unit.program.text()));
-        }
-        // The command `npm_config_call` sets runs once for each `npx`: its
-        // readings are bounded as a line's own text is.
-        if let Launch::Script(_, script, _) = &launched {
-            if runs_variable(&key, &unit, script) && !unit::read_from_variable(split, script.text())
-            {
-                split.push(unit);
-                return;
-            }
-        }
-        // `env X=1 cmd` and `env -u X cmd` change the program's environment,
-        // as `coproc X=1 cmd` and `time X=1 cmd` do.
-        if split.kept.on && unit.shell != Shell::Cmd {
-            let names = match key.as_str() {
-                "env" => env_sets(&unit.args),
-                key if unit.shell == Shell::Posix
-                    && (key == "coproc" || starts_command(key, split.dialect)) =>
-                {
-                    assigned_before(&unit, &launched, split.dialect == Some("fish"))
-                }
-                _ => Vec::new(),
-            };
-            for name in names {
-                split.set(&name);
-            }
-        }
+        note_assignments(split, &unit, &key, &launched);
         let elsewhere = matches!(launched, Launch::Elsewhere(..));
         match launched {
             // The wrapper starts what it runs in a folder of its own, and
             // takes no more of the wrappers left for that.
             Launch::In(folder, shell, inner) => {
                 split.start_in(&folder, shell.unwrap_or(unit.shell));
-                add_launched(split, unit, depth, wrappers - used, Some(*inner));
+                add_launched(split, unit, depth, left, Some(*inner));
                 return;
             }
             Launch::Unsure(reason, inner) => {
                 split.problem(Rule::Unknown, reason, Some(unit.program.text()));
-                add_launched(split, unit, depth, wrappers - used, Some(*inner));
+                add_launched(split, unit, depth, left, Some(*inner));
                 return;
             }
             Launch::Plain(inner) => {
@@ -269,67 +96,11 @@ pub(super) fn add_launched(
                 return;
             }
             Launch::Either(first, second) => {
-                if !split.fork(MAX_FORKS) {
-                    split.problem(
-                        Rule::Unreadable,
-                        "reads in too many ways to judge each",
-                        Some(unit.program.text()),
-                    );
-                    split.push(unit);
-                    return;
-                }
-                let left = wrappers - used;
-                // Each reading starts where the line is: a folder the first
-                // starts its program in is not the second's.
-                let folders = split.folders_mark();
-                add_launched(split, unit.clone(), depth, left, Some(*first));
-                split.leave_folders(folders);
-                add_launched(split, unit, depth, left, Some(*second));
+                add_either_readings(split, unit, depth, left, (*first, *second));
                 return;
             }
             Launch::Itself => {
-                // `coproc NAME {` with the group's commands on the lines
-                // after it runs nothing of its own: what runs is read there,
-                // and the `}` that closes the group is taken off by the walk.
-                if key == "coproc" && unit.shell == Shell::Posix && unit.wrappers.is_empty() {
-                    if let Some(groups) = coproc_opens_only(&unit.args) {
-                        split.open_groups += groups;
-                        return;
-                    }
-                }
-                // `repeat 3 {` and `repeat 3 do` with the body on the lines
-                // after them, and `repeat 3` with its body the statement
-                // after it.
-                if key == "repeat" && unit.shell == Shell::Posix {
-                    if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
-                        split.begin_repeat(opens_do, false);
-                        split.open_groups += groups;
-                        return;
-                    }
-                    split.repeat_alone |= unit.args.len() == 1;
-                }
-                // What `find` picks is handed to the programs its `-exec` runs.
-                let first = split.units.len();
-                if key == "find" && unit.shell == Shell::Posix {
-                    find_exec(split, &unit, depth);
-                }
-                let execs = first..split.units.len();
-                // `NODE_OPTIONS='--require ./x.js' npm test`: every node the
-                // program starts loads the module first, code the line does
-                // not show. A builtin that starts nothing starts no node.
-                if !STARTS_NOTHING.contains(&key.as_str()) {
-                    if let Some(value) = split.node_options.preload() {
-                        let value = value.text().to_string();
-                        split.problem(
-                            Rule::Unknown,
-                            "loads code through NODE_OPTIONS that the guard does not read",
-                            Some(&value),
-                        );
-                    }
-                }
-                let at = split.units.len();
-                split.push(unit);
-                split.nest(execs, at..at + 1);
+                add_itself(split, unit, &key, depth);
                 return;
             }
             Launch::Runs(start) => {
@@ -339,20 +110,7 @@ pub(super) fn add_launched(
                 unit = runs_from_input(split, unit, key, start, replace);
             }
             Launch::Replace(replacement) => {
-                // A package runner puts a venv or `node_modules/.bin` on
-                // `PATH`, passes npm's config on as environment variables
-                // and loads `--env-file`; `bun run` loads `.env`. What it
-                // starts has an environment the line does not show.
-                split.environment += 1;
-                // `Start-Process -RedirectStandardInput f` feeds the program
-                // it starts the file, which is the next unit.
-                if key == "start-process" {
-                    if let Some(file) = wrappers::standard_input(&unit) {
-                        let at = split.units.len();
-                        split.redirect(at..at + 1, file, true);
-                    }
-                }
-                unit = *replacement;
+                unit = replaced(split, &unit, &key, *replacement);
             }
             Launch::Script(shell, script, source) | Launch::Elsewhere(shell, script, source) => {
                 add_script(split, unit, &key, shell, (script, source), elsewhere, depth);
@@ -363,69 +121,24 @@ pub(super) fn add_launched(
                 commands,
                 moves,
             } => {
-                // `split --filter` hands each piece of its file to the
-                // command's input.
-                let input = (key == "split")
-                    .then(|| split_input(&key, &unit.args))
-                    .flatten();
-                let start = split.units.len() + 1;
-                // fish's `-c` commands are fish's own.
-                let plain = std::mem::take(&mut split.plain_reading);
-                let (outer, outer_other, outer_plain) =
-                    (split.dialect, split.other_shell, split.plain_sh);
-                if is_shell(&key) {
-                    split.dialect = foreign_dialect(&key);
-                    // A shell other than fish (`bash`, `zsh`, `tcsh`): what
-                    // it is given is not fish's.
-                    split.other_shell = split.dialect != Some("fish");
-                } else if runs_users_shell(&key) {
-                    split.dialect = None;
-                    split.other_shell = false;
-                }
-                split.plain_sh = time_is_program(&key, outer_plain, plain);
-                run_commands(split, unit, shell, commands, moves, depth);
-                (split.dialect, split.other_shell, split.plain_sh) =
-                    (outer, outer_other, outer_plain);
-                if let Some(file) = input {
-                    let end = split.units.len();
-                    if start < end {
-                        split.redirect(start..end, file, true);
-                    }
-                }
+                add_commands(split, unit, &key, (shell, commands, moves), depth);
                 return;
             }
             Launch::Inline(language, code) => {
-                // The paths in the code are read as POSIX ones, and a command it
-                // runs as a POSIX shell line: on Windows they are neither.
-                if unit.shell != Shell::Posix {
-                    unit.reads = Reads::Interpreter;
-                    split.push(unit);
-                    return;
-                }
-                // Code node is told to run from a `data:` URL first is not read.
-                if loads_foreign(&key, &unit, split) {
-                    unit.reads = Reads::Interpreter;
-                    split.push(unit);
-                    return;
-                }
-                let at = split.units.len();
-                split.push(unit);
-                inline::apply_all(split, at, language, &code, depth + 1);
-                split.launch_done();
+                add_inline(split, unit, &key, language, &code, depth);
                 return;
             }
             Launch::Encoded => {
-                split.problem(
+                add_unjudged(
+                    split,
+                    unit,
                     Rule::Unknown,
                     "runs an encoded script that cannot be read",
-                    None,
                 );
-                split.push(unit);
                 return;
             }
             Launch::Downloaded => {
-                split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
-                split.push(unit);
+                add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
                 return;
             }
             Launch::Unread(script) => {
@@ -441,43 +154,460 @@ pub(super) fn add_launched(
                     .as_ref()
                     .is_some_and(|input| input.text() == crate::posix::DOWNLOADED_INPUT) =>
             {
-                split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
-                split.push(unit);
+                add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
                 return;
             }
             Launch::Reads(reads) => {
-                // An interpreter given a here-document or here-string of plain
-                // text reads that as its code, unless node is also told to load
-                // code from a `data:` URL first: that code runs and is not read,
-                // so the line stays unknown whatever its input holds.
-                let data = loads_foreign(&key, &unit, split);
-                let source = match (reads, inline::language(&key), &unit.stdin) {
-                    (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
-                        Some((language, code.clone()))
-                    }
-                    _ => None,
-                };
-                if let Some((language, code)) = source {
-                    split.push(unit);
-                    inline::apply_input(split, language, &code, depth + 1);
-                    return;
-                }
-                unit.reads = reads;
-                split.push(unit);
+                add_reading(split, unit, &key, reads, depth);
                 return;
             }
             Launch::Opaque(reason) => {
-                split.problem(Rule::Unreadable, reason, Some(unit.program.text()));
-                split.push(unit);
+                add_flagged(split, unit, Rule::Unreadable, reason);
                 return;
             }
         }
     }
-    split.problem(
+    add_unjudged(
+        split,
+        unit,
         Rule::Unreadable,
         "wraps a program in too many others to read",
-        None,
     );
+}
+
+/// Add `unit` with a finding about its program, which cannot be read as it
+/// is: nothing more of it is added.
+fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+    split.problem(rule, said, Some(unit.program.text()));
+    split.push(unit);
+}
+
+/// Add `unit` with a finding about the line as a whole, not about its program.
+fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+    split.problem(rule, said, None);
+    split.push(unit);
+}
+
+/// Read `unit`, the use of an alias the line defines, as what the alias runs
+/// (`alias g=git; g clean -fdx` runs `git clean -fdx`), and say whether that
+/// added the unit: it did when the alias has more than one reading.
+fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -> bool {
+    !unit.aliased
+        && unit.shell == Shell::Posix
+        && !unit.args.is_empty()
+        && unit
+            .program
+            .known()
+            .is_some_and(|name| split.is_alias(name))
+        && add_aliased(split, unit, depth, left)
+}
+
+/// The key of the program of `unit` (see [`Unit::key`]), when it is one the
+/// guard can read: a program a brace list names, or only known when it runs,
+/// is added as it is, and `None` comes back.
+fn named_program(split: &mut Split, mut unit: Unit) -> Option<(Unit, String)> {
+    if unit.shell == Shell::Posix {
+        if let Some(program) = unit.program.known() {
+            // `command {rm,-rf,~}`: the shell spells the list out into
+            // words, and the first is the program.
+            if crate::path::brace_expansion(program) {
+                add_flagged(
+                    split,
+                    unit,
+                    Rule::Unreadable,
+                    "runs a program a brace list names, which cannot be read",
+                );
+                return None;
+            }
+            // `env ./* -rf /`: the first name a wildcard matches is the
+            // program. Where nothing wraps the program, the line's own
+            // grammar has said whether its wildcard is quoted.
+            if !unit.wrappers.is_empty() && unit::pattern(program) {
+                unit.program = Arg::Unknown(program.to_string());
+            }
+        }
+    }
+    let Some(key) = unit.key() else {
+        add_flagged(
+            split,
+            unit,
+            Rule::Unknown,
+            "runs a program only known when it runs",
+        );
+        return None;
+    };
+    Some((unit, key))
+}
+
+/// Whether `unit` is a reading to leave out: a reading with the words a
+/// brace list makes, for a command whose own change to the line they would
+/// make again or undo (an option it sets, a variable, a folder, a name it
+/// defines). It is read as written, and a list in it is unknown.
+fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
+    // A move to a folder a variable holds is read with each value, as one
+    // the line may make.
+    let moves = matches!(key, "cd" | "chdir" | "pushd");
+    if !(split.spelled_reading && keeps_its_words(key, unit) && !(split.valued_reading && moves)) {
+        return false;
+    }
+    // The reading with the values of variables is no list the guard fails
+    // to spell out: it only is not made twice.
+    if !split.valued_reading {
+        split.unspelled(Some(unit.program.text()));
+    }
+    true
+}
+
+/// Settle what the line says about the program `key` of `unit`: the options
+/// of `zip` its environment gives, the variables a runner reads, the long
+/// options by their whole names, and whether `time` is the program.
+fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
+    // `ZIPOPT=-m zip …`: zip reads its options from there first, on Windows
+    // too (`$env:ZIPOPT`, `set ZIPOPT=`).
+    if key == "zip" && !split.zip_env.is_empty() {
+        zip_options(split, unit);
+    }
+    // What the line sets for the program where it runs, which a runner reads
+    // (`npm_config_call='…' npx`).
+    unit.argument_variables = split.argument_variables.clone();
+    // The long options of the GNU programs the guard reads the options of
+    // are read by their whole names (`cp --target=DIR`).
+    if let Some(args) = crate::longs::whole(key, &unit.args) {
+        unit.args = args;
+    }
+    // `time` is the shell's word only where it is written bare and the shell
+    // has it: a path (`/usr/bin/time`) and a plain `sh`'s `time` are the
+    // program, which runs its first word.
+    if key == "time" && (split.plain_sh || unit.program.text() != key) {
+        unit.plain_time = true;
+    }
+}
+
+/// Note what the program `key` of `unit` does besides what it runs: it loads
+/// a library, writes files, or pipes its output to a command. Made once for
+/// the unit however many ways it reads.
+fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usize) {
+    // `LD_PRELOAD=x.so cmd`: the program loads a library the line does not
+    // show.
+    if !STARTS_NOTHING.contains(&key) {
+        if let Some(library) = named::loaded_library(unit) {
+            split.problem(
+                Rule::Unknown,
+                "loads a library into the program",
+                Some(&library),
+            );
+        }
+    }
+    if unit.shell == Shell::Cmd {
+        return;
+    }
+    // What a tracer, `script` or `time` writes its own output to.
+    for output in tools::outputs(key, &unit.args) {
+        output_of(split, unit, output, depth);
+    }
+    // What fish writes besides: its own output files, and what it keeps for
+    // later shells.
+    let code = if split.dialect == Some("fish") {
+        fish_files::Code::Fish
+    } else if split.other_shell {
+        fish_files::Code::Other
+    } else {
+        fish_files::Code::Unknown
+    };
+    for file in fish_files::written(key, &unit.args, unit.shell == Shell::Posix, code) {
+        split.write(unit.shell, file);
+    }
+}
+
+/// Whether `unit`, a fish, is given more commands than the line may give
+/// fish in all (see [`MAX_FISH_CODES`]), which is noted when it is.
+fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bool {
+    if shell_family(key) != Some("fish") {
+        return false;
+    }
+    let codes = fish_codes(&unit.args).codes.len();
+    if codes <= 1 || split.count_fish_codes(codes, MAX_FISH_CODES) {
+        return false;
+    }
+    split.problem(
+        Rule::Unknown,
+        "gives fish more commands than are read",
+        Some(unit.program.text()),
+    );
+    true
+}
+
+/// What the program `key` of `unit` runs: the launch `given`, when the line
+/// is read that way, or else what the program says.
+fn next_launch(
+    split: &mut Split,
+    unit: &Unit,
+    key: &str,
+    input: bool,
+    given: Option<Launch>,
+) -> Launch {
+    if let Some(given) = given {
+        return given;
+    }
+    if key == "start" && unit.shell == Shell::Posix && (split.on_windows() || split.mounted()) {
+        return git_bash_start(split, unit);
+    }
+    let fish = split.dialect == Some("fish");
+    let launched = launch(key, unit, input, fish);
+    let launched = if fish {
+        fish_launch(key, unit, launched)
+    } else {
+        launched
+    };
+    both_readings(key, named::with_commands(split, key, unit, launched))
+}
+
+/// Git Bash's `start`, which runs `cmd //c start`: cmd's `start`, which runs
+/// the program after its title and options, a `//d` of them the `/d` the
+/// shell hands it where the walk did not read it so (a host that only names
+/// the mount, where the line without the mount does not know `start`, so its
+/// effect is not known).
+fn git_bash_start(split: &mut Split, unit: &Unit) -> Launch {
+    if !split.on_windows() {
+        split.note_mounted_start();
+    }
+    let args: Vec<Arg> = unit
+        .args
+        .iter()
+        .map(|arg| {
+            arg.known()
+                .and_then(crate::posix::msys_switch)
+                .map_or_else(|| arg.clone(), Arg::Known)
+        })
+        .collect();
+    start(&args)
+}
+
+/// Note what the program `key` of `unit` has besides what it runs: the
+/// assignments a word that starts a command steps over, the project files a
+/// runner sets up from, and what a runner of bundler notes.
+fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
+    // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
+    // word steps over are in front of the command after them.
+    if unit.shell == Shell::Posix
+        && (key == "coproc" || key == "do" || starts_command(key, split.dialect))
+    {
+        note_stepped_assignments(split, unit);
+    }
+    // A runner that sets a project up from a file outside the workspace runs
+    // that file's code (`bundle exec --gemfile=/x/Gemfile`, `uv run
+    // --project /x`).
+    for (folder, windows_only) in wrappers::project_folders(key, unit) {
+        split.project_file(&folder, unit.program.text(), unit.shell, windows_only);
+    }
+    if let Some(reason) = wrappers::bundle_note(key, unit) {
+        split.problem(Rule::Unknown, reason, Some(unit.program.text()));
+    }
+}
+
+/// Whether `launched`, the script the runner `key` of `unit` runs, is the
+/// command `npm_config_call` sets, which runs once for each `npx`: its
+/// readings are bounded as a line's own text is.
+fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) -> bool {
+    let Launch::Script(_, script, _) = launched else {
+        return false;
+    };
+    runs_variable(key, unit, script) && !unit::read_from_variable(split, script.text())
+}
+
+/// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
+/// `coproc X=1 cmd` and `time X=1 cmd` do.
+fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) {
+    if !split.kept.on || unit.shell == Shell::Cmd {
+        return;
+    }
+    let names = match key {
+        "env" => env_sets(&unit.args),
+        key if unit.shell == Shell::Posix
+            && (key == "coproc" || starts_command(key, split.dialect)) =>
+        {
+            assigned_before(unit, launched, split.dialect == Some("fish"))
+        }
+        _ => Vec::new(),
+    };
+    for name in names {
+        split.set(&name);
+    }
+}
+
+/// Add `unit`, which reads two ways (`first` and `second`), once for each
+/// and with `left` wrappers still to come off, as each may be the one that
+/// runs.
+fn add_either_readings(
+    split: &mut Split,
+    unit: Unit,
+    depth: usize,
+    left: usize,
+    (first, second): (Launch, Launch),
+) {
+    if !split.fork(MAX_FORKS) {
+        add_flagged(
+            split,
+            unit,
+            Rule::Unreadable,
+            "reads in too many ways to judge each",
+        );
+        return;
+    }
+    // Each reading starts where the line is: a folder the first starts its
+    // program in is not the second's.
+    let folders = split.folders_mark();
+    add_launched(split, unit.clone(), depth, left, Some(first));
+    split.leave_folders(folders);
+    add_launched(split, unit, depth, left, Some(second));
+}
+
+/// Add `unit`, a program that only runs itself, with what it opens or reads
+/// besides: the groups a `coproc` or `repeat` opens, the programs `find`
+/// runs, and the code `NODE_OPTIONS` preloads.
+fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
+    // `coproc NAME {` with the group's commands on the lines after it runs
+    // nothing of its own: what runs is read there, and the `}` that closes
+    // the group is taken off by the walk.
+    if key == "coproc" && unit.shell == Shell::Posix && unit.wrappers.is_empty() {
+        if let Some(groups) = coproc_opens_only(&unit.args) {
+            split.open_groups += groups;
+            return;
+        }
+    }
+    // `repeat 3 {` and `repeat 3 do` with the body on the lines after them,
+    // and `repeat 3` with its body the statement after it.
+    if key == "repeat" && unit.shell == Shell::Posix {
+        if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
+            split.begin_repeat(opens_do, false);
+            split.open_groups += groups;
+            return;
+        }
+        split.repeat_alone |= unit.args.len() == 1;
+    }
+    // What `find` picks is handed to the programs its `-exec` runs.
+    let first = split.units.len();
+    if key == "find" && unit.shell == Shell::Posix {
+        find_exec(split, &unit, depth);
+    }
+    let execs = first..split.units.len();
+    // `NODE_OPTIONS='--require ./x.js' npm test`: every node the program
+    // starts loads the module first, code the line does not show. A builtin
+    // that starts nothing starts no node.
+    if !STARTS_NOTHING.contains(&key) {
+        if let Some(value) = split.node_options.preload() {
+            let value = value.text().to_string();
+            split.problem(
+                Rule::Unknown,
+                "loads code through NODE_OPTIONS that the guard does not read",
+                Some(&value),
+            );
+        }
+    }
+    let at = split.units.len();
+    split.push(unit);
+    split.nest(execs, at..at + 1);
+}
+
+/// The unit a package runner (`launch` replaced it by `replacement`) runs in
+/// place of `unit`, the runner `key`.
+fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Unit {
+    // A package runner puts a venv or `node_modules/.bin` on `PATH`, passes
+    // npm's config on as environment variables and loads `--env-file`; `bun
+    // run` loads `.env`. What it starts has an environment the line does not
+    // show.
+    split.environment += 1;
+    // `Start-Process -RedirectStandardInput f` feeds the program it starts
+    // the file, which is the next unit.
+    if key == "start-process" {
+        if let Some(file) = wrappers::standard_input(unit) {
+            let at = split.units.len();
+            split.redirect(at..at + 1, file, true);
+        }
+    }
+    replacement
+}
+
+/// Add `unit`, the archiver `key`, and the `commands` it runs through `shell`
+/// besides, from a folder only known when it runs when it `moves`.
+fn add_commands(
+    split: &mut Split,
+    unit: Unit,
+    key: &str,
+    (shell, commands, moves): (Shell, Vec<Arg>, bool),
+    depth: usize,
+) {
+    // `split --filter` hands each piece of its file to the command's input.
+    let input = (key == "split")
+        .then(|| split_input(key, &unit.args))
+        .flatten();
+    let start = split.units.len() + 1;
+    // fish's `-c` commands are fish's own.
+    let plain = std::mem::take(&mut split.plain_reading);
+    let (outer, outer_other, outer_plain) = (split.dialect, split.other_shell, split.plain_sh);
+    if is_shell(key) {
+        split.dialect = foreign_dialect(key);
+        // A shell other than fish (`bash`, `zsh`, `tcsh`): what it is given
+        // is not fish's.
+        split.other_shell = split.dialect != Some("fish");
+    } else if runs_users_shell(key) {
+        split.dialect = None;
+        split.other_shell = false;
+    }
+    split.plain_sh = time_is_program(key, outer_plain, plain);
+    run_commands(split, unit, shell, commands, moves, depth);
+    (split.dialect, split.other_shell, split.plain_sh) = (outer, outer_other, outer_plain);
+    if let Some(file) = input {
+        let end = split.units.len();
+        if start < end {
+            split.redirect(start..end, file, true);
+        }
+    }
+}
+
+/// Add `unit`, the program `key` that runs `code` given inline in
+/// `language`.
+fn add_inline(
+    split: &mut Split,
+    mut unit: Unit,
+    key: &str,
+    language: inline::Language,
+    code: &inline::Code,
+    depth: usize,
+) {
+    // The paths in the code are read as POSIX ones, and a command it runs as
+    // a POSIX shell line: on Windows they are neither. Code node is told to
+    // run from a `data:` URL first is not read either.
+    if unit.shell != Shell::Posix || loads_foreign(key, &unit, split) {
+        unit.reads = Reads::Interpreter;
+        split.push(unit);
+        return;
+    }
+    let at = split.units.len();
+    split.push(unit);
+    inline::apply_all(split, at, language, code, depth + 1);
+    split.launch_done();
+}
+
+/// Add `unit`, the program `key` that runs the code it reads from its input.
+fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth: usize) {
+    // An interpreter given a here-document or here-string of plain text
+    // reads that as its code, unless node is also told to load code from a
+    // `data:` URL first: that code runs and is not read, so the line stays
+    // unknown whatever its input holds.
+    let data = loads_foreign(key, &unit, split);
+    let source = match (reads, inline::language(key), &unit.stdin) {
+        (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
+            Some((language, code.clone()))
+        }
+        _ => None,
+    };
+    if let Some((language, code)) = source {
+        split.push(unit);
+        inline::apply_input(split, language, &code, depth + 1);
+        return;
+    }
+    unit.reads = reads;
     split.push(unit);
 }
 
