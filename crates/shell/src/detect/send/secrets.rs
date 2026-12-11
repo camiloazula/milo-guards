@@ -364,7 +364,11 @@ impl Checker<'_> {
         }
         let words = match named {
             Some(words) => Some(words),
-            None => self.words_of_place(unit, arg, text, home, glob)?,
+            None => match self.words_of_place(unit, arg, text, home, glob) {
+                PlaceWords::Public => return None,
+                PlaceWords::Secret(words) => Some(words),
+                PlaceWords::None => None,
+            },
         };
         let words = words
             .or_else(|| self.words_by_links(unit, arg, home))
@@ -408,9 +412,7 @@ impl Checker<'_> {
     }
 
     /// What the word is by its text and its place: the environment, a secret by
-    /// its name, or a secret place. The outer `None` is a word that is no
-    /// secret at all (a public key); the inner one, a word that no place makes
-    /// one.
+    /// its name, or a secret place, or a public key, which is no secret at all.
     fn words_of_place(
         &self,
         unit: &Unit,
@@ -418,18 +420,18 @@ impl Checker<'_> {
         text: &str,
         home: bool,
         glob: bool,
-    ) -> Option<Option<&'static str>> {
+    ) -> PlaceWords {
         if is_environ(text) {
-            return Some(Some(ENVIRONMENT));
+            return PlaceWords::Secret(ENVIRONMENT);
         }
         if let Some(words) = secret_name(text, unit.shell, unit.hidden, glob) {
-            return Some(Some(words));
+            return PlaceWords::Secret(words);
         }
         if public_key(text) {
-            return None;
+            return PlaceWords::Public;
         }
         let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
-        Some(match place {
+        let words = match place {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Home { .. } if home => Some(HOME),
             Place::Top(ROOT) if home => Some(HOME),
@@ -438,7 +440,8 @@ impl Checker<'_> {
                 arg,
                 (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text),
             ),
-        })
+        };
+        words.map_or(PlaceWords::None, PlaceWords::Secret)
     }
 
     /// A secret a pattern the shell expands can pick where its folder's place
@@ -664,4 +667,14 @@ fn secret_name(text: &str, shell: Shell, hidden: bool, glob: bool) -> Option<&'s
             .is_some_and(|stem| !stem.is_empty() && !TEMPLATES.contains(&stem)),
     };
     dotenv.then_some(DOTENV)
+}
+
+/// What a word's text and place say of the secret it names.
+enum PlaceWords {
+    /// A secret, told in these words.
+    Secret(&'static str),
+    /// A public key, which no rule keeps.
+    Public,
+    /// No secret.
+    None,
 }

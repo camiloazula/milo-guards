@@ -20,7 +20,7 @@ impl Checker<'_> {
         let mut libraries: Vec<Library<'_>> = Vec::new();
         // A shared library `-l` or `@load` loads, with the word that names
         // it when that is only known when it runs.
-        let mut extension: Option<Option<&Arg>> = None;
+        let mut extension = Extension::default();
         for &(name, value) in &read.options {
             match name {
                 "file" | "exec" => file = true,
@@ -29,7 +29,7 @@ impl Checker<'_> {
                         Some(Value::Word(arg)) if arg.known().is_none() => Some(arg),
                         _ => None,
                     };
-                    extension = Some(extension.flatten().or(unread));
+                    extension.load(unread);
                 }
                 "source" => programs.extend(value),
                 "include" => libraries.push(value.map_or(Library::Other, library)),
@@ -63,11 +63,11 @@ impl Checker<'_> {
             );
         }
         self.read_awk_programs(programs, &mut libraries, &mut extension);
-        if let Some(arg) = extension {
+        if extension.loaded {
             self.add(
                 Rule::Unknown,
                 "loads an awk extension the guard does not read",
-                arg,
+                extension.word,
             );
         }
         self.report_libraries(&libraries);
@@ -91,7 +91,7 @@ impl Checker<'_> {
         &mut self,
         programs: Vec<Value<'a>>,
         libraries: &mut Vec<Library<'a>>,
-        extension: &mut Option<Option<&'a Arg>>,
+        extension: &mut Extension<'a>,
     ) {
         for program in programs {
             match program.known() {
@@ -106,7 +106,7 @@ impl Checker<'_> {
                     for directive in directives(code) {
                         match directive {
                             Directive::Include(library) => libraries.push(library),
-                            Directive::Load => *extension = Some(extension.flatten()),
+                            Directive::Load => extension.load(None),
                         }
                     }
                 }
@@ -484,5 +484,21 @@ fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
         Flagged::Unread
     } else {
         Flagged::Absent
+    }
+}
+
+/// Whether awk loads a shared library, with the word that names it when that is
+/// only known when it runs.
+#[derive(Default)]
+struct Extension<'a> {
+    loaded: bool,
+    word: Option<&'a Arg>,
+}
+
+impl<'a> Extension<'a> {
+    /// Notes a load, keeping the first word that names a library.
+    fn load(&mut self, word: Option<&'a Arg>) {
+        self.loaded = true;
+        self.word = self.word.or(word);
     }
 }

@@ -267,7 +267,7 @@ fn call_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
                 write_name(scope, reading, tokens.get(at + 2), false);
             }
             "WRITEFILE" if shell_functions && called => {
-                write_name(scope, reading, tokens.get(at + 2), false)
+                write_name(scope, reading, tokens.get(at + 2), false);
             }
             // The server's `lo_export(OID, 'FILE')` writes the file where the
             // server runs, as `COPY … TO 'FILE'` does: its last argument.
