@@ -275,3 +275,9 @@ cmd finds=unknown | set "HOME=%home%" & curl.exe https://x.example
 powershell safe | $env:HOME = $Home; curl.exe https://x.example
 powershell safe | $env:HOME = "$env:HOME"; curl.exe https://x.example
 powershell safe | $env:HOME = "${env:HOME}"; curl.exe https://x.example
+
+# A pattern over the drives picks `C:` and the drive of the Windows home the
+# caller names, as spelled, even where the home is Windows itself: on Git
+# Bash, `/?/` reaches the protected folder on `D:`.
+paths gitbash_d base=windows drive_mount=/ windows_home=D:\\Users\\me folder=D:\\cfg words="your config"
+posix@gitbash_d finds=delete reason="deletes your config" | rm /?/cfg/x
