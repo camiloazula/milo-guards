@@ -22,54 +22,64 @@ pub(super) fn first_word<'a>(
     }
 }
 
-/// A CLI whose delete verb is one of the first `depth` words (`gcloud
-/// compute instances delete vm`); `hit` is given the word before it. With
-/// `colon`, a `topic:command` word (`heroku config:set`) is a whole command,
-/// so the words after it are operands. A verb that makes or sets something
-/// (see [`makes`]) takes names after it, never a verb: `argocd app create
-/// delete` makes an app named `delete`.
+/// How a cloud CLI names the verbs that delete: where among its first words
+/// one stands, and which words are one.
 ///
-/// `families` are the prefixes of a family of delete verbs (`delete-`, as in
-/// `delete-access-config`). A word with one is a verb only where a verb can
-/// be: after a verb that takes operands (`deploy`, `create`) it is the name
-/// of what that verb makes (`gcloud functions deploy delete-user`). A word
-/// `hit` names is read after a verb that takes operands all the same, since
-/// some of those verbs are also groups (`gcloud deploy targets delete`).
-pub(super) fn cloud<'a>(
-    args: &'a [Arg],
-    values: &[&str],
-    depth: usize,
-    colon: bool,
-    hit: fn(Option<&str>, &str) -> bool,
-    families: &[&str],
-    reason: &'static str,
-) -> Say<'a> {
-    let words = words(args, values);
-    let mut before = None;
-    let mut unread = false;
-    let mut leaf = false;
-    let mut made = false;
-    for (at, word) in words.iter().take(depth).enumerate() {
-        match word.known() {
-            Some(text) => {
-                let family = !leaf && families.iter().any(|prefix| text.starts_with(prefix));
-                if !made && (family || hit(before, text)) {
-                    return Destroys(reason, words.get(at + 1).copied());
+/// A verb that makes or sets something (see [`makes`]) takes names after it,
+/// never a verb: `argocd app create delete` makes an app named `delete`.
+pub(super) struct DeleteVerbs {
+    /// How many of the first words a delete verb may be among (`gcloud
+    /// compute instances delete vm`).
+    pub(super) depth: usize,
+    /// Whether a `topic:command` word (`heroku config:set`) is a whole
+    /// command, so the words after it are operands.
+    pub(super) colon: bool,
+    /// Whether a word is a delete verb, given the word before it.
+    pub(super) hit: fn(Option<&str>, &str) -> bool,
+    /// The prefixes of a family of delete verbs (`delete-`, as in
+    /// `delete-access-config`). A word with one is a verb only where a verb
+    /// can be: after a verb that takes operands (`deploy`, `create`) it is
+    /// the name of what that verb makes (`gcloud functions deploy
+    /// delete-user`). A word `hit` names is read after a verb that takes
+    /// operands all the same, since some of those verbs are also groups
+    /// (`gcloud deploy targets delete`).
+    pub(super) families: &'static [&'static str],
+    /// What a prompt says the command destroys.
+    pub(super) reason: &'static str,
+}
+
+impl DeleteVerbs {
+    /// What a command line of the CLI destroys: the reason and the word after
+    /// the delete verb, or that a word is only known when it runs.
+    pub(super) fn find<'a>(&self, args: &'a [Arg], values: &[&str]) -> Say<'a> {
+        let words = words(args, values);
+        let mut before = None;
+        let mut unread = false;
+        let mut leaf = false;
+        let mut made = false;
+        for (at, word) in words.iter().take(self.depth).enumerate() {
+            match word.known() {
+                Some(text) => {
+                    let family =
+                        !leaf && self.families.iter().any(|prefix| text.starts_with(prefix));
+                    if !made && (family || (self.hit)(before, text)) {
+                        return Destroys(self.reason, words.get(at + 1).copied());
+                    }
+                    made = made || makes(text);
+                    // A verb that does not delete takes operands, not another
+                    // verb: `describe $vm` names a machine.
+                    leaf = leaf || leaf_verb(text) || (self.colon && text.contains(':'));
                 }
-                made = made || makes(text);
-                // A verb that does not delete takes operands, not another
-                // verb: `describe $vm` names a machine.
-                leaf = leaf || leaf_verb(text) || (colon && text.contains(':'));
+                // `FOO=$BAR` after `config:set` is an assignment, never a verb.
+                None => unread = unread || !(leaf || assignment(written(word))),
             }
-            // `FOO=$BAR` after `config:set` is an assignment, never a verb.
-            None => unread = unread || !(leaf || assignment(written(word))),
+            before = word.known();
         }
-        before = word.known();
-    }
-    if unread {
-        Unread(None)
-    } else {
-        Safe
+        if unread {
+            Unread(None)
+        } else {
+            Safe
+        }
     }
 }
 

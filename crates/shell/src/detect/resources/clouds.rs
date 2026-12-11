@@ -2,9 +2,10 @@
 //! an Azure deployment in complete mode.
 
 use super::args::{command, flags, turned_on, words, written};
+use super::specs::{FIREBASE, FORGE, GCLOUD, NOMAD};
 use super::stacks::or_else;
 use super::values::{AWS_VALUES, GH_API_VALUES, GSUTIL_VALUES};
-use super::verbs::cloud;
+use super::verbs::DeleteVerbs;
 use super::Say::{Destroys, Safe, Unread};
 use super::{destroys, Say};
 use crate::detect::transfers::gcloud_track;
@@ -91,18 +92,11 @@ pub(super) fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<
         "gcloud",
         words(args, values).first().and_then(|word| word.known()),
     );
-    let said = cloud(
-        args,
-        values,
-        6 + track,
-        false,
-        |before, word| {
-            matches!(word, "delete" | "destroy" | "bulk-delete")
-                || (before == Some("storage") && word == "rm")
-        },
-        &["delete-"],
-        "deletes Google Cloud resources",
-    );
+    let verbs = DeleteVerbs {
+        depth: GCLOUD.depth + track,
+        ..GCLOUD
+    };
+    let said = verbs.find(args, values);
     if !matches!(said, Safe) {
         return said;
     }
@@ -135,62 +129,36 @@ pub(super) fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<
 /// `database:set`, which replaces what is at a path (`/` is the whole
 /// database); and `hosting:disable`, which takes a site offline.
 pub(super) fn firebase<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
-    or_else(
-        cloud(
-            args,
-            values,
-            1,
-            true,
-            |_, word| {
-                word.ends_with(":delete")
-                    || word.ends_with(":remove")
-                    || word.ends_with(":uninstall")
-            },
-            &[],
-            "deletes Firebase resources",
-        ),
-        || {
-            let words = words(args, values);
-            match words.first().and_then(|word| word.known()) {
-                Some("database:set") => Destroys(
-                    "replaces data in a Firebase database",
-                    words.get(1).copied(),
-                ),
-                Some("hosting:disable") => Destroys("takes a Firebase site offline", None),
-                _ => Safe,
-            }
-        },
-    )
+    or_else(FIREBASE.find(args, values), || {
+        let words = words(args, values);
+        match words.first().and_then(|word| word.known()) {
+            Some("database:set") => Destroys(
+                "replaces data in a Firebase database",
+                words.get(1).copied(),
+            ),
+            Some("hosting:disable") => Destroys("takes a Firebase site offline", None),
+            _ => Safe,
+        }
+    })
 }
 
 /// `nomad`: a `delete` or `purge` among the first words, and a job stopped
 /// with `-purge` (`nomad job stop -purge web`, or the older `nomad stop`),
 /// which deletes it from the cluster.
 pub(super) fn nomad<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'a> {
-    or_else(
-        cloud(
-            args,
-            values,
-            3,
-            false,
-            |_, word| matches!(word, "delete" | "purge"),
-            &[],
-            "deletes Nomad objects",
-        ),
-        || {
-            let words = words(args, values);
-            let at = usize::from(words.first().and_then(|word| word.known()) == Some("job"));
-            if words.get(at).and_then(|word| word.known()) == Some("stop") {
-                destroys(
-                    Flagged::of(turned_on(args, "purge"), unread_option(args, shell)),
-                    "stops a Nomad job and deletes it",
-                    words.get(at + 1).copied(),
-                )
-            } else {
-                Safe
-            }
-        },
-    )
+    or_else(NOMAD.find(args, values), || {
+        let words = words(args, values);
+        let at = usize::from(words.first().and_then(|word| word.known()) == Some("job"));
+        if words.get(at).and_then(|word| word.known()) == Some("stop") {
+            destroys(
+                Flagged::of(turned_on(args, "purge"), unread_option(args, shell)),
+                "stops a Nomad job and deletes it",
+                words.get(at + 1).copied(),
+            )
+        } else {
+            Safe
+        }
+    })
 }
 
 /// `gh` and `glab`: a `delete` or `delete-*` after a group (`repo delete`,
@@ -209,15 +177,11 @@ pub(super) fn forge<'a>(
     match group.known() {
         Some("alias") => Safe,
         Some("api") => api(rest, api_deletes, api_unread),
-        _ => cloud(
-            args,
-            values,
-            2,
-            false,
-            |_, word| word == "delete",
-            &["delete-"],
-            deletes,
-        ),
+        _ => DeleteVerbs {
+            reason: deletes,
+            ..FORGE
+        }
+        .find(args, values),
     }
 }
 

@@ -19,6 +19,7 @@ mod cmdlet_tables;
 mod cmdlets;
 mod containers;
 mod scale;
+mod specs;
 mod stacks;
 mod values;
 mod verbs;
@@ -29,12 +30,16 @@ use clouds::{aws, complete_deployment, firebase, forge, gcloud, gsutil, nomad};
 use cmdlets::{cloud_cmdlet, has_extension};
 use containers::{compose, engine, helm, k3d, k3s, kind, kubectl, microk8s, minikube};
 use scale::{fly_scale, heroku_scale, scaled};
+use specs::{
+    AMPLIFY, ARGOCD, AZ, CONSUL, DOCTL, EKSCTL, EXO, FLUX, FLYCTL, HCLOUD, HCLOUD_REBUILD, HEROKU,
+    IBMCLOUD, KOPS, LINODE_CLI, NETLIFY, OCI, OPENSTACK, SCW, SUPABASE, VERCEL, WRANGLER,
+};
 use stacks::{or_else, pulumi, terraform, terragrunt};
 use values::{values_of, K0S_VALUES};
 pub(super) use values::{
     COMPOSE_VALUES, ENGINE_VALUES, HEROKU_VALUES, KUBECTL_VALUES, SUPABASE_VALUES,
 };
-use verbs::{cloud, first_word};
+use verbs::first_word;
 
 /// What a program's line says.
 enum Say<'a> {
@@ -137,24 +142,8 @@ impl Checker<'_> {
             ),
             "kind" => kind(args),
             "k3d" => k3d(args),
-            "argocd" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| matches!(word, "delete" | "rm" | "delete-resource"),
-                &[],
-                "deletes Argo CD apps or their resources",
-            ),
-            "flux" => cloud(
-                args,
-                &values,
-                2,
-                false,
-                |_, word| matches!(word, "delete" | "uninstall"),
-                &[],
-                "deletes Flux objects from a cluster",
-            ),
+            "argocd" => ARGOCD.find(args, &values),
+            "flux" => FLUX.find(args, &values),
             "nomad" => nomad(args, &values, unit.shell),
             "skaffold" => first_word(
                 args,
@@ -209,143 +198,33 @@ impl Checker<'_> {
             "aws" => aws(args, unit.shell),
             "gcloud" => gcloud(args, &values, unit.shell),
             "gsutil" => gsutil(args, unit.shell),
-            "az" => cloud(
-                args,
-                &values,
-                5,
-                false,
-                |before, word| {
-                    (before == Some("storage") && word == "remove")
-                        || word == "delete"
-                        || word == "purge"
-                },
-                &["delete-", "purge-"],
-                "deletes Azure resources",
-            )
-            .or_else(|| complete_deployment(args, &values)),
-            "doctl" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| matches!(word, "delete" | "del" | "d" | "rm"),
-                &["delete-"],
-                "deletes DigitalOcean resources",
-            ),
-            "flyctl" | "fly" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| matches!(word, "destroy" | "delete" | "rm" | "remove"),
-                &[],
-                "destroys a Fly.io app, machine or volume",
-            )
-            .or_else(|| fly_scale(args, &values)),
-            "vercel" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| matches!(word, "remove" | "rm" | "del"),
-                &[],
-                "removes Vercel deployments, projects or settings",
-            ),
-            "heroku" => cloud(
-                args,
-                &values,
-                2,
-                true,
-                |_, word| {
-                    word == "destroy" || word.ends_with(":destroy") || word.ends_with(":delete")
-                },
-                &[],
-                "destroys a Heroku app or add-on",
-            )
-            .or_else(|| heroku_scale(args, &values)),
-            "wrangler" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| word == "delete" || word.ends_with(":delete"),
-                &[],
-                "deletes Cloudflare resources",
-            ),
+            "az" => AZ
+                .find(args, &values)
+                .or_else(|| complete_deployment(args, &values)),
+            "doctl" => DOCTL.find(args, &values),
+            "flyctl" | "fly" => FLYCTL
+                .find(args, &values)
+                .or_else(|| fly_scale(args, &values)),
+            "vercel" => VERCEL.find(args, &values),
+            "heroku" => HEROKU
+                .find(args, &values)
+                .or_else(|| heroku_scale(args, &values)),
+            "wrangler" => WRANGLER.find(args, &values),
             "firebase" => firebase(args, &values),
-            "hcloud" => or_else(
-                cloud(
-                    args,
-                    &values,
-                    3,
-                    false,
-                    |_, word| word == "delete",
-                    &[],
-                    "deletes Hetzner Cloud resources",
-                ),
-                || {
-                    cloud(
-                        args,
-                        &values,
-                        3,
-                        false,
-                        |_, word| word == "rebuild",
-                        &[],
-                        "wipes a Hetzner Cloud server's disk",
-                    )
-                },
-            ),
-            "scw" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| matches!(word, "delete" | "terminate"),
-                &[],
-                "deletes Scaleway resources",
-            ),
-            "oci" => cloud(
-                args,
-                &values,
-                6,
-                false,
-                |_, word| matches!(word, "delete" | "bulk-delete" | "terminate"),
-                &[],
-                "deletes Oracle Cloud resources",
-            ),
-            "eksctl" => cloud(
-                args,
-                &values,
-                2,
-                false,
-                |_, word| word == "delete",
-                &[],
-                "deletes an EKS cluster or its parts",
-            ),
-            "kops" => cloud(
-                args,
-                &values,
-                2,
-                false,
-                |_, word| word == "delete",
-                &[],
-                "deletes a kops cluster or its parts",
-            ),
+            "hcloud" => or_else(HCLOUD.find(args, &values), || {
+                HCLOUD_REBUILD.find(args, &values)
+            }),
+            "scw" => SCW.find(args, &values),
+            "oci" => OCI.find(args, &values),
+            "eksctl" => EKSCTL.find(args, &values),
+            "kops" => KOPS.find(args, &values),
             "sam" => first_word(
                 args,
                 &values,
                 |word| word == "delete",
                 "deletes an AWS SAM application's stack",
             ),
-            "amplify" => cloud(
-                args,
-                &values,
-                2,
-                false,
-                |before, word| word == "delete" || (before == Some("env") && word == "remove"),
-                &[],
-                "deletes an Amplify project's cloud resources",
-            ),
+            "amplify" => AMPLIFY.find(args, &values),
             "azd" => first_word(
                 args,
                 &values,
@@ -358,61 +237,17 @@ impl Checker<'_> {
                 |word| word == "terminate",
                 "terminates an Elastic Beanstalk environment",
             ),
-            "openstack" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| matches!(word, "delete" | "purge"),
-                &[],
-                "deletes OpenStack resources",
-            ),
-            "linode-cli" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| matches!(word, "delete" | "rm" | "rb"),
-                &[],
-                "deletes Linode resources",
-            ),
-            "exo" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| matches!(word, "delete" | "del" | "rm"),
-                &[],
-                "deletes Exoscale resources",
-            ),
-            "ibmcloud" => cloud(
-                args,
-                &values,
-                4,
-                false,
-                |_, word| {
-                    matches!(word, "delete" | "rm")
-                        || word.ends_with("-delete")
-                        || word.ends_with("-rm")
-                },
-                &["delete-"],
-                "deletes IBM Cloud resources",
-            ),
+            "openstack" => OPENSTACK.find(args, &values),
+            "linode-cli" => LINODE_CLI.find(args, &values),
+            "exo" => EXO.find(args, &values),
+            "ibmcloud" => IBMCLOUD.find(args, &values),
             "multipass" => first_word(
                 args,
                 &values,
                 |word| matches!(word, "delete" | "purge"),
                 "deletes virtual machines",
             ),
-            "consul" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| word == "delete",
-                &[],
-                "deletes Consul data or settings",
-            ),
+            "consul" => CONSUL.find(args, &values),
             // Repositories and sites.
             "gh" => forge(
                 args,
@@ -428,24 +263,8 @@ impl Checker<'_> {
                 "deletes what a GitLab API call names",
                 "calls the GitLab API with a method only known when it runs",
             ),
-            "netlify" => cloud(
-                args,
-                &values,
-                1,
-                true,
-                |_, word| word.ends_with(":delete") || word.ends_with(":unset"),
-                &[],
-                "deletes a Netlify site or its settings",
-            ),
-            "supabase" => cloud(
-                args,
-                &values,
-                3,
-                false,
-                |_, word| word == "delete",
-                &[],
-                "deletes Supabase projects or their parts",
-            ),
+            "netlify" => NETLIFY.find(args, &values),
+            "supabase" => SUPABASE.find(args, &values),
             // Storage.
             "rclone" | "s3cmd" | "mc"
                 if rehearsed(args, &values, (read_as != "mc").then_some("-n")) =>
