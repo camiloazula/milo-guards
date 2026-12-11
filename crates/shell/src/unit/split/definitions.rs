@@ -17,7 +17,7 @@ pub(crate) struct Definitions {
     pub(in crate::unit) functions: Vec<String>,
     /// The units of each function body and alias the line defines, by name:
     /// what a call of the name runs (see [`Split::bodies_of`]).
-    pub(in crate::unit) bodies: HashMap<String, Vec<Range<usize>>>,
+    pub(in crate::unit) called_bodies: HashMap<String, Vec<Range<usize>>>,
     /// The names among [`Definitions::bodies`] an `alias` defines, whose
     /// call is its value followed by the call's words (see
     /// [`Split::is_alias`]).
@@ -41,7 +41,7 @@ pub(crate) struct Definitions {
     /// Where each of them is by name, and where each name is first called.
     pub(in crate::unit) names: Names,
     /// How many definitions of them have a body that moves the line.
-    pub(in crate::unit) moving: usize,
+    pub(in crate::unit) moving_definitions: usize,
     /// Whether a unit added so far may change what a builtin's name stands
     /// for (see [`Split::renames_builtins`]), noted as each is added.
     pub(in crate::unit) renaming: bool,

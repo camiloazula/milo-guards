@@ -106,7 +106,7 @@ pub(crate) struct Output {
     /// the whole path (`open(n + '/x')`), by its place in `units`: the
     /// finding that stands unless the unit finds a key in the part of the
     /// path that is known, as `read_secret` then says it more exactly.
-    pub(crate) loose: HashMap<usize, Finding>,
+    pub(crate) loose_reads: HashMap<usize, Finding>,
     /// What inline code the guard found nothing in comes to when it is not
     /// read whole (see [`crate::inline`]): `unknown`, said once, and only
     /// when the line has no finding of its own, which already asks.
@@ -120,8 +120,8 @@ pub(crate) struct Output {
     /// The process substitutions of the line whose commands download, as
     /// written (`<(curl -s https://x)`): run as a script, each is a download.
     pub(crate) downloads: HashSet<String>,
-    pub(in crate::unit) pipelines: usize,
+    pub(in crate::unit) pipeline_count: usize,
     /// The stage of an outer pipeline that a pipeline runs in, when it runs
     /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
-    pub(crate) parents: HashMap<usize, Stage>,
+    pub(crate) pipeline_parents: HashMap<usize, Stage>,
 }

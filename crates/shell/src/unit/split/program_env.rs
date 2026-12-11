@@ -40,7 +40,7 @@ pub(crate) struct ProgramEnv {
     /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
     /// interpreter loads what that environment tells it to, which the code
     /// does not show.
-    pub(crate) own: usize,
+    pub(crate) own_environments: usize,
     /// Whether an earlier part of the line assigned, read into or unset a
     /// variable on a line of its own (`NODE_OPTIONS=x; node -e …`): if the
     /// variable is already exported, which `PATH` and `HOME` always are, the
@@ -58,7 +58,7 @@ pub(crate) struct ProgramEnv {
     /// Whether a unit pushed so far sets the environment (see
     /// [`sets_environment`]): asked once for every unit that reads inline
     /// code, so noted as each is pushed, not found by a scan of them all.
-    pub(crate) sets: bool,
+    pub(crate) sets_environment: bool,
     /// The files `BASH_ENV` has been set to anywhere in the line, as a
     /// statement or after `export`, for each shell the line starts: wherever
     /// the shell sits, since a trap action, the next pass of a loop or a

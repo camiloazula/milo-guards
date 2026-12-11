@@ -21,7 +21,7 @@ impl Split {
     /// makes `PWD` the physical path (`cd -P`, `set -P`: a link's target is
     /// the name) or sets `CDPATH` and moves (the folder it finds is the name).
     pub(crate) fn pwd_is_plain(&self) -> bool {
-        !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_code)
+        !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
 
     /// Whether the line sets `CDPATH` and moves: the folder `cd` finds on it
@@ -102,19 +102,19 @@ impl Split {
         // target was put after it: a join is longer than its target.
         // Only the target is read, never the whole folder again.
         let target_text = target.known();
-        self.locations.dir_code = match &dir {
+        self.locations.dir_holds_code = match &dir {
             Arg::Known(text) => {
                 target_text.is_none_or(holds_code)
-                    || (self.locations.dir_code && target_text != Some(text.as_str()))
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
             }
             _ => true,
         };
-        self.locations.pwd.unplain |= self.locations.dir_code;
+        self.locations.pwd.unplain |= self.locations.dir_holds_code;
         self.locations.dir = Some(Rc::new(dir));
         self.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
         added.retain(|folder| self.locations.stayed.contains(folder));
-        self.locations.last_stayed = added;
+        self.locations.last_cd_stayed = added;
     }
 
     /// Keep PowerShell's location stacks (see [`LocationStacks`]) for `unit`,
@@ -192,7 +192,7 @@ impl Split {
                 };
                 let saved = Saved {
                     dir: self.locations.dir.clone(),
-                    dir_code: self.locations.dir_code,
+                    dir_code: self.locations.dir_holds_code,
                     elsewhere: self.locations.elsewhere.clone(),
                     stayed: self.locations.stayed.clone(),
                 };
@@ -329,7 +329,7 @@ impl Split {
     /// when a `cd` may have followed a link physically (see
     /// [`Self::moved_to`]).
     pub(super) fn folds(&self) -> Option<Shell> {
-        self.locations.fold_shell.filter(|shell| {
+        self.locations.last_unit_shell.filter(|shell| {
             *shell != Shell::Posix || !(self.locations.pwd.physical || self.locations.pwd.climbed)
         })
     }
@@ -498,10 +498,10 @@ impl Split {
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let target_text = target.known();
-        self.locations.dir_code = match &dir {
+        self.locations.dir_holds_code = match &dir {
             Arg::Known(text) => {
                 target_text.is_none_or(holds_code)
-                    || (self.locations.dir_code && target_text != Some(text.as_str()))
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
             }
             _ => true,
         };
@@ -587,14 +587,14 @@ impl Split {
         // As for a `cd`: the folder holds code when the target does, or when
         // the folder did and the target was put after it.
         let target_text = target.known();
-        self.locations.dir_code = match &dir {
+        self.locations.dir_holds_code = match &dir {
             Arg::Known(text) => {
                 target_text.is_none_or(holds_code)
-                    || (self.locations.dir_code && target_text != Some(text.as_str()))
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
             }
             _ => true,
         };
-        self.locations.pwd.unplain |= self.locations.dir_code;
+        self.locations.pwd.unplain |= self.locations.dir_holds_code;
         self.locations.dir = Some(Rc::new(dir));
         self.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
@@ -624,11 +624,11 @@ impl Split {
         self.cds.count();
         self.note_moved();
         self.locations.dir = Some(Rc::new(Arg::Unknown(why.to_string())));
-        self.locations.dir_code = true;
+        self.locations.dir_holds_code = true;
         self.locations.pwd.unplain = true;
         self.locations.elsewhere.clear();
         self.locations.stayed.clear();
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
     }
 
     /// Where the line has moved to, to put back after a subshell or a nested
@@ -636,7 +636,7 @@ impl Split {
     pub(crate) fn dir_snapshot(&self) -> Place {
         Place {
             dir: self.locations.dir.clone(),
-            dir_code: self.locations.dir_code,
+            dir_code: self.locations.dir_holds_code,
             drive: self.cmd.current,
             drive_guess: self.cmd.guess,
             moves: self.cds.in_shell,
@@ -662,7 +662,7 @@ impl Split {
             }
         }
         self.locations.dir = place.dir;
-        self.locations.dir_code = place.dir_code;
+        self.locations.dir_holds_code = place.dir_code;
         self.cmd.current = place.drive;
         self.cmd.guess = place.drive_guess;
         self.cds.in_shell = place.moves;
@@ -670,6 +670,6 @@ impl Split {
         self.locations.elsewhere = place.elsewhere;
         self.locations.stayed = place.stayed;
         self.powershell.stacks = place.locations;
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
     }
 }

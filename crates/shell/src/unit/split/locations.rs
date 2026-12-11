@@ -14,7 +14,7 @@ pub(crate) struct Locations {
     /// Whether `dir` is a place the line moved to that may hold code (see
     /// [`holds_code`]) or is only known when it runs, kept as the `cd`s are
     /// read so the folder's whole name is not read again after each one.
-    pub(in crate::unit) dir_code: bool,
+    pub(in crate::unit) dir_holds_code: bool,
     /// Whether a `cd` read so far may not have moved the line: it sits in a
     /// branch, a loop, a function body, a pipeline stage or the background,
     /// or is the left side of `||`. Where the next `cd` starts is then not
@@ -57,14 +57,14 @@ pub(crate) struct Locations {
     pub(in crate::unit) stayed: Vec<Dir>,
     /// The folders the last unit added to [`Locations::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
-    pub(in crate::unit) last_stayed: Vec<Dir>,
+    pub(in crate::unit) last_cd_stayed: Vec<Dir>,
     /// How many of `writes`, and of `units`, have been judged by their name
     /// when the folders in [`Locations::stayed`] were too many.
     pub(in crate::unit) named_writes: usize,
     pub(in crate::unit) named_units: usize,
     /// The shell of the last unit the walk added, whose spelling of a folder
     /// [`Self::distinct`] folds; `None` before the first.
-    pub(in crate::unit) fold_shell: Option<Shell>,
+    pub(in crate::unit) last_unit_shell: Option<Shell>,
     /// What the line does to `PWD` (see [`Pwd`]).
     pub(in crate::unit) pwd: Pwd,
     /// Every folder the line may be in when it ends (see

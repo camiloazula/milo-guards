@@ -53,7 +53,7 @@ pub(crate) struct ZshRepeat {
     /// Set by a zsh `repeat N` whose count ends its command (`repeat 3;
     /// do …; done`, `repeat 3` and a group on the line after it): the walk
     /// reads the statement after it as its body.
-    pub(crate) alone: bool,
+    pub(crate) bare_count: bool,
     /// Set when the walk reads a statement that starts with `do` as the
     /// list of a `repeat N` before it (`repeat 3; do …; done`): that `do`
     /// runs the command after it.

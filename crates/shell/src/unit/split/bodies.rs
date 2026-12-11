@@ -483,7 +483,7 @@ impl Split {
         } else {
             self.output.units.len()
         };
-        self.cds.places.push(at);
+        self.cds.unit_places.push(at);
     }
 
     /// Whether the body of `run` cannot run after any `cd` read since it
@@ -509,7 +509,7 @@ impl Split {
         let Some(calls_end) = calls_end else {
             return false;
         };
-        let Some(&cd) = self.cds.places.get(run.moved) else {
+        let Some(&cd) = self.cds.unit_places.get(run.moved) else {
             return false;
         };
         cd >= run.body.units.end
@@ -636,7 +636,7 @@ impl Split {
             self.locations.dir = Some(Rc::new(Arg::Unknown(
                 "where the action moves to".to_string(),
             )));
-            self.locations.dir_code = true;
+            self.locations.dir_holds_code = true;
         }
         // A location stack the action saves on or takes from is changed
         // whenever it runs.

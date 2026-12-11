@@ -196,7 +196,7 @@ impl Split {
 
     /// Whether an assignment to `name` may not set what it is given.
     pub(crate) fn is_locked(&self, name: &str) -> bool {
-        self.variables.locked_any
+        self.variables.locked_unknown
             || self.variables.locked.contains(name)
             || self.attributes_of(name).is_some()
     }
@@ -276,7 +276,7 @@ impl Split {
             self.variables.locked.len()
         };
         let Some(name) = name.filter(|_| held < Self::MOST_LOCKED) else {
-            self.variables.locked_any = true;
+            self.variables.locked_unknown = true;
             if let Some(attributes) = attributes {
                 self.add_attributes(String::new(), attributes);
             }

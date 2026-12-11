@@ -121,21 +121,25 @@ impl Split {
     /// Note that the text `text`, a here-string or a here-document, is fed to
     /// `units`, as written.
     pub(crate) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
-        let index = self.redirections.texts.len();
+        let index = self.redirections.fed_texts.len();
         for unit in units {
-            self.redirections.fed.entry(unit).or_default().push(index);
+            self.redirections
+                .fed_by_unit
+                .entry(unit)
+                .or_default()
+                .push(index);
         }
-        self.redirections.texts.push(text);
+        self.redirections.fed_texts.push(text);
     }
 
     /// The text fed to the unit at `at` by a here-string or a here-document.
     pub(crate) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
         self.redirections
-            .fed
+            .fed_by_unit
             .get(&at)
             .into_iter()
             .flatten()
-            .filter_map(|&index| self.redirections.texts.get(index))
+            .filter_map(|&index| self.redirections.fed_texts.get(index))
     }
 
     /// Add a redirect's write, made where the line has moved to, or from

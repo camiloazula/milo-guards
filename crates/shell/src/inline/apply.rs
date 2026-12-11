@@ -403,7 +403,7 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
                     });
                     match unit {
                         Some(at) => {
-                            split.output.loose.insert(before + at, finding);
+                            split.output.loose_reads.insert(before + at, finding);
                         }
                         None => split.add_finding(finding),
                     }
@@ -531,7 +531,7 @@ fn opened(
     });
     match unit {
         Some(at) => {
-            split.output.loose.insert(before + at, finding);
+            split.output.loose_reads.insert(before + at, finding);
         }
         // The program was not added as itself: nothing says what the file is.
         None => split.add_finding(finding),

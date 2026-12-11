@@ -48,5 +48,5 @@ pub(crate) struct Depth {
     pub(crate) failing: usize,
     /// How deep the line is inside `find … -exec find … -exec …`: each
     /// level is read once for every place the one outside it searches.
-    pub(crate) find: usize,
+    pub(crate) find_exec: usize,
 }

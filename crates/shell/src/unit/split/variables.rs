@@ -21,7 +21,7 @@ pub(crate) struct Variables {
     /// Variables a `for` loop or a `read` sets (lower case): each holds one
     /// item of what the loop walks, so a rule that counts what a command
     /// reaches reads `"$c"` as every item, not one.
-    pub(in crate::unit) looped: Vec<String>,
+    pub(in crate::unit) loop_variables: Vec<String>,
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).
     pub(crate) values: crate::values::Values,
@@ -36,5 +36,5 @@ pub(crate) struct Variables {
     pub(in crate::unit) attributes: HashMap<String, Attributes>,
     /// Whether a declaration named a variable only known when it runs, which
     /// may be any variable of the two lists above.
-    pub(in crate::unit) locked_any: bool,
+    pub(in crate::unit) locked_unknown: bool,
 }

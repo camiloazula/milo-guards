@@ -170,7 +170,7 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     let paths = split.program_env.python_path.len();
     let zip = split.program_env.zip_env.clone();
     let variables = split.program_env.argument_variables.len();
-    let environment = split.program_env.own;
+    let environment = split.program_env.own_environments;
     let folders = split.folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
@@ -179,7 +179,7 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     split.program_env.zip_env = zip;
     split.truncate_argument_variables(variables);
     split.restore_carried();
-    split.program_env.own = environment;
+    split.program_env.own_environments = environment;
     split.unscope_hidden(outer);
 }
 

@@ -210,13 +210,13 @@ impl Split {
         if unit.place.0.is_none() && self.placing.is_some() {
             unit.place = self.placed_here();
         }
-        self.locations.fold_shell = Some(unit.shell);
+        self.locations.last_unit_shell = Some(unit.shell);
         unit.dir.clone_from(&self.locations.dir);
         unit.elsewhere.clone_from(&self.locations.elsewhere);
         unit.stayed.clone_from(&self.locations.stayed);
         unit.standing.adrift = self.locations.adrift;
         unit.argument_variables = self.program_env.argument_variables.clone();
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
         unit.standing.hidden = self.hidden();
         unit.standing.repeated = self.depth.repeats > 0;
         self.note_call(&unit);
@@ -342,7 +342,7 @@ impl Split {
         } else {
             None
         };
-        if moved.is_some() && self.locations.dir_code {
+        if moved.is_some() && self.locations.dir_holds_code {
             self.cds.code_starts.insert(self.output.units.len());
         }
         if let (Some(_), Some(saved)) = (&moved, back) {
@@ -350,8 +350,8 @@ impl Split {
             self.note_moved();
             self.cds.relative += 1;
             self.locations.dir = saved.dir;
-            self.locations.dir_code = saved.dir_code;
-            self.locations.pwd.unplain |= self.locations.dir_code;
+            self.locations.dir_holds_code = saved.dir_code;
+            self.locations.pwd.unplain |= self.locations.dir_holds_code;
             self.set_elsewhere(saved.elsewhere);
             self.set_stayed(saved.stayed);
         } else if let Some(target) = moved {
@@ -361,7 +361,7 @@ impl Split {
         if self.readings.valued_other {
             self.readings.valued_others.insert(self.output.units.len());
         }
-        self.program_env.sets |= sets_environment(&unit)
+        self.program_env.sets_environment |= sets_environment(&unit)
             || (self.reading_shell.family.is_some()
                 && unit.key().is_some_and(|key| key == "setenv"));
         unit.form.bare_exec = unit.shell == Shell::Posix

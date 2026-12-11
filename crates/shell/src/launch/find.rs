@@ -26,7 +26,7 @@ const MAX_EXEC_WORK: usize = 1024 * 1024;
 pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
     // A `find` that runs a `find` that runs a `find` ... would be walked as
     // deep as the line is long.
-    if split.depth.find >= MAX_WRAPPERS {
+    if split.depth.find_exec >= MAX_WRAPPERS {
         split.problem(
             Rule::Unreadable,
             "wraps a program in too many others to read",
@@ -34,9 +34,9 @@ pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
         );
         return;
     }
-    split.depth.find += 1;
+    split.depth.find_exec += 1;
     run_each(split, unit, depth);
-    split.depth.find -= 1;
+    split.depth.find_exec -= 1;
 }
 
 /// [`find_exec`], once it is known how deep it is.

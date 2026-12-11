@@ -169,7 +169,7 @@ impl Checker<'_> {
         let nested = &self.split.output.nested;
         let mut flow = Flow {
             active: true,
-            parent: self.split.output.parents.clone(),
+            parent: self.split.output.pipeline_parents.clone(),
             own: vec![None; units.len()],
             fed: vec![None; units.len()],
             stdin: vec![None; units.len()],

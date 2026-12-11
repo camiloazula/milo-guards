@@ -41,13 +41,13 @@ impl Split {
     /// and the line was surely there when it was defined. When it is not
     /// certain, the call starts in a folder only known when it runs.
     fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Dir> {
-        if self.definitions.moving == 0 {
+        if self.definitions.moving_definitions == 0 {
             return Vec::new();
         }
         // As for [`Self::starts_in`], a range is read once however many
         // redirects ask for it.
         let key = (units.start, units.end);
-        if let Some(starts) = self.cds.called.get(&key) {
+        if let Some(starts) = self.cds.called_cache.get(&key) {
             return starts.clone();
         }
         let mut starts = Vec::new();
@@ -97,7 +97,7 @@ impl Split {
             unsure,
             "redirects a call to a function that moves the line from a folder only known when it runs",
         );
-        self.cds.called.insert(key, starts.clone());
+        self.cds.called_cache.insert(key, starts.clone());
         starts
     }
 
@@ -185,7 +185,7 @@ impl Split {
             // (see [`Self::enter_start`]), where it went is set aside.
             let went = self
                 .cds
-                .entered
+                .entered_starts
                 .iter()
                 .rev()
                 .flatten()
@@ -203,7 +203,7 @@ impl Split {
     /// each range is read once, however often it is asked for.
     fn mover(&mut self, units: Range<usize>) -> Option<usize> {
         let key = (units.start, units.end);
-        if let Some(mover) = self.cds.starts.get(&key) {
+        if let Some(mover) = self.cds.starts_cache.get(&key) {
             return *mover;
         }
         let start = units.start;
@@ -215,7 +215,7 @@ impl Split {
             .flatten()
             .position(|unit| moves_to(unit).is_some())
             .map(|index| start + index);
-        self.cds.starts.insert(key, mover);
+        self.cds.starts_cache.insert(key, mover);
         mover
     }
 
@@ -233,7 +233,7 @@ impl Split {
     /// tree.
     pub(crate) fn enter_start(&mut self, units: &Range<usize>, plain: bool) {
         if plain {
-            self.cds.entered.push(None);
+            self.cds.entered_starts.push(None);
             return;
         }
         let moved = self.mover(units.clone()).and_then(|mover| {
@@ -248,21 +248,21 @@ impl Split {
                 elsewhere.extend(self.places());
             }
             // `$PWD` is plain text only when it is so in both folders.
-            let code = self.locations.dir_code || self.cds.code_starts.contains(&mover);
+            let code = self.locations.dir_holds_code || self.cds.code_starts.contains(&mover);
             let moved = Moved {
                 mover,
                 moves: self.cds.in_shell,
                 dir: std::mem::replace(&mut self.locations.dir, dir),
-                dir_code: std::mem::replace(&mut self.locations.dir_code, code),
+                dir_code: std::mem::replace(&mut self.locations.dir_holds_code, code),
                 elsewhere: std::mem::take(&mut self.locations.elsewhere),
                 stayed: std::mem::replace(&mut self.locations.stayed, stayed),
                 adrift: std::mem::replace(&mut self.locations.adrift, adrift),
-                last_stayed: std::mem::take(&mut self.locations.last_stayed),
+                last_stayed: std::mem::take(&mut self.locations.last_cd_stayed),
             };
             self.set_elsewhere(elsewhere);
             Some(moved)
         });
-        self.cds.entered.push(moved);
+        self.cds.entered_starts.push(moved);
     }
 
     /// Whether what was read since the last [`Self::enter_start`] moved the
@@ -271,7 +271,7 @@ impl Split {
     /// `cd` in a subshell or a POSIX substitution has not moved it.
     pub(crate) fn moved_since_start(&self) -> bool {
         self.cds
-            .entered
+            .entered_starts
             .last()
             .and_then(Option::as_ref)
             .is_some_and(|moved| moved.moves != self.cds.in_shell)
@@ -298,7 +298,7 @@ impl Split {
     pub(crate) fn enter_from(&mut self, from: &OpensFrom) {
         let (dir, elsewhere) = match from {
             OpensFrom::Line => {
-                self.cds.entered.push(None);
+                self.cds.entered_starts.push(None);
                 return;
             }
             OpensFrom::Start(start) => (start.dir.clone(), start.others.clone()),
@@ -321,32 +321,32 @@ impl Split {
                 )
             }
         };
-        let code = self.locations.dir_code || self.locations.pwd.unplain;
+        let code = self.locations.dir_holds_code || self.locations.pwd.unplain;
         let moved = Moved {
             mover: usize::MAX,
             moves: self.cds.in_shell,
             dir: std::mem::replace(&mut self.locations.dir, dir),
-            dir_code: std::mem::replace(&mut self.locations.dir_code, code),
+            dir_code: std::mem::replace(&mut self.locations.dir_holds_code, code),
             elsewhere: std::mem::take(&mut self.locations.elsewhere),
             stayed: std::mem::take(&mut self.locations.stayed),
             adrift: std::mem::replace(&mut self.locations.adrift, false),
-            last_stayed: std::mem::take(&mut self.locations.last_stayed),
+            last_stayed: std::mem::take(&mut self.locations.last_cd_stayed),
         };
         self.set_elsewhere(elsewhere);
-        self.cds.entered.push(Some(moved));
+        self.cds.entered_starts.push(Some(moved));
     }
 
     /// Put the line back where it was before the last [`Self::enter_from`].
     /// What was read in between is a POSIX substitution, which runs in a
     /// subshell of its own and moves no later command.
     pub(crate) fn leave_from(&mut self) {
-        if let Some(moved) = self.cds.entered.pop().flatten() {
+        if let Some(moved) = self.cds.entered_starts.pop().flatten() {
             self.locations.dir = moved.dir;
-            self.locations.dir_code = moved.dir_code;
+            self.locations.dir_holds_code = moved.dir_code;
             self.locations.elsewhere = moved.elsewhere;
             self.locations.stayed = moved.stayed;
             self.locations.adrift = moved.adrift;
-            self.locations.last_stayed = moved.last_stayed;
+            self.locations.last_cd_stayed = moved.last_stayed;
         }
     }
 
@@ -358,16 +358,16 @@ impl Split {
     /// `$()` left the session, before the command does.
     pub(crate) fn step_out(&mut self) -> Option<usize> {
         let moved_inside = self.moved_since_start();
-        let moved = self.cds.entered.pop().flatten()?;
+        let moved = self.cds.entered_starts.pop().flatten()?;
         if moved_inside {
             return Some(moved.mover);
         }
         self.locations.dir = moved.dir;
-        self.locations.dir_code = moved.dir_code;
+        self.locations.dir_holds_code = moved.dir_code;
         self.locations.elsewhere = moved.elsewhere;
         self.locations.stayed = moved.stayed;
         self.locations.adrift = moved.adrift;
-        self.locations.last_stayed = moved.last_stayed;
+        self.locations.last_cd_stayed = moved.last_stayed;
         None
     }
 

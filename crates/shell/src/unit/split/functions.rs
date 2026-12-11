@@ -42,7 +42,11 @@ impl Split {
         if units.is_empty() {
             return;
         }
-        let bodies = self.definitions.bodies.entry(name.to_string()).or_default();
+        let bodies = self
+            .definitions
+            .called_bodies
+            .entry(name.to_string())
+            .or_default();
         if bodies.len() >= MAX_BODIES {
             let first = bodies.remove(0);
             if let Some(second) = bodies.first_mut() {
@@ -106,7 +110,10 @@ impl Split {
     /// The units of the bodies a unit that runs the program `name` may run:
     /// the functions and aliases of that name the line defines.
     pub(crate) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
-        self.definitions.bodies.get(name).map_or(&[], Vec::as_slice)
+        self.definitions
+            .called_bodies
+            .get(name)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Note that the definition which began at `defining` has been read. A
@@ -169,7 +176,7 @@ impl Split {
             self.definitions
                 .names
                 .add(&name, self.definitions.reaching.len(), replaces);
-            self.definitions.moving += usize::from(moves);
+            self.definitions.moving_definitions += usize::from(moves);
             self.definitions.reaching.push(Reaching {
                 name,
                 dir,

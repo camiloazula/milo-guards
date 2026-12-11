@@ -502,7 +502,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
             split.zsh_repeat.open_groups += groups;
             return;
         }
-        split.zsh_repeat.alone |= unit.args.len() == 1;
+        split.zsh_repeat.bare_count |= unit.args.len() == 1;
     }
     // What `find` picks is handed to the programs its `-exec` runs.
     let first = split.output.units.len();
@@ -535,7 +535,7 @@ fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Uni
     // npm's config on as environment variables and loads `--env-file`; `bun
     // run` loads `.env`. What it starts has an environment the line does not
     // show.
-    split.program_env.own += 1;
+    split.program_env.own_environments += 1;
     // `Start-Process -RedirectStandardInput f` feeds the program it starts
     // the file, which is the next unit.
     if key == "start-process" {
@@ -682,7 +682,7 @@ pub(super) fn runs_after(
     if key == "env" && unit.shell == Shell::Posix {
         unknown_assignment(split, own);
     }
-    split.program_env.own += usize::from(sets_environment(
+    split.program_env.own_environments += usize::from(sets_environment(
         &key,
         &unit,
         start,
@@ -750,7 +750,7 @@ pub(super) fn runs_from_input(
             split.redirect(at..at + 1, file, true);
         }
     }
-    split.program_env.own += usize::from(sets_environment(
+    split.program_env.own_environments += usize::from(sets_environment(
         &key,
         &unit,
         start,

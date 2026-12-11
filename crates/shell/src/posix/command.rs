@@ -606,7 +606,7 @@ impl Walker<'_> {
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
         // walk read as the list of one runs what comes after it only here.
-        let alone = std::mem::take(&mut self.split.zsh_repeat.alone);
+        let alone = std::mem::take(&mut self.split.zsh_repeat.bare_count);
         self.split.zsh_repeat.do_next = false;
         let own = first..self.split.output.units.len();
         self.with_start(&own, plain(node), |walker| {

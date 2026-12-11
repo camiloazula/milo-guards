@@ -602,7 +602,12 @@ impl Checker<'_> {
                         up.unseen = true;
                         return up;
                     }
-                    stage = self.split.output.parents.get(&here.pipeline).copied();
+                    stage = self
+                        .split
+                        .output
+                        .pipeline_parents
+                        .get(&here.pipeline)
+                        .copied();
                 }
                 if let Some(key) = before {
                     if !up.stages.contains(&key) {

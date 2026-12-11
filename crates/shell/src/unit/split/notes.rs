@@ -48,15 +48,15 @@ impl Split {
     /// Record that a loop or a `read` sets the variable `name`.
     pub(crate) fn loop_variable(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
-        if !self.variables.looped.contains(&name) {
-            self.variables.looped.push(name);
+        if !self.variables.loop_variables.contains(&name) {
+            self.variables.loop_variables.push(name);
         }
     }
 
     /// Whether a loop or a `read` in the line sets the variable `name`.
     pub(crate) fn looped(&self, name: &str) -> bool {
         self.variables
-            .looped
+            .loop_variables
             .iter()
             .any(|known| known.eq_ignore_ascii_case(name))
     }
@@ -130,11 +130,13 @@ impl Split {
     /// A new pipeline's number; `parent` is the stage of another pipeline it
     /// runs in.
     pub(crate) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
-        self.output.pipelines += 1;
+        self.output.pipeline_count += 1;
         if let Some(parent) = parent {
-            self.output.parents.insert(self.output.pipelines, parent);
+            self.output
+                .pipeline_parents
+                .insert(self.output.pipeline_count, parent);
         }
-        self.output.pipelines
+        self.output.pipeline_count
     }
 
     /// Whether the environment of a program started now may differ from the
@@ -146,7 +148,9 @@ impl Split {
         allow(dead_code, reason = "only the reader of inline code asks")
     )]
     pub(crate) fn environment_set(&self) -> bool {
-        self.program_env.own > 0 || self.program_env.assigned_earlier || self.program_env.sets
+        self.program_env.own_environments > 0
+            || self.program_env.assigned_earlier
+            || self.program_env.sets_environment
     }
 
     /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
@@ -168,9 +172,9 @@ impl Split {
     /// loop, a function, a trap): what the line sets anywhere in it, once
     /// the walk is over.
     pub(crate) fn environment_set_later(&self) -> bool {
-        self.program_env.own > 0
+        self.program_env.own_environments > 0
             || self.program_env.assigned_anywhere
-            || self.program_env.sets
+            || self.program_env.sets_environment
             || self
                 .definitions
                 .prefix_calls_function

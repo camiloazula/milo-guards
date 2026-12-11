@@ -46,7 +46,7 @@ impl Split {
     /// `cd` just before it that failed is when it runs (see
     /// [`Locations::stayed`]).
     pub(crate) fn list_or(&mut self, list: &List) {
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
         self.lists.chain.or = true;
         if self.cds.in_shell != list.moves {
             self.locations.maybe_moved = true;
@@ -66,10 +66,10 @@ impl Split {
     /// [`Self::exited`] puts it back when that side ends.
     pub(crate) fn exits_after(&self) -> Exit {
         let mut stayed = self.locations.stayed.clone();
-        stayed.retain(|folder| !self.locations.last_stayed.contains(folder));
+        stayed.retain(|folder| !self.locations.last_cd_stayed.contains(folder));
         Exit {
             dir: self.locations.dir.clone(),
-            dir_code: self.locations.dir_code,
+            dir_code: self.locations.dir_holds_code,
             drive: self.cmd.current,
             drive_guess: self.cmd.guess,
             maybe_moved: self.locations.maybe_moved,
@@ -84,13 +84,13 @@ impl Split {
     /// only makes a later action less certain of where it runs.
     pub(crate) fn exited(&mut self, exit: Exit) {
         self.locations.dir = exit.dir;
-        self.locations.dir_code = exit.dir_code;
+        self.locations.dir_holds_code = exit.dir_code;
         self.cmd.current = exit.drive;
         self.cmd.guess = exit.drive_guess;
         self.locations.maybe_moved = exit.maybe_moved;
         self.locations.elsewhere = exit.elsewhere;
         self.locations.stayed = exit.stayed;
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
         self.lists.chain.stops.clear();
         self.lists.chain.stayed.clear();
     }
@@ -102,7 +102,7 @@ impl Split {
     /// judged from the folders that `cd` may have stayed in too (see
     /// [`Self::link_start`]).
     pub(crate) fn statement(&mut self) {
-        self.locations.last_stayed.clear();
+        self.locations.last_cd_stayed.clear();
     }
 
     /// Begin a right side of `&&` or `||` in a list; [`Self::link_end`] ends
@@ -111,7 +111,7 @@ impl Split {
     /// stayed in when it failed are left for after the list (see
     /// [`Chain::stayed`]).
     pub(crate) fn link_start(&mut self) -> Link {
-        let held = std::mem::take(&mut self.locations.last_stayed);
+        let held = std::mem::take(&mut self.locations.last_cd_stayed);
         let after_cd = !held.is_empty();
         if after_cd {
             self.locations

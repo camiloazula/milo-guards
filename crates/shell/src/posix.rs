@@ -631,7 +631,7 @@ impl Walker<'_> {
                 // `a && b 2>&1 | c`: only `b` is in the pipeline.
                 if next == 0 {
                     if let Some(list) = redirected_list(child) {
-                        let outer = self.split.output.parents.get(&pipeline).copied();
+                        let outer = self.split.output.pipeline_parents.get(&pipeline).copied();
                         self.unstaged = Some((list.id(), outer));
                     }
                 }

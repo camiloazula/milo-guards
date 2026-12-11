@@ -23,9 +23,9 @@ pub(crate) struct Redirections {
     pub(crate) reopened: HashSet<u64>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.
-    pub(in crate::unit) texts: Vec<Arg>,
+    pub(in crate::unit) fed_texts: Vec<Arg>,
     /// For each unit that is fed text, which of `texts` feed it, in order.
-    pub(in crate::unit) fed: HashMap<usize, Vec<usize>>,
+    pub(in crate::unit) fed_by_unit: HashMap<usize, Vec<usize>>,
     /// Where the redirects being read open their files from (see
     /// [`OpensFrom`]).
     pub(in crate::unit) opens_from: OpensFrom,
