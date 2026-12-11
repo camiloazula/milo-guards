@@ -6,6 +6,10 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards-core`: `Assessment<R>` implements `FromIterator<Finding<R>>`:
+  collecting findings gives `Safe` for none and `Risky` for any, so a caller
+  that builds an assessment from findings (a test, a wrapper that merges
+  several guards') no longer writes the empty check by hand.
 - `milo-guards-core`: `RuleName` has a new required constant `ALL`, the list
   of every rule (and requires `'static`), and a provided
   `from_name(&str) -> Option<Self>`, so a caller that reads rule names from

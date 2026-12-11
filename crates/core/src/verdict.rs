@@ -92,6 +92,37 @@ impl<R> Assessment<R> {
     }
 }
 
+/// An assessment of findings: [`Safe`](Assessment::Safe) when there are none,
+/// otherwise [`Risky`](Assessment::Risky) with every one, in order. It is the
+/// one place findings become an answer, so a guard never builds a `Risky` with
+/// an empty list.
+///
+/// ```
+/// use milo_guards_core::{Assessment, Finding};
+///
+/// let none: Assessment<&str> = Vec::new().into_iter().collect();
+/// assert!(none.is_safe());
+///
+/// let one = Finding {
+///     rule: "delete",
+///     reason: "deletes your home directory".to_string(),
+///     target: None,
+///     instead: None,
+/// };
+/// let risky: Assessment<&str> = [one].into_iter().collect();
+/// assert_eq!(risky.findings().len(), 1);
+/// ```
+impl<R> FromIterator<Finding<R>> for Assessment<R> {
+    fn from_iter<I: IntoIterator<Item = Finding<R>>>(findings: I) -> Self {
+        let findings: Vec<Finding<R>> = findings.into_iter().collect();
+        if findings.is_empty() {
+            Self::Safe
+        } else {
+            Self::Risky(findings)
+        }
+    }
+}
+
 /// One reason something is risky.
 ///
 /// A plain struct, not `#[non_exhaustive]`: each guard builds one in its own

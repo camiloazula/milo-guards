@@ -383,11 +383,11 @@ impl Reading {
 /// how to read the input (here the shell), then the input, then the paths.
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn judge(shell: Shell, command: &str, paths: &Paths) -> Assessment {
-    assessed(
-        Reading::new(command, shell, paths, Purpose::Judge)
-            .judged
-            .found,
-    )
+    Reading::new(command, shell, paths, Purpose::Judge)
+        .judged
+        .found
+        .into_iter()
+        .collect()
 }
 
 /// Judge `command`, run by `shell` with the directories in `paths`.
@@ -467,17 +467,6 @@ pub struct Located {
 pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
     let reading = Reading::new(command, shell, paths, Purpose::Locate);
     located::locate(command, &reading)
-}
-
-/// The answer [`judge`] gives for a line it found `findings` in: safe
-/// when there are none. The one place findings become an answer, so the
-/// `__testing` feature's read of a line answers what `judge` does.
-fn assessed(findings: Vec<Finding>) -> Assessment {
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
 }
 
 /// Say whether `command`, run by `shell` with the directories in `paths`,

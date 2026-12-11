@@ -230,11 +230,7 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         }
     }
 
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
+    findings.into_iter().collect()
 }
 
 /// `text` trimmed of the white space around it, or the answer that it cannot
@@ -361,11 +357,7 @@ pub fn judge_address(address: &str) -> Assessment {
     if zoned && findings.is_empty() {
         findings.push(finding(Rule::Unreadable, shape::ODD, None));
     }
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
+    findings.into_iter().collect()
 }
 
 /// A finding when the URL carries a user name or a password. Its target is

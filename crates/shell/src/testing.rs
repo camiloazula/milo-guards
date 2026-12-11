@@ -6,7 +6,7 @@
 //! answers; it reads what the guard keeps anyway.
 
 use crate::unit::Parsed;
-use crate::{assessed, Assessment, Paths, Purpose, Reading, Shell};
+use crate::{Assessment, Paths, Purpose, Reading, Shell};
 
 /// How many times the bytes of text the grammars parse for a line their
 /// lexers may be handed, beside [`MAX_LEXED_BASE`], before the line is
@@ -113,7 +113,7 @@ pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     Lexed {
         handed,
         parsed,
-        answer: assessed(reading.judged.found),
+        answer: reading.judged.found.into_iter().collect(),
         #[cfg(feature = "inline")]
         reader,
     }

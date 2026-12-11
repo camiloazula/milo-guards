@@ -192,7 +192,7 @@ pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
             }
         }
     }
-    risky(findings)
+    findings.into_iter().collect()
 }
 
 /// [`judge`] on `paths` alone.
@@ -220,7 +220,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             if share {
                 add(Rule::NetworkShare, SHARE.to_string());
             }
-            return risky(findings);
+            return findings.into_iter().collect();
         }
     };
     // A bracket class (`app/[id]/page.tsx`) is read as the resolver reads a
@@ -312,7 +312,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     if share && !inside {
         add(Rule::NetworkShare, SHARE.to_string());
     }
-    risky(findings)
+    findings.into_iter().collect()
 }
 
 /// Whether a place is one the caller itself works in or gates with: a share
@@ -329,14 +329,6 @@ fn is_the_callers(place: &Place) -> bool {
 
 /// The reason a network share gives.
 const SHARE: &str = "reaches a network share";
-
-fn risky(findings: Vec<Finding>) -> Assessment {
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
-}
 
 /// The rule a place breaks for `access`, and the reason, if it breaks one.
 fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {

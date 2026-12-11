@@ -157,11 +157,7 @@ impl Explanation {
 
     /// What `judge` answers for the line: safe when there is no finding.
     pub fn assessment(&self) -> Assessment {
-        if self.findings.is_empty() {
-            Assessment::Safe
-        } else {
-            Assessment::Risky(self.findings.clone())
-        }
+        self.findings.iter().cloned().collect()
     }
 }
 
