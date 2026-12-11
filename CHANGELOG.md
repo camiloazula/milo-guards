@@ -6,6 +6,10 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards`: a new `shell_of(script::TargetShell) -> shell::Shell`, with
+  the `script` and `shell` features both on, for the caller that asks the shell
+  guard about the command line the script guard gives: it was a `match` of two
+  arms every such caller wrote by hand. Nothing a caller wrote stops building.
 - Every public function that returns a value is now `#[must_use]` (the guards'
   `judge`, `find` and `judge_address` of the URL and secrets guards were the
   ones missing it, and the code reader's and the test kit's helpers), and

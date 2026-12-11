@@ -35,10 +35,7 @@ fn targets(language: Language, code: &str, paths: &Paths) -> Vec<String> {
 
 /// The shell guard's shell for the script guard's targets on `paths`.
 fn shell_of(paths: &Paths) -> Shell {
-    match script::target_shell(paths) {
-        script::TargetShell::Posix => Shell::Posix,
-        script::TargetShell::Cmd => Shell::Cmd,
-    }
+    milo_guards::shell_of(script::target_shell(paths))
 }
 
 /// The rules and reasons the shell guard finds in `line`.

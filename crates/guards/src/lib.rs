@@ -129,10 +129,7 @@
 //!
 //! // The program is the shell guard's: ask it about the command line, in the
 //! // shell the script guard says the line is for, and add what it finds.
-//! let shell_of_lines = match script::target_shell(&paths) {
-//!     script::TargetShell::Posix => Shell::Posix,
-//!     script::TargetShell::Cmd => Shell::Cmd,
-//! };
+//! let shell_of_lines = milo_guards::shell_of(script::target_shell(&paths));
 //! let code = "require('child_process').execSync('rm -rf ~')";
 //! let assessment = script::judge(Language::JavaScript, code, &paths);
 //! let finding = &assessment.findings()[0];
@@ -316,6 +313,31 @@ pub use milo_guards_script as script;
 
 #[cfg(feature = "secrets")]
 pub use milo_guards_secrets as secrets;
+
+/// The shell guard's [`Shell`](shell::Shell) for the shell the script guard
+/// says a command line it gives is for (see [`script::target_shell`]).
+///
+/// A program the script guard finds is a command line for the machine's
+/// shell; this is the shell to ask the shell guard about it in.
+///
+/// ```
+/// use milo_guards::script::{target_shell, TargetShell};
+/// use milo_guards::shell::Shell;
+/// use milo_guards::{shell_of, Paths};
+///
+/// let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
+/// assert_eq!(target_shell(&paths), TargetShell::Posix);
+/// assert_eq!(shell_of(target_shell(&paths)), Shell::Posix);
+/// assert_eq!(shell_of(TargetShell::Cmd), Shell::Cmd);
+/// ```
+#[cfg(all(feature = "script", feature = "shell"))]
+#[must_use]
+pub const fn shell_of(target: script::TargetShell) -> shell::Shell {
+    match target {
+        script::TargetShell::Posix => shell::Shell::Posix,
+        script::TargetShell::Cmd => shell::Shell::Cmd,
+    }
+}
 
 /// The README's example, compiled and run with the doctests so it cannot
 /// drift from the code. Only rustdoc's doctest pass reads the file, so

@@ -15,10 +15,7 @@ use std::collections::BTreeSet;
 /// The shell guard's shell for the lines the script guard gives as targets
 /// on the machine `paths` describe.
 pub(crate) fn shell_of(paths: &Paths) -> Shell {
-    match script::target_shell(paths) {
-        script::TargetShell::Posix => Shell::Posix,
-        script::TargetShell::Cmd => Shell::Cmd,
-    }
+    milo_guards::shell_of(script::target_shell(paths))
 }
 
 /// The shell line that hands `code` to the interpreter of `language`.
