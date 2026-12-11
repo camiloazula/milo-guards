@@ -570,7 +570,7 @@ fn add_commands(
     // fish's `-c` commands are fish's own.
     let outer_shell = enter_shell(&mut split.reading_shell, key);
     run_commands(split, unit, shell, commands, moves, depth);
-    split.reading_shell = outer_shell;
+    split.reading_shell.restore(outer_shell);
     if let Some(file) = input {
         let end = split.output.units.len();
         if start < end {

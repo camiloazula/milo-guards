@@ -382,7 +382,7 @@ pub(super) fn add_script(
             if let Some(mark) = mark {
                 split.carry_since(&mark);
             }
-            split.reading_shell = outer_shell;
+            split.reading_shell.restore(outer_shell);
             if let Some(place) = outer_dir {
                 split.restore_dir(place);
             }
