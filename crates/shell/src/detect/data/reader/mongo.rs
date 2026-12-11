@@ -7,11 +7,18 @@ use std::collections::HashMap;
 
 /// What the `MongoDB` shell script in `text` does: drops a database or a
 /// collection, or deletes every document of one.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
+    let Some(tokens) = js_tokens(text, holes) else {
+        return Reading::UNREADABLE;
+    };
+    if tokens.first() == Some(&Js::Hole) {
+        return Reading::UNREADABLE;
+    }
+    read_script(&Script::new(tokens), holes)
+}
+
+/// The tokens of a script; `None` when a comment or a string is never closed.
+fn js_tokens(text: &str, holes: bool) -> Option<Vec<Js>> {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut at = 0;
@@ -21,69 +28,24 @@ pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
             c if c.is_whitespace() => at += 1,
             '/' if next == Some('/') => at = line(&chars, at).1,
             '/' if next == Some('*') => {
-                let Some(rest) = chars.get(at + 2..) else {
-                    return Reading::UNREADABLE;
-                };
-                let Some(end) = rest.windows(2).position(|pair| pair == ['*', '/']) else {
-                    return Reading::UNREADABLE;
-                };
+                let rest = chars.get(at + 2..)?;
+                let end = rest.windows(2).position(|pair| pair == ['*', '/'])?;
                 at += 2 + end + 2;
             }
             '`' if holes => {
-                let Some(close) = chars
+                let close = chars
                     .get(at + 1..)
-                    .and_then(|rest| rest.iter().position(|c| *c == '`'))
-                else {
-                    return Reading::UNREADABLE;
-                };
+                    .and_then(|rest| rest.iter().position(|c| *c == '`'))?;
                 at += close + 2;
                 tokens.push(Js::Hole);
             }
-            '\'' | '"' | '`' => {
-                let quote = c;
-                let mut body = String::new();
-                at += 1;
-                loop {
-                    match chars.get(at) {
-                        None => return Reading::UNREADABLE,
-                        Some('\\') => {
-                            body.extend(chars.get(at + 1));
-                            at += 2;
-                        }
-                        Some(c) if *c == quote => {
-                            at += 1;
-                            break;
-                        }
-                        Some(c) => {
-                            body.push(*c);
-                            at += 1;
-                        }
-                    }
-                }
-                tokens.push(Js::Quoted(body));
-            }
+            '\'' | '"' | '`' => tokens.push(Js::Quoted(string_body(&chars, &mut at)?)),
             '$' | '%' if holes && hole_end(&chars, at).is_some() => {
                 at = hole_end(&chars, at).unwrap_or(at + 1);
                 tokens.push(Js::Hole);
             }
             c if c.is_alphanumeric() || c == '_' || c == '$' => {
-                // A name with an expansion in it is read with the expansion
-                // empty: `dropDatabase$x()` may be `dropDatabase()`.
-                let mut name = String::new();
-                while let Some(&c) = chars.get(at) {
-                    if c == '$' && holes {
-                        if let Some(end) = hole_end(&chars, at) {
-                            at = end;
-                            continue;
-                        }
-                    }
-                    if !(c.is_alphanumeric() || c == '_' || c == '$') {
-                        break;
-                    }
-                    name.push(c);
-                    at += 1;
-                }
-                tokens.push(Js::Name(name));
+                tokens.push(Js::Name(name_at(&chars, &mut at, holes)));
             }
             c => {
                 tokens.push(Js::Symbol(c));
@@ -91,33 +53,127 @@ pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
             }
         }
     }
-    if tokens.first() == Some(&Js::Hole) {
-        return Reading::UNREADABLE;
+    Some(tokens)
+}
+
+/// What the string that opens at `at` holds, and `at` moved past it; `None`
+/// when it is never closed.
+fn string_body(chars: &[char], at: &mut usize) -> Option<String> {
+    let quote = chars.get(*at).copied()?;
+    let mut body = String::new();
+    *at += 1;
+    loop {
+        match chars.get(*at)? {
+            '\\' => {
+                body.extend(chars.get(*at + 1));
+                *at += 2;
+            }
+            c if *c == quote => {
+                *at += 1;
+                return Some(body);
+            }
+            c => {
+                body.push(*c);
+                *at += 1;
+            }
+        }
     }
-    let script = Script::new(tokens);
+}
+
+/// The name that starts at `at`, and `at` moved past it. A name with an
+/// expansion in it is read with the expansion empty: `dropDatabase$x()` may
+/// be `dropDatabase()`.
+fn name_at(chars: &[char], at: &mut usize, holes: bool) -> String {
+    let mut name = String::new();
+    while let Some(&c) = chars.get(*at) {
+        if c == '$' && holes {
+            if let Some(end) = hole_end(chars, *at) {
+                *at = end;
+                continue;
+            }
+        }
+        if !(c.is_alphanumeric() || c == '_' || c == '$') {
+            break;
+        }
+        name.push(c);
+        *at += 1;
+    }
+    name
+}
+
+/// What the tokens of a script do.
+fn read_script(script: &Script, holes: bool) -> Reading {
     let tokens = &script.tokens;
     let mut reading = Reading::default();
     // What each `delete` command's object deletes, worked out once.
     let mut commands: HashMap<usize, bool> = HashMap::new();
     for (at, token) in tokens.iter().enumerate() {
-        let after = tokens.get(at + 1);
         // An operation of a `bulkWrite`, an object in its list.
         if token == &Js::Symbol('{') && script.in_list(at) {
             reading.destroys |= script.bulk_deletes_all(at);
             continue;
         }
-        // A name is called (`db.dropDatabase()`) or a key (`{drop: 1}`); a
-        // string is a key (`{"drop": 1}`) or a name in brackets that is
-        // called (`db["dropDatabase"]()`). `args` is where what it is called
-        // with starts.
-        let (name, called, key, args) = match token {
-            Js::Name(name) => (
-                name,
-                after == Some(&Js::Symbol('(')),
-                after == Some(&Js::Symbol(':')),
-                at + 2,
-            ),
-            Js::Quoted(name) if after == Some(&Js::Symbol(':')) => (name, false, true, at + 2),
+        let Some(call) = Call::at(tokens, at) else {
+            continue;
+        };
+        // What reaches the files and programs of the machine however it is
+        // used, called or not: a process, code run from text, the global
+        // object a name is looked up in, and the legacy shell's file
+        // functions.
+        if call.named && reaches_machine(call.name) {
+            reading.program = true;
+            continue;
+        }
+        call.note(&mut reading, script, &mut commands, holes);
+    }
+    reading
+}
+
+/// How a name is used in a script.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Usage {
+    /// It is called: `db.dropDatabase()`.
+    Called,
+    /// It is a key of an object: `{drop: 1}`.
+    Key,
+    /// It is neither.
+    Plain,
+}
+
+/// A name in a script, and how it is used.
+struct Call<'a> {
+    /// Where the name's token is.
+    at: usize,
+    name: &'a str,
+    /// How it is used.
+    usage: Usage,
+    /// Where what it is called with starts.
+    args: usize,
+    /// Whether the name is used as a value, not a key of an object
+    /// (`{process: 1}`): `const r = require`, `x ? require : 0`.
+    named: bool,
+    /// Whether it stands alone, not as a method of something else.
+    free: bool,
+}
+
+impl<'a> Call<'a> {
+    /// The call the token at `at` is the name of: a name is called
+    /// (`db.dropDatabase()`) or a key (`{drop: 1}`); a string is a key
+    /// (`{"drop": 1}`) or a name in brackets that is called
+    /// (`db["dropDatabase"]()`).
+    fn at(tokens: &'a [Js], at: usize) -> Option<Self> {
+        let token = tokens.get(at)?;
+        let after = tokens.get(at + 1);
+        let (name, usage, args) = match token {
+            Js::Name(name) => {
+                let usage = match after {
+                    Some(Js::Symbol('(')) => Usage::Called,
+                    Some(Js::Symbol(':')) => Usage::Key,
+                    _ => Usage::Plain,
+                };
+                (name, usage, at + 2)
+            }
+            Js::Quoted(name) if after == Some(&Js::Symbol(':')) => (name, Usage::Key, at + 2),
             Js::Quoted(name)
                 if after == Some(&Js::Symbol(']'))
                     && at
@@ -125,24 +181,38 @@ pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
                         .is_some_and(|before| tokens.get(before) == Some(&Js::Symbol('['))) =>
             {
                 let called = tokens.get(at + 2) == Some(&Js::Symbol('('));
-                (name, called, false, at + 3)
+                (
+                    name,
+                    if called { Usage::Called } else { Usage::Plain },
+                    at + 3,
+                )
             }
-            _ => continue,
+            _ => return None,
         };
-        // A name used as a value, not a key of an object (`{process: 1}`):
-        // `const r = require`, `x ? require : 0`.
         let before = at.checked_sub(1).and_then(|before| tokens.get(before));
-        let named = !(key && matches!(before, Some(Js::Symbol('{' | ','))));
-        let free = before != Some(&Js::Symbol('.'));
-        // What reaches the files and programs of the machine however it is
-        // used, called or not: a process, code run from text, the global
-        // object a name is looked up in, and the legacy shell's file
-        // functions.
-        if named && reaches_machine(name) {
-            reading.program = true;
-            continue;
-        }
-        match name.as_str() {
+        Some(Self {
+            at,
+            name,
+            usage,
+            args,
+            named: !(usage == Usage::Key && matches!(before, Some(Js::Symbol('{' | ',')))),
+            free: before != Some(&Js::Symbol('.')),
+        })
+    }
+
+    /// Note what the call does: drops or deletes, or runs a program or code
+    /// the line does not show.
+    fn note(
+        &self,
+        reading: &mut Reading,
+        script: &Script,
+        commands: &mut HashMap<usize, bool>,
+        holes: bool,
+    ) {
+        let called = self.usage == Usage::Called;
+        let key = self.usage == Usage::Key;
+        let args = self.args;
+        match self.name {
             "dropDatabase" | "dropCollection" | "drop" | "dropAllUsers" | "dropAllRoles"
                 if called || key =>
             {
@@ -156,17 +226,26 @@ pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
             }
             // The `delete` command: `{delete: "users", deletes: [{q: {},
             // limit: 0}]}`.
-            "delete" if key && script.is_command(at) => {
-                reading.destroys |= match script.parent.get(at).copied().flatten() {
+            "delete" if key && script.is_command(self.at) => {
+                reading.destroys |= match script.parent.get(self.at).copied().flatten() {
                     Some(open) => *commands
                         .entry(open)
                         .or_insert_with(|| script.deletes_all(open)),
                     None => true,
                 };
             }
+            _ => self.note_program(reading, script, holes),
+        }
+    }
+
+    /// Note a program or code the call runs, if it does.
+    fn note_program(&self, reading: &mut Reading, script: &Script, holes: bool) {
+        let called = self.usage == Usage::Called;
+        let (named, args) = (self.named, self.args);
+        match self.name {
             // `load("drop.js")` runs the script of a file, which the line
             // does not show, and so may `load` named as a value.
-            "load" if called || (named && free) => reading.unseen = true,
+            "load" if called || (named && self.free) => reading.unseen = true,
             // A module may write files or run programs from what the script
             // builds, which is not read (`child_process`, `fs`, `vm`): only
             // the few that cannot are read past, and a module only known
@@ -188,23 +267,21 @@ pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
             | "_startMongoProgram"
                 if named =>
             {
-                if called {
-                    run_words(&mut reading, script.literals(args), holes);
-                } else {
-                    reading.program = true;
-                }
+                self.note_run(reading, script, holes);
             }
-            "run" if named && free => {
-                if called {
-                    run_words(&mut reading, script.literals(args), holes);
-                } else {
-                    reading.program = true;
-                }
-            }
+            "run" if named && self.free => self.note_run(reading, script, holes),
             _ => {}
         }
     }
-    reading
+
+    /// Note the program the call runs, or that it runs one that is not shown.
+    fn note_run(&self, reading: &mut Reading, script: &Script, holes: bool) {
+        if self.usage == Usage::Called {
+            run_words(reading, script.literals(self.args), holes);
+        } else {
+            reading.program = true;
+        }
+    }
 }
 
 /// Whether the module `name` is one of Node's that cannot write a file or
