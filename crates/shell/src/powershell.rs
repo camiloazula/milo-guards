@@ -1341,7 +1341,7 @@ impl Walker<'_> {
     /// `-PipelineVariable`, and what its value runs and reads for
     /// `Set-Variable` and `New-Variable` (`Set-Variable k (gc .env)`,
     /// `Set-Variable k $j`). What a pipeline hands them is followed by the
-    /// rule (`sets` in `detect/send.rs`).
+    /// rule (`sets` in `detect/send/trace.rs`).
     fn sets_variables(&mut self, key: Option<&str>, at: usize) {
         let Some(unit) = self.split.units.get(at) else {
             return;

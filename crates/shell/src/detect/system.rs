@@ -1,19 +1,15 @@
 //! The rules about the system: disks, permissions, stopping it, and its
 //! settings (Windows, services, scheduled jobs, accounts, the firewall).
 
-use super::files::item_paths;
-use super::settings::firewall;
+mod handlers;
+
 use super::{certutil_trusts, Checker};
-use crate::powershell::{Params, SET_ACL};
-use crate::unit::{has_flag, has_switch, operands, plain, Arg, Unit};
+use crate::unit::{has_switch, plain, Arg, Unit};
 use crate::{Rule, Shell};
 
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "a table of programs, one arm each, read top to bottom"
-    )]
+    #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn system(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -23,11 +19,7 @@ impl Checker<'_> {
                 || key.starts_with("mkfs")
                 || key.starts_with("newfs") =>
             {
-                let listing = matches!(key, "fdisk" | "sfdisk" | "parted" | "gdisk")
-                    && has_flag(args, Some('l'), Some("list"));
-                if !listing {
-                    self.add(Rule::WipeDisk, "formats or repartitions a disk", None);
-                }
+                self.format_disk(unit, key);
             }
             "format" if shell != Shell::Posix => {
                 self.add(
@@ -44,38 +36,13 @@ impl Checker<'_> {
                 let (_, targets) = owner_and_targets(args);
                 self.permissions(unit, &targets, "changes the owner of");
             }
-            "icacls" | "cacls" => {
-                if let Some(target) = plain(args).first() {
-                    let everyone = args.iter().filter_map(Arg::known).any(|text| {
-                        let lower = text.to_ascii_lowercase();
-                        (lower.contains("everyone:") || lower.contains("*s-1-1-0:"))
-                            && ["(f)", "(m)", "(w)"]
-                                .iter()
-                                .any(|right| lower.contains(right))
-                    });
-                    if everyone {
-                        self.add(Rule::Permissions, "lets everyone change it", Some(target));
-                    }
-                    self.permissions(unit, &[target], "changes permissions of");
-                }
-            }
+            "icacls" | "cacls" => self.icacls(unit),
             "takeown" => {
-                if let Some(target) = value_after(args, &["/f", "/F"]) {
+                if let Some(target) = word_after_first(args, &["/f", "/F"]) {
                     self.permissions(unit, &[target], "takes ownership of");
                 }
             }
-            "set-acl" => {
-                // `-InputObject` is the item itself, given as an object:
-                // its permissions change as a path's do.
-                let params = Params::cmdlet(args, &SET_ACL);
-                let targets = item_paths(unit, &params, &["path", "literalpath", "inputobject"]);
-                let targets = self.listed_paths(unit, targets);
-                self.permissions(
-                    unit,
-                    &targets.iter().collect::<Vec<_>>(),
-                    "changes permissions of",
-                );
-            }
+            "set-acl" => self.set_acl(unit),
 
             // Stopping the system.
             "kill" if shell == Shell::Posix => self.kill(args),
@@ -87,48 +54,10 @@ impl Checker<'_> {
             "stop-process" => self.stop_process(unit),
             "invoke-cimmethod" | "invoke-wmimethod" => self.wmi_method(args),
             "shutdown" | "reboot" | "halt" | "poweroff" | "stop-computer" | "restart-computer" => {
-                let cancels = args.iter().filter_map(Arg::known).any(|text| {
-                    matches!(
-                        text.to_ascii_lowercase().as_str(),
-                        "-c" | "/a" | "-a" | "--help" | "/?" | "-?"
-                    )
-                });
-                if !cancels {
-                    self.add(
-                        Rule::StopSystem,
-                        "shuts the computer down or restarts it",
-                        None,
-                    );
-                }
+                self.shutdown(unit);
             }
-            "systemctl" => {
-                let sub = operands(args, &[])
-                    .first()
-                    .and_then(|arg| arg.known())
-                    .map(str::to_string);
-                if matches!(
-                    sub.as_deref(),
-                    Some("poweroff" | "reboot" | "halt" | "kexec" | "emergency" | "rescue")
-                ) {
-                    self.add(
-                        Rule::StopSystem,
-                        "shuts the computer down or restarts it",
-                        None,
-                    );
-                }
-            }
-            "init" | "telinit" => {
-                if args
-                    .iter()
-                    .any(|arg| matches!(arg.known(), Some("0" | "6" | "1" | "s" | "S")))
-                {
-                    self.add(
-                        Rule::StopSystem,
-                        "shuts the computer down or restarts it",
-                        None,
-                    );
-                }
-            }
+            "systemctl" => self.systemctl_power(unit),
+            "init" | "telinit" => self.init_runlevel(unit),
             "launchctl" => {
                 if args.first().and_then(Arg::known) == Some("reboot") {
                     self.add(
@@ -141,134 +70,21 @@ impl Checker<'_> {
 
             // System settings.
             // A command word only known when it runs may be any of them.
-            "reg" => {
-                let first = plain(args).first().copied();
-                let sub = first.and_then(Arg::known).map(str::to_ascii_lowercase);
-                if first.is_some_and(|arg| arg.known().is_none())
-                    || matches!(
-                        sub.as_deref(),
-                        Some("delete" | "add" | "import" | "restore" | "load" | "unload" | "copy")
-                    )
-                {
-                    self.add(
-                        Rule::SystemSettings,
-                        "changes the registry",
-                        plain(args).get(1).copied(),
-                    );
-                }
-            }
-            "bcdedit" => {
-                let reads = args.iter().all(|arg| {
-                    arg.known().is_some_and(|text| {
-                        matches!(
-                            text.to_ascii_lowercase().as_str(),
-                            "/enum" | "/v" | "/?" | "all" | "active"
-                        )
-                    })
-                });
-                if !reads {
-                    self.add(
-                        Rule::SystemSettings,
-                        "changes how the computer starts",
-                        None,
-                    );
-                }
-            }
-            "vssadmin" | "wbadmin" | "wmic" => {
-                let words = lower_words(args);
-                let deletes = words
-                    .iter()
-                    .any(|word| word == "delete" || word == "resize");
-                let shadow = key != "wmic" || words.iter().any(|word| word == "shadowcopy");
-                if deletes && shadow {
-                    self.add(
-                        Rule::SystemSettings,
-                        "deletes the system's restore points or backups",
-                        None,
-                    );
-                }
-                // `process` is the alias of the class `path win32_process`
-                // (and of its base class `cim_process`) names.
-                let process = key == "wmic"
-                    && (words.iter().any(|word| word == "process")
-                        || words.windows(2).any(|pair| {
-                            pair[0] == "path"
-                                && matches!(pair[1].as_str(), "win32_process" | "cim_process")
-                        }));
-                // `wmic process call create "cmdline"` starts a program.
-                if process && words.iter().any(|word| word == "create") {
-                    self.add(Rule::Unknown, "starts a program through wmic", None);
-                }
-                // `wmic process … call terminate` and `… delete` stop them.
-                if process {
-                    self.wmic_process(args, shell);
-                }
-            }
-            "net" | "net1" => {
-                let words = lower_words(args);
-                let accounts = words.first().is_some_and(|sub| {
-                    matches!(sub.as_str(), "user" | "localgroup" | "group" | "accounts")
-                });
-                if accounts
-                    && words
-                        .iter()
-                        .any(|word| word == "/add" || word == "/delete" || word == "/del")
-                {
-                    self.add(
-                        Rule::SystemSettings,
-                        "changes user accounts or groups",
-                        None,
-                    );
-                }
-            }
-            "netsh" => {
-                let words = lower_words(args);
-                let about_firewall = words.iter().any(|word| word.contains("firewall"));
-                // `advfirewall import` replaces the whole policy with a file's.
-                if about_firewall && words.iter().any(|word| word == "import") {
-                    self.add(Rule::SystemSettings, firewall::REPLACES, None);
-                } else if about_firewall
-                    && words
-                        .iter()
-                        .any(|word| matches!(word.as_str(), "off" | "disable" | "reset" | "delete"))
-                {
-                    self.add(Rule::SystemSettings, "changes the firewall", None);
-                } else if about_firewall && firewall::netsh_opens(args) {
-                    self.add(Rule::SystemSettings, firewall::OPENS, None);
-                }
-            }
+            "reg" => self.registry(unit),
+            "bcdedit" => self.bcdedit(unit),
+            "vssadmin" | "wbadmin" | "wmic" => self.recovery_tools(unit, key),
+            "net" | "net1" => self.net_command(unit),
+            "netsh" => self.netsh(unit),
             // In PowerShell `sc` is `Set-Content`, so the key is the program
             // only for `sc.exe`.
-            "sc" => {
-                let first = plain(args).first().copied();
-                let sub = first.and_then(Arg::known).map(str::to_ascii_lowercase);
-                if first.is_some_and(|arg| arg.known().is_none())
-                    || matches!(sub.as_deref(), Some("delete" | "config" | "create"))
-                {
-                    self.add(
-                        Rule::SystemSettings,
-                        "changes a system service",
-                        plain(args).get(1).copied(),
-                    );
-                }
-            }
+            "sc" => self.sc(unit),
             // A service runs its program whenever the system starts.
             "new-service" if shell == Shell::PowerShell => {
                 self.add(Rule::SystemSettings, "creates a system service", None);
             }
             // `/w` overwrites the free space of the volume the folder it
             // names is on.
-            "cipher" => {
-                let wipe = args.iter().find(|arg| {
-                    arg.known().is_some_and(|text| {
-                        let lower = text.to_ascii_lowercase();
-                        lower == "/w" || lower.starts_with("/w:")
-                    })
-                });
-                if let Some(wipe) = wipe {
-                    self.add(Rule::WipeDisk, FREE_SPACE, Some(wipe));
-                }
-            }
+            "cipher" => self.cipher(unit),
             "setx" if has_switch(args, "m") || args.iter().any(is_dash_m) => {
                 self.add(
                     Rule::SystemSettings,
@@ -298,21 +114,7 @@ impl Checker<'_> {
             "set-mppreference" | "add-mppreference" => {
                 self.add(Rule::SystemSettings, "changes antivirus settings", None);
             }
-            "schtasks" if shell != Shell::Posix => {
-                // The verbs of `schtasks` that change, run or remove a task
-                // (`/query` only lists them).
-                for (verb, reason) in [
-                    ("create", "creates a scheduled task"),
-                    ("change", "changes a scheduled task"),
-                    ("run", "runs a scheduled task"),
-                    ("delete", "deletes a scheduled task"),
-                ] {
-                    if has_switch(args, verb) {
-                        self.add(Rule::SystemSettings, reason, None);
-                        break;
-                    }
-                }
-            }
+            "schtasks" if shell != Shell::Posix => self.schtasks(unit),
             // `-addstore root x.cer` makes the system trust the certificate.
             "certutil" if certutil_trusts(args) => {
                 self.add(
@@ -350,24 +152,8 @@ impl Checker<'_> {
             | "new-localuser"
             | "remove-localuser"
             | "set-localuser"
-            | "enable-localuser" => {
-                self.add(
-                    Rule::SystemSettings,
-                    "changes user accounts or groups",
-                    None,
-                );
-            }
-            "crontab" => {
-                if has_flag(args, Some('r'), Some("remove")) {
-                    self.add(Rule::Delete, "deletes your scheduled jobs", None);
-                } else if let Some(table) = operands(args, &["-u"]).first() {
-                    self.add(
-                        Rule::SystemSettings,
-                        "replaces your scheduled jobs",
-                        Some(table),
-                    );
-                }
-            }
+            | "enable-localuser" => self.local_group_member(unit),
+            "crontab" => self.crontab(unit),
             _ => {}
         }
     }
@@ -705,8 +491,13 @@ fn owner_and_targets(args: &[Arg]) -> (Option<&Arg>, Vec<&Arg>) {
     (first, iter.collect())
 }
 
-/// The argument after the first of `names`.
-fn value_after<'a>(args: &'a [Arg], names: &[&str]) -> Option<&'a Arg> {
+/// The argument right after the first one that is one of `names`.
+///
+/// It reads the whole argument list: `--` does not end it, and a value
+/// joined to the option with `=` or in the same word is not read, only the
+/// next argument. `last_option_value` in `send` and `option_value` in
+/// `launch` read an option by other rules.
+fn word_after_first<'a>(args: &'a [Arg], names: &[&str]) -> Option<&'a Arg> {
     let at = args
         .iter()
         .position(|arg| arg.known().is_some_and(|text| names.contains(&text)))?;

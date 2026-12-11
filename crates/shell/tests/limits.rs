@@ -926,7 +926,7 @@ fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
     let same = format!("cp -r {}{folder}", "a ".repeat(4_000));
     assert!(!stopped_by(&same, Shell::Posix, "too many paths"));
     // Followed for a secret the line then sends (`copied_by` in
-    // `detect/send.rs`), each source lands at the folder and at its name
+    // `detect/send/copies.rs`), each source lands at the folder and at its name
     // there, and each member of an archive at the archive: past the same
     // bytes the copy is not followed, and a send after it is unreadable,
     // since what it sends may be any file the copy wrote. Here a source
@@ -988,7 +988,7 @@ fn a_script_after_the_recoveries_are_spent_is_not_parsed() {
 
 #[test]
 fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
-    // `MAX_ITEM_PAIRS` in `detect/files.rs`: `Copy-Item` and `Move-Item`
+    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`: `Copy-Item` and `Move-Item`
     // read each operand as the destination of the others, once for each
     // spelling, so 64 different paths are read and 65 are too many.
     for cmdlet in ["Copy-Item", "Move-Item"] {
@@ -1011,7 +1011,7 @@ fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
 
 #[test]
 fn the_most_paths_a_copy_that_may_land_anywhere_is_read_for_is_the_limit() {
-    // `MAX_ITEM_PAIRS` in `detect/files.rs`, for a copy from a bucket given
+    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`, for a copy from a bucket given
     // options the guard does not know the arity of: each word that is not a
     // bucket's may be where it lands, and is read with the names of every
     // word, so 64 different words (the two operands among them) are read and

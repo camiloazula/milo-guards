@@ -1,0 +1,153 @@
+//! The repository and the programs folder git works in, and whether it is on another machine.
+
+use crate::detect::Checker;
+use crate::path::{pattern_folder, within, Access, Place};
+use crate::unit::{self, Arg, Unit};
+use crate::Rule;
+
+impl Checker<'_> {
+    /// The repository git works in, which it reads config from and runs
+    /// programs of (`core.fsmonitor`, hooks): where `-C` moves it to (each
+    /// from the one before), and the places `--git-dir`, `--work-tree`,
+    /// `GIT_DIR` and `GIT_WORK_TREE` name, a relative one from where `-C`
+    /// moved. A repository in a workspace is the workspace's own, as a script
+    /// there is; one outside it, or only known when it runs, is config the
+    /// guard does not read. Where the line is, with none of these, is left
+    /// alone.
+    pub(super) fn git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
+        let shell = unit.shell;
+        let empty = |arg: &Arg| matches!(arg, Arg::Known(text) if text.is_empty());
+        let moves: Vec<&Arg> = folders.iter().copied().filter(|arg| !empty(arg)).collect();
+        // Where git is after its `-C`s.
+        let mut from: Option<Arg> = None;
+        for folder in &moves {
+            // A pattern is read from the folder it starts in, whatever it
+            // picks below it.
+            let folder = match folder {
+                Arg::Known(text) => Arg::Known(pattern_folder(text)),
+                other => (*other).clone(),
+            };
+            from = Some(within(
+                from.as_ref().or(unit.dir.as_deref()),
+                &folder,
+                shell,
+            ));
+        }
+        if let (Some(at), Some(last)) = (&from, moves.last()) {
+            if !self.git_place_ours(unit, None, at) && !self.beside_workspace(unit, at) {
+                self.add(Rule::Unknown, GIT_REPOSITORY, Some(last));
+                return;
+            }
+        }
+        let from = from.as_ref().or(unit.dir.as_deref());
+        let (values, _) = unit
+            .argument_variables
+            .settings_values(unit::MOST_SETTINGS_VALUES);
+        let variables = values
+            .into_iter()
+            .filter(|(name, _)| matches!(name.as_str(), "GIT_DIR" | "GIT_WORK_TREE"))
+            .map(|(_, value)| value);
+        let outside = places
+            .iter()
+            .chain(variables)
+            .find(|place| !self.git_place_ours(unit, from, place));
+        if let Some(place) = outside {
+            self.add(Rule::Unknown, GIT_REPOSITORY, Some(place));
+        }
+    }
+
+    /// Whether `folder`, where `-C` moves git to, is next to the workspace:
+    /// a folder (or one below it) in the one that holds the workspace folder
+    /// the line runs in (`git -C ../other status` from `/work/app`, for
+    /// `/work/other`), the
+    /// repositories an agent works on beside each other. It is the user's
+    /// own, as the workspace is, and the folder that holds them all is not
+    /// (`git -C .. status`), nor is a temporary folder, a home directory or a
+    /// system folder, which the place of the folder says.
+    fn beside_workspace(&self, unit: &Unit, folder: &Arg) -> bool {
+        let shell = unit.shell;
+        let dir = unit.dir.as_deref();
+        let here = Arg::Known(".".to_string());
+        let Some(Arg::Known(top)) = self.resolver.workspace_of(dir, &here, shell) else {
+            return false;
+        };
+        let Some(text) = folder.known() else {
+            return false;
+        };
+        let Some(found) = self.resolver.absolute(text, shell) else {
+            return false;
+        };
+        // The folder that holds the workspace folder is no root, and the
+        // folder is below it, not it.
+        let Some(holder) = std::path::Path::new(&top)
+            .parent()
+            .filter(|holder| holder.parent().is_some())
+        else {
+            return false;
+        };
+        found
+            .strip_prefix(holder)
+            .is_ok_and(|rest| rest.components().next().is_some())
+            && self
+                .resolver
+                .place_name(None, folder, shell, unit.hidden, Access::Item)
+                == Place::Outside
+    }
+
+    /// Whether `place`, a repository or a work tree git is pointed at, read
+    /// from `from`, is in a workspace, or names none.
+    fn git_place_ours(&self, unit: &Unit, from: Option<&Arg>, place: &Arg) -> bool {
+        match place {
+            Arg::Known(text) if text.is_empty() => true,
+            Arg::Known(_) => self
+                .resolver
+                .workspace_of(from, place, unit.shell)
+                .is_some(),
+            Arg::Null => true,
+            other => self.is_working_folder(unit, unit.shell, other),
+        }
+    }
+
+    /// The folder git runs its programs from (`GIT_EXEC_PATH`, `git
+    /// --exec-path=…`; a bare `--exec-path` only prints it): `fetch` starts
+    /// `git-remote-https` and `git-upload-pack` from there, and any command
+    /// git does not have is the program of its name there. A folder in a
+    /// workspace is the workspace's own; one outside, or only known when it
+    /// runs, is code the guard does not read. None, written as an empty
+    /// value, is git's own.
+    pub(super) fn git_exec_path(&mut self, unit: &Unit, options: &[Arg]) {
+        let variables = unit
+            .argument_variables
+            .settings_values(unit::MOST_SETTINGS_VALUES)
+            .0
+            .into_iter()
+            .filter(|(name, _)| name.as_str() == "GIT_EXEC_PATH")
+            .map(|(_, value)| value)
+            .filter(|value| !matches!(value, Arg::Null));
+        let outside = options
+            .iter()
+            .chain(variables)
+            .find(|value| !self.git_value_ours(unit, unit.shell, "GIT_EXEC_PATH", value));
+        if let Some(value) = outside {
+            self.add(Rule::Unknown, GIT_EXEC_PATH_OUTSIDE, Some(value));
+        }
+    }
+}
+
+/// Whether `repo`, a repository a tool clones, is on another machine: a URL
+/// (`https://…`, `ssh://…`, `git://…`) or git's `user@host:path` form.
+pub(super) fn remote_repository(repo: &str) -> bool {
+    repo.contains("://")
+        || repo
+            .split_once(':')
+            .is_some_and(|(host, _)| host.contains('@') && !host.contains(['/', '\\']))
+}
+
+/// Why a repository outside the workspace, or one only known when it runs,
+/// is code the guard does not read: git reads its config, which can run a
+/// command.
+const GIT_REPOSITORY: &str = "takes git config from a repository the guard does not read";
+
+/// Why git's programs from a folder outside the workspace are code the guard
+/// does not read.
+const GIT_EXEC_PATH_OUTSIDE: &str = "runs git programs from a folder the guard does not read";

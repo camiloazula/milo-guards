@@ -1148,7 +1148,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // name with the whole folder, for every time it was given: each name is
     // now placed once, and the bytes placed are counted (`MAX_LANDING_BYTES`
     // in `detect/writes.rs`), also where the copies are followed for a send
-    // (`copied_by` in `detect/send.rs`). The log the recoveries are counted
+    // (`copied_by` in `detect/send/copies.rs`). The log the recoveries are counted
     // from makes the lines that read the same 30 to 70 per cent slower (a
     // parse first runs without it for a line's first steps, `MAX_QUIET` in
     // `unit/limits.rs`, which a line of a few kilobytes fits, so a longer line
@@ -1562,7 +1562,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
         ),
         // The same, followed for a secret the line then sends: each name
         // and the folder were paired for every source, and each pair placed
-        // whole (`copied_by` in `detect/send.rs`). `rsync` is a sender
+        // whole (`copied_by` in `detect/send/copies.rs`). `rsync` is a sender
         // itself, and `tar` pairs each member with its archive.
         (
             Shell::Posix,
@@ -2127,7 +2127,7 @@ fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
     // source, once for each of thousands of destinations): 0.7 s at 64 KB,
     // 10 times as long as at 16 KB. And different words, each read with each
     // name, took seconds (9.5 s at 14 KB, counted now: `MAX_ITEM_PAIRS` in
-    // `detect/files.rs`).
+    // `detect/files/items.rs`).
     let (shell, paths) = (Shell::Posix, posix());
     for (head, option) in [
         ("aws s3 cp ", "--zz x "),

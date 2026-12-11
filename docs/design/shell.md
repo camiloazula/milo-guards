@@ -9090,7 +9090,7 @@ or a value only known when it runs turns off), `pulumi stack rm` and `pulumi
 state delete`; `cdk destroy`, `cdktf destroy`, `sst remove`, `serverless
 remove` (also `sls`), `vagrant destroy`, `sam delete`.
 
-**Cloud.** Each CLI has a table of delete verbs in `detect/resources.rs`, with
+**Cloud.** Each CLI has a table of delete verbs in `detect/resources/`, with
 the options before the command that take a value, so a new CLI is a few lines.
 `aws`: `s3 rm` (the reason says when it is `--recursive`), `s3 rb`, `s3 sync
 --delete`, `terminate-*`, `delete-*`, `batch-delete-*`, `purge-*`,
@@ -9136,7 +9136,7 @@ noun starts with a cloud module's prefix deletes in that cloud: `Az` (with
 `AzureRM`, `Azure` and `AzureAD`) for Azure; every service prefix of the AWS
 Tools (`EC2`, `S3`, `RDS`, `IAM`, `CFN`, `KS`, `QLDB`, `SC`, `CA`, `CS` and the
 rest, taken from AWS Tools 5.0.327 with the services earlier versions shipped,
-and listed in `detect/resources.rs`) for AWS; `Gc` (`Gce`, `Gcs`, `GcSql`,
+and listed in `detect/resources/cmdlet_tables.rs`) for AWS; `Gc` (`Gce`, `Gcs`, `GcSql`,
 `Gcd`), `Gke` and `Bq` for Google Cloud; and `Mg` (Microsoft Graph), `Entra`
 and `Msol` for Microsoft Entra and Microsoft 365. So `Remove-AzResourceGroup
 -Name rg -Force`, `Remove-AzVM`, `Remove-EC2Instance`, `Remove-S3Bucket

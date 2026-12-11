@@ -1,0 +1,515 @@
+//! git's commands that throw work away: a forced push, a clean, a reset and a checkout.
+
+use super::config::{
+    config_executes, config_set, environment_config, harmless_setting, Environment,
+};
+use crate::detect::hedged;
+use crate::detect::Checker;
+use crate::launch::{git_global, git_long, is_submodule, Global};
+use crate::said::Said;
+use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Arg, Unit};
+use crate::{Rule, Shell};
+
+impl Checker<'_> {
+    /// git's commands that throw work away. An argument only known when it
+    /// runs that may be the option that makes one do so (`git push $F
+    /// origin main`, `git push "-$F" origin main`, see [`may_be_option`])
+    /// is taken as given, and the finding says it may (see [`hedged`]); an
+    /// option that keeps work is taken only as written.
+    pub(super) fn git(&mut self, unit: &Unit) {
+        let args = unit.args.as_slice();
+        let global = git_global(args);
+        // The config the line gives git through its environment, as `-c`
+        // gives it (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_0`).
+        let environment = environment_config(unit);
+        let given = global.configs.len();
+        let configs: Vec<&str> = global
+            .configs
+            .iter()
+            .copied()
+            .chain(environment.configs.iter().map(String::as_str))
+            .collect();
+        self.git_global_config(unit, &global, &environment, &configs);
+        let Some(sub) = self.git_subcommand(args, global.at) else {
+            return;
+        };
+        let repository = global.repository;
+        let rest = &args[global.at + 1..];
+        // `git clone -c KEY=VALUE` (`--config`) sets config in the new
+        // repository, which the clone itself already uses (its
+        // `core.sshCommand`), as `git -c` does.
+        if sub == "clone" {
+            self.clone_config(rest, unit.shell);
+        }
+        // Both copy a template folder, hooks included, into the repository
+        // they make.
+        if matches!(sub, "clone" | "init") {
+            self.template_hooks(unit, (sub, repository), rest, configs.split_at(given));
+        }
+        let command = Subcommand {
+            name: sub,
+            rest,
+            shell: unit.shell,
+            operands: operands(rest, &[]),
+            force_needless: lets_clean_without_force(&configs),
+            // Whether git's own options move it to another repository, where
+            // a dry run typed in this folder would list something else.
+            elsewhere: args[..global.at].iter().filter_map(Arg::known).any(|text| {
+                text == "-C" || text.starts_with("--git-dir") || text.starts_with("--work-tree")
+            }),
+        };
+        if let Some((rule, said)) = command.judge(false) {
+            self.add(rule, said, repository);
+        } else if let Some((rule, said)) = command.judge(true) {
+            let said = Said {
+                reason: hedged(&said.reason),
+                ..said
+            };
+            self.add(rule, said, repository);
+        }
+    }
+
+    /// What git's own options and config say before its subcommand: a
+    /// setting that makes it run a command, the files, repository and
+    /// programs folder it is pointed at, and a setting only known when it
+    /// runs.
+    fn git_global_config(
+        &mut self,
+        unit: &Unit,
+        global: &Global<'_>,
+        environment: &Environment,
+        configs: &[&str],
+    ) {
+        // A `-c` config value that makes git run a command of its own: an
+        // alias body starting `!`, or a program git calls (pager, editor,
+        // ssh, hooks).
+        if configs.iter().any(|config| config_executes(config)) {
+            self.add(
+                Rule::Unknown,
+                "runs a command through git config",
+                global.repository,
+            );
+        }
+        self.git_config_files(unit);
+        self.git_config_includes(unit, configs);
+        self.git_repository(unit, &global.folders, &global.places);
+        self.git_exec_path(unit, &global.exec_paths);
+        // A setting whose value is only known when it runs may be any of
+        // those, unless what is written of it names a key whose value git
+        // never runs.
+        let unread_setting = global
+            .unread
+            .iter()
+            .find(|setting| !harmless_setting(setting, unit.shell))
+            .map(|setting| setting.arg)
+            .or(environment.unread.as_ref());
+        if let Some(setting) = unread_setting {
+            self.add(
+                Rule::Unknown,
+                "gives git config only known when it runs",
+                Some(setting),
+            );
+        }
+    }
+
+    /// The git subcommand at `at` in `args`, when it is written. A
+    /// subcommand only known when it runs may be any of them, those that
+    /// throw work away among them (`git $CMD`: `clean -fdx`, `reset
+    /// --hard`, `push --force`). PowerShell's `"$null"` is an empty string,
+    /// which git refuses as a subcommand.
+    fn git_subcommand<'a>(&mut self, args: &'a [Arg], at: usize) -> Option<&'a str> {
+        let sub = args.get(at).filter(|arg| !matches!(arg, Arg::Null))?;
+        let known = sub.known();
+        if known.is_none() {
+            self.add(
+                Rule::Unknown,
+                "runs a git command only known when it runs",
+                args.get(at),
+            );
+        }
+        known
+    }
+}
+
+/// Whether a `-c` setting lets `git clean` delete without `-f`:
+/// `clean.requireForce=false`.
+fn lets_clean_without_force(configs: &[&str]) -> bool {
+    configs.iter().any(|config| {
+        config.split_once('=').is_some_and(|(key, value)| {
+            key.eq_ignore_ascii_case("clean.requireforce")
+                && matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "false" | "0" | "no" | "off"
+                )
+        })
+    })
+}
+
+/// A git subcommand and the options it is given, read for what throws work
+/// away.
+struct Subcommand<'a> {
+    name: &'a str,
+    /// The arguments after the subcommand.
+    rest: &'a [Arg],
+    shell: Shell,
+    /// The arguments of `rest` that are not options.
+    operands: Vec<&'a Arg>,
+    /// A `-c` setting lets `clean` delete without `-f`.
+    force_needless: bool,
+    /// git's own options move it to another repository.
+    elsewhere: bool,
+}
+
+impl Subcommand<'_> {
+    /// Whether the option is written, in its short or long form (a long one
+    /// as git takes it, see [`git_flag`]).
+    fn flag(&self, short: Option<char>, long: Option<&str>) -> bool {
+        git_flag(self.rest, short, long)
+    }
+
+    /// Whether an argument only known when it runs may be the option.
+    fn unread(&self, short: Option<char>, long: Option<&str>) -> bool {
+        may_be_option(self.rest, self.shell, |start| could_be(start, short, long))
+    }
+
+    /// Whether the option is written, or, with `maybe`, may be one an
+    /// argument only known when it runs is.
+    fn may(&self, maybe: bool, short: Option<char>, long: Option<&str>) -> bool {
+        self.flag(short, long) || (maybe && self.unread(short, long))
+    }
+
+    /// As [`Self::may`], but an argument only known when it runs is no
+    /// delete beside a listing (`git branch` and `git tag` refuse a delete
+    /// beside `-l`, and `-v` for a tag).
+    fn deletes(&self, maybe: bool, short: Option<char>, long: Option<&str>, listing: bool) -> bool {
+        self.flag(short, long) || (maybe && !listing && self.unread(short, long))
+    }
+
+    /// The first operand, when it is written.
+    fn first(&self) -> Option<&str> {
+        self.operands.first().and_then(|arg| arg.known())
+    }
+
+    /// What the line does with the options it shows, or, with `maybe`, with
+    /// an argument only known when it runs taken as an option that throws
+    /// work away.
+    fn judge(&self, maybe: bool) -> Option<(Rule, Said)> {
+        match self.name {
+            "push" => self.push_said(maybe),
+            "filter-branch" | "filter-repo" => {
+                Some((Rule::GitHistory, "rewrites the repository's history".into()))
+            }
+            "reflog" if matches!(self.first(), Some("expire" | "delete")) => Some((
+                Rule::GitHistory,
+                "removes what git keeps to undo mistakes".into(),
+            )),
+            "gc" => self.gc_said(maybe),
+            "config" => {
+                let (rule, reason) = config_set(self.rest, self.shell)?;
+                Some((rule, reason.into()))
+            }
+            _ => self.discards(maybe),
+        }
+    }
+
+    /// The commands that throw away changes, a branch, a tag or a stash.
+    fn discards(&self, maybe: bool) -> Option<(Rule, Said)> {
+        let first = self.first();
+        let lists = self.flag(Some('l'), Some("list"));
+        let may = |short, long| self.may(maybe, short, long);
+        Some(match self.name {
+            "reset" if may(None, Some("hard")) => (
+                Rule::GitDiscard,
+                Said::instead("throws away uncommitted changes", STASH_FIRST),
+            ),
+            "clean"
+                if (self.force_needless || may(Some('f'), Some("force")))
+                    && !git_dry_run(self.rest) =>
+            {
+                (
+                    Rule::GitDiscard,
+                    Said::instead(
+                        "deletes untracked files",
+                        match clean_dry_run(self.rest) {
+                            Some(dry) if !self.elsewhere => {
+                                format!("list what would go first (`{dry}`)")
+                            }
+                            _ => CLEAN_SAME.to_string(),
+                        },
+                    ),
+                )
+            }
+            "checkout" if may(Some('f'), Some("force")) || self.discards_paths() => {
+                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+            }
+            "restore"
+                if !self.flag(Some('S'), Some("staged")) || may(Some('W'), Some("worktree")) =>
+            {
+                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+            }
+            "switch" if may(None, Some("discard-changes")) || may(Some('f'), Some("force")) => {
+                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+            }
+            "stash" if matches!(first, Some("drop" | "clear")) => {
+                (Rule::GitDiscard, "deletes stashed changes".into())
+            }
+            "branch"
+                if self.deletes(maybe, Some('D'), None, lists)
+                    || (self.flag(Some('d'), Some("delete"))
+                        && self.flag(Some('f'), Some("force"))) =>
+            {
+                (
+                    Rule::GitDiscard,
+                    Said::instead(
+                        "deletes a branch even if it is not merged",
+                        "use `git branch -d`, which keeps a branch that is not merged",
+                    ),
+                )
+            }
+            "update-ref" if may(Some('d'), None) => (Rule::GitDiscard, "deletes a ref".into()),
+            // A tag has no reflog to bring it back from.
+            "tag"
+                if self.deletes(
+                    maybe,
+                    Some('d'),
+                    Some("delete"),
+                    lists || self.flag(Some('v'), Some("verify")),
+                ) =>
+            {
+                (Rule::GitDiscard, "deletes a tag".into())
+            }
+            // A tag given again by force moves; where it pointed is gone.
+            "tag"
+                if self.flag(Some('f'), Some("force"))
+                    && !self.operands.is_empty()
+                    && !self.flag(Some('l'), Some("list"))
+                    && !self.flag(Some('v'), Some("verify")) =>
+            {
+                (
+                    Rule::GitDiscard,
+                    "moves a tag, losing where it pointed".into(),
+                )
+            }
+            sub if is_submodule(sub)
+                && first == Some("update")
+                && may(Some('f'), Some("force")) =>
+            {
+                (Rule::GitDiscard, "throws away changes in submodules".into())
+            }
+            sub if is_submodule(sub)
+                && first == Some("deinit")
+                && may(Some('f'), Some("force")) =>
+            {
+                (Rule::GitDiscard, "throws away a submodule's changes".into())
+            }
+            "worktree" if first == Some("remove") && may(Some('f'), Some("force")) => (
+                Rule::GitDiscard,
+                "deletes a worktree with its changes".into(),
+            ),
+            _ => return None,
+        })
+    }
+
+    /// Whether a `git checkout` is given paths to overwrite: any after `--`,
+    /// or the whole folder (`.`).
+    fn discards_paths(&self) -> bool {
+        self.rest
+            .iter()
+            .position(|arg| arg.known() == Some("--"))
+            .is_some_and(|dashes| dashes + 1 < self.rest.len())
+            || self.operands.iter().any(|arg| arg.known() == Some("."))
+    }
+
+    /// A `git gc` that prunes at once: `--prune=now` or `--prune=all`, also
+    /// as a prefix of the option, or an argument that may be it.
+    fn gc_said(&self, maybe: bool) -> Option<(Rule, Said)> {
+        let prunes = (maybe && self.unread(None, Some("prune")))
+            || self.rest.iter().filter_map(Arg::known).any(|text| {
+                text.split_once('=').is_some_and(|(name, value)| {
+                    matches!(value, "now" | "all") && git_long(name, "prune")
+                })
+            });
+        prunes.then(|| {
+            (
+                Rule::GitHistory,
+                "removes what git keeps to undo mistakes".into(),
+            )
+        })
+    }
+
+    /// A push that rewrites or deletes: a force (in any form), a mirror, a
+    /// delete or a prune, or a refspec that forces or deletes.
+    fn push_said(&self, maybe: bool) -> Option<(Rule, Said)> {
+        let pushes = self.may(maybe, Some('f'), Some("force"))
+            || self.flag(None, Some("force-with-lease"))
+            || self.flag(None, Some("force-if-includes"))
+            || self.flag(None, Some("mirror"))
+            || self.flag(Some('d'), Some("delete"))
+            || self.flag(None, Some("prune"))
+            || self
+                .operands
+                .iter()
+                .any(|arg| forced_refspec(arg, self.shell));
+        pushes.then(|| (Rule::GitRemote, self.push(maybe)))
+    }
+
+    /// What a push that rewrites or deletes says, with `maybe` as above: a
+    /// force says to lease instead, and a lease alone (`git push
+    /// --force-with-lease`), which rewrites a branch only when nobody
+    /// pushed to it since, says so. A lease beside anything that forces,
+    /// deletes or is only known when it runs is read as a plain force,
+    /// with no advice: the lease is already written, and leasing a
+    /// delete still deletes.
+    fn push(&self, maybe: bool) -> Said {
+        let forces = self.flag(Some('f'), Some("force"))
+            || (maybe && self.unread(Some('f'), Some("force")))
+            || self
+                .operands
+                .iter()
+                .any(|arg| refspec_starts(arg, self.shell, '+'));
+        // Written as the lease, not as `--force`, which git also takes
+        // as a prefix of `--force-with-lease` but reads as itself.
+        let lease = self
+            .rest
+            .iter()
+            .filter_map(Arg::known)
+            .take_while(|text| *text != "--")
+            .any(|text| text.starts_with("--force-w"));
+        let deletes = self.flag(None, Some("mirror"))
+            || self.flag(Some('d'), Some("delete"))
+            || self.flag(None, Some("prune"))
+            || self
+                .operands
+                .iter()
+                .any(|arg| refspec_starts(arg, self.shell, ':'));
+        let leased = lease
+            && !self.unread(Some('f'), Some("force"))
+            && !deletes
+            && self.operands.iter().all(|arg| arg.known().is_some());
+        if forces {
+            if lease || deletes {
+                REWRITES.into()
+            } else {
+                Said::instead(REWRITES, "use `git push --force-with-lease`")
+            }
+        } else if leased {
+            "rewrites a branch on the remote unless someone pushed since".into()
+        } else {
+            REWRITES.into()
+        }
+    }
+}
+
+/// What a push that rewrites or deletes says, when nothing better is known.
+const REWRITES: &str = "rewrites or deletes branches on the remote";
+
+/// What to do instead of a `git clean` that deletes, when the dry run
+/// cannot be spelled out from the line: it moves git to another repository,
+/// or an argument that may be an option is only known when it runs.
+const CLEAN_SAME: &str = "list what would go first with `git clean -n` and the same options";
+
+/// What to do instead of throwing changes away.
+const STASH_FIRST: &str = "stash the changes first (`git stash`)";
+
+/// What a checkout, restore or switch that throws changes away says.
+const CHANGES: &str = "throws away changes to files";
+
+/// Whether a `git push` operand is a refspec that forces (`+main`) or
+/// deletes (`:main`) a branch on the remote (see [`refspec_starts`]).
+fn forced_refspec(arg: &Arg, shell: Shell) -> bool {
+    refspec_starts(arg, shell, '+') || refspec_starts(arg, shell, ':')
+}
+
+/// Whether a `git push` operand starts with `start`: written so, or only
+/// known when it runs and starting so (`"+$B"`), whatever the rest holds.
+fn refspec_starts(arg: &Arg, shell: Shell, start: char) -> bool {
+    match arg.known() {
+        Some(text) => text.starts_with(start),
+        None => unknown_start(arg, shell).is_some_and(|text| text.starts_with(start)),
+    }
+}
+
+/// The dry run of a `git clean` that deletes: `git clean -n`, with the `-d`,
+/// `-x` and `-X` it is given, so it lists what the same clean would delete
+/// in its folders and among the ignored files. Its options are read as
+/// [`git_dry_run`] reads them: the value of `-e`/`--exclude` is a pattern.
+/// `None` when an argument before `--` is only known when it runs, since it
+/// may hold a `-d` or `-x` the dry run would then leave out.
+fn clean_dry_run(args: &[Arg]) -> Option<String> {
+    let mut options = String::from("n");
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let text = arg.known()?;
+        if text == "--" {
+            break;
+        }
+        if text.starts_with("--") {
+            if !text.contains('=') && git_long(text, "exclude") {
+                words.next();
+            }
+        } else if let Some(bundle) = text.strip_prefix('-') {
+            if !bundle.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            let (flags, pattern) = bundle.split_once('e').unwrap_or((bundle, ""));
+            for short in flags.chars().filter(|c| matches!(c, 'd' | 'x' | 'X')) {
+                if !options.contains(short) {
+                    options.push(short);
+                }
+            }
+            if bundle.contains('e') && pattern.is_empty() {
+                words.next();
+            }
+        }
+    }
+    Some(format!("git clean -{options}"))
+}
+
+/// Whether `git clean` is left a dry run by its options. git reads them in
+/// order, so the last of `-n`, `--dry-run` and `--no-dry-run` wins, each
+/// also given as a prefix (`--dry`, `--no-d`); a prefix of `--no-` names
+/// several options, so git refuses it, and it is read as a dry run off. The
+/// value of `-e`/`--exclude` is not an option: in `-enx` and in `-e -n` the
+/// `n` is a pattern.
+fn git_dry_run(args: &[Arg]) -> bool {
+    let mut dry = false;
+    let mut words = args.iter().filter_map(Arg::known);
+    while let Some(text) = words.next() {
+        if text == "--" {
+            break;
+        }
+        if text.starts_with("--") {
+            if git_long(text, "dry-run") {
+                dry = true;
+            } else if git_long(text, "no-dry-run") {
+                dry = false;
+            } else if !text.contains('=') && git_long(text, "exclude") {
+                words.next();
+            }
+        } else if let Some(bundle) = text.strip_prefix('-') {
+            if !bundle.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            let (options, pattern) = bundle.split_once('e').unwrap_or((bundle, ""));
+            if options.contains('n') {
+                dry = true;
+            }
+            if bundle.contains('e') && pattern.is_empty() {
+                words.next();
+            }
+        }
+    }
+    dry
+}
+
+/// A git option: as [`has_flag`], and also a long option given as a prefix
+/// of it, as git takes one (`--h` is `--hard`, see [`git_long`]).
+pub(super) fn git_flag(args: &[Arg], short: Option<char>, long: Option<&str>) -> bool {
+    has_flag(args, short, long)
+        || long.is_some_and(|long| {
+            args.iter()
+                .filter_map(Arg::known)
+                .take_while(|text| *text != "--")
+                .any(|text| git_long(text, long))
+        })
+}
