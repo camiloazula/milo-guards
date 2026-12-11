@@ -389,18 +389,9 @@ fn every_finding_of_every_case_stays_with_links_named() {
     );
 }
 
-/// A small deterministic generator, so a failure names its seed.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(self.0 >> 33).unwrap_or_default()
-    }
-}
+#[path = "../../core/tests/common/lcg.rs"]
+mod lcg;
+use lcg::Lcg;
 
 #[test]
 fn every_finding_of_generated_paths_stays_with_hostile_links() {

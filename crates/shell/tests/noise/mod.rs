@@ -6,18 +6,9 @@
 use milo_guards_core::testing::{posix, windows};
 use milo_guards_shell::Shell;
 
-/// A small deterministic generator, so a failure names its seed.
-pub struct Lcg(pub u64);
-
-impl Lcg {
-    pub fn next(&mut self) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize
-    }
-}
+#[path = "../../../core/tests/common/lcg.rs"]
+mod lcg;
+pub use lcg::Lcg;
 
 /// More syntax than `PIECES`: quotes and substitutions left open, here-
 /// documents with no end, here-strings, control and Unicode edge characters,

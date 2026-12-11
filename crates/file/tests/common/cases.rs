@@ -32,6 +32,8 @@
 
 #[path = "../../../core/tests/common/cases.rs"]
 pub mod format;
+#[path = "../../../core/tests/common/guard_runner.rs"]
+mod runner;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -115,28 +117,12 @@ impl Expect {
 /// a line that is refused and a case that is wrong fail the test, each named
 /// by its file and line.
 pub fn check(name: &str) {
-    let cases = load(name);
-    let wrong: Vec<String> = cases.iter().flat_map(wrong).collect();
-    assert!(
-        wrong.is_empty(),
-        "{} of {} cases wrong:\n{}",
-        wrong.len(),
-        cases.len(),
-        wrong.join("\n")
-    );
+    runner::check_cases(name, cases, wrong);
 }
 
 /// The cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
-    let read = format::read(name).and_then(|records| cases(&records));
-    let refused = read.as_ref().err().cloned().unwrap_or_default();
-    assert!(
-        refused.is_empty(),
-        "{} lines refused:\n{}",
-        refused.len(),
-        refused.join("\n")
-    );
-    read.unwrap_or_default()
+    runner::load_cases(name, cases)
 }
 
 /// The cases of `source`, the text of the file `file`, or every refusal.
@@ -241,85 +227,28 @@ pub fn wrong(case: &Case) -> Vec<String> {
 /// The cases of `records`, or every refusal: an unknown word or field, a
 /// malformed answer, an unknown machine, a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
-    let mut machines: HashMap<String, Paths> = [
+    let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),
         ("macos".to_string(), macos()),
         ("windows".to_string(), windows()),
     ]
     .into_iter()
     .collect();
-    let mut cases = Vec::new();
-    let mut refused = Vec::new();
-    for record in records {
-        let result = match (&record.text, record.words.first()) {
-            (None, Some(Word::Bare(word))) if word == "paths" => {
-                declaration(&record.words[1..], &machines)
-                    .map(|(name, paths)| {
-                        machines.insert(name, paths);
-                    })
-                    .map_err(|why| vec![why])
-            }
-            (None, _) => Err(vec!["a case with no `| PATH`".to_string()]),
-            (Some(path), _) => case(&record.words, &machines).map(|(access, paths, expect)| {
-                cases.push(Case {
-                    at: record.at.clone(),
-                    access,
-                    paths,
-                    expect,
-                    path: path.clone(),
-                });
-            }),
-        };
-        if let Err(whys) = result {
-            refused.extend(whys.into_iter().map(|why| format!("{}: {why}", record.at)));
-        }
-    }
-    refused.extend(format::repeated(
-        cases.iter().map(|case| (case.at.clone(), key(case))),
-    ));
-    if refused.is_empty() {
-        Ok(cases)
-    } else {
-        Err(refused)
-    }
-}
-
-/// A `paths` declaration: its name and the paths it makes.
-fn declaration(
-    words: &[Word],
-    machines: &HashMap<String, Paths>,
-) -> Result<(String, Paths), String> {
-    let declared = format::declaration(words)?;
-    if machines.contains_key(&declared.name) {
-        return Err(format!("the paths `{}` are already named", declared.name));
-    }
-    let mut paths = match (&declared.base, declared.cwd, declared.home) {
-        (Some(base), ..) => machines
-            .get(base)
-            .cloned()
-            .ok_or_else(|| format!("no paths named `{base}`"))?,
-        (None, Some(cwd), Some(home)) => Paths::new(cwd, home, Vec::<PathBuf>::new()),
-        _ => return Err("a `paths` declaration takes `base`, or `cwd` and `home`".to_string()),
-    };
-    paths.workspaces.extend(declared.workspaces);
-    for named in declared.named {
-        paths = match (named.secret, named.folder) {
-            (false, true) => paths.with_protected([Protected::folder(named.path, named.words)]),
-            (false, false) => paths.with_protected([Protected::file(named.path, named.words)]),
-            (true, true) => paths.with_secrets([Secret::folder(named.path, named.words)]),
-            (true, false) => paths.with_secrets([Secret::file(named.path, named.words)]),
-        };
-    }
-    paths = paths.with_drive_mounts(declared.drive_mounts).with_links(
-        declared
-            .links
-            .into_iter()
-            .map(|(path, to)| Link::new(path, to)),
-    );
-    if let Some(home) = declared.windows_home {
-        paths = paths.with_windows_home(home);
-    }
-    Ok((declared.name, paths))
+    runner::cases_of(
+        records,
+        "PATH",
+        machines,
+        |record, path, machines| {
+            case(&record.words, machines).map(|(access, paths, expect)| Case {
+                at: record.at.clone(),
+                access,
+                paths,
+                expect,
+                path: path.to_string(),
+            })
+        },
+        |case| (case.at.clone(), key(case)),
+    )
 }
 
 /// The access, paths and answer of a case's words.
@@ -343,59 +272,18 @@ fn case(
         .get(machine)
         .ok_or_else(|| vec![format!("no paths named `{machine}`")])?
         .clone();
-    let mut expect = Expect::default();
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut refused = Vec::new();
-    for word in &words[1..] {
-        let (name, value) = match word {
-            Word::Bare(name) => (name.as_str(), None),
-            Word::Field(name, value) => (name.as_str(), Some(value.as_str())),
-        };
-        if !seen.insert(name) {
-            refused.push(format!("`{name}` twice"));
-            continue;
-        }
-        if let Err(why) = answer(&mut expect, name, value) {
-            refused.push(why);
-        }
-    }
-    if refused.is_empty() {
-        if let Err(why) = whole(&expect) {
-            refused.push(why);
-        }
-    }
-    if refused.is_empty() {
-        Ok((access, paths, expect))
-    } else {
-        Err(refused)
-    }
+    let expect = runner::answer_of(&words[1..], answer, whole)?;
+    Ok((access, paths, expect))
 }
 
 /// `expect` with the word `name` (and its `value`) added.
 fn answer(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,
-        ("finds", Some(value)) => {
-            expect.finds = list(value)?
-                .iter()
-                .map(|group| group.split('/').map(rule).collect())
-                .collect::<Result<_, _>>()?;
-        }
-        ("rules", Some(value)) => {
-            expect.rules = Some(
-                list(value)?
-                    .into_iter()
-                    .map(rule)
-                    .collect::<Result<_, _>>()?,
-            );
-        }
-        ("first", Some(value)) => expect.first = Some(rule(value)?),
-        ("lacks", Some(value)) => {
-            expect.lacks = list(value)?
-                .into_iter()
-                .map(rule)
-                .collect::<Result<_, _>>()?;
-        }
+        ("finds", Some(value)) => expect.finds = runner::rule_groups(&Rule::ALL, value)?,
+        ("rules", Some(value)) => expect.rules = Some(runner::rules(&Rule::ALL, value)?),
+        ("first", Some(value)) => expect.first = Some(runner::rule(&Rule::ALL, value)?),
+        ("lacks", Some(value)) => expect.lacks = runner::rules(&Rule::ALL, value)?,
         ("reason", Some(value)) => expect.reason = Some(value.to_string()),
         ("safe", Some(_)) => return Err("`safe` takes no value".to_string()),
         ("finds" | "rules" | "first" | "lacks" | "reason", None) => {
@@ -405,23 +293,6 @@ fn answer(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), St
         (other, Some(_)) => return Err(format!("an unknown field `{other}`")),
     }
     Ok(())
-}
-
-/// The comma-separated items of `value`, none of them empty.
-fn list(value: &str) -> Result<Vec<&str>, String> {
-    let items: Vec<&str> = value.split(',').collect();
-    if items.iter().any(|item| item.is_empty()) {
-        return Err(format!("an empty item in `{value}`"));
-    }
-    Ok(items)
-}
-
-/// The rule of a wire name.
-fn rule(name: &str) -> Result<Rule, String> {
-    Rule::ALL
-        .into_iter()
-        .find(|rule| rule.name() == name)
-        .ok_or_else(|| format!("an unknown rule `{name}`"))
 }
 
 /// Whether the answer's fields make one answer.
@@ -438,10 +309,7 @@ fn whole(expect: &Expect) -> Result<(), String> {
             "a case with no answer: `safe`, `finds`, `rules`, `first` or `lacks`".to_string(),
         );
     }
-    if expect.reason.is_some()
-        && expect.first.is_none()
-        && !(expect.finds.len() == 1 && expect.finds[0].len() == 1)
-    {
+    if expect.reason.is_some() && !runner::names_one_rule(expect.first, &expect.finds) {
         return Err("`reason` takes `first`, or `finds` of one rule".to_string());
     }
     Ok(())

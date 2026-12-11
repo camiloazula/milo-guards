@@ -43,15 +43,15 @@
 
 #[path = "cases.rs"]
 pub mod format;
+#[path = "guard_runner.rs"]
+mod guard_runner;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use format::{Record, Word};
 use milo_guards_core::spelling::network;
-use milo_guards_core::{
-    Flavour, Link, Paths, Place, Protected, Resolver, Secret, Sensitivity, Spelling,
-};
+use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
 
 /// A POSIX machine: the workspace in the home directory.
 pub fn posix() -> Paths {
@@ -234,28 +234,12 @@ pub fn answer(case: &Case, ask: &str) -> String {
 /// a line that is refused and a case that is wrong fail the test, each named
 /// by its file and line.
 pub fn check(name: &str) {
-    let cases = load(name);
-    let wrong: Vec<String> = cases.iter().flat_map(wrong).collect();
-    assert!(
-        wrong.is_empty(),
-        "{} of {} cases wrong:\n{}",
-        wrong.len(),
-        cases.len(),
-        wrong.join("\n")
-    );
+    guard_runner::check_cases(name, cases, wrong);
 }
 
 /// The cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
-    let read = format::read(name).and_then(|records| cases(&records));
-    let refused = read.as_ref().err().cloned().unwrap_or_default();
-    assert!(
-        refused.is_empty(),
-        "{} lines refused:\n{}",
-        refused.len(),
-        refused.join("\n")
-    );
-    read.unwrap_or_default()
+    guard_runner::load_cases(name, cases)
 }
 
 /// The cases of `source`, the text of the file `file`, or every refusal.
@@ -316,81 +300,26 @@ pub fn wrong(case: &Case) -> Vec<String> {
 /// The cases of `records`, or every refusal: an unknown word or field, a
 /// malformed answer, an unknown machine, a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
-    let mut machines: HashMap<String, Paths> = [
+    let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),
         ("macos".to_string(), macos()),
         ("windows".to_string(), windows()),
     ]
     .into_iter()
     .collect();
-    let mut cases = Vec::new();
-    let mut refused = Vec::new();
-    for record in records {
-        let result = match (&record.text, record.words.first()) {
-            (None, Some(Word::Bare(word))) if word == "paths" => {
-                declaration(&record.words[1..], &machines)
-                    .map(|(name, paths)| {
-                        machines.insert(name, paths);
-                    })
-                    .map_err(|why| vec![why])
-            }
-            (None, _) => Err(vec!["a case with no `| PATH`".to_string()]),
-            (Some(path), _) => case(&record.words, &machines).map(|mut case| {
+    guard_runner::cases_of(
+        records,
+        "PATH",
+        machines,
+        |record, path, machines| {
+            case(&record.words, machines).map(|mut case| {
                 case.at.clone_from(&record.at);
-                case.path.clone_from(path);
-                cases.push(case);
-            }),
-        };
-        if let Err(whys) = result {
-            refused.extend(whys.into_iter().map(|why| format!("{}: {why}", record.at)));
-        }
-    }
-    refused.extend(format::repeated(
-        cases.iter().map(|case| (case.at.clone(), key(case))),
-    ));
-    if refused.is_empty() {
-        Ok(cases)
-    } else {
-        Err(refused)
-    }
-}
-
-/// A `paths` declaration: its name and the paths it makes.
-fn declaration(
-    words: &[Word],
-    machines: &HashMap<String, Paths>,
-) -> Result<(String, Paths), String> {
-    let declared = format::declaration(words)?;
-    if machines.contains_key(&declared.name) {
-        return Err(format!("the paths `{}` are already named", declared.name));
-    }
-    let mut paths = match (&declared.base, declared.cwd, declared.home) {
-        (Some(base), ..) => machines
-            .get(base)
-            .cloned()
-            .ok_or_else(|| format!("no paths named `{base}`"))?,
-        (None, Some(cwd), Some(home)) => Paths::new(cwd, home, Vec::<PathBuf>::new()),
-        _ => return Err("a `paths` declaration takes `base`, or `cwd` and `home`".to_string()),
-    };
-    paths.workspaces.extend(declared.workspaces);
-    for named in declared.named {
-        paths = match (named.secret, named.folder) {
-            (false, true) => paths.with_protected([Protected::folder(named.path, named.words)]),
-            (false, false) => paths.with_protected([Protected::file(named.path, named.words)]),
-            (true, true) => paths.with_secrets([Secret::folder(named.path, named.words)]),
-            (true, false) => paths.with_secrets([Secret::file(named.path, named.words)]),
-        };
-    }
-    paths = paths.with_drive_mounts(declared.drive_mounts).with_links(
-        declared
-            .links
-            .into_iter()
-            .map(|(path, to)| Link::new(path, to)),
-    );
-    if let Some(home) = declared.windows_home {
-        paths = paths.with_windows_home(home);
-    }
-    Ok((declared.name, paths))
+                case.path = path.to_string();
+                case
+            })
+        },
+        |case| (case.at.clone(), key(case)),
+    )
 }
 
 /// The case its words make, its place in the file and its path still empty.
