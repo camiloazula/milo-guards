@@ -1,0 +1,175 @@
+//! The startup files and the protected folders a path may hold.
+
+use milo_guards_core::Spelling;
+
+use super::{brace_list, device, flavour, in_temp, start, within, Resolver, Start};
+use crate::unit::Arg;
+use crate::Shell;
+
+impl Resolver {
+    /// The words of a file a tool runs on its own that a write to `arg`
+    /// is, in a workspace folder at any depth (`.envrc`,
+    /// `.github/workflows/ci.yml`); with `below`, one a recursive copy to it
+    /// can replace, so a folder that holds one counts too (`.github`).
+    /// `None` for any other path, and for one the shell reads another way
+    /// (a brace list, a device, a registry or other provider path).
+    pub(crate) fn startup(
+        &self,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        below: bool,
+    ) -> Option<&'static str> {
+        let text = arg.known()?;
+        self.startup_of(text, self.reading(text, shell), hidden, below)
+    }
+
+    pub(super) fn startup_of(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+        below: bool,
+    ) -> Option<&'static str> {
+        if brace_list(text)
+            || device(text, shell).is_some()
+            || self.made_drive(text, shell).is_some()
+        {
+            return None;
+        }
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
+                return provider
+                    .eq_ignore_ascii_case("filesystem")
+                    .then(|| self.startup_of(rest, shell, hidden, below))
+                    .flatten();
+            }
+        }
+        let flavour = flavour(shell);
+        let ask = |spelling| {
+            if below {
+                self.core.startup_below(spelling, flavour, hidden)
+            } else {
+                self.core.startup(spelling, flavour, hidden)
+            }
+        };
+        match start(text, shell) {
+            Start::Plain => ask(Spelling::Plain(text)),
+            Start::Home(rest) => ask(Spelling::Home(rest)),
+            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            Start::DriveRelative(letter, rest) => {
+                ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
+            }
+            Start::Provider(..) | Start::Unknown => None,
+        }
+    }
+
+    /// The caller's words for a protected path that a program which picks
+    /// the files it changes in the folder `arg` itself (a search, a patch,
+    /// an archive, a recursive copy) can reach there, run from `dir`: one
+    /// the folder is, is under or holds, whatever else the folder is (see
+    /// `Resolver::holds_protected`). `None` for a folder only known when it
+    /// runs and for one the shell reads another way (a brace list, a device,
+    /// a registry or other provider path), whose own place says what it is.
+    pub(crate) fn holds_protected(
+        &self,
+        dir: Option<&Arg>,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        let shell = self.reading_of(dir, arg, shell);
+        self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
+    }
+
+    /// The words of a protected path a program that changes files in a folder
+    /// only known when it runs can reach (see `Resolver::any_protected`).
+    pub(crate) fn any_protected(&self) -> Option<&'static str> {
+        self.core.any_protected()
+    }
+
+    /// The workspace folder that holds `arg`, run from `dir`, or is it: the
+    /// top of the work tree git works at from there (see
+    /// `Resolver::workspace_of`). `None` when it is in none, or is only
+    /// known when it runs.
+    pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
+        let shell = self.reading_of(dir, arg, shell);
+        let absolute = self.absolute(within(dir, arg, shell).known()?, shell)?;
+        let text = absolute.to_string_lossy();
+        let top = self
+            .core
+            .workspace_of(Spelling::Plain(&text), flavour(shell))?;
+        Some(Arg::Known(top.to_string_lossy().into_owned()))
+    }
+
+    /// Whether `arg`, run from `dir`, is the config of a workspace folder's
+    /// own repository (`/home/me/work/repo/.git/config`), which `git config
+    /// --file` writes as `--local` does.
+    pub(crate) fn workspace_git_config(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        let Some(top) = self.workspace_of(dir, arg, shell) else {
+            return false;
+        };
+        let config = Arg::Known(".git/config".to_string());
+        let shell = self.reading_of(dir, arg, shell);
+        let own = within(Some(&top), &config, shell);
+        match (within(dir, arg, shell).known(), own.known()) {
+            (Some(text), Some(own)) => {
+                let path = self.absolute(text, shell);
+                path.is_some() && path == self.absolute(own, shell)
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn holds_protected_of(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+    ) -> Option<&'static str> {
+        self.holds_protected_picked(text, self.reading(text, shell), hidden, None)
+    }
+
+    /// As [`Self::holds_protected_of`], with `picks` as for
+    /// [`place_picked`](Self::place_picked).
+    pub(super) fn holds_protected_picked(
+        &self,
+        text: &str,
+        shell: Shell,
+        hidden: bool,
+        picks: Option<&dyn Fn(&str) -> bool>,
+    ) -> Option<&'static str> {
+        if brace_list(text)
+            || device(text, shell).is_some()
+            || self.made_drive(text, shell).is_some()
+        {
+            return None;
+        }
+        if shell == Shell::PowerShell {
+            if let Some((qualifier, rest)) = text.split_once("::") {
+                let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
+                return provider
+                    .eq_ignore_ascii_case("filesystem")
+                    .then(|| self.holds_protected_picked(rest, shell, hidden, picks))
+                    .flatten();
+            }
+        }
+        let flavour = flavour(shell);
+        let ask = |spelling| match picks {
+            Some(picks) => self
+                .core
+                .holds_protected_picked(spelling, flavour, hidden, picks),
+            None => self.core.holds_protected(spelling, flavour, hidden),
+        };
+        match start(text, shell) {
+            Start::Plain => ask(Spelling::Plain(text)),
+            Start::Home(rest) => ask(Spelling::Home(rest)),
+            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            Start::DriveRelative(letter, rest) => {
+                ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
+            }
+            Start::Provider(..) | Start::Unknown => None,
+        }
+    }
+}
