@@ -6,6 +6,16 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- Every public function that returns a value is now `#[must_use]` (the guards'
+  `judge`, `find` and `judge_address` of the URL and secrets guards were the
+  ones missing it, and the code reader's and the test kit's helpers), and
+  clippy denies one without it. A caller that dropped an answer gets a
+  warning.
+- `milo-guards-code`: `Act` and `Reading` implement `PartialEq` and `Eq`, and
+  `Language` and `Understanding` implement `Hash`. `milo-guards-core`: `Paths`
+  implements `PartialEq` and `Eq`, and `Link`, `Protected`, `Secret`,
+  `ProtectedKind`, `Spelling` and `Assessment` implement `Hash`. Nothing a
+  caller wrote stops building.
 - `milo-guards-core`: a new public module `reasons` holds, as `pub const`s, the
   reasons and the ways out that the shell guard and the script guard say in
   the same words (`UNREAD`, `TOO_LONG`, `DELETE_INSIDE`, and the rest). Both

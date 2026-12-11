@@ -211,6 +211,7 @@ pub struct Span {
 ///
 /// Reads the text in time linear in its length. There is no text this cannot
 /// read, so there is no unreadable answer.
+#[must_use = "the assessment is the answer: it says what the text holds"]
 pub fn find(text: &str) -> Assessment {
     let scan = scan::scan(text);
     if scan.hits.is_empty() {
@@ -235,6 +236,7 @@ pub fn find(text: &str) -> Assessment {
 ///
 /// The same text gives the same ranges as the findings of [`find`], one for
 /// one.
+#[must_use]
 pub fn find_spans(text: &str) -> Vec<Span> {
     let scan = scan::scan(text);
     scan.hits
@@ -265,6 +267,7 @@ pub fn find_spans(text: &str) -> Vec<Span> {
 /// This guesses, so it has false alarms the shaped rules do not: a long
 /// base64 fixture, an encoded image, a compressed blob. A caller that scrubs
 /// is safe from them; a caller that blocks is not, and chooses.
+#[must_use]
 pub fn find_high_entropy(text: &str, bits: f64) -> Vec<Span> {
     let reading = reading::Reading::new(text);
     entropy::find(reading.text(), bits)

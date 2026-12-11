@@ -355,6 +355,7 @@ impl Resolver {
     /// A resolver for the directories in `paths`. A Windows home directory
     /// makes it a Windows machine (its temporary and system folders are
     /// Windows ones); any other makes it a POSIX one.
+    #[must_use]
     pub fn new(paths: &Paths) -> Self {
         // The home directory, protected paths and secrets are looked up with a
         // Mac's links dropped on every system (see `Loc::firm`). The

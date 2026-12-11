@@ -228,6 +228,7 @@ pub(crate) fn foreign_module(specifier: &str) -> Option<Foreign> {
 /// is written, so no one reads it elsewhere. As the URL parser reads it,
 /// leading control characters and spaces and any tab or newline are dropped,
 /// and the scheme has no case.
+#[must_use]
 pub fn is_data_url(specifier: &str) -> bool {
     data_url(specifier)
 }
@@ -240,6 +241,7 @@ pub fn is_data_url(specifier: &str) -> bool {
 /// `node:fs`, `lodash`) are not. The reader finds code that loads one as an
 /// [`Act::Downloaded`] or an [`Act::Loads`]; this is the same answer for a
 /// specifier a caller meets outside the code, such as a `--import` option.
+#[must_use]
 pub fn is_foreign_module(specifier: &str) -> bool {
     foreign_module(specifier).is_some()
 }

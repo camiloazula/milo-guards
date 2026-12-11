@@ -33,7 +33,7 @@ use crate::resolve::Prepared;
 /// let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
 /// assert_eq!(paths.home.to_str(), Some("/home/me"));
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Paths {
     /// Where the work happens: relative paths resolve from here.
@@ -112,7 +112,7 @@ pub struct Paths {
 /// let link = &paths.links.as_slice()[0];
 /// assert_eq!(link.target.as_deref().and_then(|t| t.to_str()), Some("/home/me/.ssh"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Link {
     /// The link itself, spelled like the workspace folders.
@@ -284,7 +284,7 @@ impl<'a> IntoIterator for &'a Links {
 /// assert_eq!(paths.protected[0].words, "the agent's settings");
 /// assert_eq!(paths.protected[1].kind, milo_guards_core::ProtectedKind::File);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Protected {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,
@@ -296,7 +296,7 @@ pub struct Protected {
 }
 
 /// Whether a [`Protected`] path, or a [`Secret`] one, is a file or a folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProtectedKind {
     /// A file: nothing below it, so a pattern is read only as far as its name.
     File,
@@ -367,7 +367,7 @@ pub enum ProtectedKind {
 /// assert_eq!(paths.secrets[0].words, "the project's environment file");
 /// assert_eq!(paths.secrets[1].kind, ProtectedKind::Folder);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Secret {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,

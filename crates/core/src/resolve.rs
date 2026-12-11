@@ -71,6 +71,7 @@ pub enum Flavour {
 
 impl Flavour {
     /// The characters a path is split at.
+    #[must_use]
     pub fn separators(self) -> &'static [char] {
         match self {
             Self::Posix => &['/'],
@@ -80,7 +81,7 @@ impl Flavour {
 }
 
 /// A path as the caller spells it out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spelling<'a> {
     /// A path as written: absolute, or relative to the working directory.
     Plain(&'a str),

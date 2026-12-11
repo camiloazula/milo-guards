@@ -60,7 +60,7 @@ pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
 }
 
 /// What a guard concluded about what an agent is about to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[must_use = "an assessment says whether it is safe to proceed: read it"]
 pub enum Assessment<R> {
     /// No rule found anything: it can be done without asking.

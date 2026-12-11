@@ -186,6 +186,7 @@ fn unreadable(why: &str) -> Assessment {
 /// query, and however an address is spelled when it comes out public.
 /// Anything else has a finding for each thing found, in the order the URL
 /// reads: the scheme, the user-info, the host.
+#[must_use = "the assessment is the answer: it says whether the URL is safe to fetch"]
 pub fn judge(url: &str, paths: &Paths) -> Assessment {
     let text = match readable(url) {
         Ok(text) => text,
@@ -326,6 +327,7 @@ fn readable(text: &str) -> Result<&str, Assessment> {
 /// // A name is not an address: it is judged as a URL's host by `judge`.
 /// assert_eq!(judge_address("localhost").findings()[0].rule, Rule::Unreadable);
 /// ```
+#[must_use = "the assessment is the answer: it says whether the address is safe to connect to"]
 pub fn judge_address(address: &str) -> Assessment {
     let text = match readable(address) {
         Ok(text) => text,

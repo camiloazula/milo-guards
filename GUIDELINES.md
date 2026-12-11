@@ -104,6 +104,13 @@ crates depend on each other and how that is enforced is in
   reason: a `match` on a `Place` names every variant, with no `_` arm that
   would read a new place as harmless.
   [Shell](docs/design/shell.md)
+- **Every public function that returns a value is `#[must_use]`**, so a
+  caller who drops an answer is told. A guard's entry point (`judge`, `find`,
+  `effect`, `explain`, `locate`, `judge_address`) says what the answer is in
+  the attribute's reason; any other function carries a plain `#[must_use]`.
+  `clippy::must_use_candidate` and `return_self_not_must_use` are on and deny
+  a public function without it; the types (`Assessment` and the other
+  answers) are `#[must_use]` already.
 - **Reasons are a few plain words a permission prompt can show**, such as
   `deletes your home directory`. [Core](docs/design/core.md)
 
