@@ -286,6 +286,28 @@ impl Checker<'_> {
             self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
             return;
         }
+        self.copy_item_unsure(
+            unit,
+            key,
+            &params,
+            &operands,
+            (&paths, &positions),
+            recursive,
+        );
+    }
+
+    /// A copy with no destination to tell apart from its sources: each operand
+    /// may be the destination, or a source, of some reading.
+    fn copy_item_unsure(
+        &mut self,
+        unit: &Unit,
+        key: &str,
+        params: &Params<'_>,
+        operands: &[&Arg],
+        (paths, positions): (&[&Arg], &[Vec<&Arg>]),
+        recursive: bool,
+    ) {
+        let shell = unit.shell;
         // The operands that are sources whatever the reading: the paths
         // named, or the first position.
         let first = if paths.is_empty() {
@@ -299,13 +321,13 @@ impl Checker<'_> {
             let moved: Vec<&Arg> = match operands.len().saturating_sub(first) {
                 0 => Vec::new(),
                 1 => operands[..operands.len() - 1].to_vec(),
-                _ => operands.clone(),
+                _ => operands.to_vec(),
             };
             let moved: Vec<&Arg> = moved
                 .into_iter()
                 .filter(|source| **source != Arg::Input)
                 .collect();
-            self.moved_items(unit, &params, &moved);
+            self.moved_items(unit, params, &moved);
         }
         // The names each operand lands at, and how many operands give each.
         let own: Vec<Vec<String>> = operands
