@@ -173,6 +173,7 @@ pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
 }
 
 /// `text` as a case file writes it, on one line: what [`decode`] reads back.
+#[must_use]
 pub fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let last = text.chars().count().saturating_sub(1);
@@ -202,6 +203,7 @@ fn invisible(c: char) -> bool {
 }
 
 /// The first word of a case, `KIND[@PATHS]`, as its two parts.
+#[must_use]
 pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
     let Some(Word::Bare(first)) = words.first() else {
         return None;

@@ -34,6 +34,7 @@ pub enum Kind {
 
 impl Kind {
     /// Its name on the known list and in the report.
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::GrammarRejects => "grammar_rejects",
@@ -43,6 +44,7 @@ impl Kind {
     }
 
     /// What it means, in the report's words.
+    #[must_use]
     pub const fn says(self) -> &'static str {
         match self {
             Self::GrammarRejects => {
@@ -77,6 +79,7 @@ fn grammar_words(grammar: Grammar) -> &'static str {
 }
 
 /// How a POSIX shell's verdict and the guard's reading differ, if they do.
+#[must_use]
 pub fn posix(reading: &Reading, verdict: &Verdict) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
     match verdict {
@@ -95,6 +98,7 @@ pub fn posix(reading: &Reading, verdict: &Verdict) -> Option<Found> {
 }
 
 /// How PowerShell's parse and the guard's reading differ, if they do.
+#[must_use]
 pub fn powershell(reading: &Reading, parsed: &Parsed) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
     match parsed {

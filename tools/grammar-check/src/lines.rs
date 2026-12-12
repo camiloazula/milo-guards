@@ -40,6 +40,7 @@ pub struct Line {
 
 impl Line {
     /// Whether it is a line of the generated set, and of no case file.
+    #[must_use]
     pub fn generated(&self) -> bool {
         self.from == ["generated"]
     }
@@ -118,6 +119,7 @@ const LONGEST_WORD: usize = 32;
 /// added to the case files or taken out changes only the few lines it ranks
 /// first for, not the whole set, so the known list does not churn with every
 /// new case.
+#[must_use]
 pub fn generated(lines: &[Line], count: usize) -> Vec<Line> {
     let mut out = Vec::new();
     for (family, joints) in [

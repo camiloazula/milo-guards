@@ -62,6 +62,7 @@ pub struct Seed {
 
 impl Seed {
     /// The input, as [`super::promises::decode`] reads it.
+    #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         encode(self.choice, &self.text)
     }
