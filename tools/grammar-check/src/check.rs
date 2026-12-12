@@ -106,6 +106,7 @@ enum Task {
 }
 
 /// Run the check.
+#[must_use]
 pub fn run(options: &Options) -> Outcome {
     let mut report = String::new();
     let _ = writeln!(

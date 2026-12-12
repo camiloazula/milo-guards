@@ -107,6 +107,7 @@ impl Target {
     ];
 
     /// The name of its fuzz target.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::ShellPosix => "shell_posix",
@@ -122,6 +123,7 @@ impl Target {
     }
 
     /// The target named `name`.
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|target| target.name() == name)
     }
@@ -134,6 +136,7 @@ pub const MACHINES: u8 = 6;
 /// one, a Mac and a Windows one), each of the POSIX and the Windows one with
 /// a protected path and a secret the caller names, and a POSIX machine that
 /// mounts the Windows drives (WSL, Git Bash), with its Windows home.
+#[must_use]
 pub fn machine(index: u8) -> Paths {
     match index % MACHINES {
         0 => posix(),
@@ -163,6 +166,7 @@ pub fn machine(index: u8) -> Paths {
 /// The input of a target: its first byte picks how the text is judged (the
 /// machine, and the access or the language where the target takes one), and
 /// the rest is the text, read as UTF-8 with each byte that is not replaced.
+#[must_use]
 pub fn decode(data: &[u8]) -> (u8, Cow<'_, str>) {
     match data.split_first() {
         Some((choice, text)) => (*choice, String::from_utf8_lossy(text)),
@@ -171,6 +175,7 @@ pub fn decode(data: &[u8]) -> (u8, Cow<'_, str>) {
 }
 
 /// The bytes [`decode`] reads as `choice` and `text`.
+#[must_use]
 pub fn encode(choice: u8, text: &str) -> Vec<u8> {
     let mut data = Vec::with_capacity(text.len() + 1);
     data.push(choice);
@@ -179,12 +184,14 @@ pub fn encode(choice: u8, text: &str) -> Vec<u8> {
 }
 
 /// The choice of a read or a write on the machine `index`.
+#[must_use]
 pub fn access_choice(write: bool, index: u8) -> u8 {
     u8::from(write) | (index << 1)
 }
 
 /// The choice of code in `language` on the machine `index`: the language in
 /// its two low bits, the machine above them.
+#[must_use]
 pub fn language_choice(language: Language, index: u8) -> u8 {
     let language = match language {
         Language::Python => 0,

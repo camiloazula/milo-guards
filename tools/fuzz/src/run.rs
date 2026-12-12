@@ -86,6 +86,7 @@ pub struct Counts {
 }
 
 /// The repository's root, two folders above this package.
+#[must_use]
 pub fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
@@ -227,6 +228,7 @@ fn kept(found: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// The counts in what `libFuzzer` printed: its last status line (`#N ...
 /// cov: C ft: F corp: K/...`) and its final count of the inputs it ran.
+#[must_use]
 pub fn counts(log: &str) -> Counts {
     let field = |line: &str, key: &str| {
         let mut words = line.split_whitespace();
