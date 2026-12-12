@@ -6,6 +6,22 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-12)
+
+A minor release: a caller's build can break, and the shell guard reads more.
+`milo_guards_shell::judge` replaces `classify` (which stays, deprecated),
+`Place` is exhaustive and no longer `Copy`, the words of a `Protected` and a
+`Secret` are a `Cow<'static, str>`, `RuleName` has a required `ALL`, and the
+`testing` feature of four crates is now `__testing`; additions are
+`milo_guards::shell_of`, `RuleName::from_name`, `FromIterator` for
+`Assessment` and Perl given inline, which `milo-guards-code` reads and the
+shell and script guards judge. Many more spellings of a path, a variable, a
+git config and Ruby's tooling are read, so lines that were `safe` or `unknown`
+are now risky, and the option parser the shell guard shares moves a few
+answers (`su`, `fzf`, `sftp`, `podman`, `grep -2r`). Rust stays 1.90. Of the
+2,934 everyday answers, 2,908 are `safe` (a false-alarm share of 0.9%: 0.3%
+for POSIX, none for PowerShell, 4.6% for cmd), as in 0.3.38, and none moved.
+
 - `milo-guards`: a new `shell_of(script::TargetShell) -> shell::Shell`, with
   the `script` and `shell` features both on, for the caller that asks the shell
   guard about the command line the script guard gives: it was a `match` of two
