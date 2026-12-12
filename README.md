@@ -53,7 +53,7 @@ the `-code` reader), published together at one version.
 
 ```toml
 [dependencies]
-milo-guards = "0.3"
+milo-guards = "0.4"
 ```
 
 Each guard sits behind a cargo feature. `shell`, `file`, `url`, `script` and
@@ -62,14 +62,14 @@ not a table of credential patterns in their binary.
 
 ```toml
 # Everything, the secrets guard included
-milo-guards = { version = "0.3", features = ["secrets"] }
+milo-guards = { version = "0.4", features = ["secrets"] }
 
 # Only the shell guard
-milo-guards = { version = "0.3", default-features = false, features = ["shell"] }
+milo-guards = { version = "0.4", default-features = false, features = ["shell"] }
 ```
 
 To depend on a commit instead, the git form works too, pinned to a release
-tag (`v0.3.38` is the latest):
+tag (`v0.4.0` is the latest):
 
 ```toml
 milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.3.10" }
