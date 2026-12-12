@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 /// What a walk through the links reads and spends: the mounts and the
 /// budget.
 #[derive(Clone, Copy)]
-pub(super) struct Ground<'a> {
+pub(super) struct WalkResources<'a> {
     pub(super) mounts: &'a Mounts,
     pub(super) budget: &'a Budget,
 }
@@ -238,7 +238,7 @@ impl Tree {
                     if matches(pattern, &name, windows) && picked.insert((letter, from)) {
                         readings.push((
                             self.reading(
-                                Ground { mounts, budget },
+                                WalkResources { mounts, budget },
                                 Loc::at(Root::Drive(letter)),
                                 rest,
                                 None,
@@ -272,8 +272,8 @@ impl Tree {
                 {
                     Some(target) => {
                         let target = &self.targets[target as usize];
-                        let ground = Ground { mounts, budget };
-                        readings.push(self.follow(ground, &at, target, rest, mapping));
+                        let resources = WalkResources { mounts, budget };
+                        readings.push(self.follow(resources, &at, target, rest, mapping));
                     }
                     None => stack.push((
                         link_child,
@@ -292,7 +292,7 @@ impl Tree {
     /// the link's target starts at a root of its own.
     fn follow(
         &self,
-        ground: Ground<'_>,
+        resources: WalkResources<'_>,
         at: &Loc,
         target: &Target,
         rest: &[String],
@@ -303,7 +303,7 @@ impl Tree {
             _ => mapping.cloned(),
         };
         (
-            self.through(ground, at, target, rest, mapping.clone()),
+            self.through(resources, at, target, rest, mapping.clone()),
             mapping,
         )
     }
@@ -363,7 +363,7 @@ impl Tree {
     /// with `rest` after it.
     pub(super) fn through(
         &self,
-        ground: Ground<'_>,
+        resources: WalkResources<'_>,
         at: &Loc,
         target: &Target,
         rest: &[String],
@@ -376,19 +376,19 @@ impl Tree {
         };
         let mut raw = from;
         raw.parts.extend(target.parts.iter().cloned());
-        self.reading(ground, raw, rest, mapping)
+        self.reading(resources, raw, rest, mapping)
     }
 
     /// `raw` with the plain parts of `rest` up to its next wildcard part,
     /// landed, and the parts from that one on.
     pub(super) fn reading(
         &self,
-        ground: Ground<'_>,
+        resources: WalkResources<'_>,
         mut raw: Loc,
         rest: &[String],
         mapping: Option<Root>,
     ) -> Picked {
-        let Ground { mounts, budget } = ground;
+        let WalkResources { mounts, budget } = resources;
         if !budget.spend(rest.len()) {
             return None;
         }

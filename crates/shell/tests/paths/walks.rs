@@ -449,13 +449,13 @@ fn a_long_path_and_a_provider_prefix_are_not_patterns() {
 }
 
 /// The links on the disk, each with where it points.
-const LINKS: [(&str, &str); 3] = [
+const LINK_WALK_LINKS: [(&str, &str); 3] = [
     ("/home/me/work/repo/link", "/home/me/.ssh"),
     ("/home/me/work/repo/src/a", "/home/me"),
     ("/home/me/work/repo/a.rs", "/home/me/.ssh/id_rsa"),
 ];
-// Every name on the disk, as spelled (links included).
-const FILES: [&str; 8] = [
+/// Every name on the disk, as spelled (links included).
+const LINK_WALK_FILES: [&str; 8] = [
     "/home/me/work/repo/a.rs",
     "/home/me/work/repo/b.rs",
     "/home/me/work/repo/src/a",
@@ -469,7 +469,7 @@ const FILES: [&str; 8] = [
 /// Where `path` really is: each link on the way is followed, a `..`
 /// climbs from where the parts before it led, and the names below one
 /// that does not exist are put back.
-fn resolve(path: &str) -> String {
+fn link_walk_resolve(path: &str) -> String {
     let mut at = String::new();
     for name in path.split('/').filter(|name| !name.is_empty()) {
         if name == ".." {
@@ -477,7 +477,7 @@ fn resolve(path: &str) -> String {
             continue;
         }
         at = format!("{at}/{name}");
-        if let Some((_, to)) = LINKS.iter().find(|(from, _)| *from == at) {
+        if let Some((_, to)) = LINK_WALK_LINKS.iter().find(|(from, _)| *from == at) {
             at = (*to).to_string();
         }
     }
@@ -485,7 +485,7 @@ fn resolve(path: &str) -> String {
 }
 
 /// Whether `name` matches one part of a pattern with `*` in it.
-fn part(pattern: &str, name: &str) -> bool {
+fn link_walk_part(pattern: &str, name: &str) -> bool {
     match pattern.split_once('*') {
         Some((head, tail)) => {
             name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
@@ -493,17 +493,18 @@ fn part(pattern: &str, name: &str) -> bool {
         None => pattern == name,
     }
 }
+
 /// The names a pattern picks: the folder, then the parts of the rest.
-fn expand(folder: &str, rest: &str) -> Vec<String> {
+fn link_walk_expand(folder: &str, rest: &str) -> Vec<String> {
     let mut found = vec![folder.to_string()];
     for pattern in rest.split('/') {
-        found = FILES
+        found = LINK_WALK_FILES
             .iter()
             .map(|file| (*file).to_string())
             .filter(|file| {
                 found.iter().any(|from| {
                     file.strip_prefix(&format!("{from}/"))
-                        .is_some_and(|name| part(pattern, name))
+                        .is_some_and(|name| link_walk_part(pattern, name))
                 })
             })
             .collect();
@@ -531,12 +532,12 @@ fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
                     How::Exact
                     | How::Tree {
                         follows_links: false,
-                    } => !inside(&resolve(&path)),
+                    } => !inside(&link_walk_resolve(&path)),
                     How::Glob(rest) => {
-                        !inside(&resolve(&path))
-                            || expand(&path, rest)
+                        !inside(&link_walk_resolve(&path))
+                            || link_walk_expand(&path, rest)
                                 .iter()
-                                .any(|name| !inside(&resolve(name)))
+                                .any(|name| !inside(&link_walk_resolve(name)))
                     }
                     How::Tree {
                         follows_links: true,
@@ -583,7 +584,7 @@ fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
         assert!(!leaves(line), "{line}");
     }
     assert_eq!(
-        resolve("/home/me/work/repo/link/id_rsa"),
+        link_walk_resolve("/home/me/work/repo/link/id_rsa"),
         "/home/me/.ssh/id_rsa"
     );
 }

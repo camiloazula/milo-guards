@@ -7,6 +7,7 @@
 
 #![allow(
     clippy::disallowed_methods,
+    clippy::disallowed_macros,
     reason = "this test reads the repository's own files, which no guard may do"
 )]
 
@@ -23,11 +24,18 @@ fn root() -> PathBuf {
 }
 
 /// Every `.rs` file under `dir`, but those in a folder named `target`.
+/// An entry that cannot be read fails the walk rather than being skipped.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
-    for entry in entries.filter_map(Result::ok) {
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
         let path = entry.path();
-        if path.is_dir() {
+        // The entry's own type: a link to a folder is not followed, so a
+        // loop of links cannot walk forever.
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        if kind.is_dir() {
             if path.file_name().is_some_and(|name| name != "target") {
                 sources(&path, found)?;
             }

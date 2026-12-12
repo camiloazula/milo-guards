@@ -13,7 +13,7 @@ use crate::{path, Rule};
 /// that start with a dot itself, and which names of file it may act on, when
 /// it is a search.
 #[derive(Clone, Copy, Default)]
-struct Matching<'a> {
+struct DeleteMatch<'a> {
     hidden: bool,
     picks: Option<&'a dyn Fn(&str) -> bool>,
 }
@@ -47,7 +47,7 @@ impl Checker<'_> {
                 } else {
                     OfLink::Itself
                 };
-                checker.delete_one(unit, target, verb, &Matching::default(), link);
+                checker.delete_one(unit, target, verb, &DeleteMatch::default(), link);
             });
         }
     }
@@ -65,7 +65,7 @@ impl Checker<'_> {
             unit,
             targets,
             verb,
-            &Matching {
+            &DeleteMatch {
                 hidden,
                 picks: None,
             },
@@ -85,7 +85,7 @@ impl Checker<'_> {
             unit,
             targets,
             verb,
-            &Matching {
+            &DeleteMatch {
                 hidden: false,
                 picks: Some(picks),
             },
@@ -97,7 +97,7 @@ impl Checker<'_> {
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
-        matching: &Matching<'_>,
+        matching: &DeleteMatch<'_>,
     ) {
         for target in targets {
             self.judging(target, |checker| {
@@ -113,10 +113,10 @@ impl Checker<'_> {
         unit: &Unit,
         target: &Arg,
         verb: &str,
-        matching: &Matching<'_>,
+        matching: &DeleteMatch<'_>,
         link: OfLink,
     ) {
-        let Matching { hidden, picks } = *matching;
+        let DeleteMatch { hidden, picks } = *matching;
         {
             let (found, listed_hidden) = self.expand(unit, target);
             let scope = Scope {

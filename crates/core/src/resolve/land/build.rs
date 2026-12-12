@@ -1,6 +1,6 @@
 //! Building the link tree: each link placed where it lands, under both of its spellings.
 
-use super::walk::{split, Ground};
+use super::walk::{split, WalkResources};
 use super::{
     weight, Machine, Node, Start, Target, Tree, MOST_BUILD, MOST_LINKS, MOST_PARTS, MOST_ROUNDS,
     MOST_TARGET, NONE,
@@ -264,7 +264,7 @@ impl Tree {
                 let mut parent = place.clone();
                 parent.parts.pop();
                 self.through(
-                    Ground {
+                    WalkResources {
                         mounts: work.mounts,
                         budget: work.budget,
                     },

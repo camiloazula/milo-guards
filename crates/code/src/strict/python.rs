@@ -145,7 +145,7 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
     if !clean {
         return None;
     }
-    let known = Known {
+    let known = KnownNames {
         code,
         assigned: &assigned,
         imported: &imported,
@@ -164,7 +164,7 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
 }
 
 /// What Python code names, for [`python_node`].
-pub(super) struct Known<'a> {
+pub(super) struct KnownNames<'a> {
     /// The code.
     code: &'a str,
     /// The names the code sets.
@@ -179,7 +179,7 @@ pub(super) fn python_node(
     node: Node<'_>,
     field: Option<&str>,
     above: &[Ancestor<'_>],
-    known: &Known<'_>,
+    known: &KnownNames<'_>,
 ) -> bool {
     let code = known.code;
     // A token (`(`, `,`, an operator) is the business of the node it is in.
@@ -275,7 +275,7 @@ fn python_identifier(
     node: Node<'_>,
     field: Option<&str>,
     parent: Option<&str>,
-    known: &Known<'_>,
+    known: &KnownNames<'_>,
 ) -> bool {
     let name = text(node, known.code);
     plain_name(name)
@@ -299,7 +299,7 @@ fn python_attribute(
     node: Node<'_>,
     field: Option<&str>,
     parent: Option<&str>,
-    known: &Known<'_>,
+    known: &KnownNames<'_>,
 ) -> bool {
     let code = known.code;
     let (Some(object), Some(attribute)) = (

@@ -38,11 +38,13 @@ lint:
 # Every crate builds with each of its feature sets, the default ones and none
 # of them included, so a feature-gated import cannot break a build a caller
 # makes (it did once). `--no-dev-deps`: a dev-dependency turns features on
-# that a caller's build does not have; `__testing` is internal. Needs cargo-hack
+# that a caller's build does not have; `__testing` is internal. No `--locked`:
+# cargo-hack takes the dev-dependencies out of each manifest while it checks,
+# which cargo counts as a change to the lockfile (`lint` already holds the
+# lockfile with `--locked`). Needs cargo-hack
 # (`cargo install --locked cargo-hack@0.6.37`).
-# Every crate built with each of its feature sets.
 features:
-    cargo hack check --workspace --feature-powerset --no-dev-deps --exclude-features __testing --locked
+    cargo hack check --workspace --feature-powerset --no-dev-deps --exclude-features __testing
 
 # Fail if anything isn't rustfmt-clean.
 format-check:

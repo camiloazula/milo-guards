@@ -241,7 +241,7 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
 }
 
 /// `count` numbers of `each` digits, joined by spaces.
-fn values(count: usize, each: usize) -> String {
+fn padded_numbers(count: usize, each: usize) -> String {
     (0..count)
         .map(|at| format!("{at:0each$}"))
         .collect::<Vec<_>>()
@@ -256,23 +256,23 @@ fn wrapper_rows() -> Vec<String> {
         format!(
             "parallel echo {} ::: {}",
             "{}".repeat(8_000),
-            values(255, 120)
+            padded_numbers(255, 120)
         ),
         format!(
             "parallel echo {} ::: {}",
             "{1}".repeat(5_000),
-            values(255, 120)
+            padded_numbers(255, 120)
         ),
         // A long command run with many values.
         format!(
             "parallel echo {} ::: {}",
             "a".repeat(60_000),
-            values(255, 4)
+            padded_numbers(255, 4)
         ),
         format!(
             "parallel -q echo {} ::: {}",
             "a b ".repeat(15_000),
-            values(255, 4)
+            padded_numbers(255, 4)
         ),
         // Replacement strings that never close.
         format!("parallel echo {} ::: a b", "{".repeat(64_000)),
@@ -289,7 +289,11 @@ fn wrapper_rows() -> Vec<String> {
         format!("parallel echo{}", " :::".repeat(15_000)),
         format!("parallel echo{}", " ::: a b".repeat(7_000)),
         format!("parallel{}", " ::: a".repeat(10_000)),
-        format!("parallel ::: {} ::: {}", "a".repeat(30_000), values(255, 4)),
+        format!(
+            "parallel ::: {} ::: {}",
+            "a".repeat(30_000),
+            padded_numbers(255, 4)
+        ),
         // Many options.
         format!("parallel{} echo ::: a", " --jo x".repeat(9_000)),
         format!("parallel{} echo ::: a", " -j 1".repeat(12_000)),

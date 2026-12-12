@@ -21,7 +21,7 @@ use std::collections::HashSet;
 /// How a pattern's parts are matched: the system's rules for names, and
 /// whether a leading dot is picked.
 #[derive(Clone, Copy)]
-pub(super) struct Matching {
+pub(super) struct NameRules {
     pub(super) flavour: Flavour,
     pub(super) hidden: Dotglob,
 }
@@ -312,7 +312,7 @@ impl Resolver {
                     &cut,
                     named.as_ref(),
                     text,
-                    Matching { flavour, hidden },
+                    NameRules { flavour, hidden },
                     touch,
                 );
                 // A name a link lends counts only for what it means by name:
@@ -333,7 +333,13 @@ impl Resolver {
                     itself: None,
                     lent: false,
                 };
-                places.push(self.place_cut(&link, None, text, Matching { flavour, hidden }, touch));
+                places.push(self.place_cut(
+                    &link,
+                    None,
+                    text,
+                    NameRules { flavour, hidden },
+                    touch,
+                ));
             }
             // A pattern a program expands for what acts on the names reads
             // the links it meets as names: only a drive in a mount is read
@@ -356,7 +362,13 @@ impl Resolver {
                     itself: None,
                     lent: false,
                 };
-                places.push(self.place_cut(&cut, None, &text, Matching { flavour, hidden }, touch));
+                places.push(self.place_cut(
+                    &cut,
+                    None,
+                    &text,
+                    NameRules { flavour, hidden },
+                    touch,
+                ));
             }
         }
     }
@@ -370,10 +382,10 @@ impl Resolver {
         cut: &Cut,
         named: Option<&Cow<'static, str>>,
         text: &str,
-        matching: Matching,
+        matching: NameRules,
         touch: Touch,
     ) -> (Place, Option<Cow<'static, str>>) {
-        let Matching { flavour, hidden } = matching;
+        let NameRules { flavour, hidden } = matching;
         let (loc, tail) = (&cut.loc, cut.tail.as_deref());
         // Where a link lands may be a device: `/dev/null` through a link
         // is the null device.
