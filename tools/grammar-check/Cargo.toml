@@ -67,13 +67,23 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
 pedantic = { level = "warn", priority = -1 }
 # The one nursery lint with clear value.
 redundant_clone = "warn"
-# On, at the limit in clippy.toml (`too-many-lines-threshold`): a function
-# past it is hard to read. A function over it carries
-# `#[expect(clippy::too_many_lines, reason = "...")]`: a table read top to
-# bottom says so, and logic not yet split says that. `expect`, not `allow`:
-# once a function is split, the unfulfilled expectation fails the lint, so
-# the attribute goes with it.
-too_many_lines = "warn"
+# Denied, at the limit in clippy.toml (`too-many-lines-threshold`): a function
+# past it is hard to read, so logic is split into named steps. Only a genuine
+# data table (one arm per program, rule or row, read top to bottom) may carry
+# `#[allow(clippy::too_many_lines, reason = "a table of ..., one arm each")]`.
+too_many_lines = "deny"
+# Denied, at the limit in clippy.toml (`cognitive-complexity-threshold`): a
+# function with tangled branching and nesting is split into named steps.
+cognitive_complexity = "deny"
+# Denied, at the limit in clippy.toml (`too-many-arguments-threshold`): a long
+# parameter list is grouped into a small struct.
+too_many_arguments = "deny"
+# Denied, at the limits in clippy.toml: two-state flags that can all vary
+# together are an enum or a small struct, not positional bools.
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
+# Denied: one huge variant makes every value of the enum that big; box it.
+large_enum_variant = "deny"
 module_name_repetitions = "allow"   # `shell::Shell` style is fine
 missing_errors_doc = "allow"         # we don't doc internal error variants
 missing_panics_doc = "allow"         # we don't doc internal panic conditions

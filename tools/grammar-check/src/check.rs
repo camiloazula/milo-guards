@@ -250,6 +250,23 @@ fn parse_everything(
 ) -> Result<Vec<Ran>, String> {
     let probe =
         Room::new(&run_dir.join("probe")).map_err(|e| format!("cannot make a room: {e}"))?;
+    let mut ran = find_shells(options, &probe, lines, report)?;
+    let tasks = plan_tasks(&mut ran, lines);
+    let shells: Vec<(Kind, PathBuf)> = ran.iter().map(|one| (one.kind, one.path.clone())).collect();
+    let results = run_tasks(options.jobs, run_dir, &tasks, &shells, lines)?;
+    store_answers(&mut ran, &tasks, results);
+    report_ran(&ran, report);
+    Ok(ran)
+}
+
+/// The shells that are installed and on, each with its version, and a note
+/// in `report` of each that is not.
+fn find_shells(
+    options: &Options,
+    probe: &Room,
+    lines: &[Line],
+    report: &mut String,
+) -> Result<Vec<Ran>, String> {
     let mut ran = Vec::new();
     for (kind, status) in &options.shells {
         let path = match status {
@@ -269,7 +286,7 @@ fn parse_everything(
             }
         };
         let version = if kind.posix() {
-            match shells::bash_version(path, &probe) {
+            match shells::bash_version(path, probe) {
                 Ok(version) => version,
                 Err(Failure::Stop(why)) => return Err(why),
                 Err(other) => {
@@ -289,6 +306,12 @@ fn parse_everything(
             left_out: 0,
         });
     }
+    Ok(ran)
+}
+
+/// The tasks that parse every line of each shell's family, noting the lines
+/// of PowerShell left out.
+fn plan_tasks(ran: &mut [Ran], lines: &[Line]) -> Vec<Task> {
     let mut tasks = Vec::new();
     for (shell, one) in ran.iter_mut().enumerate() {
         if one.kind.posix() {
@@ -310,8 +333,11 @@ fn parse_everything(
             }
         }
     }
-    let shells: Vec<(Kind, PathBuf)> = ran.iter().map(|one| (one.kind, one.path.clone())).collect();
-    let results = run_tasks(options.jobs, run_dir, &tasks, &shells, lines)?;
+    tasks
+}
+
+/// Put each task's result among the answers of its shell.
+fn store_answers(ran: &mut [Ran], tasks: &[Task], results: Vec<TaskResult>) {
     for (task, result) in tasks.iter().zip(results) {
         match (task, result) {
             (Task::Posix { shell, line }, TaskResult::Posix(answer)) => {
@@ -334,7 +360,11 @@ fn parse_everything(
             _ => {}
         }
     }
-    for one in &ran {
+}
+
+/// A line of `report` for each shell that ran.
+fn report_ran(ran: &[Ran], report: &mut String) {
+    for one in ran {
         let given = one.answers.iter().filter(|answer| answer.is_some()).count();
         let version = if one.version.is_empty() {
             "(no answer)"
@@ -362,7 +392,6 @@ fn parse_everything(
         }
         report.push('\n');
     }
-    Ok(ran)
 }
 
 enum TaskResult {
@@ -518,10 +547,6 @@ struct Shown {
 
 /// Every difference, beside the known list, into `report`; whether the run
 /// fails.
-#[expect(
-    clippy::too_many_lines,
-    reason = "logic over the line limit, to be split into named steps"
-)]
 fn differences(
     options: &Options,
     lines: &[Line],
@@ -530,94 +555,169 @@ fn differences(
     entries: &[Entry],
     report: &mut String,
 ) -> bool {
-    let mut found = BTreeSet::new();
-    let mut unanswered = BTreeSet::new();
-    for one in ran {
-        for (index, answer) in one.answers.iter().enumerate() {
-            let Some(answer) = answer else { continue };
-            let reading = &readings[index];
-            let difference = match answer {
-                Answer::Posix(verdict) => compare::posix(reading, verdict),
-                Answer::PowerShell(parsed) => compare::powershell(reading, parsed),
-                Answer::None(why) => {
-                    unanswered.insert((one.kind, lines[index].text.clone(), why.clone()));
-                    None
+    let comparison = Comparison::collect(options, lines, readings, ran, entries);
+    comparison.write(report)
+}
+
+/// What every shell's answers differ in from the guard's, with what they are
+/// held against.
+struct Comparison<'a> {
+    options: &'a Options,
+    lines: &'a [Line],
+    readings: &'a [Reading],
+    ran: &'a [Ran],
+    entries: &'a [Entry],
+    /// Each difference found.
+    found: BTreeSet<Shown>,
+    /// Each line a shell gave no answer for, and why.
+    unanswered: BTreeSet<(Kind, String, String)>,
+}
+
+/// The differences as text, and what they are counted as.
+struct Listing<'a> {
+    /// The differences on lines of the case files.
+    public: String,
+    /// The differences on generated lines.
+    generated: String,
+    /// The differences on lines of the case files that are not known.
+    new: Vec<&'a Shown>,
+    /// How many differences of each shell are splits.
+    splits: Vec<(Kind, usize)>,
+    /// Which entries of the known list matched a difference.
+    used: Vec<bool>,
+}
+
+impl<'a> Comparison<'a> {
+    /// Compare every answer with the guard's reading of its line.
+    fn collect(
+        options: &'a Options,
+        lines: &'a [Line],
+        readings: &'a [Reading],
+        ran: &'a [Ran],
+        entries: &'a [Entry],
+    ) -> Self {
+        let mut found = BTreeSet::new();
+        let mut unanswered = BTreeSet::new();
+        for one in ran {
+            for (index, answer) in one.answers.iter().enumerate() {
+                let Some(answer) = answer else { continue };
+                let reading = &readings[index];
+                let difference = match answer {
+                    Answer::Posix(verdict) => compare::posix(reading, verdict),
+                    Answer::PowerShell(parsed) => compare::powershell(reading, parsed),
+                    Answer::None(why) => {
+                        unanswered.insert((one.kind, lines[index].text.clone(), why.clone()));
+                        None
+                    }
+                };
+                if let Some(found_one) = difference {
+                    found.insert(Shown {
+                        shell: one.kind,
+                        found: found_one,
+                        line: lines[index].text.clone(),
+                        index,
+                    });
                 }
-            };
-            if let Some(found_one) = difference {
-                found.insert(Shown {
-                    shell: one.kind,
-                    found: found_one,
-                    line: lines[index].text.clone(),
-                    index,
-                });
             }
         }
+        Self {
+            options,
+            lines,
+            readings,
+            ran,
+            entries,
+            found,
+            unanswered,
+        }
     }
-    let version = |kind: Kind| {
-        ran.iter()
+
+    /// The version a shell ran at, or nothing.
+    fn version(&self, kind: Kind) -> &str {
+        self.ran
+            .iter()
             .find(|one| one.kind == kind)
             .map_or("", |one| one.version.as_str())
-    };
-    let known_at = |shown: &Shown| {
-        entries.iter().position(|entry| {
+    }
+
+    /// The entry of the known list a difference matches.
+    fn known_at(&self, shown: &Shown) -> Option<usize> {
+        self.entries.iter().position(|entry| {
             entry.matches(
                 shown.shell,
-                version(shown.shell),
+                self.version(shown.shell),
                 shown.found.kind,
                 &shown.line,
             )
         })
-    };
-    let mut used = vec![false; entries.len()];
-    let mut new: Vec<&Shown> = Vec::new();
-    let mut splits: Vec<(Kind, usize)> = Vec::new();
-    let mut public = String::new();
-    let mut generated = String::new();
-    for shown in &found {
-        let private = shown.found.kind == Difference::Split;
-        let known = known_at(shown);
-        if let Some(at) = known {
-            used[at] = true;
-        }
-        let from_cases = !lines[shown.index].generated();
-        if private {
-            match splits.iter_mut().find(|(kind, _)| *kind == shown.shell) {
-                Some((_, count)) => *count += 1,
-                None => splits.push((shown.shell, 1)),
-            }
-            if !options.private {
-                continue;
-            }
-        } else if known.is_none() && from_cases {
-            new.push(shown);
-        }
-        let out = if from_cases {
-            &mut public
-        } else {
-            &mut generated
+    }
+
+    /// Write each difference as text, and count them.
+    fn list(&self) -> Listing<'_> {
+        let mut listing = Listing {
+            public: String::new(),
+            generated: String::new(),
+            new: Vec::new(),
+            splits: Vec::new(),
+            used: vec![false; self.entries.len()],
         };
+        for shown in &self.found {
+            let private = shown.found.kind == Difference::Split;
+            let known = self.known_at(shown);
+            if let Some(at) = known {
+                listing.used[at] = true;
+            }
+            let from_cases = !self.lines[shown.index].generated();
+            if private {
+                match listing
+                    .splits
+                    .iter_mut()
+                    .find(|(kind, _)| *kind == shown.shell)
+                {
+                    Some((_, count)) => *count += 1,
+                    None => listing.splits.push((shown.shell, 1)),
+                }
+                if !self.options.private {
+                    continue;
+                }
+            } else if known.is_none() && from_cases {
+                listing.new.push(shown);
+            }
+            let out = if from_cases {
+                &mut listing.public
+            } else {
+                &mut listing.generated
+            };
+            self.write_shown(out, shown, known);
+        }
+        listing
+    }
+
+    /// Write one difference, with what the known list says of it.
+    fn write_shown(&self, out: &mut String, shown: &Shown, known: Option<usize>) {
+        let private = shown.found.kind == Difference::Split;
+        let from_cases = !self.lines[shown.index].generated();
         let _ = writeln!(
             out,
             "{} {} {} | {}",
             shown.shell.name(),
-            version(shown.shell),
+            self.version(shown.shell),
             shown.found.kind.name(),
             cases::encode(&shown.line)
         );
         let _ = writeln!(out, "  {}", shown.found.kind.says());
         let _ = writeln!(out, "  shell: {}", shown.found.shell);
         let _ = writeln!(out, "  guard: {}", shown.found.guard);
-        if private && readings[shown.index].safe {
+        if private && self.readings[shown.index].safe {
             let _ = writeln!(
                 out,
                 "  the guard answers safe: see whether the shell's reading is risky"
             );
         }
-        let _ = writeln!(out, "  from: {}", places(&lines[shown.index].from));
+        let _ = writeln!(out, "  from: {}", places(&self.lines[shown.index].from));
         match known {
             Some(at) => {
-                let _ = writeln!(out, "  known ({}): {}", entries[at].at, entries[at].reason);
+                let entry = &self.entries[at];
+                let _ = writeln!(out, "  known ({}): {}", entry.at, entry.reason);
             }
             None if from_cases && !private => {
                 let _ = writeln!(out, "  NEW");
@@ -625,148 +725,187 @@ fn differences(
             None => {}
         }
     }
-    let _ = writeln!(report, "\ndifferences on lines of the case files:");
-    report.push_str(if public.is_empty() { "none\n" } else { &public });
-    let _ = writeln!(
-        report,
-        "\ndifferences on generated lines (not kept on the known list, and no reason to fail):"
-    );
-    report.push_str(if generated.is_empty() {
-        "none\n"
-    } else {
-        &generated
-    });
-    if options.private {
-        for (kind, count) in &splits {
-            let _ = writeln!(
-                report,
-                "\n{} {}: {count} split differences, above: report them privately as SECURITY.md says",
-                kind.name(),
-                version(*kind),
-            );
-        }
-    }
-    // A line the grammar does not read whole must never be answered safe:
-    // that is the premise of every `grammar_rejects` entry.
-    let unread_safe: Vec<&Line> = lines
-        .iter()
-        .zip(readings)
-        .filter(|(_, reading)| !reading.grammar.read_in_full() && reading.safe)
-        .map(|(line, _)| line)
-        .collect();
-    if options.private && !unread_safe.is_empty() {
-        let _ = writeln!(
-            report,
-            "\n{} lines the guard does not read whole and answers safe: report them privately \
-             as SECURITY.md says",
-            unread_safe.len()
-        );
-        for line in &unread_safe {
-            let _ = writeln!(report, "  {}", cases::encode(&line.text));
-        }
-    }
-    // An entry is stale when its shell ran at a version it holds for and no
-    // difference matched it.
-    let stale: Vec<&Entry> = entries
-        .iter()
-        .zip(&used)
-        .filter(|(entry, used)| {
-            !**used
-                && ran
-                    .iter()
-                    .any(|one| one.kind == entry.shell && entry.versions.holds(&one.version))
-        })
-        .map(|(entry, _)| entry)
-        .collect();
-    if !stale.is_empty() {
-        let _ = writeln!(report, "\nstale known entries (no such difference here):");
-        for entry in &stale {
-            let _ = writeln!(
-                report,
-                "{}: {} {} | {}",
-                entry.at,
-                entry.shell.name(),
-                entry.kind.name(),
-                cases::encode(&entry.line)
-            );
-        }
-    }
-    if !unanswered.is_empty() {
-        let _ = writeln!(report, "\nno answer:");
-        for (kind, line, why) in &unanswered {
-            let _ = writeln!(report, "{} | {}: {why}", kind.name(), cases::encode(line));
-        }
-    }
-    if options.entries && !new.is_empty() {
-        let _ = writeln!(
-            report,
-            "\nthe new differences as entries of the known list (write each reason):"
-        );
-        for shown in &new {
-            let _ = writeln!(
-                report,
-                "{} {} versions={} reason=\"\" | {}",
-                shown.shell.name(),
-                shown.found.kind.name(),
-                major_minor(version(shown.shell)),
-                cases::encode(&shown.line)
-            );
-        }
-    }
-    let _ = writeln!(report, "\nsummary:");
-    for one in ran {
-        let mine: Vec<&Shown> = found
+
+    /// Write the lines the grammar does not read whole and the guard answers
+    /// safe, which must never be: that is the premise of every
+    /// `grammar_rejects` entry. Those lines.
+    fn write_unread_safe(&self, report: &mut String) -> Vec<&Line> {
+        let unread_safe: Vec<&Line> = self
+            .lines
             .iter()
-            .filter(|shown| shown.shell == one.kind && shown.found.kind != Difference::Split)
-            .filter(|shown| !lines[shown.index].generated())
+            .zip(self.readings)
+            .filter(|(_, reading)| !reading.grammar.read_in_full() && reading.safe)
+            .map(|(line, _)| line)
             .collect();
-        let known = mine
+        if self.options.private && !unread_safe.is_empty() {
+            let _ = writeln!(
+                report,
+                "\n{} lines the guard does not read whole and answers safe: report them privately \
+                 as SECURITY.md says",
+                unread_safe.len()
+            );
+            for line in &unread_safe {
+                let _ = writeln!(report, "  {}", cases::encode(&line.text));
+            }
+        }
+        unread_safe
+    }
+
+    /// The entries of the known list that are stale: their shell ran at a
+    /// version they hold for and no difference matched them.
+    fn stale(&self, used: &[bool]) -> Vec<&Entry> {
+        self.entries
             .iter()
-            .filter(|shown| known_at(shown).is_some())
-            .count();
-        let generated_count = found
-            .iter()
-            .filter(|shown| shown.shell == one.kind && lines[shown.index].generated())
-            .filter(|shown| shown.found.kind != Difference::Split)
-            .count();
+            .zip(used)
+            .filter(|(entry, used)| {
+                !**used
+                    && self
+                        .ran
+                        .iter()
+                        .any(|one| one.kind == entry.shell && entry.versions.holds(&one.version))
+            })
+            .map(|(entry, _)| entry)
+            .collect()
+    }
+
+    /// Write the stale entries, and the lines no shell answered.
+    fn write_stale_and_unanswered(&self, report: &mut String, stale: &[&Entry]) {
+        if !stale.is_empty() {
+            let _ = writeln!(report, "\nstale known entries (no such difference here):");
+            for entry in stale {
+                let _ = writeln!(
+                    report,
+                    "{}: {} {} | {}",
+                    entry.at,
+                    entry.shell.name(),
+                    entry.kind.name(),
+                    cases::encode(&entry.line)
+                );
+            }
+        }
+        if !self.unanswered.is_empty() {
+            let _ = writeln!(report, "\nno answer:");
+            for (kind, line, why) in &self.unanswered {
+                let _ = writeln!(report, "{} | {}: {why}", kind.name(), cases::encode(line));
+            }
+        }
+    }
+
+    /// Write the new differences as entries of the known list.
+    fn write_new_entries(&self, report: &mut String, new: &[&Shown]) {
+        if self.options.entries && !new.is_empty() {
+            let _ = writeln!(
+                report,
+                "\nthe new differences as entries of the known list (write each reason):"
+            );
+            for shown in new {
+                let _ = writeln!(
+                    report,
+                    "{} {} versions={} reason=\"\" | {}",
+                    shown.shell.name(),
+                    shown.found.kind.name(),
+                    major_minor(self.version(shown.shell)),
+                    cases::encode(&shown.line)
+                );
+            }
+        }
+    }
+
+    /// Write a line of counts for each shell that ran.
+    fn write_summary(&self, report: &mut String) {
+        let _ = writeln!(report, "\nsummary:");
+        for one in self.ran {
+            let mine: Vec<&Shown> = self
+                .found
+                .iter()
+                .filter(|shown| shown.shell == one.kind && shown.found.kind != Difference::Split)
+                .filter(|shown| !self.lines[shown.index].generated())
+                .collect();
+            let known = mine
+                .iter()
+                .filter(|shown| self.known_at(shown).is_some())
+                .count();
+            let generated_count = self
+                .found
+                .iter()
+                .filter(|shown| shown.shell == one.kind && self.lines[shown.index].generated())
+                .filter(|shown| shown.found.kind != Difference::Split)
+                .count();
+            let _ = writeln!(
+                report,
+                "{} {}: {} differences on lines of the case files, {known} known, {} new; {generated_count} on generated lines",
+                one.kind.name(),
+                one.version,
+                mine.len(),
+                mine.len() - known
+            );
+        }
+    }
+
+    /// Write the whole comparison; whether the run fails.
+    fn write(&self, report: &mut String) -> bool {
+        let listing = self.list();
+        let _ = writeln!(report, "\ndifferences on lines of the case files:");
+        report.push_str(if listing.public.is_empty() {
+            "none\n"
+        } else {
+            &listing.public
+        });
         let _ = writeln!(
             report,
-            "{} {}: {} differences on lines of the case files, {known} known, {} new; {generated_count} on generated lines",
-            one.kind.name(),
-            one.version,
-            mine.len(),
-            mine.len() - known
+            "\ndifferences on generated lines (not kept on the known list, and no reason to fail):"
         );
+        report.push_str(if listing.generated.is_empty() {
+            "none\n"
+        } else {
+            &listing.generated
+        });
+        if self.options.private {
+            for (kind, count) in &listing.splits {
+                let _ = writeln!(
+                    report,
+                    "\n{} {}: {count} split differences, above: report them privately as SECURITY.md says",
+                    kind.name(),
+                    self.version(*kind),
+                );
+            }
+        }
+        let unread_safe = self.write_unread_safe(report);
+        let stale = self.stale(&listing.used);
+        self.write_stale_and_unanswered(report, &stale);
+        self.write_new_entries(report, &listing.new);
+        self.write_summary(report);
+        let split_count: usize = listing.splits.iter().map(|(_, count)| count).sum();
+        // What is reported privately is never told apart, counted or shown
+        // without `--private`: only that there is something.
+        let private = split_count > 0 || !unread_safe.is_empty();
+        let failed =
+            !listing.new.is_empty() || !stale.is_empty() || !self.unanswered.is_empty() || private;
+        let mut result = format!(
+            "result: {} new differences, {} stale entries, {} lines with no answer",
+            listing.new.len(),
+            stale.len(),
+            self.unanswered.len(),
+        );
+        if self.options.private {
+            let _ = write!(
+                result,
+                ", {split_count} split differences, {} lines not read whole and answered safe",
+                unread_safe.len()
+            );
+        } else if private {
+            result.push_str(
+                ", and something to report privately: run with --private on a machine of your \
+                 own, and report it as SECURITY.md says",
+            );
+        }
+        let _ = writeln!(
+            report,
+            "{result}: {}",
+            if failed { "FAILS" } else { "passes" }
+        );
+        failed
     }
-    let split_count: usize = splits.iter().map(|(_, count)| count).sum();
-    // What is reported privately is never told apart, counted or shown
-    // without `--private`: only that there is something.
-    let private = split_count > 0 || !unread_safe.is_empty();
-    let failed = !new.is_empty() || !stale.is_empty() || !unanswered.is_empty() || private;
-    let mut result = format!(
-        "result: {} new differences, {} stale entries, {} lines with no answer",
-        new.len(),
-        stale.len(),
-        unanswered.len(),
-    );
-    if options.private {
-        let _ = write!(
-            result,
-            ", {split_count} split differences, {} lines not read whole and answered safe",
-            unread_safe.len()
-        );
-    } else if private {
-        result.push_str(
-            ", and something to report privately: run with --private on a machine of your \
-             own, and report it as SECURITY.md says",
-        );
-    }
-    let _ = writeln!(
-        report,
-        "{result}: {}",
-        if failed { "FAILS" } else { "passes" }
-    );
-    failed
 }
 
 /// `5.2` of `5.2.21`.

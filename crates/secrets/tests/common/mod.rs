@@ -128,7 +128,7 @@ pub fn pem(kind: &str) -> String {
 }
 
 /// Every row of the table with a text that must hold exactly its secret.
-#[allow(clippy::too_many_lines, reason = "one table, read top to bottom")]
+#[allow(clippy::too_many_lines, reason = "a table of rules, one row each")]
 pub fn samples() -> Vec<Sample> {
     use Rule::{
         ApiKey, BasicAuth, BearerToken, CloudKey, ConnectionString, CreditCard, Email,

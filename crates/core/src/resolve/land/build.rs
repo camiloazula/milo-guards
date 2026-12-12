@@ -1,6 +1,6 @@
 //! Building the link tree: each link placed where it lands, under both of its spellings.
 
-use super::walk::split;
+use super::walk::{split, WalkResources};
 use super::{
     weight, Machine, Node, Start, Target, Tree, MOST_BUILD, MOST_LINKS, MOST_PARTS, MOST_ROUNDS,
     MOST_TARGET, NONE,
@@ -168,7 +168,7 @@ impl Tree {
         }
         tree.alias_all(&lent);
         let mount_places = tree.mount_places(paths, &budget);
-        tree.hold(paths, &named, &places, &lands, &mounts, &budget);
+        tree.hold(paths, &named, &places, &lands, &budget);
         Some((tree, mount_places))
     }
 
@@ -263,8 +263,17 @@ impl Tree {
             let landed = place.as_ref().filter(|_| !lost).and_then(|place| {
                 let mut parent = place.clone();
                 parent.parts.pop();
-                self.through(work.mounts, &parent, target, &[], None, work.budget)
-                    .map(|(loc, _)| loc)
+                self.through(
+                    WalkResources {
+                        mounts: work.mounts,
+                        budget: work.budget,
+                    },
+                    &parent,
+                    target,
+                    &[],
+                    None,
+                )
+                .map(|(loc, _)| loc)
             });
             lands.push(landed);
         }

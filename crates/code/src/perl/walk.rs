@@ -58,41 +58,16 @@ impl<'s> Reader<'s, '_> {
                 }
             }
             // A call with no arguments and no parentheses (`die`, `unlink`).
-            "function" if field != Some("function") => {
-                let parent_kind = parent.map_or("", |parent| parent.kind());
-                let text = self.text(node);
-                // `\&foo` and `defined &foo` name a sub and do not call it;
-                // `sort foo @list` is read where `sort` is.
-                let named_only = matches!(parent_kind, "refgen_expression" | "sort_expression")
-                    || (text.starts_with('&')
-                        && parent.is_some_and(|parent| {
-                            let name = self.text(parent);
-                            name.starts_with("defined") || name.starts_with("exists")
-                        }));
-                if !named_only {
-                    let call = self.shape_of(node, node, Vec::new(), None);
-                    self.call(&call);
-                }
-            }
+            "function" if field != Some("function") => self.bare_function(node, parent),
             "bareword" if self.text(node) == "dump" => self.unread(node),
             "method_call_expression" => self.method(node),
             // `$f->(…)`: a call of what a value holds.
             "coderef_call_expression" | "goto_expression" => self.unread(node),
-            "sort_expression" => {
-                // `sort NAME LIST` and `sort $by LIST` call a sub by name.
-                let by = node.child_by_field_name("callback");
-                if by.is_some_and(|by| by.kind() != "block") {
-                    self.unread(node);
-                }
-            }
+            "sort_expression" => self.sort(node),
             "eval_expression" => self.eval(node),
             "require_expression" => self.unread(node),
             "use_statement" => self.use_statement(node),
-            "command_string" => {
-                let parts = self.literal(node, 1);
-                let script = path(parts.value(), self.text(node));
-                self.act(Act::Script(script));
-            }
+            "command_string" => self.command_string(node),
             "command_heredoc_token" => {
                 let shown = crate::shorten(self.text(node));
                 self.act(Act::Script(Arg::Unknown(shown)));
@@ -105,70 +80,29 @@ impl<'s> Reader<'s, '_> {
             | "await_expression" => self.unread(node),
             // `<>` and `<ARGV>` open the files the command line names, as a
             // two-argument `open` does.
-            "readline_expression" => {
-                let handle = node.named_child(0).map(|handle| self.text(handle).trim());
-                if handle.is_none_or(|handle| handle == "ARGV") {
-                    self.unread(node);
-                }
-            }
-            "substitution_regexp" => {
-                let evaluates = node
-                    .child_by_field_name("modifiers")
-                    .is_some_and(|modifiers| self.text(modifiers).contains('e'));
-                if evaluates || self.holds_code(node) {
-                    self.unread(node);
-                }
-            }
+            "readline_expression" => self.readline(node),
+            "substitution_regexp" => self.substitution(node),
             "match_regexp" | "quoted_regexp" => {
                 if self.holds_code(node) {
                     self.unread(node);
                 }
             }
             "assignment_expression" => self.assignment(node),
-            "localization_expression" => {
-                let assigned = field == Some("left")
-                    && parent.is_some_and(|parent| parent.kind() == "assignment_expression");
-                if !assigned {
-                    if let Some(inner) = node.named_child(0) {
-                        self.target(inner, None);
-                    }
-                }
-            }
+            "localization_expression" => self.localization(node, field, parent),
             "postinc_expression" | "preinc_expression" | "postdec_expression"
             | "predec_expression" => {
                 if let Some(operand) = node.child_by_field_name("operand").or(node.named_child(0)) {
                     self.target(operand, None);
                 }
             }
-            "undef_expression" => {
-                if let Some(operand) = node.named_child(0) {
-                    self.target(operand, None);
-                    if self.container_of(operand, "INC") {
-                        self.unread(node);
-                    }
-                }
-            }
+            "undef_expression" => self.undef(node),
             "refgen_expression" => {
                 // A reference to the environment may be written through.
                 if node.named_child(0).is_some_and(|inner| self.is_env(inner)) {
                     self.act(Act::Environment);
                 }
             }
-            "pod" => {
-                // A document the grammar starts in the middle of an
-                // expression is no document to Perl.
-                let after_statement = match node.prev_sibling() {
-                    None => true,
-                    Some(before) => {
-                        matches!(self.text(before).trim_end().chars().last(), Some(';' | '}'))
-                    }
-                };
-                let at_top =
-                    parent.is_none_or(|parent| matches!(parent.kind(), "source_file" | "block"));
-                if !after_statement || !at_top {
-                    self.unread(node);
-                }
-            }
+            "pod" => self.pod(node, parent),
             "array" | "hash" | "container_variable" | "slice_container_variable"
                 if self.container_of(node, "INC") =>
             {
@@ -177,6 +111,100 @@ impl<'s> Reader<'s, '_> {
             }
             "scalar" if self.varname(node) == Some("^I") => self.unread(node),
             _ => {}
+        }
+    }
+
+    /// A call with no arguments and no parentheses (`die`, `unlink`), unless
+    /// it only names a sub.
+    fn bare_function(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
+        let parent_kind = parent.map_or("", |parent| parent.kind());
+        let text = self.text(node);
+        // `\&foo` and `defined &foo` name a sub and do not call it;
+        // `sort foo @list` is read where `sort` is.
+        let named_only = matches!(parent_kind, "refgen_expression" | "sort_expression")
+            || (text.starts_with('&')
+                && parent.is_some_and(|parent| {
+                    let name = self.text(parent);
+                    name.starts_with("defined") || name.starts_with("exists")
+                }));
+        if !named_only {
+            let call = self.shape_of(node, node, Vec::new(), None);
+            self.call(&call);
+        }
+    }
+
+    /// `sort NAME LIST` and `sort $by LIST` call a sub by name.
+    fn sort(&mut self, node: Node<'_>) {
+        let by = node.child_by_field_name("callback");
+        if by.is_some_and(|by| by.kind() != "block") {
+            self.unread(node);
+        }
+    }
+
+    /// A backtick string, which the shell runs.
+    fn command_string(&mut self, node: Node<'_>) {
+        let parts = self.literal(node, 1);
+        let script = path(parts.value(), self.text(node));
+        self.act(Act::Script(script));
+    }
+
+    /// `<>` and `<ARGV>` open the files the command line names, as a
+    /// two-argument `open` does.
+    fn readline(&mut self, node: Node<'_>) {
+        let handle = node.named_child(0).map(|handle| self.text(handle).trim());
+        if handle.is_none_or(|handle| handle == "ARGV") {
+            self.unread(node);
+        }
+    }
+
+    /// `s///`, which runs code with the `e` modifier or a code block.
+    fn substitution(&mut self, node: Node<'_>) {
+        let evaluates = node
+            .child_by_field_name("modifiers")
+            .is_some_and(|modifiers| self.text(modifiers).contains('e'));
+        if evaluates || self.holds_code(node) {
+            self.unread(node);
+        }
+    }
+
+    /// `local x`, which sets `x` unless it is the left side of an assignment.
+    fn localization(
+        &mut self,
+        node: Node<'_>,
+        field: Option<&'static str>,
+        parent: Option<Node<'_>>,
+    ) {
+        let assigned = field == Some("left")
+            && parent.is_some_and(|parent| parent.kind() == "assignment_expression");
+        if !assigned {
+            if let Some(inner) = node.named_child(0) {
+                self.target(inner, None);
+            }
+        }
+    }
+
+    /// `undef x`, which sets `x`, and reads `@INC` unread when it is that.
+    fn undef(&mut self, node: Node<'_>) {
+        if let Some(operand) = node.named_child(0) {
+            self.target(operand, None);
+            if self.container_of(operand, "INC") {
+                self.unread(node);
+            }
+        }
+    }
+
+    /// A pod document, which is no document to Perl when the grammar starts
+    /// it in the middle of an expression.
+    fn pod(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
+        let after_statement = match node.prev_sibling() {
+            None => true,
+            Some(before) => {
+                matches!(self.text(before).trim_end().chars().last(), Some(';' | '}'))
+            }
+        };
+        let at_top = parent.is_none_or(|parent| matches!(parent.kind(), "source_file" | "block"));
+        if !after_statement || !at_top {
+            self.unread(node);
         }
     }
 

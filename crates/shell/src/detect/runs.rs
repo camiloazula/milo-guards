@@ -280,6 +280,16 @@ fn split_list(list: Arg, separator: char) -> Vec<Arg> {
     }
 }
 
+/// What a script run by its path from outside the workspace is held to:
+/// whether a temporary folder is outside too, what is said of it, and what
+/// the path names.
+#[derive(Clone, Copy)]
+struct Outside {
+    temp: TempFolders,
+    why: &'static str,
+    kind: PathKind,
+}
+
 impl Checker<'_> {
     /// A shell or interpreter that runs a script the same line writes, so
     /// what it does is not in the line. PowerShell runs a file by `-File`
@@ -613,14 +623,12 @@ impl Checker<'_> {
                         dir,
                         hidden: unit.standing.hidden,
                     };
-                    self.runs_outside_from(
-                        unit,
-                        scope,
-                        file,
-                        TempFolders::Allowed,
-                        SCRIPT_OUTSIDE,
-                        PathKind::File,
-                    );
+                    let outside = Outside {
+                        temp: TempFolders::Allowed,
+                        why: SCRIPT_OUTSIDE,
+                        kind: PathKind::File,
+                    };
+                    self.runs_outside_from(unit, scope, file, outside);
                 }
                 if self.found.len() != before {
                     break;
@@ -644,21 +652,15 @@ impl Checker<'_> {
         why: &'static str,
         kind: PathKind,
     ) {
-        self.runs_outside_from(unit, unit.scope(), script, temp, why, kind);
+        let outside = Outside { temp, why, kind };
+        self.runs_outside_from(unit, unit.scope(), script, outside);
     }
 
     /// [`Self::runs_outside`], for a path read from the folder `scope` says
     /// and not the one `unit` runs in (a file a redirect opens, which the
     /// shell does before the command it is on moves the line).
-    fn runs_outside_from(
-        &mut self,
-        unit: &Unit,
-        scope: Scope<'_>,
-        script: &Arg,
-        temp: TempFolders,
-        why: &'static str,
-        kind: PathKind,
-    ) {
+    fn runs_outside_from(&mut self, unit: &Unit, scope: Scope<'_>, script: &Arg, outside: Outside) {
+        let Outside { temp, why, kind } = outside;
         let temp_ok = temp == TempFolders::Allowed;
         // An init script is judged as the program it is.
         if script.known().is_some_and(settings::is_init_script) {

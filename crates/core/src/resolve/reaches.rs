@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::matching::{picks, same_name};
+use super::places::NameRules;
 use super::windows::known_when_run;
 use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
 use crate::spelling::glob::Dotglob;
@@ -192,11 +193,11 @@ impl Resolver {
         &self,
         folder: &Loc,
         tail: Option<&[String]>,
-        flavour: Flavour,
-        hidden: Dotglob,
+        matching: NameRules,
         place: &Place,
         holding: Holding,
     ) -> Option<Cow<'static, str>> {
+        let NameRules { flavour, hidden } = matching;
         let tail = tail?;
         if matches!(
             place,

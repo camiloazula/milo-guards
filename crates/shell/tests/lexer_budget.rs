@@ -30,7 +30,7 @@ mod common;
 
 use common::windows;
 use milo_guards_shell::testing::{lexed, LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
-use milo_guards_shell::{Assessment, Rule, Shell};
+use milo_guards_shell::{Assessment, Paths, Rule, Shell};
 
 /// The sizes, in KB, each row is read at: from a line its lexer reads far
 /// below the budget to the length limit.
@@ -88,11 +88,58 @@ fn read(answer: &Assessment) -> (Vec<Rule>, &str) {
     (rules, found.first().map_or("", |f| f.reason.as_str()))
 }
 
+/// What is wrong with the line of `head` and `unit` at `kb` KB, read as
+/// cmd: each way it differs from `answer`, the budget or the ceiling.
+fn wrong_at(
+    head: &str,
+    unit: &str,
+    answer: fn(usize) -> Answer,
+    kb: usize,
+    paths: &Paths,
+) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let line = fit(head, unit, kb * 1024);
+    let read_of = lexed(&line, Shell::Cmd, paths);
+    let what = format!("{head:?} then {unit:?} in cmd at {kb} KB");
+    // cmd's grammar is handed the line with a line break after it,
+    // or nothing, when the line is stopped before it is parsed.
+    if read_of.parsed != 0 && read_of.parsed != line.len() + 1 {
+        wrong.push(format!(
+            "{what}: parsed {} bytes of a line of {}",
+            read_of.parsed,
+            line.len()
+        ));
+    }
+    let budget = MAX_LEXED * read_of.parsed + MAX_LEXED_BASE;
+    if read_of.handed > budget + OVERRUN {
+        wrong.push(format!(
+            "{what}: its lexer was handed {} bytes, past the budget of {budget}",
+            read_of.handed
+        ));
+    }
+    if read_of.handed > MOST_HANDED {
+        wrong.push(format!(
+            "{what}: its lexer was handed {} bytes, past the written ceiling of {MOST_HANDED}",
+            read_of.handed
+        ));
+    }
+    let (rules, reason) = read(&read_of.answer);
+    if (read_of.handed > budget) != (reason == STOPPED) {
+        wrong.push(format!(
+            "{what}: handed {} bytes against a budget of {budget}, and says {reason:?}",
+            read_of.handed
+        ));
+    }
+    let (want_rules, want_reason) = answer(kb);
+    if rules != want_rules || reason != want_reason {
+        wrong.push(format!(
+            "{what}: {rules:?} {reason:?}, not {want_rules:?} {want_reason:?}"
+        ));
+    }
+    wrong
+}
+
 #[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
 fn lines_cmd_reads_in_quadratic_time_are_held_to_the_budget_of_what_its_lexer_reads() {
     use Rule::{Overwrite, Unknown, Unreadable};
     // Below the budget the grammar reads each line whole, with an error in
@@ -166,44 +213,7 @@ fn lines_cmd_reads_in_quadratic_time_are_held_to_the_budget_of_what_its_lexer_re
     let mut wrong = Vec::new();
     for (head, unit, answer) in rows {
         for kb in SIZES {
-            let line = fit(head, unit, kb * 1024);
-            let read_of = lexed(&line, Shell::Cmd, &paths);
-            let what = format!("{head:?} then {unit:?} in cmd at {kb} KB");
-            // cmd's grammar is handed the line with a line break after it,
-            // or nothing, when the line is stopped before it is parsed.
-            if read_of.parsed != 0 && read_of.parsed != line.len() + 1 {
-                wrong.push(format!(
-                    "{what}: parsed {} bytes of a line of {}",
-                    read_of.parsed,
-                    line.len()
-                ));
-            }
-            let budget = MAX_LEXED * read_of.parsed + MAX_LEXED_BASE;
-            if read_of.handed > budget + OVERRUN {
-                wrong.push(format!(
-                    "{what}: its lexer was handed {} bytes, past the budget of {budget}",
-                    read_of.handed
-                ));
-            }
-            if read_of.handed > MOST_HANDED {
-                wrong.push(format!(
-                    "{what}: its lexer was handed {} bytes, past the written ceiling of {MOST_HANDED}",
-                    read_of.handed
-                ));
-            }
-            let (rules, reason) = read(&read_of.answer);
-            if (read_of.handed > budget) != (reason == STOPPED) {
-                wrong.push(format!(
-                    "{what}: handed {} bytes against a budget of {budget}, and says {reason:?}",
-                    read_of.handed
-                ));
-            }
-            let (want_rules, want_reason) = answer(kb);
-            if rules != want_rules || reason != want_reason {
-                wrong.push(format!(
-                    "{what}: {rules:?} {reason:?}, not {want_rules:?} {want_reason:?}"
-                ));
-            }
+            wrong.extend(wrong_at(head, unit, answer, kb, &paths));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

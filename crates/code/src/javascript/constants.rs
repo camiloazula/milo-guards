@@ -11,6 +11,16 @@ use super::args::{is_function, record, Args};
 use super::kinds::{kind, Kind, GLOBAL, THIS};
 use super::{end_hashbang, parse, Reader};
 
+/// The names one node binds, for [`Reader::bindings`].
+#[derive(Default)]
+struct Bound {
+    names: Vec<String>,
+    /// Whether the name is read by `note_round` when it is one identifier.
+    read: bool,
+    /// Whether the name is set to a function.
+    callable: bool,
+}
+
 impl Reader<'_> {
     /// Note each string a name is set to anywhere in the code, for the reads
     /// of files ([`Self::read_target`]): by an assignment, or by a loop over
@@ -213,129 +223,160 @@ impl Reader<'_> {
         });
         let mut deep = false;
         for node in found {
-            let mut names = Vec::new();
-            // Whether the name is read by `note_round` when it is one
-            // identifier.
-            let mut read = false;
-            let mut callable = false;
-            match node.kind() {
-                "variable_declarator" => {
-                    // `let x;` binds nothing a read can see.
-                    if node.child_by_field_name("value").is_none() {
-                        continue;
-                    }
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        read = name.kind() == "identifier";
-                    }
-                    callable = node
-                        .child_by_field_name("value")
-                        .is_some_and(|value| is_function(value.kind()));
-                }
-                "assignment_expression" | "augmented_assignment_expression" => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        let mut plain = left;
-                        while plain.kind() == "parenthesized_expression" {
-                            let Some(inner) = plain.named_child(0) else {
-                                break;
-                            };
-                            plain = inner;
-                        }
-                        self.pattern_names(left, &mut names);
-                        read = plain.kind() == "identifier";
-                        // `globalThis.x = …`, `this.x = …`: the global `x`;
-                        // `globalThis[k] = …` is any name.
-                        if let (Some(object), true) = (
-                            left.child_by_field_name("object"),
-                            matches!(left.kind(), "member_expression" | "subscript_expression"),
-                        ) {
-                            let global = self
-                                .qualified(object, 0)
-                                .is_some_and(|name| name == GLOBAL || name == THIS);
-                            if global && left.kind() == "subscript_expression" {
-                                deep = true;
-                            } else if let (true, Some(property)) =
-                                (global, left.child_by_field_name("property"))
-                            {
-                                names.push(self.text(property).to_string());
-                            }
-                        }
-                    }
-                    callable = node
-                        .child_by_field_name("right")
-                        .is_some_and(|value| is_function(value.kind()));
-                }
-                "for_in_statement" => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = left.kind() == "identifier";
-                    }
-                }
-                "update_expression" => {
-                    if let Some(argument) = node.child_by_field_name("argument") {
-                        self.pattern_names(argument, &mut names);
-                    }
-                }
-                "formal_parameters" => self.pattern_names(node, &mut names),
-                "arrow_function" => {
-                    if let Some(parameter) = node.child_by_field_name("parameter") {
-                        self.pattern_names(parameter, &mut names);
-                    }
-                    record(&mut names, all, loose, nested, read);
-                    continue;
-                }
-                "catch_clause" => {
-                    if let Some(parameter) = node.child_by_field_name("parameter") {
-                        self.pattern_names(parameter, &mut names);
-                    }
-                }
-                "function_declaration"
-                | "generator_function_declaration"
-                | "function_expression"
-                | "generator_function"
-                | "class_declaration"
-                | "class" => {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        self.callables.extend(names.iter().cloned());
-                        if node.kind().contains("function") {
-                            self.methods.extend(names.iter().cloned());
-                        }
-                    }
-                }
-                // `{ run() {} }` and a class's methods, `{ run: () => 1 }`.
-                "method_definition" | "pair" => {
-                    let function = node.kind() == "method_definition"
-                        || node
-                            .child_by_field_name("value")
-                            .is_some_and(|value| is_function(value.kind()));
-                    if let (true, Some(key)) = (
-                        function,
-                        node.child_by_field_name("name")
-                            .or_else(|| node.child_by_field_name("key")),
-                    ) {
-                        self.methods.insert(self.text(key).to_string());
-                    }
-                    continue;
-                }
-                "call_expression" => {
-                    deep |= self.nested_bindings(node, all, loose);
-                    // The global object handed to a call (`Object.assign(
-                    // globalThis, {…})`) may have any name set on it.
-                    let args = Args::read(node);
-                    for argument in args.positional {
-                        deep |= self
-                            .qualified(argument, 0)
-                            .is_some_and(|name| name == GLOBAL);
-                    }
-                    continue;
-                }
-                _ => {}
+            let Some(mut bound) = self.bound_by(node, all, loose, &mut deep) else {
+                continue;
+            };
+            if bound.callable {
+                self.callables.extend(bound.names.iter().cloned());
             }
-            if callable {
-                self.callables.extend(names.iter().cloned());
+            record(&mut bound.names, all, loose, nested, bound.read);
+        }
+        deep
+    }
+
+    /// What one node of [`Self::bindings`] binds, or nothing when it binds
+    /// no name a read can see (the methods and calls it notes on the way).
+    /// `deep` is set when a name set on the global object may be any name.
+    fn bound_by(
+        &mut self,
+        node: Node<'_>,
+        all: &mut Vec<String>,
+        loose: &mut Vec<String>,
+        deep: &mut bool,
+    ) -> Option<Bound> {
+        let mut bound = Bound::default();
+        match node.kind() {
+            "variable_declarator" => self.declarator_bound(node, &mut bound)?,
+            "assignment_expression" | "augmented_assignment_expression" => {
+                self.assignment_bound(node, &mut bound, deep);
             }
-            record(&mut names, all, loose, nested, read);
+            "for_in_statement" => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut bound.names);
+                    bound.read = left.kind() == "identifier";
+                }
+            }
+            "update_expression" => {
+                if let Some(argument) = node.child_by_field_name("argument") {
+                    self.pattern_names(argument, &mut bound.names);
+                }
+            }
+            "formal_parameters" => self.pattern_names(node, &mut bound.names),
+            "arrow_function" | "catch_clause" => {
+                if let Some(parameter) = node.child_by_field_name("parameter") {
+                    self.pattern_names(parameter, &mut bound.names);
+                }
+            }
+            "function_declaration"
+            | "generator_function_declaration"
+            | "function_expression"
+            | "generator_function"
+            | "class_declaration"
+            | "class" => self.declared_bound(node, &mut bound),
+            "method_definition" | "pair" => {
+                self.note_method(node);
+                return None;
+            }
+            "call_expression" => {
+                *deep |= self.call_bindings(node, all, loose);
+                return None;
+            }
+            _ => {}
+        }
+        Some(bound)
+    }
+
+    /// The names a declarator binds, or nothing for `let x;`, which binds
+    /// nothing a read can see.
+    fn declarator_bound(&mut self, node: Node<'_>, bound: &mut Bound) -> Option<()> {
+        node.child_by_field_name("value")?;
+        if let Some(name) = node.child_by_field_name("name") {
+            self.pattern_names(name, &mut bound.names);
+            bound.read = name.kind() == "identifier";
+        }
+        bound.callable = node
+            .child_by_field_name("value")
+            .is_some_and(|value| is_function(value.kind()));
+        Some(())
+    }
+
+    /// The names an assignment sets, `deep` set when it sets any global name.
+    fn assignment_bound(&mut self, node: Node<'_>, bound: &mut Bound, deep: &mut bool) {
+        if let Some(left) = node.child_by_field_name("left") {
+            let mut plain = left;
+            while plain.kind() == "parenthesized_expression" {
+                let Some(inner) = plain.named_child(0) else {
+                    break;
+                };
+                plain = inner;
+            }
+            self.pattern_names(left, &mut bound.names);
+            bound.read = plain.kind() == "identifier";
+            // `globalThis.x = …`, `this.x = …`: the global `x`;
+            // `globalThis[k] = …` is any name.
+            if let (Some(object), true) = (
+                left.child_by_field_name("object"),
+                matches!(left.kind(), "member_expression" | "subscript_expression"),
+            ) {
+                let global = self
+                    .qualified(object, 0)
+                    .is_some_and(|name| name == GLOBAL || name == THIS);
+                if global && left.kind() == "subscript_expression" {
+                    *deep = true;
+                } else if let (true, Some(property)) =
+                    (global, left.child_by_field_name("property"))
+                {
+                    bound.names.push(self.text(property).to_string());
+                }
+            }
+        }
+        bound.callable = node
+            .child_by_field_name("right")
+            .is_some_and(|value| is_function(value.kind()));
+    }
+
+    /// The name a function or class declares, noted as callable (and as a
+    /// method, for a function).
+    fn declared_bound(&mut self, node: Node<'_>, bound: &mut Bound) {
+        if let Some(name) = node.child_by_field_name("name") {
+            self.pattern_names(name, &mut bound.names);
+            self.callables.extend(bound.names.iter().cloned());
+            if node.kind().contains("function") {
+                self.methods.extend(bound.names.iter().cloned());
+            }
+        }
+    }
+
+    /// Note the name of `{ run() {} }`, a class's method, or `{ run: () => 1 }`.
+    fn note_method(&mut self, node: Node<'_>) {
+        let function = node.kind() == "method_definition"
+            || node
+                .child_by_field_name("value")
+                .is_some_and(|value| is_function(value.kind()));
+        if let (true, Some(key)) = (
+            function,
+            node.child_by_field_name("name")
+                .or_else(|| node.child_by_field_name("key")),
+        ) {
+            self.methods.insert(self.text(key).to_string());
+        }
+    }
+
+    /// What a call binds, and whether it hands the global object over.
+    fn call_bindings(
+        &mut self,
+        node: Node<'_>,
+        all: &mut Vec<String>,
+        loose: &mut Vec<String>,
+    ) -> bool {
+        let mut deep = self.nested_bindings(node, all, loose);
+        // The global object handed to a call (`Object.assign(
+        // globalThis, {…})`) may have any name set on it.
+        let args = Args::read(node);
+        for argument in args.positional {
+            deep |= self
+                .qualified(argument, 0)
+                .is_some_and(|name| name == GLOBAL);
         }
         deep
     }

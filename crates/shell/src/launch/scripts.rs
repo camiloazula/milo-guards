@@ -276,6 +276,16 @@ fn script_to_read(
     }
 }
 
+/// What launches a script: the program, the shell it runs the script in, whether
+/// it runs it in a folder the line does not name, and how deep the line is.
+#[derive(Clone, Copy)]
+pub(super) struct Launching<'a> {
+    pub(super) key: &'a str,
+    pub(super) shell: Shell,
+    pub(super) elsewhere: bool,
+    pub(super) depth: usize,
+}
+
 /// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
 /// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
 /// `elsewhere` says it runs it in a folder the line does not name (`git
@@ -285,12 +295,15 @@ fn script_to_read(
 pub(super) fn add_script(
     split: &mut Split,
     unit: Unit,
-    key: &str,
-    shell: Shell,
+    launching: Launching<'_>,
     (script, source_of): (Arg, Source),
-    elsewhere: bool,
-    depth: usize,
 ) {
+    let Launching {
+        key,
+        shell,
+        elsewhere,
+        depth,
+    } = launching;
     // A shell started with the option on (`bash -O dotglob -c`,
     // `zsh -o globdots -c`) runs its script with it on.
     let is_posix_shell = is_shell(key) && shell == Shell::Posix;

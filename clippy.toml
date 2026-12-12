@@ -11,10 +11,23 @@
 check-incompatible-msrv-in-tests = true
 
 # A function of more lines than this (blank and comment lines not counted)
-# is flagged by `too_many_lines` (Cargo.toml, [workspace.lints.clippy]).
-# Clippy's default is 100; this is lowered toward it as long functions are
-# split, never raised.
-too-many-lines-threshold = 150
+# fails `too_many_lines` (Cargo.toml, [workspace.lints.clippy]). It is
+# clippy's default, and it only goes down, never up.
+too-many-lines-threshold = 100
+
+# Branching and nesting in one function, as clippy scores it. Clippy's default;
+# it only goes down, never up.
+cognitive-complexity-threshold = 25
+
+# Parameters of one function, `self` counted. The lowest value every function
+# passes (clippy's default is 7): a function past it takes a small struct for
+# the parameters that go together. It only goes down, never up; 5 is the aim.
+too-many-arguments-threshold = 6
+
+# Bool fields in a struct and bool parameters of a function. It only goes
+# down, never up.
+max-struct-bools = 3
+max-fn-params-bools = 2
 
 # unwrap/expect/panic are idiomatic inside tests; only flag them in
 # production code paths.

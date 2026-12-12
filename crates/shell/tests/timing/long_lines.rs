@@ -91,14 +91,111 @@ pub(crate) fn fit(unit: &str, head: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
+/// `open` nested to fill `size` bytes, closed by `)` after an `echo`.
+fn nested(open: &str, size: usize) -> String {
+    let count = (size - 4) / (open.len() + 1);
+    format!("{}echo{}", open.repeat(count), ")".repeat(count))
+}
+
+/// The separator that ends a command in `shell`: `;` is one in POSIX shell
+/// and PowerShell, and a space in cmd, where `&` is.
+fn chain(shell: Shell) -> &'static str {
+    match shell {
+        Shell::Cmd => "echo x & ",
+        _ => "echo x; ",
+    }
+}
+
+/// The shapes a real or a broken line takes, each as a function of its size.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a table of line shapes, one row each"
+)]
+fn shapes(shell: Shell) -> [(&'static str, Grown); 21] {
+    let chain = chain(shell);
+    [
+        ("a chain", Box::new(move |size| fit(chain, "", "", size))),
+        (
+            "a pipeline",
+            Box::new(|size| fit("echo x | ", "", "cat", size)),
+        ),
+        (
+            "a conjunction",
+            Box::new(|size| fit("echo x && ", "", "echo", size)),
+        ),
+        ("one word", Box::new(|size| fit("a", "echo ", "", size))),
+        (
+            "a quote left open",
+            Box::new(|size| fit("a", "echo '", "", size)),
+        ),
+        ("a string", Box::new(|size| fit("a", "echo \"", "\"", size))),
+        ("redirects", Box::new(|size| fit("echo >a; ", "", "", size))),
+        // Each redirect of a command is read once, whatever the redirects
+        // before it on the same command.
+        (
+            "redirects on one command",
+            Box::new(|size| fit(" > a", "echo y", "", size)),
+        ),
+        ("brackets", Box::new(|size| fit("[", "echo ", "", size))),
+        (
+            "substitutions left open",
+            Box::new(|size| fit("$(", "echo ", "", size)),
+        ),
+        (
+            "parentheses nested",
+            Box::new(move |size| nested("(", size)),
+        ),
+        (
+            "substitutions nested",
+            Box::new(move |size| nested("$(", size)),
+        ),
+        (
+            "blocks left open",
+            Box::new(|size| fit("if x; then ", "", "", size)),
+        ),
+        (
+            "loops left open",
+            Box::new(|size| fit("for i in a b; do ", "", "", size)),
+        ),
+        (
+            "here-documents left open",
+            Box::new(|size| fit("cat <<EOF; ", "", "", size)),
+        ),
+        // Each name a stop is given is matched against the processes the
+        // system needs and the ones that protect it.
+        (
+            "pkill operands",
+            Box::new(|size| fit(" x", "pkill", "", size)),
+        ),
+        (
+            "pkill -f operands",
+            Box::new(|size| fit(" x", "pkill -f", "", size)),
+        ),
+        (
+            "killall operands",
+            Box::new(|size| fit(" x", "killall", "", size)),
+        ),
+        (
+            "Stop-Process names",
+            Box::new(|size| fit(",x", "Stop-Process -Name x", "", size)),
+        ),
+        // Each splat of a table the line writes out binds its entries:
+        // as many as a splat binds, and a table too big to bind.
+        (
+            "splats of a table",
+            Box::new(|size| fit("Set-Content @p; ", &splatted(16), "", size)),
+        ),
+        (
+            "splats of a big table",
+            Box::new(|size| fit("Set-Content @p; ", &splatted(at(1500, size)), "", size)),
+        ),
+    ]
+}
+
 #[test]
 #[cfg_attr(
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
-)]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
 )]
 fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     let _serial = serial();
@@ -109,96 +206,6 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     // redirect the option reads another way is judged both ways, and a line
     // with a loop or a function body is read a second time; that doubles
     // both lengths alike.
-    let nested = |open: &str, size: usize| {
-        let count = (size - 4) / (open.len() + 1);
-        format!("{}echo{}", open.repeat(count), ")".repeat(count))
-    };
-    // The separator that ends a command in `shell`: `;` is one in POSIX shell
-    // and PowerShell, and a space in cmd, where `&` is.
-    let chain = |shell: Shell| match shell {
-        Shell::Cmd => "echo x & ",
-        _ => "echo x; ",
-    };
-    let shapes = |shell: Shell| -> [(&str, Grown); 21] {
-        let chain = chain(shell);
-        [
-            ("a chain", Box::new(move |size| fit(chain, "", "", size))),
-            (
-                "a pipeline",
-                Box::new(|size| fit("echo x | ", "", "cat", size)),
-            ),
-            (
-                "a conjunction",
-                Box::new(|size| fit("echo x && ", "", "echo", size)),
-            ),
-            ("one word", Box::new(|size| fit("a", "echo ", "", size))),
-            (
-                "a quote left open",
-                Box::new(|size| fit("a", "echo '", "", size)),
-            ),
-            ("a string", Box::new(|size| fit("a", "echo \"", "\"", size))),
-            ("redirects", Box::new(|size| fit("echo >a; ", "", "", size))),
-            // Each redirect of a command is read once, whatever the redirects
-            // before it on the same command.
-            (
-                "redirects on one command",
-                Box::new(|size| fit(" > a", "echo y", "", size)),
-            ),
-            ("brackets", Box::new(|size| fit("[", "echo ", "", size))),
-            (
-                "substitutions left open",
-                Box::new(|size| fit("$(", "echo ", "", size)),
-            ),
-            (
-                "parentheses nested",
-                Box::new(move |size| nested("(", size)),
-            ),
-            (
-                "substitutions nested",
-                Box::new(move |size| nested("$(", size)),
-            ),
-            (
-                "blocks left open",
-                Box::new(|size| fit("if x; then ", "", "", size)),
-            ),
-            (
-                "loops left open",
-                Box::new(|size| fit("for i in a b; do ", "", "", size)),
-            ),
-            (
-                "here-documents left open",
-                Box::new(|size| fit("cat <<EOF; ", "", "", size)),
-            ),
-            // Each name a stop is given is matched against the processes the
-            // system needs and the ones that protect it.
-            (
-                "pkill operands",
-                Box::new(|size| fit(" x", "pkill", "", size)),
-            ),
-            (
-                "pkill -f operands",
-                Box::new(|size| fit(" x", "pkill -f", "", size)),
-            ),
-            (
-                "killall operands",
-                Box::new(|size| fit(" x", "killall", "", size)),
-            ),
-            (
-                "Stop-Process names",
-                Box::new(|size| fit(",x", "Stop-Process -Name x", "", size)),
-            ),
-            // Each splat of a table the line writes out binds its entries:
-            // as many as a splat binds, and a table too big to bind.
-            (
-                "splats of a table",
-                Box::new(|size| fit("Set-Content @p; ", &splatted(16), "", size)),
-            ),
-            (
-                "splats of a big table",
-                Box::new(|size| fit("Set-Content @p; ", &splatted(at(1500, size)), "", size)),
-            ),
-        ]
-    };
     // PowerShell reads brackets and loops it cannot parse only to a count:
     // the openers left open, counted before it parses, and the recoveries
     // its grammar makes.
@@ -233,54 +240,39 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-#[test]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "the guard keeps no clock; only this test times it, to catch an explosion"
-)]
-#[cfg_attr(
-    any(coverage, debug_assertions),
-    ignore = "timing: `just timing` runs it in an optimized build"
-)]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
-fn wrappers_that_build_their_command_are_read_in_time() {
-    let _serial = serial();
-    // `parallel` builds a line for each job from its command and its values,
-    // and `wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`, `limactl
-    // shell`, `sem` and the other runners read their words as a command.
-    // An optimized build reads each in a tenth of the bound or less.
-    const LIMIT: Duration = Duration::from_secs(2);
-    let values = |count: usize, each: usize| {
-        (0..count)
-            .map(|at| format!("{at:0each$}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let rows = [
+/// `count` numbers of `each` digits, joined by spaces.
+fn padded_numbers(count: usize, each: usize) -> String {
+    (0..count)
+        .map(|at| format!("{at:0each$}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Lines of wrappers, runners and archivers that build their command, each long.
+#[allow(clippy::too_many_lines, reason = "a table of lines, one row each")]
+fn wrapper_rows() -> Vec<String> {
+    vec![
         // Every value put in at each of many replacement strings.
         format!(
             "parallel echo {} ::: {}",
             "{}".repeat(8_000),
-            values(255, 120)
+            padded_numbers(255, 120)
         ),
         format!(
             "parallel echo {} ::: {}",
             "{1}".repeat(5_000),
-            values(255, 120)
+            padded_numbers(255, 120)
         ),
         // A long command run with many values.
         format!(
             "parallel echo {} ::: {}",
             "a".repeat(60_000),
-            values(255, 4)
+            padded_numbers(255, 4)
         ),
         format!(
             "parallel -q echo {} ::: {}",
             "a b ".repeat(15_000),
-            values(255, 4)
+            padded_numbers(255, 4)
         ),
         // Replacement strings that never close.
         format!("parallel echo {} ::: a b", "{".repeat(64_000)),
@@ -297,7 +289,11 @@ fn wrappers_that_build_their_command_are_read_in_time() {
         format!("parallel echo{}", " :::".repeat(15_000)),
         format!("parallel echo{}", " ::: a b".repeat(7_000)),
         format!("parallel{}", " ::: a".repeat(10_000)),
-        format!("parallel ::: {} ::: {}", "a".repeat(30_000), values(255, 4)),
+        format!(
+            "parallel ::: {} ::: {}",
+            "a".repeat(30_000),
+            padded_numbers(255, 4)
+        ),
         // Many options.
         format!("parallel{} echo ::: a", " --jo x".repeat(9_000)),
         format!("parallel{} echo ::: a", " -j 1".repeat(12_000)),
@@ -430,7 +426,26 @@ fn wrappers_that_build_their_command_are_read_in_time() {
         format!("{}rm -rf ~", "xterm -e ".repeat(7_000)),
         format!("wt{}", " nt cmd /c rd \\;".repeat(3_500)),
         format!("psexec{} cmd", " -i".repeat(20_000)),
-    ];
+    ]
+}
+
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the guard keeps no clock; only this test times it, to catch an explosion"
+)]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn wrappers_that_build_their_command_are_read_in_time() {
+    let _serial = serial();
+    // `parallel` builds a line for each job from its command and its values,
+    // and `wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`, `limactl
+    // shell`, `sem` and the other runners read their words as a command.
+    // An optimized build reads each in a tenth of the bound or less.
+    const LIMIT: Duration = Duration::from_secs(2);
+    let rows = wrapper_rows();
     for line in &rows {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
         let started = Instant::now();

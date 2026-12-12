@@ -11,6 +11,17 @@ use crate::unit::walk::{referenced, Assigned, OpensFrom, Start, Went};
 use crate::unit::Arg;
 use crate::{Rule, Shell};
 
+/// What [`Split::opens_before`] places a redirect from: the folder the body
+/// starts in, where the line stays, the body's units, and how many `cd`s had
+/// been read and how many this shell had run when the statement began.
+pub(crate) struct OpensBefore {
+    pub(crate) start: OpensFrom,
+    pub(crate) stays: OpensFrom,
+    pub(crate) units: Range<usize>,
+    pub(crate) moved_before: usize,
+    pub(crate) moves_before: usize,
+}
+
 impl Split {
     /// Note that the variable `name` is set from what runs in `inside` and
     /// from the variables `value` names.
@@ -114,15 +125,14 @@ impl Split {
     /// that may not have run, the redirect still opens from where it started;
     /// a later run of a file it wrote is also judged from where the line
     /// began (see [`Locations::elsewhere`]).
-    pub(crate) fn opens_before(
-        &mut self,
-        start: OpensFrom,
-        stays: OpensFrom,
-        units: Range<usize>,
-        moved_before: usize,
-        moves_before: usize,
-        by_folder: bool,
-    ) -> OpensFrom {
+    pub(crate) fn opens_before(&mut self, before: OpensBefore, by_folder: bool) -> OpensFrom {
+        let OpensBefore {
+            start,
+            stays,
+            units,
+            moved_before,
+            moves_before,
+        } = before;
         let moved = self.cds.in_shell != moves_before;
         let mut dirs = if by_folder {
             self.function_starts(units, moved_before)

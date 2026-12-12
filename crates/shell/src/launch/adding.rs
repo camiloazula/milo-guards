@@ -10,8 +10,8 @@ use super::{
     fish_files, fish_launch, inner, is_assignment_word, is_ruby, keeps_its_words, launch,
     loads_foreign, named, note_stepped_assignments, opens_group, repeat_opens_only, ruby_moved,
     runs_variable, sets_environment, split_input, start, starts_command, tools, wrappers,
-    zip_options, Hands, Launch, Launched, Operands, ShellFamily, MAX_FISH_CODES, MAX_FORKS,
-    MULTI_CALL,
+    zip_options, Hands, Launch, Launched, Launching, Operands, ShellFamily, MAX_FISH_CODES,
+    MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
 use crate::said::Said;
@@ -27,10 +27,9 @@ pub(super) fn add_launched(
     mut unit: Unit,
     depth: usize,
     wrappers: usize,
-    given: Option<Launch>,
+    mut given: Option<Launch>,
 ) {
     unit.depth = depth;
-    let mut given = given;
     for used in 0..wrappers {
         let left = wrappers - used;
         let Some((read, key, launched)) = read_program(split, unit, depth, left, &mut given) else {
@@ -73,7 +72,17 @@ pub(super) fn add_launched(
                 unit = replaced(split, &unit, &key, *replacement);
             }
             Launch::Script(shell, script, source) | Launch::Elsewhere(shell, script, source) => {
-                add_script(split, unit, &key, shell, (script, source), elsewhere, depth);
+                add_script(
+                    split,
+                    unit,
+                    Launching {
+                        key: &key,
+                        shell,
+                        elsewhere,
+                        depth,
+                    },
+                    (script, source),
+                );
                 return;
             }
             Launch::Commands {
@@ -104,17 +113,6 @@ pub(super) fn add_launched(
             Launch::Unread(script) => {
                 unread_script(split, &script);
                 split.push(unit);
-                return;
-            }
-            // `python3 < <(curl -s https://x)`: the code it reads is a
-            // download, as `python3 <(curl -s https://x)` runs one.
-            Launch::Reads(_)
-                if unit
-                    .stdin
-                    .as_ref()
-                    .is_some_and(|input| input.text() == crate::posix::DOWNLOADED_INPUT) =>
-            {
-                add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
                 return;
             }
             Launch::Reads(reads) => {
@@ -601,6 +599,16 @@ fn add_inline(
 
 /// Add `unit`, the program `key` that runs the code it reads from its input.
 fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth: usize) {
+    // `python3 < <(curl -s https://x)`: the code it reads is a download, as
+    // `python3 <(curl -s https://x)` runs one.
+    if unit
+        .stdin
+        .as_ref()
+        .is_some_and(|input| input.text() == crate::posix::DOWNLOADED_INPUT)
+    {
+        add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
+        return;
+    }
     // An interpreter given a here-document or here-string of plain text
     // reads that as its code, unless node is also told to load code from a
     // `data:` URL first: that code runs and is not read, so the line stays

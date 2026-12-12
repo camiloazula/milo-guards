@@ -515,20 +515,10 @@ impl Reader<'_> {
                 "os.path.expanduser" | "os.path.abspath" | "os.path.normpath" | "os.path.realpath"
                 | "os.fspath" | "os.fsdecode" | "str",
             ) => first(self),
-            Some("os.path.expandvars") => {
-                let Some(text) = first(self).value() else {
-                    return Parts::unknown();
-                };
-                let expanded = if let Some(rest) = text
-                    .strip_prefix("$HOME")
-                    .or_else(|| text.strip_prefix("${HOME}"))
-                {
-                    (!rest.contains('$')).then(|| format!("~{rest}"))
-                } else {
-                    (!text.contains(['$', '%'])).then_some(text)
-                };
-                expanded.map_or_else(Parts::unknown, Parts::whole)
-            }
+            Some("os.path.expandvars") => first(self)
+                .value()
+                .and_then(|text| expand_vars(&text))
+                .map_or_else(Parts::unknown, Parts::whole),
             Some("os.path.join") => self.joined_args(String::new(), &args, level),
             Some("os.path.dirname") => first(self)
                 .value()
@@ -539,85 +529,94 @@ impl Reader<'_> {
                 .map_or_else(Parts::unknown, Parts::whole),
             Some("tempfile.gettempdir") => whole("/tmp"),
             Some("tempfile.mkdtemp") => whole("/tmp/x"),
-            _ => {
-                let (Some(attribute), Some(receiver)) = (
-                    function.child_by_field_name("attribute"),
-                    function.child_by_field_name("object"),
-                ) else {
-                    return Parts::unknown();
-                };
-                let literal = matches!(receiver.kind(), "string" | "concatenated_string");
-                match self.text(attribute) {
-                    "expanduser" | "resolve" | "absolute" => self.parts(receiver, level + 1),
-                    "joinpath" => {
-                        let start = self.parts(receiver, level + 1);
-                        if !start.whole {
-                            return start;
-                        }
-                        self.joined_args(start.text, &args, level)
-                    }
-                    "with_name" => {
-                        let Some(parent) = self.value(receiver, level + 1) else {
-                            return Parts::unknown();
-                        };
-                        let parent = join(&parent, "..");
-                        match args.positional.first().copied() {
-                            Some(node) => {
-                                let name = self.parts(node, level + 1);
-                                Parts {
-                                    text: join(&parent, &name.text),
-                                    whole: name.whole,
-                                }
-                            }
-                            None => Parts::unknown(),
-                        }
-                    }
-                    // `'/home/me/.ssh/{}'.format(name)`: the text before the
-                    // first field.
-                    "format" if literal => {
-                        let template = self.parts(receiver, level + 1);
-                        match (template.whole, template.text.find('{')) {
-                            (true, Some(at)) => Parts::partial(template.text[..at].to_string()),
-                            (true, None) => template,
-                            (false, _) => Parts::unknown(),
-                        }
-                    }
-                    // `'/'.join(['/home/me/.ssh', name])`.
-                    "join" if literal => {
-                        let separator = self.parts(receiver, level + 1);
-                        let list = args
-                            .positional
-                            .first()
-                            .copied()
-                            .filter(|list| matches!(list.kind(), "list" | "tuple"));
-                        let (true, Some(list)) = (separator.whole, list) else {
-                            return Parts::unknown();
-                        };
-                        let mut cursor = list.walk();
-                        let items: Vec<Node<'_>> = list
-                            .named_children(&mut cursor)
-                            .filter(|item| item.kind() != "comment")
-                            .collect();
-                        let mut text = String::new();
-                        for (at, item) in items.into_iter().enumerate() {
-                            if at > 0 {
-                                text.push_str(&separator.text);
-                            }
-                            let part = self.parts(item, level + 1);
-                            text.push_str(&part.text);
-                            if self.constants.over(self.cache.constants_on, &text) {
-                                return Parts::unknown();
-                            }
-                            if !part.whole {
-                                return Parts::partial(text);
-                            }
-                        }
-                        Parts::whole(text)
-                    }
-                    _ => Parts::unknown(),
+            _ => self.parts_of_method(function, &args, level),
+        }
+    }
+
+    /// The text of a call of a method of a value (`base.joinpath(x)`).
+    fn parts_of_method(&mut self, function: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let (Some(attribute), Some(receiver)) = (
+            function.child_by_field_name("attribute"),
+            function.child_by_field_name("object"),
+        ) else {
+            return Parts::unknown();
+        };
+        let literal = matches!(receiver.kind(), "string" | "concatenated_string");
+        match self.text(attribute) {
+            "expanduser" | "resolve" | "absolute" => self.parts(receiver, level + 1),
+            "joinpath" => {
+                let start = self.parts(receiver, level + 1);
+                if !start.whole {
+                    return start;
+                }
+                self.joined_args(start.text, args, level)
+            }
+            "with_name" => self.parts_of_with_name(receiver, args, level),
+            // `'/home/me/.ssh/{}'.format(name)`: the text before the
+            // first field.
+            "format" if literal => {
+                let template = self.parts(receiver, level + 1);
+                match (template.whole, template.text.find('{')) {
+                    (true, Some(at)) => Parts::partial(template.text[..at].to_string()),
+                    (true, None) => template,
+                    (false, _) => Parts::unknown(),
                 }
             }
+            // `'/'.join(['/home/me/.ssh', name])`.
+            "join" if literal => self.parts_of_join(receiver, args, level),
+            _ => Parts::unknown(),
         }
+    }
+
+    /// `path.with_name(name)`: the parent of `receiver`, then the name.
+    fn parts_of_with_name(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let Some(parent) = self.value(receiver, level + 1) else {
+            return Parts::unknown();
+        };
+        let parent = join(&parent, "..");
+        match args.positional.first().copied() {
+            Some(node) => {
+                let name = self.parts(node, level + 1);
+                Parts {
+                    text: join(&parent, &name.text),
+                    whole: name.whole,
+                }
+            }
+            None => Parts::unknown(),
+        }
+    }
+
+    /// `separator.join([a, b])` over a list or tuple written out.
+    fn parts_of_join(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let separator = self.parts(receiver, level + 1);
+        let list = args
+            .positional
+            .first()
+            .copied()
+            .filter(|list| matches!(list.kind(), "list" | "tuple"));
+        let (true, Some(list)) = (separator.whole, list) else {
+            return Parts::unknown();
+        };
+        let mut cursor = list.walk();
+        let items: Vec<Node<'_>> = list
+            .named_children(&mut cursor)
+            .filter(|item| item.kind() != "comment")
+            .collect();
+        let mut text = String::new();
+        for (at, item) in items.into_iter().enumerate() {
+            if at > 0 {
+                text.push_str(&separator.text);
+            }
+            let part = self.parts(item, level + 1);
+            text.push_str(&part.text);
+            if self.constants.over(self.cache.constants_on, &text) {
+                return Parts::unknown();
+            }
+            if !part.whole {
+                return Parts::partial(text);
+            }
+        }
+        Parts::whole(text)
     }
 
     /// An argument as the rules take a path: its text, or what it is made of
@@ -638,5 +637,18 @@ impl Reader<'_> {
             None if args.splat => Some(Arg::Unknown("*args".to_string())),
             None => None,
         }
+    }
+}
+
+/// `os.path.expandvars` over a text: `$HOME` becomes `~`, and a text with any
+/// other variable is not worked out.
+fn expand_vars(text: &str) -> Option<String> {
+    if let Some(rest) = text
+        .strip_prefix("$HOME")
+        .or_else(|| text.strip_prefix("${HOME}"))
+    {
+        (!rest.contains('$')).then(|| format!("~{rest}"))
+    } else {
+        (!text.contains(['$', '%'])).then(|| text.to_string())
     }
 }

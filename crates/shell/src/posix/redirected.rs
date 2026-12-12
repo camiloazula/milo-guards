@@ -9,7 +9,7 @@ use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
 use crate::posix::kinds;
-use crate::unit::{OpensFrom, Split, Stage, Written};
+use crate::unit::{OpensBefore, OpensFrom, Split, Stage, Written};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,19 +87,23 @@ impl RedirectedRun<'_> {
             Body::Compound => match &self.tail {
                 // The last command of a list: after the earlier ones.
                 Some(tail) => split.opens_before(
-                    tail.here.clone(),
-                    tail.now.clone(),
-                    tail.first..self.own.end,
-                    tail.moved,
-                    tail.moves,
+                    OpensBefore {
+                        start: tail.here.clone(),
+                        stays: tail.now.clone(),
+                        units: tail.first..self.own.end,
+                        moved_before: tail.moved,
+                        moves_before: tail.moves,
+                    },
                     by_folder,
                 ),
                 None => split.opens_before(
-                    self.here.clone(),
-                    OpensFrom::Line,
-                    self.own.clone(),
-                    self.moved_before,
-                    self.moves_before,
+                    OpensBefore {
+                        start: self.here.clone(),
+                        stays: OpensFrom::Line,
+                        units: self.own.clone(),
+                        moved_before: self.moved_before,
+                        moves_before: self.moves_before,
+                    },
                     by_folder,
                 ),
             },

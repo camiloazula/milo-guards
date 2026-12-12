@@ -22,6 +22,24 @@ use crate::posix::kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
+/// The function a call is made from, and the functions the scan follows by
+/// their names.
+#[derive(Clone, Copy)]
+struct Caller<'a> {
+    from: usize,
+    index: &'a HashMap<&'a str, usize>,
+}
+
+/// A call to the function `to` from the function `from`: whether it starts a
+/// copy in the background, and the words it passes.
+#[derive(Clone, Copy)]
+struct Edge<'a> {
+    from: usize,
+    to: usize,
+    forks: bool,
+    args: &'a [Node<'a>],
+}
+
 /// Where a command stands in a function's body.
 #[derive(Clone, Default)]
 struct Scope {
@@ -101,7 +119,11 @@ impl Walker<'_> {
             let Some(&from) = index.get(unit::text(name, self.source)) else {
                 continue;
             };
-            self.calls_in(*body, Scope::default(), from, &index, &varies, &mut calls);
+            let caller = Caller {
+                from,
+                index: &index,
+            };
+            self.calls_in(*body, Scope::default(), &caller, &varies, &mut calls);
         }
         let mut graph = vec![Vec::new(); names.len()];
         for call in &calls {
@@ -177,24 +199,30 @@ impl Walker<'_> {
         &mut self,
         body: Node<'_>,
         outer: Scope,
-        from: usize,
-        index: &HashMap<&str, usize>,
+        caller: &Caller<'_>,
         varies: &HashSet<usize>,
         calls: &mut Vec<Call>,
     ) {
+        let Caller { from, index } = *caller;
         let mut stack = vec![(body, outer)];
         let mut cursor = body.walk();
         while let Some((node, scope)) = stack.pop() {
             if node.kind() == kinds::COMMAND {
                 match self.called(node, index) {
                     Some(Called::Function { to, forks, args }) => {
-                        calls.push(self.placed(&scope, from, to, forks, &args, varies));
+                        let edge = Edge {
+                            from,
+                            to,
+                            forks,
+                            args: &args,
+                        };
+                        calls.push(self.placed(&scope, &edge, varies));
                     }
                     // What `eval` runs stands where the `eval` does.
                     Some(Called::Eval { line, forks }) => {
                         let mut scope = scope.clone();
                         scope.forks |= forks;
-                        self.eval_calls(&line, scope, from, index, calls);
+                        self.eval_calls(&line, scope, caller, calls);
                     }
                     None => {}
                 }
@@ -216,14 +244,7 @@ impl Walker<'_> {
 
     /// The calls in `line`, which `eval` runs at `scope`: read as a line of
     /// its own, each command at its own place in it.
-    fn eval_calls(
-        &mut self,
-        line: &str,
-        scope: Scope,
-        from: usize,
-        index: &HashMap<&str, usize>,
-        calls: &mut Vec<Call>,
-    ) {
+    fn eval_calls(&mut self, line: &str, scope: Scope, caller: &Caller<'_>, calls: &mut Vec<Call>) {
         // The walk reads the same line, and says when it is too deep or too
         // long to read.
         if self.depth >= unit::MAX_DEPTH || line.len() > unit::MAX_LEN {
@@ -269,7 +290,7 @@ impl Walker<'_> {
             statement_redirects: None,
             counters: std::cell::OnceCell::new(),
         };
-        walker.calls_in(root, scope, from, index, &varies, calls);
+        walker.calls_in(root, scope, caller, &varies, calls);
     }
 
     /// A call to `to` from `from` with `args`, standing at `scope`: guarded
@@ -278,15 +299,13 @@ impl Walker<'_> {
     /// the loop's variable (`walk "$d"`); in such a loop it starts many
     /// copies otherwise, or when the loop is over the arguments and it passes
     /// two or more words, which may grow with each copy.
-    fn placed(
-        &self,
-        scope: &Scope,
-        from: usize,
-        to: usize,
-        forks: bool,
-        args: &[Node<'_>],
-        varies: &HashSet<usize>,
-    ) -> Call {
+    fn placed(&self, scope: &Scope, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
+        let Edge {
+            from,
+            to,
+            forks,
+            args,
+        } = *edge;
         let mut many = scope.many;
         let mut guarded = scope.conditional && args.iter().any(|arg| varies.contains(&arg.id()));
         if scope.loops.is_some() {

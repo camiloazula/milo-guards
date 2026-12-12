@@ -356,8 +356,10 @@ mod tests {
             name("CD:~0,2", true),
             Name::Part { nothing: false }
         ));
-        // An ordinary variable may not be defined, and a dynamic one is not
-        // with extensions off.
+    }
+
+    #[test]
+    fn an_ordinary_variable_may_not_be_defined_and_a_dynamic_one_is_not_with_extensions_off() {
         for ordinary in ["PATH", "HOMEDRIVE", "USERPROFILE", "TEMP", "COMSPEC", "OS"] {
             assert!(matches!(
                 name(&format!("{ordinary}:~0,0"), true),

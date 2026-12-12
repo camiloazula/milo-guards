@@ -18,6 +18,8 @@ use super::Reader;
 /// `require`.
 struct Call<'t> {
     node: Node<'t>,
+    /// The node of what it calls.
+    function: Node<'t>,
     args: Args<'t>,
     name: Option<String>,
     requires: Option<Source<'t>>,
@@ -58,6 +60,7 @@ impl Reader<'_> {
         };
         let call = Call {
             node,
+            function,
             args,
             name,
             requires,
@@ -68,7 +71,7 @@ impl Reader<'_> {
             Some(Kind::DenoCommand) => self.on_deno_command(&call),
             Some(Kind::Argv) => self.on_argv(&call),
             _ => {
-                self.on_kind(kind, &call, function, field, above, before);
+                self.on_kind(kind, &call, field, above, before);
                 None
             }
         };
@@ -129,13 +132,11 @@ impl Reader<'_> {
     }
 
     /// The calls that do nothing from a folder of their own, by their kind;
-    /// `before` is how many acts there were before the call, and `function`
-    /// what it calls.
+    /// `before` is how many acts there were before the call.
     fn on_kind<'t>(
         &mut self,
         kind: Option<Kind>,
         call: &Call<'t>,
-        function: Node<'t>,
         field: Option<&str>,
         above: &[Ancestor<'t>],
         before: usize,
@@ -184,10 +185,10 @@ impl Reader<'_> {
             Some(Kind::Eval) => self.on_eval(call, above),
             Some(Kind::Require) => self.on_require(call, field, above),
             None => {
-                self.method(function, call.name.as_deref(), call.node);
+                self.method(call.function, call.name.as_deref(), call.node);
                 // A call the reader does not know is given a path.
                 if self.reading.acts.len() == before {
-                    self.unmodeled(function, call.name.as_deref(), &call.args, call.node);
+                    self.unmodeled(call.function, call.name.as_deref(), &call.args, call.node);
                 }
             }
             Some(Kind::Script | Kind::Spawn | Kind::DenoCommand | Kind::Argv) => {}

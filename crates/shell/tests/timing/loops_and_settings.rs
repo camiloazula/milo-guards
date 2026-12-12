@@ -10,10 +10,6 @@ use milo_guards_shell::Shell;
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
 fn loops_and_function_bodies_that_run_again_elsewhere_are_read_in_linear_time() {
     let _serial = serial();
     // Each unit and redirect of a loop with a `cd`, or of a function body a
@@ -59,6 +55,16 @@ fn loops_and_function_bodies_that_run_again_elsewhere_are_read_in_linear_time() 
             )
         });
     }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn each_call_and_cd_of_a_loop_or_function_body_is_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
     for (what, part, tail) in [
         (
             "for … cd …; done…",
@@ -133,6 +139,16 @@ fn loops_and_function_bodies_that_run_again_elsewhere_are_read_in_linear_time() 
             )
         });
     }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn repeat_bodies_nested_to_the_length_of_the_line_are_read_in_linear_time() {
+    let _serial = serial();
+    let (shell, paths) = (Shell::Posix, posix());
     // The grammar reads a `repeat`'s body as the commands after it, so its
     // bodies nest as deep as the line is long.
     for (what, open, close) in [

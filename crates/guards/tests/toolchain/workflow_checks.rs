@@ -65,31 +65,9 @@ jobs:
       - run: just oldest-rust
 ";
 
-#[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one test over many cases, read top to bottom"
-)]
-fn a_workflow_is_held_to_the_two_versions() {
-    assert_eq!(
-        check_workflow(CI, SAMPLE, "1.99.1", "1.90", NIGHTLY),
-        Ok(())
-    );
-    let read = lines(SAMPLE);
-    let inputs: Vec<(Option<&str>, &str)> = read
-        .iter()
-        .filter_map(|(_, line)| match line {
-            Line::Key(key) if key.key == "toolchain" => Some((key.job(), key.value.as_str())),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        inputs,
-        [(Some("verify"), "1.99.1"), (Some("oldest-rust"), "1.90")]
-    );
-    // The oldest-rust job is held in ci.yml alone.
-    assert!(check_workflow("release.yml", SAMPLE, "1.99.1", "1.90", NIGHTLY).is_err());
-    let forms = [
+/// Workflows of the sample with one way to pick another Rust put in, each refused.
+fn refused_forms() -> Vec<(&'static str, String)> {
+    vec![
         ("the job removed", SAMPLE.split("  oldest-rust:").next().unwrap_or_default().to_string()),
         (
             "the job's override another version",
@@ -184,8 +162,12 @@ fn a_workflow_is_held_to_the_two_versions() {
                 1,
             ),
         ),
-    ];
-    let more = [
+    ]
+}
+
+/// More workflows of the sample with a way to pick another Rust put in, each refused.
+fn more_refused_forms() -> Vec<(&'static str, String)> {
+    vec![
         (
             "an install step after a step name written as a block",
             SAMPLE.replacen(
@@ -250,14 +232,12 @@ fn a_workflow_is_held_to_the_two_versions() {
                 1,
             ),
         ),
-    ];
-    for (what, workflow) in forms.into_iter().chain(more) {
-        assert_ne!(workflow, SAMPLE, "{what}: the form was not put in");
-        let checked = check_workflow(CI, &workflow, "1.99.1", "1.90", NIGHTLY);
-        assert!(checked.is_err(), "{what} is not refused");
-    }
-    // What does not pick a Rust is read and let through.
-    let allowed = [
+    ]
+}
+
+/// Workflows of the sample with something put in that does not pick a Rust, each let through. What does not pick a Rust is read and let through.
+fn allowed_forms() -> Vec<(&'static str, String)> {
+    vec![
         (
             "rustup in a step's name",
             SAMPLE.replacen(
@@ -290,8 +270,36 @@ fn a_workflow_is_held_to_the_two_versions() {
                 1,
             ),
         ),
-    ];
-    for (what, workflow) in allowed {
+    ]
+}
+
+#[test]
+fn a_workflow_is_held_to_the_two_versions() {
+    assert_eq!(
+        check_workflow(CI, SAMPLE, "1.99.1", "1.90", NIGHTLY),
+        Ok(())
+    );
+    let read = lines(SAMPLE);
+    let inputs: Vec<(Option<&str>, &str)> = read
+        .iter()
+        .filter_map(|(_, line)| match line {
+            Line::Key(key) if key.key == "toolchain" => Some((key.job(), key.value.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        inputs,
+        [(Some("verify"), "1.99.1"), (Some("oldest-rust"), "1.90")]
+    );
+    // The oldest-rust job is held in ci.yml alone.
+    assert!(check_workflow("release.yml", SAMPLE, "1.99.1", "1.90", NIGHTLY).is_err());
+    for (what, workflow) in refused_forms().into_iter().chain(more_refused_forms()) {
+        assert_ne!(workflow, SAMPLE, "{what}: the form was not put in");
+        let checked = check_workflow(CI, &workflow, "1.99.1", "1.90", NIGHTLY);
+        assert!(checked.is_err(), "{what} is not refused");
+    }
+    // What does not pick a Rust is read and let through.
+    for (what, workflow) in allowed_forms() {
         assert_ne!(workflow, SAMPLE, "{what}: the form was not put in");
         assert_eq!(
             check_workflow(CI, &workflow, "1.99.1", "1.90", NIGHTLY),
