@@ -14,6 +14,15 @@ body:
       label: What should happen
     validations:
       required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The input
+      description: >-
+        What the guard was given: the line and its shell, the path, the URL or
+        the code and its language, with the Paths and the crate version. As a
+        case line is best (CONTRIBUTING.md, Case files).
+      render: text
   - type: dropdown
     id: size
     attributes:

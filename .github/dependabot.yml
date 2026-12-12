@@ -1,0 +1,20 @@
+# Keeps the actions the workflows use up to date. Each is pinned to a commit
+# SHA with its version in a comment (ci.yml), and Dependabot moves both
+# together: a pull request a week at most, every action in one.
+#
+# Cargo is not listed. tree-sitter moves only with its callers
+# (GUIDELINES.md), the tools' lockfiles must hold every package at the
+# workspace's version (`crates/guards/tests/contract.rs`), which a bump of
+# Cargo.lock alone breaks, and `just advisories` (CI's `advisories` job)
+# already reports a dependency with a known vulnerability.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI:"
