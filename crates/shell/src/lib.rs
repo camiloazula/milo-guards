@@ -1,5 +1,5 @@
 //! Reads a shell command line and says whether it is safe to run without
-//! asking, or risky and why: [`classify`]; and whether it only reads,
+//! asking, or risky and why: [`judge`]; and whether it only reads,
 //! changes something or cannot be told: [`effect`].
 //!
 //! It works in three steps:
@@ -37,7 +37,7 @@
 //! lands, the folder it runs from) and what each found, with a `Display` that
 //! draws it as a short tree for a person to read.
 //!
-//! [`locate`] gives [`classify`]'s findings with where in the line each is:
+//! [`locate`] gives [`judge`]'s findings with where in the line each is:
 //! the byte range of the line, as given, that the finding is about, the
 //! word as written or the part of the line that holds it ([`Located`],
 //! [`Covers`]).
@@ -124,7 +124,7 @@ impl Shell {
     }
 }
 
-/// What [`classify`] concluded about a command line: safe, or risky with
+/// What [`judge`] concluded about a command line: safe, or risky with
 /// every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
@@ -255,6 +255,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }
@@ -264,8 +266,8 @@ impl milo_guards_core::RuleName for Rule {
 /// finds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
-    /// What [`classify`] and [`explain`] judge.
-    Classify,
+    /// What [`judge`] and [`explain`] judge.
+    Judge,
     /// Where in the line each finding is, for [`locate`]: the walk keeps
     /// where each part of the line is.
     Locate,
@@ -274,7 +276,7 @@ enum Purpose {
     Effect,
 }
 
-/// A line read once: split into units and judged by the rules. [`classify`],
+/// A line read once: split into units and judged by the rules. [`judge`],
 /// [`effect`] and [`explain`] each take their answer from it, so they cannot
 /// disagree about what the units are or what they found.
 struct Reading {
@@ -376,13 +378,30 @@ impl Reading {
 }
 
 /// Judge `command`, run by `shell` with the directories in `paths`.
+///
+/// The arguments are in the order of the other functions of this crate
+/// (`locate`, `effect`, `explain`, `effect_paths`): the command, the shell,
+/// then the paths. Each guard's `judge` takes its input first, then what it
+/// needs besides, in its own order.
+#[must_use = "the assessment is the answer: it says whether the line is safe"]
+pub fn judge(command: &str, shell: Shell, paths: &Paths) -> Assessment {
+    Reading::new(command, shell, paths, Purpose::Judge)
+        .judged
+        .found
+        .into_iter()
+        .collect()
+}
+
+/// Judge `command`, run by `shell` with the directories in `paths`.
+///
+/// This is [`judge`] under its old name, kept for one release.
+#[deprecated(
+    since = "0.4.0",
+    note = "renamed `judge`, which takes the same arguments: `judge(command, shell, paths)`"
+)]
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn classify(command: &str, shell: Shell, paths: &Paths) -> Assessment {
-    assessed(
-        Reading::new(command, shell, paths, Purpose::Classify)
-            .judged
-            .found,
-    )
+    judge(command, shell, paths)
 }
 
 /// A finding of [`locate`], and where in the line it is.
@@ -391,7 +410,7 @@ pub fn classify(command: &str, shell: Shell, paths: &Paths) -> Assessment {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Located {
-    /// The finding, as [`classify`] gives it.
+    /// The finding, as [`judge`] gives it.
     pub finding: Finding,
     /// The bytes of the line, as the caller passed it, that the finding is
     /// about: `&line[range]` never panics. Never empty unless the line is.
@@ -403,13 +422,13 @@ pub struct Located {
     pub covers: Covers,
 }
 
-/// Judge `command` as [`classify`] does, and say where in it each finding
+/// Judge `command` as [`judge`] does, and say where in it each finding
 /// is: the byte range of the line, as given, that the finding is about.
 ///
-/// It gives [`classify`]'s findings, in the same order, from the same
-/// reading of the line: [`classify`] is this without the ranges, and a test
+/// It gives [`judge`]'s findings, in the same order, from the same
+/// reading of the line: [`judge`] is this without the ranges, and a test
 /// holds the two equal for every case the guard is tested with. A caller
-/// that only wants the answer calls [`classify`], which keeps nothing the
+/// that only wants the answer calls [`judge`], which keeps nothing the
 /// ranges need.
 ///
 /// A range covers the finding's target ([`Covers::Target`]) where the rule
@@ -451,32 +470,21 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
     located::locate(command, &reading)
 }
 
-/// The answer [`classify`] gives for a line it found `findings` in: safe
-/// when there are none. The one place findings become an answer, so the
-/// `__testing` feature's read of a line answers what `classify` does.
-fn assessed(findings: Vec<Finding>) -> Assessment {
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
-}
-
 /// Say whether `command`, run by `shell` with the directories in `paths`,
 /// only reads, changes something, or cannot be told.
 ///
-/// It is a second answer beside [`classify`], not a rule: safe and reads
+/// It is a second answer beside [`judge`], not a rule: safe and reads
 /// only are different things (`mkdir build` is safe and [`Effect::Changes`];
 /// `cat ~/.ssh/id_ed25519` is [`Effect::ReadsOnly`]). A line that only reads
 /// says where it reads: [`Reach::Workspace`] when every place is inside a
 /// workspace folder, a temporary file or the null device, and
 /// [`Reach::Beyond`] when any is not. It comes from the same
-/// split as `classify`, so what is a unit, a wrapper or a nested script is
+/// split as `judge`, so what is a unit, a wrapper or a nested script is
 /// the same in both, and a caller reads both answers. What cannot be read
 /// is [`Effect::Unknown`], never reads-only.
 ///
 /// ```
-/// use milo_guards_shell::{classify, effect, Effect, Paths, Reach, Shell};
+/// use milo_guards_shell::{judge, effect, Effect, Paths, Reach, Shell};
 ///
 /// let paths = Paths::new("/work/app", "/home/me", ["/work/app"]);
 /// let stays = Effect::ReadsOnly(Reach::Workspace);
@@ -486,7 +494,7 @@ fn assessed(findings: Vec<Finding>) -> Assessment {
 /// assert_eq!(effect("cat ~/.ssh/id_ed25519", Shell::Posix, &paths), beyond);
 /// assert_eq!(effect("ls", Shell::Posix, &Paths::new("/etc", "/home/me", ["/work/app"])), beyond);
 /// // Safe, and it changes the disk.
-/// assert!(classify("mkdir build", Shell::Posix, &paths).is_safe());
+/// assert!(judge("mkdir build", Shell::Posix, &paths).is_safe());
 /// assert_eq!(effect("mkdir build", Shell::Posix, &paths), Effect::Changes);
 /// // A program only known when it runs is not reads-only.
 /// assert_eq!(effect("$CMD", Shell::Posix, &paths), Effect::Unknown);
@@ -502,8 +510,8 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
 /// off, the shell and nesting it came from, its place in a pipeline) and the
 /// findings each produced, beside the line's own.
 ///
-/// It is [`classify`] with the reasoning kept: both take their answer from
-/// one reading, so [`Explanation::findings`] is what `classify` reports and
+/// It is [`judge`] with the reasoning kept: both take their answer from
+/// one reading, so [`Explanation::findings`] is what `judge` reports and
 /// [`Explanation::assessment`] is its answer. `Display` prints a short
 /// indented tree a person can read in a terminal or paste into an issue;
 /// building it prints nothing.
@@ -522,7 +530,7 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
 /// ```
 #[must_use = "the explanation is the answer: it shows how the line was read"]
 pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
-    let reading = Reading::new(command, shell, paths, Purpose::Classify);
+    let reading = Reading::new(command, shell, paths, Purpose::Judge);
     explain::explanation(command, shell, &reading)
 }
 

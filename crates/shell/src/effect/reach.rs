@@ -164,7 +164,15 @@ impl Context<'_> {
                 !self.resolver.inside_workspace(from, shell)
                     || self.resolver.named_secret(None, from, shell).is_some()
             }
-            _ => true,
+            Place::Temp { exact: true }
+            | Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Session(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => true,
         };
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.
@@ -283,7 +291,7 @@ impl Context<'_> {
         {
             place = Place::Unknown;
         }
-        self.record(shell, from, joined, place, how);
+        self.record(shell, from, joined, place.clone(), how);
         if matches!(place, Place::Unknown) {
             Kind::Unknown
         } else {

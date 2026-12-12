@@ -1,5 +1,6 @@
 //! The directories a guard judges paths against.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -32,7 +33,7 @@ use crate::resolve::Prepared;
 /// let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
 /// assert_eq!(paths.home.to_str(), Some("/home/me"));
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Paths {
     /// Where the work happens: relative paths resolve from here.
@@ -111,7 +112,7 @@ pub struct Paths {
 /// let link = &paths.links.as_slice()[0];
 /// assert_eq!(link.target.as_deref().and_then(|t| t.to_str()), Some("/home/me/.ssh"));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Link {
     /// The link itself, spelled like the workspace folders.
@@ -283,19 +284,19 @@ impl<'a> IntoIterator for &'a Links {
 /// assert_eq!(paths.protected[0].words, "the agent's settings");
 /// assert_eq!(paths.protected[1].kind, milo_guards_core::ProtectedKind::File);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Protected {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,
     /// What a reason calls it, such as `the agent's settings`: it follows
     /// `deletes` or `writes to` in the reason.
-    pub words: &'static str,
+    pub words: Cow<'static, str>,
     /// Whether it is a file or a folder.
     pub kind: ProtectedKind,
 }
 
 /// Whether a [`Protected`] path, or a [`Secret`] one, is a file or a folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProtectedKind {
     /// A file: nothing below it, so a pattern is read only as far as its name.
     File,
@@ -335,7 +336,7 @@ pub enum ProtectedKind {
 ///
 /// - a recursive read or copy of a folder that holds one (`grep -r KEY .`,
 ///   `tar czf x.tgz .`, `cp -r . /tmp/b`) is safe to the shell guard's
-///   `classify`, which names only the home directory, a folder holding it
+///   `judge`, which names only the home directory, a folder holding it
 ///   and the root of a disk; its `effect` answers `ReadsOnly(Reach::Beyond)`
 ///   for a line that only reads so (`grep -r KEY .`, where the archive and
 ///   the copy are `Changes`). Once a secret is named inside the workspace, every reader that
@@ -366,14 +367,14 @@ pub enum ProtectedKind {
 /// assert_eq!(paths.secrets[0].words, "the project's environment file");
 /// assert_eq!(paths.secrets[1].kind, ProtectedKind::Folder);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Secret {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,
     /// What a reason calls it, such as `the project's environment file`: it
     /// follows `reads` in the reason (`reads the project's environment
     /// file`), as `your SSH keys` does in `reads your SSH keys`.
-    pub words: &'static str,
+    pub words: Cow<'static, str>,
     /// Whether it is a file or a folder.
     pub kind: ProtectedKind,
 }
@@ -384,10 +385,10 @@ impl Secret {
     /// As for [`Protected::file`], a folder marked as a file opens patterns
     /// below its name; when unsure, use [`Secret::folder`].
     #[must_use]
-    pub fn file(path: impl Into<PathBuf>, words: &'static str) -> Self {
+    pub fn file(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
             path: path.into(),
-            words,
+            words: words.into(),
             kind: ProtectedKind::File,
         }
     }
@@ -395,10 +396,10 @@ impl Secret {
     /// A folder whose every file holds a secret, and the words a reason calls
     /// it by.
     #[must_use]
-    pub fn folder(path: impl Into<PathBuf>, words: &'static str) -> Self {
+    pub fn folder(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
             path: path.into(),
-            words,
+            words: words.into(),
             kind: ProtectedKind::Folder,
         }
     }
@@ -412,20 +413,20 @@ impl Protected {
     /// a file as a folder only adds noise (`**/*.rs` is a finding). When
     /// unsure, use [`Protected::folder`].
     #[must_use]
-    pub fn file(path: impl Into<PathBuf>, words: &'static str) -> Self {
+    pub fn file(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
             path: path.into(),
-            words,
+            words: words.into(),
             kind: ProtectedKind::File,
         }
     }
 
     /// A protected folder and the words a reason calls it by.
     #[must_use]
-    pub fn folder(path: impl Into<PathBuf>, words: &'static str) -> Self {
+    pub fn folder(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
             path: path.into(),
-            words,
+            words: words.into(),
             kind: ProtectedKind::Folder,
         }
     }
@@ -487,7 +488,7 @@ impl Paths {
     /// of a working directory spelled `/mnt/c/Users/me/repo`, as spelled.
     ///
     /// ```
-    /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+    /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
     ///
     /// // Git Bash: the directories spelled as it spells them, its mount `/`.
     /// let paths = Paths::new("/c/Users/me/dev/repo", "/c/Users/me", ["/c/Users/me/dev/repo"])
@@ -497,13 +498,13 @@ impl Paths {
     /// assert_eq!(place("/c/Users/me/dev/repo/src/main.rs"), Place::Inside);
     /// assert_eq!(
     ///     place("/c/Users/me/.ssh/id_rsa"),
-    ///     Place::Sensitive("your SSH keys", Sensitivity::Secret)
+    ///     Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     /// );
-    /// assert_eq!(place("/c/Windows"), Place::Top("a system folder"));
+    /// assert_eq!(place("/c/Windows"), Place::Top(TopKind::System));
     /// ```
     ///
     /// ```
-    /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+    /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
     ///
     /// // WSL: the Windows drives are under `/mnt`, the Windows home is `C:\Users\me`.
     /// let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
@@ -513,7 +514,7 @@ impl Paths {
     /// let place = |path| resolver.place(Spelling::Plain(path), Flavour::Posix);
     /// assert_eq!(
     ///     place("/mnt/c/Users/me/.ssh/id_rsa"),
-    ///     Place::Sensitive("your SSH keys", Sensitivity::Secret)
+    ///     Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     /// );
     /// assert_eq!(place("/mnt/c/Users/me"), Place::Home { exact: true });
     /// ```

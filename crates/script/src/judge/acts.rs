@@ -1,0 +1,344 @@
+//! Judging one act of the code: a delete, a write, a move, a link, a change of
+//! mode, a read, each against the place it lands, as the shell guard judges
+//! the same act.
+
+use super::{
+    glob, Act, Arg, Finding, Judge, Place, Rule, CHANGES_OWNER, CHANGES_PERMISSIONS, CONTENTS,
+    DELETE_INSIDE, DOWNLOAD_FIRST, ENVIRONED, EVERYONE_CHANGES, HANDED, LOADS_OUTSIDE, LOST,
+    MOVED_OFF, PARTIAL, RUNS_DOWNLOADED, SHARE_READ, UNPLACED_READ, UNREAD, WRITES_OVER_DISK,
+};
+
+impl Judge {
+    /// Judge one act.
+    ///
+    /// `unplaced` is whether the code is in a directory only known when it
+    /// runs: a path that counts from there, and a program or a command run
+    /// from there, is only known when it runs too.
+    pub(super) fn perform(&mut self, act: Act, depth: usize, unplaced: bool) {
+        self.judged += 1;
+        match act {
+            Act::Remove(_)
+            | Act::Write(_)
+            | Act::Read(_)
+            | Act::ReadTree(_)
+            | Act::Opaque(_)
+            | Act::Move { .. }
+            | Act::Link { .. }
+            | Act::Chmod { .. }
+            | Act::Chown(_) => self.file_act(&act, unplaced),
+            Act::Chdir(path) => self.cd(&path),
+            Act::In(dir, acts) => {
+                let outer = self.here.clone();
+                let unplaced = after(unplaced, std::slice::from_ref(&dir));
+                self.cd(&dir);
+                for act in acts {
+                    self.perform(act, depth, unplaced);
+                }
+                self.here = outer;
+            }
+            Act::Script(script) => self.script(&script, unplaced),
+            Act::Program(words) => self.program(&words, unplaced),
+            Act::Code(language, text) => self.apply(language, &text, depth + 1, unplaced, false),
+            Act::Unread(code) => self.add(Rule::Unknown, UNREAD, Some(code)),
+            Act::Downloaded(code) => {
+                self.findings.push(Finding {
+                    rule: Rule::RunDownloaded,
+                    reason: RUNS_DOWNLOADED.to_string(),
+                    target: Some(code.clone()),
+                    instead: Some(DOWNLOAD_FIRST.to_string()),
+                });
+                self.add(Rule::Unknown, UNREAD, Some(code));
+            }
+            Act::Loads(code) => self.add(Rule::Unknown, LOADS_OUTSIDE, Some(code)),
+            Act::Environment => {}
+            Act::Started(acts) => {
+                self.add(Rule::Unknown, ENVIRONED, None);
+                for act in acts {
+                    self.perform(act, depth, unplaced);
+                }
+            }
+        }
+    }
+
+    /// An act on files, judged where the code is, and from each folder a
+    /// move that may have failed left it in: what that finds beyond what is
+    /// found where the code is says so (`… if a cd before it failed or did
+    /// not run`), as the shell guard says it for a unit after a `cd`.
+    pub(super) fn file_act(&mut self, act: &Act, unplaced: bool) {
+        let before = self.findings.len();
+        self.on_files(act, unplaced, true);
+        let mut mine: Vec<Finding> = self.findings[before..].to_vec();
+        if matches!(act, Act::Write(_)) {
+            self.written.append(&mut mine);
+            mine.clone_from(&self.written);
+        }
+        let others = self.moved_off();
+        if others.is_empty() {
+            return;
+        }
+        let own = self.findings.len();
+        let saved = self.here.clone();
+        for folder in others {
+            self.judged += 1;
+            self.here.dir = folder;
+            let from = self.findings.len();
+            self.on_files(act, unplaced, false);
+            for mut found in self.findings.split_off(from) {
+                if mine.contains(&found) {
+                    continue;
+                }
+                found.reason.push_str(MOVED_OFF);
+                if !self.findings[own..].contains(&found) {
+                    self.findings.push(found);
+                }
+            }
+        }
+        self.here = saved;
+    }
+
+    /// What an act on files finds where the code is. `doubts` says whether a
+    /// read of a path the guard cannot name says so (`unknown`), which is
+    /// said once, from where the code is.
+    pub(super) fn on_files(&mut self, act: &Act, unplaced: bool, doubts: bool) {
+        match act {
+            Act::Remove(path) => self.delete(path),
+            Act::Write(path) => self.write(path),
+            Act::Read(path) => {
+                let doubt = read_doubt(path, unplaced).filter(|_| doubts);
+                self.read(path, false, doubt, doubts);
+            }
+            Act::ReadTree(path) => {
+                let doubt = read_doubt(path, unplaced).filter(|_| doubts);
+                self.read(path, true, doubt, doubts);
+            }
+            Act::Opaque(path) => self.read(path, false, doubts.then_some(HANDED), doubts),
+            Act::Move { from, to } => {
+                self.move_away(from);
+                self.lands(from, to);
+            }
+            Act::Link { target, link } => {
+                self.links_to(target);
+                self.lands(target, link);
+            }
+            Act::Chmod { path, mode } => self.chmod(path, mode),
+            Act::Chown(path) => self.permissions(path, CHANGES_OWNER),
+            _ => {}
+        }
+    }
+
+    /// A delete of `path`, as `rm -rf PATH` is judged.
+    pub(super) fn delete(&mut self, path: &Arg) {
+        match self.place_name(path) {
+            place if place.harmless() => {}
+            Place::Disk => self.add_about(Rule::WipeDisk, "deletes a disk", path),
+            place => {
+                let reason = format!("deletes {}", place.words());
+                let instead = beyond_workspace(place).then(|| DELETE_INSIDE.to_string());
+                self.findings.push(Finding {
+                    rule: Rule::Delete,
+                    reason,
+                    target: Some(path.text().to_string()),
+                    instead,
+                });
+            }
+        }
+    }
+
+    /// What a move takes away from where it was: anything beyond the
+    /// workspace and its temporary files is lost there.
+    pub(super) fn move_away(&mut self, from: &Arg) {
+        match self.place_name(from) {
+            place if place.harmless() => {}
+            place => self.add_about(Rule::Delete, format!("moves {}", place.words()), from),
+        }
+    }
+
+    /// A write into the file `path`, as a redirect's is judged.
+    pub(super) fn write(&mut self, path: &Arg) {
+        match self.place(path, true) {
+            place if place.harmless() => {}
+            Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
+            Place::Disk => self.add_about(Rule::WipeDisk, WRITES_OVER_DISK, path),
+            Place::Outside => {
+                self.add_about(
+                    Rule::Overwrite,
+                    "writes to a file outside the workspace",
+                    path,
+                );
+            }
+            Place::Unknown => {
+                self.add_about(
+                    Rule::Overwrite,
+                    "writes to a file only known when it runs",
+                    path,
+                );
+            }
+            place => self.add_about(
+                Rule::Overwrite,
+                format!("writes to {}", place.words()),
+                path,
+            ),
+        }
+    }
+
+    /// What a move or a link of `source` to `destination` writes: the
+    /// destination, as a file, and the name the source lands at in it when
+    /// it is a folder, which may be a protected path or a file a tool runs
+    /// on its own.
+    pub(super) fn lands(&mut self, source: &Arg, destination: &Arg) {
+        self.write(destination);
+        let Some(text) = destination.known() else {
+            return;
+        };
+        let separators = self.flavour.separators();
+        let leaf = match source.known() {
+            Some(text) => match text.trim_end_matches(separators).rsplit(separators).next() {
+                None | Some("" | "." | ".." | "~") => CONTENTS.to_string(),
+                Some(name) => name.to_string(),
+            },
+            None => "*".to_string(),
+        };
+        if leaf == CONTENTS {
+            return;
+        }
+        let folder = text.trim_end_matches(separators);
+        // A trailing separator, `.` and `..` can only be a folder.
+        let folder_for_sure = text.ends_with(separators)
+            || matches!(text.rsplit(separators).next(), Some("." | ".."));
+        let landing = Arg::Known(format!("{folder}/{leaf}"));
+        let target = destination.text().to_string();
+        if let Place::Protected(words) = self.place(&landing, true) {
+            self.add(
+                Rule::Overwrite,
+                format!("writes to {words}"),
+                Some(target.clone()),
+            );
+        }
+        if folder_for_sure && !glob::has_wildcard(&leaf) {
+            let words = self.known(&landing).and_then(|text| {
+                let text = self.normal(&text);
+                let spelling = self.spelling(&text)?;
+                self.resolver.startup(spelling, self.flavour, false)
+            });
+            if let Some(words) = words {
+                self.add(Rule::Overwrite, format!("writes to {words}"), Some(target));
+            }
+        }
+    }
+
+    /// A link to `target`: a later write or delete of the link lands on it.
+    pub(super) fn links_to(&mut self, target: &Arg) {
+        let place = self.place(target, false);
+        if !place.harmless() && !matches!(place, Place::Workspace { exact: true }) {
+            self.add_about(
+                Rule::Overwrite,
+                format!("links to {}", place.words()),
+                target,
+            );
+        }
+    }
+
+    pub(super) fn chmod(&mut self, path: &Arg, mode: &Arg) {
+        let everyone = mode.known().is_some_and(|mode| {
+            matches!(mode, "777" | "0777" | "666" | "0666" | "a=rwx" | "o=rwx")
+                || mode.split(',').any(|clause| {
+                    clause.contains('+')
+                        && (clause.starts_with('a') || clause.starts_with('o'))
+                        && clause.contains('w')
+                })
+        });
+        if everyone {
+            self.add_about(Rule::Permissions, EVERYONE_CHANGES, path);
+        }
+        self.permissions(path, CHANGES_PERMISSIONS);
+    }
+
+    pub(super) fn permissions(&mut self, path: &Arg, verb: &str) {
+        match self.place(path, false) {
+            place if place.harmless() => {}
+            Place::Workspace { exact: true } => {}
+            place => self.add_about(Rule::Permissions, format!("{verb} {}", place.words()), path),
+        }
+    }
+
+    /// A read of `path`, a folder read all the way down when `recursive`.
+    /// A key it names is `read_secret`; else a path the guard cannot name,
+    /// or cannot place, is `unknown` for the `doubt` it carries, or for
+    /// [`PARTIAL`] when it cannot be placed (`unplaceable` says whether to
+    /// say so).
+    pub(super) fn read(
+        &mut self,
+        path: &Arg,
+        recursive: bool,
+        doubt: Option<&str>,
+        unplaceable: bool,
+    ) {
+        if let Some(words) = self.secret(path) {
+            self.add_about(Rule::ReadSecret, format!("reads {words}"), path);
+            return;
+        }
+        if recursive {
+            if let Some(words) = self.holder(path) {
+                self.add_about(
+                    Rule::ReadSecret,
+                    format!("reads {words}, and the keys in it"),
+                    path,
+                );
+                return;
+            }
+        }
+        // A share of another machine, which is offered the user's Windows
+        // login, holds what the server gives: the guard cannot say.
+        if self.windows()
+            && path
+                .known()
+                .is_some_and(|text| milo_guards_core::spelling::network(text, self.flavour))
+        {
+            self.add_about(Rule::Unknown, SHARE_READ, path);
+            return;
+        }
+        if let Some(doubt) = doubt {
+            self.add_about(Rule::Unknown, doubt, path);
+        } else if self.lost(path) {
+            self.add_about(Rule::Unknown, LOST, path);
+        } else if unplaceable && path.known().is_some() && self.place(path, false) == Place::Unknown
+        {
+            self.add_about(Rule::Unknown, PARTIAL, path);
+        }
+    }
+}
+
+/// Whether `place` is beyond the workspace: the home directory, a top-level
+/// or system folder, a folder holding the workspace, or anywhere else
+/// outside it.
+pub(super) fn beyond_workspace(place: Place) -> bool {
+    matches!(
+        place,
+        Place::Outside | Place::Home { .. } | Place::Top(_) | Place::Workspace { exact: false }
+    )
+}
+
+/// Whether the code is still in a directory only known when it runs after
+/// the moves `dirs` from a start that was (`unplaced`) or was not: an
+/// absolute folder places it, one below where it was or above it (`..`)
+/// keeps it where it was, and one only known when it runs leaves it
+/// unplaced.
+pub(super) fn after(unplaced: bool, dirs: &[Arg]) -> bool {
+    dirs.iter().fold(unplaced, |state, dir| match dir.known() {
+        Some(text) if text.starts_with(['/', '~']) => false,
+        Some(_) => state,
+        None => true,
+    })
+}
+
+/// Why a read of `path` is `unknown`, if it is: the path is only known when
+/// the code runs, or known in part, or counts from a directory only known
+/// when it runs (`unplaced`). A key it names is said as `read_secret`
+/// instead.
+pub(super) fn read_doubt(path: &Arg, unplaced: bool) -> Option<&'static str> {
+    match path.known() {
+        None => Some(PARTIAL),
+        Some(text) if unplaced && !text.starts_with(['/', '~']) => Some(UNPLACED_READ),
+        Some(_) => None,
+    }
+}

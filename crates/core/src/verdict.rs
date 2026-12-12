@@ -18,15 +18,49 @@ use std::hash::Hash;
 /// The trait is called `RuleName`, not `Rule`, so that it never clashes with
 /// a guard's enum when both are in scope, as they are at the root of the
 /// front-door crate.
-pub trait RuleName: Copy + Eq + Hash + Debug {
+pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
+    /// Every rule of the guard, in the order its design page lists them.
+    const ALL: &'static [Self];
+
     /// The rule's stable name on the wire (`delete`, `wipe_disk`). It never
     /// changes once a caller uses it, whatever the variant is called in
     /// code.
     fn name(self) -> &'static str;
+
+    /// The rule with this wire name, for a caller that reads rule names from
+    /// its own policy config; `None` for a name that is no rule's.
+    ///
+    /// ```
+    /// use milo_guards_core::RuleName;
+    ///
+    /// #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    /// enum Rule {
+    ///     Delete,
+    ///     WipeDisk,
+    /// }
+    ///
+    /// impl RuleName for Rule {
+    ///     const ALL: &'static [Self] = &[Self::Delete, Self::WipeDisk];
+    ///
+    ///     fn name(self) -> &'static str {
+    ///         match self {
+    ///             Self::Delete => "delete",
+    ///             Self::WipeDisk => "wipe_disk",
+    ///         }
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(Rule::from_name("wipe_disk"), Some(Rule::WipeDisk));
+    /// assert_eq!(Rule::from_name("Delete"), None);
+    /// ```
+    #[must_use]
+    fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|rule| rule.name() == name)
+    }
 }
 
 /// What a guard concluded about what an agent is about to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[must_use = "an assessment says whether it is safe to proceed: read it"]
 pub enum Assessment<R> {
     /// No rule found anything: it can be done without asking.
@@ -54,6 +88,36 @@ impl<R> Assessment<R> {
         match self {
             Self::Safe => &[],
             Self::Risky(findings) => findings,
+        }
+    }
+}
+
+/// An assessment of findings: [`Safe`](Assessment::Safe) when there are none,
+/// otherwise [`Risky`](Assessment::Risky) with every one, in order, none
+/// dropped or merged. Collecting never builds a `Risky` with an empty list.
+///
+/// ```
+/// use milo_guards_core::{Assessment, Finding};
+///
+/// let none: Assessment<&str> = Vec::new().into_iter().collect();
+/// assert!(none.is_safe());
+///
+/// let one = Finding {
+///     rule: "delete",
+///     reason: "deletes your home directory".to_string(),
+///     target: None,
+///     instead: None,
+/// };
+/// let risky: Assessment<&str> = [one].into_iter().collect();
+/// assert_eq!(risky.findings().len(), 1);
+/// ```
+impl<R> FromIterator<Finding<R>> for Assessment<R> {
+    fn from_iter<I: IntoIterator<Item = Finding<R>>>(findings: I) -> Self {
+        let findings: Vec<Finding<R>> = findings.into_iter().collect();
+        if findings.is_empty() {
+            Self::Safe
+        } else {
+            Self::Risky(findings)
         }
     }
 }

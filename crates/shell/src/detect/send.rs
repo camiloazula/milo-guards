@@ -9,6 +9,7 @@
 //! from one of them. Reading one on this machine is nothing; only sending it
 //! is.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use self::secrets::Lookup;
@@ -43,8 +44,6 @@ const GPG: &str = "your GPG keys";
 const HOME: &str = "your home directory";
 /// A folder that holds the workspace, which may hold an `.env` file.
 const WORKSPACE: &str = "your workspace";
-/// What core calls the root of a disk, which holds the home directory.
-const ROOT: &str = "the root of the disk";
 
 /// The ends of an `.env` file's name that make it a template, committed
 /// with the code: `.env.example`.
@@ -69,7 +68,7 @@ const LOST: &str = "a path only known when it runs";
 /// A secret found, as a reason says it and as the line wrote it.
 #[derive(Debug, Clone)]
 struct Hit {
-    words: &'static str,
+    words: Cow<'static, str>,
     target: String,
     /// The argument of the line that names it, told by where it is in
     /// memory while the argument is there to be told (see

@@ -9,7 +9,7 @@ mod common;
 mod noise;
 
 use common::{posix, windows};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 use noise::paths_for;
 
 mod folders_and_copies;
@@ -43,7 +43,7 @@ fn unreadable(line: &str, shell: Shell) -> bool {
     } else {
         windows()
     };
-    classify(line, shell, &paths)
+    judge(line, shell, &paths)
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable)
@@ -53,7 +53,7 @@ fn unreadable(line: &str, shell: Shell) -> bool {
 /// reason the finding gives): a limit is pinned by its own reason, so the
 /// line need not read once the limit is not in the way.
 fn stopped_by(line: &str, shell: Shell, why: &str) -> bool {
-    classify(line, shell, &paths_for(shell))
+    judge(line, shell, &paths_for(shell))
         .findings()
         .iter()
         .any(|finding| finding.rule == Rule::Unreadable && finding.reason.contains(why))

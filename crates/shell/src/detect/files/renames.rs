@@ -1,5 +1,7 @@
 //! A rename or a link: the new name of each source, and where a write through a link lands.
 
+use milo_guards_core::reasons::UNREAD;
+
 use crate::detect::Checker;
 use crate::path::{Access, Place};
 use crate::unit::{Arg, Scope, Unit};
@@ -102,11 +104,7 @@ impl Checker<'_> {
                 first.contains(|c: char| "$@;(){}=|\\[]*+?^'\"`".contains(c) || c.is_whitespace())
             });
         if code && !unread && !operands.is_empty() {
-            self.add(
-                Rule::Unknown,
-                "runs code the guard does not read",
-                operands.first().copied(),
-            );
+            self.add(Rule::Unknown, UNREAD, operands.first().copied());
         } else if unread {
             self.add(
                 Rule::Unknown,

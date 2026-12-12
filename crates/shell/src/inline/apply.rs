@@ -4,6 +4,10 @@
 //! `milo-guards-code`; nothing here knows a language.
 
 use milo_guards_code::{self as reader, Act, Budget, Language};
+use milo_guards_core::reasons::{
+    ENVIRONED, HANDED, LOADS_OUTSIDE, PARTIAL, TOO_DEEP, UNKNOWN_WORD, UNPLACED_READ, UNPLACED_RUN,
+    UNREAD,
+};
 
 use super::{shorten, Code};
 use crate::launch;
@@ -33,9 +37,6 @@ fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
     let len = split.work.line_len.max(code.len());
     split.work.reader.get_or_insert_with(|| Budget::new(len))
 }
-
-/// Why a program started with an environment the code sets is `unknown`.
-const ENVIRONED: &str = "starts a program with an environment set in the code";
 
 /// Read `pieces` of code in `language`, run `depth` levels deep, from the
 /// directory the interpreter is told to work in, and add what they do to the
@@ -131,11 +132,7 @@ pub(crate) fn apply_all(
 pub(crate) fn apply_input(split: &mut Split, language: Language, code: &str, depth: usize) {
     split.unread_code(code);
     if language == Language::Python && reader::declares_other_encoding(code) {
-        split.problem(
-            Rule::Unknown,
-            "runs code the guard does not read",
-            Some(&shorten(code)),
-        );
+        split.problem(Rule::Unknown, UNREAD, Some(&shorten(code)));
     }
     apply(split, language, code, depth, false);
 }
@@ -149,7 +146,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
         return;
     }
     if split.depth.tree_base + split.depth.tree_level > unit::MAX_LEVELS_ABOVE_CODE {
-        split.problem(Rule::Unreadable, "nests too deeply to read", None);
+        split.problem(Rule::Unreadable, TOO_DEEP, None);
         return;
     }
     // What the code does is placed at the word that holds it.
@@ -162,7 +159,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
 fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, unplaced: bool) {
     let reading = budget(split, code).read(language, code);
     if reading.deep {
-        split.problem(Rule::Unreadable, "nests too deeply to read", None);
+        split.problem(Rule::Unreadable, TOO_DEEP, None);
     }
     // A `chdir` in the code moves its own process, not the line.
     let outer = split.dir_snapshot();
@@ -344,24 +341,12 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
         Act::Script(script) => run_script(split, arg(script), depth, unplaced),
         Act::Program(words) => run_program(split, words, depth, unplaced),
         Act::Code(language, text) => apply(split, language, &text, depth + 1, unplaced),
-        Act::Unread(code) => split.problem(
-            Rule::Unknown,
-            "runs code the guard does not read",
-            Some(&code),
-        ),
+        Act::Unread(code) => split.problem(Rule::Unknown, UNREAD, Some(&code)),
         Act::Downloaded(code) => {
             split.problem(Rule::RunDownloaded, Said::downloaded_code(), Some(&code));
-            split.problem(
-                Rule::Unknown,
-                "runs code the guard does not read",
-                Some(&code),
-            );
+            split.problem(Rule::Unknown, UNREAD, Some(&code));
         }
-        Act::Loads(code) => split.problem(
-            Rule::Unknown,
-            "loads code from outside the workspace",
-            Some(&code),
-        ),
+        Act::Loads(code) => split.problem(Rule::Unknown, LOADS_OUTSIDE, Some(&code)),
         Act::Environment => {}
         Act::Started(acts) => {
             split.problem(Rule::Unknown, ENVIRONED, None);
@@ -451,18 +436,6 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplace
     }
 }
 
-/// Why a path that counts from a directory only known when the code runs is
-/// `unknown`.
-const UNPLACED_READ: &str = "opens a file from a directory only known when the code runs";
-
-/// Why a program started with a word only known when the code runs, or known
-/// in part, is `unknown`.
-const UNKNOWN_WORD: &str = "runs a program with an argument only known when the code runs";
-
-/// Why a program or script run from a directory only known when the code
-/// runs is `unknown`.
-const UNPLACED_RUN: &str = "runs from a directory only known when the code runs";
-
 /// Whether the code is still in a directory only known when it runs after the
 /// `cd`s of `dirs` from a start that was (`unplaced`) or was not: an absolute
 /// folder places it, one below where it was or above it (`..`) keeps it
@@ -500,13 +473,6 @@ fn read_doubt(path: &Arg, unplaced: bool) -> Option<&'static str> {
 fn flag(text: &str) -> Arg {
     Arg::Known(text.to_string())
 }
-
-/// Why a read of a file is `unknown`: the path is only known when the code
-/// runs, or in part.
-const PARTIAL: &str = "opens a file whose path is only known when the code runs";
-
-/// Why a path handed to a call the reader does not know is `unknown`.
-const HANDED: &str = "gives a path to a call the guard does not read";
 
 /// Add the unit `program args… path`, which opens the file the code names.
 /// Only a path the code gives whole is a path the guard knows. One only

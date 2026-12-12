@@ -391,15 +391,15 @@ puts its fuzzing harness back, which `Cargo.lock` does not hold.
 ### Fuzzing
 
 Each entry point of the guards has a fuzz target in `tools/fuzz`: the shell
-guard's `classify`, `effect`, `explain` and `effect_paths` for each shell
+guard's `judge`, `effect`, `explain` and `effect_paths` for each shell
 (`shell_posix`, `shell_powershell`, `shell_cmd`), the file guard (`file`),
 the URL guard's `judge` and `judge_address` (`url`, `url_address`), the
 secrets guard (`secrets`), the code reader's `read`, `understand` and
 `Budget` (`code`) and the script guard (`script`). Each holds the promises
 true of any input, written once in `crates/guards/tests/common/promises.rs`
 (its module documentation lists them): it returns, inside the limits; the
-same input gives the same answer twice; a line `classify` calls unreadable
-is never safe and never reads-only; `classify`, `effect`, `explain` and
+same input gives the same answer twice; a line `judge` calls unreadable
+is never safe and never reads-only; `judge`, `effect`, `explain` and
 `effect_paths` agree; a secrets finding never holds the value and its
 spans are inside the text; and each guard's own, as its `tests/robust.rs`
 holds them. An input's first byte picks the machine it is judged on (and
@@ -528,7 +528,7 @@ command line, and it may hold anything, a ` | ` included.
   with `reads_workspace`, `reads_beyond`, `changes` or `unknown`. A rule is
   its wire name; a list is comma separated. A value with a space is quoted.
   Every case is also held to the agreement checks: its `effect`, `explain`,
-  `effect_paths` and `locate` agree with `classify`; every range `locate`
+  `effect_paths` and `locate` agree with `judge`; every range `locate`
   gives is inside the line, on its character boundaries and not empty, and
   one that covers its finding's target reads as the target; and every
   finding's reason and `instead` are each one plain sentence, with no

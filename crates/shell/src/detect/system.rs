@@ -3,10 +3,11 @@
 
 mod handlers;
 
+use milo_guards_core::reasons::{CHANGES_OWNER, CHANGES_PERMISSIONS, EVERYONE_CHANGES};
+
 use super::{certutil_trusts, Checker};
 use crate::unit::{has_switch, plain, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
-
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
@@ -34,7 +35,7 @@ impl Checker<'_> {
             "chmod" => self.chmod(unit),
             "chown" | "chgrp" => {
                 let (_, targets) = owner_and_targets(args);
-                self.permissions(unit, &targets, "changes the owner of");
+                self.permissions(unit, &targets, CHANGES_OWNER);
             }
             "icacls" | "cacls" => self.icacls(unit),
             "takeown" => {
@@ -170,10 +171,10 @@ impl Checker<'_> {
         });
         if everyone {
             for target in &targets {
-                self.add(Rule::Permissions, "lets everyone change it", Some(target));
+                self.add(Rule::Permissions, EVERYONE_CHANGES, Some(target));
             }
         }
-        self.permissions(unit, &targets, "changes permissions of");
+        self.permissions(unit, &targets, CHANGES_PERMISSIONS);
     }
 
     /// `kill [-s SIG | -n SIG | -SIG] [--] ID...`. A signal to process 0

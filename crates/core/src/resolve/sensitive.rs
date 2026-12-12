@@ -1,5 +1,7 @@
 //! Whether the working directory is clear, and which sensitive place a location is.
 
+use std::borrow::Cow;
+
 use super::matching::same_name;
 use super::tables::SENSITIVE;
 use super::{above, below, lead, CwdClear, Flavour, Loc, Resolver};
@@ -64,10 +66,10 @@ impl Resolver {
     /// user's home directory (a sibling folder of this one, or the root
     /// user's), or one of the system's own secrets. Names compare without
     /// case on every host, and by their Windows short names on Windows.
-    pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(&'static str, Sensitivity)> {
+    pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(Cow<'static, str>, Sensitivity)> {
         let windows = loc.windows();
         if let Some((_, words, kind)) = self.sensitive.iter().find(|(file, ..)| below(loc, file)) {
-            return Some((words, *kind));
+            return Some((words.clone(), *kind));
         }
         let tail = |home: &Loc, skip: usize| {
             let at = home.parts.len() + skip;
@@ -87,7 +89,7 @@ impl Resolver {
                         .all(|(spelled, name)| same_name(spelled, name, windows))
             });
             if let Some((_, words, kind)) = hit {
-                return Some((words, *kind));
+                return Some((Cow::Borrowed(*words), *kind));
             }
         }
         None

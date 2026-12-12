@@ -4,8 +4,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use milo_guards_core::reasons::UNSEEN_SCRIPT;
+
 use super::downloads::separators;
-use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE, UNSEEN_SCRIPT};
+use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE};
 use super::{interactive, settings, starts_no_shell, Checker, STARTS_NOTHING, WINDOWS_EXTENSIONS};
 use crate::launch::{
     after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
@@ -899,11 +901,7 @@ impl Checker<'_> {
         if (!self.written.is_empty() || self.unplaced_write)
             && path::within(dir, script, unit.shell).is_unknown()
         {
-            self.add(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                Some(script),
-            );
+            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         }
         if script

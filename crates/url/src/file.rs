@@ -1,6 +1,8 @@
 //! A `file:` URL: the path it names, placed through core's resolver like any
 //! other path.
 
+use std::borrow::Cow;
+
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
 use percent_encoding::percent_decode_str;
 use url::Url;
@@ -58,51 +60,59 @@ pub(crate) fn judge(url: &Url, paths: &Paths) -> (String, String) {
     }
     // A control character cannot be placed: the name is not what it reads as.
     let words = if path.chars().any(char::is_control) {
-        "a path only known when it runs"
+        Cow::Borrowed("a path only known when it runs")
     } else {
         let resolver = Resolver::new(paths);
-        let (mut place, mut words) = placed(&resolver, &path, flavour);
+        let mut place = placed(&resolver, &path, flavour);
         // With a link, a drive mount or a Windows home named, the path is
         // also placed on each other set of the paths, and the more telling
         // words are kept: a key's, then any other sensitive or protected
         // place's, then any place's that is not the agent's own.
         for other in paths.also_judged_on() {
-            let (other, other_words) = placed(&Resolver::new(&other), &path, flavour);
-            if telling(other) > telling(place) {
-                (place, words) = (other, other_words);
+            let other = placed(&Resolver::new(&other), &path, flavour);
+            if telling(&other) > telling(&place) {
+                place = other;
             }
         }
         // A link the caller named may land on another machine, which says
         // more than any place that is not a sensitive one.
-        if telling(place) < 2 && resolver.lands_on_share(Spelling::Plain(&path), flavour) {
-            words = "a file from another machine";
+        if telling(&place) < 2 && resolver.lands_on_share(Spelling::Plain(&path), flavour) {
+            Cow::Borrowed("a file from another machine")
+        } else {
+            Cow::Owned(place.words().to_owned())
         }
-        words
     };
     (format!("reads {words}"), shown(path))
 }
 
 /// How much a place's words tell: a key's most, then any other sensitive
 /// or protected place's, then any place's that is not the agent's own.
-fn telling(place: Place) -> u8 {
+fn telling(place: &Place) -> u8 {
     match place {
         Place::Sensitive(_, Sensitivity::Secret) => 3,
         Place::Sensitive(..) | Place::Protected(_) => 2,
-        place if !place.harmless() => 1,
-        _ => 0,
+        Place::Temp { exact: true }
+        | Place::Workspace { .. }
+        | Place::Home { .. }
+        | Place::Top(_)
+        | Place::Registry
+        | Place::Disk
+        | Place::Outside
+        | Place::Unknown => 1,
+        Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => 0,
     }
 }
 
-/// Where `path` lands on `resolver`, and the words a reason gives it: a
-/// path the caller named both protected and secret is protected to the
-/// resolver, and a fetch of it reads the secret.
-fn placed(resolver: &Resolver, path: &str, flavour: Flavour) -> (Place, &'static str) {
+/// Where `path` lands on `resolver`: a path the caller named both protected
+/// and secret is protected to the resolver, and a fetch of it reads the
+/// secret.
+fn placed(resolver: &Resolver, path: &str, flavour: Flavour) -> Place {
     let spelled = Spelling::Plain(path);
     match resolver.place(spelled, flavour) {
         place @ Place::Protected(_) => match resolver.named_secret(spelled, flavour) {
-            Some(words) => (Place::Sensitive(words, Sensitivity::Secret), words),
-            None => (place, place.words()),
+            Some(words) => Place::Sensitive(words, Sensitivity::Secret),
+            None => place,
         },
-        place => (place, place.words()),
+        place => place,
     }
 }

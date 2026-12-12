@@ -132,6 +132,7 @@ pub const LOCALE: &str = "C.UTF-8";
 static STARTING: Mutex<()> = Mutex::new(());
 
 /// The tool's process id, for the names of the folders it makes.
+#[must_use]
 pub fn id() -> u32 {
     std::process::id()
 }
@@ -161,6 +162,7 @@ pub fn make_fifo(path: &Path) -> bool {
 /// stands between a line and the machine, and the tool does not start a
 /// shell unless told to (`--unsandboxed`). Elsewhere, `false`: there is no
 /// such sandbox to be outside of.
+#[must_use]
 pub fn unsandboxed_on_macos() -> bool {
     cfg!(target_os = "macos") && fs::read_dir("/Users").is_ok()
 }
@@ -188,32 +190,38 @@ impl Room {
     }
 
     /// The room's own folder.
+    #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
     /// The folder the room keeps what it hands a shell as a file: a batch of
     /// lines for PowerShell, each encoded, never a line as written.
+    #[must_use]
     pub fn input(&self) -> &Path {
         &self.input
     }
 
     /// The empty folder a shell runs in.
+    #[must_use]
     pub fn work(&self) -> &Path {
         &self.work
     }
 
     /// The empty folder that is `TMPDIR`.
+    #[must_use]
     pub fn tmp(&self) -> &Path {
         &self.tmp
     }
 
     /// The empty folder that is `HOME`.
+    #[must_use]
     pub fn home(&self) -> &Path {
         &self.home
     }
 
     /// The empty folder that is `PATH`, and `PSModulePath` for PowerShell.
+    #[must_use]
     pub fn bin(&self) -> &Path {
         &self.bin
     }
@@ -384,6 +392,7 @@ fn capped(reader: &mut dyn Read, cap: usize) -> Vec<u8> {
 /// the repository, whose case files and builds the tool reads (a later rule
 /// wins, so a checkout under `/Users` still works); no write but under
 /// `temp`, where the rooms and the tests' folders are, and to `/dev`.
+#[must_use]
 pub fn sandbox_profile(checkout: &Path, temp: &Path) -> String {
     let quoted = |path: &Path| format!("{:?}", path.display().to_string());
     format!(

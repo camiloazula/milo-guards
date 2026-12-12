@@ -15,8 +15,7 @@ pub(super) enum Severity {
     System,
     /// The home directory, or what holds the workspace.
     HomeOrWorkspace,
-    /// A sensitive place that is no key: history or a startup file, or one
-    /// of a kind added later.
+    /// A sensitive place that is no key: history or a startup file.
     Sensitive,
     /// A path the caller protects.
     Protected,
@@ -26,7 +25,7 @@ pub(super) enum Severity {
 
 impl Severity {
     /// How serious `place` is to touch.
-    pub(super) fn of(place: Place) -> Self {
+    pub(super) fn of(place: &Place) -> Self {
         match place {
             Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => Self::Own,
             Place::Outside | Place::Unknown | Place::Registry => Self::Beyond,
@@ -34,7 +33,7 @@ impl Severity {
             Place::Workspace { .. } | Place::Home { .. } => Self::HomeOrWorkspace,
             Place::Protected(_) => Self::Protected,
             Place::Sensitive(_, Sensitivity::Secret) | Place::Disk => Self::Secret,
-            _ => Self::Sensitive,
+            Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History) => Self::Sensitive,
         }
     }
 }

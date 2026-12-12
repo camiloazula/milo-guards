@@ -2,8 +2,10 @@
 //! real way out. A rule states both in one place, so the advice sits beside
 //! the reason it answers.
 
-use crate::{Finding, Rule};
+#[cfg(feature = "inline")]
+use milo_guards_core::reasons::{DOWNLOAD_FIRST, RUNS_DOWNLOADED};
 
+use crate::{Finding, Rule};
 /// What a finding says: the reason, in a few words a permission prompt can
 /// show, and, where there is a real one, what to do instead, in the same
 /// voice (one short sentence, no trailing period). A plain `&str` or
@@ -36,10 +38,7 @@ impl Said {
     /// What inline code that runs code it downloads says, with its way out.
     #[cfg(feature = "inline")]
     pub(crate) fn downloaded_code() -> Self {
-        Self::instead(
-            "runs code it downloads",
-            "download the code to a file and read it first",
-        )
+        Self::instead(RUNS_DOWNLOADED, DOWNLOAD_FIRST)
     }
 
     /// The finding of `rule` that says this, about `target`.

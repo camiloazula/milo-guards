@@ -150,6 +150,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }
@@ -190,7 +192,7 @@ pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
             }
         }
     }
-    risky(findings)
+    findings.into_iter().collect()
 }
 
 /// [`judge`] on `paths` alone.
@@ -218,7 +220,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             if share {
                 add(Rule::NetworkShare, SHARE.to_string());
             }
-            return risky(findings);
+            return findings.into_iter().collect();
         }
     };
     // A bracket class (`app/[id]/page.tsx`) is read as the resolver reads a
@@ -235,7 +237,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         // what it holds there is not where the share is: the caller's own
         // place only if the share as spelled is.
         inside |= at + 1 == readings.len()
-            && is_the_callers(place)
+            && is_the_callers(&place)
             && !resolver.on_foreign_disk_share(*reading, flavour);
         // A secret the caller named, read as the one literal path a file API
         // takes: a bracket is a character of its name (`app/[id]/x.json`),
@@ -247,7 +249,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         // place below: a path both protected and secret is a write to both,
         // the protected one first.
         let mut also = None;
-        if let Some(words) = named {
+        if let Some(words) = &named {
             match access {
                 Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
                 Access::Write => also = Some(words),
@@ -283,7 +285,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         {
             add(Rule::WriteSensitive, format!("writes to {words}"));
         }
-        if let Some((rule, reason)) = of_place(access, place) {
+        if let Some((rule, reason)) = of_place(access, &place) {
             add(rule, reason);
         }
         if let Some(words) = also {
@@ -293,7 +295,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         // judged too: the more serious place of the two is not the only
         // thing a write to it is.
         if access == Access::Write && resolver.on_foreign_disk_share(*reading, flavour) {
-            if let Some((rule, reason)) = of_place(access, Place::Outside) {
+            if let Some((rule, reason)) = of_place(access, &Place::Outside) {
                 add(rule, reason);
             }
         }
@@ -310,12 +312,12 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     if share && !inside {
         add(Rule::NetworkShare, SHARE.to_string());
     }
-    risky(findings)
+    findings.into_iter().collect()
 }
 
 /// Whether a place is one the caller itself works in or gates with: a share
 /// holding the workspace is the caller's own, and reaching it is no news.
-fn is_the_callers(place: Place) -> bool {
+fn is_the_callers(place: &Place) -> bool {
     matches!(
         place,
         Place::Inside
@@ -328,18 +330,10 @@ fn is_the_callers(place: Place) -> bool {
 /// The reason a network share gives.
 const SHARE: &str = "reaches a network share";
 
-fn risky(findings: Vec<Finding>) -> Assessment {
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
-}
-
 /// The rule a place breaks for `access`, and the reason, if it breaks one.
-fn of_place(access: Access, place: Place) -> Option<(Rule, String)> {
+fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
     // What is not known when it runs can be anywhere.
-    if place == Place::Unknown {
+    if *place == Place::Unknown {
         return Some((Rule::Unreadable, format!("is {}", place.words())));
     }
     match access {
@@ -352,17 +346,34 @@ fn of_place(access: Access, place: Place) -> Option<(Rule, String)> {
                 Rule::ReadSecret,
                 "reads a disk, and every key on it".to_string(),
             )),
-            Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History) => None,
             // An agent reads widely: anything else is its own business.
-            _ => None,
+            Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History)
+            | Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Outside
+            | Place::Unknown => None,
         },
         Access::Write => match place {
-            place if place.harmless() => None,
+            Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => None,
             Place::Sensitive(words, _) => {
                 Some((Rule::WriteSensitive, format!("writes to {words}")))
             }
             Place::Protected(words) => Some((Rule::WriteProtected, format!("writes to {words}"))),
-            place => Some((Rule::WriteOutside, format!("writes to {}", place.words()))),
+            Place::Temp { exact: true }
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => Some((Rule::WriteOutside, format!("writes to {}", place.words()))),
         },
     }
 }

@@ -1,8 +1,8 @@
 //! Whatever the text, classifying it ends, never panics, and never calls
 //! a line it could not read safe; and the same for `effect`, which never
 //! calls such a line reads-only, for `explain` and the tree it draws,
-//! which do more work than `classify` and are held to the same limits, and
-//! for `locate`, whose work beside `classify`'s is held to a count of the
+//! which do more work than `judge` and are held to the same limits, and
+//! for `locate`, whose work beside `judge`'s is held to a count of the
 //! text the line's grammars parse. The
 //! counts that guard the grammars' time stop a line too long, too nested or
 //! too tangled to read, and do not take everyday lines that hold a lot of

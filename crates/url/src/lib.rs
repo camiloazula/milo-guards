@@ -155,6 +155,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }
@@ -184,6 +186,7 @@ fn unreadable(why: &str) -> Assessment {
 /// query, and however an address is spelled when it comes out public.
 /// Anything else has a finding for each thing found, in the order the URL
 /// reads: the scheme, the user-info, the host.
+#[must_use = "the assessment is the answer: it says whether the URL is safe to fetch"]
 pub fn judge(url: &str, paths: &Paths) -> Assessment {
     let text = match readable(url) {
         Ok(text) => text,
@@ -228,11 +231,7 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         }
     }
 
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
+    findings.into_iter().collect()
 }
 
 /// `text` trimmed of the white space around it, or the answer that it cannot
@@ -328,6 +327,7 @@ fn readable(text: &str) -> Result<&str, Assessment> {
 /// // A name is not an address: it is judged as a URL's host by `judge`.
 /// assert_eq!(judge_address("localhost").findings()[0].rule, Rule::Unreadable);
 /// ```
+#[must_use = "the assessment is the answer: it says whether the address is safe to connect to"]
 pub fn judge_address(address: &str) -> Assessment {
     let text = match readable(address) {
         Ok(text) => text,
@@ -359,11 +359,7 @@ pub fn judge_address(address: &str) -> Assessment {
     if zoned && findings.is_empty() {
         findings.push(finding(Rule::Unreadable, shape::ODD, None));
     }
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
+    findings.into_iter().collect()
 }
 
 /// A finding when the URL carries a user name or a password. Its target is

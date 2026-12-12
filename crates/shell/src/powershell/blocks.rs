@@ -6,6 +6,8 @@ use std::iter::Peekable;
 
 use tree_sitter::Node;
 
+use milo_guards_core::reasons::UNSEEN_SCRIPT;
+
 use crate::powershell::kinds;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
@@ -328,11 +330,7 @@ impl<'i, 'a> Given<'i, 'a> {
             }
         }
         if self.file_unread {
-            split.problem(
-                Rule::Unknown,
-                "runs a script only known when it runs",
-                Some(command),
-            );
+            split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(command));
         }
     }
 }

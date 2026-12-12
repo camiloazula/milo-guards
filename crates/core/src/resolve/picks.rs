@@ -1,5 +1,7 @@
 //! What a pattern picks below a folder, by the names it can match.
 
+use std::borrow::Cow;
+
 use super::matching::{climbing, is_globstar, named_matches, pattern_matches, picks, same_name};
 use super::tables::SENSITIVE;
 use super::windows::known_when_run;
@@ -31,7 +33,7 @@ impl Resolver {
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
@@ -52,7 +54,7 @@ impl Resolver {
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: Dotglob,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
         let text = path.text();
@@ -67,7 +69,7 @@ impl Resolver {
                 continue;
             };
             if let Some(words) = self.picks_at(&cut.loc, tail, flavour, hidden) {
-                return Some(words);
+                return Some(words.clone());
             }
             // Through a drive in a mount the pattern can pick: what it lands
             // on, or what the rest of the pattern picks there.
@@ -94,7 +96,7 @@ impl Resolver {
         tail: &[String],
         flavour: Flavour,
         hidden: Dotglob,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
@@ -131,7 +133,7 @@ impl Resolver {
                     continue;
                 }
                 if picks(&tail, names, true, *is_folder, &named) {
-                    return Some(words);
+                    return Some(words.clone());
                 }
             }
         }
@@ -143,7 +145,7 @@ impl Resolver {
             let names = &entry.parts[folder.parts.len()..];
             // A pattern in the secret folder itself goes below it.
             if names.is_empty() || (starts(&names[0]) && reaches(names)) {
-                return Some(words);
+                return Some(words.clone());
             }
         }
         // The same places under another user's home directory and the root
@@ -198,7 +200,7 @@ impl Resolver {
                 }
                 // A pattern in the secret folder itself goes below it.
                 if folder.parts.len() == total {
-                    return Some(words);
+                    return Some(Cow::Borrowed(*words));
                 }
                 if !starts(name_at(folder.parts.len())) {
                     continue;
@@ -207,7 +209,7 @@ impl Resolver {
                     .map(|at| name_at(at).to_string())
                     .collect();
                 if reaches(&names) {
-                    return Some(words);
+                    return Some(Cow::Borrowed(*words));
                 }
             }
         }
@@ -227,7 +229,7 @@ impl Resolver {
             match glob::shape(text, flavour) {
                 // `.g*`, `*/.git`: can match hidden entries such as `.git`.
                 Shape::Hidden => {
-                    return Place::Sensitive(HIDDEN, Sensitivity::History);
+                    return Place::Sensitive(Cow::Borrowed(HIDDEN), Sensitivity::History);
                 }
                 // `*.log`, `*/*.o`: picks files inside the folder.
                 Shape::Entries if place == (Place::Workspace { exact: true }) => {
@@ -240,7 +242,7 @@ impl Resolver {
                         glob::reaches_git(&tail, flavour, hidden.is_on())
                     });
                     if reaches {
-                        return Place::Sensitive(HIDDEN, Sensitivity::History);
+                        return Place::Sensitive(Cow::Borrowed(HIDDEN), Sensitivity::History);
                     }
                     return Place::Inside;
                 }

@@ -2,13 +2,13 @@
 //! depth, shell, arguments as written and resolved, folder, wildcards,
 //! findings), with its redirects and the findings of the line itself, and
 //! the tree it prints. Every row of the other tables goes through it too
-//! (see `common::disagreements`), so it can never disagree with `classify`;
+//! (see `common::disagreements`), so it can never disagree with `judge`;
 //! here is what it shows.
 
 mod common;
 
 use common::{posix, windows};
-use milo_guards_shell::{classify, explain, ArgKind, Explanation, Paths, Rule, Shell};
+use milo_guards_shell::{explain, judge, ArgKind, Explanation, Paths, Rule, Shell};
 
 fn units(explanation: &Explanation) -> Vec<(&str, usize, Vec<&str>)> {
     explanation
@@ -124,7 +124,7 @@ fn an_argument_after_a_posix_double_dash_is_an_operand_whatever_it_starts_with()
     assert_eq!(rules(explanation.findings()), [Rule::Delete]);
     assert_eq!(
         explanation.assessment(),
-        classify("rm -- -rf ~/x", Shell::Posix, &posix())
+        judge("rm -- -rf ~/x", Shell::Posix, &posix())
     );
     // PowerShell's own `--` ends its parameters too, but the tree does not
     // read it yet, so nothing here pins what it shows after one.
@@ -439,7 +439,7 @@ fn classify_and_explain_agree() {
         "$CMD",
     ] {
         let explanation = explain(line, Shell::Posix, &paths);
-        let assessment = classify(line, Shell::Posix, &paths);
+        let assessment = judge(line, Shell::Posix, &paths);
         assert_eq!(explanation.assessment(), assessment, "{line}");
         assert_eq!(explanation.findings(), assessment.findings(), "{line}");
         assert_eq!(explanation.command, line);

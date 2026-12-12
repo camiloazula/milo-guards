@@ -49,6 +49,7 @@ const fn shell(family: Family) -> Shell {
 }
 
 /// Read `line` of `family` as the guard does.
+#[must_use]
 pub fn read(line: &str, family: Family) -> Reading {
     let paths = paths(family);
     let shell = shell(family);

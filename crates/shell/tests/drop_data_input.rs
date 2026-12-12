@@ -14,7 +14,7 @@ mod common;
 
 use common::lines::{nested_do_strings, too_much_said};
 use common::{check, posix};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -50,5 +50,5 @@ fn sql_in_sql_is_read_a_few_levels_deep() {
     check(Shell::Posix, &posix(), &[], &[(&line, Rule::Unknown)]);
     // A long chain of nested `DO` strings is read without going deep (and
     // quickly: `timing/`).
-    assert!(!classify(&nested_do_strings(), Shell::Posix, &posix()).is_safe());
+    assert!(!judge(&nested_do_strings(), Shell::Posix, &posix()).is_safe());
 }

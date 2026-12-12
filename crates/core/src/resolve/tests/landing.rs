@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::resolve::windows::unc;
-use crate::{testing, Paths, Place};
+use crate::{testing, Paths, Place, TopKind};
 
 #[test]
 fn posix_paths_land_where_they_are_spelled() {
@@ -15,20 +15,20 @@ fn posix_paths_land_where_they_are_spelled() {
         ("..", Place::Workspace { exact: false }),
         ("/home/me", Place::Home { exact: true }),
         ("/home/me/notes", Place::Outside),
-        ("/", Place::Top("the root of the disk")),
-        ("/etc/hosts", Place::Top("a system folder")),
-        ("/srv", Place::Top("a system folder")),
-        ("/data", Place::Top("a top-level folder")),
+        ("/", Place::Top(TopKind::DiskRoot)),
+        ("/etc/hosts", Place::Top(TopKind::System)),
+        ("/srv", Place::Top(TopKind::System)),
+        ("/data", Place::Top(TopKind::TopLevel)),
         ("/data/x", Place::Outside),
         ("/tmp", Place::Temp { exact: true }),
         ("/tmp/x/y", Place::Temp { exact: false }),
         (
             ".git/config",
-            Place::Sensitive("the repository's history", Sensitivity::History),
+            Place::Sensitive("the repository's history".into(), Sensitivity::History),
         ),
         (
             "/home/me/.ssh/id_rsa",
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
         ),
         ("/dev/null", Place::Null),
         ("/dev/fd/3", Place::Null),
@@ -57,11 +57,11 @@ fn windows_paths_land_where_they_are_spelled() {
         (r"c:\users\ME\DEV\repo", Place::Workspace { exact: true }),
         (r"C:\Users\me", Place::Home { exact: true }),
         (r"C:/Users/me", Place::Home { exact: true }),
-        (r"C:\", Place::Top("the root of the disk")),
-        (r"\Windows\System32", Place::Top("a system folder")),
-        (r"D:\Windows", Place::Top("a top-level folder")),
+        (r"C:\", Place::Top(TopKind::DiskRoot)),
+        (r"\Windows\System32", Place::Top(TopKind::System)),
+        (r"D:\Windows", Place::Top(TopKind::TopLevel)),
         (r"D:\data\x", Place::Outside),
-        (r"\\server\share\x", Place::Top("a top-level folder")),
+        (r"\\server\share\x", Place::Top(TopKind::TopLevel)),
         (r"\\server\share\x\y", Place::Outside),
         (
             r"C:\Users\me\AppData\Local\Temp",
@@ -70,11 +70,11 @@ fn windows_paths_land_where_they_are_spelled() {
         (r"C:\Windows\Temp\x", Place::Temp { exact: false }),
         (
             r"C:\Users\me\.SSH\id",
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
         ),
         (
             r".GIT\config",
-            Place::Sensitive("the repository's history", Sensitivity::History),
+            Place::Sensitive("the repository's history".into(), Sensitivity::History),
         ),
         ("nul", Place::Null),
         ("CON:", Place::Null),
@@ -104,11 +104,11 @@ fn a_home_spelling_is_read_from_the_home_directory() {
         ("/", Place::Home { exact: true }),
         (
             "/.ssh/id",
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
         ),
         ("/C:/x", Place::Outside),
         ("/..", Place::Home { exact: false }),
-        ("/../..", Place::Top("the root of the disk")),
+        ("/../..", Place::Top(TopKind::DiskRoot)),
         ("/work/repo/x", Place::Inside),
     ] {
         assert_eq!(below_home(&paths, rest, POSIX), place, "~{rest}");
@@ -123,7 +123,7 @@ fn a_home_spelling_is_read_from_the_home_directory() {
 #[test]
 fn a_windows_wildcard_in_the_workspace_folder_can_reach_the_repository_history() {
     let hidden = Place::Sensitive(
-        "a hidden file such as the repository's history",
+        "a hidden file such as the repository's history".into(),
         Sensitivity::History,
     );
     let posix = testing::posix();
@@ -191,7 +191,7 @@ fn a_windows_wildcard_in_the_workspace_folder_can_reach_the_repository_history()
 #[test]
 fn a_posix_wildcard_reaches_the_repository_history_when_hidden_names_match() {
     let hidden = Place::Sensitive(
-        "a hidden file such as the repository's history",
+        "a hidden file such as the repository's history".into(),
         Sensitivity::History,
     );
     let posix = testing::posix();
@@ -279,19 +279,19 @@ fn a_wildcard_part_stands_for_one_entry() {
         (
             ".g*",
             Place::Sensitive(
-                "a hidden file such as the repository's history",
+                "a hidden file such as the repository's history".into(),
                 Sensitivity::History,
             ),
         ),
         (
             "*/.git",
             Place::Sensitive(
-                "a hidden file such as the repository's history",
+                "a hidden file such as the repository's history".into(),
                 Sensitivity::History,
             ),
         ),
         ("/home/me/*", Place::Home { exact: true }),
-        ("/etc/*", Place::Top("a system folder")),
+        ("/etc/*", Place::Top(TopKind::System)),
     ] {
         assert_eq!(at(&paths, path, POSIX), place, "{path}");
     }
@@ -305,12 +305,9 @@ fn a_workspace_beside_the_home_is_judged_by_its_own_folder() {
         at(&paths, "/srv/lib", POSIX),
         Place::Workspace { exact: true }
     );
-    assert_eq!(
-        at(&paths, "/srv/other", POSIX),
-        Place::Top("a system folder")
-    );
+    assert_eq!(at(&paths, "/srv/other", POSIX), Place::Top(TopKind::System));
     let none = Paths::new("/srv/app", "/home/me", Vec::<&str>::new());
-    assert_eq!(at(&none, "x", POSIX), Place::Top("a system folder"));
+    assert_eq!(at(&none, "x", POSIX), Place::Top(TopKind::System));
 }
 
 #[test]
@@ -339,7 +336,7 @@ fn a_key_names_a_file_however_it_is_spelled() {
 fn a_relative_working_directory_puts_every_path_outside() {
     let paths = Paths::new("repo", "/home/me", ["/home/me/repo"]);
     assert_eq!(at(&paths, "x", POSIX), Place::Outside);
-    assert_eq!(at(&paths, "/x", POSIX), Place::Top("a top-level folder"));
+    assert_eq!(at(&paths, "/x", POSIX), Place::Top(TopKind::TopLevel));
 }
 
 #[test]
@@ -470,8 +467,8 @@ fn a_path_climbing_out_of_a_device_is_judged_where_it_lands() {
     let paths = testing::macos();
     for (path, place) in [
         ("/dev/fd/../../Users/me", Place::Home { exact: true }),
-        ("/dev/fd/../..", Place::Top("the root of the disk")),
-        ("/dev/fd/../../etc/sudoers", Place::Top("a system folder")),
+        ("/dev/fd/../..", Place::Top(TopKind::DiskRoot)),
+        ("/dev/fd/../../etc/sudoers", Place::Top(TopKind::System)),
         ("/dev/fd/../../Users", Place::Home { exact: false }),
         ("/dev/fd/2", Place::Null),
         ("/dev/./fd/2", Place::Null),
@@ -489,18 +486,18 @@ fn a_path_climbing_out_of_a_device_is_judged_where_it_lands() {
 #[test]
 fn windows_drops_the_dots_and_spaces_a_name_ends_in() {
     let paths = testing::windows();
-    let history = Place::Sensitive("the repository's history", Sensitivity::History);
+    let history = Place::Sensitive("the repository's history".into(), Sensitivity::History);
     for (path, place) in [
-        (".git.", history),
-        (".git ", history),
-        (".git. .", history),
-        (".GIT...", history),
-        (r".git.\objects", history),
-        (r"src\..\.git.", history),
+        (".git.", history.clone()),
+        (".git ", history.clone()),
+        (".git. .", history.clone()),
+        (".GIT...", history.clone()),
+        (r".git.\objects", history.clone()),
+        (r"src\..\.git.", history.clone()),
         (r"C:\Users\me\dev\repo\.git.", history),
         (
             r"C:\Users\me\.ssh.\id",
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
         ),
         ("notes.txt.", Place::Inside),
         ("notes.txt ", Place::Inside),
@@ -534,18 +531,18 @@ fn windows_drops_the_dots_and_spaces_a_name_ends_in() {
 #[test]
 fn a_short_name_directly_in_a_workspace_may_be_the_repository_history() {
     let paths = testing::windows();
-    let history = Place::Sensitive("the repository's history", Sensitivity::History);
+    let history = Place::Sensitive("the repository's history".into(), Sensitivity::History);
     for (path, place) in [
-        ("GIT~1", history),
-        ("git~2", history),
-        ("Git~10", history),
-        ("GI3F2A~1", history),
-        ("gi3f2a~2", history),
-        ("GIabcd~1", history),
-        ("GIT~1.", history),
-        ("GIT~1 ", history),
-        (r"GIT~1\objects\pack", history),
-        (r"src\..\GIT~1", history),
+        ("GIT~1", history.clone()),
+        ("git~2", history.clone()),
+        ("Git~10", history.clone()),
+        ("GI3F2A~1", history.clone()),
+        ("gi3f2a~2", history.clone()),
+        ("GIabcd~1", history.clone()),
+        ("GIT~1.", history.clone()),
+        ("GIT~1 ", history.clone()),
+        (r"GIT~1\objects\pack", history.clone()),
+        (r"src\..\GIT~1", history.clone()),
         (r"C:\Users\me\dev\repo\GIT~1", history),
         // Not a short form of `.git`, or not a short name at all.
         ("GITIGN~1", Place::Inside),
@@ -579,7 +576,7 @@ fn a_short_name_directly_in_a_workspace_may_be_the_repository_history() {
 #[test]
 fn a_windows_stream_suffix_lands_where_its_path_does() {
     let paths = testing::windows();
-    let history = Place::Sensitive("the repository's history", Sensitivity::History);
+    let history = Place::Sensitive("the repository's history".into(), Sensitivity::History);
     let home = Place::Home { exact: true };
     // A stream of a file is that file, and one of a folder is in it.
     for (path, place) in [
@@ -587,15 +584,15 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
         ("xy::$DATA", Place::Inside),
         (r"src\x.txt:stream:$DATA", Place::Inside),
         (r"C:\Users\me\dev\repo\x:stream", Place::Inside),
-        (r"C:\Users\me:x", home),
-        (r"C:\Users\me::$DATA", home),
+        (r"C:\Users\me:x", home.clone()),
+        (r"C:\Users\me::$DATA", home.clone()),
         (r"C:x:stream", Place::Inside),
-        (".git::$INDEX_ALLOCATION", history),
+        (".git::$INDEX_ALLOCATION", history.clone()),
         (".git:$I30:$INDEX_ALLOCATION", history),
-        (r"\\server\share\x:stream", Place::Top("a top-level folder")),
+        (r"\\server\share\x:stream", Place::Top(TopKind::TopLevel)),
         (
             r"C:\Users\me\.ssh\id_rsa:stream",
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
         ),
     ] {
         assert_eq!(at(&paths, path, WINDOWS), place, "{path}");
@@ -605,7 +602,7 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
     assert_eq!(resolver.place(Spelling::Home("::$DATA"), WINDOWS), home);
     assert_eq!(
         resolver.place(Spelling::Home(r"\.ssh\id_rsa:x"), WINDOWS),
-        Place::Sensitive("your SSH keys", Sensitivity::Secret)
+        Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     );
     // A `:` in a part before the last, and a stream of nothing or of a
     // device, are known only when it runs; so is a stream's name that
@@ -634,7 +631,7 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
         ("x:stream", Place::Unknown),
         (r"C:\Users\me\dev\repo\x", Place::Inside),
         (r"C:\Users\me", Place::Home { exact: true }),
-        (r"c:\", Place::Top("the root of the disk")),
+        (r"c:\", Place::Top(TopKind::DiskRoot)),
         (r"c:", Place::Workspace { exact: true }),
         (r"\\server\share\x\y", Place::Outside),
         ("nul:", Place::Null),
@@ -653,7 +650,7 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
 #[test]
 fn a_windows_part_that_cannot_be_read_is_known_only_when_it_runs() {
     let paths = testing::windows();
-    let history = Place::Sensitive("the repository's history", Sensitivity::History);
+    let history = Place::Sensitive("the repository's history".into(), Sensitivity::History);
     for path in [
         // Before the last: only dots and spaces, but not `.` or `..`.
         r".git\...\..\objects",
@@ -678,10 +675,10 @@ fn a_windows_part_that_cannot_be_read_is_known_only_when_it_runs() {
     }
     // A part before the last loses one dot, the last part all of them.
     for (path, place) in [
-        (r".git.\objects", history),
-        (r"src\..\.git.", history),
-        (r".\.git.\.", history),
-        (r".git\", history),
+        (r".git.\objects", history.clone()),
+        (r"src\..\.git.", history.clone()),
+        (r".\.git.\.", history.clone()),
+        (r".git\", history.clone()),
         (r"src.\x.\y.. .", Place::Inside),
         (r"src\.\x", Place::Inside),
         (r"src\..\x", Place::Inside),

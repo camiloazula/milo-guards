@@ -192,6 +192,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }
@@ -275,16 +277,7 @@ pub fn judge(language: Language, code: &str, paths: &Paths) -> Assessment {
             }
         }
     }
-    assessed(findings)
-}
-
-/// The answer for `findings`: safe when there are none.
-fn assessed(findings: Vec<Finding>) -> Assessment {
-    if findings.is_empty() {
-        Assessment::Safe
-    } else {
-        Assessment::Risky(findings)
-    }
+    findings.into_iter().collect()
 }
 
 /// The README's example, compiled and run with the doctests so it cannot

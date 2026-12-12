@@ -1,5 +1,7 @@
 //! Whether reading a path can reach a secret below it.
 
+use std::borrow::Cow;
+
 use super::matching::{picks, same_name};
 use super::windows::known_when_run;
 use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
@@ -152,7 +154,7 @@ impl Resolver {
 
     /// The words of a key or a credential `loc` is, or is under: one the
     /// caller named, or one core knows of.
-    pub(super) fn secret_at(&self, loc: &Loc) -> Option<&'static str> {
+    pub(super) fn secret_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.named_at(loc).or_else(|| {
             self.sensitive_at(loc)
                 .filter(|(_, kind)| *kind == Sensitivity::Secret)
@@ -192,9 +194,9 @@ impl Resolver {
         tail: Option<&[String]>,
         flavour: Flavour,
         hidden: Dotglob,
-        place: Place,
+        place: &Place,
         holding: Holding,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let tail = tail?;
         if matches!(
             place,
@@ -222,7 +224,7 @@ impl Resolver {
                     matches(part, name, flavour, hidden, windows)
                 })
             };
-            (reach(true) || (folders && reach(false))).then_some(*words)
+            (reach(true) || (folders && reach(false))).then_some(words.clone())
         })
     }
 }

@@ -2,7 +2,7 @@
 //!
 //! An agent refused code on a code tool can hand it to an interpreter on a
 //! shell line, so `script::judge(language, code)` and
-//! `shell::classify("python3 -c '<code>'")` (`node -e` for JavaScript,
+//! `shell::judge("python3 -c '<code>'")` (`node -e` for JavaScript,
 //! `ruby -e` for Ruby) must agree, and neither guard knows of the other.
 //! The code is:
 //!

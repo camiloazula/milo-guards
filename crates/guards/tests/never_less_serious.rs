@@ -193,7 +193,7 @@ fn kind_of(record: &format::Record, windows_kinds: &[&str]) -> Option<(String, b
 /// position (in, beyond or holding the workspace or the home directory, a
 /// top-level or system folder, a disk's root, a temporary folder).
 fn telling(reason: &str) -> bool {
-    use milo_guards_core::Place;
+    use milo_guards_core::{Place, TopKind};
     let plain = [
         Place::Inside,
         Place::Temp { exact: true },
@@ -203,9 +203,9 @@ fn telling(reason: &str) -> bool {
         Place::Workspace { exact: false },
         Place::Home { exact: true },
         Place::Home { exact: false },
-        Place::Top("a top-level folder"),
-        Place::Top("a system folder"),
-        Place::Top("the root of the disk"),
+        Place::Top(TopKind::TopLevel),
+        Place::Top(TopKind::System),
+        Place::Top(TopKind::DiskRoot),
         Place::Disk,
         Place::Outside,
         Place::Unknown,
@@ -229,7 +229,7 @@ fn rules<R: RuleName>(assessment: &Assessment<R>) -> BTreeSet<String> {
 /// effect is, as one word for each step up to it, so that a less cautious
 /// effect is a word lost.
 fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
-    let mut answer = rules(&shell::classify(line, shell, paths));
+    let mut answer = rules(&shell::judge(line, shell, paths));
     let rank = match shell::effect(line, shell, paths) {
         Effect::ReadsOnly(Reach::Workspace) => 0,
         Effect::ReadsOnly(Reach::Beyond) => 1,
@@ -240,7 +240,7 @@ fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
     answer
 }
 
-/// Where `locate` disagrees with `classify` for `line`, on each of the four
+/// Where `locate` disagrees with `judge` for `line`, on each of the four
 /// machines: nothing named, the links, the mounts, and both. The readings
 /// of a line judged on the paths as spelled and with the mounts alone too
 /// give the same findings, in the same order, and each keeps a range inside
@@ -249,12 +249,12 @@ fn located_apart(what: &str, line: &str, shell: Shell, on_windows: bool) -> Opti
     machines(on_windows).iter().find_map(|paths| {
         let located = shell::locate(line, shell, paths);
         let found: Vec<_> = located.iter().map(|at| at.finding.clone()).collect();
-        let classified = shell::classify(line, shell, paths);
+        let classified = shell::judge(line, shell, paths);
         let outside = located
             .iter()
             .any(|at| line.get(at.range.clone()).is_none());
         (found != classified.findings() || outside)
-            .then(|| format!("{what}: locate and classify disagree on {paths:?}"))
+            .then(|| format!("{what}: locate and judge disagree on {paths:?}"))
     })
 }
 

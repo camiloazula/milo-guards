@@ -1,8 +1,15 @@
 //! Where a path lands, and what touching it means.
 
+use std::borrow::Cow;
+
 /// Where a path lands, and so what touching it means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
+///
+/// Exhaustive on purpose, like [`Sensitivity`]: a place added later must break
+/// each guard's `match` at compile time rather than fall into a fallback arm
+/// that reads it as harmless. It is not `Copy`, since a caller's own words
+/// for a protected or secret path are owned text: clone it where a copy is
+/// needed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Place {
     /// Inside a workspace folder: the agent's to change.
     Inside,
@@ -16,9 +23,9 @@ pub enum Place {
     /// What lives only as long as the shell session and changes nothing on
     /// the disk: PowerShell's `Env:` and `Variable:` drives, which hold the
     /// session's environment and variables, as `$env:FOO = 'bar'` sets them.
-    /// The words name which. The resolver never answers it, since no file
+    /// The kind says which. The resolver never answers it, since no file
     /// path is one; a guard that reads such paths names it.
-    Session(&'static str),
+    Session(SessionKind),
     /// A workspace folder itself (`exact`), or a folder holding one.
     Workspace {
         /// The workspace folder itself, not a folder holding it.
@@ -30,18 +37,18 @@ pub enum Place {
         exact: bool,
     },
     /// The root of a disk, a system folder, or a top-level folder.
-    Top(&'static str),
+    Top(TopKind),
     /// A file or folder whose loss or change hurts: keys, credentials, shell
     /// startup files, the repository's history, and the secrets the caller
     /// named (`Paths::secrets`), with [`Sensitivity::Secret`] and the
     /// caller's words. The words are for a reason, and the [`Sensitivity`]
     /// says what touching it exposes or changes, so a guard can tell reading
     /// a key from reading a startup file.
-    Sensitive(&'static str, Sensitivity),
+    Sensitive(Cow<'static, str>, Sensitivity),
     /// A file or folder the caller named as its own (`Paths::protected`),
     /// such as the agent's settings, with the caller's words for a reason.
     /// It wins over the workspace it may sit in.
-    Protected(&'static str),
+    Protected(Cow<'static, str>),
     /// The Windows registry. The resolver never answers it, since a registry
     /// path is no file path; a guard that reads such paths names it.
     Registry,
@@ -54,9 +61,61 @@ pub enum Place {
     Unknown,
 }
 
+/// Which kind of top of a disk a [`Place::Top`] is.
+///
+/// Exhaustive on purpose, like [`Sensitivity`]: a kind added later must break
+/// each guard's `match` at compile time rather than fall into a fallback arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TopKind {
+    /// The root of a disk (`/`, `C:\`).
+    DiskRoot,
+    /// A system folder (`/etc`, `C:\Windows`).
+    System,
+    /// A top-level folder that is not a system folder.
+    TopLevel,
+}
+
+impl TopKind {
+    /// The kind in the words of a reason: `deletes {words}`.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::DiskRoot => "the root of the disk",
+            Self::System => "a system folder",
+            Self::TopLevel => "a top-level folder",
+        }
+    }
+}
+
+/// Which part of a PowerShell session a [`Place::Session`] is.
+///
+/// Exhaustive on purpose, like [`TopKind`]: a kind added later must break
+/// each guard's `match` at compile time rather than fall into a fallback arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionKind {
+    /// The session's environment (the `Env:` drive).
+    Environment,
+    /// The session's variables (the `Variable:` drive).
+    Variables,
+}
+
+impl SessionKind {
+    /// The kind in the words of a reason: `deletes {words}`.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Environment => "the session's environment",
+            Self::Variables => "a session variable",
+        }
+    }
+}
+
+/// The words of [`Place::Unknown`], for what is not a place yet.
+pub(crate) const UNKNOWN_WORDS: &str = "a path only known when it runs";
+
 /// What touching a [`Place::Sensitive`] path means.
 ///
-/// Exhaustive on purpose, unlike [`Place`]: what a read of a place means is a
+/// Exhaustive on purpose, like [`Place`]: what a read of a place means is a
 /// policy a guard decides for each kind, so a kind added later must break
 /// each guard's `match` at compile time rather than fall into a fallback arm
 /// that reads it as harmless.
@@ -78,16 +137,26 @@ pub enum Sensitivity {
 impl Place {
     /// Whether touching it is the agent's own business.
     #[must_use]
-    pub fn harmless(self) -> bool {
+    pub fn harmless(&self) -> bool {
         matches!(
             self,
             Self::Inside | Self::Temp { exact: false } | Self::Null | Self::Session(_)
         )
     }
 
+    /// The place in the words of a reason, owned: the caller's own words stay
+    /// as they were given, and the rest are copied.
+    #[must_use]
+    pub fn into_words(self) -> Cow<'static, str> {
+        match self {
+            Self::Sensitive(words, _) | Self::Protected(words) => words,
+            other => Cow::Owned(other.words().to_owned()),
+        }
+    }
+
     /// The place in the words of a reason: `deletes {words}`.
     #[must_use]
-    pub fn words(self) -> &'static str {
+    pub fn words(&self) -> &str {
         match self {
             Self::Inside => "a path inside the workspace",
             Self::Temp { exact: true } => "a temporary folder",
@@ -97,14 +166,13 @@ impl Place {
             Self::Workspace { exact: false } => "a folder holding the workspace",
             Self::Home { exact: true } => "your home directory",
             Self::Home { exact: false } => "a folder holding your home directory",
-            Self::Top(words)
-            | Self::Sensitive(words, _)
-            | Self::Protected(words)
-            | Self::Session(words) => words,
+            Self::Top(kind) => kind.words(),
+            Self::Sensitive(words, _) | Self::Protected(words) => words,
+            Self::Session(kind) => kind.words(),
             Self::Registry => "the registry",
             Self::Disk => "a disk",
             Self::Outside => "a path outside the workspace",
-            Self::Unknown => "a path only known when it runs",
+            Self::Unknown => UNKNOWN_WORDS,
         }
     }
 }
@@ -118,18 +186,18 @@ mod tests {
         assert!(Place::Inside.harmless());
         assert!(Place::Temp { exact: false }.harmless());
         assert!(Place::Null.harmless());
-        assert!(Place::Session("the session's environment").harmless());
+        assert!(Place::Session(SessionKind::Environment).harmless());
         for place in [
             Place::Temp { exact: true },
             Place::Workspace { exact: true },
             Place::Workspace { exact: false },
             Place::Home { exact: true },
             Place::Home { exact: false },
-            Place::Top("a system folder"),
-            Place::Sensitive("your SSH keys", Sensitivity::Secret),
-            Place::Sensitive("a shell startup file", Sensitivity::Startup),
-            Place::Sensitive("the repository's history", Sensitivity::History),
-            Place::Protected("the agent's settings"),
+            Place::Top(TopKind::System),
+            Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
+            Place::Sensitive("a shell startup file".into(), Sensitivity::Startup),
+            Place::Sensitive("the repository's history".into(), Sensitivity::History),
+            Place::Protected("the agent's settings".into()),
             Place::Registry,
             Place::Disk,
             Place::Outside,
@@ -147,9 +215,10 @@ mod tests {
             (Place::Temp { exact: false }, "a temporary file"),
             (Place::Null, "nothing"),
             (
-                Place::Session("the session's environment"),
+                Place::Session(SessionKind::Environment),
                 "the session's environment",
             ),
+            (Place::Session(SessionKind::Variables), "a session variable"),
             (Place::Workspace { exact: true }, "the whole workspace"),
             (
                 Place::Workspace { exact: false },
@@ -160,13 +229,13 @@ mod tests {
                 Place::Home { exact: false },
                 "a folder holding your home directory",
             ),
-            (Place::Top("a system folder"), "a system folder"),
+            (Place::Top(TopKind::System), "a system folder"),
             (
-                Place::Sensitive("your SSH keys", Sensitivity::Secret),
+                Place::Sensitive("your SSH keys".into(), Sensitivity::Secret),
                 "your SSH keys",
             ),
             (
-                Place::Protected("the agent's settings"),
+                Place::Protected("the agent's settings".into()),
                 "the agent's settings",
             ),
             (Place::Registry, "the registry"),

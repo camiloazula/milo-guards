@@ -89,7 +89,7 @@ fn a_write_after_a_cd_to_a_value_does_not_say_a_cd_failed() {
         "D=~; cd $D && echo x >> .bashrc",
         "D=~; cd $D && echo x >> .ssh/authorized_keys",
     ] {
-        let assessment = milo_guards_shell::classify(line, Shell::Posix, &posix());
+        let assessment = milo_guards_shell::judge(line, Shell::Posix, &posix());
         assert!(!assessment.findings().is_empty(), "{line}");
         for finding in assessment.findings() {
             assert!(

@@ -6,7 +6,7 @@ use crate::noise::{paths_for, wide_lines, SHELLS};
 use crate::variables::splatted;
 use crate::Time::{Grows, Stops};
 use crate::{serial, Grown};
-use milo_guards_shell::{classify, effect, Paths, Shell};
+use milo_guards_shell::{effect, judge, Paths, Shell};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -28,7 +28,7 @@ fn wide_random_lines_stay_quick() {
         for shell in SHELLS {
             let paths = paths_for(shell);
             let started = Instant::now();
-            let _ = classify(&line, shell, &paths);
+            let _ = judge(&line, shell, &paths);
             let took = started.elapsed();
             if took > worst.0 {
                 worst = (took, line.clone());
@@ -60,13 +60,13 @@ fn finds_in_finds_are_read_in_time_whatever_their_arguments_weigh() {
     const LIMIT: Duration = Duration::from_secs(2);
     for (what, line) in &finds_in_finds_of_heavy_arguments() {
         let started = Instant::now();
-        let _ = classify(line, Shell::Posix, &posix());
+        let _ = judge(line, Shell::Posix, &posix());
         let took = started.elapsed();
         assert!(under(what, took, LIMIT), "{what}: {took:?}");
     }
 }
 
-/// How long `classify` and `effect` take on `line` together, the quickest of
+/// How long `judge` and `effect` take on `line` together, the quickest of
 /// three runs.
 #[allow(
     clippy::disallowed_methods,
@@ -76,7 +76,7 @@ pub(crate) fn took_with_effect(line: &str, shell: Shell, paths: &Paths) -> Durat
     (0..3)
         .map(|_| {
             let started = Instant::now();
-            let _ = classify(line, shell, paths);
+            let _ = judge(line, shell, paths);
             let _ = effect(line, shell, paths);
             started.elapsed()
         })
@@ -104,7 +104,7 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     let _serial = serial();
     // The longest line there is, in the shapes a real or a broken line takes,
     // and each a quarter as long: the one takes about four times as long as
-    // the other, `classify` and `effect` together. A POSIX line that turns
+    // the other, `judge` and `effect` together. A POSIX line that turns
     // zsh's `extendedglob` on costs up to about twice as much: a word or
     // redirect the option reads another way is judged both ways, and a line
     // with a loop or a function body is read a second time; that doubles
@@ -434,7 +434,7 @@ fn wrappers_that_build_their_command_are_read_in_time() {
     for line in &rows {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
         let started = Instant::now();
-        let _ = classify(line, Shell::Posix, &posix());
+        let _ = judge(line, Shell::Posix, &posix());
         let took = started.elapsed();
         assert!(
             under(&head(line), took, LIMIT),

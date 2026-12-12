@@ -30,6 +30,7 @@ mod windows;
 #[cfg(any(feature = "__testing", test))]
 mod work;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 pub(crate) use land::{Prepared, MOST_LINKS, MOST_PARTS};
@@ -70,6 +71,7 @@ pub enum Flavour {
 
 impl Flavour {
     /// The characters a path is split at.
+    #[must_use]
     pub fn separators(self) -> &'static [char] {
         match self {
             Self::Posix => &['/'],
@@ -79,7 +81,7 @@ impl Flavour {
 }
 
 /// A path as the caller spells it out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spelling<'a> {
     /// A path as written: absolute, or relative to the working directory.
     Plain(&'a str),
@@ -496,7 +498,7 @@ pub struct Resolver {
     temps: Vec<Loc>,
     /// What is sensitive under this home directory, and the system's own
     /// secrets by their full place.
-    sensitive: Vec<(Loc, &'static str, Sensitivity)>,
+    sensitive: Vec<(Loc, Cow<'static, str>, Sensitivity)>,
     /// The folders whose entries are users' home directories: the one holding
     /// this home directory, and the places systems keep them (`/home`,
     /// `/Users`, `C:\Users`), whatever this user's own home is.
@@ -504,10 +506,10 @@ pub struct Resolver {
     /// The root user's home directory.
     root_homes: Vec<Loc>,
     /// Each protected path, its words, and whether it is a folder.
-    protected: Vec<(Loc, &'static str, bool)>,
+    protected: Vec<(Loc, Cow<'static, str>, bool)>,
     /// Each path the caller named a secret (`Paths::secrets`), its words, and
     /// whether it is a folder.
-    secrets: Vec<(Loc, &'static str, bool)>,
+    secrets: Vec<(Loc, Cow<'static, str>, bool)>,
     system: Vec<Loc>,
     /// Whether the working directory is in a workspace folder that holds no
     /// sensitive place, and is not the kernel's: see [`Resolver::cwd_is_clear`]

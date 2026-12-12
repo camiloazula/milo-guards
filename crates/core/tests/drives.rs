@@ -16,7 +16,7 @@ fn a_mounted_drive_is_placed_where_the_drive_lands() {
 /// `dotglob`.
 #[test]
 fn a_pattern_picks_a_mounts_hidden_folder_for_a_name_only_with_dotglob() {
-    use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
+    use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
 
     let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
         .with_drive_mounts(["/mnt/.drives"]);
@@ -28,9 +28,9 @@ fn a_pattern_picks_a_mounts_hidden_folder_for_a_name_only_with_dotglob() {
             hidden,
         )
     };
-    assert_eq!(name(false), Place::Top("a top-level folder"));
+    assert_eq!(name(false), Place::Top(TopKind::TopLevel));
     assert_eq!(
         name(true),
-        Place::Sensitive("your SSH keys", Sensitivity::Secret)
+        Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     );
 }

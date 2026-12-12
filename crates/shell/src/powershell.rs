@@ -32,6 +32,8 @@ mod variables;
 mod verbs;
 mod words;
 
+use milo_guards_core::reasons::TOO_DEEP;
+
 use self::dotnet::dotnet_rule;
 pub(crate) use self::locations::{location_binds, made_drive, names_location, LOCATION};
 pub(crate) use self::params::{
@@ -401,8 +403,7 @@ impl Walker<'_> {
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
-            self.split
-                .problem(Rule::Unreadable, "nests too deeply to read", None);
+            self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
         let above = std::mem::replace(&mut self.split.depth.tree_level, level);

@@ -2,6 +2,8 @@
 //! the program it runs is added in its place, or the script it runs is split
 //! in its own grammar.
 
+use milo_guards_core::reasons::{UNSEEN_PROGRAM, UNSEEN_SCRIPT};
+
 use super::{
     add_aliased, add_plain, add_script, applet, assigned_before, both_readings, command_after,
     coproc_groups, coproc_opens_only, enter_shell, env_sets, fed, find_exec, fish_codes,
@@ -16,7 +18,6 @@ use crate::said::Said;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
 use crate::zipopt::Names;
 use crate::{dotglob, inline, startup, unit, Rule, Shell};
-
 /// [`add_unit`], where at most `wrappers` more may come off and the first
 /// launch is `given` when there is one (one reading of a line that
 /// [`Launch::Either`] reads two ways). Both readings share the wrappers
@@ -244,12 +245,7 @@ fn named_program(split: &mut Split, mut unit: Unit) -> Option<(Unit, String)> {
         }
     }
     let Some(key) = unit.key() else {
-        add_flagged(
-            split,
-            unit,
-            Rule::Unknown,
-            "runs a program only known when it runs",
-        );
+        add_flagged(split, unit, Rule::Unknown, UNSEEN_PROGRAM);
         return None;
     };
     Some((unit, key))
@@ -819,11 +815,7 @@ pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     if split.output.downloads.contains(script.text()) {
         split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
     } else {
-        split.problem(
-            Rule::Unknown,
-            "runs a script only known when it runs",
-            Some(script.text()),
-        );
+        split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(script.text()));
     }
 }
 

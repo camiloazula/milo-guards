@@ -43,6 +43,7 @@ impl Kind {
     pub const ALL: [Self; 2] = [Self::Bash, Self::Pwsh];
 
     /// Its name, as the report and the known list write it.
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Bash => "bash",
@@ -51,11 +52,13 @@ impl Kind {
     }
 
     /// The shell named `name` in the known list or on the command line.
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
     /// Whether it reads POSIX lines (and not PowerShell's).
+    #[must_use]
     pub const fn posix(self) -> bool {
         matches!(self, Self::Bash)
     }
@@ -84,6 +87,7 @@ pub fn bash_args() -> Vec<OsString> {
 
 /// The first `name` in the folders of `path_var` (a `PATH` value) that is a
 /// file.
+#[must_use]
 pub fn on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     std::env::split_paths(path_var?)
         .map(|folder| folder.join(name))
@@ -112,6 +116,7 @@ pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
 }
 
 /// The version in what a shell printed of itself.
+#[must_use]
 pub fn version_in(kind: Kind, printed: &str) -> Option<String> {
     let first = printed.lines().next()?;
     let word = match kind {
@@ -139,6 +144,7 @@ pub enum Verdict {
 
 /// How bash at `path` is started to parse `line`: in no-exec mode, the line
 /// on its standard input, nothing on its standard output.
+#[must_use]
 pub fn bash_parse<'a>(path: &'a Path, line: &'a str) -> Start<'a> {
     Start {
         program: path,
@@ -187,6 +193,7 @@ pub fn verdict_of(code: Option<i32>, stderr: &str) -> Result<Verdict, String> {
 /// The first error line bash printed, without its own name in front
 /// (`/bin/bash: line 1: …`), so the same error reads the same from every path
 /// to it.
+#[must_use]
 pub fn first_error(stderr: &str) -> Option<String> {
     let line = stderr.lines().find(|line| !line.trim().is_empty())?;
     let message = line.split_once(": ").map_or(line, |(_, rest)| rest);

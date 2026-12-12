@@ -88,7 +88,7 @@ pub(crate) use self::words::argument_lists;
 pub use unit::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The languages whose code is read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
     /// Python, as the reference interpreter reads it.
     Python,
@@ -107,7 +107,7 @@ pub enum Language {
 }
 
 /// What reading code found, in the order the code gives it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     /// `rm -rf PATH`: a file or a whole tree goes.
     Remove(Arg),
@@ -181,7 +181,7 @@ pub enum Act {
 }
 
 /// Everything one piece of code does.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reading {
     /// What the code does, in the order it does it.
     pub acts: Vec<Act>,
@@ -213,6 +213,7 @@ fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, unit::Spent) {
 /// the work its [`Budget`] allows. Each call makes a budget of its own and
 /// parses the code again: a caller that asks more than one question of the
 /// same code asks them through one [`Budget`].
+#[must_use]
 pub fn read(language: Language, code: &str) -> Reading {
     read_counted(language, code).0
 }
@@ -278,6 +279,7 @@ impl Budget {
 /// it parses but does not follow asks this. Code whose parse is stopped,
 /// past the work the grammar may do for it (see [`Budget`] and the crate's
 /// design page), is not said to parse either: it is code not read.
+#[must_use]
 pub fn parses(language: Language, code: &str) -> bool {
     parses_counted(language, code).0
 }
@@ -313,6 +315,7 @@ pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, unit::Spe
 /// any call: a caller asks it of code that starts a program, and takes a yes
 /// for "the program may be given input the line does not show". Code that does
 /// not parse may give input, and so may code whose parse is stopped.
+#[must_use]
 pub fn gives_input(language: Language, code: &str) -> bool {
     gives_input_counted(language, code).0
 }
@@ -341,6 +344,7 @@ pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, unit
 /// first word; on Windows the words are joined into the line, which no act
 /// gives, so a caller that writes a line for a Windows shell asks this. Code
 /// that does not parse may, and so may code whose parse is stopped.
+#[must_use]
 pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
     gives_shell_a_list_counted(language, code).0
 }
@@ -351,7 +355,7 @@ pub(crate) fn gives_shell_a_list_counted(language: Language, code: &str) -> (boo
 }
 
 /// Whether the code is read whole (see [`understand`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Understanding {
     /// Something in the code is outside the allow-list: it does not parse,
     /// holds no statement, or has a function, a loop, a call or an import the
@@ -398,6 +402,7 @@ pub enum Understanding {
 /// what is known to be dangerous: code with anything else in it is
 /// [`Understanding::NotUnderstood`] because the reader has no row for what it
 /// does, whatever [`read`] found in it.
+#[must_use]
 pub fn understand(language: Language, code: &str) -> Understanding {
     understand_counted(language, code).0
 }
@@ -413,6 +418,7 @@ pub(crate) fn understand_counted(language: Language, code: &str) -> (Understandi
 /// `lib-dynload`, which the import path reaches after the folder the code runs
 /// in, and `builtins` is no built-in module there (it is `__builtin__`), so a
 /// file of that name in the folder would run.
+#[must_use]
 pub fn understand_python2(code: &str) -> Understanding {
     Budget::new(code.len()).understand_python2(code)
 }
@@ -424,6 +430,7 @@ pub fn understand_python2(code: &str) -> Understanding {
 /// encodings for a text that is all ASCII, read the same. Such code is not
 /// read: a caller that hands Python code its input does not take it for
 /// understood.
+#[must_use]
 pub fn declares_other_encoding(code: &str) -> bool {
     python::declares_other_encoding(code)
 }

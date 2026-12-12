@@ -9,6 +9,7 @@ use crate::path::{Access, Place, Replaces};
 use crate::powershell::Params;
 use crate::unit::{may_split, operands, unknown_start, Arg, Scope, Unit};
 use crate::{Rule, Shell};
+use milo_guards_core::reasons::WRITES_OVER_DISK;
 use milo_guards_core::spelling::glob;
 
 /// A destination given by `-t`, which is a folder: spelled with a trailing
@@ -453,7 +454,7 @@ impl Checker<'_> {
         match self.place_into(shell, scope, target, access) {
             place if place.harmless() => {}
             Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
-            Place::Disk => self.add(Rule::WipeDisk, "writes over a disk", Some(target)),
+            Place::Disk => self.add(Rule::WipeDisk, WRITES_OVER_DISK, Some(target)),
             Place::Registry => self.add(Rule::SystemSettings, "changes the registry", Some(target)),
             Place::Outside => self.add(
                 Rule::Overwrite,
@@ -552,7 +553,18 @@ impl Checker<'_> {
     ) {
         let protected = |place: Place| match place {
             Place::Protected(words) => Some(words),
-            _ => None,
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => None,
         };
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).

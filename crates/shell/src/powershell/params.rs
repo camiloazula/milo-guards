@@ -711,7 +711,7 @@ impl Walker<'_> {
 mod tests {
     use super::VALUES;
 
-    /// The parameters `classify` reads a value for, as they were when `Reach`
+    /// The parameters `judge` reads a value for, as they were when `Reach`
     /// landed. A name added to the shared list swallows the argument after it,
     /// which can be the target of a delete (`Remove-Item -Depth ~ -Recurse`), so
     /// a cmdlet's own value parameters belong to its reader (`Get-ChildItem

@@ -6,6 +6,71 @@ a caller is here, what it changes inside a guard is in the commits.
 
 ## Unreleased
 
+- `milo-guards`: a new `shell_of(script::TargetShell) -> shell::Shell`, with
+  the `script` and `shell` features both on, for the caller that asks the shell
+  guard about the command line the script guard gives: it was a `match` of two
+  arms every such caller wrote by hand. Nothing a caller wrote stops building.
+- Every public function that returns a value is now `#[must_use]` (the guards'
+  `judge`, `find` and `judge_address` of the URL and secrets guards were the
+  ones missing it, and the code reader's and the test kit's helpers), and
+  clippy denies one without it. A caller that drops the value of one of these
+  gets a warning (`Assessment` was already `#[must_use]`, so the functions
+  that return it warned before; the lint now also covers the ones that
+  return something else).
+- `milo-guards-code`: `Act` and `Reading` implement `PartialEq` and `Eq`, and
+  `Language` and `Understanding` implement `Hash`. `milo-guards-core`: `Paths`
+  implements `PartialEq` and `Eq`, and `Link`, `Protected`, `Secret`,
+  `ProtectedKind`, `Spelling` and `Assessment` implement `Hash`. Nothing a
+  caller wrote stops building.
+- `milo-guards-core`: the reasons that the shell guard and the script guard
+  say in the same words now live in one hidden module, `reasons`, for the
+  guards' own use and not covered by semver. No reason changed.
+- `milo-guards-core`: `Assessment<R>` implements `FromIterator<Finding<R>>`:
+  collecting findings gives `Safe` for none and `Risky` for any, so a caller
+  that builds an assessment from findings (a test, a wrapper that merges
+  several guards') no longer writes the empty check by hand.
+- `milo-guards-core`: `RuleName` has a new required constant `ALL`, the list
+  of every rule (and requires `'static`), and a provided
+  `from_name(&str) -> Option<Self>`, so a caller that reads rule names from
+  its policy config can turn a name into a rule. Each guard's `Rule` implements
+  both; a caller that implements `RuleName` for its own type must add
+  `const ALL: &'static [Self]`. The new `check_rule_names` of the test kit
+  holds every guard to them.
+- `milo-guards-shell`: `classify(command, shell, paths)` is renamed `judge`
+  and keeps its arguments, `judge(command, shell, paths)`, like `locate`,
+  `effect`, `explain` and `effect_paths`. The old `classify` stays for one
+  release, deprecated, with the same answer: a caller gets a warning, not a
+  break, and changes `classify(line, shell, &paths)` to
+  `judge(line, shell, &paths)`.
+- `milo-guards-core`: `Place` is exhaustive (it was `#[non_exhaustive]`), so
+  a `match` on it must name every variant, as one on `Sensitivity` already
+  does; the guards' own fallback arms that read a new place as harmless are
+  gone. A caller whose `match` on a `Place` ends in `_ =>` still builds, and
+  should list the variants instead.
+- `milo-guards-core`: `Place::Top` holds a new `TopKind` (`DiskRoot`,
+  `System`, `TopLevel`) in place of its words, so a caller that matched
+  `Place::Top("the root of the disk")` matches `Place::Top(TopKind::DiskRoot)`
+  and reads the words with `TopKind::words()`; the wording can change without
+  changing any match. `Place::Session` likewise holds a new `SessionKind`
+  (`Environment`, `Variables`) in place of its words, read with
+  `SessionKind::words()`.
+- `milo-guards-core`: the words of a `Protected` and a `Secret` are a
+  `Cow<'static, str>`, so a caller that reads them from its own config no
+  longer leaks them to get a `&'static str`. `Protected::file`, `folder` and
+  the `Secret` ones take `impl Into<Cow<'static, str>>`, so a `&'static str`
+  call still builds; a caller that reads the `words` field gets a `Cow`
+  (compare it with `&*words`, or `.as_ref()`). `Place::Sensitive` and
+  `Place::Protected` carry the same `Cow`, so `Place` is no longer `Copy`
+  (it stays `Clone`, `Debug`, `PartialEq`, `Eq` and now `Hash`): clone a
+  place where a copy is kept, and write `Place::Protected("words".into())`
+  where one is built. `Place::harmless` and `Place::words` take `&self`, and
+  `words` returns a `&str` that lives as long as the place. `Place::into_words`
+  is new, giving the words owned. Every `Resolver` method that answers with
+  the caller's words (`named_protected`, `named_secret`,
+  `named_secret_in_unknown_folder`, `any_protected`, `holds_protected`,
+  `startup`, `picks_secret`, `linked_holder` and the other such ones)
+  returns `Option<Cow<'static, str>>` in place of `Option<&'static str>`: add
+  `.as_deref()` to read it as a `&str`.
 - `milo-guards-code`: a new `perl` feature, on by default, and a new
   `Language::Perl` variant ([#305](https://github.com/camiloazula/milo-guards/issues/305)),
   with the grammar `ts-parser-perl` 2.1 (the maintained one of the

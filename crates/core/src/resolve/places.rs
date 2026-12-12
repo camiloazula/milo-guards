@@ -1,5 +1,7 @@
 //! Where a path lands: its readings, cuts and landings, and the place each one is.
 
+use std::borrow::Cow;
+
 use super::device::through_fd;
 use super::device::{device, parts};
 use super::land::Landed;
@@ -13,7 +15,7 @@ use super::windows::{
 use super::{respell, Cut, Flavour, Follow, Holding, Loc, Resolver, Root, Spelling, Touch, Writes};
 use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, WILDCARDS};
-use crate::{Place, Sensitivity};
+use crate::{Place, Sensitivity, TopKind};
 use std::collections::HashSet;
 
 impl Resolver {
@@ -98,7 +100,7 @@ impl Resolver {
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::To)
             .1
@@ -116,7 +118,7 @@ impl Resolver {
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::Below)
             .1
@@ -139,7 +141,7 @@ impl Resolver {
         hidden: Dotglob,
         holding: Holding,
         writes: Writes,
-    ) -> (Place, Option<&'static str>) {
+    ) -> (Place, Option<Cow<'static, str>>) {
         let touch = Touch {
             holding,
             writes,
@@ -157,25 +159,25 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-    ) -> (Place, Option<&'static str>) {
+    ) -> (Place, Option<Cow<'static, str>>) {
         let mut readings = self.readings(path, flavour, hidden, touch).into_iter();
         let mut best = readings.next().unwrap_or((Place::Unknown, None));
         let mut words = best.1;
         // With a mount named, a disk's root a reading reaches through it says
         // more than another top-level folder of the same weight: `/mnt/*`
         // picks the drives, and `/mnt/c/d` with `/mnt/c` a mount too is `D:`.
-        let drive = Place::Top("the root of the disk");
+        let drive = Place::Top(TopKind::DiskRoot);
         for reading in readings {
-            words = words.or(reading.1);
-            if Severity::of(reading.0) > Severity::of(best.0)
-                || (self.landing
-                    && reading.0 == drive
-                    && Severity::of(reading.0) == Severity::of(best.0))
+            let (place, startup) = reading;
+            words = words.or(startup);
+            if Severity::of(&place) > Severity::of(&best.0)
+                || (self.landing && place == drive && Severity::of(&place) == Severity::of(&best.0))
             {
-                best = reading;
+                best.0 = place;
             }
         }
-        (best.0, words.filter(|_| best.0 == Place::Inside))
+        let words = words.filter(|_| best.0 == Place::Inside);
+        (best.0, words)
     }
 
     /// Every place a path can land: where it is read as written, then where
@@ -208,7 +210,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-    ) -> Vec<(Place, Option<&'static str>)> {
+    ) -> Vec<(Place, Option<Cow<'static, str>>)> {
         let mut places = Vec::new();
         self.place_one(path, flavour, hidden, touch, &mut places);
         for variant in climbing(path.text(), flavour) {
@@ -255,7 +257,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-        places: &mut Vec<(Place, Option<&'static str>)>,
+        places: &mut Vec<(Place, Option<Cow<'static, str>>)>,
     ) {
         if let Spelling::Plain(text) = path {
             if let Some(device) = device(text, flavour) {
@@ -298,12 +300,12 @@ impl Resolver {
             // link a path ends at, not on what it points to.
             let unfollowed = touch.follow == Follow::Link && cut.itself.is_some();
             if !unfollowed {
-                let found = self.place_cut(&cut, named, text, flavour, hidden, touch);
+                let found = self.place_cut(&cut, named.as_ref(), text, flavour, hidden, touch);
                 // A name a link lends counts only for what it means by name:
                 // a key, a protected path, a file that runs on its own.
                 // Where the name is otherwise (beyond the workspace, a system
                 // folder, a share) is not where the file is.
-                if !cut.lent || meant_by_name(found) {
+                if !cut.lent || meant_by_name(&found) {
                     places.push(found);
                 }
             }
@@ -352,12 +354,12 @@ impl Resolver {
     pub(super) fn place_cut(
         &self,
         cut: &Cut,
-        named: Option<&'static str>,
+        named: Option<&Cow<'static, str>>,
         text: &str,
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-    ) -> (Place, Option<&'static str>) {
+    ) -> (Place, Option<Cow<'static, str>>) {
         let (loc, tail) = (&cut.loc, cut.tail.as_deref());
         // Where a link lands may be a device: `/dev/null` through a link
         // is the null device.
@@ -379,13 +381,15 @@ impl Resolver {
             let place = Self::pattern_place(place, text, tail, flavour, hidden);
             let stripped = loc.stripped();
             let strip = stripped.as_ref().unwrap_or(loc);
-            match self.picks_protected(strip, tail, flavour, hidden, place, touch.holding) {
+            match self.picks_protected(strip, tail, flavour, hidden, &place, touch.holding) {
                 Some(words) => Place::Protected(words),
                 // A pattern that spells a secret the caller named out (`rm
                 // 'app/[id]/secret.json'`) is that secret: a shell hands it
                 // on as written when it matches nothing, and a quoted word is
                 // that name.
-                None => named.map_or(place, |words| Place::Sensitive(words, Sensitivity::Secret)),
+                None => named.map_or(place, |words| {
+                    Place::Sensitive(words.clone(), Sensitivity::Secret)
+                }),
             }
         } else {
             place
@@ -393,7 +397,7 @@ impl Resolver {
         // Only the workspace's own paths: what is beyond it is risky already.
         let startup = (touch.writes != Writes::No && place == Place::Inside)
             .then(|| runs_on_its_own(loc, tail, flavour, hidden, touch.writes == Writes::Below))
-            .and_then(|runs| runs.then_some(STARTUP_WORDS));
+            .and_then(|runs| runs.then_some(Cow::Borrowed(STARTUP_WORDS)));
         (place, startup)
     }
 
@@ -689,7 +693,7 @@ pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
 /// Whether `found`, the place a name a link lends a path gives it, means
 /// something by the name alone: a key or another sensitive place, a
 /// protected path, a file a tool runs on its own.
-pub(super) fn meant_by_name(found: (Place, Option<&'static str>)) -> bool {
+pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool {
     matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
 }
 

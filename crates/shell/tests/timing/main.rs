@@ -15,7 +15,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use common::{assert_linear_by, linear_by, steady_by, STEADY_SIZES};
-use milo_guards_shell::{classify, Paths, Shell};
+use milo_guards_shell::{judge, Paths, Shell};
 
 /// Held for the whole of a timed test, so no two are timed at once.
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -24,7 +24,7 @@ fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// How long `classify` takes to judge `line`: the best of three runs, so a
+/// How long `judge` takes to judge `line`: the best of three runs, so a
 /// busy machine slows it less.
 #[allow(
     clippy::disallowed_methods,
@@ -34,7 +34,7 @@ fn took(line: &str, shell: Shell, paths: &Paths) -> Duration {
     (0..3)
         .map(|_| {
             let started = Instant::now();
-            let _ = classify(line, shell, paths);
+            let _ = judge(line, shell, paths);
             started.elapsed()
         })
         .min()
@@ -42,7 +42,7 @@ fn took(line: &str, shell: Shell, paths: &Paths) -> Duration {
 }
 
 /// A line of a quarter of the size takes about a quarter of the time of
-/// `classify`; one that is read in quadratic time takes sixteen times as
+/// `judge`; one that is read in quadratic time takes sixteen times as
 /// long (`assert_linear_by`, with the time of [`took`]).
 fn assert_linear(what: &str, shell: Shell, paths: &Paths, line: impl Fn(usize) -> String) {
     assert_linear_by(what, |line| took(line, shell, paths), line);

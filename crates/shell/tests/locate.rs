@@ -5,7 +5,7 @@
 //! hold: that the range of every finding of every case of every case file
 //! moves with what is put in front of its line, byte for byte, also when
 //! what is put in front holds the very word a finding covers. Every case of
-//! every case file is also held to `locate`'s agreement with `classify` and
+//! every case file is also held to `locate`'s agreement with `judge` and
 //! to ranges that read as their targets, in `tests/common` (`misplaced`).
 
 mod common;

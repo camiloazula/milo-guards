@@ -1,6 +1,6 @@
 //! `effect`: whether a line only reads, changes something, or cannot be
-//! told. The answer is independent of `classify`'s, except that a line
-//! `classify` flags is never reads-only (every case of every case file is
+//! told. The answer is independent of `judge`'s, except that a line
+//! `judge` flags is never reads-only (every case of every case file is
 //! held to that). Where a line that only reads reads (its `Reach`) is in
 //! `reach.rs` and `reach_windows.rs`.
 //!

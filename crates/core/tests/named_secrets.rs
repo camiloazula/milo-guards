@@ -30,10 +30,13 @@ fn secrets_are_added_by_each_call() {
     );
     let resolver = Resolver::new(&paths);
     let place = |path| resolver.place(Spelling::Plain(path), Flavour::Posix);
-    assert_eq!(place(".env"), Place::Sensitive("one", Sensitivity::Secret));
+    assert_eq!(
+        place(".env"),
+        Place::Sensitive("one".into(), Sensitivity::Secret)
+    );
     assert_eq!(
         place("/home/me/.vault/x"),
-        Place::Sensitive("two", Sensitivity::Secret)
+        Place::Sensitive("two".into(), Sensitivity::Secret)
     );
 }
 
@@ -108,35 +111,47 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     let resolver = Resolver::new(&paths);
     let named =
         |rest, hidden| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, hidden);
-    assert_eq!(named("token.json", false), Some("the deploy token"));
-    assert_eq!(named("deploy/token.json", false), Some("the deploy token"));
+    assert_eq!(named("token.json", false), Some("the deploy token".into()));
+    assert_eq!(
+        named("deploy/token.json", false),
+        Some("the deploy token".into())
+    );
     assert_eq!(
         named("./deploy/TOKEN.json", false),
-        Some("the deploy token")
+        Some("the deploy token".into())
     );
-    assert_eq!(named("deploy/tok*", false), Some("the deploy token"));
-    assert_eq!(named("keys", false), Some("the project's keys"));
-    assert_eq!(named("keys/signing.pem", false), Some("the project's keys"));
-    assert_eq!(named("keys/*", false), Some("the project's keys"));
-    assert_eq!(named(".env", false), Some("the project's environment file"));
-    assert_eq!(named(".e*", false), Some("the project's environment file"));
+    assert_eq!(named("deploy/tok*", false), Some("the deploy token".into()));
+    assert_eq!(named("keys", false), Some("the project's keys".into()));
+    assert_eq!(
+        named("keys/signing.pem", false),
+        Some("the project's keys".into())
+    );
+    assert_eq!(named("keys/*", false), Some("the project's keys".into()));
+    assert_eq!(
+        named(".env", false),
+        Some("the project's environment file".into())
+    );
+    assert_eq!(
+        named(".e*", false),
+        Some("the project's environment file".into())
+    );
     // A name is matched by the folds that make it the named one as a name
     // spelled out is: the long s (`ſ`) for `s`, the Kelvin sign for `k`.
     assert_eq!(
         named("deploy/to\u{212a}en.json", false),
-        Some("the deploy token")
+        Some("the deploy token".into())
     );
     assert_eq!(
         named("\u{212a}eys/signing.pem", false),
-        Some("the project's keys")
+        Some("the project's keys".into())
     );
     assert_eq!(
         named("key\u{17f}/signing.pem", false),
-        Some("the project's keys")
+        Some("the project's keys".into())
     );
     assert_eq!(named(".en\u{17f}", false), None);
     // A pattern of nothing but wildcards may be any of them.
-    assert_eq!(named("*", false), Some("the deploy token"));
+    assert_eq!(named("*", false), Some("the deploy token".into()));
     assert_eq!(named("*.pem", false), None);
     // A name that does not spell a named path's own last name, a file with
     // something below it, and what has a root or a `~`, are not; a `..` is
@@ -148,17 +163,20 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     assert_eq!(named("~/.env", false), None);
     assert_eq!(
         named("../.env", false),
-        Some("the project's environment file")
+        Some("the project's environment file".into())
     );
     assert_eq!(
         named("src/../.env", false),
-        Some("the project's environment file")
+        Some("the project's environment file".into())
     );
     assert_eq!(named("..", false), None);
     assert_eq!(named("", false), None);
     // A wildcard picks a leading dot only where the shell says so.
     assert_eq!(named("*env", false), None);
-    assert_eq!(named("*env", true), Some("the project's environment file"));
+    assert_eq!(
+        named("*env", true),
+        Some("the project's environment file".into())
+    );
     // A `~` is the home directory, not a folder of that name.
     let tilde = common::cases::posix()
         .with_secrets([Secret::file("/home/me/work/repo/~/.env", "the tilde file")]);
@@ -173,7 +191,7 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     let resolver = Resolver::new(&colon);
     assert_eq!(
         resolver.named_secret_in_unknown_folder("c:x", Flavour::Posix, false),
-        Some("the colon file")
+        Some("the colon file".into())
     );
     // A name with a wildcard character in it is spelled out, and only that.
     let starred = common::cases::posix().with_secrets([Secret::file(
@@ -182,7 +200,7 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     )]);
     let resolver = Resolver::new(&starred);
     let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, false);
-    assert_eq!(named("keys[1].json"), Some("the starred file"));
+    assert_eq!(named("keys[1].json"), Some("the starred file".into()));
     assert_eq!(named("other.json"), None);
     // With none named, none.
     let plain = Resolver::new(&common::cases::posix());
@@ -201,15 +219,24 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     ]);
     let resolver = Resolver::new(&windows);
     let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Windows, false);
-    assert_eq!(named(r"DEPLOY\token.json."), Some("the deploy token"));
-    assert_eq!(named("deploy/token.json"), Some("the deploy token"));
+    assert_eq!(
+        named(r"DEPLOY\token.json."),
+        Some("the deploy token".into())
+    );
+    assert_eq!(named("deploy/token.json"), Some("the deploy token".into()));
     assert_eq!(named(r"C:\x\token.json"), None);
     // The last part loses every dot and space, one before it a dot only.
-    assert_eq!(named(r"deploy\token.json.. ."), Some("the deploy token"));
+    assert_eq!(
+        named(r"deploy\token.json.. ."),
+        Some("the deploy token".into())
+    );
     assert_eq!(named(r"deploy..\token.json"), None);
-    assert_eq!(named(r"deploy.\token.json"), Some("the deploy token"));
+    assert_eq!(
+        named(r"deploy.\token.json"),
+        Some("the deploy token".into())
+    );
     // A wildcard always picks a leading dot.
-    assert_eq!(named("*env"), Some("the environment file"));
+    assert_eq!(named("*env"), Some("the environment file".into()));
 }
 
 /// A plain name in a workspace that holds a secret the caller named may be

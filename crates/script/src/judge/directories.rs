@@ -1,0 +1,272 @@
+//! Where the code is: the directory it is in, the directories a move that may
+//! have failed left it in, and where each path it names lands from there.
+
+use super::{
+    Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, MAX_ACT_BYTES,
+    MAX_ELSEWHERE, MAX_JOINED,
+};
+
+impl Judge {
+    pub(super) fn windows(&self) -> bool {
+        self.flavour == Flavour::Windows
+    }
+
+    /// Whether `text`, a path as the code spells it, does not count from
+    /// where the code is: absolute, a drive's, a share's, or in a home
+    /// directory.
+    pub(super) fn rooted(&self, text: &str) -> bool {
+        if text.starts_with('~') || text.starts_with(self.flavour.separators()) {
+            return true;
+        }
+        let mut chars = text.chars();
+        self.windows()
+            && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && chars.next() == Some(':')
+    }
+
+    /// `text` as a path from where the code starts, from the directory `dir`
+    /// it is in. `None` when it counts from a directory only known when it
+    /// runs, when it is longer than [`MAX_JOINED`], and once the act being
+    /// judged has joined [`MAX_ACT_BYTES`]: a path past those is one only
+    /// known when it runs.
+    pub(super) fn joined_from(&self, dir: &Dir, text: &str) -> Option<String> {
+        let joined = if self.rooted(text) {
+            text.to_string()
+        } else {
+            match dir {
+                Dir::Start => text.to_string(),
+                Dir::At(dir) => format!("{}/{text}", dir.trim_end_matches(['/', '\\'])),
+                Dir::Unknown => return None,
+            }
+        };
+        let spent = self.act_bytes.get() + joined.len();
+        if joined.len() > MAX_JOINED || spent > MAX_ACT_BYTES {
+            return None;
+        }
+        self.act_bytes.set(spent);
+        self.joined_bytes
+            .set(self.joined_bytes.get() + joined.len());
+        Some(joined)
+    }
+
+    pub(super) fn joined(&self, text: &str) -> Option<String> {
+        self.joined_from(&self.here.dir, text)
+    }
+
+    /// The text of a path the code gives whole, from where the code starts.
+    pub(super) fn known(&self, arg: &Arg) -> Option<String> {
+        self.joined(arg.known()?)
+    }
+
+    /// A path's text as the resolver reads it: on Windows, the NT prefix
+    /// `\??\` is the object namespace a file API opens the rest in, as
+    /// `\\?\` is (`\??\C:\x` is `C:\x`, `\??\PhysicalDrive0` a disk,
+    /// `\??\UNC\…` a share), which the resolver places.
+    pub(super) fn normal<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        if self.windows() {
+            if let Some(rest) = text
+                .strip_prefix("\\??\\")
+                .or_else(|| text.strip_prefix("/??/"))
+            {
+                return Cow::Owned(format!("\\\\?\\{rest}"));
+            }
+        }
+        Cow::Borrowed(text)
+    }
+
+    /// A path's spelling as the resolver takes it, for a text already read
+    /// as the resolver reads it ([`Self::normal`]): `~` and `~/…` are the
+    /// home directory, as a shell reads them and as the reader gives them.
+    /// The caller's own home directory spelled with its name (`~me/x`) is
+    /// the home directory too. `None` for another user's home directory
+    /// (`~alice`), which the spelling does not place.
+    pub(super) fn spelling<'t>(&self, text: &'t str) -> Option<Spelling<'t>> {
+        match text.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with(self.flavour.separators()) => {
+                Some(Spelling::Home(rest))
+            }
+            Some(user) => {
+                let (name, _) = user
+                    .split_once(self.flavour.separators())
+                    .unwrap_or((user, ""));
+                (self.homes(text).is_some() && self.resolver.is_own_name(name))
+                    .then(|| Spelling::Home(&user[name.len()..]))
+            }
+            None => Some(Spelling::Plain(text)),
+        }
+    }
+
+    pub(super) fn place_of(&self, text: &str, into: bool) -> Place {
+        let text = self.normal(text);
+        let Some(spelling) = self.spelling(&text) else {
+            return self.other_home(&text, |spelling| {
+                if into {
+                    self.resolver.place_into(spelling, self.flavour, false)
+                } else {
+                    self.resolver.place(spelling, self.flavour)
+                }
+            });
+        };
+        if into {
+            self.resolver.place_into(spelling, self.flavour, false)
+        } else {
+            self.resolver.place(spelling, self.flavour)
+        }
+    }
+
+    /// Where `arg` lands to what acts on the name itself (a delete, a
+    /// move): a path that ends at a link the caller named is the link, not
+    /// what it points to, unless a trailing separator goes through it.
+    pub(super) fn place_name(&self, arg: &Arg) -> Place {
+        let Some(text) = self.known(arg) else {
+            return Place::Unknown;
+        };
+        if text.ends_with(['/', '\\']) {
+            return self.place_of(&text, false);
+        }
+        let text = self.normal(&text);
+        match self.spelling(&text) {
+            Some(spelling) => self.resolver.place_name(spelling, self.flavour, false),
+            None => self.other_home(&text, |spelling| {
+                self.resolver.place_name(spelling, self.flavour, false)
+            }),
+        }
+    }
+
+    /// Where `text`, another user's home directory (`~alice/x`), lands: the
+    /// place it is at the most serious of the folders it may be (see
+    /// [`Self::homes`]), a path beyond the workspace if none is more than
+    /// that, since the home of another user is never the workspace's own;
+    /// the place `place` gives each. `Unknown` for a word that is not one.
+    pub(super) fn other_home(&self, text: &str, place: impl Fn(Spelling<'_>) -> Place) -> Place {
+        let Some(homes) = self.homes(text) else {
+            return Place::Unknown;
+        };
+        Resolver::most_serious_beyond(homes.iter().map(|home| place(Spelling::Plain(home))))
+    }
+
+    /// Where `arg` lands: written into (`into`), or touched as an item.
+    pub(super) fn place(&self, arg: &Arg, into: bool) -> Place {
+        match self.known(arg) {
+            Some(text) => self.place_of(&text, into),
+            None => Place::Unknown,
+        }
+    }
+
+    /// `dir` after a move to `target`: a directory spelled longer than
+    /// [`MAX_JOINED`] is one only known when it runs.
+    pub(super) fn moved(&self, dir: &Dir, target: &Arg) -> Dir {
+        let moved = match target.known() {
+            Some(text) if self.rooted(text) => text.to_string(),
+            Some(text) => match dir {
+                Dir::Start => text.to_string(),
+                Dir::At(dir) => format!("{}/{text}", dir.trim_end_matches(['/', '\\'])),
+                Dir::Unknown => return Dir::Unknown,
+            },
+            None => return Dir::Unknown,
+        };
+        if moved.len() > MAX_JOINED {
+            Dir::Unknown
+        } else {
+            Dir::At(moved)
+        }
+    }
+
+    /// The code moves to `target`. The move may fail (a `chdir` raises an
+    /// error the code may catch) and leave it where it was, or in any folder
+    /// an earlier such move left it in, as the shell guard keeps them for a
+    /// `cd`: each once and not the one it moved to, at most
+    /// [`MAX_ELSEWHERE`], and past that, and from then on, anywhere. (A move
+    /// that only goes up does not fail to the shell guard; in code it never
+    /// comes here, since a `..` makes the code anywhere already: see
+    /// [`Self::places`].)
+    pub(super) fn cd(&mut self, target: &Arg) {
+        let dir = self.moved(&self.here.dir, target);
+        let mut folders: Vec<Dir> = self
+            .here
+            .stayed
+            .iter()
+            .map(|folder| self.moved(folder, target))
+            .collect();
+        folders.push(self.here.dir.clone());
+        folders.extend(self.here.stayed.iter().cloned());
+        let mut stayed: Vec<Dir> = Vec::new();
+        for folder in folders {
+            if folder != dir && !stayed.contains(&folder) {
+                stayed.push(folder);
+            }
+        }
+        let mut adrift = self.here.adrift;
+        if adrift || stayed.len() > MAX_ELSEWHERE {
+            adrift = true;
+            stayed.clear();
+        }
+        self.here = Here {
+            dir,
+            stayed,
+            adrift,
+        };
+    }
+
+    /// The folders a move that may have failed left the code in, but the one
+    /// it is in, each once; one only known when it runs once there were too
+    /// many to keep.
+    pub(super) fn moved_off(&self) -> Vec<Dir> {
+        let mut folders: Vec<Dir> = Vec::new();
+        for folder in &self.here.stayed {
+            if *folder != self.here.dir && !folders.contains(folder) {
+                folders.push(folder.clone());
+            }
+        }
+        if self.here.adrift && self.here.dir != Dir::Unknown && !folders.contains(&Dir::Unknown) {
+            folders.push(Dir::Unknown);
+        }
+        folders
+    }
+}
+
+/// `text` as Windows joins one word of a list into a command line
+/// (`list2cmdline`): as it is, or double-quoted when it holds a space or a
+/// tab or is empty. `None` when cmd, which may read the joined line, reads a
+/// character of it as its own ([`CMD_SPECIAL`]), when it holds a control
+/// character, or when it is quoted and ends in a backslash, which the C
+/// runtime reads as escaping the quote.
+pub(super) fn windows_joined(text: &str) -> Option<String> {
+    if text.contains(CMD_SPECIAL) || text.chars().any(char::is_control) {
+        return None;
+    }
+    if text.is_empty() {
+        return Some("\"\"".to_string());
+    }
+    if !text.contains([' ', '\t']) {
+        return Some(text.to_string());
+    }
+    (!text.ends_with('\\')).then(|| format!("\"{text}\""))
+}
+
+/// The name a Windows path is a name of once its streams and the spaces and
+/// dots that end a part are taken off, as Windows takes them off:
+/// `id_rsa::$DATA` is `id_rsa`, `.ssh \id_rsa` is `.ssh\id_rsa`. `None`
+/// when there is nothing to take off.
+pub(super) fn without_streams(text: &str) -> Option<String> {
+    let mut changed = false;
+    let parts: Vec<&str> = text
+        .split(['/', '\\'])
+        .map(|part| {
+            let drive = part.len() == 2 && part.ends_with(':');
+            let name = if drive {
+                part
+            } else {
+                part.split(':').next().unwrap_or(part)
+            };
+            let name = if matches!(name, "." | "..") {
+                name
+            } else {
+                name.trim_end_matches([' ', '.'])
+            };
+            changed |= name.len() != part.len();
+            name
+        })
+        .collect();
+    changed.then(|| parts.join("\\"))
+}

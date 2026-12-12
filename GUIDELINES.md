@@ -27,7 +27,7 @@ that guards build on, and the front door:
   of the work its parses do behind its `__testing` feature, which is not for
   callers.
   [Its design](docs/design/code.md).
-- `crates/shell` (`milo-guards-shell`) - the shell guard, `classify`. It
+- `crates/shell` (`milo-guards-shell`) - the shell guard, `judge`. It
   parses POSIX shell, PowerShell and cmd and judges programs, flags, operands
   and redirects; `locate` says where in the line each finding is. It shows
   its own tests the count of what its grammars' lexers read, and of the work
@@ -99,9 +99,18 @@ crates depend on each other and how that is enforced is in
 - **A guard's `Rule` enum is exhaustive**, never `#[non_exhaustive]`: a new
   rule must break each caller's `match` at compile time, so the caller decides
   what to do with it. The shell guard's `Effect` (the answer of `effect`:
-  reads only, changes, unknown) and the `Reach` of a reads-only answer are
-  exhaustive for the same reason.
+  reads only, changes, unknown), the `Reach` of a reads-only answer, and
+  core's `Place`, `TopKind` and `Sensitivity` are exhaustive for the same
+  reason: a `match` on a `Place` names every variant, with no `_` arm that
+  would read a new place as harmless.
   [Shell](docs/design/shell.md)
+- **Every public function that returns a value is `#[must_use]`**, so a
+  caller who drops an answer is told. A guard's entry point (`judge`, `find`,
+  `effect`, `explain`, `locate`, `judge_address`) says what the answer is in
+  the attribute's reason; any other function carries a plain `#[must_use]`.
+  `clippy::must_use_candidate` and `return_self_not_must_use` are on and deny
+  a public function without it; the types (`Assessment` and the other
+  answers) are `#[must_use]` already.
 - **Reasons are a few plain words a permission prompt can show**, such as
   `deletes your home directory`. [Core](docs/design/core.md)
 

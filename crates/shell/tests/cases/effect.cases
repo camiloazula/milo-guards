@@ -1,5 +1,5 @@
 # `effect`: whether a line only reads, changes something, or cannot be told.
-# The answer is independent of `classify`'s, except that a line `classify`
+# The answer is independent of `judge`'s, except that a line `judge`
 # flags is never reads-only (every case of every file is held to that). Where
 # a line that only reads reads (its reach) is in reach.cases and
 # reach_windows.cases. One section per shell: what only reads, what changes,
@@ -587,7 +587,7 @@ posix effect=changes | chmod -R 777 ~
 posix effect=unknown | cat a | bash
 posix effect=changes | dd if=/dev/zero of=/dev/sda
 
-# Wrappers come off as `classify` takes them off: what a wrapper runs decides.
+# Wrappers come off as `judge` takes them off: what a wrapper runs decides.
 posix effect=reads_workspace | sudo ls
 posix effect=reads_workspace | sudo -u root cat a
 posix effect=unknown | env FOO_UNSET=1 ls

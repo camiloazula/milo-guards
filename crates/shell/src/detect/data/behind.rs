@@ -127,7 +127,7 @@ impl Checker<'_> {
                     self.add(Rule::Unknown, BEHIND, words.first());
                     return;
                 }
-                let split = unit::split(&line, Shell::Posix, (None, None), Purpose::Classify);
+                let split = unit::split(&line, Shell::Posix, (None, None), Purpose::Judge);
                 self.judge_behind(at, &split);
             }
             // A word only known when it runs is part of the code the remote

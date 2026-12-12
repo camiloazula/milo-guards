@@ -18,7 +18,7 @@ mod common;
 
 use common::lines::listing_chain;
 use common::{check, windows};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -31,7 +31,7 @@ fn every_case_holds() {
 fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     let windows = windows();
     let line = listing_chain(40);
-    let findings = classify(&line, Shell::PowerShell, &windows);
+    let findings = judge(&line, Shell::PowerShell, &windows);
     let stops: Vec<_> = findings
         .findings()
         .iter()
@@ -47,7 +47,7 @@ fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
         ),
     ] {
         assert!(
-            !classify(&line, Shell::PowerShell, &windows).is_safe(),
+            !judge(&line, Shell::PowerShell, &windows).is_safe(),
             "{} bytes",
             line.len()
         );

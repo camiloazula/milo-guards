@@ -15,10 +15,7 @@ use std::collections::BTreeSet;
 /// The shell guard's shell for the lines the script guard gives as targets
 /// on the machine `paths` describe.
 pub(crate) fn shell_of(paths: &Paths) -> Shell {
-    match script::target_shell(paths) {
-        script::TargetShell::Posix => Shell::Posix,
-        script::TargetShell::Cmd => Shell::Cmd,
-    }
+    milo_guards::shell_of(script::target_shell(paths))
 }
 
 /// The shell line that hands `code` to the interpreter of `language`.
@@ -105,7 +102,7 @@ fn combine(
     for finding in script.findings() {
         if finding.rule == script::Rule::RunProgram {
             if let Some(target) = &finding.target {
-                let found = shell::classify(target, shell_of_targets, paths);
+                let found = shell::judge(target, shell_of_targets, paths);
                 programs.push(format!("{target:?}: {}", answer(&found)));
                 combined.extend(said(found.findings()));
             }
@@ -134,7 +131,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
         ..
     } = case;
     let script = script::judge(*language, code, paths);
-    let shell = shell::classify(&line_of(*language, code), Shell::Posix, paths);
+    let shell = shell::judge(&line_of(*language, code), Shell::Posix, paths);
     // The shell guard does not read a line with a control character a
     // terminal acts on: it says so where the script guard says what the
     // code does.

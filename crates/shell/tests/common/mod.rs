@@ -6,7 +6,7 @@
 //! files in `tests/cases`, (in [`inline`]) the builder of nested inline code,
 //! and (in [`lines`]) the long lines both a test of an answer and a timed
 //! test build; and the check that the ranges `locate` gives agree with
-//! `classify` and with the line ([`misplaced`]).
+//! `judge` and with the line ([`misplaced`]).
 
 #![allow(dead_code, unreachable_pub, unused_imports)]
 
@@ -20,8 +20,8 @@ use std::time::Duration;
 use milo_guards_core::testing;
 pub use milo_guards_core::testing::{macos, posix, windows};
 use milo_guards_shell::{
-    classify as judge, effect, effect_paths, explain, locate, Covers, Effect, How, Located, Paths,
-    Reach, ReadPath, Rule, Shell,
+    effect, effect_paths, explain, judge, locate, Covers, Effect, How, Located, Paths, Reach,
+    ReadPath, Rule, Shell,
 };
 
 /// The format characters of Unicode 17.0 (category `Cf`), which the tree
@@ -68,7 +68,7 @@ pub fn as_printed(text: &str) -> String {
         .collect()
 }
 
-/// `classify`, and the line's `effect` and `explain` held to agree with it
+/// the shell guard's `judge`, and the line's `effect` and `explain` held to agree with it
 /// (see [`disagreements`]): the tests of a finding's target and of what a
 /// line nested too deep gives judge their lines through this, so each line
 /// they name goes through both too, as every case of a case file does.
@@ -80,12 +80,12 @@ pub fn classify(command: &str, shell: Shell, paths: &Paths) -> milo_guards_shell
 
 /// The rules a line breaks, in order.
 pub fn rules(command: &str, shell: Shell, paths: &Paths) -> Vec<Rule> {
-    testing::rules(command, |line| classify(line, shell, paths))
+    testing::rules(command, |line| judge(line, shell, paths))
 }
 
 /// Every `safe` line is safe and every `risky` line breaks its rule; the
 /// rows that do not are named together. Every row also goes through
-/// [`effect`], whose answer must agree with `classify`'s: see
+/// [`effect`], whose answer must agree with `judge`'s: see
 /// [`disagreements`].
 pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)]) {
     let rows = safe
@@ -94,16 +94,16 @@ pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)])
         .chain(risky.iter().map(|(line, _)| *line));
     let wrong = disagreements(shell, paths, rows);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    testing::check(safe, risky, |line| classify(line, shell, paths));
+    testing::check(safe, risky, |line| judge(line, shell, paths));
 }
 
-/// The lines of `rows` that `classify` finds risky for anything but running
+/// The lines of `rows` that `judge` finds risky for anything but running
 /// as root or reading a key (a delete, an overwrite, a disk wipe, a discard of git work, a
 /// script it does not read, ...) and that `effect` nevertheless calls
 /// reads-only. There must be none: a line the guard flags is not one that
 /// only reads. (`sudo cat` is `Elevated` and reads only, and `cat ~/.ssh/id_rsa` is
 /// `ReadSecret` and reads only, so neither alone counts.) And the lines whose
-/// `explain` does not give `classify`'s findings and assessment, or whose tree
+/// `explain` does not give `judge`'s findings and assessment, or whose tree
 /// does not show every finding.
 pub fn disagreements<'a>(
     shell: Shell,
@@ -121,7 +121,7 @@ pub fn disagreements<'a>(
                 .collect();
             let reads = (!flagged.is_empty()
                 && matches!(effect(line, shell, paths), Effect::ReadsOnly(_)))
-            .then(|| format!("reads only, but classify finds {flagged:?}: {line}"));
+            .then(|| format!("reads only, but judge finds {flagged:?}: {line}"));
             let explanation = explain(line, shell, paths);
             let tree = explanation.to_string();
             let unshown = assessment
@@ -131,7 +131,7 @@ pub fn disagreements<'a>(
             let explained = (explanation.assessment() != assessment
                 || explanation.findings() != assessment.findings()
                 || unshown)
-                .then(|| format!("explain and classify disagree: {line}"));
+                .then(|| format!("explain and judge disagree: {line}"));
             reads
                 .into_iter()
                 .chain(explained)
@@ -145,7 +145,7 @@ pub fn disagreements<'a>(
 /// every case file, every row of every table and the random lines go
 /// through this.
 ///
-/// - The findings are `classify`'s, in the same order.
+/// - The findings are `judge`'s, in the same order.
 /// - Every range is inside the line and on its character boundaries, and
 ///   is empty only when the line is.
 /// - A range that covers the line covers all of it.
@@ -157,7 +157,7 @@ pub fn misplaced(shell: Shell, paths: &Paths, line: &str) -> Vec<String> {
     let mut wrong = Vec::new();
     let found: Vec<_> = located.iter().map(|at| at.finding.clone()).collect();
     if found != assessment.findings() {
-        wrong.push(format!("locate and classify disagree: {line:?}"));
+        wrong.push(format!("locate and judge disagree: {line:?}"));
     }
     for at in &located {
         if let Some(why) = misplaced_one(shell, paths, line, at) {
@@ -448,7 +448,7 @@ pub fn walk(path: &str, follows_links: bool) -> ReadPath {
     }
 }
 
-/// The reason of the first finding of `rule` that `classify` gives `line`.
+/// The reason of the first finding of `rule` that `judge` gives `line`.
 pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<String> {
     judge(line, shell, paths)
         .findings()
@@ -465,7 +465,7 @@ pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<Str
 /// shorter fails too: the guard stops reading at a count between the two
 /// sizes, and two sizes cannot show how it grows below that, so the shape is
 /// held to [`assert_within`] instead. `assert_linear` in `tests/timing/`
-/// gives it the time `classify` takes.
+/// gives it the time `judge` takes.
 pub fn assert_linear_by(
     what: &str,
     took: impl Fn(&str) -> Duration,

@@ -20,11 +20,11 @@ It works in three steps:
 3. **Combine**: the line is safe only when no unit is risky, and a risky line
    carries every finding.
 
-Four functions answer four questions of the same reading: `classify`,
+Four functions answer four questions of the same reading: `judge`,
 whether the line is safe; `effect`, whether it only reads (and whether the
 reads stay in the workspace), changes something, or cannot be told;
 `explain`, how the line was read, unit by unit, drawn as a short tree for a
-person to see; and `locate`, where in the line each of `classify`'s findings
+person to see; and `locate`, where in the line each of `judge`'s findings
 is, as a byte range of the line as given.
 
 What cannot be read is risky: a program or a script known only when it runs,
@@ -57,15 +57,15 @@ program also links tree-sitter, it has to be on the 0.26 runtime.
 ## Example
 
 ```rust
-use milo_guards_shell::{classify, effect, Effect, Paths, Reach, Rule, Shell};
+use milo_guards_shell::{judge, effect, Effect, Paths, Reach, Rule, Shell};
 
 let paths = Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"]);
 
 // Building inside the workspace is the agent's own business.
-assert!(classify("cargo build && rm -rf target", Shell::Posix, &paths).is_safe());
+assert!(judge("cargo build && rm -rf target", Shell::Posix, &paths).is_safe());
 
 // Deleting the home directory is not, and the answer says why.
-let assessment = classify("rm -rf ~", Shell::Posix, &paths);
+let assessment = judge("rm -rf ~", Shell::Posix, &paths);
 let finding = &assessment.findings()[0];
 assert_eq!(finding.rule, Rule::Delete);
 assert_eq!(finding.target.as_deref(), Some("~"));

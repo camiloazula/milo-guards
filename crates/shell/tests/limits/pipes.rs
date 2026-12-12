@@ -3,7 +3,7 @@
 use crate::common::{posix, windows};
 use crate::lines_and_nesting::counted_text;
 use crate::{edge, stopped_by, unreadable};
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn the_most_ands_and_pipes_in_cmd_that_read_is_the_limit() {
@@ -90,7 +90,7 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
         format!("gh pr create --title t --body $(cat <<'EOF'\n{table}EOF\n)"),
     ] {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
-        let found = classify(&line, Shell::Posix, &posix());
+        let found = judge(&line, Shell::Posix, &posix());
         assert!(found.is_safe(), "{:?}: {:?}", &line[..20], found.findings());
     }
     // A pipeline goes on through a list in brackets or a compound command,
@@ -186,7 +186,7 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
         assert!(stopped_by(&line, Shell::Posix, why), "{}", &line[..20]);
     }
     // What is under the limit is read, as the grammar reads it.
-    let found = classify(&"a|a;".repeat(4_096), Shell::Posix, &posix());
+    let found = judge(&"a|a;".repeat(4_096), Shell::Posix, &posix());
     assert!(found.is_safe(), "{:?}", found.findings());
 }
 
@@ -215,12 +215,12 @@ fn literal_text_is_not_counted_before_parsing() {
     ];
     for line in &safe {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
-        let found = classify(line, Shell::Posix, &posix());
+        let found = judge(line, Shell::Posix, &posix());
         assert!(found.is_safe(), "{:?}: {:?}", &line[..30], found.findings());
     }
     // What follows a literal is still read, and still counted.
     let after = format!("echo '{}'; rm -rf /", "(".repeat(500));
-    let rules: Vec<Rule> = classify(&after, Shell::Posix, &posix())
+    let rules: Vec<Rule> = judge(&after, Shell::Posix, &posix())
         .findings()
         .iter()
         .map(|finding| finding.rule)
@@ -247,7 +247,7 @@ fn literal_text_is_not_counted_before_parsing() {
         );
     }
     // cmd's strings closed on their line are text; one escaped is not.
-    assert!(classify(
+    assert!(judge(
         &format!("echo \"{}\"", "(a & b | c) ".repeat(500)),
         Shell::Cmd,
         &windows()

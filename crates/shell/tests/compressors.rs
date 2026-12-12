@@ -10,7 +10,7 @@
 mod common;
 
 use common::posix;
-use milo_guards_shell::{classify, Shell};
+use milo_guards_shell::{judge, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -21,7 +21,7 @@ fn every_case_holds() {
 /// in what a prompt shows, not only its own name.
 #[test]
 fn a_folder_only_known_when_it_runs_stays_in_the_target() {
-    let assessment = classify(
+    let assessment = judge(
         "zstd --output-dir-flat \"$D\" src/a",
         Shell::Posix,
         &posix(),

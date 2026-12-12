@@ -25,6 +25,7 @@ pub enum Arg {
 
 impl Arg {
     /// The value, when the code gives it whole.
+    #[must_use]
     pub fn known(&self) -> Option<&str> {
         match self {
             Self::Known(text) => Some(text),
@@ -33,6 +34,7 @@ impl Arg {
     }
 
     /// The value, or the source text of what is only known when the code runs.
+    #[must_use]
     pub fn text(&self) -> &str {
         match self {
             Self::Known(text) | Self::Unknown(text) | Self::Below { source: text, .. } => text,

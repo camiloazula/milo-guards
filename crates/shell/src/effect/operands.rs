@@ -85,7 +85,7 @@ pub(super) fn entered(
 ) -> Place {
     let key = (shell, dir.cloned(), target.clone(), hidden);
     if let Some(place) = context.entered.borrow().get(&key) {
-        return *place;
+        return place.clone();
     }
     let place = if target
         .known()
@@ -97,7 +97,7 @@ pub(super) fn entered(
             .resolver
             .place(dir, target, shell, hidden, Access::Item)
     };
-    context.entered.borrow_mut().insert(key, place);
+    context.entered.borrow_mut().insert(key, place.clone());
     place
 }
 
@@ -135,10 +135,10 @@ fn placed(
 ) -> (Kind, Option<Place>) {
     let key = (shell, dir.cloned(), arg.clone(), hidden);
     if let Some(found) = context.placed.borrow().get(&key) {
-        return *found;
+        return found.clone();
     }
     let found = place_kind(context.resolver, shell, dir, arg, hidden);
-    context.placed.borrow_mut().insert(key, found);
+    context.placed.borrow_mut().insert(key, found.clone());
     found
 }
 

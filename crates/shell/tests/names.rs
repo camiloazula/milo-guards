@@ -1,8 +1,10 @@
 //! A rule's wire name never changes once a caller uses it, whatever the
-//! variant is called in code; and `Rule::ALL` lists every rule once.
+//! variant is called in code. That `ALL` lists each rule once, names are unique
+//! and `snake_case`, and `from_name` reads them back is core's one test of
+//! `RuleName`.
 
-use std::collections::HashSet;
-
+use milo_guards_core::check_all_lists_every_variant;
+use milo_guards_core::testing::check_rule_names;
 use milo_guards_core::RuleName;
 use milo_guards_shell::Rule;
 
@@ -36,24 +38,16 @@ fn expected(rule: Rule) -> &'static str {
 fn every_rule_has_its_wire_name() {
     for rule in Rule::ALL {
         assert_eq!(rule.name(), expected(rule), "{rule:?}");
-    }
-}
-
-#[test]
-fn the_trait_gives_the_same_name_as_the_method() {
-    for rule in Rule::ALL {
         assert_eq!(RuleName::name(rule), rule.name(), "{rule:?}");
     }
 }
 
 #[test]
-fn all_lists_each_rule_once() {
-    let rules: HashSet<_> = Rule::ALL.iter().collect();
-    assert_eq!(rules.len(), Rule::ALL.len(), "a rule is listed twice");
+fn the_rules_keep_the_promises_of_rule_name() {
+    check_rule_names::<Rule>();
 }
 
 #[test]
-fn wire_names_are_unique() {
-    let names: HashSet<_> = Rule::ALL.iter().map(|rule| rule.name()).collect();
-    assert_eq!(names.len(), Rule::ALL.len());
+fn all_lists_every_rule() {
+    check_all_lists_every_variant!(Rule; Delete, WipeDisk, Overwrite, GitDiscard, GitRemote, GitHistory, Permissions, SystemSettings, ReadSecret, Elevated, RunDownloaded, RunInput, StopSystem, StopUnknown, SendSecret, DropData, DestroyResources, Unknown, Unreadable);
 }

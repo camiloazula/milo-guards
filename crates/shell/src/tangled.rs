@@ -27,6 +27,8 @@
 
 use std::ops::ControlFlow;
 
+use milo_guards_core::reasons::TOO_DEEP;
+
 use crate::unit::MAX_TREE_DEPTH;
 use crate::Shell;
 
@@ -145,7 +147,7 @@ fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static
         }
         run = 0;
         if openers.too_deep(bytes, at, shell) {
-            return Some("nests too deeply to read");
+            return Some(TOO_DEEP);
         }
         match byte {
             b'\n' if at == 0 || bytes[at - 1] != b'\\' => heredocs = 0,

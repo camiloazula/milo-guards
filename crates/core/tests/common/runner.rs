@@ -46,6 +46,7 @@ pub mod format;
 #[path = "guard_runner.rs"]
 mod guard_runner;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -157,7 +158,7 @@ pub fn place_name(place: Place) -> String {
         Place::Workspace { exact: false } => "holds_workspace".to_string(),
         Place::Home { exact: true } => "home".to_string(),
         Place::Home { exact: false } => "holds_home".to_string(),
-        Place::Top(words) => format!("top:{words}"),
+        Place::Top(kind) => format!("top:{}", kind.words()),
         Place::Sensitive(words, Sensitivity::Secret) => format!("secret:{words}"),
         Place::Sensitive(words, Sensitivity::Startup) => format!("startup:{words}"),
         Place::Sensitive(words, Sensitivity::History) => format!("history:{words}"),
@@ -200,7 +201,9 @@ pub fn answer(case: &Case, ask: &str) -> String {
         Spelling::Plain(&case.path)
     };
     let (flavour, hidden) = (case.flavour, case.hidden);
-    let words = |words: Option<&str>| words.unwrap_or("none").to_string();
+    let words = |words: Option<Cow<'static, str>>| {
+        words.map_or_else(|| "none".to_string(), Cow::into_owned)
+    };
     let path = |path: Option<PathBuf>| {
         path.map_or_else(
             || "none".to_string(),
@@ -220,8 +223,8 @@ pub fn answer(case: &Case, ask: &str) -> String {
         "lost" => yes(resolver.lost(spelled, flavour)),
         "holds" => words(resolver.holds_protected(spelled, flavour, hidden)),
         "named" => words(resolver.named_secret(spelled, flavour)),
-        "kernel" => words(resolver.kernel(spelled, flavour)),
-        "git" => words(resolver.git(spelled, flavour)),
+        "kernel" => words(resolver.kernel(spelled, flavour).map(Cow::Borrowed)),
+        "git" => words(resolver.git(spelled, flavour).map(Cow::Borrowed)),
         "absolute" => path(resolver.absolute(spelled, flavour)),
         "opened" => path(resolver.opened(spelled, flavour)),
         "reaches" => yes(resolver.reaches_secret(spelled, flavour, hidden, case.deep)),

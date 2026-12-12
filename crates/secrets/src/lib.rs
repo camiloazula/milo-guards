@@ -177,6 +177,8 @@ impl Rule {
 }
 
 impl milo_guards_core::RuleName for Rule {
+    const ALL: &'static [Self] = &Rule::ALL;
+
     fn name(self) -> &'static str {
         Rule::name(self)
     }
@@ -209,23 +211,19 @@ pub struct Span {
 ///
 /// Reads the text in time linear in its length. There is no text this cannot
 /// read, so there is no unreadable answer.
+#[must_use = "the assessment is the answer: it says what the text holds"]
 pub fn find(text: &str) -> Assessment {
     let scan = scan::scan(text);
-    if scan.hits.is_empty() {
-        return Assessment::Safe;
-    }
     let read = scan.reading.text();
-    Assessment::Risky(
-        scan.hits
-            .iter()
-            .map(|hit| Finding {
-                rule: hit.rule,
-                reason: hit.reason.to_string(),
-                target: Some(mask::target(read, hit)),
-                instead: None,
-            })
-            .collect(),
-    )
+    scan.hits
+        .iter()
+        .map(|hit| Finding {
+            rule: hit.rule,
+            reason: hit.reason.to_string(),
+            target: Some(mask::target(read, hit)),
+            instead: None,
+        })
+        .collect()
 }
 
 /// The byte ranges of everything [`find`] finds, in the order the text
@@ -233,6 +231,7 @@ pub fn find(text: &str) -> Assessment {
 ///
 /// The same text gives the same ranges as the findings of [`find`], one for
 /// one.
+#[must_use]
 pub fn find_spans(text: &str) -> Vec<Span> {
     let scan = scan::scan(text);
     scan.hits
@@ -263,6 +262,7 @@ pub fn find_spans(text: &str) -> Vec<Span> {
 /// This guesses, so it has false alarms the shaped rules do not: a long
 /// base64 fixture, an encoded image, a compressed blob. A caller that scrubs
 /// is safe from them; a caller that blocks is not, and chooses.
+#[must_use]
 pub fn find_high_entropy(text: &str, bits: f64) -> Vec<Span> {
     let reading = reading::Reading::new(text);
     entropy::find(reading.text(), bits)

@@ -10,7 +10,7 @@ mod common;
 
 use common::lines::VBS_MARKERS;
 use common::windows;
-use milo_guards_shell::{classify, Assessment, Rule, Shell};
+use milo_guards_shell::{judge, Assessment, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -21,7 +21,7 @@ fn every_case_holds() {
 fn long_lines_with_the_vbs_marker_delete_the_root_of_the_disk() {
     // Each is the command cmd runs, however many markers it holds.
     for (what, line) in VBS_MARKERS {
-        let assessment = classify(&line(64 * 1024), Shell::Cmd, &windows());
+        let assessment = judge(&line(64 * 1024), Shell::Cmd, &windows());
         let Assessment::Risky(found) = &assessment else {
             panic!("{what}: safe");
         };

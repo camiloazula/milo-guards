@@ -18,7 +18,7 @@ mod common;
 
 use common::lines::long_pattern_copy;
 use common::posix;
-use milo_guards_shell::{classify, Rule, Shell};
+use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn every_case_holds() {
@@ -34,11 +34,11 @@ fn a_write_into_a_long_pattern_is_judged_by_where_it_lands() {
         for part in ["a*/", "**/"] {
             let line = long_pattern_copy(size, part, "x");
             assert!(
-                classify(&line, Shell::Posix, &posix()).is_safe(),
+                judge(&line, Shell::Posix, &posix()).is_safe(),
                 "{part} {size}"
             );
             let line = long_pattern_copy(size, part, ".envrc");
-            let found = classify(&line, Shell::Posix, &posix());
+            let found = judge(&line, Shell::Posix, &posix());
             assert!(
                 found
                     .findings()

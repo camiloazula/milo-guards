@@ -1,5 +1,7 @@
 //! Whether a folder holds a protected path, and the workspace a path is in.
 
+use std::borrow::Cow;
+
 use super::device::device;
 use super::matching::{climbing, picks};
 use super::windows::known_when_run;
@@ -48,7 +50,7 @@ impl Resolver {
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.holds_where(path, flavour, hidden, None)
     }
@@ -66,7 +68,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
         acts_on: &dyn Fn(&str) -> bool,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.holds_where(path, flavour, hidden, Some(acts_on))
     }
@@ -77,7 +79,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
         self.holds_one(path, flavour, hidden, acts_on).or_else(|| {
@@ -93,7 +95,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         if self.protected.is_empty()
             || matches!(path, Spelling::Plain(text) if device(text, flavour).is_some())
         {
@@ -133,7 +135,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
-    ) -> Option<&'static str> {
+    ) -> Option<Cow<'static, str>> {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Option<Vec<&str>> = tail.map(|tail| tail.iter().map(String::as_str).collect());
@@ -141,7 +143,7 @@ impl Resolver {
             .iter()
             .find_map(|(protected, words, is_folder)| {
                 if below(folder, protected) {
-                    return Some(*words);
+                    return Some(words.clone());
                 }
                 if !above(folder, protected) {
                     return None;
@@ -158,7 +160,7 @@ impl Resolver {
                     return None;
                 }
                 let Some(tail) = tail.as_deref() else {
-                    return Some(*words);
+                    return Some(words.clone());
                 };
                 let names = &protected.parts[folder.parts.len()..];
                 let windows = protected.windows();
@@ -166,7 +168,7 @@ impl Resolver {
                 picks(tail, names, false, *is_folder, &|part, name| {
                     matches(part, name, flavour, hidden, windows)
                 })
-                .then_some(*words)
+                .then_some(words.clone())
             })
     }
 }

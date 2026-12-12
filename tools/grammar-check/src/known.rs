@@ -31,6 +31,7 @@ impl Versions {
     pub const ALL: Self = Self { ranges: Vec::new() };
 
     /// A comma-separated list of `VERSION`, `FROM-TO`, `FROM-` or `-TO`.
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let ranges = text
             .split(',')
@@ -44,6 +45,7 @@ impl Versions {
     }
 
     /// Whether `version` (`3.2.57`) is in one of the ranges.
+    #[must_use]
     pub fn holds(&self, version: &str) -> bool {
         let Some(version) = numbers(version) else {
             return false;
@@ -90,6 +92,7 @@ pub struct Entry {
 impl Entry {
     /// Whether it is the difference `kind` of `line` under `shell` at
     /// `version`.
+    #[must_use]
     pub fn matches(&self, shell: Kind, version: &str, kind: Difference, line: &str) -> bool {
         self.shell == shell
             && self.kind == kind

@@ -4,6 +4,8 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use milo_guards_core::reasons::UNREAD_FULLY;
+
 use super::{Importing, Runs, Split};
 use crate::unit::variables::{
     matters_to_ruby, writes_folder, RubyValue, MOST_GRANTED, MOST_LOOKED_AT, MOST_RUBY_VALUES,
@@ -159,7 +161,7 @@ impl Split {
     pub(crate) fn unread_finding(code: &str) -> Finding {
         Finding {
             rule: Rule::Unknown,
-            reason: "runs code the guard does not read fully".to_string(),
+            reason: UNREAD_FULLY.to_string(),
             target: Some(inline::shorten(code)),
             instead: None,
         }

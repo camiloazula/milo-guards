@@ -31,14 +31,17 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     };
     assert_eq!(held(".agent", &logs), None);
     assert_eq!(held("/home/me/work/repo/.agent", &logs), None);
-    assert_eq!(held(".agent", &rules), Some("the agent's rules"));
-    assert_eq!(held(".agent/rules.md", &logs), Some("the agent's rules"));
-    assert_eq!(held("cfg", &logs), Some("the agent's settings"));
-    assert_eq!(held(".", &logs), Some("the agent's settings"));
+    assert_eq!(held(".agent", &rules), Some("the agent's rules".into()));
+    assert_eq!(
+        held(".agent/rules.md", &logs),
+        Some("the agent's rules".into())
+    );
+    assert_eq!(held("cfg", &logs), Some("the agent's settings".into()));
+    assert_eq!(held(".", &logs), Some("the agent's settings".into()));
     assert_eq!(held("src", &rules), None);
     assert_eq!(
         resolver.holds_protected(Spelling::Plain(".agent"), Flavour::Posix, false),
-        Some("the agent's rules")
+        Some("the agent's rules".into())
     );
 
     let windows = common::cases::windows().with_protected([Protected::file(
@@ -48,7 +51,7 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     let resolver = Resolver::new(&windows);
     assert_eq!(
         resolver.holds_protected_picked(Spelling::Plain(".agent"), Flavour::Windows, false, &logs),
-        Some("the agent's rules")
+        Some("the agent's rules".into())
     );
 }
 
@@ -66,6 +69,6 @@ fn any_protected_gives_the_words_of_the_first_protected_path() {
     ]);
     assert_eq!(
         Resolver::new(&two).any_protected(),
-        Some("the agent's rules")
+        Some("the agent's rules".into())
     );
 }

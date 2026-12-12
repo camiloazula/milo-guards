@@ -6,7 +6,7 @@ use crate::common::lines::{
 use crate::common::{filled, head, report, under, windows};
 use crate::noise::paths_for;
 use crate::{assert_linear, serial, took};
-use milo_guards_shell::{classify, Shell};
+use milo_guards_shell::{judge, Shell};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -28,7 +28,7 @@ fn cmd_commands_read_again_are_read_in_time() {
     let paths = paths_for(Shell::Cmd);
     for line in &cmd_commands_read_again() {
         let started = Instant::now();
-        let _ = classify(line, Shell::Cmd, &paths);
+        let _ = judge(line, Shell::Cmd, &paths);
         let took = started.elapsed();
         assert!(
             under(&head(line), took, LIMIT),

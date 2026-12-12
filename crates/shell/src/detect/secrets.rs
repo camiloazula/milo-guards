@@ -11,6 +11,8 @@
 
 use std::borrow::Cow;
 
+use milo_guards_core::reasons::LOST;
+
 use super::Checker;
 use crate::effect::{operands as table, received};
 use crate::path::Links;
@@ -350,11 +352,7 @@ impl Checker<'_> {
             // could not read, or past the work a line may spend: the read is
             // of a place the line does not show.
             if self.resolver.lost(scope.dir, candidate, scope.shell) {
-                self.add(
-                    Rule::Unknown,
-                    "reads a path only known when it runs".to_string(),
-                    Some(written),
-                );
+                self.add(Rule::Unknown, LOST.to_string(), Some(written));
                 return true;
             }
             // A folder read all the way down holds what is in it: the home

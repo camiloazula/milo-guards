@@ -196,12 +196,12 @@ impl ShellResolver {
             holding,
         };
         if let Some(place) = self.placed.borrow().get(&key) {
-            return *place;
+            return place.clone();
         }
         let place = self.place_spelled_now(text, shell, hidden, holding);
         let mut placed = self.placed.borrow_mut();
         if placed.len() < MOST_PLACED {
-            placed.insert(key, place);
+            placed.insert(key, place.clone());
         }
         place
     }

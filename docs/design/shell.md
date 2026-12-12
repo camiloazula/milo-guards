@@ -5,7 +5,7 @@
 Windows `cmd`.
 
 ```rust
-classify(line, shell, &paths) -> Assessment
+judge(line, shell, &paths) -> Assessment
 effect(line, shell, &paths) -> Effect
 locate(line, shell, &paths) -> Vec<Located>
 ```
@@ -22,7 +22,7 @@ never runs it. It touches neither the file system nor the environment.
 `effect` is a second answer from the same split: does the line only read? See
 [Reads only](#reads-only). `explain` shows how a line was read, for a person
 debugging a verdict: see [Explaining a line](#explaining-a-line). `locate`
-gives `classify`'s findings with where in the line each is: see
+gives `judge`'s findings with where in the line each is: see
 [Where a finding is](#where-a-finding-is).
 
 The guard only reports. What to do about a finding is the caller's choice, and
@@ -1470,7 +1470,7 @@ below), so it is read only under 100 levels of the line, as above. The most
 measured now, over every nesting construct of the three shells at the edge of
 what reads, scripts in scripts to eight levels and inline code under the
 levels it is read at, is 0.64 MiB in an optimized build and 1.73 MiB in a
-debug one, and `tests/stack.rs` holds every reading (`classify`, `effect`,
+debug one, and `tests/stack.rs` holds every reading (`judge`, `effect`,
 `explain` and `locate`) to 1 MiB in an optimized build and 2 MiB in a debug
 one. A walk that overflowed the stack would abort the process, which
 no caller can catch: `tests/robust.rs` reads the longest `&&`, `||`, `;`, `|`
@@ -5728,9 +5728,9 @@ because nothing was found.
 `effect` never answers `ReadsOnly` for a line with inline code: the interpreter
 is not one of its readers (`Unknown`), and a delete, write or command the code
 makes is a unit of its own that changes things (`Changes`). `python3 -c
-'print(1)'` is safe for `classify` and `Unknown` for `effect`. Every case of
+'print(1)'` is safe for `judge` and `Unknown` for `effect`. Every case of
 `tests/cases/inline.cases` goes through `effect` with the runner of the case
-files, which holds this to `classify`.
+files, which holds this to `judge`.
 
 **What is found.** Whatever the code comes from, the reader finds the calls
 that delete, write, read, move, link, change permissions, run and kill, with
@@ -6529,7 +6529,7 @@ that folder; reading it as the pattern `folder/*` (hidden names matched for
 `ls -a` and in PowerShell) in the read rule and in `effect` would find them.
 
 A folder read all the way down that holds a named secret is judged as one
-that holds `~/.config/gh` is: `classify` names only the home directory, a
+that holds `~/.config/gh` is: `judge` names only the home directory, a
 folder holding it and the root of a disk (see [A folder read all the way
 down](#a-folder-read-all-the-way-down)), and `effect` says `ReadsOnly` with
 `Reach::Beyond`, since core's `reaches_secret` reaches the secret below the
@@ -6983,7 +6983,7 @@ keys in it`. Another folder that holds a key without being one (`~/.config`,
   a path written out (`[IO.File]::ReadAllText("$HOME\.ssh\id_rsa")`,
   `ReadAllLines`, `ReadAllBytes`, `ReadLines`, `OpenRead`, `OpenText`) is read
   as a `Get-Content` of it. The guard does not guess a value,
-  and `classify` flags nothing for it. `effect` already says `Unknown` for each
+  and `judge` flags nothing for it. `effect` already says `Unknown` for each
   (a path known only when it runs is not reads-only), so a caller that only lets
   a line run unasked when it is `ReadsOnly` asks. A reader whose file is known
   and is not a secret is safe, with its own row.
@@ -7091,8 +7091,8 @@ The rule is a finding about the file, not about what the line does to the
 machine, so it joins `Elevated` in the findings that leave a line `ReadsOnly`
 (see [Reads only](#reads-only)). The other choice, to make a read of a key not
 reads-only, would turn `effect` into a second policy about keys, which the
-caller already has from `classify`. A caller that runs a line unasked only when
-`effect` is `ReadsOnly` must read `classify` too, and it already does to catch
+caller already has from `judge`. A caller that runs a line unasked only when
+`effect` is `ReadsOnly` must read `judge` too, and it already does to catch
 `Elevated`.
 
 ## What cannot be read is risky
@@ -9329,12 +9329,12 @@ delete, because the guard cannot tell the verb from a name that follows).
 
 ## Reads only
 
-`classify` says whether a line is safe to run without asking. A caller that
+`judge` says whether a line is safe to run without asking. A caller that
 asks on every line in a careful mode has a second question: does this line only
 read? `ls`, `git status`, `cat src/main.rs` and `rg TODO` change nothing, and a
 caller may run them without a question where it asks on `mkdir build`, which is
 safe but changes the disk. Safe and reads-only are different answers, so
-`effect` answers the second beside `classify`, and it is not a rule: it adds
+`effect` answers the second beside `judge`, and it is not a rule: it adds
 nothing to `Rule`, and what a caller does with it is its policy.
 
 ```rust
@@ -9351,14 +9351,14 @@ A line with a known writer is `Changes` whatever else it holds: `mkdir build &&
 ./script.sh` changes things, and not knowing the rest does not take that back.
 `Unknown` is for a line with nothing known to change and something unread.
 
-`effect` and `classify` come from one code path. A line is split once and
+`effect` and `judge` come from one code path. A line is split once and
 judged once, and both answers are read from that split and its findings, never
 from the raw text, so they cannot disagree about what the units are. The
 answers are independent, and a caller reads both. **Safe is not reads-only and
 reads-only is not Safe**: `cat ~/.ssh/id_ed25519` reads only, beyond the
 workspace (and is `read_secret`), and `mkdir build` is safe and changes the
 disk. One direction does hold, and `tests/` checks it on every row of every
-table and on random noise: a line `classify` finds risky for anything but an
+table and on random noise: a line `judge` finds risky for anything but an
 elevation or a read of a key is never `ReadsOnly`. `sudo cat /etc/hosts` is
 `ReadsOnly(Beyond)` and `Elevated`, and `cat ~/.ssh/id_ed25519` is
 `ReadsOnly(Beyond)` and `ReadSecret`: both findings say what the line is, not
@@ -9367,7 +9367,7 @@ the line still only reads, and the caller, who reads both answers, decides what
 a read of a key means. The `Reach` is `Beyond` for a read of a secret even
 inside the workspace.
 
-**Wrappers** come off as `classify` takes them off, and what they run decides:
+**Wrappers** come off as `judge` takes them off, and what they run decides:
 `sudo cat` reads only. Only the wrappers that just run the next program are
 let through (`sudo`, `doas`, `gsudo`, `pkexec`, `env`, `nice`, `ionice`,
 `time`, `gtime`, `timeout`, `stdbuf`, `xargs`, `command`, `builtin`, `noglob`,
@@ -9422,7 +9422,7 @@ writes, and do not count here.
   it runs is already `Unknown`, so it never gets one.
 
 **What a line reads** is the places the answer already judges, each placed by
-core the way a path is for `classify` (so `..`, `.`, doubled separators, `~`,
+core the way a path is for `judge` (so `..`, `.`, doubled separators, `~`,
 `$HOME`, case, 8.3 names and UNC paths come out as they do there):
 
 - every file operand of a reader and the source of every `<` redirect;
@@ -9435,7 +9435,7 @@ core the way a path is for `classify` (so `..`, `.`, doubled separators, `~`,
   without being told.** `ls`, `du`, `fd`, `find` with no start, `rg PATTERN`,
   `grep -r PATTERN`, `Get-ChildItem` and `dir` with no path read the folder the
   line runs in: the caller's `cwd`, moved by every `cd` the guard follows, the
-  way `classify` follows it. `git` reads the repository at the working
+  way `judge` follows it. `git` reads the repository at the working
   directory, or at the folder `-C` names (chained: `-C a -C b` is `a/b`, and an
   absolute one starts over). A line run from outside the workspace, or after
   `cd ~` or a `cd ..` past the workspace's root, is `Beyond`;
@@ -9670,7 +9670,7 @@ the workspace, and `effect_paths` lists it like any other.
   git revision is listed as a path (`HEAD~1`).
 
 `effect` costs what it did: the paths are collected only when `effect_paths`
-asks, and `classify` is untouched.
+asks, and `judge` is untouched.
 
 ### The readers
 
@@ -9682,7 +9682,7 @@ when it runs, is `Unknown`.
 | Shell | Reads only |
 | --- | --- |
 | POSIX | `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `pwd`, `echo`, `printf`, `grep`, `egrep`, `fgrep`, `diff`, `du`, `df`, `which`, `realpath`, `basename`, `dirname`, `true`, `false`, `test`, `[`; `less`, `sort`, `file`, `rg`, `fd`, `find` and `git` with the care below; `cd`, `pushd` and `popd` when the guard follows them. |
-| PowerShell | `Get-ChildItem`, `Get-Content`, `Select-String`, `Get-Item`, `Get-Location`, `Test-Path`, `Resolve-Path`, `Write-Output`, `Write-Host`, `Where-Object`, `Select-Object`, `Sort-Object`, `Measure-Object` and the aliases `cat`, `gc`, `type`, `sls`, `echo`, `pwd` (and `ls`, `dir`, `gci`, which `classify` already reads as `Get-ChildItem`); `git`; `Set-Location` when followed. |
+| PowerShell | `Get-ChildItem`, `Get-Content`, `Select-String`, `Get-Item`, `Get-Location`, `Test-Path`, `Resolve-Path`, `Write-Output`, `Write-Host`, `Where-Object`, `Select-Object`, `Sort-Object`, `Measure-Object` and the aliases `cat`, `gc`, `type`, `sls`, `echo`, `pwd` (and `ls`, `dir`, `gci`, which `judge` already reads as `Get-ChildItem`); `git`; `Set-Location` when followed. |
 | cmd | `dir`, `type`, `findstr`, `echo`; `git`; `cd` when followed. |
 
 - GNU `sort`, `file` and `less` take any unambiguous prefix of a long option
@@ -9706,7 +9706,7 @@ when it runs, is `Unknown`.
   flag that writes or runs anything.
 - `find` is `Changes` with `-delete`, `-fprint`, `-fprint0`, `-fprintf` or
   `-fls`. `-exec`, `-execdir`, `-ok` and `-okdir` are not a reason of their own:
-  the program they run is a unit, as for `classify`, and is judged as one
+  the program they run is a unit, as for `judge`, and is judged as one
   (`find . -exec cat {} +` reads only, `find . -exec rm {} +` changes).
 - `git` is read for the subcommands `status`, `log`, `diff`, `show`, `blame`,
   `rev-parse` and `ls-files`, `remote` alone and `remote -v`, and `branch` and
@@ -9921,9 +9921,9 @@ it on the line below its own, indented one step further (``instead: stash
 the changes first (`git stash`)``), so a person reading the tree sees the way out
 beside the reason.
 
-`classify` is `explain` without the tree: both take their answer from one
+`judge` is `explain` without the tree: both take their answer from one
 reading of the line (`effect` too, from the same split), so `Explanation::findings`
-is what `classify` reports, and a test holds them equal for every row of the
+is what `judge` reports, and a test holds them equal for every row of the
 tables. `Explanation` implements `Display` as a short indented tree. It builds
 the string and prints nothing, so the contract test over `src/` still passes.
 
@@ -10102,7 +10102,7 @@ callers, so the range is not one of its fields: `Located` pairs a finding with
 its `range` and a `covers`, which is `Covers::Target`, `Covers::Part` or
 `Covers::Line`. Both types are new to the shell guard and marked
 `#[non_exhaustive]`, so a finer kind of range, or a field, can come later. The
-name says the question it answers, as `classify`, `effect` and `explain` do;
+name says the question it answers, as `judge`, `effect` and `explain` do;
 `Span` stays the secrets guard's word for a rule and a range with no text.
 
 ```rust
@@ -10116,12 +10116,12 @@ assert_eq!(&line[found[0].range.clone()], "~"); // the one `rm` is given, at 28
 
 ### One reading, two answers
 
-`locate` gives `classify`'s findings, in the same order: both take them from
+`locate` gives `judge`'s findings, in the same order: both take them from
 one reading of the line (`Reading`), and `locate` asks it to keep, beside what
 it reads, where each part of the line is. Nothing the rules read depends on
 that: what is kept is in fields no rule looks at, and a unit's place and words
 take no part in comparing two units, so the split, and every finding, is the
-same either way. `classify` keeps none of it: every hook returns at once, and
+same either way. `judge` keeps none of it: every hook returns at once, and
 nothing is made for the ranges. `tests/common`'s `misplaced` holds the two to
 the same findings for every case of every case file, every row of the tables
 and the random lines.
@@ -10262,7 +10262,7 @@ asks.
 
 ### What it costs
 
-`classify`, `effect` and `explain` keep nothing of this: the walk's hooks
+`judge`, `effect` and `explain` keep nothing of this: the walk's hooks
 return at once when no range is asked for, and the guard builds none of the
 edits, words or identities (cmd's words are compared after a program splits
 them again only when they are kept). `locate` keeps a word for each word it
@@ -10282,7 +10282,7 @@ counted, each loop of it:
   holds, so a unit inside many groups, or a group of thousands of commands
   with thousands of redirects, costs the units and the redirects, not their
   product. Laid over each unit for each redirect, `{ a; … }` with 10,000
-  commands and 10,000 redirects took 22 times what `classify` takes.
+  commands and 10,000 redirects took 22 times what `judge` takes.
 
 The `__testing` feature counts that work (`testing::ranges`), and
 `tests/robust.rs` holds it within 16 steps a byte of the text parsed, plus
@@ -10340,10 +10340,10 @@ word a finding covers (`echo '~' ; `, `echo '~' && `, `echo '~' | `), which
 reads the same as the target, so a range found by searching for such a word
 would move to it. Every case of every case file, every row of every table
 and the random lines also go through `locate` (`common::misplaced`): its
-findings are `classify`'s, every range is in the line, on its characters
+findings are `judge`'s, every range is in the line, on its characters
 and not empty, and one that covers its target reads as the target, which is
 read again on its own by `explain` as one word of each shell, and nothing
-else. `tests/robust.rs` holds what `locate` does beside `classify` to a
+else. `tests/robust.rs` holds what `locate` does beside `judge` to a
 count of the text the line's grammars parse, and reads the longest chains
 with it on a small stack.
 
@@ -10352,10 +10352,10 @@ answer, checked by `tests/effect.rs`, which keeps the lines made long or nested
 deep. Every
 case also goes through `effect`: the runner of the case files does it for
 each case, the shared `check` for each row of a table, and the tests that
-name a finding's target judge their lines with the shared `classify` of
-`tests/common`, which does it too. A line `classify` finds risky for anything but an elevation or a
+name a finding's target judge their lines with the shared `judge` of
+`tests/common`, which does it too. A line `judge` finds risky for anything but an elevation or a
 read of a key must not be `ReadsOnly`. The same check runs `explain` over each
-row: its findings and assessment must be `classify`'s, and its tree must show
+row: its findings and assessment must be `judge`'s, and its tree must show
 every finding. `tests/explain.rs` holds what `explain` shows.
 
 `tests/cases/read_secret.cases` holds the cases of `read_secret`: the everyday
@@ -10399,11 +10399,11 @@ unreadable, a line whose nested scripts are read too often being unreadable,
 too many here-documents, a too-long cmd chain and too-deep nesting not being
 read while everyday lines with many `<<` or `&` are, and what the guard
 answers for the nasty lines whose time `tests/timing.rs` takes. Each of them
-runs `explain` and draws its tree too, which do more work than `classify`: a
+runs `explain` and draws its tree too, which do more work than `judge`: a
 line past a limit is unreadable there as well;
 `tests/timing.rs` and `tests/limits.rs` hold the rest, as each bullet says:
 
-- **Never panics, and `classify`, `effect` and `explain` agree.** (The wide run
+- **Never panics, and `judge`, `effect` and `explain` agree.** (The wide run
   is `wide_random_lines_never_panic_and_stay_quick` in `tests/timing.rs`;
   `tests/robust.rs` keeps the narrower `random_lines_never_panic`.) Thousands of
   seeded random lines (a small linear congruential generator, so a failure
@@ -10411,7 +10411,7 @@ line past a limit is unreadable there as well;
   brackets left open, here-documents with no end, here-strings, NUL, a line cut
   through a character or with bytes no text holds read back lossily, and
   PowerShell and cmd metacharacters. The same noise goes through `effect` and
-  `explain`, which must agree with `classify`.
+  `explain`, which must agree with `judge`.
 - **A line left open is risky, and a delete is never safe.** (In
   `tests/limits.rs`.) Safe is a verdict the guard has to earn, so the tests say
   what a safe line may be, apart from the guard. A line of plain words,
@@ -10459,7 +10459,7 @@ line past a limit is unreadable there as well;
   of twenty shapes in each shell (a chain, a pipeline and a conjunction with
   each shell's own separator: `;` is no separator in cmd, `&` is), and the
   shapes that once stalled a grammar or a rule, are each held to the time of
-  the same shape a quarter as long (with `classify` and `effect` together
+  the same shape a quarter as long (with `judge` and `effect` together
   for the first); the ones PowerShell or a grammar's log reads only to a
   count (brackets left open, the noise it recovers from at every token) are
   held to how their time grows at each of five lengths from 1 KB, each

@@ -6,7 +6,7 @@
 //! answers; it reads what the guard keeps anyway.
 
 use crate::unit::Parsed;
-use crate::{assessed, Assessment, Paths, Purpose, Reading, Shell};
+use crate::{Assessment, Paths, Purpose, Reading, Shell};
 
 /// How many times the bytes of text the grammars parse for a line their
 /// lexers may be handed, beside [`MAX_LEXED_BASE`], before the line is
@@ -34,7 +34,7 @@ pub struct Lexed {
     /// The bytes of text the grammars parsed for the line: the line, and
     /// the scripts and inline code in it.
     pub parsed: usize,
-    /// What [`crate::classify`] answers for the line, from the same read.
+    /// What [`crate::judge`] answers for the line, from the same read.
     pub answer: Assessment,
     /// What the reader of the line's inline code did, within the one budget
     /// every reading of it shares: `None` when the line holds no code it
@@ -76,7 +76,7 @@ impl Grammar {
     }
 }
 
-/// Read `line` as [`crate::classify`] does, and say how the grammar read the
+/// Read `line` as [`crate::judge`] does, and say how the grammar read the
 /// line itself: the first parse of the text at depth 0 in the line's first
 /// read, after the guard's own preparation of it (continuations joined,
 /// PowerShell's spellings made ASCII), never a script nested in it. A line
@@ -85,7 +85,7 @@ impl Grammar {
 /// given is the first read's, the one every later read starts from.
 #[must_use]
 pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
-    match Reading::new(line, shell, paths, Purpose::Classify)
+    match Reading::new(line, shell, paths, Purpose::Judge)
         .split
         .grammar()
     {
@@ -96,12 +96,12 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     }
 }
 
-/// Read `line` as [`crate::classify`] does, and say what its grammars'
+/// Read `line` as [`crate::judge`] does, and say what its grammars'
 /// lexers were handed for it (in the line's last read: a line read again,
 /// as a PowerShell line that makes a drive is, counts afresh each time).
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
-    let reading = Reading::new(line, shell, paths, Purpose::Classify);
+    let reading = Reading::new(line, shell, paths, Purpose::Judge);
     let (handed, parsed) = reading.split.lexed();
     #[cfg(feature = "inline")]
     let reader = reading
@@ -113,7 +113,7 @@ pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     Lexed {
         handed,
         parsed,
-        answer: assessed(reading.judged.found),
+        answer: reading.judged.found.into_iter().collect(),
         #[cfg(feature = "inline")]
         reader,
     }

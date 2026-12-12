@@ -4,7 +4,7 @@
 //! and may change or go without notice. Nothing here changes what the guard
 //! does or answers; it reads counts the guard keeps anyway.
 
-use crate::{assessed, Assessment, Language, Paths};
+use crate::{Assessment, Language, Paths};
 
 /// The most places code is judged from.
 pub const MAX_PLACES: usize = crate::judge::MAX_PLACES;
@@ -36,6 +36,7 @@ pub struct Work {
 }
 
 /// Judge `code` as [`crate::judge`] does, and say what it cost.
+#[must_use]
 pub fn work(language: Language, code: &str, paths: &Paths) -> Work {
     let outcome = crate::judge::judge(language, code, paths);
     Work {
@@ -43,6 +44,6 @@ pub fn work(language: Language, code: &str, paths: &Paths) -> Work {
         place_moves: outcome.place_moves,
         joined_bytes: outcome.joined_bytes,
         reader: outcome.reader,
-        answer: assessed(outcome.findings),
+        answer: outcome.findings.into_iter().collect(),
     }
 }
