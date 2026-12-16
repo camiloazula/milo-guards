@@ -75,7 +75,7 @@ jobs:
           components: rustfmt, clippy, llvm-tools-preview
 
       - name: Install cargo-llvm-cov, cargo-deny and cargo-hack
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-llvm-cov,cargo-deny,cargo-hack@0.6.37
 
@@ -242,7 +242,7 @@ jobs:
           toolchain: "1.99.1"
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-deny
 
@@ -320,7 +320,7 @@ jobs:
       # The version CONTRIBUTING.md installs locally (`ci_jobs.rs` checks
       # they are the same), so a run here and one there read the API alike.
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-semver-checks@0.51.0
 
