@@ -39,6 +39,7 @@ fn commands_of_a_name_the_line_sets_many_times_are_read_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+#[allow(clippy::too_many_lines, reason = "a table of rows, one each")]
 fn blocks_held_in_variables_properties_and_members_are_read_in_linear_time() {
     let _serial = serial();
     // The variables of a line are read once for the whole of it, and the

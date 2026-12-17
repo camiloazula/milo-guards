@@ -11,8 +11,8 @@
 check-incompatible-msrv-in-tests = true
 
 # A function of more lines than this (blank and comment lines not counted)
-# fails `too_many_lines` (Cargo.toml, [workspace.lints.clippy]). It is
-# clippy's default, and it only goes down, never up.
+# fails `too_many_lines` (Cargo.toml, [workspace.lints.clippy]). It is 80,
+# below clippy's default of 100, and it only goes down, never up.
 too-many-lines-threshold = 80
 
 # Branching and nesting in one function, as clippy scores it. Clippy's default;

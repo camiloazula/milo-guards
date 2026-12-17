@@ -66,6 +66,7 @@ jobs:
 ";
 
 /// Workflows of the sample with one way to pick another Rust put in, each refused.
+#[allow(clippy::too_many_lines, reason = "a list of workflows, one each")]
 fn refused_forms() -> Vec<(&'static str, String)> {
     vec![
         ("the job removed", SAMPLE.split("  oldest-rust:").next().unwrap_or_default().to_string()),

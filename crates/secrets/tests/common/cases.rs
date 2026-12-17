@@ -209,6 +209,25 @@ pub fn wrong(case: &Case) -> Vec<String> {
             missed.push(format!("target {target:?}"));
         }
     }
+    missed.extend(missed_spans(expect, text, &spans, &shown));
+    if !missed.is_empty() {
+        wrong.push(format!(
+            "{at}: expected {}: {text:?}\n    got {findings:?}\n    spans {shown:?}",
+            missed.join(", ")
+        ));
+    }
+    wrong
+}
+
+/// The expectations about the spans of `text` that it misses: the one span
+/// `span` names, and the part `covers` names.
+fn missed_spans(
+    expect: &Expect,
+    text: &str,
+    spans: &[milo_guards_secrets::Span],
+    shown: &[(Rule, &str)],
+) -> Vec<String> {
+    let mut missed = Vec::new();
     if let Some(span) = &expect.span {
         if shown.len() != 1 || shown[0].1 != span {
             missed.push(format!("span {span:?}"));
@@ -226,13 +245,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
             missed.push(format!("covers {part:?}"));
         }
     }
-    if !missed.is_empty() {
-        wrong.push(format!(
-            "{at}: expected {}: {text:?}\n    got {findings:?}\n    spans {shown:?}",
-            missed.join(", ")
-        ));
-    }
-    wrong
+    missed
 }
 
 /// The cases of `records`, or every refusal: an unknown word or field, a

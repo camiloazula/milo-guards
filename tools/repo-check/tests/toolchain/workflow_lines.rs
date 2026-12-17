@@ -335,24 +335,7 @@ pub(crate) fn check_workflow(
         }
     }
     if let Some(job) = held {
-        if overrides != [oldest] || oldest_inputs != 1 {
-            return Err(format!(
-                "{file} has a job `{job}` that installs the oldest supported Rust, `{oldest}` \
-                 (rust-version in Cargo.toml), with one install step and RUSTUP_TOOLCHAIN set to \
-                 it in its own `env:`: found RUSTUP_TOOLCHAIN {overrides:?} and {oldest_inputs} \
-                 install steps"
-            ));
-        }
-        let env: Vec<&str> = keys
-            .iter()
-            .filter(|key| key.under(&["jobs", job, "env"]))
-            .map(|key| key.key.as_str())
-            .collect();
-        if env != ["RUSTUP_TOOLCHAIN"] {
-            return Err(format!(
-                "the `env:` of the job `{job}` in {file} holds RUSTUP_TOOLCHAIN alone: found {env:?}"
-            ));
-        }
+        check_held_job(file, job, &keys, &overrides, oldest, oldest_inputs)?;
     }
     if let Some(job) = fuzzing {
         if nightly_inputs != 1 {
@@ -361,6 +344,37 @@ pub(crate) fn check_workflow(
                  ({FUZZ_TOOLCHAIN}), in one install step of its own: found {nightly_inputs}"
             ));
         }
+    }
+    Ok(())
+}
+
+/// Whether `job`, the oldest-rust job of `file`, installs `oldest` in one
+/// install step and sets `RUSTUP_TOOLCHAIN` to it, alone, in its own `env:`.
+fn check_held_job(
+    file: &str,
+    job: &str,
+    keys: &[&Key],
+    overrides: &[&str],
+    oldest: &str,
+    oldest_inputs: usize,
+) -> Result<(), String> {
+    if overrides != [oldest] || oldest_inputs != 1 {
+        return Err(format!(
+            "{file} has a job `{job}` that installs the oldest supported Rust, `{oldest}` \
+             (rust-version in Cargo.toml), with one install step and RUSTUP_TOOLCHAIN set to \
+             it in its own `env:`: found RUSTUP_TOOLCHAIN {overrides:?} and {oldest_inputs} \
+             install steps"
+        ));
+    }
+    let env: Vec<&str> = keys
+        .iter()
+        .filter(|key| key.under(&["jobs", job, "env"]))
+        .map(|key| key.key.as_str())
+        .collect();
+    if env != ["RUSTUP_TOOLCHAIN"] {
+        return Err(format!(
+            "the `env:` of the job `{job}` in {file} holds RUSTUP_TOOLCHAIN alone: found {env:?}"
+        ));
     }
     Ok(())
 }

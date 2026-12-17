@@ -99,6 +99,7 @@ const NPM_VALUE_OPTIONS: [&str; 56] = [
 
 /// A row for every option of each runner that takes a value, with a value
 /// and then a delete tool (or inline code) after it.
+#[allow(clippy::too_many_lines, reason = "a table of options, one row each")]
 fn value_option_rows() -> Vec<(String, Rule)> {
     let mut risky = Vec::new();
     // npm and npx: every setting that takes a value.

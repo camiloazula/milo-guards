@@ -56,6 +56,7 @@ fn the_files_a_wrapper_names_are_told_apart_in_linear_time() {
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
+#[allow(clippy::too_many_lines, reason = "a table of rows, one each")]
 fn many_pattern_writes_and_many_runs_are_read_in_linear_time() {
     let _serial = serial();
     // A write by a pattern costs the guard more than a write by a name
