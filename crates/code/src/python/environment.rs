@@ -2,11 +2,12 @@
 
 use tree_sitter::Node;
 
-use crate::unit::MAX_TREE_DEPTH;
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::Act;
 
 use super::args::Args;
-use super::kinds::{kind, Kind};
+use super::call_kinds::{kind, Kind};
+use super::node_kinds;
 use super::tables::BUILTIN_CLASSES;
 use super::Reader;
 
@@ -33,15 +34,15 @@ impl Reader<'_> {
     /// judges, or is not written out whole.
     pub(super) fn sets_judged_environment(&mut self, node: Node<'_>) -> bool {
         match node.kind() {
-            "none" => false,
-            "dictionary" => {
+            node_kinds::NONE => false,
+            node_kinds::DICTIONARY => {
                 let mut cursor = node.walk();
                 let members: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
-                    .filter(|member| member.kind() != "comment")
+                    .filter(|member| member.kind() != node_kinds::COMMENT)
                     .collect();
                 members.into_iter().any(|member| {
-                    if member.kind() != "pair" {
+                    if member.kind() != node_kinds::PAIR {
                         return true;
                     }
                     let name = member
@@ -66,7 +67,7 @@ impl Reader<'_> {
         let Some(left) = node.child_by_field_name("left") else {
             return;
         };
-        let target = if left.kind() == "subscript" {
+        let target = if left.kind() == node_kinds::SUBSCRIPT {
             left.child_by_field_name("value")
         } else {
             Some(left)
@@ -84,13 +85,14 @@ impl Reader<'_> {
         let Some(left) = node.child_by_field_name("left") else {
             return;
         };
-        let target = if left.kind() == "subscript" {
+        let target = if left.kind() == node_kinds::SUBSCRIPT {
             left.child_by_field_name("value")
         } else {
             Some(left)
         };
         let is_path = target.is_some_and(|target| {
-            target.kind() == "attribute" && self.qualified(target, 0).as_deref() == Some("sys.path")
+            target.kind() == node_kinds::ATTRIBUTE
+                && self.qualified(target, 0).as_deref() == Some("sys.path")
         });
         if !is_path {
             return;
@@ -103,13 +105,14 @@ impl Reader<'_> {
         }
     }
 
-    /// An assignment (also augmented, or the target of a `for`, `with ... as`)
-    /// to a member of a module, of a name bound to one, or of a builtin class
-    /// (`os.path.join = f`, `Path.__truediv__ = f`, `str.join = f`) changes
-    /// what the calls the reader models do: code the reader does not follow.
+    /// Some assignments change what the calls the reader models do, so the
+    /// reader does not follow the code. They are an assignment to a member of a
+    /// module, of a name bound to one, or of a builtin class (`os.path.join =
+    /// f`, `Path.__truediv__ = f`, `str.join = f`). An augmented assignment
+    /// counts, and so does the target of a `for` or a `with ... as`.
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         let target = match node.kind() {
-            "as_pattern" => node.child_by_field_name("alias"),
+            node_kinds::AS_PATTERN => node.child_by_field_name("alias"),
             _ => node.child_by_field_name("left"),
         };
         if target.is_some_and(|target| self.assigns_to_global_member(target, 0)) {
@@ -125,15 +128,15 @@ impl Reader<'_> {
             return false;
         }
         match target.kind() {
-            "attribute" => target
+            node_kinds::ATTRIBUTE => target
                 .child_by_field_name("object")
                 .is_some_and(|object| self.is_global_object(object, level + 1)),
-            "pattern_list"
-            | "tuple_pattern"
-            | "list_pattern"
-            | "list_splat_pattern"
-            | "parenthesized_expression"
-            | "as_pattern_target" => {
+            node_kinds::PATTERN_LIST
+            | node_kinds::TUPLE_PATTERN
+            | node_kinds::LIST_PATTERN
+            | node_kinds::LIST_SPLAT_PATTERN
+            | node_kinds::PARENTHESIZED_EXPRESSION
+            | node_kinds::AS_PATTERN_TARGET => {
                 let mut cursor = target.walk();
                 let parts: Vec<Node<'_>> = target.named_children(&mut cursor).collect();
                 parts
@@ -160,11 +163,11 @@ impl Reader<'_> {
                 || self.cache.aliases.contains_key(root);
         }
         match object.kind() {
-            "subscript" => object
+            node_kinds::SUBSCRIPT => object
                 .child_by_field_name("value")
                 .is_some_and(|value| self.is_global_object(value, level + 1)),
-            "attribute" | "parenthesized_expression" => {
-                let inner = if object.kind() == "attribute" {
+            node_kinds::ATTRIBUTE | node_kinds::PARENTHESIZED_EXPRESSION => {
+                let inner = if object.kind() == node_kinds::ATTRIBUTE {
                     object.child_by_field_name("object")
                 } else {
                     object.named_child(0)
@@ -172,7 +175,7 @@ impl Reader<'_> {
                 inner.is_some_and(|inner| self.is_global_object(inner, level + 1))
             }
             // `__import__(name)`, `importlib.import_module(name)`, `getattr`.
-            "call" => object
+            node_kinds::CALL => object
                 .child_by_field_name("function")
                 .and_then(|function| self.qualified(function, 0))
                 .as_deref()

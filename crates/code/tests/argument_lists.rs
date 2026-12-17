@@ -1,19 +1,19 @@
-//! The argument lists of a call that starts a program, held to a count: a
-//! call with names of several strings among its words is one list for each
-//! choice of one string for each name, each holding every word of the call,
-//! so seven names of two strings among thousands of words were 128 lists of
-//! thousands of words (1 GB at the length limit). The lists of one call hold
-//! at most `MAX_LISTED` arguments and `MAX_LISTED_BYTES` bytes together, as
-//! they would end; past it the names that are left are each one word only
-//! known when the code runs. Never fewer words, and never a word the code
-//! gave taken for safe: every list holds every word of the call.
+//! The argument lists of a call that starts a program, held to a count. A call
+//! with names of several strings among its words is one list for each choice of
+//! one string for each name. Each list holds every word of the call. So seven
+//! names of two strings among thousands of words were 128 lists of thousands of
+//! words (1 GB at the length limit). The lists of one call hold at most
+//! `MAX_LISTED` arguments and `MAX_LISTED_BYTES` bytes together, as they would
+//! end; past it the names that are left are each one word only known when the
+//! code runs. Never fewer words, and never a word the code gave taken for safe:
+//! every list holds every word of the call.
 //!
-//! The lists of many calls are held together: the bytes of every list a
-//! reading builds, each word counting at least `LISTED_WORD`, are spent from
-//! its budget (`LISTED_BYTES` for each byte of the code and `LISTED_BASE`),
-//! and past it the reading stops and the code is not read. Many calls of four
-//! names of two strings of 4 KB were 4,900 lists of 15 KB, which the shell
-//! guard judged in a third of a second.
+//! The lists of many calls are held together. The bytes of every list a reading
+//! builds are spent from its budget (`LISTED_BYTES` for each byte of the code,
+//! and `LISTED_BASE`). Each word counts at least `LISTED_WORD`. Past the
+//! budget, the reading stops and the code is not read. Many calls of four names
+//! of two strings of 4 KB were 4,900 lists of 15 KB, which the shell guard
+//! judged in a third of a second.
 
 mod common;
 
@@ -29,7 +29,7 @@ const MAX_LISTED: usize = 32 * 1024;
 const MAX_LISTED_BYTES: usize = 256 * 1024;
 
 /// The budget of the lists the reader builds for all the calls of a piece of
-/// code, as this file holds it (see `src/unit.rs`).
+/// code, as this file holds it (see `src/parse_budget.rs`).
 const LISTED_BYTES: usize = 16;
 const LISTED_WORD: usize = 8;
 const LISTED_BASE: usize = 256 * 1024;
@@ -159,9 +159,9 @@ fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_o
             // Never stopped for the count.
             assert!(!work.stopped, "{at}: {work:?}");
             // The lists the calls forked into are held by what the code may
-            // build, the calls after them are one list each, so the spent
-            // is within it, and by a call at the most (16 lists of 15 KB)
-            // where it is not.
+            // build, and the calls after them are one list each. So the spent
+            // is within that bound, or past it by one call at the most (16
+            // lists of 15 KB).
             assert!(work.listed <= allowed + 16 * 5 * 4096, "{at}: {work:?}");
             let lists: Vec<_> = reading
                 .acts
@@ -238,9 +238,9 @@ fn the_acts_after_calls_that_spend_the_budget_are_still_read() {
 #[test]
 fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
     // Eight names of two strings of 110 bytes and 119 literal words in one
-    // call: the lists it forks into are held by what is left of the budget
-    // and by the bytes one call may hold, and the call after it, with the
-    // budget spent, is one list.
+    // call. The lists it forks into are held by what is left of the budget, and
+    // by the bytes one call may hold. The call after it, with the budget spent,
+    // is one list.
     for language in [Python, JavaScript] {
         let words = vec!["'/w'"; 119].join(", ");
         let (big, small, close) = ("x".repeat(110), "y".repeat(110), "");
@@ -387,12 +387,13 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
 
 #[test]
 fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
-    // A name of two strings, a key and `/tmp/x`, as a word of a call past
-    // the 256 lists of one call, past the paths read out of names
-    // (`MAX_EXPANDED`) and past the budget of lists, and a known key path over
-    // 256 bytes past that budget: the word is one only known when the code
-    // runs, and each path it held is kept as a path handed to a call the
-    // reader does not know, once (camiloazula/milo-guards#473).
+    // A word past the bounds keeps its paths (camiloazula/milo-guards#473). The
+    // word is a name of two strings, a key and `/tmp/x`. It stands past the 256
+    // lists of one call, past the paths read out of names (`MAX_EXPANDED`), and
+    // past the budget of lists. A known key path over 256 bytes stands past
+    // that budget too. The word is one only known when the code runs. Each path
+    // it held is kept once, as a path handed to a call the reader does not
+    // know.
     for language in [Python, JavaScript] {
         let (head, key) = match language {
             JavaScript => (

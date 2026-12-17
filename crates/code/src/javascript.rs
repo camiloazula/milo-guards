@@ -5,21 +5,22 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::fileop::PathArgs;
-use crate::names::NameCache;
-use crate::scan;
-use crate::sink::ActSink;
-use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::PathArgs;
+use crate::parse_budget::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::resolved_names::NameCache;
 
 use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
+mod call_kinds;
 mod calls;
 mod constants;
 mod environment;
 mod imports;
-mod kinds;
 mod methods;
+pub(crate) mod node_kinds;
 mod tables;
 mod values;
 mod walk;
@@ -71,16 +72,17 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
-            "pair" | "pair_pattern" => node.child_by_field_name("key"),
-            "member_expression" => node.child_by_field_name("property"),
-            "subscript_expression" => node.child_by_field_name("index"),
-            "shorthand_property_identifier" | "shorthand_property_identifier_pattern" => Some(node),
+            node_kinds::PAIR | node_kinds::PAIR_PATTERN => node.child_by_field_name("key"),
+            node_kinds::MEMBER_EXPRESSION => node.child_by_field_name("property"),
+            node_kinds::SUBSCRIPT_EXPRESSION => node.child_by_field_name("index"),
+            node_kinds::SHORTHAND_PROPERTY_IDENTIFIER
+            | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER_PATTERN => Some(node),
             _ => None,
         };
         found |= name.is_some_and(|name| {
-            let text = unit::text(&name, &code).trim_matches(['\'', '"', '`']);
+            let text = parse_budget::text(&name, &code).trim_matches(['\'', '"', '`']);
             matches!(text, "input" | "stdin" | "stdio")
         });
     });
@@ -88,11 +90,11 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words: a call given an array
-/// of words and options that are not an object written out without a
-/// spread (a name, a call, `{ ...o }`), which may hold `shell: true`, or any
-/// call with a spread among its arguments. An object written out is read for `shell`
-/// where the call is read. Code that does not parse may.
+/// Whether `code` may hand a shell a list of words. One such call is given an
+/// array of words, and options that may hold `shell: true` because they are not
+/// an object written out without a spread (a name, a call, `{ ...o }`). Any
+/// call with a spread among its arguments is another. An object written out is
+/// read for `shell` where the call is read. Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = end_hashbang(code);
     // Code not read, as code that does not parse, may.
@@ -100,8 +102,8 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() != "call_expression" {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
+        if node.kind() != node_kinds::CALL_EXPRESSION {
             return;
         }
         let Some(arguments) = node.child_by_field_name("arguments") else {
@@ -111,25 +113,30 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         let given: Vec<Node<'_>> = arguments.named_children(&mut cursor).collect();
         if given
             .iter()
-            .any(|argument| argument.kind() == "spread_element")
+            .any(|argument| argument.kind() == node_kinds::SPREAD_ELEMENT)
         {
             found = true;
             return;
         }
-        let Some(array) = given.iter().position(|argument| argument.kind() == "array") else {
+        let Some(array) = given
+            .iter()
+            .position(|argument| argument.kind() == node_kinds::ARRAY)
+        else {
             return;
         };
         found |= given[array + 1..]
             .iter()
             .any(|argument| match argument.kind() {
-                "object" => {
+                node_kinds::OBJECT => {
                     let mut cursor = argument.walk();
                     let spread = argument
                         .named_children(&mut cursor)
-                        .any(|member| member.kind() == "spread_element");
+                        .any(|member| member.kind() == node_kinds::SPREAD_ELEMENT);
                     spread
                 }
-                "arrow_function" | "function_expression" | "function" => false,
+                node_kinds::ARROW_FUNCTION
+                | node_kinds::FUNCTION_EXPRESSION
+                | node_kinds::FUNCTION => false,
                 _ => true,
             });
     });
@@ -137,32 +144,33 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`. Code whose
-/// brackets and templates nest deeper than [`MAX_TREE_DEPTH`] (as the text is
-/// read, or on its bytes alone),
-/// with more than [`scan::MAX_AWAITED_SLASHES`] `await`s before a `/` (see
-/// [`scan::javascript`]), or with more than [`scan::MAX_ODD_SPACES`] spaces
-/// of [`scan::odd_space`] outside its strings and comments, is not read.
+/// Parse `code` as JavaScript, within what is left of `budget`. Some code is
+/// not read. That is code whose brackets and templates nest deeper than
+/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
+/// code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before
+/// a `/` (see [`pre_parse_scan::javascript`]). And it is code with more than
+/// [`pre_parse_scan::MAX_ODD_SPACES`] spaces of [`pre_parse_scan::odd_space`]
+/// outside its strings and comments.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    unit::parse(
+    parse_budget::parse(
         budget,
         &tree_sitter_javascript::LANGUAGE.into(),
         code,
         |code| {
-            let scanned = scan::javascript(code);
+            let scanned = pre_parse_scan::javascript(code);
             let refused = scanned.depth > MAX_TREE_DEPTH
-                || scanned.raw_depth > scan::MAX_RAW_DEPTH
-                || scanned.marks > scan::MAX_AWAITED_SLASHES
-                || scanned.odd > scan::MAX_ODD_SPACES
+                || scanned.raw_depth > pre_parse_scan::MAX_RAW_DEPTH
+                || scanned.marks > pre_parse_scan::MAX_AWAITED_SLASHES
+                || scanned.odd > pre_parse_scan::MAX_ODD_SPACES
                 || scanned.classed > 0;
             (scanned, refused.then_some(Refusal::Stopped))
         },
     )
 }
 
-/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends
-/// it: at any line terminator, which is `\r`, U+2028 and U+2029 as well as
-/// `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
+/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends it.
+/// JavaScript ends it at any line terminator: `\r`, U+2028 and U+2029 as well
+/// as `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
 /// another terminator would be read as part of the comment, and not read.
 pub(crate) fn end_hashbang(code: &str) -> String {
     if code.starts_with("#!") {
