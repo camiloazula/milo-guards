@@ -111,12 +111,13 @@ impl Checker<'_> {
     }
 
     /// The folder git runs its programs from (`GIT_EXEC_PATH`, `git
-    /// --exec-path=…`; a bare `--exec-path` only prints it): `fetch` starts
-    /// `git-remote-https` and `git-upload-pack` from there, and any command
-    /// git does not have is the program of its name there. A folder in a
-    /// workspace is the workspace's own; one outside, or only known when it
-    /// runs, is code the guard does not read. None, written as an empty
-    /// value, is git's own.
+    /// --exec-path=…`). A bare `--exec-path` only prints it.
+    ///
+    /// `fetch` starts `git-remote-https` and `git-upload-pack` from there. Any
+    /// command git does not have is the program of its name there. A folder in
+    /// a workspace is the workspace's own. One outside, or only known when it
+    /// runs, is code the guard does not read. None, written as an empty value,
+    /// is git's own.
     pub(super) fn git_exec_path(&mut self, unit: &Unit, options: &[Arg]) {
         let variables = unit
             .argument_variables

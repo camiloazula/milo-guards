@@ -20,7 +20,7 @@ impl Checker<'_> {
     pub(crate) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
         let (prefix, value) = before_file(arg, via, shell)?;
         // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
-        // option of curl's is read as the program reads it, not as a file of
+        // option of curl's is read as the program reads it. It is not a file of
         // its own: the file it names is the option's, not an operand.
         if prefix.is_empty()
             && matches!(arg, Arg::Template { text, .. } | Arg::Unknown(text) if text.starts_with('-'))
@@ -90,7 +90,7 @@ impl Checker<'_> {
     }
 
     /// The paths in the home directory `arg` may be a name below (see
-    /// [`Self::homed`]), a name only partly known in them read as the folder
+    /// [`Self::homed`]). A name only partly known in them is read as the folder
     /// it is a name in, whatever the rest is.
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)

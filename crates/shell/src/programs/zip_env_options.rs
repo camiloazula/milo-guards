@@ -15,9 +15,9 @@ use std::rc::Rc;
 
 use crate::unit::Arg;
 
-/// The most words of a value split into options. Real values hold a
-/// handful; past it, the value is not split and the options are only known
-/// when it runs, so that each `zip` call costs no more than this.
+/// The most words of a value split into options. Real values hold a handful.
+/// Past it, the value is not split and the options are only known when it runs,
+/// so that each `zip` call costs no more than this.
 const MAX_WORDS: usize = 64;
 
 /// The longest value split into options, in bytes, for the same reason.
@@ -89,11 +89,11 @@ impl ZipEnv {
         self.zipopt.is_empty() && self.zip.is_empty()
     }
 
-    /// Note `value` as what the variable `name` holds now, when it is
-    /// `ZIPOPT` or `ZIP` (in any case, when `names` is `Folded`: cmd and PowerShell read
-    /// the names of variables so); whether it is one. A `sure` value takes
-    /// the place of the ones before it; one the line may not give is one
-    /// more.
+    /// Note `value` as what the variable `name` holds now, when it is `ZIPOPT`
+    /// or `ZIP`. The name is compared in any case when `names` is `Folded`, as
+    /// cmd and PowerShell read the names of variables. Also say whether it is
+    /// one. A `sure` value takes the place of the ones before it. One the line
+    /// may not give is one more.
     pub(crate) fn set(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
         let Some(slot) = self.slot(name, names) else {
             return false;

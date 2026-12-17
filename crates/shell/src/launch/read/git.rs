@@ -40,10 +40,10 @@ pub(crate) struct Unread<'a> {
     pub(crate) prefix: &'static str,
 }
 
-/// Read git's own options, up to its subcommand. They take no abbreviation.
-/// A long option written with its value joined to it, where the value is
-/// only known when it runs (`--git-dir="$D"`, `--work-tree=$W`), is one of
-/// them all the same: the subcommand comes after it.
+/// Read git's own options, up to its subcommand. They take no abbreviation. A
+/// long option may have its value joined to it, where the value is only known
+/// when it runs (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the
+/// same, and the subcommand comes after it.
 pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     let mut at = 0;
     let mut repository = None;
@@ -161,9 +161,9 @@ fn joined_option(text: &str) -> bool {
         })
 }
 
-/// The long options of git that are the whole name of one and also the start
-/// of the name of another the guard reads: `send-email`'s `--to` and `--cc`
-/// (not `--to-cmd` and `--cc-cmd`).
+/// The long options of git that are the whole name of one and also the start of
+/// the name of another the guard reads. These are `send-email`'s `--to` and
+/// `--cc`, not `--to-cmd` and `--cc-cmd`.
 const WHOLE: [&str; 2] = ["to", "cc"];
 
 /// Whether a git long option `--name` or `--name=value`, as written, is `long`.

@@ -38,9 +38,9 @@ pub(super) struct Client {
     pub(super) long_program: &'static [&'static str],
     /// What a word that is no option and no option's value is.
     pub(super) operands: Operands,
-    /// The options whose value is never a word that starts with `-`: without
-    /// a value they stand alone, as `mongosh -p` does (it prompts for the
-    /// password), and the word is an option of its own.
+    /// The options whose value is never a word that starts with `-`. Without a
+    /// value they stand alone, as `mongosh -p` does (it prompts for the
+    /// password). The word is then an option of its own.
     pub(super) loose: Loose,
     /// Whether short options bundle (`-Atc`), or each is a word (`-Q`).
     pub(super) bundles: bool,

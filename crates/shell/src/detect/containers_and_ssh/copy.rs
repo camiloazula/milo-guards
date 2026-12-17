@@ -5,9 +5,9 @@ use crate::detect::Checker;
 use crate::unit::{Arg, Unit};
 
 impl Checker<'_> {
-    /// `docker cp`, `podman cp` and `nerdctl cp` (and the `container` and
-    /// `compose` forms) copy a file of the container to where it is told on
-    /// this machine: a write where it lands.
+    /// `docker cp`, `podman cp` and `nerdctl cp`, and their `container` and
+    /// `compose` forms, copy a file of the container to where they are told on
+    /// this machine. That is a write where it lands.
     pub(crate) fn container_copy(&mut self, unit: &Unit, key: &str) {
         let (_, written) = container_copy(resources::read_as(key), &unit.args);
         for file in written {

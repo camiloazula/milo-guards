@@ -81,10 +81,14 @@ fn lua_strings(script: &str) -> Vec<String> {
     found
 }
 
-/// What one Redis command, as its words, does: empties a database
-/// (`FLUSHALL`, `FLUSHDB`), deletes every function (`FUNCTION FLUSH`), or
-/// stops the server without saving what it holds in memory (`SHUTDOWN
-/// NOSAVE`). A script (`EVAL`) that calls such a command does too.
+/// What one Redis command, as its words, does:
+///
+/// - empties a database (`FLUSHALL`, `FLUSHDB`)
+/// - deletes every function (`FUNCTION FLUSH`)
+/// - stops the server without saving what it holds in memory (`SHUTDOWN
+///   NOSAVE`)
+///
+/// A script (`EVAL`) that calls such a command does too.
 pub(crate) fn redis(words: &[&str]) -> SqlFindings {
     let Some(command) = words.first() else {
         return SqlFindings::default();

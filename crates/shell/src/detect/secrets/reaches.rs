@@ -28,9 +28,10 @@ pub(super) struct WalkReach {
 }
 
 /// Whether the program reads every folder below the ones it is given:
-/// `grep -r`, `rg`, `cp -r`, `rsync -a`, `tar`, `zip -r`, `diff -r`; in cmd
-/// `findstr /s`, `xcopy /s`, `robocopy /s`; in PowerShell `Copy-Item
-/// -Recurse`.
+///
+/// - `grep -r`, `rg`, `cp -r`, `rsync -a`, `tar`, `zip -r`, `diff -r`
+/// - in cmd, `findstr /s`, `xcopy /s`, `robocopy /s`
+/// - in PowerShell, `Copy-Item -Recurse`
 pub(super) fn recursive(unit: &Unit, key: &str) -> bool {
     let args = unit.args.as_slice();
     match (unit.shell, key) {

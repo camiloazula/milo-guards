@@ -21,9 +21,9 @@ pub(in crate::launch) fn aliases(args: &[Arg]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// The first word of an `alias` only known when it runs, after a `--` that
-/// ends the options: its name or its value may be anything, so what a call
-/// of the alias runs is not read.
+/// The first word of an `alias` only known when it runs, after a `--` that ends
+/// the options. Its name or its value may be anything, so what a call of the
+/// alias runs is not read.
 pub(in crate::launch) fn unread_alias(args: &[Arg]) -> Option<&Arg> {
     let words = match args.split_first() {
         Some((first, rest)) if first.known() == Some("--") => rest,

@@ -200,9 +200,9 @@ pub(super) enum Printed {
     Over,
 }
 
-/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it:
-/// the format's escapes and `%s`, `%b`, `%d` and `%%` filled from the
-/// arguments, the format used again while arguments are left. It stops as
+/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it. It
+/// reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
+/// arguments. The format is used again while arguments are left. It stops as
 /// soon as it prints more than `left`, the text the stage may still say.
 fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
     let mut out = String::new();

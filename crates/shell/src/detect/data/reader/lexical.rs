@@ -111,9 +111,9 @@ pub(super) fn psql_variable_end(chars: &[char], at: usize) -> usize {
     end
 }
 
-/// The index after the block comment that starts at `at`, or `None` when it
-/// is never closed, or when whether it nests is not known and it holds a
-/// second `/*`.
+/// The index after the block comment that starts at `at`. It is `None` when the
+/// comment is never closed. It is also `None` when whether it nests is not
+/// known and it holds a second `/*`.
 pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Option<usize> {
     let mut depth = 1usize;
     let mut i = at + 2;
@@ -240,9 +240,12 @@ pub(super) fn at_line_start(chars: &[char], at: usize) -> bool {
     blank == before.len() || before.get(before.len() - blank - 1) == Some(&'\n')
 }
 
-/// The `sqlcmd` command a line is, as the reader names it: `!!` and `:!!`
-/// are `\!`, which runs the rest of the line; `:out`, `:error` and
-/// `:perftrace` are themselves. `None` for any other line.
+/// The `sqlcmd` command a line is, as the reader names it:
+///
+/// - `!!` and `:!!` are `\!`, which runs the rest of the line.
+/// - `:out`, `:error` and `:perftrace` are themselves.
+///
+/// It is `None` for any other line.
 pub(super) fn sqlcmd_command(text: &str) -> Option<String> {
     if let Some(rest) = text.strip_prefix(":!!").or_else(|| text.strip_prefix("!!")) {
         return Some(format!("\\!{rest}"));

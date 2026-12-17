@@ -123,9 +123,9 @@ pub(super) enum Database {
     Elsewhere,
 }
 
-/// Whether `name` starts with a URI scheme (`md:`, `s3://`): a letter, then
-/// letters, digits, `+`, `-` or `.`, then `:`, and more than one letter, so
-/// that a Windows drive (`C:`) is a path.
+/// Whether `name` starts with a URI scheme (`md:`, `s3://`). That is a letter,
+/// then letters, digits, `+`, `-` or `.`, then `:`. It must have more than one
+/// letter, so a Windows drive (`C:`) is a path.
 fn has_scheme(name: &str) -> bool {
     let Some((scheme, _)) = name.split_once(':') else {
         return false;

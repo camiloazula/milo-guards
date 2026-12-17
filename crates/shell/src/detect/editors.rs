@@ -205,10 +205,10 @@ fn plain_set(argument: &str) -> bool {
 /// expands it: `$X`, a wildcard, or `%` except where it stands for
 /// `current`, the one file edited.
 ///
-/// `None` when it holds a command the guard does not read, or a write
-/// through a program (`w !sh`). A bar or a new
-/// line ends a command, and `"` starts a comment to the end of its line.
-/// `nested` is a `:g` command's own, where another `:g` is not read.
+/// `None` when it holds a command the guard does not read, or a write through a
+/// program (`w !sh`). A bar or a new line ends a command, and `"` starts a
+/// comment to the end of its line. The flag `nested` is a `:g` command's own,
+/// where another `:g` is not read.
 fn ex_writes(text: &str, nested: bool, current: Option<&str>) -> Option<Writes> {
     let mut writes = Writes::default();
     let mut rest = text;
@@ -288,8 +288,8 @@ enum Target {
     Program,
 }
 
-/// Where a write command's argument writes, past its `++opt` words and a
-/// `>>`, if any. `%` (not `%:` and a modifier) is `current`, the one file the
+/// Where a write command's argument writes, past its `++opt` words and a `>>`,
+/// if any. A `%` (not `%:` and a modifier) is `current`, the one file the
 /// editor edits, when there is one.
 fn write_target(argument: &str, current: Option<&str>) -> Target {
     let mut text = argument.trim();

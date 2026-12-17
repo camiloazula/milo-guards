@@ -574,13 +574,12 @@ impl Checker<'_> {
             if targets.is_empty() {
                 targets.push(Arg::Known(".".to_string()));
             }
-            // The item is `Path\Name`, with any `..` in the name
-            // applied, so a device path is never the item itself.
-            // `-Name` is one name: a list given to it is joined
+            // The item is `Path\Name`, with any `..` in the name applied, so a
+            // device path is never the item itself.
+            // The `-Name` parameter is one name: a list given to it is joined
             // into one, with a space between the items.
-            // Every path with a long name is more text than the line
-            // holds: past that, the item is a path only known when
-            // it runs.
+            // Every path with a long name is more text than the line holds.
+            // Past that, the item is a path only known when it runs.
             if let Some(name) = params.values(&["name"]).first() {
                 let name = one_name(unit, name);
                 targets = if targets.len().saturating_mul(name.text().len()) > MAX_ITEM_TEXT {
@@ -780,10 +779,10 @@ impl Checker<'_> {
         for file in saved_to(key, args) {
             self.write(shell, unit.scope(), &file, "writes to");
         }
-        // aria2c's `--conf-path` and `-i` hold options the line does
-        // not show (the lines of the second may carry options of
-        // their own), and so does the configuration file it reads
-        // from the folder a variable names in front of it.
+        // aria2c's `--conf-path` and `-i` hold options the line does not show,
+        // and the lines of the second may carry options of their own. So does
+        // the configuration file it reads from the folder a variable names in
+        // front of it.
         if key == "aria2c" {
             let options = crate::programs::downloaders::aria2c_option_files(args)
                 .into_iter()

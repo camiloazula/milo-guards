@@ -148,12 +148,16 @@ const INVOKE_SQLCMD: &[(&str, bool)] = &[
     ("pv", true),
 ];
 
-/// The queries an `Invoke-Sqlcmd` line gives: the value of `-Query`, and
-/// every argument no parameter takes, since the query is its first
-/// positional parameter; and the file of `-InputFile`. A parameter is any
-/// start of one name, in any case; one that starts several names is refused
-/// by PowerShell, and one that names none takes no value, so the argument
-/// after either is read as a query too.
+/// The queries an `Invoke-Sqlcmd` line gives:
+///
+/// - the value of `-Query`
+/// - every argument no parameter takes, since the query is its first positional
+///   parameter
+/// - the file of `-InputFile`
+///
+/// A parameter is any start of one name, in any case. PowerShell refuses one
+/// that starts several names, and one that names none takes no value. So the
+/// argument after either is read as a query too.
 pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> ClientStatements {
     let mut given = ClientStatements::default();
     let found = &mut given.statements;
