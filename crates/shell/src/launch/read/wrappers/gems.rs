@@ -430,9 +430,9 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     let mut found = None;
     for (value, other_case) in variable_values(unit, "RUBYOPT") {
         let Some(text) = value.known() else { continue };
-        if crate::detect::rubyopt_loads(text).is_some_and(|loads| {
+        if crate::launch::rubyopt_loads(text).is_some_and(|loads| {
             loads.iter().any(|(kind, library)| {
-                *kind == crate::detect::Load::Library && names_bundler(library)
+                *kind == crate::launch::Load::Library && names_bundler(library)
             })
         }) {
             if !other_case {

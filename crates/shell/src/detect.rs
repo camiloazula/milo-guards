@@ -22,10 +22,10 @@ use milo_guards_core::Flavour;
 
 mod archives;
 
+use crate::launch::Load;
 use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
-pub(crate) use loads::{rubyopt_loads, Load};
 use runs::script_operand;
 use word_owners::{address, Current, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
