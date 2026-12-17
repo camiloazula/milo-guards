@@ -137,8 +137,8 @@ fn many_files_and_options_are_read_in_linear_time() {
 fn a_where_is_found_for_every_verb_in_one_pass() {
     let _serial = serial();
     let (shell, paths) = (Shell::Posix, posix());
-    // Each verb that needs a `WHERE` used to look for it to the end of the
-    // text, and a verb in an open parenthesis never found the end.
+    // A verb that needs a `WHERE` is not looked for to the end of the text
+    // each time, so a run of verbs in open parentheses stays linear.
     assert_linear("psql -c DELETE (DELETE (…", shell, &paths, |size| {
         format!("psql -c '{}'", filled("DELETE (", size, 20))
     });

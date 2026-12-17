@@ -29,6 +29,7 @@ they were written in.
 - `milo-guards-shell`: `launch/` is layered into a pure `read/` and an `add/` driver; no guard answer changes ([#565](https://github.com/camiloazula/milo-guards/pull/565)).
 - `milo-guards-shell`: the three largest mixed files are split by job; no guard answer changes ([#566](https://github.com/camiloazula/milo-guards/pull/566)).
 - The shared test runner moves into the unpublished `tools/testkit`; no guard answer changes ([#567](https://github.com/camiloazula/milo-guards/pull/567)).
+- The docs show how to debug a verdict with the `explain` example, list the steps of a new rule and where each rule's cases live, put CI policy under For maintainers, and fix stale test paths, which a check of backticked paths now keeps right; no guard answer changes ([#PRNUM](https://github.com/camiloazula/milo-guards/pull/PRNUM)).
 
 ## 0.4.0 (2026-12-12)
 

@@ -210,7 +210,7 @@ counted, each loop of it:
   commands and 10,000 redirects took 22 times what `judge` takes.
 
 The `__testing` feature counts that work (`testing::ranges`), and
-`tests/robust.rs` holds it within 16 steps a byte of the text parsed, plus
+`tests/robust/` holds it within 16 steps a byte of the text parsed, plus
 4,096, for the lines it holds to their counts, a command that runs thousands
 of scripts with thousands of arguments besides, `eval` of thousands of
 words, and groups of thousands of commands and redirects, flat and nested.

@@ -627,7 +627,7 @@ mod tests {
 
     #[test]
     fn an_expansion_in_an_address_is_not_read() {
-        // It may be more script than a number (#391).
+        // It may be more script than a number.
         let args = [Arg::Known("-n".into()), template("$__vp")];
         let acts = read(&args);
         assert!(acts.unread.is_some(), "{acts:?}");

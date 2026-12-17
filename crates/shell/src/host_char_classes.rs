@@ -288,7 +288,7 @@ mod tests {
         assert!(!varies("echo \"$x \u{3000}\""));
         assert!(!varies("printf '%s\\n' \"\u{2003}x\""));
         assert!(!varies("echo \"a\n\u{a0}b\""));
-        // Nor where an expansion ends: it is text in every shell (#400).
+        // Nor where an expansion ends: it is text in every shell.
         assert!(!varies("echo \"$HOME\u{3000}x\""));
         assert!(!varies("echo \"$USER\u{a0}!\""));
         assert!(!varies("echo \"$(x)\u{3000}x\""));

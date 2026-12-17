@@ -564,6 +564,11 @@ caller that only asks whether `effect(..)` is `ReadsOnly(_)` is unaffected by on
 explain(line, shell, &paths) -> Explanation
 ```
 
+To print the tree for a line from the command line, run the `explain`
+example: `cargo run -p milo-guards-shell --example explain -- --shell posix
+'<line>'`. [Debugging a verdict](../../../CONTRIBUTING.md#debugging-a-verdict)
+shows a run and how to read it.
+
 When a line comes out wrong, the reason is in the split, which is private.
 `explain` returns it: every unit as the rules saw it (the program as written, the
 arguments (a known one with its quotes taken off, an unknown or template one as

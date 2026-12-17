@@ -445,7 +445,7 @@ fn code_the_reader_reads_whole_is_judged_in_bounded_work() {
 #[test]
 fn a_call_with_names_of_several_strings_among_many_words_is_never_judged_safe() {
     // `subprocess.run(['rm', a0, …, a6, b0, b0, …])` with seven names set to
-    // two strings: 128 lists that each hold every word once took a second
+    // two strings: 128 lists that each hold every word would take a second
     // and a gigabyte at the length limit. The lists the reader gives are
     // bounded; past the bound the names left are words only known when the
     // code runs, and the program is still run and still asked about.

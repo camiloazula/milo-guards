@@ -347,8 +347,8 @@ fn long_folder_allocations(split: &Split) -> usize {
 #[test]
 fn a_folder_a_cd_kept_is_shared_by_every_command_after_it() {
     // A folder past what the guard follows keeps its whole text, and a
-    // copy of it in each unit was memory that grew with the square of
-    // the line (#369). Every shape holds the folder once for the line,
+    // copy of it in each unit would be memory that grows with the square
+    // of the line. Every shape holds the folder once for the line,
     // however many commands come after the `cd`: the count of
     // allocations does not grow with them.
     let folder = format!("/{}", "a".repeat(2 * MAX_DIR_LEN));

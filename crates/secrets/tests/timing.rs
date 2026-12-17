@@ -115,8 +115,8 @@ fn reading_takes_time_in_proportion_to_the_text() {
 )]
 fn a_long_line_of_hits_costs_the_same_per_hit_as_a_short_one() {
     // Every hit on one line asks where the line begins, and where an escape
-    // ends: a read that looks back over the line for each (it was once
-    // `rfind('\n')`) takes four times the text sixteen times as long.
+    // ends: a read that looks back over the line for each (`rfind('\n')`,
+    // say) takes four times the text sixteen times as long.
     // The sizes are large enough that the difference is not noise.
     for name in [
         "spans of escaped names",

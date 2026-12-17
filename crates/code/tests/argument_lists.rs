@@ -387,7 +387,7 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
 
 #[test]
 fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
-    // A word past the bounds keeps its paths (camiloazula/milo-guards#473). The
+    // A word past the bounds keeps its paths. The
     // word is a name of two strings, a key and `/tmp/x`. It stands past the 256
     // lists of one call, past the paths read out of names (`MAX_EXPANDED`), and
     // past the budget of lists. A known key path over 256 bytes stands past
