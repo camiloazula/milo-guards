@@ -171,6 +171,35 @@ crates depend on each other and how that is enforced is in
 - **The coverage floor never goes down.**
   [CONTRIBUTING.md](CONTRIBUTING.md#the-gates)
 
+### Comments
+
+- **A comment starts with one summary line**: what the item is or does, in
+  under 15 words, ending with a full stop. Details follow after a blank
+  comment line.
+- **One idea per sentence, under 30 words.** No sentence is over 40 words;
+  `tools/repo-check/tests/comment_style.rs` counts them, and a crate's count
+  only goes down. A sentence with a second "which", a nested parenthesis, or
+  a colon followed by a list cut by semicolons is two sentences or a list.
+- **Three or more parallel cases are a list**, one case per line, each with
+  its example in backticks.
+- **Say what and why, not history.** No "used to", no ticket, no review.
+- **Keep every fact and every example.** Shortening a comment never drops a
+  case it named, nor a link.
+- **Plain words.** Prefer the common word. A project term is defined once,
+  in [Words](#words), rather than coined again.
+
+## Words
+
+A few words mean one thing everywhere in the code:
+
+| Word | Means |
+|---|---|
+| `at` | A position being read: a byte offset in a text, or an index in a list. Never anything else. A function that holds two positions names each by what it indexes (`word`, `byte`, `arg`), and neither is `at`. |
+| unit | One program a command line runs, with its words, whichever grammar split the line. The shell guard judges a line unit by unit. |
+| split | The walk of a line into units. `Split` holds everything the walk learns of the line, in groups. |
+| reading | One way a command is read: as written, with braces spelled out, or with the values of its variables. When a line can be read two ways, both readings are judged and the riskier counts. |
+| place, folder, location | A place is where a path lands, a `core::Place` (inside a workspace, home, a system folder). A folder is a directory on disk. A location is where the shell is, the folder its `cd`s moved it to. |
+
 ## Where to look
 
 - Design pages: [docs/design/](docs/design/). [Architecture](docs/design/architecture.md),
