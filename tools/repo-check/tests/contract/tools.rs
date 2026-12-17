@@ -15,6 +15,12 @@ use std::path::{Path, PathBuf};
 /// starts cargo-fuzz).
 pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 
+/// The support packages of the repository, by folder: unpublished members of
+/// the workspace that read files and start no process, so the gates build and
+/// test them with the crates. No crate depends on one in `[dependencies]` or
+/// `[build-dependencies]`.
+pub(crate) const SUPPORT: [&str; 1] = ["tools/repo-check"];
+
 /// The files of each tool that may start a process, by their path in it: no
 /// other Rust file of the tool names `process` at all.
 pub(crate) const STARTS_PROCESSES: [(&str, &[&str]); 2] = [
@@ -150,18 +156,26 @@ fn read_path(path: PathBuf) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
-/// Holds the workspace's members to `crates/`, and its exclusions to exactly
-/// the tools, which are the packages under `tools/`.
+/// Holds the workspace's members to `crates/` and the support packages, and
+/// its exclusions to exactly the tools; together they are the packages under
+/// `tools/`.
 fn check_workspace_lists(root_manifest: &str) -> Result<(), String> {
-    // Every member is a crate under `crates/`, and every tool is excluded:
-    // no gate, no `just package` and no release builds a tool.
+    // Every member is a crate under `crates/` or a support package, and every
+    // tool is excluded: no gate, no `just package` and no release builds a tool.
     let members = workspace_list(root_manifest, "members");
     assert!(!members.is_empty(), "the workspace lists no members");
     for member in &members {
         assert!(
-            member.starts_with("crates/"),
-            "`{member}` is a member of the workspace: a member is a crate under `crates/`, \
-             and a tool is a package of its own the workspace excludes"
+            member.starts_with("crates/") || SUPPORT.contains(&member.as_str()),
+            "`{member}` is a member of the workspace: a member is a crate under `crates/` or \
+             a support package (SUPPORT), and a tool is a package of its own the workspace \
+             excludes"
+        );
+    }
+    for support in SUPPORT {
+        assert!(
+            members.iter().any(|member| member == support),
+            "`{support}` is a support package: it is a member of the workspace"
         );
     }
     let mut excluded = workspace_list(root_manifest, "exclude");
@@ -176,11 +190,51 @@ fn check_workspace_lists(root_manifest: &str) -> Result<(), String> {
         .map(|name| format!("tools/{name}"))
         .collect();
     folders.sort();
+    let mut listed: Vec<&str> = TOOLS.iter().chain(&SUPPORT).copied().collect();
+    listed.sort_unstable();
     assert_eq!(
-        folders, TOOLS,
-        "every package under `tools/` is listed in TOOLS"
+        folders, listed,
+        "every package under `tools/` is listed in TOOLS or SUPPORT"
     );
     Ok(())
+}
+
+/// Holds the support package `support` to being unpublished, to the
+/// workspace's lints, and to starting no process.
+fn check_support_package(support: &str) -> Result<(), String> {
+    let folder = root().join(support);
+    let manifest = read_path(folder.join("Cargo.toml"))?;
+    let has = |line: &str| manifest.lines().any(|l| strip_comment(l).trim() == line);
+    assert!(has("publish = false"), "{support} is never published");
+    assert!(
+        has("[lints]") && has("workspace = true"),
+        "{support} has the workspace's lints (`[lints] workspace = true`)"
+    );
+    let mut files = Vec::new();
+    for part in ["src", "tests", "examples", "benches"] {
+        if folder.join(part).is_dir() {
+            sources(&folder.join(part), &mut files)?;
+        }
+    }
+    assert!(
+        !folder.join("build.rs").exists(),
+        "{support} has a build script"
+    );
+    for file in files {
+        assert!(
+            !names_process(&read_path(file.clone())?),
+            "{} names `process`: a support package starts no process",
+            file.display()
+        );
+    }
+    Ok(())
+}
+
+/// The name of the package of the support folder `support`.
+fn support_name(support: &str) -> Result<String, String> {
+    let manifest = read_path(root().join(support).join("Cargo.toml"))?;
+    table_value(&manifest, "[package]", "name")
+        .ok_or_else(|| format!("{support}/Cargo.toml names no package"))
 }
 
 /// What the workspace's manifest and lockfile hold, which each tool is held
@@ -334,7 +388,13 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
     for (tool, starts) in STARTS_PROCESSES {
         check_tool_processes(tool, starts)?;
     }
-    // No crate builds on a tool.
+    // A support package is held to its manifest and to starting no process.
+    let mut support_names = Vec::new();
+    for support in SUPPORT {
+        check_support_package(support)?;
+        support_names.push(support_name(support)?);
+    }
+    // No crate builds on a tool or a support package.
     for name in crates()? {
         let manifest = read_path(root().join("crates").join(&name).join("Cargo.toml"))?;
         for dep in dependencies(&manifest) {
@@ -347,6 +407,14 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
                         .is_some_and(|path| path.contains("tools/"))
             });
             assert!(tool.is_none(), "crates/{name} depends on the tool {tool:?}");
+            let support = names
+                .iter()
+                .flatten()
+                .find(|n| support_names.iter().any(|s| s == **n));
+            assert!(
+                support.is_none(),
+                "crates/{name} depends on the support package {support:?}"
+            );
         }
     }
     Ok(())

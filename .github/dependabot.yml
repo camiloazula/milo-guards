@@ -4,7 +4,7 @@
 #
 # Cargo is not listed. tree-sitter moves only with its callers
 # (GUIDELINES.md), the tools' lockfiles must hold every package at the
-# workspace's version (`crates/guards/tests/contract.rs`), which a bump of
+# workspace's version (`tools/repo-check/tests/contract/`), which a bump of
 # Cargo.lock alone breaks, and `just advisories` (CI's `advisories` job)
 # already reports a dependency with a known vulnerability.
 version: 2

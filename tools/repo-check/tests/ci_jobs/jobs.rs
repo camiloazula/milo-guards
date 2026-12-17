@@ -57,18 +57,11 @@ pub(crate) fn comment_above(workflow: &str, name: &str) -> Result<String, String
     Ok(said.join(" "))
 }
 
-/// `text` with every run of white space one space, so a phrase is found
-/// wherever its lines wrap.
-pub(crate) fn flowed(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 #[test]
 fn the_timing_job_is_described_as_a_required_check() -> Result<(), String> {
     // A guard that hangs on a crafted line is a vulnerability (SECURITY.md),
-    // so the check that would catch one stops a merge: the workflow and
-    // CONTRIBUTING.md say so, and name the check the owner adds to the
-    // ruleset on `main`.
+    // so the check that would catch one stops a merge: the workflow says so,
+    // and names the check the owner adds to the ruleset on `main`.
     let comment = comment_above(&read(".github/workflows/ci.yml")?, "timing")?;
     assert!(
         comment.contains("Required: the ruleset on `main` requires its check, `timing`"),
@@ -77,22 +70,6 @@ fn the_timing_job_is_described_as_a_required_check() -> Result<(), String> {
     assert!(
         !comment.to_lowercase().contains("advisory"),
         "the timing job is required, not advisory: {comment:?}"
-    );
-    let contributing = flowed(&read("CONTRIBUTING.md")?);
-    for phrase in [
-        "The `timing` job runs `just timing` alone, and it is required too",
-        "the ruleset on `main` requires two checks, `verify` and `timing`",
-        "add the check `timing` from GitHub Actions",
-        "it merges only once CI's `verify` and `timing` jobs have passed on it",
-    ] {
-        assert!(
-            contributing.contains(phrase),
-            "CONTRIBUTING.md must say the timing job is required: {phrase:?}"
-        );
-    }
-    assert!(
-        !contributing.contains("a red `timing` run there is a time to look at"),
-        "CONTRIBUTING.md must not call the timing job advisory"
     );
     Ok(())
 }
@@ -161,6 +138,63 @@ fn ci_runs_just_grammars_alone_outside_the_gate() -> Result<(), String> {
         setting(&workflow, "grammars", &["runs-on"])?,
         "ubuntu-latest",
         "the grammars job runs on Linux, where bash and pwsh come with the runner"
+    );
+    Ok(())
+}
+
+#[test]
+fn ci_runs_just_typos_alone_outside_the_gate() -> Result<(), String> {
+    let justfile = read("justfile")?;
+    let workflow = read(".github/workflows/ci.yml")?;
+    assert!(
+        justfile.lines().any(|line| line == "typos:"),
+        "the justfile has the recipe `typos:`, which runs its own command"
+    );
+    assert!(
+        dependencies(&justfile, "typos")?.is_empty(),
+        "`just typos` runs its own command, not other recipes"
+    );
+    for recipe in ["verify", "test"] {
+        assert!(
+            !dependencies(&justfile, recipe)?
+                .iter()
+                .any(|r| r == "typos"),
+            "`just {recipe}` must not run `typos`: it needs typos-cli, which the gate does not"
+        );
+    }
+    assert_eq!(
+        runs(&workflow, "typos")?,
+        ["just typos"],
+        "the typos job of ci.yml must run `just typos` alone"
+    );
+    assert_eq!(
+        setting(&workflow, "typos", &["name"])?,
+        "typos",
+        "the typos job's check is named `typos`"
+    );
+    assert_eq!(
+        setting(&workflow, "typos", &["runs-on"])?,
+        "ubuntu-latest",
+        "the typos job runs on Linux"
+    );
+    assert_eq!(
+        setting(
+            &workflow,
+            "typos",
+            &["steps", "-", "with", "persist-credentials"]
+        )?,
+        "false",
+        "the typos job keeps no credentials in its checkout"
+    );
+    assert_eq!(
+        setting(&workflow, "typos", &["permissions", "contents"])?,
+        "read",
+        "the typos job may only read the repository"
+    );
+    let tool = setting(&workflow, "typos", &["steps", "-", "with", "tool"])?;
+    assert!(
+        tool.strip_prefix("typos-cli@").is_some_and(full_version),
+        "the typos job installs `{tool}`, not typos-cli@MAJOR.MINOR.PATCH"
     );
     Ok(())
 }

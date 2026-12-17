@@ -1,0 +1,63 @@
+# `just typos` reads this file (CONTRIBUTING.md, The gates). It is advisory:
+# a word it flags may be a name this project means, which goes below.
+
+[files]
+# The case files hold the lines the guards are tested on, misspelt words and
+# all; the lockfile and the release pages are not edited by hand.
+extend-exclude = [
+    "crates/*/tests/cases/",
+    "Cargo.lock",
+    "docs/releases/",
+]
+
+[default]
+# The digits of a Unicode escape (`\u{110ba}`) are not words.
+extend-ignore-re = ["\\\\u\\{[0-9a-fA-F]+\\}"]
+
+# What it flags below is on purpose: a misspelling of the tree-sitter
+# PowerShell grammar's own node names (`invokation_expression`), a shell
+# word cut short or mistyped as a test line (`-ofr`, `agrc`), a word of an
+# example in the documentation (`strace -fo`, `se noet`, `az aks`), an
+# accented word cut at its escape (`caf\u{e9}`), or the text of a key.
+[default.extend-words]
+aas = "aas"
+abd = "abd"
+accep = "accep"
+agrc = "agrc"
+aks = "aks"
+alikes = "alikes"
+ands = "ands"
+assignement = "assignement"
+ba = "ba"
+caf = "caf"
+cfor = "cfor"
+clen = "clen"
+donn = "donn"
+fo = "fo"
+iif = "iif"
+inh = "inh"
+invokation = "invokation"
+iz = "iz"
+kinf = "kinf"
+loca = "loca"
+mis = "mis"
+mke = "mke"
+nam = "nam"
+nd = "nd"
+noet = "noet"
+ofr = "ofr"
+ot = "ot"
+passin = "passin"
+recend = "recend"
+sav = "sav"
+secur = "secur"
+ser = "ser"
+settin = "settin"
+sme = "sme"
+thr = "thr"
+ue = "ue"
+uffer = "uffer"
+ure = "ure"
+utput = "utput"
+wheres = "wheres"
+wronly = "wronly"

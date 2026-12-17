@@ -62,7 +62,7 @@ crates depend on each other and how that is enforced is in
 
 - **Every guard keeps the contract**: no I/O and no environment reads,
   deterministic, no policy, what cannot be read is risky, never panics. No
-  I/O and the direction of the dependencies are enforced by `contract.rs` and
+  I/O and the direction of the dependencies are enforced by `tools/repo-check/tests/contract/` and
   clippy; never panics and unreadable-is-risky by each guard's `robust.rs`,
   and for any input by the front door's `tests/promises.rs` and the fuzz
   targets of `tools/fuzz` ([Fuzzing](CONTRIBUTING.md#fuzzing)).

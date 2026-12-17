@@ -1,0 +1,17 @@
+[package]
+name = "milo-guards-repo-check"
+description = "The checks of the repository itself: its contract, CI jobs, toolchain copies, release notes, documentation links and file sizes. Never published."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# A tool of this repository, never published. Unlike `tools/fuzz` and
+# `tools/grammar-check` it is a member of the workspace, so `just test`,
+# `just coverage` and `just oldest-rust` run its tests; it reads files and
+# starts no process (`tools/repo-check/tests/contract/` holds it to that).
+publish = false
+
+[lints]
+workspace = true
