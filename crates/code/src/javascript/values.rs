@@ -11,10 +11,12 @@ use super::call_kinds::{kind, member, module, Kind, GLOBAL, THIS};
 use super::node_kinds;
 use super::Reader;
 
-/// A JavaScript escape sequence's character: `\n`, `\x41`, `é`,
-/// `\u{1F600}`, a legacy octal escape (`\57`, `\176`, `\0`: sloppy mode,
-/// which `node -e` is, reads them); a backslash before anything else is that
-/// character. `None` when it is not decoded (a surrogate, a number that is no
+/// A JavaScript escape sequence's character.
+///
+/// The escape may be `\n`, `\x41`, `é`, `\u{1F600}`, or a legacy octal
+/// escape (`\57`, `\176`, `\0`). Sloppy mode, which `node -e` is, reads
+/// octal escapes. A backslash before anything else is that character. It is
+/// `None` when the escape is not decoded (a surrogate, a number that is no
 /// character): the string is then only known when it runs.
 pub(super) fn unescape(escape: &str) -> Option<String> {
     let Some(rest) = escape.strip_prefix('\\') else {

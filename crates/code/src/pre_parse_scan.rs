@@ -37,17 +37,20 @@ pub(crate) struct Scanned {
     /// none, in JavaScript an `await` read before a `/`.
     pub(crate) marks: usize,
     /// The spaces the grammar passes over that the scan only reads as such
-    /// by what the grammar's own rule says (see [`odd_space`]), outside a
-    /// string or a comment: past [`MAX_ODD_SPACES`] the scan is not sure
-    /// enough of what it read, and the code is not read.
+    /// by what the grammar's own rule says (see [`odd_space`]).
+    ///
+    /// Only those outside a string or a comment count. Past
+    /// [`MAX_ODD_SPACES`] the scan is not sure enough of what it read, and
+    /// the code is not read.
     pub(crate) odd: usize,
     /// Backticks outside a string or a comment, in Python: no Python 3
     /// reads one, and tree-sitter-python takes one for a string's quote.
     pub(crate) backticks: usize,
     /// The same depth and marks counted on the bytes alone, with no
-    /// reading of strings, comments, escapes or regular expressions (see
-    /// [`raw_depth`], [`raw_stars`] and [`raw_awaits`]): no misreading of
-    /// one can hide what they count, and code past their bounds is not read
+    /// reading of strings, comments, escapes or regular expressions.
+    ///
+    /// See [`raw_depth`], [`raw_stars`] and [`raw_awaits`]. No misreading of
+    /// one can hide what they count. Code past their bounds is not read,
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
@@ -58,21 +61,26 @@ pub(crate) struct Scanned {
     pub(crate) classed: usize,
 }
 
-/// How many brackets may be left open at once, counted so that no
-/// misreading of the text can make the count less than the grammar's (see
-/// [`raw_depth`]), before the code is not read. That count is higher than
-/// the grammar's in real code, whose strings and comments hold brackets
-/// (the most real code comes to is 1,493); tree-sitter's parse overflowed a thread
-/// of 1 MiB at 11,000 blocks nested by labels, with no more `await`s before
-/// a `/` than [`MAX_AWAITED_SLASHES`] allows (shapes with an `await` at
-/// each level overflow from some 2,200 levels, and need as many `await`s).
+/// How many brackets may be left open at once before the code is not read.
+///
+/// They are counted so that no misreading of the text can make the count
+/// less than the grammar's (see [`raw_depth`]). That count is higher than
+/// the grammar's in real code, whose strings and comments hold brackets. The
+/// most real code comes to is 1,493.
+///
+/// Tree-sitter's parse overflowed a thread of 1 MiB at 11,000 blocks nested
+/// by labels. Those had no more `await`s before a `/` than
+/// [`MAX_AWAITED_SLASHES`] allows. Shapes with an `await` at each level
+/// overflow from some 2,200 levels, and need as many `await`s.
 pub(crate) const MAX_RAW_DEPTH: usize = 2000;
 
 /// How many stars after an operator (see [`raw_stars`]) Python may hold,
-/// counted on its bytes alone, before it is not read. Strings and comments
-/// count too (`c == '*'`, a list in a docstring): real code holds at most a
-/// few dozen, and the costly shapes one for each few bytes, whose cost
-/// grows with the square of the run (256 of them cost a few milliseconds).
+/// counted on its bytes alone, before it is not read.
+///
+/// Strings and comments count too (`c == '*'`, a list in a docstring). Real
+/// code holds at most a few dozen. The costly shapes hold one for each few
+/// bytes, and their cost grows with the square of the run. 256 of them cost
+/// a few milliseconds.
 pub(crate) const MAX_RAW_STARS: usize = 256;
 
 /// Whether the character of `code` at byte `at` may be part of a name: an
@@ -90,18 +98,24 @@ fn raw_name_at(code: &str, at: usize) -> bool {
     }
 }
 
-/// The most brackets (`(`, `[` and `{`) left open at once in `text`,
-/// counted so that no misreading of it can make the count less than the
-/// grammar's. Every opener counts, in strings and comments too. A closer
-/// closes the last opener left open where the scan of the text read code
-/// (`code`) and no comment may be open by the bytes alone (in Python after
-/// a `#` on its line, in JavaScript after `//`, `<!--` or `-->` on its line,
-/// or between a `/*` and the next `*/`). Anywhere else it closes that
-/// opener only when it is of its kind and nothing between them could start
-/// or end a string, a comment, a regular expression, a template's text or
-/// JSX (a quote, a backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not
-/// ASCII): the grammar reads both as code, or both inside the same string or
-/// comment, whatever reading of the text came before.
+/// The most brackets (`(`, `[` and `{`) left open at once in `text`.
+///
+/// They are counted so that no misreading of it can make the count less than
+/// the grammar's. Every opener counts, in strings and comments too.
+///
+/// A closer closes the last opener left open where both hold:
+///
+/// - the scan of the text read code (`code`);
+/// - no comment may be open by the bytes alone. A comment may be open in
+///   Python after a `#` on its line. In JavaScript it may be open after
+///   `//`, `<!--` or `-->` on its line, or between a `/*` and the next `*/`.
+///
+/// Anywhere else it closes that opener only when it is of its kind, and
+/// nothing between them could start or end a string, a comment, a regular
+/// expression, a template's text or JSX. Such a thing is a quote, a
+/// backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not ASCII. Then the
+/// grammar reads both as code, or both inside the same string or comment,
+/// whatever reading of the text came before.
 pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
     // How many bytes before each that could start or end a string, a
     // comment, a regular expression, a template's text or JSX.
@@ -169,14 +183,18 @@ pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
 }
 
 /// How many stars (`*` or `**`) of Python `code` stand after an operator, on
-/// its bytes alone, counted up to one past [`MAX_RAW_STARS`]. Between the
-/// operator and the star every byte that is not part of a name, an operator
-/// or a bracket is passed over (spaces of any kind, line ends, a NUL, a
-/// backslash, quotes), so no reading of a string, an escape or a comment can
-/// hide one. An operator is `+ - * / % @ & | ^ ~ < > !`, `==`, `!=`, `<=`,
-/// `>=` and `:=`, or a keyword of [`STARLESS_KEYWORDS`]; an assignment,
-/// plain or augmented, may unpack, and a bracket, a comma or a colon may
-/// stand before a star, and those are not counted.
+/// its bytes alone, counted up to one past [`MAX_RAW_STARS`].
+///
+/// Between the operator and the star, every byte that is not part of a name,
+/// an operator or a bracket is passed over. Those are spaces of any kind,
+/// line ends, a NUL, a backslash, quotes. So no reading of a string, an
+/// escape or a comment can hide one.
+///
+/// An operator is `+ - * / % @ & | ^ ~ < > !`, `==`, `!=`, `<=`, `>=` and
+/// `:=`, or a keyword of [`STARLESS_KEYWORDS`]. Some stars are not counted:
+///
+/// - after an assignment, plain or augmented, which may unpack;
+/// - after a bracket, a comma or a colon, which may stand before a star.
 pub(crate) fn raw_stars(code: &str) -> usize {
     let text = code.as_bytes();
     // Whether the byte at `j` is an operator, or ends a keyword, that a
@@ -257,11 +275,14 @@ pub(crate) fn raw_stars(code: &str) -> usize {
     count
 }
 
-/// How many times the word `await` (not part of a longer name, wherever it
-/// stands: after a `.` or `...` too) is followed in JavaScript `code`, past
-/// anything that is not part of a name, by a `/`, on its bytes alone,
-/// counted up to one past [`MAX_AWAITED_SLASHES`]: so no reading of a comment,
-/// a string, a regular expression or a space can hide one.
+/// How many times the word `await` is followed by a `/` in JavaScript
+/// `code`, on its bytes alone.
+///
+/// The word is not part of a longer name, and may stand anywhere: after a
+/// `.` or `...` too. Anything that is not part of a name is passed over
+/// between them. It is counted up to one past [`MAX_AWAITED_SLASHES`]. So no
+/// reading of a comment, a string, a regular expression or a space can hide
+/// one.
 pub(crate) fn raw_awaits(code: &str) -> usize {
     let text = code.as_bytes();
     // Whether a `/` comes from each byte on, past anything that is not part
@@ -317,11 +338,16 @@ pub(crate) fn raw_awaits(code: &str) -> usize {
 /// mark at the start is no such space).
 pub(crate) const MAX_ODD_SPACES: usize = 4;
 
-/// Whether `c` is a space other than an ASCII space, tab, line feed,
-/// carriage return or form feed that a grammar passes over: Unicode's white
-/// space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
-/// U+205F, U+3000), the vertical tab, and U+200B, U+2060 and U+FEFF, which
-/// both grammars' rules for what they pass over name.
+/// Whether `c` is a space that a grammar passes over, other than an ASCII
+/// space, tab, line feed, carriage return or form feed.
+///
+/// Such a space is one of:
+///
+/// - Unicode's white space: U+0085, U+00A0, U+1680, U+2000 to U+200A,
+///   U+2028, U+2029, U+202F, U+205F, U+3000;
+/// - the vertical tab;
+/// - U+200B, U+2060 and U+FEFF, which both grammars' rules for what they
+///   pass over name.
 pub(crate) fn odd_space(c: char) -> bool {
     !matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')
         && (c.is_whitespace() || matches!(c, '\u{200b}' | '\u{2060}' | '\u{feff}'))
@@ -349,12 +375,13 @@ fn odd_at(code: &str, at: usize) -> Option<usize> {
 pub(crate) const MAX_STARS_AFTER_OPERATORS: usize = 4;
 
 /// How many times an `await` may come before a `/` in JavaScript (see
-/// [`javascript`]) before the code is not read. tree-sitter-javascript
-/// reads such an `await` both as a name divided and as the keyword before
-/// a regular expression, and inside brackets, a template's field or a
-/// ternary left open the two ways merge at each one over a stack that
-/// grows with the code, in time that grows with its square and recursion
-/// as deep as the stack.
+/// [`javascript`]) before the code is not read.
+///
+/// tree-sitter-javascript reads such an `await` both as a name divided and
+/// as the keyword before a regular expression. Inside brackets, a
+/// template's field or a ternary left open, the two ways merge at each one.
+/// They merge over a stack that grows with the code. That takes time that
+/// grows with its square, and recursion as deep as the stack.
 /// Real code divides an awaited value as `(await x) / y`, and an `await`
 /// directly before a regular expression is rare.
 pub(crate) const MAX_AWAITED_SLASHES: usize = 4;

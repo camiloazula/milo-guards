@@ -115,10 +115,12 @@ pub(crate) fn mode(literal: &str) -> Option<String> {
     number.ok().map(|number| format!("{number:o}"))
 }
 
-/// The process id a literal gives, as the decimal text `kill` takes: `9`,
-/// `-1`, `(-1)`, `0x1`, `- 1`, `1_0`. `None` for a value only known when it
-/// runs, a float, and a number with a leading zero (an octal in one language
-/// and no number in the other).
+/// The process id a literal gives, as the decimal text `kill` takes.
+///
+/// The literal may be `9`, `-1`, `(-1)`, `0x1`, `- 1` or `1_0`. It is `None`
+/// for a value only known when it runs, and for a float. It is `None` too
+/// for a number with a leading zero, an octal in one language and no number
+/// in the other.
 pub(crate) fn pid(literal: &str) -> Option<String> {
     let mut text: String = literal.chars().filter(|c| !c.is_whitespace()).collect();
     while text.len() > 1 && text.starts_with('(') && text.ends_with(')') {
