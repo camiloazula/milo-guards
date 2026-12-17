@@ -313,7 +313,9 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
 
 #[test]
 fn a_frozen_path_is_a_file_or_a_folder_of_the_list() {
-    assert!(is_frozen("crates/shell/src/pre_parse_limits/posix_literals.rs"));
+    assert!(is_frozen(
+        "crates/shell/src/pre_parse_limits/posix_literals.rs"
+    ));
     assert!(!is_frozen("crates/shell/src/pre_parse_limits.rs"));
     assert!(is_frozen("crates/code/src/pre_parse_scan/ruby/heredoc.rs"));
     assert!(is_frozen("crates/code/src/pre_parse_scan/x.rs"));

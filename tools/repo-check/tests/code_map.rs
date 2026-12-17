@@ -77,8 +77,7 @@ fn mapped_modules(page: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn every_module_of_a_crate_is_a_row_of_its_code_map_and_every_row_a_module(
-) -> Result<(), String> {
+fn every_module_is_a_row_of_its_code_map_and_every_row_a_module() -> Result<(), String> {
     let root = root();
     let read = |path: &str| {
         fs::read_to_string(root.join(path)).map_err(|e| format!("cannot read {path}: {e}"))
@@ -115,7 +114,10 @@ fn source_paths(page: &str) -> BTreeSet<String> {
         .filter(|span| {
             span.contains('/')
                 && !span.contains(char::is_whitespace)
-                && (span.ends_with(".rs") || span.ends_with('/'))
+                && (span.ends_with('/')
+                    || Path::new(span)
+                        .extension()
+                        .is_some_and(|extension| extension == "rs"))
         })
         .map(str::to_string)
         .collect()
@@ -129,7 +131,10 @@ fn every_source_path_the_code_and_core_maps_name_exists() -> Result<(), String> 
         let page =
             fs::read_to_string(root.join(map)).map_err(|e| format!("cannot read {map}: {e}"))?;
         let paths = source_paths(&page);
-        assert!(paths.len() > 5, "{map} names few source paths: is it read right?");
+        assert!(
+            paths.len() > 5,
+            "{map} names few source paths: is it read right?"
+        );
         missing.extend(
             paths
                 .into_iter()
