@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const LIMIT: Duration = Duration::from_secs(2);
 
 /// Whether `took` is under `LIMIT`, saying on standard output how near it
-/// came, as `timing: 41.0% <the row>` (CONTRIBUTING.md).
+/// came, as `timing: 41.0% <the row>` (docs/maintainers.md, Timing tests).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"

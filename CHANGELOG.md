@@ -1,7 +1,7 @@
 # Changelog
 
 Every release of the milo-guards crates, newest first. The crates share one
-version ([Releasing](CONTRIBUTING.md#releasing)); what a release changes for
+version ([Releasing](docs/maintainers.md#releasing)); what a release changes for
 a caller is here, what it changes inside a guard is in the commits.
 
 How to read it: from 0.4.0 on, each release lists its changes one line each.

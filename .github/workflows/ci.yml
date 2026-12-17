@@ -185,7 +185,7 @@ jobs:
   # change that cannot merge. It is to become a required check: `oldest-rust`
   # is added to the ruleset's required checks once it has passed on `main`
   # steadily. Until then a release runs `just oldest-rust` by hand
-  # (CONTRIBUTING.md, Releasing), since release.yml builds with the pinned
+  # (docs/maintainers.md, Releasing), since release.yml builds with the pinned
   # Rust only.
   oldest-rust:
     name: oldest-rust
@@ -321,7 +321,7 @@ jobs:
   # bump: the pull request says so in CHANGELOG.md and sets `next_bump`
   # (CONTRIBUTING.md, The gates). release.yml does not run it: a release
   # runs the recipe by hand after its version bump, where it must pass
-  # (CONTRIBUTING.md, Releasing).
+  # (docs/maintainers.md, Releasing).
   semver:
     name: semver
     runs-on: ubuntu-latest

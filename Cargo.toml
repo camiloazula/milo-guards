@@ -94,7 +94,7 @@ members = [
 # with its own lockfile, so no gate of the workspace builds them and no
 # release lists them: one holds the shell guard's grammars to the real
 # shells and starts them (`just grammars`), the other holds the fuzz targets,
-# which cargo-fuzz builds with a nightly Rust (`just fuzz`, CONTRIBUTING.md).
+# which cargo-fuzz builds with a nightly Rust (`just fuzz`, docs/maintainers.md).
 exclude = ["tools/fuzz", "tools/grammar-check"]
 
 [workspace.package]

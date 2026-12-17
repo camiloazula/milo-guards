@@ -53,7 +53,7 @@ fn a_megabyte_of_one_character_and_of_nested_quotes_is_read_in_a_bound() {
 /// Whether `took` is under `bound`, saying on standard output how near it
 /// came, as `timing: 41.0% <the row>`: `just timing` shows what each test
 /// that passes printed (`--show-output`), so the timing job's log holds
-/// every row's time on the runner (CONTRIBUTING.md).
+/// every row's time on the runner (docs/maintainers.md).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"

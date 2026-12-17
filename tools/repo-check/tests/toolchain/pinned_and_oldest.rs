@@ -134,7 +134,11 @@ fn the_docs_name_the_oldest_supported_rust() -> Result<(), String> {
         )),
         "CONTRIBUTING.md says how to install Rust {oldest} for `just {OLDEST_JOB}`"
     );
-    let mut docs = vec!["README.md".to_string(), "CONTRIBUTING.md".to_string()];
+    let mut docs = vec![
+        "README.md".to_string(),
+        "CONTRIBUTING.md".to_string(),
+        "docs/maintainers.md".to_string(),
+    ];
     for folder in crates()? {
         let readme = format!("{folder}/README.md");
         if Path::new(env!("CARGO_MANIFEST_DIR"))

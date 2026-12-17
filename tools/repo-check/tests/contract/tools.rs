@@ -308,7 +308,7 @@ fn check_tool_manifest(tool: &str, workspace: &Workspace) -> Result<(), String> 
         assert!(
             root_lock.contains(&package),
             "{tool}/Cargo.lock holds {} {} ({:?}), which Cargo.lock does not: \
-             copy Cargo.lock over it and let cargo prune it (CONTRIBUTING.md)",
+             copy Cargo.lock over it and let cargo prune it (docs/maintainers.md)",
             package.0,
             package.1,
             package.2
