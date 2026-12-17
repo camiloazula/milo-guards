@@ -285,10 +285,11 @@ fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
     Some(pattern[p..].iter().all(|part| *part == Part::Any))
 }
 
-/// The text `text` with what the pattern matches replaced by `with`: the
-/// first match, or `all`, where `anchor` lets one start; `found` says
-/// whether the pattern matches between two places. `None` past the work
-/// allowed.
+/// The text `text` with what the pattern matches replaced by `with`.
+///
+/// It replaces the first match, or `all`, where `anchor` lets one start. The
+/// `found` test says whether the pattern matches between two places. It is
+/// `None` past the work allowed.
 fn replace_matches(
     text: &[char],
     with: &[char],

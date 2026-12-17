@@ -29,11 +29,11 @@ pub(super) fn attach_colon(args: &mut [Arg]) {
 }
 
 /// PowerShell's escape character is the backtick: `` `$ `` is `$`.
-/// Whether a bare word holds an expansion PowerShell puts its value in, in
-/// argument mode as in a double-quoted string (`of=$d`, `x${d}`,
-/// `x$($d)`): `Some(true)` when one runs a command, `None` when there is
-/// none. A `$` after a backtick or inside single quotes is text, and so is
-/// one that starts no name (`a$`, `$:`).
+/// This says whether a bare word holds an expansion PowerShell puts its value
+/// in. That is in argument mode, as in a double-quoted string (`of=$d`,
+/// `x${d}`, `x$($d)`). It is `Some(true)` when one runs a command, and
+/// `None` when there is none. A `$` after a backtick or inside single quotes
+/// is text. So is one that starts no name (`a$`, `$:`).
 fn bare_expansion(source: &str) -> Option<bool> {
     let mut found = None;
     let mut single = false;
@@ -163,8 +163,10 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
 }
 
 /// Read a double-quoted string of a parameter word, after its opening
-/// quote, into `text`: each expansion as `${}`, and what each `` `u{…} ``
-/// made in `made`. `None` when it is never closed.
+/// quote, into `text`.
+///
+/// Each expansion is written as `${}`. What each `` `u{…} `` made goes in
+/// `made`. It is `None` when the string is never closed.
 fn read_double_quoted(
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     text: &mut String,
@@ -223,8 +225,11 @@ pub(super) fn ends_in_dollar(source: &str) -> bool {
 }
 
 /// The parameter word `whole` that the grammar split after its `$`, at
-/// `split` (`--execute=$(gc x.sql)`, `--execute=${q}`): a template whose
-/// last expansion runs a command when `runs`, or only known when it runs.
+/// `split`.
+///
+/// Examples are `--execute=$(gc x.sql)` and `--execute=${q}`. It is a
+/// template whose last expansion runs a command when `runs`. Otherwise it is
+/// only known when it runs.
 pub(super) fn joined_dollar(whole: &str, split: usize, runs: bool) -> Arg {
     let head = whole.get(..split.saturating_sub(1)).unwrap_or_default();
     match quoted_parameter(head) {
@@ -694,10 +699,11 @@ impl Walker<'_> {
         Some((text, runs))
     }
 
-    /// A word after `--%` with each `%NAME%` in it put in: a variable that
-    /// names a known place is that place, and any other (or one the line
-    /// sets) is only known when it runs. A `%` with no name after it is
-    /// text.
+    /// A word after `--%` with each `%NAME%` in it put in.
+    ///
+    /// A variable that names a known place is that place. Any other is only
+    /// known when it runs, and so is one the line sets. A `%` with no name
+    /// after it is text.
     pub(super) fn environment(&self, word: &str) -> Arg {
         let mut value = String::with_capacity(word.len());
         let mut rest = word;

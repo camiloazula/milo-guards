@@ -118,17 +118,17 @@ impl Split {
     /// where the next `cd` then starts from a place that is not certain.
     fn unsure_move(&mut self, unit: &Unit) -> bool {
         let mut unsure = false;
-        // A `cd` in a loop or a function body starts from where the
-        // last pass left the line; one after a `cd` that may not have
-        // moved it starts from a place that is not certain either.
+        // A `cd` in a loop or a function body starts from where the last
+        // pass left the line. One after a `cd` that may not have moved it
+        // starts from a place that is not certain either.
         if self.depth.repeats > 0 || self.locations.maybe_moved {
             self.cds.unsure_starts.insert(self.output.units.len());
         }
         // Whether this one moved the line is not certain when it may not
         // have run, or runs in a process of its own. That is a pipeline
         // stage, or a command behind a wrapper that runs it as a program or
-        // in another shell (`env cd`, `nohup cd`, `coproc { cd; }`,
-        // `start cd`).
+        // in another shell. Examples are `env cd`, `nohup cd`,
+        // `coproc { cd; }` and `start cd`.
         if self.depth.branches > 0
             || self.depth.repeats > 0
             || unit.stage.is_some()
@@ -137,8 +137,8 @@ impl Split {
             self.locations.maybe_moved = true;
             // An `if true` body surely runs, so its `cd` does not leave
             // the line where it was. Nor does a stage of a PowerShell
-            // pipeline, which runs in the line's own session. (Each of its
-            // commands is one.)
+            // pipeline, which runs in the line's own session. Each of its
+            // commands is one.
             // The right side of `&&` or `||` is left to the list it is
             // in (see [`Self::link_end`]).
             unsure = self.depth.branches > self.depth.always_taken + self.depth.links

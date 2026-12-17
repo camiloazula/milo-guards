@@ -178,9 +178,10 @@ impl Reader<'_> {
         })
     }
 
-    /// Whether `node` is the name of a module the code imported (`copy`,
-    /// `np` for `import numpy as np`): a call on it is a function of the
-    /// module, not a method of a path.
+    /// Whether `node` is the name of a module the code imported.
+    ///
+    /// Examples are `copy`, and `np` for `import numpy as np`. A call on it is
+    /// a function of the module, not a method of a path.
     pub(super) fn names_module(&mut self, node: Node<'_>) -> bool {
         matches!(node.kind(), node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE)
             && self

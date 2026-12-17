@@ -40,9 +40,11 @@ pub(crate) fn variables(node: Node<'_>, source: &str) -> Vec<String> {
     names
 }
 
-/// The variable a variable node's text names, in lower case as PowerShell
-/// matches names, and without a scope: `$k`, `${K}`, `$script:k` and the
-/// splat `@k` all name `k`; `$env:k` names the environment drive, `env`.
+/// The variable a variable node's text names.
+///
+/// It is in lower case, as PowerShell matches names, and without a scope.
+/// So `$k`, `${K}`, `$script:k` and the splat `@k` all name `k`. The
+/// variable `$env:k` names the environment drive, `env`.
 pub(crate) fn variable_name(text: &str) -> Option<String> {
     const SCOPES: [&str; 5] = ["script", "global", "local", "private", "using"];
     let name = text.strip_prefix(['$', '@'])?;
@@ -80,10 +82,12 @@ pub(super) fn sets_by_name(key: &str) -> bool {
     matches!(key, "set-variable" | "sv" | "set" | "new-variable" | "nv")
 }
 
-/// The variables, in lower case, a cmdlet's arguments name as `names` (a
-/// parameter or a prefix of one) or by position: any word that is not a
-/// parameter or the value of one of `values`. A word the guard cannot take
-/// for a value is a name, so a name is not missed.
+/// The variables, in lower case, a cmdlet's arguments name.
+///
+/// They name them as `names`, a parameter or a prefix of one, or by
+/// position. By position is any word that is not a parameter or the value of
+/// one of `values`. A word the guard cannot take for a value is a name, so a
+/// name is not missed.
 pub(super) fn named_variables(args: &[Arg], names: &[&str], values: &[&str]) -> Vec<String> {
     let mut found = Vec::new();
     // What the word after a parameter is: `Some(true)` a name, `Some(false)`

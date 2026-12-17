@@ -46,18 +46,20 @@ pub(super) enum Kind {
     /// `eval` and `exec`.
     Eval,
     /// A library call that runs the code it is given as a string
-    /// (`timeit.timeit`, `cProfile.run`): a literal is read as
-    /// Python, a callable is walked where it is written, and anything else
-    /// is code only known when it runs.
+    /// (`timeit.timeit`, `cProfile.run`).
+    ///
+    /// A literal is read as Python. A callable is walked where it is written.
+    /// Anything else is code only known when it runs.
     Code,
     /// `__import__` and `importlib.import_module`.
     Import,
     Getattr,
 }
 
-/// The modules whose names a dotted name can be started again from: a
-/// module that imported another holds it as an attribute (`shutil.os`),
-/// `posix` and `nt` are what `os` is, and `builtins` holds the builtins.
+/// The modules whose names a dotted name can be started again from.
+///
+/// A module that imported another holds it as an attribute (`shutil.os`).
+/// `posix` and `nt` are what `os` is. `builtins` holds the builtins.
 pub(super) const MODULES: [&str; 21] = [
     "sys",
     "os",
@@ -114,9 +116,11 @@ pub(super) fn rebase(name: &str) -> String {
     }
 }
 
-/// `object.attribute` with the module that really holds the call first, for
-/// an `object` that is already so (`rebase` of it): the same as `rebase` of
-/// the two together, without splitting the whole name again.
+/// `object.attribute` with the module that really holds the call first.
+///
+/// It is for an `object` that already has that form (`rebase` of it). The
+/// answer is the same as `rebase` of the two together, without splitting the
+/// whole name again.
 pub(super) fn extend(object: &str, attribute: &str) -> String {
     if let Some(module) = module_named(attribute) {
         return module.to_string();

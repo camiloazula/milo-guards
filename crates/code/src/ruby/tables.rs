@@ -1,8 +1,9 @@
 //! The lists of names the Ruby reader knows: programs, file utilities and calls with no effect.
 
 /// The calls of `Kernel` and `Process` that start a program as `system`
-/// does: a line a shell reads when it is one string, a program and its
-/// arguments when it is more.
+/// does.
+///
+/// One string is a line a shell reads. More are a program and its arguments.
 pub(super) const RUNS: [&str; 3] = ["system", "exec", "spawn"];
 
 /// The calls of `Open3` that start a program as `spawn` does.
@@ -157,9 +158,10 @@ pub(super) fn is_fileutils(name: &str) -> bool {
         )
 }
 
-/// The most rounds of finding the names a fetch reaches: a name set from
-/// another that holds a fetch fetches too, and each round adds the names set
-/// from the ones found before it.
+/// The most rounds of finding the names a fetch reaches.
+///
+/// A name set from another that holds a fetch fetches too. Each round adds
+/// the names set from the ones found before it.
 pub(super) const MAX_FETCH_ROUNDS: usize = 4;
 
 /// The calls on `ENV` that only read it.

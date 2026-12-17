@@ -2,10 +2,13 @@
 //! a given shell.
 //!
 //! The path model itself is [`milo_guards_core::Resolver`], which takes a
-//! path spelled out as text. What is left here is what only a shell's
-//! syntax gives a path a meaning for: `~` and `~user`, PowerShell's
-//! provider paths (`HKLM:\Software`, `FileSystem::C:\x`), PowerShell's
-//! `$null`, brace lists, and a `cd` that moved the line.
+//! path spelled out as text. What is left here is what only a shell's syntax
+//! gives a path a meaning for:
+//! - `~` and `~user`;
+//! - PowerShell's provider paths (`HKLM:\Software`, `FileSystem::C:\x`);
+//! - PowerShell's `$null`;
+//! - brace lists;
+//! - a `cd` that moved the line.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -201,10 +204,13 @@ fn in_temp(rest: &str) -> String {
     format!("\\AppData\\Local\\Temp\\{rest}")
 }
 
-/// What a PowerShell provider's own name (`Environment`,
+/// What a PowerShell provider holds when it is the session's own, and the
+/// words for it.
+///
+/// The provider is named by its own name (`Environment`,
 /// `Microsoft.PowerShell.Core\Variable`) or a drive of it (`env`,
-/// `variable`, lower case) holds when it is the session's own: its
-/// environment or its variables, the words for which.
+/// `variable`, lower case). It holds the session's environment or its
+/// variables.
 fn session(name: &str) -> Option<Place> {
     match name {
         "env" | "environment" => Some(Place::Session(SessionKind::Environment)),
@@ -232,8 +238,11 @@ pub(crate) struct ShellResolver {
     /// own, since the working directory is in a workspace that holds no key.
     clear: Clear,
     /// Whether the caller names any secret (`Paths::secrets`) or protects any
-    /// path: only then is a path looked up among the named secrets and core's
-    /// own under a protected path (see [`ShellResolver::named_secret`]).
+    /// path.
+    ///
+    /// Only then is a path looked up among the named secrets, and among
+    /// core's own under a protected path (see
+    /// [`ShellResolver::named_secret`]).
     named: bool,
     /// Whether the caller names a link (`Paths::links`), and one with a
     /// wildcard or a brace in its name.
@@ -337,8 +346,10 @@ impl ShellResolver {
         self.core.flavour() == Flavour::Windows
     }
 
-    /// What follows `~name` in `text` when `name` is the user the caller's
-    /// home directory is of (`~me/work` is `~/work`, so `/work`); `None` for
+    /// What follows `~name` in `text`, when `name` is the user whose home
+    /// directory the caller gave.
+    ///
+    /// So `~me/work` is `~/work`, and the answer is `/work`. It is `None` for
     /// any other word, another user's home directory included.
     pub(crate) fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
         let user = text.strip_prefix('~')?;
@@ -411,12 +422,13 @@ impl ShellResolver {
         }
     }
 
-    /// Where a PowerShell path on a drive the line makes lands: the
-    /// registry for a registry drive, and only known when it runs for any
-    /// other (a file system drive's root is not followed). Once the line
-    /// makes a drive whose name is only known when it runs, every path on a
-    /// drive is only known then, a disk's included. `None` for a path on no
-    /// such drive.
+    /// Where a PowerShell path on a drive the line makes lands.
+    ///
+    /// It lands in the registry for a registry drive. For any other drive it
+    /// is only known when it runs: a file system drive's root is not followed.
+    /// Once the line makes a drive whose name is only known when it runs,
+    /// every path on a drive is only known then, a disk's included. It is
+    /// `None` for a path on no such drive.
     fn made_drive(&self, text: &str, shell: Shell) -> Option<Place> {
         if shell != Shell::PowerShell || (self.made.is_empty() && !self.made_unknown) {
             return None;
@@ -601,9 +613,11 @@ impl ShellResolver {
             .map_or(shell, |dir| self.reading(dir, shell))
     }
 
-    /// The path `rest` names on `letter`'s drive, from the working
-    /// directory when that is the drive it is on; `None` on any other
-    /// drive, whose own working directory is not known.
+    /// The path `rest` names on `letter`'s drive, from the working directory
+    /// when that is the drive it is on.
+    ///
+    /// It is `None` on any other drive, whose own working directory is not
+    /// known.
     fn on_cwd_drive<'a>(&self, letter: char, rest: &'a str) -> Option<&'a str> {
         (self.cwd_drive == Some(letter.to_ascii_uppercase())).then_some(rest)
     }
@@ -761,9 +775,9 @@ impl ShellResolver {
 /// be the root of the disk, or the one that holds the home directory. Then
 /// `arg` reaches it by its tails, as `cat "$X"/me/.ssh/id_rsa` does.
 ///
-/// Nothing when `dir` is known or where the line began, or `arg` is not
-/// such a name. cmd has no `~`, but the guard spells `%USERPROFILE%` so, and
-/// reads cmd's names so too.
+/// Nothing when `dir` is known or where the line began, or `arg` is not such
+/// a name. cmd has no `~`. But the guard spells `%USERPROFILE%` so, and reads
+/// cmd's names so too.
 pub(crate) fn in_unknown_folders(
     dir: Option<&Arg>,
     arg: &Arg,
@@ -837,10 +851,11 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
             }))
 }
 
-/// A Windows path with what makes its name unreadable taken off each part: a
-/// stream (`id_rsa::$DATA`, `id_rsa:x`, `.ssh::$INDEX_ALLOCATION`), and the
-/// dots and spaces Windows drops from the end of a name. A drive's own colon
-/// stays. `None` when nothing is taken off.
+/// A Windows path with what makes its name unreadable taken off each part.
+///
+/// That is a stream (`id_rsa::$DATA`, `id_rsa:x`, `.ssh::$INDEX_ALLOCATION`),
+/// and the dots and spaces Windows drops from the end of a name. A drive's
+/// own colon stays. It is `None` when nothing is taken off.
 fn without_streams(text: &str) -> Option<String> {
     let mut changed = false;
     let parts: Vec<&str> = text

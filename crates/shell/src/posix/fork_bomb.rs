@@ -1,6 +1,8 @@
 //! Fork bombs: the functions a line defines that start copies of themselves
-//! without end, alone (`:(){ :|:& };:`) or through each other (`f() { g & };
-//! g() { f & }`).
+//! without end.
+//!
+//! They do so alone (`:(){ :|:& };:`) or through each other
+//! (`f() { g & }; g() { f & }`).
 //!
 //! Each function's body is read for the calls it makes to the functions the
 //! line defines. For each call it reads where the call stands:
@@ -53,9 +55,10 @@ struct BodyPosition {
     /// It runs only when a condition that reads a value known when it runs
     /// holds (`[ -d "$d" ] && …`, `case $1 in …`).
     conditional: bool,
-    /// It may run more than once each time the function runs: in a `while`
-    /// or `until` loop, a `select`, a `for ((…))`, or a loop over two or more
-    /// words or a brace list.
+    /// It may run more than once each time the function runs.
+    ///
+    /// That is in a `while` or `until` loop, a `select`, a `for ((…))`, or a
+    /// loop over two or more words or a brace list.
     many: bool,
     /// The loops over a word known only when it runs, or over the arguments,
     /// it is in: innermost first.
@@ -225,8 +228,8 @@ impl Walker<'_> {
             return;
         }
         // The grammar is handed the line as the guard hands it to every parse
-        // (see `crate::words::host_char_classes`), of the same length, so each range of the
-        // tree is one of the line as written.
+        // (see `crate::words::host_char_classes`). It has the same length, so
+        // each range of the tree is one of the line as written.
         let hosted = crate::words::host_char_classes::posix_stand_in(line);
         let mut parser = tree_sitter::Parser::new();
         let language = tree_sitter_bash::LANGUAGE.into();
@@ -434,11 +437,11 @@ impl Inner {
                 inner.varies = reads(&value);
                 inner.condition = value.iter().map(Node::id).collect();
             }
-            // `for x in a b` runs once for each word, so more than once for
-            // two or more words or a brace list, which may stand for many;
-            // `select` until the user stops it. A word known only when it
-            // runs, or the arguments (`for x; do`, `for x in "$@"`), give as
-            // many names as they hold.
+            // `for x in a b` runs once for each word. So it runs more than
+            // once for two or more words, or a brace list, which may stand
+            // for many. A `select` runs until the user stops it. A word known
+            // only when it runs gives as many names as it holds. So do the
+            // arguments (`for x; do`, `for x in "$@"`).
             node_kinds::FOR_STATEMENT => {
                 let values: Vec<Node<'_>> =
                     node.children_by_field_name("value", &mut cursor).collect();
@@ -509,10 +512,11 @@ impl Inner {
     }
 }
 
-/// The loops `outer` with one over `variable` inside them. A loop whose
-/// variable an outer one already asks for, as strictly, asks nothing more,
-/// so a call is checked against each variable at most twice however deep
-/// the loops nest.
+/// The loops `outer` with one over `variable` inside them.
+///
+/// A loop whose variable an outer one already asks for, as strictly, asks
+/// nothing more. So a call is checked against each variable at most twice,
+/// however deep the loops nest.
 fn enter(outer: Option<&Rc<Loop>>, variable: &str, over_arguments: bool) -> Rc<Loop> {
     let mut at = outer.map(Rc::as_ref);
     while let Some(lp) = at {

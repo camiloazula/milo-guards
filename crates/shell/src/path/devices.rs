@@ -76,7 +76,9 @@ pub(crate) fn null_device(text: &str, shell: Shell) -> bool {
 }
 
 /// Whether `text` names a device that holds nothing, whatever the line opens
-/// on it: the null device, and not a descriptor, which holds what the line
+/// on it.
+///
+/// That is the null device. It is not a descriptor, which holds what the line
 /// opened on it (`/dev/fd/3`, `/dev/stderr`, `/dev/tty`).
 pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
     if !null_device(text, shell) {

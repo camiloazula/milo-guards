@@ -120,9 +120,10 @@ impl Split {
     }
 }
 
-/// The part of the line `code` is read in: the word of the unit being
-/// launched that holds it, as its launcher said (see [`Placing::launched`]),
-/// or else the part being read.
+/// The part of the line `code` is read in.
+///
+/// It is the word of the unit being launched that holds it, as its launcher
+/// said (see [`Placing::launched`]). Otherwise it is the part being read.
 pub(super) fn code_here(placing: &mut Placing) -> Here {
     let here = placing.here();
     let level = placing.texts.len();

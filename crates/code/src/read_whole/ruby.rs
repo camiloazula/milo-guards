@@ -97,11 +97,13 @@ pub(super) const RUBY_METHODS: [&str; 71] = [
 pub(super) const RUBY_FILE_METHODS: [&str; 5] = ["read", "readlines", "write", "exist?", "file?"];
 
 /// Whether a call of `File`'s methods names the one file it opens, and gives it
-/// options that only read. The file is named by a string written whole (no
-/// `#{`, no escape: `"\x7c"` is `|`) that does not start with `|`. `read` and
+/// options that only read.
+///
+/// The file is named by a string written whole that does not start with `|`.
+/// Written whole means no `#{` and no escape (`"\x7c"` is `|`). `read` and
 /// `readlines` take a hash of `chomp`, `encoding`, `external_encoding` and
-/// `binmode` only. Any other key may be a `mode` or `flags` that writes. A hash
-/// splat, or a hash only known when it runs, may hold them.
+/// `binmode` only. Any other key may be a `mode` or `flags` that writes. A
+/// hash splat, or a hash only known when it runs, may hold them.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
     let Some(arguments) = call.child_by_field_name("arguments") else {
@@ -146,8 +148,8 @@ pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
         }
         node_kinds::HASH_SPLAT_ARGUMENT | node_kinds::BLOCK_ARGUMENT => false,
         // A read is given its length, its offset, a separator and its options
-        // only as literals: any other value (a local, a call, a conditional)
-        // may be the hash of a mode that writes, which Ruby 2 takes for
+        // only as literals. Any other value (a local, a call, a conditional)
+        // may be the hash of a mode that writes. Ruby 2 takes such a hash for
         // keywords.
         node_kinds::STRING | node_kinds::INTEGER | node_kinds::NIL => true,
         _ => !reads,
@@ -465,10 +467,9 @@ fn ruby_call(
         None => RUBY_CALLS.contains(&name) && !assigned.contains_key(name),
         Some(receiver) if receiver.kind() == node_kinds::CONSTANT => match text(receiver, code) {
             "Math" => ruby_math(name, false),
-            // The files it opens are the reader's acts, by a path
-            // written whole that is no command (Ruby 2.5 and before,
-            // and JRuby, run `File.read('|cmd')`), and by a mode that
-            // only reads.
+            // The files it opens are the reader's acts. The path must be
+            // written whole and be no command. Ruby 2.5 and before, and
+            // JRuby, run `File.read('|cmd')`. The mode must only read.
             "File" => RUBY_FILE_METHODS.contains(&name) && ruby_file_call(node, code),
             _ => false,
         },

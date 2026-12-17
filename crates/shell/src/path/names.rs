@@ -25,9 +25,11 @@ pub(crate) const FOUND: &str = "\u{2026}";
 /// the folder holds. It is read as [`FOUND`] is.
 pub(crate) const WHOLE: &str = "\u{22ef}";
 
-/// What a pattern whose last part matches in every folder below the one it
-/// starts in finds (`Get-ChildItem *.yaml -Recurse`, `del /s *.yaml`): an
-/// entry at any depth below that folder (see [`FOUND`]).
+/// What a pattern finds when its last part matches in every folder below the
+/// one it starts in.
+///
+/// Examples are `Get-ChildItem *.yaml -Recurse` and `del /s *.yaml`. They find
+/// an entry at any depth below that folder (see [`FOUND`]).
 pub(crate) fn found_below(pattern: &str) -> String {
     let mut folder = pattern_folder(pattern);
     // A drive's root is its folder with the separator (`C:\*`).
@@ -54,9 +56,11 @@ pub(crate) fn whole_folder(text: &str) -> Option<&str> {
     Some(if folder.is_empty() { "/" } else { folder })
 }
 
-/// The folder a search or a listing found the entry `text` in, when `text`
-/// is one, marked with `marker`, or is made from one (`-exec cp {} {}.bak`):
-/// what comes before the first `marker` part.
+/// The folder a search or a listing found the entry `text` in.
+///
+/// This holds when `text` is such an entry, marked with `marker`, or is made
+/// from one (`-exec cp {} {}.bak`). The folder is what comes before the first
+/// `marker` part.
 pub(super) fn marked_folder<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
     let at = text.find(marker)?;
     let folder = text[..at].strip_suffix(['/', '\\'])?;
@@ -117,11 +121,13 @@ pub(crate) fn last_name(text: &str, shell: Shell) -> Option<&str> {
 }
 
 /// The extension of the last name of `text` (see [`last_name`]), as
-/// `std::path::Path::extension` reads one: what follows its last dot, unless
-/// that dot is its first character (`.bashrc` has none) or the name is `.`.
-/// The same on every host for the shell given: `C:.py` is the name `.py` on
-/// Windows, with no extension, and the name `C:.py` in a POSIX shell, whose
-/// extension is `py`.
+/// `std::path::Path::extension` reads one.
+///
+/// It is what follows the name's last dot. There is none when that dot is the
+/// first character (`.bashrc` has none), or when the name is `.`. The answer
+/// is the same on every host for the shell given. On Windows `C:.py` is the
+/// name `.py`, with no extension. In a POSIX shell it is the name `C:.py`,
+/// whose extension is `py`.
 pub(crate) fn extension(text: &str, shell: Shell) -> Option<&str> {
     let name = last_name(text, shell)?;
     match name.rsplit_once('.') {
@@ -130,9 +136,11 @@ pub(crate) fn extension(text: &str, shell: Shell) -> Option<&str> {
     }
 }
 
-/// The folder a pattern starts in: what comes before its first wildcard,
-/// up to the last separator before it (`.` when nothing does), or the text
-/// itself when it holds none.
+/// The folder a pattern starts in.
+///
+/// It is what comes before the pattern's first wildcard, up to the last
+/// separator before it, or `.` when there is none. A text with no wildcard
+/// is its own folder.
 pub(crate) fn pattern_folder(text: &str) -> String {
     let Some(wild) = text.find(['*', '?', '[']) else {
         return text.to_string();

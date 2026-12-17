@@ -89,9 +89,11 @@ pub enum Access {
 /// every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One reason a read or a write is risky: the rule that found it, what it
-/// would do in a few words a permission prompt can show (`reads your SSH
-/// keys`), and the path as written.
+/// One reason a read or a write is risky.
+///
+/// It holds the rule that found it, and the path as written. It also says
+/// what the act would do, in a few words a permission prompt can show
+/// (`reads your SSH keys`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a path is judged by. Each finding names one.
@@ -228,7 +230,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         }
     };
     // A bracket class (`app/[id]/page.tsx`) is read as the resolver reads a
-    // pattern; where that is not the agent's own place it names more than
+    // pattern. Where that is not the agent's own place, it names more than
     // one file, which is not one literal path.
     let class = glob::has_wildcard(body(path, flavour));
     let mut inside = false;
@@ -258,9 +260,9 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
                 Access::Write => also = Some(words),
             }
         }
-        // A bracket in a named or a protected path's own name is that path,
-        // judged as the literal path it is (a read of a protected one is
-        // safe, a write `write_protected`), not as a pattern.
+        // A bracket in a named or a protected path's own name is that path.
+        // It is judged as the literal path it is, not as a pattern. A read of
+        // a protected one is safe, and a write is `write_protected`.
         let literal = named.is_some()
             || (class
                 && (resolver.named_protected(*reading, flavour).is_some()
@@ -280,8 +282,8 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             add(Rule::WriteSensitive, format!("writes to {words}"));
         }
         // A share of a disk is outside as spelled, and the disk it may be is
-        // judged too: the more serious place of the two is not the only
-        // thing a write to it is.
+        // judged too. The more serious place of the two is not the only thing
+        // a write to it is.
         if access == Access::Write && resolver.on_foreign_disk_share(*reading, flavour) {
             if let Some((rule, reason)) = of_place(access, &Place::Outside) {
                 add(rule, reason);
@@ -349,9 +351,9 @@ fn add_code_folder_writes(
 
 /// Add a read or a write of a file the kernel serves.
 ///
-/// Such a file is a file only by name: to read it is to read what it
-/// holds, and to write it is to write whatever it is (`/dev/fd/3` is any
-/// file the process has open).
+/// Such a file is a file only by name. To read it is to read what it holds,
+/// and to write it is to write whatever it is. So `/dev/fd/3` is any file
+/// the process has open.
 fn add_kernel_file(
     add: &mut dyn FnMut(Rule, String),
     resolver: &Resolver,
@@ -476,10 +478,16 @@ fn body(path: &str, flavour: Flavour) -> &str {
 }
 
 /// Whether `path` holds a variable or a command a shell or an API would
-/// replace: `$` and a name (`$HOME`, `${X}`, `$(cmd)`, `$env:X`), `%name%`,
-/// or a backtick (`` `cmd` ``, PowerShell's escape). A `$` is a plain
-/// character only at the end of the path, or before a separator, a space or
-/// a dot; a `%` only when no `%` closes a name after it.
+/// replace.
+///
+/// That is one of these:
+/// - `$` and a name (`$HOME`, `${X}`, `$(cmd)`, `$env:X`);
+/// - `%name%`;
+/// - a backtick (`` `cmd` ``, PowerShell's escape).
+///
+/// A `$` is a plain character only at the end of the path, or before a
+/// separator, a space or a dot. A `%` is one only when no `%` closes a name
+/// after it.
 fn has_variable(path: &str) -> bool {
     let bytes = path.as_bytes();
     path.bytes().enumerate().any(|(at, byte)| match byte {

@@ -89,10 +89,14 @@ pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
 
 /// `c` as the widest reading of "the same without case" has it.
 ///
-/// That is the one character its upper case is, then the one its lower
-/// case is. So the long
-/// s `ſ`, the Kelvin sign `K`, the Ångström sign `Å`, the Ohm sign `Ω` and the
-/// capital sharp s `ẞ` are an `s`, a `k`, an `å`, an `ω` and a `ß`.
+/// That is the one character its upper case is, then the one its lower case
+/// is. So these fold to one letter:
+/// - the long s `ſ` is an `s`;
+/// - the Kelvin sign `K` is a `k`;
+/// - the Ångström sign `Å` is an `å`;
+/// - the Ohm sign `Ω` is an `ω`;
+/// - the capital sharp s `ẞ` is a `ß`.
+///
 /// A character whose case is more than one stays itself.
 ///
 /// APFS folds this far. NTFS does not: its table maps `ſ` up and leaves
@@ -216,9 +220,10 @@ pub(super) fn could_pick(part: &str, name: &str, windows: bool) -> bool {
             })
 }
 
-/// Whether a pattern part is ASCII with no class and no backtick: one whose
-/// every character is a `*`, a `?` or itself, in every flavour and reading,
-/// which [`plain_matches`] reads.
+/// Whether a pattern part is ASCII with no class and no backtick.
+///
+/// Every character of such a part is a `*`, a `?` or itself, in every
+/// flavour and reading. [`plain_matches`] reads it.
 pub(super) fn is_plain_pattern(part: &str) -> bool {
     part.is_ascii() && !part.contains(['[', '`'])
 }
@@ -284,11 +289,12 @@ pub(super) fn picks(
     picks_from_each(tail, names, whole, below, matches)[0]
 }
 
-/// [`picks`] for every part the pattern may start at: entry `i` says whether
-/// the parts `tail[i..]` pick `names`. The table is built from the end, so
-/// asking it of every start costs no more than asking it of the first, where
-/// a call of [`picks`] for each start took time in the square of the
-/// pattern's length.
+/// [`picks`] for every part the pattern may start at.
+///
+/// Entry `i` says whether the parts `tail[i..]` pick `names`. The table is
+/// built from the end. So asking it of every start costs no more than asking
+/// it of the first. A call of [`picks`] for each start took time in the
+/// square of the pattern's length.
 pub(super) fn picks_from_each(
     tail: &[&str],
     names: &[String],

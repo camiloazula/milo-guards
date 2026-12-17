@@ -55,9 +55,10 @@ pub enum Effect {
     /// nothing is written: it changes nothing on the machine. The [`Reach`]
     /// says whether what it reads stays in the workspace.
     ReadsOnly(Reach),
-    /// Something in the line is a known writer, or writes through a
-    /// redirect, or is a package manager or a build tool, or a rule found
-    /// it risky for what it changes.
+    /// Something in the line changes things.
+    ///
+    /// It is a known writer, or writes through a redirect, or is a package
+    /// manager or a build tool. Or a rule found it risky for what it changes.
     Changes,
     /// The guard cannot say: a program it does not know, a program or script
     /// known only when it runs, a line it could not read in full. Never
@@ -144,11 +145,13 @@ pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) 
     read(split, findings, resolver, false).effect
 }
 
-/// The places a line that only reads reads, and how each is read, from the
-/// same reading as [`of`]: `None` for any other line. Absolute, sorted,
-/// without repeats. A read that is not a place on a disk (a device, a path on
-/// another drive's own working directory) has none and is left out; it is
-/// judged by its place already.
+/// The places a line that only reads reads, and how each is read.
+///
+/// They come from the same reading as [`of`], and are `None` for any other
+/// line. They are absolute, sorted, and without repeats. A read that is not a
+/// place on a disk has none and is left out. Such a read is a device, or a
+/// path on another drive's own working directory. It is judged by its place
+/// already.
 pub(crate) fn paths(
     split: &Split,
     findings: &[Finding],
@@ -159,8 +162,10 @@ pub(crate) fn paths(
         .then(|| paths::resolve(&reads.landed, &reads.followed, resolver))
 }
 
-/// What reading a line gave: its effect, and when the paths were asked for,
-/// where each read landed and which pipeline stages hand names on to a
+/// What reading a line gave.
+///
+/// It holds the line's effect. When the paths were asked for, it also holds
+/// where each read landed, and which pipeline stages hand names on to a
 /// program that opens them.
 struct Read {
     effect: Effect,
@@ -511,9 +516,11 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
     }
 }
 
-/// The name the tables know the unit's program by, when the program is
-/// the one that name means: known, not a script or batch file, and not
-/// named in a folder other than the system's.
+/// The name the tables know the unit's program by, when the program is the
+/// one that name means.
+///
+/// The program must be known, not a script or batch file, and not named in
+/// a folder other than the system's.
 fn program(unit: &Unit) -> Option<String> {
     let text = unit.program.known()?;
     let base = match text.rfind(['/', '\\']) {

@@ -69,8 +69,10 @@ impl ShellResolver {
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
-    /// `unlink`, `mv`): a path that ends at a link the caller named is the
-    /// link, unless a trailing separator says to go through it.
+    /// `unlink`, `mv`).
+    ///
+    /// A path that ends at a link the caller named is the link. That is not so
+    /// when a trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
         dir: Option<&Arg>,
@@ -184,12 +186,13 @@ impl ShellResolver {
         }
     }
 
-    /// Where `text` lands, kept for the line: the drives the line makes are
-    /// known before any path is placed, so a spelling lands at one place for
-    /// the whole line. A pattern is matched against every protected and
-    /// secret path, a tenth of a millisecond, so PowerShell's `sc *a x;.\b;`
-    /// repeated to the length limit placed `*a` thousands of times, half a
-    /// second.
+    /// Where `text` lands, kept for the line.
+    ///
+    /// The drives the line makes are known before any path is placed. So a
+    /// spelling lands at one place for the whole line. A pattern is matched
+    /// against every protected and secret path, a tenth of a millisecond each
+    /// time. Without the cache, PowerShell's `sc *a x;.\b;` repeated to the
+    /// length limit placed `*a` thousands of times: half a second.
     pub(super) fn place_spelled(
         &self,
         text: &str,
@@ -276,11 +279,11 @@ impl ShellResolver {
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
             Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive and the line
-            // never shows where each is, so `C:x` is a place only known when
+            // cmd keeps a working directory for every drive, and the line
+            // never shows where each is. So `C:x` is a place only known when
             // it runs, whichever drive the line is on. Read from the line's
-            // own folder it may land somewhere that matters (`C:..\..\.ssh`):
-            // then that is what it is judged as.
+            // own folder it may land somewhere that matters (`C:..\..\.ssh`).
+            // Then that is what it is judged as.
             Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
                 .on_cwd_drive(letter, rest)
                 .map(|rest| place_core(Spelling::Plain(rest), flavour))

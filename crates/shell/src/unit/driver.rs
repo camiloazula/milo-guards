@@ -17,9 +17,11 @@ use super::{Arg, Unit};
 use crate::located::{Placing, Ranges};
 use crate::{Purpose, Rule, Shell};
 
-/// Where a line runs: the drive its working directory is on, the drive its
-/// home is on, and whether the caller names a root of Git Bash or Cygwin as a
-/// mount of the drives.
+/// Where a line runs.
+///
+/// It holds the drive its working directory is on, and the drive its home is
+/// on. It also says whether the caller names a root of Git Bash or Cygwin as
+/// a mount of the drives.
 pub(crate) type Host = (Option<char>, Option<char>, bool);
 
 /// [`split_on`] a host that names no mount.
@@ -246,9 +248,11 @@ fn start_again_extended(split: &mut Split) {
     split.placing = Ranges(placing);
 }
 
-/// Whether `text`, a script or inline code `depth` levels deep, may be read:
-/// not nested too deeply, not too long, and not the one that takes the
-/// line past the budget of nested text. A finding says why when not.
+/// Whether `text`, a script or inline code `depth` levels deep, may be read.
+///
+/// It must not be nested too deeply, nor be too long. It must not be the one
+/// that takes the line past the budget of nested text. A finding says why
+/// when not.
 pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         split.problem(
@@ -704,9 +708,9 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
         lexed.get() > budget || logged[0].get() > scan_budget || logged[1].get() > recovery_budget
     };
     let mut read = |at: usize, _: tree_sitter::Point| -> &[u8] {
-        // Past a budget the text ends here, so a lexer that reads on to the
-        // end of the line at every token stops at once, not at the next
-        // look the parser takes at its progress.
+        // Past a budget the text ends here. So a lexer that reads on to the
+        // end of the line at every token stops at once. It does not wait for
+        // the next look the parser takes at its progress.
         if over() {
             lexed.set(lexed.get().saturating_add(1));
             return &[];

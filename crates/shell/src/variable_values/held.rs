@@ -24,9 +24,11 @@ pub(crate) struct Held {
     /// The values as loop bindings, in groups each read with its variables
     /// together.
     pub(crate) groups: Vec<Vec<unit::Binding>>,
-    /// Whether a word is read with fewer values than the line gives: a
-    /// variable has more than are kept, or the words expand more variables,
-    /// or the values make more readings, than are read together.
+    /// Whether a word is read with fewer values than the line gives.
+    ///
+    /// That is when a variable has more than are kept, or the words expand
+    /// more variables than are read together. It is also when the values
+    /// make more readings than are read together.
     pub(crate) lost: bool,
     /// Whether a word expands, outside quotes, a value that splits
     /// differently at the `IFS` the line sets.

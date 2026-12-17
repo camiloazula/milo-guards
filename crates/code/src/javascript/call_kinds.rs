@@ -295,8 +295,9 @@ pub(super) fn member(object: &str, property: &str) -> String {
     format!("{object}.{property}")
 }
 
-/// The methods only the file system, `child_process` and their kin have: a
-/// call to one that the reader could not tell is such a call is a delete, a
+/// The methods that only the file system, `child_process` and their kin have.
+///
+/// A call to one that the reader could not tell is such a call is a delete, a
 /// write or a command it cannot follow.
 pub(super) const DISTINCT: [&str; 29] = [
     "rmSync",
@@ -330,11 +331,13 @@ pub(super) const DISTINCT: [&str; 29] = [
     "writeJsonSync",
 ];
 
-/// Whether `property` of `module`, a module that is itself a function that
-/// starts a program (`cross-spawn`, `execa`, `$` of execa), is a member the
-/// reader reads as the call it is. Any other member of such a function
-/// (`call`, `apply`, `bind`, or a name it does not know) hands the program
-/// on to a call the reader does not see.
+/// Whether `property` of `module` is a member the reader reads as the call it
+/// is.
+///
+/// `module` is itself a function that starts a program (`cross-spawn`,
+/// `execa`, `$` of execa). Any other member of such a function hands the
+/// program on to a call the reader does not see. Those are `call`, `apply`,
+/// `bind`, or a name it does not know.
 pub(super) fn readable_member(module: &str, property: &str) -> bool {
     let members: &[&str] = match module {
         "cross-spawn" | "cross-spawn.default" => &["spawn", "sync", "default"],

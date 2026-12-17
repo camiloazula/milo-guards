@@ -11,11 +11,13 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity, TopKind};
 
 impl Resolver {
-    /// Whether some place `path` may land cannot be told: it goes through
-    /// more links than any system follows, through a link that cannot be
-    /// read or placed, or past the work one resolver may spend. A guard that
-    /// lets a read of a place only known when it runs through says this one
-    /// is not safe, since the caller said a link is on its way.
+    /// Whether some place `path` may land cannot be told.
+    ///
+    /// That is when it goes through more links than any system follows, or
+    /// through a link that cannot be read or placed. It is also when it goes
+    /// past the work one resolver may spend. A guard that lets through a read
+    /// of a place only known when it runs says this one is not safe. The
+    /// caller said a link is on its way.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]
@@ -42,9 +44,11 @@ impl Resolver {
         })
     }
 
-    /// Whether `path`, read literally (a wildcard a character of a name),
-    /// goes through a link the caller named: a link may be named `[x]`, so a
-    /// path that spells such a name is the one path through it.
+    /// Whether `path`, read literally, goes through a link the caller named.
+    ///
+    /// Read literally, a wildcard is a character of a name. A link may be
+    /// named `[x]`, so a path that spells such a name is the one path through
+    /// it.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]
@@ -97,9 +101,11 @@ impl Resolver {
             && share_of(text).is_some_and(|(share, _)| !self.on_callers_share(&share))
     }
 
-    /// Whether a link the caller named takes `path` to another machine, a
-    /// share (`\\server\share`), where its spelling does not say so: where
-    /// it lands, never a name a link lends it. Reading it offers the user's
+    /// Whether a link the caller named takes `path` to another machine, where
+    /// its spelling does not say so.
+    ///
+    /// The other machine is a share (`\\server\share`). This asks where the
+    /// path lands, never a name a link lends it. Reading it offers the user's
     /// login to the server, as reading the share by its own name does.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
@@ -144,9 +150,11 @@ impl Resolver {
     }
 
     /// The most serious of `places`, or [`Place::Outside`] when none is more
-    /// than that: a path that may be in any of several folders lands where
-    /// the most serious of them does, and never in the workspace's own place.
-    /// The first of two as serious as each other.
+    /// than that.
+    ///
+    /// A path that may be in any of several folders lands where the most
+    /// serious of them does. It never lands in the workspace's own place. Of
+    /// two as serious as each other, the first wins.
     // Not API: the order places are told by, which may change in any release.
     #[doc(hidden)]
     #[must_use]
@@ -160,9 +168,11 @@ impl Resolver {
         })
     }
 
-    /// Whether a link the caller named has a wildcard or a brace in its
-    /// name (`[x]`, `{a,b}`): then a word that spells that name is the one
-    /// path through it, not a pattern.
+    /// Whether a link the caller named has a wildcard or a brace in its name
+    /// (`[x]`, `{a,b}`).
+    ///
+    /// Then a word that spells that name is the one path through it, not a
+    /// pattern.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]

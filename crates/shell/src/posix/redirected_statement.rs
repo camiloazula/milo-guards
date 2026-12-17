@@ -230,8 +230,10 @@ impl Walker<'_> {
     }
 
     /// A redirect or other part of the statement after its body, whose units
-    /// start at `first`: read from where the shell opens it, and noted in
-    /// `run` for the body to hold.
+    /// start at `first`.
+    ///
+    /// It is read from where the shell opens it, and noted in `run` for the
+    /// body to hold.
     fn redirect_part<'t>(
         &mut self,
         part: Node<'t>,
@@ -309,7 +311,7 @@ impl Walker<'_> {
             .or_else(|| body_node.filter(|_| body == Body::Command))
             .unwrap_or(node);
         // The shell opens them for the last command alone, though they are
-        // held on the whole list: a redirect on an earlier command of it is
+        // held on the whole list. So a redirect on an earlier command of it is
         // not one they are narrower than.
         let opened_on = (body == Body::LastOfChain).then_some(placed);
         for PartUnits {

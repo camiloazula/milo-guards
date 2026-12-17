@@ -133,8 +133,8 @@ fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
 /// How a program reads a [`ReadPath`], which says what a caller checks on
 /// the disk.
 ///
-/// This enum is exhaustive on purpose: a way of reading the caller does not
-/// handle would be a way past its check, so a new one must break every
+/// This enum is exhaustive on purpose. A way of reading the caller does not
+/// handle would be a way past its check. So a new one must break every
 /// caller's `match` at compile time.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum How {

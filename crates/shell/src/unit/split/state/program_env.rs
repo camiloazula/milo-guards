@@ -72,8 +72,10 @@ pub(crate) struct ProgramEnv {
     /// loop's body, a trap, a function.
     pub(in crate::unit) assigned_anywhere: bool,
     /// Whether a unit pushed so far sets the environment (see
-    /// [`sets_environment`]): asked once for every unit that reads inline
-    /// code, so noted as each is pushed, not found by a scan of them all.
+    /// [`sets_environment`]).
+    ///
+    /// It is asked once for every unit that reads inline code. So it is noted
+    /// as each unit is pushed, not found by a scan of them all.
     pub(crate) sets_environment: bool,
     /// The files `BASH_ENV` has been set to anywhere in the line.
     ///
@@ -82,8 +84,10 @@ pub(crate) struct ProgramEnv {
     /// a loop or a function body may run after the assignment.
     pub(crate) startup: Rc<Vec<Startup>>,
     /// The first value of a variable Ruby's tools read that holds the folder
-    /// the line is in (see [`Self::note_ruby_pwd`]), and how many programs
-    /// the line starts in a folder of their own.
+    /// the line is in (see [`Self::note_ruby_pwd`]).
+    ///
+    /// It also counts how many programs the line starts in a folder of their
+    /// own.
     pub(in crate::unit) ruby_pwd: Option<String>,
     pub(in crate::unit) elsewhere_starts: usize,
 }
@@ -110,8 +114,10 @@ impl ProgramEnv {
     }
 
     /// The values of the variables Ruby loads code through that the line
-    /// gave after its first `from` values, in order, with a value only
-    /// known when it runs in place of those past what is looked through.
+    /// gave after its first `from` values, in order.
+    ///
+    /// Past what is looked through, a value only known when it runs stands
+    /// in their place.
     pub(crate) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
         let count = self.argument_variables.len().saturating_sub(from);
         let mut found: Vec<RubyValue> = self
@@ -292,8 +298,9 @@ impl ProgramEnv {
         }
     }
 
-    /// Keep what the script that runs in this shell set since `mark`: its
-    /// values stay for the rest of the line, past the wrappers of the
+    /// Keep what the script that runs in this shell set since `mark`.
+    ///
+    /// Its values stay for the rest of the line, past the wrappers of the
     /// command that ran it (see `Split::restore_carried`).
     pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
         let set = self.argument_variables.len().saturating_sub(mark.variables);

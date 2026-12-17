@@ -25,9 +25,9 @@ pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
             Some(None) => Kind::Unknown,
             _ => Kind::Reads,
         },
-        // GNU `sort`, `file` and `less` take any unambiguous prefix of a
-        // long option, so only the long options named here read (see
-        // [`abbreviated`]). `sort -o`/`--output` writes and
+        // GNU `sort`, `file` and `less` take any unambiguous prefix of a long
+        // option. So only the long options named here read (see
+        // [`abbreviated`]). For `sort`, `-o`/`--output` writes and
         // `--compress-program` runs a program.
         "sort" => gnu(
             args,
@@ -207,9 +207,11 @@ pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
     }
 }
 
-/// `git`: after the options that only choose where to look and how to page,
-/// the subcommand. `-c` and every other option before it can make git run a
-/// command, so they are not read.
+/// `git`: the subcommand, after the options that only choose where to look
+/// and how to page.
+///
+/// The option `-c`, and every other option before the subcommand, can make
+/// git run a command. So they are not read.
 pub(super) fn git(args: &[Arg]) -> Kind {
     let mut at = 0;
     let subcommand = loop {

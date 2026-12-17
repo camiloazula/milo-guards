@@ -40,9 +40,11 @@ impl Tree {
             .map(|(_, node)| *node)
     }
 
-    /// What a name is looked up by on `root`: itself where names compare
-    /// with case, and folded where they do not (a drive or a share, and a
-    /// Mac): by the widest fold, in either canonical spelling.
+    /// What a name is looked up by on `root`.
+    ///
+    /// It is the name itself where names compare with case. Where they do
+    /// not, it is folded by the widest fold, in either canonical spelling.
+    /// Names do not compare with case on a drive, a share and a Mac.
     pub(super) fn key(&self, name: &str, root: &Root) -> String {
         if !self.machine.mac && matches!(root, Root::Unix) {
             return name.to_string();
@@ -53,9 +55,11 @@ impl Tree {
         canonical::decomposed(name).into_iter().map(fold).collect()
     }
 
-    /// The node below `node` that `name` is, on `root`: by its key, and on
-    /// Windows by its 8.3 short name too (`MYSECR~1` for `mysecretkeys`),
-    /// each name below counted against the budget.
+    /// The node below `node` that `name` is, on `root`.
+    ///
+    /// It is found by its key, and on Windows by its 8.3 short name too
+    /// (`MYSECR~1` for `mysecretkeys`). Each name below is counted against
+    /// the budget.
     pub(super) fn child(&self, node: u32, name: &str, root: &Root, budget: &Budget) -> Option<u32> {
         let children = &self.nodes[node as usize].children;
         if let Some(child) = find(children, &self.key(name, root)) {
@@ -303,9 +307,11 @@ impl Tree {
             .map(|target| &self.targets[target as usize])
     }
 
-    /// Read each drive letter a mount may hold that `part` picks, each once
-    /// for each place in the pattern. `false` once the budget is spent: the
-    /// readings then end with one that is not known.
+    /// Read each drive letter a mount may hold that `part` picks.
+    ///
+    /// Each is read once for each place in the pattern. It returns `false`
+    /// once the budget is spent. The readings then end with one that is not
+    /// known.
     fn pick_drive_letters(
         &self,
         resources: WalkResources<'_>,
@@ -340,9 +346,10 @@ impl Tree {
         true
     }
 
-    /// Where the link `target` in the folder `at` lands, with `rest` after
-    /// it, and where a POSIX path is read from there: from `mapping`, unless
-    /// the link's target starts at a root of its own.
+    /// Where the link `target` in the folder `at` lands, with `rest` after it.
+    ///
+    /// It also gives where a POSIX path is read from there. That is from
+    /// `mapping`, unless the link's target starts at a root of its own.
     fn follow(
         &self,
         resources: WalkResources<'_>,
@@ -523,9 +530,11 @@ impl<'t> Following<'t> {
         }
     }
 
-    /// Walk `part`, taken from the front of the queue. `None` when the walk
-    /// cannot go on: the budget is spent, or the path goes through a lost
-    /// link or more links than are followed.
+    /// Walk `part`, taken from the front of the queue.
+    ///
+    /// It is `None` when the walk cannot go on. That is when the budget is
+    /// spent, or the path goes through a lost link or more links than are
+    /// followed.
     fn step(&mut self, part: String) -> Option<()> {
         if self.queue.len() < self.raw_left {
             self.raw_left -= 1;

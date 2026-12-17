@@ -103,10 +103,11 @@ pub(super) fn spelled_arguments(
 /// - any other backslash stays.
 ///
 /// What is left of `$` or a backtick is an expansion, so the text is a
-/// template. `$$` is the shell's process id, and tree-sitter does not read it
-/// as an expansion. A body with both an escaped and an expanding `$` or
-/// backtick is known only when it runs. A template reads each `$` it holds as
-/// an expansion. It would take a character the client gets as it is for one.
+/// template. The `$$` is the shell's process id, and tree-sitter does not
+/// read it as an expansion. A body with both an escaped and an expanding `$`
+/// or backtick is known only when it runs. A template reads each `$` it holds
+/// as an expansion. It would take a character the client gets as it is for
+/// one.
 pub(super) fn heredoc_fed(raw: &str, strips: Tabs, delimiter: Delimiter) -> Arg {
     let lines: String = if strips == Tabs::Stripped {
         raw.split_inclusive('\n')
@@ -611,11 +612,11 @@ impl Walker<'_> {
         let mut runs = false;
         let mut cursor = node.walk();
         for part in node.children(&mut cursor) {
-            // The grammar leaves a `$$` out of the named parts when
-            // dashes come before it (`-$$`, `kill -- -$$`): the
-            // shell's own process id, which `kill` reads as its own
-            // process group. After other text (`/tmp/x$$`) it only
-            // names a file, and is left as it was read.
+            // The grammar leaves a `$$` out of the named parts when dashes
+            // come before it (`-$$`, `kill -- -$$`). It is the shell's own
+            // process id, which `kill` reads as its own process group. After
+            // other text (`/tmp/x$$`) it only names a file, and is left as it
+            // was read.
             if !part.is_named() {
                 if unit::text(&part, self.source) == "$$"
                     && !value.is_empty()
@@ -667,10 +668,12 @@ impl Walker<'_> {
     }
 
     /// A double-quoted string: its text with the variables the guard can name
-    /// put in. Anything else expanded inside makes it a template: the text
-    /// with each such expansion replaced by an opaque variable, which is not
-    /// a value but can be read as a script. The expansion's own source is not
-    /// kept: a `$(…)` in it is read where it stands, and reading it again in
+    /// put in.
+    ///
+    /// Anything else expanded inside makes it a template. That is the text
+    /// with each such expansion replaced by an opaque variable. It is not a
+    /// value, but it can be read as a script. The expansion's own source is
+    /// not kept. A `$(…)` in it is read where it stands. Reading it again in
     /// the script would double the work at each level of nesting.
     pub(super) fn string(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
@@ -728,9 +731,10 @@ impl Walker<'_> {
         }
     }
 
-    /// `$HOME`, `${HOME}`, `$PWD` and `$TMPDIR` as paths the resolver reads,
-    /// unless the line sets them (or moves, for `$PWD`, to a name that may
-    /// hold code); any other variable is only known when it runs.
+    /// `$HOME`, `${HOME}`, `$PWD` and `$TMPDIR` as paths the resolver reads.
+    ///
+    /// That is so unless the line sets them, or, for `$PWD`, moves to a name
+    /// that may hold code. Any other variable is only known when it runs.
     pub(super) fn variable(&self, source: &str) -> Arg {
         let name = source
             .strip_prefix("${")
@@ -739,9 +743,10 @@ impl Walker<'_> {
             .filter(|name| !self.split.variables.reassigned(name));
         match name {
             Some("HOME") => Arg::Known("~".to_string()),
-            // After a `cd` to a name the line chose that may hold code
-            // (`d$(rm -rf ~)`, or one only known when it runs), `$PWD` is
-            // that name: text a `PS4` or `BASH_ENV` expands again.
+            // After a `cd` to a name the line chose that may hold code,
+            // `$PWD` is that name. Such names are `d$(rm -rf ~)`, or one only
+            // known when it runs. It is text a `PS4` or `BASH_ENV` expands
+            // again.
             Some("PWD") if self.split.pwd_is_plain() => Arg::Known(".".to_string()),
             Some("TMPDIR") => Arg::Known("/tmp".to_string()),
             _ => Arg::Unknown(source.to_string()),

@@ -21,13 +21,13 @@ impl Split {
     /// The values stand in place of the variables the command expands. There
     /// is one reading for each combination of values. A variable the line
     /// sets to a text is that text where the command expands it. Every value
-    /// the line gives it is read, wherever in
-    /// the line it is set; the command as written is read as well, as a
-    /// variable only known when it runs. More readings than a line may make,
-    /// and a word read with fewer values than the line gives, are `unknown`.
+    /// the line gives it is read, wherever in the line it is set. The command
+    /// as written is read as well, as a variable only known when it runs.
+    /// More readings than a line may make are `unknown`. So is a word read
+    /// with fewer values than the line gives.
     pub(crate) fn valued_units(&mut self, unit: &Unit) -> Vec<Unit> {
         // A program a variable names (`x=rm; $x -rf ~`) is read with its
-        // values too: its words are put in front of the arguments, and the
+        // values too. Its words are put in front of the arguments, and the
         // first word of each copy is the program it runs.
         let program = unit.shell == Shell::Posix && unit.program.is_unknown();
         let whole;
@@ -79,7 +79,7 @@ impl Split {
         let mut copies = Vec::new();
         for group in &held.groups {
             // What reading the command again costs is in the words it comes
-            // to once the values are split, so what a line may spend on it is
+            // to once the values are split. So what a line may spend on it is
             // counted in those before any copy is made.
             let readings = group.iter().fold(1_usize, |count, binding| {
                 count.saturating_mul(binding.words.len())

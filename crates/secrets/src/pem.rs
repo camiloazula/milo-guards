@@ -1,6 +1,8 @@
-//! A block of private key: the `-----BEGIN … PRIVATE KEY-----` line, the
-//! base64 body and the `-----END` line; the same block of SSH.com
-//! (`---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----`); and a PuTTY key file's
+//! A block of private key.
+//!
+//! That is the `-----BEGIN … PRIVATE KEY-----` line, the base64 body and the
+//! `-----END` line. The same block of SSH.com counts
+//! (`---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----`). So do a PuTTY key file's
 //! `Private-Lines`.
 //!
 //! A header alone is not a key, so it is not a finding: the text that

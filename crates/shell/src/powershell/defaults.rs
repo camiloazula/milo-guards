@@ -31,8 +31,10 @@ use crate::Rule;
 const VARIABLE: &str = "psdefaultparametervalues";
 
 /// How many entries are read before the line is taken to set defaults the
-/// guard cannot follow: each cmdlet is given every entry its key matches,
-/// so the work a line can make stays bounded.
+/// guard cannot follow.
+///
+/// Each cmdlet is given every entry its key matches. So this keeps the work a
+/// line can make bounded.
 const MOST: usize = 16;
 
 /// How many arguments default values may give the cmdlets of a whole line.

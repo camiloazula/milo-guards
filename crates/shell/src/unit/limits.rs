@@ -109,11 +109,12 @@ pub(super) const MAX_SCANNED_BASE: usize = 512 * 1024;
 /// counted (see [`MAX_RECOVERIES`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Recovery {
-    /// cmd's grammar: it has few tokens and recovers in microseconds, and
-    /// what makes it slow is its lexer going back over the line, which
-    /// [`MAX_LEXED`] stops. The log that counts would make every character
-    /// it reads several times dearer, and its real shapes read hundreds of
-    /// times their text (a chain of 400 commands), so it is not kept.
+    /// cmd's grammar: it has few tokens and recovers in microseconds.
+    ///
+    /// What makes it slow is its lexer going back over the line, which
+    /// [`MAX_LEXED`] stops. The log that counts would make every character it
+    /// reads several times dearer. Its real shapes read hundreds of times
+    /// their text (a chain of 400 commands). So the log is not kept.
     Cheap,
     /// The POSIX and PowerShell grammars: the parse keeps the grammar's log,
     /// counts the recoveries it starts and the characters its lexer moves
@@ -168,9 +169,11 @@ pub(super) const MAX_DIR_PARTS: usize = 128;
 pub(super) const MAX_MOVING_FUNCTIONS: usize = 256;
 
 /// The most words the uses of aliases on one line take from the aliases'
-/// commands, each use the words of the command it runs: as many as the
-/// longest line holds. Past them, a use is not expanded and the line is
-/// unreadable, so a long alias used many times is not read again for each
+/// commands.
+///
+/// Each use takes the words of the command it runs. The limit is as many as
+/// the longest line holds. Past it, a use is not expanded and the line is
+/// unreadable. So a long alias used many times is not read again for each
 /// use.
 pub(crate) const MAX_ALIAS_WORDS: usize = MAX_LEN / 2;
 

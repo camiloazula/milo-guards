@@ -16,11 +16,12 @@ use crate::words::source_text;
 use crate::{launch, unit, Rule, Shell};
 
 impl Walker<'_> {
-    /// A command as the program its first word names. A `call`, `if` or
-    /// `for` read here is one [`Self::statement`] did not read as the
-    /// statement it is, spelled in a way it does not know (`call^,rd`): what
-    /// it runs cannot be read. A `call` of a label (`call:sub`) runs no
-    /// program.
+    /// A command as the program its first word names.
+    ///
+    /// A `call`, `if` or `for` read here is one [`Self::statement`] did not
+    /// read as the statement it is. It is spelled in a way that function does
+    /// not know (`call^,rd`), so what it runs cannot be read. A `call` of a
+    /// label (`call:sub`) runs no program.
     #[inline(never)]
     pub(super) fn command(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let Some((word, after)) = parts(node, self.source) else {
@@ -29,9 +30,10 @@ impl Walker<'_> {
         self.note_joined_blank(&word);
         let (args, spans) = self.args(&after);
         let mut readings = self.word(&word);
-        // `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`):
-        // what follows it is skipped, as a comment's text is, with the line a
-        // caret and a line break join to it (see [`Self::joined_line`]).
+        // A `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
+        // What follows it is skipped, as a comment's text is. That includes
+        // the line a caret and a line break join to it (see
+        // [`Self::joined_line`]).
         if readings.iter().any(|reading| {
             reading
                 .program
@@ -106,9 +108,10 @@ impl Walker<'_> {
         launch::add_readings(self.split, units, self.depth);
     }
 
-    /// Note a caret and a line break before white space after the first
-    /// word: cmd escapes the white space, and how it then reads the word is
-    /// not known (`r^<LF> d` may be `rd`, `r` or `r d`).
+    /// Note a caret and a line break before white space after the first word.
+    ///
+    /// cmd escapes the white space, and how it then reads the word is not
+    /// known. So `r^<LF> d` may be `rd`, `r` or `r d`.
     fn note_joined_blank(&mut self, word: &[Node<'_>]) {
         if word
             .last()
@@ -198,10 +201,10 @@ impl Walker<'_> {
     ///
     /// An example is `call.bat x`. It runs the program the rest of the word
     /// names. That is read with the character that ends the built-in's name:
-    /// `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also
-    /// read without it, as `echo.` drops it: `bat`, or a built-in, so
-    /// `call.rd /s /q C:\x` runs `rd`. `None` when the rest is not known, or
-    /// is that character alone.
+    /// `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also read
+    /// without it, as `echo.` drops it. Then it is `bat`, or a built-in, so
+    /// `call.rd /s /q C:\x` runs `rd`. The answer is `None` when the rest is
+    /// not known, or is that character alone.
     pub(super) fn called(&self, reading: &CmdProgram) -> Option<Vec<CmdProgram>> {
         let (first, span) = reading.first.first()?;
         first.known()?;
@@ -296,9 +299,11 @@ impl Walker<'_> {
             .collect();
     }
 
-    /// The unit of `reading`, the program and what is left of its word, and
-    /// then `args`, the arguments after the word, made of the grammar's
-    /// `pieces`; `spans` are where each argument is in the source.
+    /// The unit of `reading`, with `args` after it.
+    ///
+    /// The unit holds the program and what is left of its word. Then come
+    /// `args`, the arguments after the word, made of the grammar's `pieces`.
+    /// The `spans` are where each argument is in the source.
     pub(super) fn unit(
         &self,
         reading: CmdProgram,

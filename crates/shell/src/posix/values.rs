@@ -125,9 +125,11 @@ impl Walker<'_> {
         self.split.variables.values.settle();
     }
 
-    /// Note that `node` gives `name` the value `value`: kept for every read
-    /// of `name`, and for the walk to read again where `node` runs, when
-    /// `name` has the integer attribute or is a reference.
+    /// Note that `node` gives `name` the value `value`.
+    ///
+    /// It is kept for every read of `name`. When `name` has the integer
+    /// attribute or is a reference, it is also kept for the walk to read
+    /// again where `node` runs.
     fn record(&mut self, node: Node<'_>, name: &str, value: Value) {
         // `IFS=: cmd` sets it for `cmd` only, and the shell still splits the
         // words of the line at what it was.
@@ -406,10 +408,12 @@ impl Walker<'_> {
     }
 
     /// Whether `name`, one of the [`COUNTERS`], is named by the line only
-    /// where it reads it (`$name`, `${name}`): not where it unsets, declares
-    /// or sets it. Each counter is looked for in the line once, however many
-    /// assignments ask: a search of the line for each made the work grow with
-    /// the square of a line of assignments of `$RANDOM`.
+    /// where it reads it.
+    ///
+    /// Reads are `$name` and `${name}`. Other places unset, declare or set it.
+    /// Each counter is looked for in the line once, however many assignments
+    /// ask. A search of the line for each made the work grow with the square
+    /// of a line of assignments of `$RANDOM`.
     fn only_read(&self, name: &str) -> bool {
         let Some(at) = COUNTERS.iter().position(|counter| *counter == name) else {
             return false;
@@ -424,9 +428,11 @@ impl Walker<'_> {
         })[at]
     }
 
-    /// `for x in a b c`: each word, or a value only known when it runs for a
-    /// word that expands or matches names (`*.txt`), and for a loop over the
-    /// arguments (`for x; do`). A range of numbers (`{1..5}`) is numbers.
+    /// `for x in a b c`: each word.
+    ///
+    /// A word that expands or matches names (`*.txt`) is a value only known
+    /// when it runs. So is a loop over the arguments (`for x; do`). A range of
+    /// numbers (`{1..5}`) is numbers.
     fn note_loop(&mut self, node: Node<'_>) {
         let Some(name) = node.child_by_field_name("variable") else {
             return;

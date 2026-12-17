@@ -99,11 +99,11 @@ pub(crate) enum Varies {
 ///   space.
 ///
 /// It does not count inside single quotes, a `$'…'` or a comment. Nor does
-/// it count in a run of text in double quotes. Where that run starts, goes
-/// on (after the quote, an escape or a line break) or follows an expansion,
-/// it is text in every shell, and the grammar is handed none. The text is
-/// read in one pass, with a stack and no recursion. So its cost grows with
-/// its length however it nests.
+/// it count in a run of text in double quotes. That run may start, go on
+/// (after the quote, an escape or a line break) or follow an expansion. In
+/// each case it is text in every shell, and the grammar is handed none. The
+/// text is read in one pass, with a stack and no recursion. So its cost
+/// grows with its length however it nests.
 pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() && !holds_control_blank(text) {
         return Varies::No;
@@ -311,8 +311,8 @@ impl Scan {
                 open(&mut self.stack, Posix::Brace);
                 self.i += 1;
             }
-            // A `$` before a blank: the grammar reads one that some
-            // library classes as a space as the end of a bare `$`,
+            // A `$` before a blank. Some library classes the blank as a
+            // space. The grammar reads such a blank as the end of a bare `$`,
             // and the next word as its name (`"$ x"` is `$x` to it).
             '$' if next.is_some_and(blank) => self.unknown = true,
             '`' => {

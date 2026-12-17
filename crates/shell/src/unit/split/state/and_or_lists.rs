@@ -11,9 +11,10 @@ pub(crate) struct List {
     pub(in crate::unit::split) moves: usize,
     /// Every folder the line may have been in when the list began.
     pub(in crate::unit::split) places: Vec<Dir>,
-    /// The chain of the list this one is in, given back when this one ends;
-    /// `None` when this list is the left side of the one being read, whose
-    /// chain it is part of.
+    /// The chain of the list this one is in, given back when this one ends.
+    ///
+    /// It is `None` when this list is the left side of the one being read,
+    /// whose chain it is part of.
     pub(in crate::unit::split) outer: Option<Chain>,
 }
 
@@ -25,9 +26,11 @@ pub(crate) struct Link {
     pub(in crate::unit::split) moves: usize,
     /// Every folder the line may have been in when it began.
     pub(in crate::unit::split) places: Vec<Dir>,
-    /// Whether the left side ends with a plain `cd` that may have failed
-    /// (see [`Locations::stayed`]): when this side does not run, that `cd`
-    /// failed, and the line is where it stayed, not where it went.
+    /// Whether the left side ends with a plain `cd` that may have failed (see
+    /// [`Locations::stayed`]).
+    ///
+    /// When this side does not run, that `cd` failed. The line is then where
+    /// it stayed, not where it went.
     pub(in crate::unit::split) after_cd: bool,
 }
 
@@ -35,15 +38,18 @@ pub(crate) struct Link {
 /// lists themselves included) leaves for the commands after it.
 #[derive(Debug, Default)]
 pub(crate) struct Chain {
-    /// The folders the list may have stopped in: where the line was before
-    /// each right side that moved it, which may not have run, and where the
-    /// list began. A command later in the list runs only when the ones
-    /// before it let it, so only a command after the list may be in one of
-    /// them, until an `||` (see `Split::or`).
+    /// The folders the list may have stopped in.
+    ///
+    /// These are where the line was before each right side that moved it,
+    /// which may not have run, and where the list began. A command later in
+    /// the list runs only when the ones before it let it. So only a command
+    /// after the list may be in one of them, until an `||` (see `Split::or`).
     pub(in crate::unit::split) stops: Vec<Dir>,
     /// The same for a plain `cd` that may have failed (see
-    /// [`Locations::stayed`]): the folders the line stayed in, kept from the
-    /// right side of the `&&` after it, which runs only when it ran.
+    /// [`Locations::stayed`]).
+    ///
+    /// It holds the folders the line stayed in. They are kept from the right
+    /// side of the `&&` after it, which runs only when it ran.
     pub(in crate::unit::split) stayed: Vec<Dir>,
     /// Whether the list has an `||`.
     ///
@@ -60,8 +66,10 @@ pub(crate) struct Lists {
     /// The list of commands joined by `&&` or `||` being read (see
     /// [`Chain`]).
     pub(in crate::unit) chain: Chain,
-    /// Whether the next list read is the left side of the one being read
-    /// (`a && b && c` is `(a && b) && c`), and so part of its chain.
+    /// Whether the next list read is the left side of the one being read,
+    /// and so part of its chain.
+    ///
+    /// So `a && b && c` is `(a && b) && c`.
     pub(in crate::unit) joins: bool,
 }
 

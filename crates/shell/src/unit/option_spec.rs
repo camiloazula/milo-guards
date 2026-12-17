@@ -333,8 +333,10 @@ impl<'a, 's> OptionArgs<'a, 's> {
     }
 
     /// The value of the last of the options `short` and `long` name that is
-    /// known to be given, `None` when that one has no value: a later option
-    /// replaces an earlier one.
+    /// known to be given.
+    ///
+    /// It is `None` when that one has no value. A later option replaces an
+    /// earlier one.
     pub(crate) fn last_value(&self, short: &str, long: &[&str]) -> Option<Arg> {
         self.items
             .iter()

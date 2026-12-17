@@ -16,8 +16,9 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
 /// An example is `$'print(1)\\nx'`. The reader keeps such a word as only
 /// known when it runs, since a `~` it makes is no home directory. Code and a
 /// script have no such reading, so they are read as the text the word is.
-/// `None` for any other argument, and for a word only partly ANSI-C
-/// (`$'a'"$b"`). Only bash and zsh read `$'…'` so (`ReadingShell::ansi_c_words`).
+/// It is `None` for any other argument, and for a word only partly ANSI-C
+/// (`$'a'"$b"`). Only bash and zsh read `$'…'` so
+/// (`ReadingShell::ansi_c_words`).
 pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     match arg {
         Arg::Unknown(written) => ansi_text(written),
@@ -26,8 +27,10 @@ pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
 }
 
 /// The characters of an ANSI-C string (`$'…'`) whose opening quote has been
-/// read, up to the closing one: `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\e` and
-/// the rest as bash reads them. `None` when it does not close.
+/// read, up to the closing one.
+///
+/// It reads `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\e` and the rest as bash
+/// reads them. It is `None` when the string does not close.
 pub(super) fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Vec<char>> {
     let mut out = Vec::new();
     let mut ended = false;

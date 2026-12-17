@@ -53,9 +53,10 @@ fn assigned_variable(node: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-/// The variables on the left side of an assignment, past any assignment in
-/// it, which is read on its own; walked without recursion, so a deep tree
-/// cannot overflow the stack.
+/// The variables on the left side of an assignment.
+///
+/// Any assignment inside it is read on its own. The walk has no recursion,
+/// so a deep tree cannot overflow the stack.
 fn left_variables(left: Node<'_>) -> Vec<Node<'_>> {
     let mut found = Vec::new();
     let mut cursor = left.walk();
@@ -136,8 +137,8 @@ impl Walker<'_> {
             match self.split.powershell.aliases.set(&name, stands) {
                 Set::Noted => {
                     // Only a script the line runs can set a name after a
-                    // command of that name was judged: that command may run
-                    // after it (in a function body, a loop, a trap).
+                    // command of that name was judged. That command may run
+                    // after it: in a function body, a loop or a trap.
                     let judged = self.split.output.units.iter().any(|unit| {
                         unit.shell == Shell::PowerShell
                             && unit
@@ -236,15 +237,17 @@ impl Walker<'_> {
         }
     }
 
-    /// The names an assignment sets: `$alias:x = 'Remove-Item'` an alias,
-    /// `$function:f = $b` a function whose body is only known when it runs
-    /// (a block written out is read where it stands, as the body it is).
-    /// With several targets (`$alias:x, $y = 'Remove-Item', 1`) each takes
-    /// the value in its place, and the last one what is left, so a target
-    /// whose value cannot be paired so is only known when it runs. A target
-    /// may be in parentheses (`($alias:x) = …`). Any other variable of the
-    /// `Alias:` or `Function:` drive on the left side, which the guard does
-    /// not read as a target, is taken to set its name to what is only known
+    /// The names an assignment sets.
+    ///
+    /// `$alias:x = 'Remove-Item'` sets an alias. `$function:f = $b` sets a
+    /// function whose body is only known when it runs. A block written out is
+    /// read where it stands, as the body it is. With several targets
+    /// (`$alias:x, $y = 'Remove-Item', 1`) each takes the value in its place.
+    /// The last one takes what is left. So a target whose value cannot be
+    /// paired that way is only known when it runs. A target may be in
+    /// parentheses (`($alias:x) = …`). The guard may not read some other
+    /// variable of the `Alias:` or `Function:` drive on the left side as a
+    /// target. Such a variable is taken to set its name to what is only known
     /// when it runs.
     fn assigned_name(&self, node: Node<'_>) -> Vec<Setting> {
         let (Some(whole), Some(value)) = (node.named_child(0), node.child_by_field_name("value"))

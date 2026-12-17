@@ -217,8 +217,10 @@ impl Walker<'_> {
     }
 
     /// Note what the word `word`, written as `source`, hands the programs the
-    /// line starts in their environment, when it is not an assignment of a
-    /// variable that is read in full.
+    /// line starts in their environment.
+    ///
+    /// This is skipped when it is an assignment of a variable that is read in
+    /// full.
     fn exported_environment(&mut self, word: &Arg, source: &str) {
         match word.known() {
             Some(text) => {

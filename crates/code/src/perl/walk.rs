@@ -257,9 +257,11 @@ impl<'s> Reader<'s, '_> {
         text.contains("(?{") || text.contains("(??{") || text.contains("(?(?{")
     }
 
-    /// What a write to `target` is: the environment, or what makes Perl run
-    /// what the reader cannot follow (the load path, a glob, `$0`). `value`
-    /// is what it is set to, when it is.
+    /// What a write to `target` is.
+    ///
+    /// It is a write to the environment, or to what makes Perl run what the
+    /// reader cannot follow: the load path, a glob, `$0`. The `value` is what
+    /// it is set to, when it is.
     pub(super) fn target(&mut self, target: Node<'_>, value: Option<Node<'_>>) {
         let mut stack = vec![target];
         let mut environment = false;
@@ -305,8 +307,10 @@ impl<'s> Reader<'s, '_> {
     }
 
     /// Whether a `%SIG` entry set to `value` calls no sub by a name the code
-    /// gives as a string: a sub written out, a reference to a named sub,
-    /// `IGNORE`, `DEFAULT`.
+    /// gives as a string.
+    ///
+    /// Such values are a sub written out, a reference to a named sub,
+    /// `IGNORE` and `DEFAULT`.
     pub(super) fn harmless_signal(&mut self, value: Node<'_>) -> bool {
         match value.kind() {
             node_kinds::ANONYMOUS_SUBROUTINE_EXPRESSION | node_kinds::UNDEF_EXPRESSION => true,

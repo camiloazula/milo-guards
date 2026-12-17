@@ -20,9 +20,11 @@ impl Split {
         }
     }
 
-    /// End `list`: the line may now be in any folder the list may have
-    /// stopped in (see [`Chain::stops`]), unless the list is the left side
-    /// of another, which says so when it ends.
+    /// End `list`.
+    ///
+    /// The line may now be in any folder the list may have stopped in (see
+    /// [`Chain::stops`]). That is not so when the list is the left side of
+    /// another, which says so when it ends.
     pub(crate) fn list_end(&mut self, list: List) {
         if let Some(outer) = list.outer {
             self.add_stops();
@@ -90,11 +92,12 @@ impl Split {
         self.lists.chain.stayed.clear();
     }
 
-    /// Begin a right side of `&&` or `||` in a list; [`Self::link_end`] ends
-    /// it. It may not run, so it is a branch. After `&&` it runs only when
-    /// the left side did, so the folders a plain `cd` that ends the left side
-    /// stayed in when it failed are left for after the list (see
-    /// [`Chain::stayed`]).
+    /// Begin a right side of `&&` or `||` in a list.
+    ///
+    /// The method [`Self::link_end`] ends it. It may not run, so it is a
+    /// branch. After `&&` it runs only when the left side did. A plain `cd`
+    /// may end the left side and fail. The folders it stayed in are then left
+    /// for after the list (see [`Chain::stayed`]).
     pub(crate) fn link_start(&mut self) -> Link {
         let held = std::mem::take(&mut self.locations.last_cd_stayed);
         let after_cd = !held.is_empty();

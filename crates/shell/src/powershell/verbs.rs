@@ -1,10 +1,12 @@
 //! The verbs PowerShell's approved cmdlet names start with, and whether a
 //! name is a cmdlet's.
 
-/// Whether the program `key` names (lower case, an alias read as its
-/// cmdlet) is a cmdlet: a name of an approved verb, a dash and a noun, or a
-/// built-in `-Object` cmdlet (`ForEach-Object`, `Tee-Object`). Any other is
-/// taken for a native program.
+/// Whether the program `key` names is a cmdlet.
+///
+/// The key is in lower case, with an alias read as its cmdlet. A cmdlet is a
+/// name of an approved verb, a dash and a noun. It may also be a built-in
+/// `-Object` cmdlet (`ForEach-Object`, `Tee-Object`). Any other is taken for
+/// a native program.
 pub(crate) fn is_cmdlet(key: &str) -> bool {
     key.split_once('-')
         .is_some_and(|(verb, noun)| !noun.is_empty() && (VERBS.contains(&verb) || noun == "object"))

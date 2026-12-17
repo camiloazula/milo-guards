@@ -1,6 +1,7 @@
-//! Where a path lands once the links the caller has resolved
-//! (`Paths::links`) are followed part by part, as the system follows them,
-//! through the drive mounts it names too (see `mount`).
+//! Where a path lands once the links the caller has resolved are followed.
+//!
+//! The links are `Paths::links`. They are followed part by part, as the
+//! system follows them, through the drive mounts it names too (see `mount`).
 //!
 //! Nothing here reads the disk. The links are a tree of names. It is built
 //! once for the directories a `Paths` holds (all but the working directory),
@@ -83,9 +84,11 @@ enum Start {
     Parent,
     /// A root: an absolute target.
     Root(Root),
-    /// Nowhere the guard can say: a target it cannot place, a link the
-    /// caller could not read, a link named with two targets, a link it
-    /// could not place among the others.
+    /// Nowhere the guard can say.
+    ///
+    /// That is a target it cannot place, a link the caller could not read, a
+    /// link named with two targets, or a link it could not place among the
+    /// others.
     Lost,
 }
 
@@ -157,9 +160,10 @@ pub(super) struct Tree {
     targets: Vec<Target>,
     /// The machine the links are on.
     machine: Machine,
-    /// Where each link lands, as a tree of names of its own: a path at or
-    /// below where a link lands also has the link's name, which counts for
-    /// what it means by name (see `Landed::lent`).
+    /// Where each link lands, as a tree of names of its own.
+    ///
+    /// A path at or below where a link lands also has the link's name. That
+    /// name counts for what the path means by name (see `Landed::lent`).
     landed: Vec<Node>,
     landed_roots: Vec<(Root, u32)>,
     /// The links each node of `landed` is where they land, by their place.
@@ -262,19 +266,23 @@ pub(super) struct Landed {
     /// Where the link the path ends at is, when it ends at one: what a
     /// delete or a rename acts on, where a read or a write opens `loc`.
     pub(super) itself: Option<Loc>,
-    /// The path as it reads where each link it goes through is, the rest of
-    /// it applied by its spelling: each is a name of the same file
-    /// (`~/.ssh/id_rsa` through a `~/.ssh` that is a link into the
+    /// The path as it reads where each link it goes through is.
+    ///
+    /// The rest of it is applied by its spelling. Each is a name of the same
+    /// file (`~/.ssh/id_rsa` through a `~/.ssh` that is a link into the
     /// workspace).
     pub(super) names: Vec<Loc>,
-    /// The name each link that lands at or above where the path lands gives
-    /// it (`~/.ssh/id_rsa` for `dotfiles/ssh/id_rsa`, with `~/.ssh` a link
-    /// to `dotfiles/ssh`): it counts only for what it means by name, never
-    /// as a place beyond the workspace.
+    /// The name each link that lands at or above the path gives it.
+    ///
+    /// An example is `~/.ssh/id_rsa` for `dotfiles/ssh/id_rsa`, with `~/.ssh`
+    /// a link to `dotfiles/ssh`. Such a name counts only for what it means by
+    /// name, never as a place beyond the workspace.
     pub(super) lent: Vec<Loc>,
     /// How many parts of the path were read before the first link it went
-    /// through: a `..` after them may be applied as the text spells it or
-    /// as the system climbs (see `Resolver::landings`).
+    /// through.
+    ///
+    /// A `..` after them may be applied as the text spells it, or as the
+    /// system climbs (see `Resolver::landings`).
     pub(super) first_hop: Option<usize>,
 }
 

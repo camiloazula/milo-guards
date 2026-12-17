@@ -57,9 +57,10 @@ impl Reader<'_, '_> {
         true
     }
 
-    /// `eval(code)` and the methods that evaluate a string: code of a
-    /// literal is a `Code` act, read again; code fetched from the network
-    /// is downloaded and run; any other is not read.
+    /// `eval(code)` and the methods that evaluate a string.
+    ///
+    /// Code of a literal is a `Code` act, read again. Code fetched from the
+    /// network is downloaded and run. Any other code is not read.
     pub(super) fn eval(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let Some(first) = args.first() else {
             // `x.instance_eval { … }`: the block is read where it is.
@@ -212,9 +213,11 @@ impl Reader<'_, '_> {
         self.reading.acts.extend(acts);
     }
 
-    /// `IO.popen([env,] command, mode, options)`: a string is a line a shell
-    /// reads (`"-"` forks the interpreter itself), an array a program and its
-    /// arguments, an environment first and options last among them.
+    /// `IO.popen([env,] command, mode, options)`.
+    ///
+    /// A string is a line a shell reads, and `"-"` forks the interpreter
+    /// itself. An array is a program and its arguments, with an environment
+    /// first and options last among them.
     pub(super) fn popen(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
         let environed = given

@@ -12,12 +12,15 @@ use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
 impl Split {
-    /// Whether `$PWD` is plain text here: the line has not moved, or moved to
-    /// a name it wrote out that holds no code (`sub`). After a `cd` to one
-    /// that may (`d$(rm -rf ~)`, `d\044(…)`, `"$x"`, a wildcard that matches
-    /// a name the line made: `d*`) it is that name. So it is when the line
-    /// makes `PWD` the physical path (`cd -P`, `set -P`: a link's target is
-    /// the name) or sets `CDPATH` and moves (the folder it finds is the name).
+    /// Whether `$PWD` is plain text here.
+    ///
+    /// It is when the line has not moved, or moved to a name it wrote out
+    /// that holds no code (`sub`). After a `cd` to a name that may hold code,
+    /// `$PWD` is that name. Such names are `d$(rm -rf ~)`, `d\044(…)`, `"$x"`,
+    /// and a wildcard that matches a name the line made (`d*`). The same holds
+    /// when the line makes `PWD` the physical path (`cd -P`, `set -P`). Then a
+    /// link's target is the name. It also holds when the line sets `CDPATH`
+    /// and moves. Then the folder it finds is the name.
     pub(crate) fn pwd_is_plain(&self) -> bool {
         !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
@@ -88,9 +91,9 @@ impl Split {
                 .collect();
             stayed.extend(added.iter().cloned());
         }
-        // The folder holds code when the target does (it replaced the
-        // folder, or was put after it), or when the folder did and the
-        // target was put after it: a join is longer than its target.
+        // The folder holds code when the target does, since it replaced the
+        // folder or was put after it. It also does when the folder did and
+        // the target was put after it: a join is longer than its target.
         // Only the target is read, never the whole folder again.
         let target_text = target.known();
         self.locations.dir_holds_code = match &dir {
@@ -344,9 +347,10 @@ impl Split {
         self.output.unsure_writes.extend(named);
     }
 
-    /// Start what is read next in `target`, as a process started there
-    /// does (a PowerShell job's `-WorkingDirectory`): it is no `cd` of this
-    /// shell, so the caller puts the line back where it was afterwards.
+    /// Start what is read next in `target`, as a process started there does.
+    ///
+    /// An example is a PowerShell job's `-WorkingDirectory`. It is no `cd` of
+    /// this shell, so the caller puts the line back where it was afterwards.
     pub(crate) fn enter(&mut self, target: &Arg, shell: Shell) {
         let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
         let elsewhere = self
@@ -439,10 +443,12 @@ impl Split {
         }
     }
 
-    /// Run what comes next from a folder only known when it runs, `why`, as
-    /// a `cd` there would: the script a program runs in a folder of its own
-    /// choosing (`git submodule foreach`). Put back with
-    /// [`Self::restore_dir`] from a [`Self::dir_snapshot`] taken before.
+    /// Run what comes next from a folder only known when it runs, `why`, as a
+    /// `cd` there would.
+    ///
+    /// It is for the script a program runs in a folder of its own choosing
+    /// (`git submodule foreach`). Put the line back with [`Self::restore_dir`]
+    /// from a [`Self::dir_snapshot`] taken before.
     pub(crate) fn move_unknown(&mut self, why: &str) {
         self.cds.count();
         self.note_moved();
@@ -471,9 +477,11 @@ impl Split {
         }
     }
 
-    /// Put the line back where it was. An action that runs later, set inside
-    /// what ended, is settled by the `cd`s inside it, and the rest of the
-    /// line counts against it as it would against one set before.
+    /// Put the line back where it was.
+    ///
+    /// An action that runs later, set inside what ended, is settled by the
+    /// `cd`s inside it. The rest of the line counts against it as it would
+    /// against one set before.
     pub(crate) fn restore_dir(&mut self, place: SavedLocation) {
         let inside = self.bodies.later.split_off(place.later);
         for mut later in inside {

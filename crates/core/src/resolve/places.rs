@@ -59,13 +59,14 @@ fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
 }
 
 impl Resolver {
-    /// Where `path` lands. It never answers [`Place::Registry`]: a path this
-    /// spelled out is a file path, and the guard that reads the syntax around
-    /// it says when it is not. It answers [`Place::Unknown`] only for a
-    /// Windows spelling that does not say which name it is (a `:` in a part
-    /// before the last, or a part before the last that ends in a space). A
-    /// stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its
-    /// path does.
+    /// Where `path` lands.
+    ///
+    /// It never answers [`Place::Registry`]: a path this spelled out is a
+    /// file path. The guard that reads the syntax around it says when it is
+    /// not. It answers [`Place::Unknown`] only for a Windows spelling that
+    /// does not say which name it is. That is a `:` in a part before the last,
+    /// or a part before the last that ends in a space. A stream
+    /// (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its path does.
     #[must_use]
     pub fn place(&self, path: Spelling<'_>, flavour: Flavour) -> Place {
         self.place_hidden(path, flavour, false)
@@ -74,9 +75,9 @@ impl Resolver {
     /// As [`place`](Self::place), for a pattern that may match hidden names
     /// when `hidden` is set.
     ///
-    /// `hidden` means the shell has `dotglob` (or `globdots`, or
+    /// The flag `hidden` means the shell has `dotglob` (or `globdots`, or
     /// `GLOBIGNORE`) on. So a wildcard matches a leading dot, as it does on
-    /// the `Windows` flavour. `hidden` changes nothing on `Windows`, whose
+    /// the `Windows` flavour. It changes nothing on `Windows`, whose
     /// wildcards always do, and nothing for a path without a wildcard.
     #[must_use]
     pub fn place_hidden(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
@@ -182,9 +183,9 @@ impl Resolver {
     /// them.
     ///
     /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`)
-    /// is judged as every way that part can be read: `.` and `..` as well as
-    /// a name. The most serious place wins. An old shell (bash 3.2, dash)
-    /// expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`, and the guard
+    /// is judged as every way that part can be read. That is `.` and `..` as
+    /// well as a name. The most serious place wins. An old shell (bash 3.2,
+    /// dash) expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`. The guard
     /// cannot know which shell runs the line.
     pub(super) fn place_as(
         &self,
@@ -215,9 +216,10 @@ impl Resolver {
         let mut readings = self.readings(path, flavour, hidden, touch).into_iter();
         let mut best = readings.next().unwrap_or((Place::Unknown, None));
         let mut words = best.1;
-        // With a mount named, a disk's root a reading reaches through it says
-        // more than another top-level folder of the same weight: `/mnt/*`
-        // picks the drives, and `/mnt/c/d` with `/mnt/c` a mount too is `D:`.
+        // With a mount named, a disk's root that a reading reaches through it
+        // says more than another top-level folder of the same weight. So
+        // `/mnt/*` picks the drives, and `/mnt/c/d` with `/mnt/c` a mount too
+        // is `D:`.
         let drive = Place::Top(TopKind::DiskRoot);
         for reading in readings {
             let (place, startup) = reading;
@@ -232,12 +234,14 @@ impl Resolver {
         (best.0, words)
     }
 
-    /// Every place a path can land: where it is read as written, then where
-    /// each other reading of a POSIX pattern part that can match `..` puts it
-    /// (see `place_as`). A guard that asks a different question of the places
-    /// than `place` does (the shell guard asks whether a folder read all the
-    /// way down holds a secret) asks of each, so none keeps its own reading of
-    /// a pattern.
+    /// Every place a path can land.
+    ///
+    /// The first is where it is read as written. Then come the places each
+    /// other reading of a POSIX pattern part that can match `..` puts it (see
+    /// `place_as`). Some guards ask a different question of the places than
+    /// `place` does. The shell guard asks whether a folder read all the way
+    /// down holds a secret. Such a guard asks it of each place, so none keeps
+    /// its own reading of a pattern.
     #[must_use]
     pub fn places(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Vec<Place> {
         let hidden = Dotglob::from(hidden);
@@ -273,11 +277,11 @@ impl Resolver {
         if flavour == Flavour::Posix && matches!(path, Spelling::Plain(text) if through_fd(text)) {
             places.push((Place::Unknown, None));
         }
-        // An administrative share is a disk, which may be this machine's
-        // (see `share_drive`), and a share as spelled, which is outside: the
+        // An administrative share is a disk, which may be this machine's (see
+        // `share_drive`). It is also a share as spelled, which is outside. The
         // more serious wins. A share of the caller's own is read as spelled
-        // (see `on_callers_share`), and as the disk too unless that is a
-        // path of the workspace: the caller's own place, whatever the disk.
+        // (see `on_callers_share`). It is read as the disk too, unless that is
+        // a path of the workspace: the caller's own place, whatever the disk.
         if let Spelling::Plain(text) = path {
             if flavour == Flavour::Windows && disk_share(text) {
                 let own = share_of(text).is_some_and(|(share, _)| self.on_callers_share(&share));
@@ -452,9 +456,9 @@ impl Resolver {
             let strip = stripped.as_ref().unwrap_or(loc);
             match self.picks_protected(strip, tail, matching, &place, touch.holding) {
                 Some(words) => Place::Protected(words),
-                // A pattern that spells a secret the caller named out (`rm
-                // 'app/[id]/secret.json'`) is that secret: a shell hands it
-                // on as written when it matches nothing, and a quoted word is
+                // A pattern that spells out a secret the caller named (`rm
+                // 'app/[id]/secret.json'`) is that secret. A shell hands it
+                // on as written when it matches nothing. A quoted word is
                 // that name.
                 None => named.map_or(place, |words| {
                     Place::Sensitive(words.clone(), Sensitivity::Secret)
@@ -477,8 +481,8 @@ impl Resolver {
     /// is none. For a pattern it also holds the text of each part from there
     /// on. `None` among them is a landing past the budget.
     ///
-    /// Each part holding a wildcard stands for one entry, so a `..` after it
-    /// (`src/*/../../x`) still climbs; what a pattern matches lies in the
+    /// Each part holding a wildcard stands for one entry. So a `..` after it
+    /// (`src/*/../../x`) still climbs. What a pattern matches lies in the
     /// folder before its first wildcard part that no `..` cancels.
     pub(super) fn cuts(
         &self,
@@ -658,10 +662,11 @@ impl Resolver {
         landings
     }
 
-    /// Every location `path` names, each made absolute and landed (see
-    /// [`landings`](Self::landings)), with each name it has on the way, each
-    /// a link lends it and the link it ends at: `None` among them for a
-    /// landing that cannot be finished.
+    /// Every location `path` names, each made absolute and landed.
+    ///
+    /// See [`landings`](Self::landings). Each comes with each name it has on
+    /// the way, each name a link lends it, and the link it ends at. A `None`
+    /// among them is a landing that cannot be finished.
     pub(super) fn locations(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Loc>> {
         let mut locations = Vec::new();
         for landed in self.landings(path, flavour) {
@@ -683,8 +688,9 @@ impl Resolver {
     /// Each is where the drive lands, with what is left of the pattern
     /// there. `None` is one past the budget. It is empty for a path that is
     /// no pattern, and when no mount is named.
-    /// [`picked`](Self::picked), of the drives in a mount alone: a link a
-    /// pattern can pick is read as a name.
+    ///
+    /// It is [`picked`](Self::picked), of the drives in a mount alone. A link
+    /// a pattern can pick is read as a name.
     pub(super) fn picked_drives(
         &self,
         path: Spelling<'_>,
@@ -765,9 +771,11 @@ pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
     )
 }
 
-/// Whether `found`, the place a name a link lends a path gives it, means
-/// something by the name alone: a key or another sensitive place, a
-/// protected path, a file a tool runs on its own.
+/// Whether a place a link lends a path, by its name, means something by the
+/// name alone.
+///
+/// The place is `found`. It counts when it is a key or another sensitive
+/// place, a protected path, or a file a tool runs on its own.
 pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool {
     matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
 }

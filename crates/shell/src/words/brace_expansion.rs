@@ -26,9 +26,10 @@ mod ansi_c_strings;
 use ansi_c_strings::ansi_c;
 pub(crate) use ansi_c_strings::{ansi_text, ansi_word};
 
-/// The most words one brace word is expanded into: a bigger one is read as
-/// a word only known when the line runs (a path operand, as the folder before
-/// its first list).
+/// The most words one brace word is expanded into.
+///
+/// A bigger one is read as a word only known when the line runs. As a path
+/// operand, that is the folder before its first list.
 const MAX_BRACES: usize = 256;
 
 /// The most brace lists in one word that are expanded.
@@ -49,9 +50,11 @@ const MAX_APPROXIMATED: usize = 1024;
 /// in a word being spelled out: no character of the word is it.
 const EMPTY: char = '\u{fdd0}';
 
-/// What stands for an expansion that is only known when the line runs
-/// (`$x`, `${x:-y}`), and for one that runs a command (`$(…)`, a backtick,
-/// `<(…)`), in a word being spelled out.
+/// What stands for some expansions in a word being spelled out.
+///
+/// It stands for an expansion that is only known when the line runs (`$x`,
+/// `${x:-y}`). It also stands for one that runs a command (`$(…)`, a
+/// backtick, `<(…)`).
 const HOLE: char = '\u{fdd1}';
 const HOLE_RUNS: char = '\u{fdd2}';
 
@@ -68,9 +71,10 @@ pub(crate) enum BraceSpelling {
     /// The other lists are any and nothing. The order and the pairing of the
     /// words are lost. So the word is also one the guard does not spell out.
     Alone(Vec<BraceWord>),
-    /// A word that does have a list or a sequence, and cannot be read: too
-    /// long to read one element at a time, or in a form the guard does not
-    /// model (zsh's `{a-z}`, ksh's `{1..3%d}`).
+    /// A word that does have a list or a sequence, and cannot be read.
+    ///
+    /// It is too long to read one element at a time, or in a form the guard
+    /// does not model (zsh's `{a-z}`, ksh's `{1..3%d}`).
     Unknown,
 }
 
@@ -223,9 +227,11 @@ fn may_list(text: &str) -> bool {
     text.contains('{') && text.contains([',', '.', '-'])
 }
 
-/// Whether the bare braces of `chars`, none of which makes a list or a
-/// sequence, are a form zsh with `BRACE_CCL` (`{a-z}`) or ksh93 (`{1..3%d}`)
-/// reads as words: not modelled, so a word with one is not read.
+/// Whether the bare braces of `chars` are a form some shell reads as words.
+///
+/// None of the braces makes a list or a sequence. The forms are zsh's with
+/// `BRACE_CCL` (`{a-z}`) and ksh93's (`{1..3%d}`). They are not modelled, so
+/// a word with one is not read.
 fn unformed(chars: &[(char, bool)]) -> bool {
     let mut at = 0;
     while let Some(open) = chars
@@ -399,9 +405,11 @@ fn hole(chars: &mut Vec<(char, bool)>, region: Vec<(char, bool)>, spelling: bool
     chars.push((if runs { HOLE_RUNS } else { HOLE }, false));
 }
 
-/// Take the rest of the expansion after a `$` that has been read off
-/// `iter` into `chars`, none of it bare: `${…}` and `$(…)` up to their end,
-/// and a name or a one-character parameter.
+/// Take the rest of the expansion after a `$` that has been read off `iter`
+/// into `chars`, none of it bare.
+///
+/// That is `${…}` and `$(…)` up to their end, and a name or a one-character
+/// parameter.
 fn skip_expansion(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -822,9 +830,10 @@ fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, Group)> {
     None
 }
 
-/// What is between the braces of a sequence expression, when `inner` is one:
-/// all of it bare, with no brace or comma, and two integers or two single
-/// characters, and an integer step ([`crate::path::sequence`]).
+/// What is between the braces of a sequence expression, when `inner` is one.
+///
+/// It must all be bare, with no brace or comma. It holds two integers or two
+/// single characters, and an integer step ([`crate::path::sequence`]).
 fn sequence_text(inner: &[(char, bool)]) -> Option<String> {
     if inner
         .iter()

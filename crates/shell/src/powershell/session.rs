@@ -495,9 +495,9 @@ impl Walker<'_> {
                 set.push((name, value));
             }
         }
-        // `NODE_OPTIONS` is node's: the program it starts is judged by it
-        // when it is node, a runner that starts it, a shell or a wrapper
-        // that starts programs, or only known when it runs.
+        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
+        // it is node, a runner that starts it, or a shell or a wrapper that
+        // starts programs. So is a program only known when it runs.
         let starts_node = launch::starts_node(unit);
         for (name, value) in set {
             // The program it starts reads the others from its environment
@@ -529,11 +529,11 @@ impl Walker<'_> {
     /// known when it runs (see `Variables::reassign`), here and in a cmd the
     /// line starts.
     ///
-    /// Each word is read as the walk reads it, its escapes and quotes taken
-    /// off (`` Env`:TEMP ``, a here-string). It is read only where a cmdlet
-    /// changes an item: the paths and names of an item or content cmdlet,
-    /// and what the stages before it in its pipeline hand it. A read
-    /// (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
+    /// Each word is read as the walk reads it, with its escapes and quotes
+    /// taken off (`` Env`:TEMP ``, a here-string). It is read only where a
+    /// cmdlet changes an item. That is the paths and names of an item or
+    /// content cmdlet, and what the stages before it in its pipeline hand it.
+    /// A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
     ///
     /// What each word changes:
     /// - a name written out changes that variable;
@@ -834,10 +834,11 @@ impl Walker<'_> {
         defaults
     }
 
-    /// Whether a method call adds an entry to `$PSDefaultParameterValues`
-    /// (`.Add(key, value)`, `.set_Item(key, value)`); as for an assignment
-    /// (see [`Self::sets_defaults`]), a value that may be a block only known
-    /// when it runs is unknown.
+    /// Whether a method call adds an entry to `$PSDefaultParameterValues`.
+    ///
+    /// Such calls are `.Add(key, value)` and `.set_Item(key, value)`. As for
+    /// an assignment (see [`Self::sets_defaults`]), a value that may be a
+    /// block only known when it runs is unknown.
     pub(super) fn adds_default(&mut self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();

@@ -25,9 +25,9 @@ impl Walker<'_> {
         let program = self.name(name);
         let mut keys = Vec::new();
         for (at, program) in self.readings(&program, node).into_iter().enumerate() {
-            // What an alias may run instead may not run at all: the name
-            // may still be its own program (the alias set in a branch, or
-            // refused, as a read-only built-in one is).
+            // What an alias may run instead may not run at all. The name may
+            // still be its own program: the alias may be set in a branch, or
+            // refused, as a read-only built-in one is.
             let instead = usize::from(at > 0);
             keys.extend(self.with_branches(instead, |walker| {
                 walker.reading(node, stage, program, at == 0)
@@ -170,16 +170,20 @@ impl Walker<'_> {
     }
 
     /// Whether `node` is a script block written out, or a variable the line
-    /// sets to one before it (`$sb = { … }; Invoke-Command $sb`): the block is
-    /// read where it is written.
+    /// sets to one before it.
+    ///
+    /// An example is `$sb = { … }; Invoke-Command $sb`. The block is read
+    /// where it is written.
     pub(super) fn block(&self, node: Node<'_>) -> bool {
         is_script_block(node)
             || self.variables.held(node, self.source) == Some(variables::Held::Block)
     }
 
-    /// Note that each of `names` holds what the units from `first` on print
-    /// and what the variables `uses` hold, for the rule that follows a
-    /// secret into a variable (`$k = Get-Content .env`).
+    /// Note that each of `names` holds what the units from `first` on print,
+    /// and what the variables `uses` hold.
+    ///
+    /// This is for the rule that follows a secret into a variable (`$k =
+    /// Get-Content .env`).
     pub(super) fn hold(&mut self, names: &[String], first: usize, uses: Vec<String>) {
         let inside = first..self.split.output.units.len();
         for name in names {
@@ -250,9 +254,9 @@ impl Walker<'_> {
     /// `switch -File f`: the lines of `f`, read as a `Get-Content` of it.
     ///
     /// The grammar keeps the file as text, so the command is read again from
-    /// it. (`"$HOME\.ssh\id_rsa"` is a string the reader resolves.) It is
-    /// read as a script one level deeper. That counts against the budget of
-    /// what is read again.
+    /// it. For example `"$HOME\.ssh\id_rsa"` is a string the reader resolves.
+    /// It is read as a script one level deeper. That counts against the
+    /// budget of what is read again.
     pub(super) fn switch_file(&mut self, condition: Node<'_>) {
         let Some(file) = condition
             .named_child(0)

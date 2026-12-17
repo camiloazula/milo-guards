@@ -12,9 +12,11 @@
 /// The reason of a spelling that two clients may read as two hosts.
 pub(crate) const ODD: &str = "is spelled in a way clients read differently";
 
-/// What is odd about how `text` (an `http` or `https` URL, `scheme` its
-/// scheme) is spelled, or `None` when it is the plain `scheme://host…`.
-/// `ipv4` is whether the parser read the host as an IPv4 address.
+/// What is odd about how `text` is spelled.
+///
+/// The `text` is an `http` or `https` URL, and `scheme` its scheme. It is
+/// `None` when it is the plain `scheme://host…`. The flag `ipv4` is whether
+/// the parser read the host as an IPv4 address.
 pub(crate) fn odd(text: &str, scheme: &str, ipv4: bool) -> Option<&'static str> {
     let Some(rest) = text.get(scheme.len() + 1..) else {
         return Some(ODD);
@@ -41,11 +43,13 @@ pub(crate) fn odd(text: &str, scheme: &str, ipv4: bool) -> Option<&'static str> 
     odd_host(host, ipv4)
 }
 
-/// What is odd about how a host is written, `host` as written with or
-/// without its port, or `None` when every client reads it as the parser
-/// does. `ipv4` is whether the parser read it as an IPv4 address. The URL
-/// guard reads the host of an `http` or `https` URL with it, and
-/// `judge_address` the address it is given, so the two never differ on one.
+/// What is odd about how a host is written.
+///
+/// The `host` is as written, with or without its port. It is `None` when
+/// every client reads it as the parser does. The flag `ipv4` is whether the
+/// parser read it as an IPv4 address. The URL guard reads the host of an
+/// `http` or `https` URL with it. The function `judge_address` reads the
+/// address it is given with it. So the two never differ on one.
 pub(crate) fn odd_host(host: &str, ipv4: bool) -> Option<&'static str> {
     // A percent-encoded host is read by the parser and left alone by a
     // client that treats the host as plain text.
@@ -58,8 +62,11 @@ pub(crate) fn odd_host(host: &str, ipv4: bool) -> Option<&'static str> {
     None
 }
 
-/// The host of `text` as it is written, between the last `@` of the authority
-/// and its port (an IP literal in brackets is returned whole): `None` when there is no `://` to start an authority at.
+/// The host of `text` as it is written.
+///
+/// It is between the last `@` of the authority and its port. An IP literal in
+/// brackets is returned whole. It is `None` when there is no `://` to start
+/// an authority at.
 pub(crate) fn written_host(text: &str) -> Option<&str> {
     let (_, after) = text.split_once("://")?;
     let end = after.find(['/', '?', '#', '\\']).unwrap_or(after.len());
@@ -95,9 +102,9 @@ pub(crate) fn idna2003(host: &str) -> Option<String> {
 /// Whether `text` is four decimal numbers from 0 to 255 with no leading zero.
 ///
 /// That is the one spelling of an IPv4 address every client reads the same
-/// way. `010.0.0.1` is
-/// `8.0.0.1` to the parser and to `inet_aton`, and `10.0.0.1` to a client
-/// that reads every number as decimal.
+/// way. The address `010.0.0.1` is `8.0.0.1` to the parser and to
+/// `inet_aton`. It is `10.0.0.1` to a client that reads every number as
+/// decimal.
 fn plain_ipv4(text: &str) -> bool {
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 4

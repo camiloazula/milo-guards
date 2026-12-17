@@ -95,8 +95,10 @@ pub(crate) fn in_shell(wrappers: &[String], flag: Flag) -> bool {
 }
 
 /// Whether giving the variable `name` the value `value` switches the option
-/// on: a `GLOBIGNORE` that is not known to be empty, or a `BASHOPTS` that
-/// lists `dotglob` or is not known.
+/// on.
+///
+/// It does for a `GLOBIGNORE` that is not known to be empty. It does for a
+/// `BASHOPTS` that lists `dotglob` or is not known.
 pub(crate) fn hides(name: &str, value: Option<&Arg>) -> bool {
     match (name, value) {
         (GLOBIGNORE, value) => value.is_some_and(|value| value.known() != Some("")),

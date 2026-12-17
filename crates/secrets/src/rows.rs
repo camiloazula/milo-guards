@@ -1,13 +1,15 @@
-//! The table of shapes: one row per kind of secret or personal data that a
-//! regular expression can find, each with the rule it breaks, the reason a
-//! prompt shows, and the check that turns a candidate into a finding.
+//! The table of shapes.
+//!
+//! There is one row per kind of secret or personal data that a regular
+//! expression can find. Each row has the rule it breaks, the reason a prompt
+//! shows, and the check that turns a candidate into a finding.
 //!
 //! The rows are written from each provider's published description of its
 //! own format: the prefix, the length, the alphabet. A row never decides on
-//! the shape alone when the shape is common: a card number must pass the
-//! Luhn check, a Basic header must decode to `user:password`, an address
-//! must be public. Rows are in two groups, secrets and personal data, and
-//! within each the order is the order of precedence when two overlap.
+//! the shape alone when the shape is common. A card number must pass the
+//! Luhn check, a Basic header must decode to `user:password`, and an address
+//! must be public. Rows are in two groups, secrets and personal data. Within
+//! each, the order is the order of precedence when two overlap.
 
 use std::sync::OnceLock;
 
@@ -64,8 +66,9 @@ struct Spec {
     /// Whether the secret must stand alone: no ASCII letter or digit
     /// touching it on either side.
     alone: bool,
-    /// Whether the pattern also runs over the text as it was written, where
-    /// an escape is not what it stands for: a `%2F` in a password is not
+    /// Whether the pattern also runs over the text as it was written.
+    ///
+    /// There an escape is not what it stands for: a `%2F` in a password is not
     /// the `/` that ends it. The read text is still run, to find what is
     /// written in escapes.
     raw: bool,
@@ -305,14 +308,14 @@ fn telegram(candidate: &Candidate<'_>) -> bool {
 /// A Discord bot token: its first part is the base64url of a user's id, it
 /// varies as a signature does, and it is not the tail of a longer word.
 ///
-/// Up to three letters or digits may touch its front: a decoy match
+/// Up to three letters or digits may touch its front. A decoy match
 /// (`NMTIz…`) starts one letter too early, and that letter must not hide the
-/// token that begins after it. Four or more are a longer id of which this
-/// is only a tail (an id's digits come in groups of four characters). A
-/// letter or digit after it is a longer third part. Only the run of letters
-/// and digits counts. The base64url of an id made of digits never holds `_`
-/// or `-`. So one that touches the token proves it is not the tail of a
-/// longer id (`token_…`, `my-bot-…`), and the run stops there.
+/// token that begins after it. Four or more are a longer id of which this is
+/// only a tail. An id's digits come in groups of four characters. A letter or
+/// digit after it is a longer third part. Only the run of letters and digits
+/// counts. The base64url of an id made of digits never holds `_` or `-`. So
+/// one that touches the token proves it is not the tail of a longer id
+/// (`token_…`, `my-bot-…`), and the run stops there.
 fn discord_bot(candidate: &Candidate<'_>) -> bool {
     let glued = candidate
         .text

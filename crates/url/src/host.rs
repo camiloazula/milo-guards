@@ -1,10 +1,10 @@
 //! Where a host points, judged by the host the parser read and never by how
 //! the URL spelled it.
 //!
-//! The rule is a whitelist: a host is public only when it is a name that
+//! The rule is a whitelist. A host is public only when it is a name that
 //! could be on the public internet, or an address in none of the special
-//! ranges (the IANA special-purpose registries). Anything this cannot place
-//! is a finding, never safe.
+//! ranges. The ranges are those of the IANA special-purpose registries.
+//! Anything this cannot place is a finding, never safe.
 
 use crate::tables::{Endpoint, LOOPBACK_NAME, METADATA, NETWORK_SUFFIXES, REBINDING};
 
@@ -193,8 +193,8 @@ pub(crate) fn name(name: &str) -> Verdict {
         return Verdict::Local(Reach::Rebinding);
     }
     // The top-level name must look like one: letters, or the `xn--` form of
-    // an international one. (A name ending in a number is an IPv4 address
-    // to the parser, never a name.)
+    // an international one. A name ending in a number is an IPv4 address to
+    // the parser, never a name.
     let top = labels.last().copied().unwrap_or_default();
     let letters = (2..=63).contains(&top.len()) && top.bytes().all(|b| b.is_ascii_lowercase());
     if letters || top.starts_with("xn--") {

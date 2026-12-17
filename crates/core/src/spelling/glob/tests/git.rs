@@ -491,8 +491,8 @@ fn each_posix_class_holds_what_it_names() {
 fn a_dash_beside_a_class_or_a_range_is_a_dash() {
     let posix = Flavour::Posix;
     // A dash at the end of a bracket, after a class or after a range, is
-    // itself; a range ends on the character after the dash, and the
-    // dash after it starts nothing.
+    // itself. A range ends on the character after the dash, and the dash
+    // after it starts nothing.
     assert!(matches("[[:digit:]-]x", "-x", posix, false));
     assert!(matches("[[:digit:]-]x", "5x", posix, false));
     assert!(!matches("[[:digit:]-]x", "ax", posix, false));
@@ -619,8 +619,10 @@ fn a_long_run_of_posix_class_openers_is_read() {
 }
 
 /// What each `[` of `pattern` that can be closed reads, the way [`tokens`]
-/// asks `class`; `shared` keeps the marks of failed scans from one `[` to
-/// the next, as `tokens` does, and otherwise each scan starts clean.
+/// asks `class`.
+///
+/// With `shared`, the marks of failed scans are kept from one `[` to the next,
+/// as `tokens` does. Otherwise each scan starts clean.
 
 #[test]
 fn star_dot_star_is_a_catch_all_on_windows_only() {

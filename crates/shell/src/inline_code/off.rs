@@ -45,8 +45,10 @@ pub(crate) fn is_data_url(_specifier: &str) -> bool {
 }
 
 /// Nothing tells a module the workspace owns from one outside it, or one
-/// downloaded, so every module an option or a `PYTHONPATH` names counts as
-/// outside it: the line is `unknown`.
+/// downloaded.
+///
+/// So every module an option or a `PYTHONPATH` names counts as outside it.
+/// The line is `unknown`.
 pub(crate) fn is_foreign_module(_specifier: &str) -> bool {
     true
 }

@@ -1,6 +1,8 @@
-//! The data tables a path is looked up in: the devices, the sensitive
-//! places under a home directory, the keys and folders a system keeps, and
-//! what `/dev` and `/proc` leave readable.
+//! The data tables a path is looked up in.
+//!
+//! They hold the devices, the sensitive places under a home directory, the
+//! keys and folders a system keeps, and what `/dev` and `/proc` leave
+//! readable.
 
 use crate::Sensitivity;
 

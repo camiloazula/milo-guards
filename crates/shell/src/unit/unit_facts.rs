@@ -3,17 +3,22 @@
 /// What the line was like where the unit stands.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Standing {
-    /// Whether an earlier unit in the line turned on a shell option that
-    /// lets a wildcard match a leading dot (`shopt -s dotglob`, `setopt
-    /// globdots`, a non-empty `GLOBIGNORE`): its patterns can match `.git`.
+    /// Whether an earlier unit turned on a shell option that lets a wildcard
+    /// match a leading dot.
+    ///
+    /// Such options are `shopt -s dotglob`, `setopt globdots` and a non-empty
+    /// `GLOBIGNORE`. Then its patterns can match `.git`.
     pub(crate) hidden: bool,
-    /// Whether it sits in a loop or a function body, which runs it again
-    /// with other values: a variable it reads can name a different thing
-    /// each time, so every one of them together.
+    /// Whether it sits in a loop or a function body, which runs it again with
+    /// other values.
+    ///
+    /// A variable it reads can name a different thing each time, so it stands
+    /// for every one of them together.
     pub(crate) repeated: bool,
     /// Whether the plain `cd`s before it that may have failed left the line
-    /// in more folders than the guard follows (see [`Locations::adrift`]): it
-    /// may then be in a folder only known when it runs.
+    /// in more folders than the guard follows (see [`Locations::adrift`]).
+    ///
+    /// It may then be in a folder only known when it runs.
     pub(crate) adrift: bool,
 }
 
@@ -48,10 +53,11 @@ pub(crate) struct Form {
     /// `'time'`, `\time`). It is meant too when the shell has no such word
     /// (dash). Its first word is the program to run, whatever it looks like.
     pub(crate) plain_time: bool,
-    /// Whether it is `exec` with no command to run, only options (`exec`,
-    /// `exec -a name`, `exec --`, `exec -c -l`): its redirects are the
-    /// shell's own for the rest of the line. Set once, when the unit is
-    /// added, so asking is no read of its arguments.
+    /// Whether it is `exec` with no command to run, only options.
+    ///
+    /// Examples are `exec`, `exec -a name`, `exec --` and `exec -c -l`. Its
+    /// redirects are the shell's own for the rest of the line. It is set once,
+    /// when the unit is added, so asking is no read of its arguments.
     pub(crate) bare_exec: bool,
     /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`, `. x`).
     ///

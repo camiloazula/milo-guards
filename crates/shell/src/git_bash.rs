@@ -287,9 +287,12 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
     changed.then_some(read)
 }
 
-/// A switch with a value that is a path of a drive (`-d:/c/Users/me`,
-/// `/f:/cygdrive/c/x`, `/LOG+:/c/x`) as the program is given it, with the value `C:/…` and
-/// the switch `/` where the program takes either.
+/// A switch with a value that is a path of a drive, as the program is given
+/// it.
+///
+/// Examples are `-d:/c/Users/me`, `/f:/cygdrive/c/x` and `/LOG+:/c/x`. The
+/// value becomes `C:/…`. The switch becomes `/` where the program takes
+/// either.
 fn switch_value(text: &str, dashed: bool) -> Option<String> {
     let (head, value) = text.split_once(':')?;
     let name = head.strip_prefix(['-', '/'])?;
@@ -306,9 +309,9 @@ fn switch_value(text: &str, dashed: bool) -> Option<String> {
 /// The path Git Bash hands a Windows program for a word `text` written with one `/`.
 ///
 /// That is the drive's root for `/d`, and below Git for Windows's folder for
-/// any other name (`/etc`). `None` for a word that is an option with a value
-/// (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for a
-/// path.
+/// any other name (`/etc`). It is `None` for a word that is an option with a
+/// value (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for
+/// a path.
 fn handed_on(text: &str) -> Option<String> {
     let name = text.strip_prefix('/')?;
     if name.contains([':', '=', '?']) {

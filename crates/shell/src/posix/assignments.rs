@@ -119,9 +119,11 @@ fn default_set(text: &str) -> Option<String> {
         .then(|| name.to_string())
 }
 
-/// The variables a nameref declaration (`declare -n r=CDPATH`, `typeset
-/// -n`, `local -n`) makes another name for: the name it is given, and,
-/// when that is only known when it runs, `CDPATH`, which moves a `cd`.
+/// The variables a nameref declaration makes another name for.
+///
+/// Such declarations are `declare -n r=CDPATH`, `typeset -n` and `local -n`.
+/// The variable is the name it is given. When that is only known when it
+/// runs, it is also `CDPATH`, which moves a `cd`.
 fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     let mut cursor = node.walk();
     let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -216,9 +218,9 @@ pub(super) struct Declared {
 
 /// The variable a word of a declaration names, as the shell reads it.
 ///
-/// The name is before an `=` or `+=`, without a subscript. `None` for a word
-/// that names no variable. `Some(None)` for a name only known when it runs,
-/// which may be any.
+/// The name is before an `=` or `+=`, without a subscript. It is `None` for a
+/// word that names no variable. It is `Some(None)` for a name only known when
+/// it runs, which may be any.
 pub(super) fn declared_name(word: &Arg) -> Option<Name> {
     let text = word.text();
     let name = text.split('=').next().unwrap_or(text);
@@ -324,9 +326,9 @@ pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
 
 /// The builtin `program` is once `builtin` and `command` in front of it are off.
 ///
-/// With it comes where its own words start in `args`. `builtin` takes a `--`
-/// before the name, as `command` takes its options. `None` for `command -v`
-/// and `-V`, which only say what a name is.
+/// With it comes where its own words start in `args`. The builtin `builtin`
+/// takes a `--` before the name, as `command` takes its options. The answer
+/// is `None` for `command -v` and `-V`, which only say what a name is.
 pub(super) fn behind_builtins<'a>(
     program: Option<&'a str>,
     args: &'a [Arg],
@@ -426,10 +428,12 @@ pub(super) fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
 
 /// Whether the guard keeps the value of the variable `name` for the programs after it.
 ///
-/// An element of an array is the variable. These are kept: the file a shell
-/// runs first, a function a bash imports, `NODE_OPTIONS`, `PYTHONPATH`, the
-/// options of `zip`, and the variables a program reads as arguments or as a
-/// command.
+/// An element of an array is the variable. These are kept:
+/// - the file a shell runs first;
+/// - a function a bash imports;
+/// - `NODE_OPTIONS` and `PYTHONPATH`;
+/// - the options of `zip`;
+/// - the variables a program reads as arguments or as a command.
 fn reads_variable(name: &str) -> bool {
     let name = name.split('[').next().unwrap_or(name);
     shell_startup::named_file(name)
@@ -705,9 +709,14 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     });
 }
 
-/// Whether `body` may set `name`, or define a function, which runs later: an
-/// assignment, `unset`, a loop of the same name, an arithmetic assignment or
-/// increment, `${name:=…}`, or a declaration that mentions it.
+/// Whether `body` may set `name`, or define a function, which runs later.
+///
+/// These may:
+/// - an assignment, or `unset`;
+/// - a loop of the same name;
+/// - an arithmetic assignment or increment;
+/// - `${name:=…}`;
+/// - a declaration that mentions it.
 pub(super) fn reassigns(body: Node<'_>, name: &str, source: &str) -> bool {
     let mut found = false;
     let set = format!("${{{name}");
@@ -755,9 +764,10 @@ pub(super) const CHAINS: [&str; 4] = [
     node_kinds::REDIRECTED_STATEMENT,
 ];
 
-/// The kinds of node that are a statement of their own: the right side of
-/// an `&&` after one runs when it succeeded, whatever a `cd` before it did
-/// (see `Locations::statement`).
+/// The kinds of node that are a statement of their own.
+///
+/// The right side of an `&&` after one runs when it succeeded, whatever a
+/// `cd` before it did (see `Locations::statement`).
 pub(super) const STATEMENTS: [&str; 18] = [
     node_kinds::COMMAND,
     node_kinds::REDIRECTED_STATEMENT,

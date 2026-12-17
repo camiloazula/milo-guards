@@ -216,10 +216,11 @@ impl Loc {
     }
 
     /// Apply `rest` like [`walk`](Self::walk), but with `keep` a `..` is not
-    /// applied: it stays in the parts where it was written, because what it
-    /// names depends on the link before it, which only the disk can say.
-    /// Above the root there is nothing to climb to, so a `..` there is
-    /// dropped either way.
+    /// applied.
+    ///
+    /// The `..` stays in the parts where it was written. What it names depends
+    /// on the link before it, which only the disk can say. Above the root
+    /// there is nothing to climb to, so a `..` there is dropped either way.
     fn walk_dots(mut self, rest: &str, flavour: Flavour, keep: bool) -> Self {
         let names: Vec<&str> = rest.split(flavour.separators()).collect();
         for (at, part) in names.iter().enumerate() {
@@ -363,9 +364,10 @@ enum Writes {
     Below,
 }
 
-/// Whether a harmless folder that holds a protected path is judged as that
-/// path (a read of the folder, a delete of it), or only a path the protected
-/// one is under is (a write into the folder).
+/// How a harmless folder that holds a protected path is judged.
+///
+/// It is judged as that path for a read of the folder or a delete of it. For
+/// a write into the folder, only a path the protected one is under is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holding {
     /// The folder is judged as the protected path it holds.
@@ -433,9 +435,10 @@ struct Workspace {
     /// As the caller spelled it, which is what a guard is handed back.
     spelled: Loc,
     in_sensitive: bool,
-    /// Whether a sensitive place can be inside it (the home directory, or a
-    /// folder holding one, is the workspace): only then is a path in it
-    /// looked up in the sensitive places.
+    /// Whether a sensitive place can be inside it.
+    ///
+    /// It can when the workspace is the home directory, or a folder holding
+    /// one. Only then is a path in it looked up in the sensitive places.
     holds_sensitive: bool,
 }
 
@@ -497,8 +500,10 @@ pub struct Resolver {
     /// home and the system keep what core knows of.
     letters: Vec<char>,
     /// On Windows, the folder of each drive mount, on the root a POSIX `/`
-    /// is read on: a relative POSIX path that climbs above its drive's root
-    /// is in it (Git Bash's `..` from `C:\` is `/`).
+    /// is read on.
+    ///
+    /// A relative POSIX path that climbs above its drive's root is in it. Git
+    /// Bash's `..` from `C:\` is `/`.
     mounts: Vec<Loc>,
     workspaces: Vec<Workspace>,
     temps: Vec<Loc>,

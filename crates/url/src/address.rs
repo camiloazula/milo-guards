@@ -21,12 +21,17 @@ pub(crate) enum Written<'a> {
     },
 }
 
-/// The address `text` holds, or `None` when what is around it is not one of
-/// the forms read: `ADDRESS`, `IPV4:PORT`, `[IPV6]`, `[IPV6]:PORT`, an IPv6
-/// address with no brackets, and an IPv6 address with a zone (`fe80::1%eth0`,
-/// `[fe80::1%eth0]:443`). An IPv6 address has two colons at least, so one
-/// colon is a port; with no brackets, every colon of an IPv6 address is part
-/// of it, and it has no port.
+/// The address `text` holds.
+///
+/// It is `None` when what is around it is not one of the forms read:
+/// - `ADDRESS`, `IPV4:PORT`;
+/// - `[IPV6]`, `[IPV6]:PORT`;
+/// - an IPv6 address with no brackets;
+/// - an IPv6 address with a zone (`fe80::1%eth0`, `[fe80::1%eth0]:443`).
+///
+/// An IPv6 address has two colons at least, so one colon is a port. With no
+/// brackets, every colon of an IPv6 address is part of it, and it has no
+/// port.
 pub(crate) fn split(text: &str) -> Option<Written<'_>> {
     if let Some(inside) = text.strip_prefix('[') {
         let (address, rest) = inside.split_once(']')?;
@@ -45,10 +50,11 @@ pub(crate) fn split(text: &str) -> Option<Written<'_>> {
     }
 }
 
-/// An IPv6 address with its zone, if it has one, taken off: `fe80::1%eth0`
-/// is `fe80::1`, zoned. A zone names a link of this machine and is not
-/// judged; it is one or more ASCII letters, digits, `-`, `_` or `.`, and
-/// anything else after a `%` is not read.
+/// An IPv6 address with its zone, if it has one, taken off.
+///
+/// So `fe80::1%eth0` is `fe80::1`, zoned. A zone names a link of this
+/// machine and is not judged. It is one or more ASCII letters, digits, `-`,
+/// `_` or `.`. Anything else after a `%` is not read.
 fn unzoned(text: &str) -> Option<Written<'_>> {
     let Some((address, zone)) = text.split_once('%') else {
         return Some(Written::V6 {

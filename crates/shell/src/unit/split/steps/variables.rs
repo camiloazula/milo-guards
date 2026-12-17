@@ -30,8 +30,10 @@ impl Split {
     }
 
     /// [`Self::note_argument_variable`], with whether the line `sure`ly gives
-    /// the value (see `Depth::sure`): a value a command is handed for itself
-    /// is not, for it is not what the variable holds after the command.
+    /// the value (see `Depth::sure`).
+    ///
+    /// A value a command is handed for itself is not sure. It is not what the
+    /// variable holds after the command.
     pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
@@ -66,10 +68,12 @@ impl Split {
     }
 
     /// Note the value `value` the line gives the variable `name`, wherever
-    /// the guard keeps it for the programs after: the file a shell runs
-    /// first, `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the
-    /// variables of [`read_as_arguments`]. The name is read in any case when
-    /// `fold` (a Windows shell reads the names of variables so).
+    /// the guard keeps it for the programs after.
+    ///
+    /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
+    /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
+    /// [`read_as_arguments`]. With `fold` the name is read in any case, as a
+    /// Windows shell reads the names of variables.
     pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool, depth: usize) {
         let is = |full: &str| {
             if fold {
@@ -117,10 +121,11 @@ impl Split {
         }
     }
 
-    /// `Depth::sure` for a value the line gives the variable `name`: not
-    /// sure either when the line made `name` read-only or gave it an
-    /// attribute (see `Variables::lock`), whose assignments may fail or give
-    /// another value.
+    /// `Depth::sure` for a value the line gives the variable `name`.
+    ///
+    /// It is not sure either when the line made `name` read-only, or gave it
+    /// an attribute (see `Variables::lock`). Its assignments may then fail or
+    /// give another value.
     pub(crate) fn sure_named(&self, name: &str) -> bool {
         self.depth.sure() && !self.variables.is_locked(name)
     }
@@ -217,7 +222,7 @@ impl Split {
         self.work.scan_credit = credit;
         let mut values: Vec<Arg> = Vec::new();
         // What the variable holds when none of the values the line gave it
-        // is the one it has: the append is to what the environment gave it,
+        // is the one it has. The append is to what the environment gave it,
         // which the guard cannot read for a command line.
         if !given && holds_command_line(name) {
             values.push(Arg::Unknown(source.to_string()));
@@ -279,10 +284,12 @@ impl Split {
                 })
     }
 
-    /// Note a command with an assignment in front of it, of `words`: the
-    /// program and the words after it. It sets a variable for a function the
-    /// line has defined, or defines further on, when one of the first words
-    /// names it (a wrapper, `noglob`, `time`, runs the word after it).
+    /// Note a command with an assignment in front of it, of `words`.
+    ///
+    /// The words are the program and the words after it. It sets a variable
+    /// for a function the line has defined, or defines further on, when one
+    /// of the first words names it. A wrapper, `noglob` or `time` runs the
+    /// word after it.
     pub(crate) fn note_prefixed(&mut self, words: &[&str]) {
         // Words that run the word after them, which the shell takes off
         // before the command (`noglob`, `nocorrect`, `-`, `time`), are not

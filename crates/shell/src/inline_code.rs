@@ -140,8 +140,8 @@ impl Code {
 
 /// The inline code an interpreter's own arguments hold, when they say where it is.
 ///
-/// Examples are `python3 -c CODE`, `node -e CODE`, `bun -e CODE` and
-/// `deno eval CODE`. `None` when they do not say. `None` too when what
+/// Examples are `python3 -c CODE`, `node -e CODE`, `bun -e CODE` and `deno
+/// eval CODE`. It is `None` when they do not say. It is `None` too when what
 /// comes before the code cannot be told from the code's own arguments. The
 /// caller then reads the line as it did before.
 pub(crate) fn code(key: &str, args: &[Arg]) -> Option<Code> {
@@ -779,11 +779,14 @@ fn deno_code(args: &[Arg]) -> Option<Code> {
 }
 
 /// Whether an interpreter is only asked to print its version or its help and
-/// exit (`python3 --version`, `node -v`, `deno --help`): it reads no code
-/// from its input and runs none. The flags differ: `-v` is the version for
-/// node and bun and verbose mode for python, which then reads its input. A
-/// flag that is the value of the option before it (`python -W --version`) is
-/// not one, and neither is any after `--`, where the script's name comes.
+/// exit.
+///
+/// Examples are `python3 --version`, `node -v` and `deno --help`. It then
+/// reads no code from its input and runs none. The flags differ. For node and
+/// bun `-v` is the version. For python it is verbose mode, which then reads
+/// its input. A flag that is the value of the option before it (`python -W
+/// --version`) is not one. Nor is any flag after `--`, where the script's
+/// name comes.
 pub(crate) fn prints(key: &str, args: &[Arg]) -> bool {
     // `ruby -v` alone prints its version and quits.
     if (launch::is_ruby(key) || launch::is_irb(key) || key == "pry")
@@ -839,11 +842,11 @@ pub(crate) fn prints(key: &str, args: &[Arg]) -> bool {
             Some(text) if VALUES.contains(&text) || (others && OTHER_VALUES.contains(&text)) => {
                 iter.next();
             }
-            // Their long options too: ruby's `--enable`, `--disable`,
-            // `--dump`, `--encoding`, php's `--define`, `--php-ini`,
-            // `--zend-extension` take the next word whatever it starts with,
-            // and the rest of them are not known one by one. A long option
-            // with its value joined (`--enable=gems`) takes none.
+            // Their long options too. These take the next word, whatever it
+            // starts with: ruby's `--enable`, `--disable`, `--dump`,
+            // `--encoding`, and php's `--define`, `--php-ini`,
+            // `--zend-extension`. The rest of them are not known one by one.
+            // A long option with its value joined (`--enable=gems`) takes none.
             Some(text) if others && text.starts_with("--") && !text.contains('=') => {
                 iter.next();
             }

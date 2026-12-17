@@ -138,8 +138,8 @@ impl Walker<'_> {
             Scan::Found(at) => Some(at),
             Scan::Missing => None,
             // The value holds a `%…%` that may change the quotes and the
-            // operators after it: the line is unknown, and what follows the
-            // first operator outside them is read as written.
+            // operators after it. The line is unknown. What follows the first
+            // operator outside them is read as written.
             Scan::Opaque(at) => {
                 if !self.uncertain {
                     self.split.problem(

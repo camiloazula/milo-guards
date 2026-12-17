@@ -143,10 +143,9 @@ impl Writer {
             {
                 self.verbatim_rest();
             }
-            // A here-string opens at the start of a word, with
-            // nothing but white space after it on its line;
-            // anywhere else the `@` is text and the quote opens a
-            // string (`me@"host"`).
+            // A here-string opens at the start of a word, with nothing but
+            // white space after it on its line. Anywhere else the `@` is
+            // text, and the quote opens a string (`me@"host"`).
             '@' if self.char_at(at + 1).is_some_and(is_quote)
                 && previous.is_none_or(|previous| starts_word(previous) || previous == '=') =>
             {

@@ -12,9 +12,10 @@ use super::tables::BUILTIN_CLASSES;
 use super::Reader;
 
 impl Reader<'_> {
-    /// A call that starts a program and gives it an `env` the code sets is
-    /// `unknown`, unless the environment is written out whole, with every
-    /// name and value known and no name the shell side judges.
+    /// A call that starts a program with an `env` the code sets is `unknown`.
+    ///
+    /// It is not when the environment is written out whole: every name and
+    /// value known, and no name the shell side judges.
     pub(super) fn environed(&mut self, args: &Args<'_>, before: usize) {
         let Some(node) = args
             .keywords
@@ -77,10 +78,11 @@ impl Reader<'_> {
         }
     }
 
-    /// An assignment to `sys.path` (`sys.path = [...]`, `sys.path += [...]`,
-    /// `sys.path[:0] = [...]`) that puts a folder outside the workspace where
-    /// an import looks, or a value only known when it runs: code the reader
-    /// does not follow.
+    /// An assignment to `sys.path` that the reader does not follow.
+    ///
+    /// The forms are `sys.path = [...]`, `sys.path += [...]` and
+    /// `sys.path[:0] = [...]`. It counts when it puts a folder outside the
+    /// workspace where an import looks, or a value only known when it runs.
     pub(super) fn sys_path_assignment(&mut self, node: Node<'_>) {
         let Some(left) = node.child_by_field_name("left") else {
             return;
@@ -148,8 +150,10 @@ impl Reader<'_> {
     }
 
     /// Whether `object` is a module, a name bound to one, a class of the
-    /// language, or a member of one (`os`, `os.path`, `p` after `p = os.path`,
-    /// `Path`, `str`, `sys.modules['os']`, `__import__(name)`).
+    /// language, or a member of one.
+    ///
+    /// Examples are `os`, `os.path`, `p` after `p = os.path`, `Path`, `str`,
+    /// `sys.modules['os']` and `__import__(name)`.
     pub(super) fn is_global_object(&mut self, object: Node<'_>, level: usize) -> bool {
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;

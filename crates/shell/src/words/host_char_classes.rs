@@ -30,9 +30,9 @@
 //!
 //! A POSIX text is `unknown` as well when it holds either of these:
 //! - a space, or a blank some library reads as one, where a scanner may ask
-//!   about it. That is outside quotes and comments; inside a substitution,
-//!   an expansion, or the text of a here-document where it starts a line;
-//!   and in double quotes right after a bare `$`.
+//!   about it. That is outside quotes and comments. It is also inside a
+//!   substitution, an expansion, or the text of a here-document where it
+//!   starts a line. And it is in double quotes right after a bare `$`.
 //! - a character past ASCII in the name of an assignment. zsh reads it as
 //!   one where bash runs a command.
 //!

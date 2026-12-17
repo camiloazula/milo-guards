@@ -50,9 +50,11 @@ impl Reader<'_> {
         }
     }
 
-    /// A call that starts a program and gives it an `env` option the code
-    /// sets is `unknown`, unless the environment is written out whole, with
-    /// every name and value known and no name the shell side judges.
+    /// A call that starts a program with an `env` option the code sets is
+    /// `unknown`.
+    ///
+    /// It is not when the environment is written out whole: every name and
+    /// value known, and no name the shell side judges.
     pub(super) fn environed(&mut self, args: &Args<'_>, before: usize) {
         let mut judged = false;
         for options in args
@@ -113,10 +115,11 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `target` is a member of such an object, other than the few
-    /// members of `process` that change nothing the reader models
-    /// (`process.exitCode`, `process.title`, a variable of `process.env` that
-    /// is not a directory).
+    /// Whether `target` is a member of such an object.
+    ///
+    /// A few members of `process` change nothing the reader models, so they
+    /// do not count. They are `process.exitCode`, `process.title`, and a
+    /// variable of `process.env` that is not a folder.
     pub(super) fn assigns_to_global_member(&mut self, target: Node<'_>, level: usize) -> bool {
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;
@@ -159,9 +162,14 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `object` is a module, a name bound to one, `process`, `Deno`,
-    /// `Bun`, the global object, a builtin class or a `prototype` of one, or
-    /// a `__proto__` or `Object.getPrototypeOf(…)` of anything.
+    /// Whether `object` is a module, the global object, or something like it.
+    ///
+    /// It counts:
+    /// - a module, or a name bound to one;
+    /// - `process`, `Deno` or `Bun`;
+    /// - the global object;
+    /// - a builtin class, or a `prototype` of one;
+    /// - a `__proto__` or `Object.getPrototypeOf(…)` of anything.
     pub(super) fn is_global_object(&mut self, object: Node<'_>, level: usize) -> bool {
         // A `__proto__` anywhere in the chain is a builtin prototype once it
         // is reached from a value (`''.__proto__`).
@@ -212,10 +220,13 @@ impl Reader<'_> {
                 })
     }
 
-    /// `Object.defineProperty(String.prototype, …)`, `Object.assign(path, …)`,
-    /// `Reflect.set(fs, …)`, `Object.setPrototypeOf(…)`: an assignment to a
-    /// member of the first argument, which is code the reader does not follow
-    /// when that is a module or a builtin prototype.
+    /// A call that defines a member of its first argument.
+    ///
+    /// Examples are `Object.defineProperty(String.prototype, …)`,
+    /// `Object.assign(path, …)`, `Reflect.set(fs, …)` and
+    /// `Object.setPrototypeOf(…)`. Each is an assignment to a member of the
+    /// first argument. When that is a module or a builtin prototype, it is
+    /// code the reader does not follow.
     pub(super) fn member_definition(&mut self, call: Node<'_>) {
         let Some(function) = call.child_by_field_name("function") else {
             return;

@@ -21,9 +21,9 @@ fn a_long_argument_list_is_built_in_work_that_grows_with_it() {
 
 #[test]
 fn words_of_several_choices_copy_the_lists_a_few_times_at_most() {
-    // Eight words of two strings each, after and before many of one:
-    // the lists double eight times, and each copy is of what is there,
-    // so the work is at most twice the arguments of the lists made.
+    // Eight words of two strings each, after and before many of one. The
+    // lists double eight times, and each copy is of what is there. So the
+    // work is at most twice the arguments of the lists made.
     for at_end in [false, true] {
         let choices = || vec![Arg::Known("p".to_string()), Arg::Known("q".to_string())];
         let plain = (0..100).map(|_| word("a"));
@@ -127,9 +127,9 @@ fn a_long_word_is_only_known_when_the_code_runs_once_the_budget_is_spent() {
 
 #[test]
 fn long_words_are_held_to_the_bytes_the_lists_may_hold() {
-    // A name of 4 KiB handed as thousands of words: the lists hold at
-    // most the bytes allowed, and the rest are words only known when
-    // the code runs, which hold some 64 bytes of their source each.
+    // A name of 4 KiB handed as thousands of words. The lists hold at most
+    // the bytes allowed. The rest are words only known when the code runs,
+    // and each holds some 64 bytes of its source.
     let long = "x".repeat(4 * 1024);
     let words: Vec<Vec<Arg>> = (0..16_000).map(|_| word(&long)).collect();
     let (lists, _) = argument_lists_counted(words, usize::MAX, &mut Vec::new());

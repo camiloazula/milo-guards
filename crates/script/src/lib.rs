@@ -7,12 +7,12 @@
 //! the agent works in. It says whether the code is safe to run without
 //! asking, or risky and why.
 //!
-//! The code is read by the code reader (`milo-guards-code`), which says what
-//! it is certain to do: the files it deletes, writes, reads and moves, the
+//! The code is read by the code reader (`milo-guards-code`). It says what the
+//! code is certain to do: the files it deletes, writes, reads and moves, the
 //! programs it starts, the code it runs. Each act is judged here against
-//! core's path model. The shell guard judges the same act in the code a line
-//! hands an interpreter in the same way, with the same rule names and the
-//! same reasons:
+//! core's path model. The shell guard judges the same act in the same way,
+//! in the code a line hands an interpreter. It uses the same rule names and
+//! the same reasons:
 //!
 //! - A delete or a move of anything beyond the workspace, the workspace
 //!   itself, a key, a startup file, the repository's history or a protected
@@ -85,9 +85,11 @@ pub use milo_guards_core::{Link, Links, Paths, Protected, ProtectedKind, Secret}
 /// finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One reason code is risky: the rule that found it, what it would do in a
-/// few words a permission prompt can show (`deletes your home directory`),
-/// and the part of the code it is about.
+/// One reason code is risky.
+///
+/// It holds the rule that found it, and the part of the code it is about. It
+/// also says what the code would do, in a few words a permission prompt can
+/// show (`deletes your home directory`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules code is judged by. Each finding names one.
@@ -171,13 +173,17 @@ pub enum Rule {
     /// It never makes the code safe: a safe answer for every target does not
     /// mean the code is safe.
     RunProgram,
-    /// Code the guard does not read: code the reader does not follow, a path,
-    /// a program or a directory only known when the code runs, and code it
-    /// does not understand whole in which it found nothing worse.
+    /// Code the guard does not read.
+    ///
+    /// That is code the reader does not follow, and a path, a program or a
+    /// folder only known when the code runs. It is also code it does not
+    /// understand whole, in which it found nothing worse.
     Unknown,
-    /// Code that cannot be read: longer than [`MAX_LEN`], nested too deeply,
-    /// running code inside code too deeply, that does not parse, or that the
-    /// reader stops on (`takes too long to read`).
+    /// Code that cannot be read.
+    ///
+    /// It is longer than [`MAX_LEN`], nested too deeply, or runs code inside
+    /// code too deeply. Or it does not parse, or the reader stops on it
+    /// (`takes too long to read`).
     Unreadable,
 }
 
@@ -236,10 +242,12 @@ pub enum TargetShell {
     Cmd,
 }
 
-/// The shell the targets of [`Rule::RunProgram`] findings are lines of, on
-/// the machine `paths` describe: [`TargetShell::Cmd`] on Windows (a Windows
-/// home directory, as core's path model tells the machines apart),
-/// [`TargetShell::Posix`] on any other.
+/// The shell that [`Rule::RunProgram`] targets are lines of, on the machine
+/// `paths` describe.
+///
+/// It is [`TargetShell::Cmd`] on Windows, and [`TargetShell::Posix`] on any
+/// other. A Windows home directory makes it Windows, as core's path model
+/// tells the machines apart.
 ///
 /// ```
 /// use milo_guards_script::{target_shell, Paths, TargetShell};

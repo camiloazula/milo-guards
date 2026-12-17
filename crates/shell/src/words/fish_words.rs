@@ -15,8 +15,8 @@
 //! do so exactly, which the caller makes `unknown`.
 //!
 //! An escape is spelled out only when it is one character that no shell
-//! reads as more than itself: a letter, a digit, or one of `/ . - _ : @ + ,`.
-//! It is spelled as that character. A backslash goes before it when it
+//! reads as more than itself. That is a letter, a digit, or one of
+//! `/ . - _ : @ + ,`, spelled as itself. A backslash goes before it when it
 //! stands in the name of a word that has an `=`. Fish takes no such word for
 //! an assignment, and the grammar would, as plain text.
 //!
@@ -314,8 +314,8 @@ impl<'a> Speller<'a> {
                 && !self.out.ends_with(['<', '>', '&', '|'])
                 && self.chars.peek().is_some_and(|next| in_word(*next)) =>
             {
-                // fish 3.4 and later: an `&` before a character of a word,
-                // in a word, is part of it; an earlier fish ends the word
+                // In fish 3.4 and later, an `&` before a character of a word,
+                // in a word, is part of it. An earlier fish ends the word
                 // there and puts the command in the background. The guard
                 // cannot know which fish runs the line.
                 return Err(Fail::Unsure);
@@ -462,8 +462,8 @@ fn end_word(
     words.modified = false;
     if word.command {
         let text = out.get(word.start..).ok_or(Fail::Unsure)?;
-        // fish reads a quoted or escaped `begin` or `end` as the keyword, and
-        // the grammar reads a command of that name: a block is not told from
+        // fish reads a quoted or escaped `begin` or `end` as the keyword. The
+        // grammar reads a command of that name. So a block is not told from
         // what it opens and closes with.
         if !word.plain && is_keyword(text) {
             return Err(Fail::Unsure);

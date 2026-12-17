@@ -1,6 +1,8 @@
-//! Script blocks a cmdlet runs: one written out where it stands is read by
-//! the walk; one that comes from anywhere else (`$b`, `(Get-Block)`,
-//! `[scriptblock]::Create($code)`) is code the guard does not read.
+//! Script blocks a cmdlet runs.
+//!
+//! One written out where it stands is read by the walk. One that comes from
+//! anywhere else (`$b`, `(Get-Block)`, `[scriptblock]::Create($code)`) is
+//! code the guard does not read.
 
 use std::iter::Peekable;
 
@@ -22,9 +24,10 @@ pub(super) use self::hooks::{
 use self::tables::{Cmdlet, Positional, Properties, CMDLETS, PLAIN_MEMBERS, PROPERTIES};
 pub(super) use self::tables::{HOOKS, SHARED_VALUES, WRAPPERS};
 
-/// What the grammar says of an argument, beside its value: the walk flattens
-/// a comma list into one argument each, and a block or a splat is told by
-/// its node, not by its text.
+/// What the grammar says of an argument, beside its value.
+///
+/// The walk flattens a comma list into one argument each. A block or a splat
+/// is told by its node, not by its text.
 #[derive(Clone, Copy, Default)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -41,9 +44,11 @@ pub(super) struct Shape {
     /// Holds a `Get-Process` listing, which the rules for stopping processes
     /// judge (`Stop-Process -Id (Get-Process node).Id`).
     pub listing: bool,
-    /// Cannot be a script block only known when it runs: text, a number, a
-    /// word, a block written out, a table of them, or a variable the line
-    /// sets to one (see [`super::variables::Variables::inert`]).
+    /// Cannot be a script block only known when it runs.
+    ///
+    /// That is text, a number, a word, a block written out, or a table of
+    /// them. It is also a variable the line sets to one (see
+    /// [`super::variables::Variables::inert`]).
     pub plain: bool,
 }
 
@@ -335,9 +340,11 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     }
 }
 
-/// A property given to `Sort-Object`, `Select-Object` and the like, by name
-/// or by position, is a name, or a block it runs on each item, written out or
-/// in a calculated property (`@{e={ … }}`). One that may be a block only
+/// A property given to `Sort-Object`, `Select-Object` and the like, by name or
+/// by position.
+///
+/// It is a name, or a block it runs on each item. The block is written out,
+/// or in a calculated property (`@{e={ … }}`). One that may be a block only
 /// known when it runs (`Sort-Object $b`, `@{e=$b}`, a splat) is unknown.
 fn properties(
     split: &mut Split,
@@ -739,9 +746,11 @@ pub(super) fn stops_process(method: &str) -> bool {
 }
 
 /// The parameters a default value may be given for (`'*:Encoding'`) that
-/// never take a script block: the common ones, and the ones of everyday
-/// cmdlets that take text, a number or a switch. Any other may be a
-/// parameter of some command that runs a block.
+/// never take a script block.
+///
+/// They are the common ones, and the ones of everyday cmdlets that take text,
+/// a number or a switch. Any other may be a parameter of some command that
+/// runs a block.
 const PLAIN_DEFAULTS: [&str; 24] = [
     "encoding",
     "force",

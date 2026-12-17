@@ -145,11 +145,12 @@ pub(super) fn bare(part: &str) -> bool {
 
 /// Whether the path `folder` is a place on the [`STARTUP`] list.
 ///
-/// For a pattern, `folder` is the folder before its first wildcard part, and
-/// `tail` the pattern's parts from there. It is on the list when one of its
-/// places is among its names, or a pattern can pick one below it. `below`
-/// asks for more: that a write can replace anything below the path. Then a
-/// path that ends in the first names of a place holds it.
+/// For a pattern, `folder` is the folder before its first wildcard part,
+/// and `tail` the pattern's parts from there. It is on the list when one
+/// of its places is among its names, or a pattern can pick one below it.
+/// The flag `below` asks for more: that a write can replace anything
+/// below the path. Then a path that ends in the first names of a place
+/// holds it.
 pub(super) fn runs_on_its_own(
     folder: &Loc,
     tail: Option<&[String]>,

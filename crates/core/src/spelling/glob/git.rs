@@ -48,10 +48,14 @@ pub(super) const GIT_FILES: [&str; 8] = [
     "pack-0.idx",
 ];
 
-/// Folders below the top level whose loss takes history with it: the packs
-/// (`objects/pack`), every branch tip and its reflog (`refs/heads`,
-/// `logs/refs/heads`), the tags, the remote-tracking branches and the default
-/// remote, `origin`, which is as well known as `main`.
+/// Folders below the top level whose loss takes history with it.
+///
+/// They are:
+/// - the packs (`objects/pack`);
+/// - every branch tip and its reflog (`refs/heads`, `logs/refs/heads`);
+/// - the tags;
+/// - the remote-tracking branches;
+/// - the default remote, `origin`, which is as well known as `main`.
 pub(super) const GIT_FOLDERS: [&str; 5] = ["pack", "heads", "tags", "remotes", "origin"];
 
 /// The hex digits an object's name is spelled with (lower case, as git writes
@@ -95,9 +99,9 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 ///   named `main` or `master`);
 /// - a well-known folder deeper in (`pack`, `heads`, `tags`, `remotes`,
 ///   `origin`);
-/// - an object by the shape of its name: a loose object's folder (two hex
-///   digits), its file (thirty-eight), and a pack (`pack-` and forty hex
-///   digits, then `.pack` or `.idx`).
+/// - an object by the shape of its name. That is a loose object's folder
+///   (two hex digits) or its file (thirty-eight). It is also a pack: `pack-`
+///   and forty hex digits, then `.pack` or `.idx`.
 ///
 /// It is for a search that goes into every folder below one (`del /s`, a
 /// recursive `Get-ChildItem`), which finds `.git`'s own files whatever folder
@@ -106,8 +110,8 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 /// - a trailing dot or space is not part of a name, so the pattern is read
 ///   both with and without it;
 /// - a `.` followed by `*` or `?` also matches nothing, as cmd turns it into
-///   a DOS dot (`main.*` finds `main`, as `dir foo.*` lists `foo`, and
-///   `HEAD.*.*` finds `HEAD`);
+///   a DOS dot. So `main.*` finds `main`, as `dir foo.*` lists `foo`, and
+///   `HEAD.*.*` finds `HEAD`;
 /// - a run of `?` at the end of the pattern, or just before a `.`, can match
 ///   nothing (`HEAD?` finds `HEAD`, `main?.x` finds `main.x`);
 /// - the 8.3 short names of the long ones are tried as well (`PACKED~1`,
@@ -291,9 +295,11 @@ pub(super) fn bits(of: Takes, holds: impl Fn(char) -> bool) -> Takes {
         .fold(0, |all, (at, _)| all | 1 << at)
 }
 
-/// Whether the pattern `part` can match the 8.3 short name of `.git`: `git`,
-/// then `~` and a number; or, once names collide, `gi` and four hex digits,
-/// then `~` and a number. A name compares without case, as on Windows.
+/// Whether the pattern `part` can match the 8.3 short name of `.git`.
+///
+/// That name is `git`, then `~` and a number. Once names collide, it is `gi`
+/// and four hex digits, then `~` and a number. A name compares without case,
+/// as on Windows.
 ///
 /// Only a pattern that writes the `~` can match one: it takes a number of
 /// any length and may match the hashed form. One that does not (`*2024*`,
@@ -319,9 +325,9 @@ pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
     // Each form; the number after it has any length.
     let forms = [plain, hashed];
     forms.iter().any(|form| {
-        // A state is a token and how much of the name is taken: a place in
-        // `form`, then `form.len()` (no digit yet) and one past it (a digit
-        // or more, where the name may end).
+        // A state is a token and how much of the name is taken. That is a
+        // place in `form`, then `form.len()` (no digit yet) and one past it
+        // (a digit or more, where the name may end).
         let last = form.len() + 1;
         let mut seen = vec![vec![false; last + 1]; tokens.len() + 1];
         let mut todo = vec![(0, 0)];

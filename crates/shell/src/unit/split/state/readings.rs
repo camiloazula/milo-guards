@@ -25,8 +25,11 @@ pub(crate) struct Readings {
     /// reading with a value of a `cd` has no other reason to leave the line
     /// where it was.
     pub(in crate::unit) valued_other: bool,
-    /// The units the line may be in another folder for, only because of that
-    /// (see [`Readings::valued_other`]), by their place in `units`: a finding
-    /// from there does not say a `cd` failed or did not run.
+    /// The units the line may be in another folder for, by their place in
+    /// `units`.
+    ///
+    /// They are there only because the command as written leads to that
+    /// folder (see [`Readings::valued_other`]). A finding from there does not
+    /// say a `cd` failed or did not run.
     pub(crate) valued_others: HashSet<usize>,
 }

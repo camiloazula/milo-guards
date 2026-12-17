@@ -12,11 +12,12 @@ use super::tables::{GLOBAL_FUNCTIONS, METHODS_OF_TEXT, NAMES_ONLY};
 use super::Reader;
 
 impl Reader<'_> {
-    /// A call the reader does not know. A method with a name only the file
-    /// system, `child_process` and the like have (`rmSync`, `execSync`), on
-    /// an object the reader cannot name, is a delete, a write or a command
-    /// it cannot follow: `unknown`. Else a method called on a file made by
-    /// `Bun.file(path)`.
+    /// A call the reader does not know.
+    ///
+    /// Some methods only the file system, `child_process` and the like have
+    /// (`rmSync`, `execSync`). Such a method, on an object the reader cannot
+    /// name, is a delete, a write or a command it cannot follow: `unknown`.
+    /// Otherwise it is a method called on a file made by `Bun.file(path)`.
     pub(super) fn method(&mut self, function: Node<'_>, name: Option<&str>, call: Node<'_>) {
         let property = match function.kind() {
             node_kinds::MEMBER_EXPRESSION => function
@@ -104,15 +105,21 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing. Such a call is
-    /// a global function or class that only computes (`String`, `parseInt`,
-    /// `Map`). It may be a function or class the code defines, whose own calls
-    /// are read where they are written. It may be a function of a module that
-    /// only looks at names or computes (`path`, `JSON`, `Object`, `console`).
-    /// Or it is a method of a string, an array, a map, a promise or a stream on
-    /// a value of the code's own. Anything else (a function of any other
-    /// module, one a name bound from a module stands for, a method it has no
-    /// row for, a call of a call) is not.
+    /// Whether a call the reader has no row for touches nothing.
+    ///
+    /// Such a call is one of these:
+    /// - a global function or class that only computes (`String`, `parseInt`,
+    ///   `Map`);
+    /// - a function or class the code defines, whose own calls are read where
+    ///   they are written;
+    /// - a function of a module that only looks at names or computes
+    ///   (`path`, `JSON`, `Object`, `console`);
+    /// - a method of a string, an array, a map, a promise or a stream, on a
+    ///   value of the code's own.
+    ///
+    /// Anything else is not. That includes a function of any other module, one
+    /// a name bound from a module stands for, a method it has no row for, and
+    /// a call of a call.
     pub(super) fn touches_nothing(&mut self, function: Node<'_>, name: Option<&str>) -> bool {
         let mut function = function;
         // `(function () {…})()`, `(x => …)()`.

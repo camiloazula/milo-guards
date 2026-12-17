@@ -13,10 +13,11 @@ pub(crate) struct ShellOptions {
     pub(crate) extended: ExtendedGlob,
     /// What the line did with `autocd`.
     pub(crate) autocd: Autocd,
-    /// Whether the shell reading the line has turned on a option that lets a
-    /// wildcard match a leading dot, bash's or zsh's. Once on it stays on,
-    /// except that a subshell or a script in a process of its own gives it
-    /// back as it was, and only a certain off switch turns it off.
+    /// Whether the shell reading the line has turned on an option that lets a
+    /// wildcard match a leading dot, bash's or zsh's.
+    ///
+    /// Once on, it stays on. A subshell or a script in a process of its own
+    /// gives it back as it was. Only a certain off switch turns it off.
     pub(in crate::unit) hidden: Hidden,
     /// Whether the line may have turned on bash's `cdable_vars` or zsh's `cdablevars`.
     ///
@@ -141,9 +142,10 @@ impl ShellOptions {
         self.dotglob.scoped
     }
 
-    /// The options as the shell has them, to put back after a subshell or a
-    /// script in a process of its own, whose change must not reach the rest
-    /// of the line.
+    /// The options as the shell has them, to put back afterwards.
+    ///
+    /// They are put back after a subshell or a script in a process of its
+    /// own, whose change must not reach the rest of the line.
     pub(crate) fn hidden_snapshot(&self) -> Hidden {
         self.hidden
     }

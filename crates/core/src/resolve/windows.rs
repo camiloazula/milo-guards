@@ -5,11 +5,13 @@
 use super::device::device;
 use super::{Flavour, Root, Spelling};
 
-/// A part of a Windows path as Windows names it. `.` and `..` are read
-/// first. The last part then loses every trailing dot and space, so `.git.`
-/// and `.git ` are `.git`. A part before it loses one trailing dot only, and
-/// a run of dots is a name; a part that still ends in a dot or a space is
-/// not one this reads, and [`unreadable_name`] says so.
+/// A part of a Windows path as Windows names it.
+///
+/// The `.` and `..` parts are read first. The last part then loses every
+/// trailing dot and space, so `.git.` and `.git ` are `.git`. A part before
+/// it loses one trailing dot only, and a run of dots is a name. A part that
+/// still ends in a dot or a space is not one this reads.
+/// [`unreadable_name`] says so.
 pub(crate) fn windows_name(part: &str, last: bool) -> &str {
     if matches!(part, "" | "." | "..") {
         part
@@ -81,9 +83,11 @@ pub(super) fn short_form(name: &str) -> Option<String> {
     })
 }
 
-/// The first six characters of a name's base without dots, spaces and what a
-/// short name leaves out, and its extension cut to three; `None` when
-/// nothing is left of the base.
+/// The short-name stem and extension of a name.
+///
+/// The stem is the first six characters of the name's base, without dots,
+/// spaces and what a short name leaves out. The extension is cut to three.
+/// It is `None` when nothing is left of the base.
 pub(super) fn short_stem(name: &str) -> Option<(String, Option<String>)> {
     let keep = |text: &str, most: usize| -> String {
         text.chars()
@@ -145,9 +149,11 @@ pub(super) fn without_stream(path: Spelling<'_>, flavour: Flavour) -> Option<Str
 }
 
 /// Whether a Windows path is known only when it runs, because the spelling
-/// does not say which name it is: a stream (`x.txt:stream`,
-/// `.git::$INDEX_ALLOCATION`, a `:` in a part below the drive or share), or a
-/// part [`unreadable_name`] cannot read.
+/// does not say which name it is.
+///
+/// That is a stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`, a `:` in a
+/// part below the drive or share). It is also a part that
+/// [`unreadable_name`] cannot read.
 pub(super) fn known_when_run(path: Spelling<'_>, flavour: Flavour) -> bool {
     if flavour != Flavour::Windows {
         return false;
@@ -204,10 +210,12 @@ pub(super) fn windows_root(text: &str) -> Option<(Root, &str)> {
     drive(text).map(|(letter, rest)| (Root::Drive(letter), rest))
 }
 
-/// The root a share (`server/share`, lower case) is, for a path spelled from
-/// it that is not on one of the caller's own shares: the disk itself for an
-/// administrative share (see [`share_drive`]), the share otherwise. What
-/// `windows_root` gives is always the share as spelled.
+/// The root a share is, for a path spelled from it that is not on one of the
+/// caller's own shares.
+///
+/// The share is `server/share`, in lower case. Its root is the disk itself
+/// for an administrative share (see [`share_drive`]), and the share
+/// otherwise. What `windows_root` gives is always the share as spelled.
 pub(super) fn share_root(share: String) -> Root {
     match share_drive(&share) {
         Some(letter) => Root::Drive(letter),

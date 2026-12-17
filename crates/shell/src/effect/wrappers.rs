@@ -23,10 +23,10 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> Kind {
             valued_longs: &["user", "group"],
             ..none
         },
-        // Assignments are bare words, and are recorded as variables set.
-        // `-C` and `--chdir` move the program to another folder, which
-        // `judge` follows and this does not: they are not read, so the
-        // line is `Unknown`.
+        // Assignments are bare words, and are recorded as variables set. The
+        // options `-C` and `--chdir` move the program to another folder.
+        // `judge` follows that and this does not. So they are not read, and
+        // the line is `Unknown`.
         "env" => Options {
             flags: "i0",
             valued: "u",

@@ -401,14 +401,15 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
     bytes
 }
 
-/// `arg` with the loop variables in `pairs` replaced by their words, the
-/// rest its text; `None` when it holds none of them, or an expansion that is
-/// no variable. An expansion of another variable stays one, only known when
-/// it runs, so that the word is a template (`-T$Y/…` once `$X` is `-T`). A
-/// word with blanks in it, expanded outside quotes in a POSIX shell, is split
-/// at them into the words the shell makes of it (`posix`), so the word is more
-/// than one, or none. A word is split at the characters of `ifs`, a space, a
-/// tab and a newline for `None`.
+/// `arg` with the loop variables in `pairs` replaced by their words.
+///
+/// The rest is its text. It is `None` when it holds none of them, or an
+/// expansion that is no variable. An expansion of another variable stays
+/// one, only known when it runs. So the word is a template (`-T$Y/…` once
+/// `$X` is `-T`). In a POSIX shell (`posix`), a word with blanks in it,
+/// expanded outside quotes, is split at them. It becomes the words the shell
+/// makes of it, so the word is more than one, or none. A word is split at
+/// the characters of `ifs`. For `None` that is a space, a tab and a newline.
 pub(super) fn substitute(
     arg: &Arg,
     pairs: &[(&str, &str)],

@@ -233,9 +233,9 @@ impl Reader<'_> {
 
     /// `eval` and `exec`.
     fn on_eval<'t>(&mut self, call: &Call<'t>, above: &[Ancestor<'t>]) {
-        // The value of `eval` is a module or an object the reader follows, if
-        // the call is not a statement of its own and is not just printed, and
-        // comes back under no name.
+        // The value of `eval` may be a module or an object the reader
+        // follows. That counts when the call is not a statement of its own,
+        // is not just printed, and comes back under no name.
         if call.name.as_deref() == Some("eval") && self.value_used(above) {
             self.reading.unread(self.text(call.node));
         }
@@ -254,9 +254,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A call the table has no row for: a method of a value, or a function
-    /// the reader does not know. `before` is how many acts there were before
-    /// the call.
+    /// A call the table has no row for.
+    ///
+    /// It is a method of a value, or a function the reader does not know.
+    /// `before` is how many acts there were before the call.
     fn on_unknown(&mut self, call: &Call<'_>, function: Node<'_>, before: usize) {
         self.method(function, &call.args);
         // A call the reader does not know is given a path.
@@ -351,10 +352,11 @@ impl Reader<'_> {
         }
     }
 
-    /// The text of a string literal handed on as code. A bytes literal is
-    /// decoded by the coding line it holds (`exec(b"# coding: utf-7…")`), a
-    /// text the reader reads as UTF-8: one that names another encoding is
-    /// code only known when it runs.
+    /// The text of a string literal handed on as code.
+    ///
+    /// A bytes literal is decoded by the coding line it holds
+    /// (`exec(b"# coding: utf-7…")`). A text is read as UTF-8. A text that
+    /// names another encoding is code only known when it runs.
     pub(super) fn code_literal(&mut self, node: Node<'_>) -> Option<String> {
         let text = self.value(node, 0)?;
         (!(self.is_bytes(node) && declares_other_encoding(&text))).then_some(text)
@@ -555,10 +557,12 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// An argument of a program as the strings it may be. A string the code
-    /// writes out is taken as it is. Otherwise it is each string a name the
-    /// code sets stands for, or the start it is known to have
-    /// (`'/home/me/.ssh/' + name`), or a word only known when the code runs.
+    /// An argument of a program as the strings it may be.
+    ///
+    /// A string the code writes out is taken as it is. Otherwise it is each
+    /// string a name the code sets stands for. Failing that, it is the start
+    /// it is known to have (`'/home/me/.ssh/' + name`), or a word only known
+    /// when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {

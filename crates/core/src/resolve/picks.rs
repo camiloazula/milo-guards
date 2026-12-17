@@ -113,14 +113,14 @@ impl Resolver {
             name == USER || pattern_matches(part, name, flavour, hidden, windows)
         };
         // The first part of the pattern must pick the first name below the
-        // folder, or nothing below it is picked: the cheap test that keeps
-        // the whole table from being walked for each pattern.
+        // folder, or nothing below it is picked. This cheap test keeps the
+        // whole table from being walked for each pattern.
         let first = *tail.first()?;
         let starts = |name: &str| is_globstar(first) || matches(first, name);
         let reaches = |names: &[String]| picks(&tail, names, true, true, &matches);
-        // The secrets the caller named, read as a protected path is: only a
-        // folder has something below its name for the pattern to go into,
-        // and a part also picks the name spelled out (see `named_matches`).
+        // The secrets the caller named, read as a protected path is. Only a
+        // folder has something below its name for the pattern to go into. A
+        // part also picks the name spelled out (see `named_matches`).
         if !self.secrets.is_empty() {
             let named =
                 |part: &str, name: &str| named_matches(part, name, flavour, hidden, windows);
@@ -284,7 +284,7 @@ impl Resolver {
                 Shape::Entries if place == (Place::Workspace { exact: true }) => {
                     // A PowerShell or cmd wildcard directly in the workspace
                     // folder can match the dot name `.git`, and reach what is
-                    // in it; deeper down no `.git` is the model's to protect.
+                    // in it. Deeper down, no `.git` is the model's to protect.
                     let hidden = hidden.on(flavour);
                     let reaches = tail.is_some_and(|tail| {
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();

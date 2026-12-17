@@ -1,8 +1,8 @@
 //! The names a Python or JavaScript reader works out once and keeps.
 //!
-//! Both readers follow what `import` (or `require`) binds, build the dotted
-//! name of each node once, and put a name back as its constant only where a
-//! file is read. [`NameCache`] holds that, the same for both.
+//! Both readers follow what `import` (or `require`) binds. They build the
+//! dotted name of each node once. They put a name back as its constant only
+//! where a file is read. [`NameCache`] holds that, the same for both.
 
 use std::collections::HashMap;
 
@@ -60,9 +60,11 @@ impl NameCache {
     }
 
     /// Keep the name of a node, while the names kept take no more than
-    /// [`parse_budget::NAMES_KEPT`] bytes: a name of thousands of bytes read from
-    /// each of thousands of nodes would otherwise be held thousands of
-    /// times. A name not kept is worked out again where it is asked.
+    /// [`parse_budget::NAMES_KEPT`] bytes.
+    ///
+    /// Without the bound, a name of thousands of bytes read from each of
+    /// thousands of nodes would be held thousands of times. A name not kept is
+    /// worked out again where it is asked.
     pub(crate) fn keep(&mut self, budget: &Budget, node: usize, name: Option<&String>) {
         let size = name.map_or(0, String::len) + parse_budget::NAME_ENTRY;
         if self.kept.saturating_add(size) <= parse_budget::NAMES_KEPT {
@@ -72,16 +74,19 @@ impl NameCache {
         }
     }
 
-    /// Whether names worked out are asked of, and kept in, the cache: while
-    /// the reader walks the code, and before it whenever no string is put
-    /// back as a constant, which a name worked out may be made of.
+    /// Whether names worked out are asked of, and kept in, the cache.
+    ///
+    /// They are while the reader walks the code. They are also before the walk
+    /// whenever no string is put back as a constant, since a name worked out
+    /// may be made of one.
     pub(crate) fn walking_or_free(&self) -> bool {
         self.walking || !self.constants_on
     }
 
-    /// Whether a name worked out is kept: never once the code is found too
-    /// `deep` to read, since an answer cut short at the depth limit is no
-    /// answer for the node.
+    /// Whether a name worked out is kept.
+    ///
+    /// It never is once the code is found too `deep` to read. An answer cut
+    /// short at the depth limit is no answer for the node.
     pub(crate) fn keeps_names(&self, deep: bool) -> bool {
         self.walking_or_free() && !deep
     }

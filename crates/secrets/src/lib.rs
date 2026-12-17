@@ -2,10 +2,10 @@
 //! [`find`].
 //!
 //!
-//! A caller that puts text in front of a model scrubs it first, and a caller
-//! that lets an agent write a source file asks whether the content carries a
-//! key into it. Both are the same question of a text: what in it is a secret.
-//! The text has no place, so unlike the guards that judge a path there is no
+//! A caller that puts text in front of a model scrubs it first. A caller that
+//! lets an agent write a source file asks whether the content carries a key
+//! into it. Both are the same question of a text: what in it is a secret.
+//! The text has no place. So unlike the guards that judge a path, there is no
 //! `Paths` here: a text in, findings out.
 //!
 //! - **A finding never carries the secret.** [`Finding::target`] is masked.
@@ -14,11 +14,11 @@
 //!   itself (`… (8 chars)`). For a block of private key, it is the first
 //!   line. Neither the target nor the reason ever holds more of the matched
 //!   text than that.
-//! - **The spans are offsets, not text.** [`find_spans`] gives the byte range
-//!   of each thing found, on character boundaries, so a caller can replace it
-//!   and leave the text around it as it was. Where two things overlap they
-//!   are one span that covers both, with the rule of the more specific, so
-//!   that scrubbing it leaves no part of either behind.
+//! - **The spans are offsets, not text**. The function [`find_spans`] gives
+//!   the byte range of each thing found, on character boundaries. So a caller
+//!   can replace it and leave the text around it as it was. Where two things
+//!   overlap they are one span that covers both, with the rule of the more
+//!   specific. So scrubbing it leaves no part of either behind.
 //! - **The table is judged by shape and by value.** A key is found by the
 //!   prefix and the length its provider publishes. What is not shaped, such
 //!   as a password, is found only where a name says so. A number is found
@@ -73,9 +73,11 @@ mod text;
 /// What [`find`] concluded about a text: safe, or risky with every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One thing found in a text: the rule that found it, what it is in a few
-/// words a permission prompt can show (`holds an AWS access key`), and the
-/// masked target: never the secret itself.
+/// One thing found in a text.
+///
+/// It holds the rule that found it, and the masked target, never the secret
+/// itself. It also says what the thing is, in a few words a permission prompt
+/// can show (`holds an AWS access key`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The kinds of secret and personal data a text is read for. Each finding
@@ -91,14 +93,20 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 /// [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
-    /// A private key: a block `-----BEGIN … PRIVATE KEY-----`, its body and
-    /// its end line (a body cut short counts, a header with no body does not),
-    /// a PuTTY key's private lines, or an age secret key.
+    /// A private key.
+    ///
+    /// That is a block `-----BEGIN … PRIVATE KEY-----`, its body and its end
+    /// line. A body cut short counts, and a header with no body does not. A
+    /// PuTTY key's private lines and an age secret key count too.
     PrivateKey,
-    /// A key of a cloud: AWS (access key ids, and the secret key where it is
-    /// named), Google (API keys, OAuth secrets and access tokens), Azure
-    /// (storage account keys, client secrets, shared access signatures) and
-    /// DigitalOcean.
+    /// A key of a cloud.
+    ///
+    /// The clouds are:
+    /// - AWS: access key ids, and the secret key where it is named;
+    /// - Google: API keys, OAuth secrets and access tokens;
+    /// - Azure: storage account keys, client secrets, shared access
+    ///   signatures;
+    /// - DigitalOcean.
     CloudKey,
     /// A key or token of a service: Anthropic, OpenAI, GitHub, GitLab,
     /// Slack, Discord, Telegram, Stripe, SendGrid, Twilio, npm, PyPI, crates.io, Hugging Face
@@ -116,9 +124,11 @@ pub enum Rule {
     ConnectionString,
     /// A password in any other URL: `https://user:password@host/`.
     UrlCredentials,
-    /// A password, secret or token written as the value of a name
-    /// (`password=…`, `"api_key": "…"`) or after `password` in a `.netrc`,
-    /// or, from [`find_high_entropy`], a run of characters that looks random.
+    /// A password, secret or token written as the value of a name.
+    ///
+    /// Examples are `password=…` and `"api_key": "…"`, or a value after
+    /// `password` in a `.netrc`. From [`find_high_entropy`], it is a run of
+    /// characters that looks random.
     GenericSecret,
     /// A payment card number: thirteen to nineteen digits of a card
     /// network that pass the Luhn check.

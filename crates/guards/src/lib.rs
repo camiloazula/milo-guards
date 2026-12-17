@@ -58,9 +58,9 @@
 //! What each module gives beyond its `judge`:
 //!
 //! - `shell`: `shell::effect` says whether a line only reads, and whether
-//!   the reads stay in the workspace. `shell::explain` shows how the line
-//!   was read, unit by unit, with what each found. `shell::locate` says
-//!   where in the line each finding is.
+//!   the reads stay in the workspace. The function `shell::explain` shows how
+//!   the line was read, unit by unit, with what each found. The function
+//!   `shell::locate` says where in the line each finding is.
 //! - `code`: `code::read` gives the acts the code is certain to do, and
 //!   `code::understand` says whether it is understood in full. The shell
 //!   guard reads inline code with it.
@@ -277,8 +277,8 @@
 //! ```
 //!
 //! The file guard reports a write to the same path with the caller's words
-//! and a rule of its own, so a caller can refuse this one and only ask on the
-//! others:
+//! and a rule of its own. So a caller can refuse this one and only ask on
+//! the others:
 //!
 //! ```
 //! # #[cfg(feature = "file")] {

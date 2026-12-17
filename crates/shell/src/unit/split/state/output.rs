@@ -56,8 +56,10 @@ pub(crate) struct Importing {
     /// The shell the folder is written for.
     pub(crate) shell: Shell,
     /// Whether the code is only run on a machine that reads the names of
-    /// variables in any case (a Windows one), the project being named by a
-    /// variable written in another case.
+    /// variables in any case, a Windows one.
+    ///
+    /// That is when the project is named by a variable written in another
+    /// case.
     pub(crate) windows_only: bool,
     /// Whether the folder the code runs in matters: it does for Python's
     /// imports and a project file, not for code that imports nothing.
@@ -71,8 +73,10 @@ pub(crate) struct Runs {
     /// Whether the code sits in a function body or a loop, which runs again
     /// after any `cd` of the line.
     pub(crate) repeated: bool,
-    /// Whether the code is in a body that runs later (a loop, a function, a
-    /// trap), so the environment it is given is the line's last: it is read
+    /// Whether the code is in a body that runs later: a loop, a function or a
+    /// trap.
+    ///
+    /// The environment it is given is then the line's last. So it is read
     /// whole only when the line sets none.
     pub(crate) late: bool,
 }
@@ -113,8 +117,10 @@ pub(crate) struct Output {
     /// that is known. Then `read_secret` says it more exactly.
     pub(crate) loose_reads: HashMap<usize, Finding>,
     /// What inline code the guard found nothing in comes to when it is not
-    /// read whole (see [`crate::inline_code`]): `unknown`, said once, and only
-    /// when the line has no finding of its own, which already asks.
+    /// read whole (see [`crate::inline_code`]).
+    ///
+    /// It is `unknown`, said once. It is said only when the line has no
+    /// finding of its own, which already asks.
     pub(crate) unread: Vec<Finding>,
     /// The inline Python read whole that imports a module, with its folder.
     ///
@@ -129,7 +135,9 @@ pub(crate) struct Output {
     /// How many pipelines the walk has read.
     pub(in crate::unit) pipeline_count: usize,
     /// The stage of an outer pipeline that a pipeline runs in, when it runs
-    /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
+    /// in a stage of another.
+    ///
+    /// So `(a | b) | c` runs `a | b` in the first stage.
     pub(crate) pipeline_parents: HashMap<usize, Stage>,
 }
 
@@ -305,8 +313,10 @@ impl Output {
     }
 
     /// Note that the variable `name` is set from what runs in `inside` and
-    /// from the variables `uses`, as [`Self::assign`] does, the names already
-    /// read from the value (as PowerShell reads them, say).
+    /// from the variables `uses`.
+    ///
+    /// It works as [`Self::assign`] does, with the names already read from
+    /// the value, as PowerShell reads them, for example.
     pub(crate) fn assign_uses(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
         if !inside.is_empty() || !uses.is_empty() {
             self.assigned.push(Assigned {

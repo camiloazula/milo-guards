@@ -106,10 +106,12 @@ fn cut_off(node: Node<'_>, source: &str) -> bool {
         .is_some_and(|next| next.id() == node.id())
 }
 
-/// Whether `name`, the name of the command `command`, is the piece the
-/// grammar cut off the value of a variable the command sets or off the file of
-/// a redirect before it. The node before it is found among the command's own
-/// children, which costs no walk down the tree from its root.
+/// Whether `name`, the name of the command `command`, is a piece the grammar
+/// cut off.
+///
+/// The piece is cut off the value of a variable the command sets, or off the
+/// file of a redirect before it. The node before it is found among the
+/// command's own children. That costs no walk down the tree from its root.
 pub(super) fn cut_before(command: Node<'_>, name: Node<'_>, source: &str) -> bool {
     let mut cursor = command.walk();
     let before = command
@@ -169,10 +171,12 @@ pub(super) fn names_redirect(word: Node<'_>, source: &str) -> bool {
 ///
 /// So `python3 - 2>x foo` is the command `python3` and the redirect, with
 /// the `-` in no node. Each entry is by the node id of the redirect. It says
-/// where the `-` is in the text, to be put back as a word of the command.
-/// `None` when other text that is in no node stands there, which the guard
-/// does not know. These have no entry: a redirect that does not start with
-/// a digit, one that follows nothing but blanks, and a line continued.
+/// where the `-` is in the text, to be put back as a word of the command. It
+/// is `None` when other text that is in no node stands there, which the
+/// guard does not know. These have no entry:
+/// - a redirect that does not start with a digit;
+/// - one that follows nothing but blanks;
+/// - a line continued.
 ///
 /// The gap of a redirect is what lies between the end of the node before it
 /// (its previous sibling) and its start. One walk of the tree with a cursor
@@ -220,9 +224,11 @@ pub(super) fn dropped_dashes(
     }
 }
 
-/// The lone `-` words in the text from `from`, the end of the node before a
-/// redirect, to `to`, where the redirect starts (see [`dropped_dashes`]);
-/// `None` when other text stands there.
+/// The lone `-` words in the text between `from` and `to`.
+///
+/// The `from` is the end of the node before a redirect, and `to` is where the
+/// redirect starts (see [`dropped_dashes`]). It is `None` when other text
+/// stands there.
 fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>> {
     let gap = source.get(from..to)?.as_bytes();
     let mut dashes = Vec::new();
@@ -359,8 +365,10 @@ impl Walker<'_> {
     }
 
     /// [`Self::cut_in`] for the named parts of `node`, and of the redirects
-    /// among them: the words of a statement, an assignment, an array, an
-    /// `unset`, a `case` item, a test, an expansion.
+    /// among them.
+    ///
+    /// The parts are the words of a statement, an assignment, an array, an
+    /// `unset`, a `case` item, a test or an expansion.
     pub(super) fn cut_named(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let mut ranges = Vec::new();

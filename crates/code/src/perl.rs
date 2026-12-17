@@ -3,15 +3,21 @@
 //! feature).
 //!
 //! A call is found by its name as written, bare or qualified (`unlink`,
-//! `CORE::unlink`, `File::Path::rmtree`), with or without parentheses. A path
-//! is a literal string (`'…'`, `"…"` that interpolates nothing or only
-//! `$ENV{HOME}`, `q()`, `qq()`), `$ENV{HOME}` (the home directory), a `.` join
-//! of those, `File::Spec->catfile` or `catdir` of those, or `glob('…')`. What
-//! the code sets is a path only known when it runs. A call the reader has no
-//! row for is an `Unread` act, unless it is a built-in that only works on
-//! values or a sub the code declares. Perl has no import that is not a `use`. A
-//! `use` of anything beyond a few pragmas and the modules the reader has rows
-//! for is `Unread` too.
+//! `CORE::unlink`, `File::Path::rmtree`), with or without parentheses.
+//!
+//! A path is one of these:
+//! - a literal string: `'…'`, `q()`, `qq()`, or `"…"` that interpolates
+//!   nothing or only `$ENV{HOME}`;
+//! - `$ENV{HOME}`, the home directory;
+//! - a `.` join of those;
+//! - `File::Spec->catfile` or `catdir` of those;
+//! - `glob('…')`.
+//!
+//! What the code sets is a path only known when it runs. A call the reader
+//! has no row for is an `Unread` act. The exceptions are a built-in that only
+//! works on values and a sub the code declares. Perl has no import that is
+//! not a `use`. A `use` of anything beyond a few pragmas and the modules the
+//! reader has rows for is `Unread` too.
 //!
 //! Nothing is understood (see [`crate::read_whole`]): [`read`] finds the acts,
 //! and a caller that finds none in Perl says unknown.
@@ -92,8 +98,11 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 }
 
 /// Whether `code` may hand a program it starts something to read on its
-/// input: an `open` of a pipe to a program (`|-`, a leading `|`, a mode only
-/// known when it runs), `open2` and `open3`. Code that does not parse may.
+/// input.
+///
+/// It may by an `open` of a pipe to a program (`|-`, a leading `|`, a mode
+/// only known when it runs), by `open2` and by `open3`. Code that does not
+/// parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
@@ -114,11 +123,13 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words. That is a call that starts
-/// a program (`system`, `exec`, `open2`, `open3`, a list `open` of a pipe)
-/// given more than one word, an array, or a program in a block (`system { $p }
-/// @args`). On Windows Perl joins such words into a line a shell may read. Code
-/// that does not parse may.
+/// Whether `code` may hand a shell a list of words.
+///
+/// That is a call that starts a program (`system`, `exec`, `open2`, `open3`,
+/// a list `open` of a pipe). It counts when given more than one word, an
+/// array, or a program in a block (`system { $p } @args`). On Windows Perl
+/// joins such words into a line a shell may read. Code that does not parse
+/// may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
@@ -144,10 +155,13 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Perl, within what is left of `budget`. Code whose
-/// openers nest deeper than [`MAX_TREE_DEPTH`], that goes past what the
-/// grammar's scanner holds, or that holds a character the scanner reads by the
-/// host's C library (see [`pre_parse_scan::perl`]), is not read.
+/// Parse `code` as Perl, within what is left of `budget`.
+///
+/// Some code is not read:
+/// - code whose openers nest deeper than [`MAX_TREE_DEPTH`];
+/// - code that goes past what the grammar's scanner holds;
+/// - code that holds a character the scanner reads by the host's C library
+///   (see [`pre_parse_scan::perl`]).
 ///
 /// Such code is code with an error. The grammar closes some constructs the code
 /// leaves open at its end, where Perl raises. It closes them with a token of

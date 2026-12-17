@@ -141,8 +141,8 @@ fn brackets(pattern: &str, windows: bool, zsh: bool, marks: Marks) -> Vec<Option
 #[test]
 fn a_failed_scan_marks_only_what_fails_the_same_way_from_elsewhere() {
     // Every pattern of up to six of the characters that make or break a
-    // bracket: each `[` reads the same with the marks of the scans
-    // before it as with none.
+    // bracket. Each `[` reads the same with the marks of the scans before it
+    // as with none.
     let alphabet = ['[', ']', ':', '=', '.', 'a', '-', '!', '`'];
     let mut patterns = vec![String::new()];
     let mut from = 0;

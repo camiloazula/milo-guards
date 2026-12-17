@@ -74,8 +74,8 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     };
     split.note_grammar(depth, &tree);
     split.placing.text_read(!tree.root_node().has_error());
-    // The grammar may read quotes that never close, and then says so; if it
-    // does not, the scan above has misread the text, and what follows its
+    // The grammar may read quotes that never close, and then says so. If it
+    // does not, the scan above has misread the text. Then what follows its
     // stopping place was not joined.
     if open && !tree.root_node().has_error() {
         split.problem(
@@ -121,9 +121,10 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     walker.split.definitions.last_read = walker.last_command.clone();
 }
 
-/// What stands for an expansion in a template: a variable the guard cannot
-/// name, so a script read from the template finds a value known only when it
-/// runs where the expansion was.
+/// What stands for an expansion in a template.
+///
+/// It is a variable the guard cannot name. So a script read from the
+/// template finds a value known only when it runs, where the expansion was.
 pub(crate) const OPAQUE: &str = "$__v";
 
 /// What stands for a program's input when it is a process substitution
@@ -156,9 +157,11 @@ struct Walker<'a> {
     /// command of the list in `tail_of` that was walked last.
     tail: Option<Tail>,
     /// The list the grammar holds as the first stage of a pipeline when a
-    /// redirect is on its last command (`a && b 2>&1 | c` is `(a && b 2>&1)
-    /// | c`; the shell reads `a && (b 2>&1 | c)`), by its node id, with the
-    /// stage the pipeline itself is in: only its last command is in the
+    /// redirect is on its last command.
+    ///
+    /// The grammar reads `a && b 2>&1 | c` as `(a && b 2>&1) | c`. The shell
+    /// reads `a && (b 2>&1 | c)`. The list is kept by its node id, with the
+    /// stage the pipeline itself is in. Only its last command is in the
     /// pipeline, and the ones before it run where the pipeline does.
     unstaged: Option<(usize, Option<Stage>)>,
     /// The values each node of the tree gives variables, by node id, for the
@@ -176,9 +179,11 @@ struct Walker<'a> {
     /// Whether each expression passed on the way up from an operand is in
     /// arithmetic, by node id (see [`Walker::in_arithmetic`]).
     arithmetic: std::collections::HashMap<usize, bool>,
-    /// The chain of `&&`, `||` and `|` being walked, by the node id of its
-    /// outermost list, pipeline, negation or redirected statement: where a
-    /// short zsh `repeat` in it ends (see [`unit::Split::end_repeats`]).
+    /// The chain of `&&`, `||` and `|` being walked.
+    ///
+    /// It is kept by the node id of its outermost list, pipeline, negation or
+    /// redirected statement. That is where a short zsh `repeat` in it ends
+    /// (see [`unit::Split::end_repeats`]).
     chain: Option<usize>,
     /// The chains set aside while the walk reads a node with statements of
     /// its own.
@@ -197,8 +202,10 @@ struct Walker<'a> {
     /// by number from (`3< f`), by the node id of the redirect.
     opened: std::collections::HashMap<usize, Vec<unit::Dir>>,
     /// The lone `-` words the grammar dropped before each redirect, by node
-    /// id, and `None` for the one with other text in front of it (see
-    /// [`dropped_dashes`]): found once, before the walk.
+    /// id.
+    ///
+    /// It is `None` for one with other text in front of it (see
+    /// [`dropped_dashes`]). They are found once, before the walk.
     gaps: std::collections::HashMap<usize, Option<Vec<Range<usize>>>>,
     /// The body of the redirected statement last entered, by node id, and the
     /// ranges of its redirects.
@@ -582,16 +589,20 @@ impl Walker<'_> {
 
     /// A call to a function whose body moves the line, or whose definition
     /// is redirected, opens its redirects from the folder the call is made
-    /// in, which the walk works out from where the definition began.
+    /// in.
+    ///
+    /// The walk works out that folder from where the definition began.
     fn function_end(&mut self, start: Option<Box<Defining>>) {
         if let Some(start) = start {
             self.split.defined(*start);
         }
     }
 
-    /// The parts of a function definition: the redirect on it is opened at
-    /// each call, from the folder the call is made in, which the walk takes
-    /// to be the one the line is in where it is defined (`from`).
+    /// The parts of a function definition.
+    ///
+    /// The redirect on it is opened at each call, from the folder the call is
+    /// made in. The walk takes that to be the folder the line is in where it
+    /// is defined (`from`).
     fn function_children(
         &mut self,
         node: Node<'_>,
@@ -629,9 +640,11 @@ impl Walker<'_> {
     }
 
     /// The stages of `node`, numbered from `first` in `pipeline`, and the
-    /// number after the last. A child that is itself a pipeline (the grammar
-    /// nests the rest of a pipeline that follows a here-document) is part of
-    /// the same pipeline, its stages numbered on from the ones before it.
+    /// number after the last.
+    ///
+    /// A child may itself be a pipeline: the grammar nests the rest of a
+    /// pipeline that follows a here-document. That child is part of the same
+    /// pipeline, its stages numbered on from the ones before it.
     fn pipeline_in(
         &mut self,
         node: Node<'_>,
@@ -673,9 +686,9 @@ impl Walker<'_> {
 
     /// Bind a `for` over words written out, with no expansion in the list.
     ///
-    /// Its body must not set the variable or define a function. `effect` and
-    /// the rule about reading a key read each body unit and each `<` redirect
-    /// in it with every word in place of the variable.
+    /// Its body must not set the variable or define a function. The function
+    /// `effect` and the rule about reading a key read each body unit and each
+    /// `<` redirect in it, with every word in place of the variable.
     fn bind_loop(&mut self, node: Node<'_>, start: (usize, usize)) {
         let (Some(variable), Some(body)) = (
             node.child_by_field_name("variable"),

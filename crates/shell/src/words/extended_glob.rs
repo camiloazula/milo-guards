@@ -305,9 +305,10 @@ pub(crate) enum ExtglobMeaning {
     /// A plain pattern (`*`, `?`, `[…]`) that matches every name the word
     /// can, and maybe more.
     Pattern(String),
-    /// Two plain patterns that take every name the word can between them:
-    /// one for the names that start with a dot, and one for the rest
-    /// (`x#.git` is `.git`, and `*.git`).
+    /// Two plain patterns that take between them every name the word can.
+    ///
+    /// One is for the names that start with a dot, and one for the rest. So
+    /// `x#.git` is `.git`, and `*.git`.
     Either(String, String),
     /// A pattern no plain one stands for: a leading dot repeated (`.#git`
     /// is `git` and `.git`), a group (`(a|b)#`).
@@ -505,9 +506,11 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<ExtglobMeaning> {
     reading_of(changed, group, hidden, out)
 }
 
-/// The reading of a word read as `out`, with the names that start with a
-/// dot read as `hidden`; `None` when nothing in it was `changed`, and
-/// unknown when it holds a `group`.
+/// The reading of a word read as `out`, with the names that start with a dot
+/// read as `hidden`.
+///
+/// It is `None` when nothing in it was `changed`, and unknown when it holds a
+/// `group`.
 fn reading_of(
     changed: bool,
     group: bool,
@@ -530,9 +533,10 @@ fn end_part_with_star(out: &mut String, part: usize) {
     }
 }
 
-/// The pattern of the names that start with a dot: the word with what
-/// can be left out, from `part_chars` to the dot at `dot`, left out.
-/// `None` when no plain pattern stands for them.
+/// The pattern of the names that start with a dot.
+///
+/// It is the word with what can be left out left out, from `part_chars` to
+/// the dot at `dot`. It is `None` when no plain pattern stands for them.
 fn dotted_names(chars: &[(char, bool)], part_chars: usize, dot: usize) -> Option<String> {
     let mut rest = chars[..part_chars].to_vec();
     rest.extend_from_slice(&chars[dot..]);

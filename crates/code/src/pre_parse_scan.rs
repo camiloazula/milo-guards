@@ -54,10 +54,11 @@ pub(crate) struct Scanned {
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
-    /// The characters past ASCII JavaScript or Ruby holds where its grammar's
-    /// scanner may ask the host's C library about them (see
-    /// [`host_chars_javascript::javascript`] and [`host_chars_ruby`]): code
-    /// that holds any is not read.
+    /// The characters past ASCII where the grammar's scanner may ask the
+    /// host's C library about them, in JavaScript or Ruby.
+    ///
+    /// See [`host_chars_javascript::javascript`] and [`host_chars_ruby`].
+    /// Code that holds any is not read.
     pub(crate) classed: usize,
 }
 
@@ -83,9 +84,11 @@ pub(crate) const MAX_RAW_DEPTH: usize = 2000;
 /// a few milliseconds.
 pub(crate) const MAX_RAW_STARS: usize = 256;
 
-/// Whether the character of `code` at byte `at` may be part of a name: an
-/// ASCII letter or digit, `_`, `$` (for JavaScript), or a letter or digit
-/// of Unicode, and the joiners a name may hold. Anything else is not.
+/// Whether the character of `code` at byte `at` may be part of a name.
+///
+/// It may be an ASCII letter or digit, `_`, or `$` (for JavaScript). It may
+/// also be a letter or digit of Unicode, or a joiner a name may hold.
+/// Anything else is not.
 fn raw_name_at(code: &str, at: usize) -> bool {
     let text = code.as_bytes();
     match text.get(at) {
@@ -110,12 +113,12 @@ fn raw_name_at(code: &str, at: usize) -> bool {
 ///   Python after a `#` on its line. In JavaScript it may be open after
 ///   `//`, `<!--` or `-->` on its line, or between a `/*` and the next `*/`.
 ///
-/// Anywhere else it closes that opener only when it is of its kind, and
-/// nothing between them could start or end a string, a comment, a regular
-/// expression, a template's text or JSX. Such a thing is a quote, a
-/// backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not ASCII. Then the
-/// grammar reads both as code, or both inside the same string or comment,
-/// whatever reading of the text came before.
+/// Anywhere else it closes that opener only when two things hold. The closer
+/// is of the opener's kind. And nothing between them could start or end a
+/// string, a comment, a regular expression, a template's text or JSX. Such a
+/// thing is a quote, a backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not
+/// ASCII. Then the grammar reads both as code, or both inside the same string
+/// or comment, whatever reading of the text came before.
 pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
     // How many bytes before each that could start or end a string, a
     // comment, a regular expression, a template's text or JSX.
@@ -386,9 +389,11 @@ pub(crate) const MAX_STARS_AFTER_OPERATORS: usize = 4;
 /// directly before a regular expression is rare.
 pub(crate) const MAX_AWAITED_SLASHES: usize = 4;
 
-/// The keywords after which a starred expression is never Python: those
-/// that take an expression as an operand or a condition (`in`, `for`,
-/// `return`, `yield`, `lambda`, `import` and `except` may take one).
+/// The keywords after which a starred expression is never Python.
+///
+/// They are those that take an expression as an operand or a condition. The
+/// keywords `in`, `for`, `return`, `yield`, `lambda`, `import` and `except`
+/// may take a starred one, so they are not here.
 const STARLESS_KEYWORDS: [&[u8]; 12] = [
     b"not", b"and", b"or", b"is", b"if", b"elif", b"else", b"while", b"with", b"assert", b"del",
     b"await",

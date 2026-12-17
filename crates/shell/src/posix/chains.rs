@@ -27,11 +27,13 @@ impl Walker<'_> {
         rest.len() < inner.len() && (rest.starts_with('=') || rest.starts_with(":="))
     }
 
-    /// Whether `node` is in arithmetic, `(( ))` or `$(( ))`, where `=`, `++`
-    /// and `--` set a variable, and not in a `[` or `[[` test, where `=` is a
-    /// comparison. Each expression passed on the way up keeps the answer
-    /// (`arithmetic`): asked again from each operand of a chain (`x=x=…`),
-    /// the walk up took time that grows with the cube of its depth.
+    /// Whether `node` is in arithmetic, and not in a test.
+    ///
+    /// In arithmetic, `(( ))` or `$(( ))`, the `=`, `++` and `--` set a
+    /// variable. In a `[` or `[[` test, `=` is a comparison. Each expression
+    /// passed on the way up keeps the answer (`arithmetic`). Without that, it
+    /// was asked again from each operand of a chain (`x=x=…`). The walk up
+    /// then took time that grows with the cube of its depth.
     pub(super) fn in_arithmetic(&mut self, node: Node<'_>) -> bool {
         let mut passed = Vec::new();
         let mut up = node.parent();
@@ -86,8 +88,10 @@ impl Walker<'_> {
     }
 
     /// The operands of a chain of assignments in `(( ))`, in order, as the
-    /// text each is written in: `x = y = 1` is `x`, `y` and `1`, however the
-    /// parse nests it. Anything else is one operand.
+    /// text each is written in.
+    ///
+    /// So `x = y = 1` is `x`, `y` and `1`, however the parse nests it.
+    /// Anything else is one operand.
     ///
     /// A chain nests a level for each assignment. So one at the length limit
     /// is thousands of levels deep, and the walk's depth limit does not bound

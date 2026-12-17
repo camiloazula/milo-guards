@@ -34,13 +34,14 @@ pub(crate) struct Spot {
     pub(crate) reading: String,
 }
 
-/// The words a unit was read from, by their place in [`Placing::spots`]:
-/// its program's, and each argument's, in step with [`Unit::args`]
-/// (`crate::unit::Unit`). The walk that reads a command sets them; taking a
-/// wrapper off keeps the words of what is left (see
+/// The words a unit was read from, by their place in [`Placing::spots`].
+///
+/// They are its program's word, and each argument's, in step with
+/// [`Unit::args`] (`crate::unit::Unit`). The walk that reads a command sets
+/// them. Taking a wrapper off keeps the words of what is left (see
 /// [`crate::launch`]'s `inner`). Any other change to the arguments leaves
-/// them out of step, or the argument no longer reads as its word, and then
-/// the word is not taken for it (see [`Words::of`]).
+/// them out of step. So may an argument that no longer reads as its word.
+/// Then the word is not taken for it (see [`Words::of`]).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Words {
     pub(crate) program: Option<usize>,
@@ -96,8 +97,9 @@ impl Worded {
 }
 
 impl Words {
-    /// The spot of the argument at `at` of a unit whose arguments are
-    /// `args`, when the unit's words are in step with them and the word
+    /// The spot of the argument at `at` of a unit whose arguments are `args`.
+    ///
+    /// It is found when the unit's words are in step with them, and the word
     /// still reads as the argument.
     pub(super) fn of(&self, args: &[Arg], at: usize, spots: &[Spot]) -> Option<usize> {
         if self.args.len() != args.len() {
@@ -141,9 +143,10 @@ pub(crate) type LinePart = Uncompared<Option<Rc<Here>>>;
 /// A text the walk is reading, and where it is in the line.
 #[derive(Debug)]
 pub(super) struct Text {
-    /// Where its bytes are in memory, to tell a part of it handed back as a
-    /// script of its own (cmd's `set X=1 && del y`) or as a finding's
-    /// target: an address compared, never read.
+    /// Where its bytes are in memory: an address compared, never read.
+    ///
+    /// It tells a part of it handed back as a script of its own (cmd's
+    /// `set X=1 && del y`), or as a finding's target.
     pub(super) at: usize,
     pub(super) len: usize,
     pub(super) map: Map,

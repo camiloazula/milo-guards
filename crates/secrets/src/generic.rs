@@ -1,7 +1,7 @@
 //! A password, a secret or a token written down as the value of a name:
 //! `password=hunter22`, `"api_key": "…"`, `export TOKEN=…`.
 //!
-//! This is the one detector that reads a name, so it is the one where code
+//! This is the one detector that reads a name. So it is the one where code
 //! is easy to mistake for a secret (`password: String`, `token = self.token`,
 //! `let secret = get_secret();`). It judges the value it reads.
 //!
@@ -274,8 +274,9 @@ fn read_unquoted(written: &str, from: usize, enclosure: Option<Enclosure>) -> Op
     let rest = written.get(from..)?;
     let bytes = rest.as_bytes();
     let closer = enclosure.map(|e| e.closer);
-    // A quote that closes the string the name is in, as a string escapes it:
-    // `\"` and `''` are part of the value, a bare `"` or `'` is the end.
+    // A quote that closes the string the name is in, as a string escapes it.
+    // So `\"` and `''` are part of the value, and a bare `"` or `'` is the
+    // end.
     let is_quote = closer.is_some_and(|c| matches!(c, '"' | '\''));
     let escaping = is_quote && !enclosure.is_some_and(|e| e.escaped);
     let mut length = 0;
@@ -370,8 +371,10 @@ fn secret_word(name: &str) -> Option<&'static str> {
 }
 
 /// Where each line of the written text begins, and where its first
-/// character that is not blank is, found in one pass: a hit asks which line
-/// it is on by bisection, so a long line costs nothing per hit.
+/// character that is not blank is.
+///
+/// It is found in one pass. A hit asks which line it is on by bisection, so a
+/// long line costs nothing per hit.
 struct LineIndex {
     /// For each line: where it starts, and where its content does.
     lines: Vec<(usize, usize)>,
@@ -437,9 +440,11 @@ fn is_cursor(name: &str) -> bool {
 const LABEL_LETTERS: usize = 24;
 
 /// Whether `value` is one word of a language, as a locale file writes the
-/// text of a label: letters only, the first a capital and the rest lower
-/// case (`Contraseña`, `Confirmar`), and one `?` or `!` at its end
-/// (`Forgot?`). A password of letters in any other case is not one.
+/// text of a label.
+///
+/// That is letters only, the first a capital and the rest lower case
+/// (`Contraseña`, `Confirmar`). It may end in one `?` or `!` (`Forgot?`). A
+/// password of letters in any other case is not one.
 fn is_label(value: &str) -> bool {
     let word = value.strip_suffix(['?', '!']).unwrap_or(value);
     let mut chars = word.chars();
@@ -508,9 +513,11 @@ fn accept(word: &str, raw: &str, written: &Written) -> bool {
     tied || value.ends_with('=') || value.bytes().any(|b| b.is_ascii_digit())
 }
 
-/// Whether `value` is a call (`get_token()`, `env::var("X")?;`): names, a
-/// `(`, and either nothing more than a `)` that closes it or no `)` at all.
-/// `F4ke(Pass9)word` has a `)` in the middle and is a word.
+/// Whether `value` is a call (`get_token()`, `env::var("X")?;`).
+///
+/// That is names, a `(`, and then either nothing more than a `)` that closes
+/// it, or no `)` at all. So `F4ke(Pass9)word` has a `)` in the middle and is
+/// a word.
 fn is_call(value: &str) -> bool {
     value.split_once('(').is_some_and(|(head, tail)| {
         head.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')

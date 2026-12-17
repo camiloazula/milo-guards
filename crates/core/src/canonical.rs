@@ -1,7 +1,8 @@
-//! Canonical equivalence of names: what Unicode calls the same text spelled
-//! two ways (`é` as one character, or as `e` and a combining acute accent).
-//! APFS and HFS+ open either spelling as the same file, and HFS+ keeps the
-//! decomposed one on disk, so a name listed from a Mac's disk and a name a
+//! Canonical equivalence of names: the same text spelled two ways.
+//!
+//! An example is `é` as one character, or as `e` and a combining acute
+//! accent. APFS and HFS+ open either spelling as the same file. HFS+ keeps the
+//! decomposed one on disk. So a name listed from a Mac's disk and a name a
 //! caller typed may differ only in it. A protected path, a key or a startup
 //! file is matched in either spelling.
 //!
@@ -27,9 +28,9 @@ use decomposed::DECOMPOSED;
 use decompositions::DECOMPOSITIONS;
 
 // The Hangul syllable composition constants, named as the Unicode standard
-// names them (section 3.12): a syllable is `S_BASE` plus an index made of a
-// leading consonant (`L`), a vowel (`V`) and an optional trailing
-// consonant (`T`) of the jamo blocks.
+// names them (section 3.12). A syllable is `S_BASE` plus an index. The index
+// is made of a leading consonant (`L`), a vowel (`V`) and an optional
+// trailing consonant (`T`) of the jamo blocks.
 
 /// The first Hangul syllable.
 const S_BASE: u32 = 0xAC00;
@@ -67,10 +68,11 @@ fn class(c: char) -> u8 {
         .map_or(0, |at| CLASSES[at].2)
 }
 
-/// The canonical decomposition of `name` (Unicode's NFD): each character
-/// that has one replaced by it, a Hangul syllable by its jamo, and each run
-/// of combining marks put in canonical order. Two names are canonically the
-/// same when their decompositions are equal.
+/// The canonical decomposition of `name` (Unicode's NFD).
+///
+/// Each character that has one is replaced by it, and a Hangul syllable by
+/// its jamo. Each run of combining marks is put in canonical order. Two names
+/// are canonically the same when their decompositions are equal.
 pub(crate) fn decomposed(name: &str) -> Vec<char> {
     let mut out: Vec<char> = Vec::with_capacity(name.len());
     for c in name.chars() {

@@ -71,16 +71,16 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     else {
         return;
     };
-    // The first reading is the one that decides: a line read again with its
-    // variable paths quoted stays unreadable, unless that reading is whole
-    // and every word it quoted is a command's argument.
+    // The first reading is the one that decides. A line read again with its
+    // variable paths quoted stays unreadable. That is not so when that
+    // reading is whole and every word it quoted is a command's argument.
     let first_kept = split.note_grammar(depth, &first);
     // Where the quotes put around a variable that is a path are.
     let mut quoted = Vec::new();
     // A line the grammar cannot read stays unreadable, whatever else is found
-    // in it. When it holds a word that is a variable and a path
-    // (`$HOME\.ssh\id_rsa`), which the grammar fails on, it is also read again
-    // with those words quoted, so the rules see the paths.
+    // in it. It may hold a word that is a variable and a path
+    // (`$HOME\.ssh\id_rsa`), which the grammar fails on. Then it is also read
+    // again with those words quoted, so the rules see the paths.
     let fixed;
     let (text, tree) = if first.root_node().has_error() {
         if let Cow::Owned(rewritten) = variable_paths(text, Some(&mut quoted)) {
@@ -467,9 +467,9 @@ impl Walker<'_> {
                 }
                 continue;
             }
-            // A `cd` on the right side runs only when the left let
-            // it: when it did not, the line may still be where that
-            // side began, or where the chain did.
+            // A `cd` on the right side runs only when the left let it. When
+            // it did not, the line may still be where that side began, or
+            // where the chain did.
             if at > 0 {
                 let link = self.split.link_start();
                 self.walk(child, stage, level + 1);
@@ -499,9 +499,9 @@ impl Walker<'_> {
         let pipeline = self.split.output.pipeline(stage.or(self.item));
         let mut cursor = node.walk();
         let stages: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-        // The right side of an `&&` after a chain that is not one
-        // command runs when the chain succeeded, not when a `cd` in
-        // it did (`-not (Set-Location s) && …`).
+        // The right side of an `&&` after a chain that is not one command
+        // runs when the chain succeeded. It does not run when a `cd` in it
+        // did (`-not (Set-Location s) && …`).
         let command = matches!(stages.as_slice(), [only] if only.kind() == node_kinds::COMMAND);
         for (index, child) in stages.iter().enumerate() {
             // A value that is piped on (`'DROP TABLE t' | psql`) is
@@ -663,9 +663,9 @@ impl Walker<'_> {
         if blocks::assigned_member(node, self.source).as_deref() == Some("currentdirectory") {
             self.moves_unknown(node);
         }
-        // A hook's block runs later, when a command is looked up; a
-        // default parameter value when its command runs; and a block
-        // held in a variable where the line uses the variable.
+        // Some blocks run later. A hook's block runs when a command is looked
+        // up. A default parameter value runs when its command runs. A block
+        // held in a variable runs where the line uses the variable.
         let defaults = self.sets_defaults(node);
         let later = (blocks::assigned_member(node, self.source)
             .is_some_and(|name| blocks::HOOKS.contains(&name.as_str()))
@@ -713,10 +713,12 @@ impl Walker<'_> {
         self.split.depth.repeats -= 1;
     }
 
-    /// `switch (…) { … }`: a clause runs for each item of what the condition
-    /// runs prints, or of the lines of the file `-File` names (see
-    /// [`Self::switch_file`]), and reads it as `$_` (or `$PSItem`). What a
-    /// condition guards may not run.
+    /// `switch (…) { … }`.
+    ///
+    /// A clause runs for each item that the condition prints when it runs. Or
+    /// it runs for each line of the file `-File` names (see
+    /// [`Self::switch_file`]). It reads the item as `$_` (or `$PSItem`). What
+    /// a condition guards may not run.
     fn switch(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.depth.branches += 1;
         self.split.depth.repeats += 1;
@@ -864,9 +866,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The name a call of the function `node` defines uses, in lower case
-    /// and without its scope (`function global:Build { }` is called as
-    /// `build`), as a PowerShell unit's name is matched.
+    /// The name a call of the function `node` defines uses.
+    ///
+    /// It is in lower case and without its scope, as a PowerShell unit's name
+    /// is matched. So `function global:Build { }` is called as `build`.
     fn function_name(&self, node: Node<'_>) -> Option<String> {
         let mut cursor = node.walk();
         let name = node

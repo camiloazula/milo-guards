@@ -63,9 +63,11 @@ pub(super) struct Context<'a> {
     /// The folder the unit being read runs in, where a `cd` moved the line,
     /// as written.
     pub(super) dir: RefCell<Option<String>>,
-    /// Whether the unit being read is a `cd`, whose target the shell applies
-    /// the `..` of itself (bash and zsh fall back to the physical path when
-    /// the folded folder does not exist, so a target is also listed kept).
+    /// Whether the unit being read is a `cd`, whose target's `..` the shell
+    /// applies itself.
+    ///
+    /// Bash and zsh fall back to the physical path when the folded folder does
+    /// not exist. So a target is also listed as kept.
     pub(super) cd_target: Cell<bool>,
     /// What [`place_kind`] answered for each place read so far.
     ///
@@ -246,8 +248,8 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
             effect = Kind::Unknown;
         }
     }
-    // A cmdlet that takes a path from the pipeline by value or by property
-    // name reads whatever an earlier stage hands it, which is a path only
+    // A cmdlet that takes a path from the pipeline, by value or by property
+    // name, reads whatever an earlier stage hands it. That is a path only
     // when that stage lists known places.
     if unit.shell == Shell::PowerShell && binds_pipeline(key) {
         let text = matches!(key, "select-string" | "sls");
@@ -334,9 +336,11 @@ pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
 
 // What a pipeline hands on.
 
-/// Whether the unit's output is the names of what is in known places: `ls`,
-/// `fd`, `dir`, `Get-ChildItem`, `git ls-files`, and a `find` that prints only
-/// what it finds (`-printf` and `-exec` print any text).
+/// Whether the unit's output is the names of what is in known places.
+///
+/// Those units are `ls`, `fd`, `dir`, `Get-ChildItem`, `git ls-files`, and a
+/// `find` that prints only what it finds. A `find` with `-printf` or `-exec`
+/// prints any text.
 pub(crate) fn lists(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -354,8 +358,9 @@ pub(crate) fn lists(unit: &Unit) -> bool {
     }
 }
 
-/// Whether the unit only selects, orders or shows part of what it is handed
-/// (so what it hands on is still what the stage before it listed): it reads
+/// Whether the unit only selects, orders or shows part of what it is handed.
+///
+/// Then what it hands on is still what the stage before it listed. It reads
 /// no file of its own.
 pub(crate) fn passes(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
@@ -388,10 +393,11 @@ pub(crate) fn passes(unit: &Unit) -> bool {
     }
 }
 
-/// Whether what the stage before `unit` hands it is names from a listing,
-/// through any stage that only passes them on. `text` says strings and
-/// search results do as well, for a cmdlet that searches them rather than
-/// opens them.
+/// Whether what the stage before `unit` hands it is names from a listing.
+///
+/// The names may pass through any stage that only passes them on. With
+/// `text`, strings and search results count as well. That is for a cmdlet
+/// that searches them rather than opens them.
 ///
 /// It also notes the stage that lists, in `context.followed`, for the paths.
 fn fed_by_listing(unit: &Unit, context: &Context<'_>, text: bool) -> bool {

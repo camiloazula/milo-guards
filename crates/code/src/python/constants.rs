@@ -14,15 +14,18 @@ use super::tables::{CONFIG, PATH, TAR, ZIP};
 use super::{parse, translate_newlines, Reader};
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads of
-    /// files ([`Self::read_target`]): by an assignment, or by a loop over
-    /// strings written out, or a folder it is somewhere under (`for p in
+    /// Note each string a name is set to anywhere in the code.
+    ///
+    /// This is for the reads of files ([`Self::read_target`]). A name is set
+    /// by an assignment, or by a loop over strings written out. A loop may
+    /// also set it to a folder it is somewhere under (`for p in
     /// Path(d).glob('*')`). Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]). A name set to more, or to a
-    /// string built from one of those, is dropped. A read of it is code the
-    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
-    /// Whatever else the name is set to adds none. The names the code sets to
-    /// an archive or a config parser are noted here as well.
+    /// all and a length for each ([`Constants`]). A name set to more is
+    /// dropped. So is a name set to a string built from one of those. A read
+    /// of it is code the reader does not follow. A name grown in place
+    /// (`k += …`) is dropped too. Whatever else the name is set to adds none.
+    /// The names the code sets to an archive or a config parser are noted here
+    /// as well.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -133,9 +136,11 @@ impl Reader<'_> {
         self.cache.constants_on = false;
     }
 
-    /// The strings `value` sets a name to, each in turn for a loop (`for f in
-    /// ['a', 'b']`), the folder it stands for a path below, and whether every
-    /// one is a string the reader gives whole.
+    /// The strings `value` sets a name to.
+    ///
+    /// For a loop (`for f in ['a', 'b']`) these are each in turn. It also
+    /// returns the folder it stands for a path below, and whether every one is
+    /// a string the reader gives whole.
     fn values_set(&mut self, value: Node<'_>, looped: bool) -> (Vec<String>, Option<String>, bool) {
         let mut values = Vec::new();
         let mut folder = None;
@@ -212,15 +217,21 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to a
-    /// string the reader can work out whole (`loose`). The loose ones are an
-    /// unpacking, an `as`, a parameter, a `def`, a `class`, a `del` and a
-    /// `case` pattern. Everything the literal code that `exec` and `eval` run
-    /// binds is loose too, at any depth, since it runs in this code's names. A
-    /// name set by plain assignment, a walrus, a `for` or an augmented
-    /// assignment is left to [`Self::note_round`], which reads what it is set
-    /// to. `nested` is set for code inside `exec`: there every name is loose.
-    /// Whether the code nests too deeply to list them.
+    /// Every name `root` binds, and those of them that are `loose`.
+    ///
+    /// A loose name is not set to a string the reader can work out whole.
+    /// These are loose:
+    /// - an unpacking, an `as`, a parameter;
+    /// - a `def`, a `class`, a `del`;
+    /// - a `case` pattern;
+    /// - everything bound by the literal code that `exec` and `eval` run, at
+    ///   any depth, since it runs in this code's names.
+    ///
+    /// A name set by plain assignment, a walrus, a `for` or an augmented
+    /// assignment is left to [`Self::note_round`]. That reads what it is set
+    /// to. `nested` is set for code inside `exec`, where every name is loose.
+    /// The function also returns whether the code nests too deeply to list
+    /// them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,

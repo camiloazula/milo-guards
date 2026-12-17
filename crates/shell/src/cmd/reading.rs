@@ -134,15 +134,17 @@ impl Walker<'_> {
         readings
     }
 
-    /// The programs a name that starts with no built-in, `raw` at `start`
-    /// in the source, may run: a path, with the variables put in and the
-    /// quotes taken off, judged by its last part (`C:\Windows\System32\cmd.exe`
-    /// is `cmd`). A `/` outside the quotes ends the name (`cmd/c`,
-    /// `"C:\x\cmd.exe"/c`) and starts the first argument, unless it follows
-    /// a drive (`C:/Windows/System32/shutdown.exe` is `shutdown`). After a
-    /// folder in a name with no quotes (`C:\Windows/System32/shutdown.exe`)
-    /// it may be either, so both are read. A bare drive (`D:`) is the
-    /// program `D` given `:`, as the grammar reads it.
+    /// The programs a name may run when it starts with no built-in.
+    ///
+    /// The name is `raw`, at `start` in the source. It is a path, with the
+    /// variables put in and the quotes taken off. It is judged by its last
+    /// part, so `C:\Windows\System32\cmd.exe` is `cmd`. A `/` outside the
+    /// quotes ends the name (`cmd/c`, `"C:\x\cmd.exe"/c`) and starts the first
+    /// argument. That is not so after a drive:
+    /// `C:/Windows/System32/shutdown.exe` is `shutdown`. After a folder in a
+    /// name with no quotes (`C:\Windows/System32/shutdown.exe`) it may be
+    /// either, so both are read. A bare drive (`D:`) is the program `D` given
+    /// `:`, as the grammar reads it.
     pub(super) fn path(&self, raw: &str, start: usize) -> Vec<CmdProgram> {
         let end = start + raw.len();
         let whole = self.known(raw);

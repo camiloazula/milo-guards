@@ -1,6 +1,8 @@
-//! The fixed tables the guard reads a host by: where the cloud metadata
-//! services are, which names always stay on the local network, and which
-//! public names answer with whatever address they are asked for.
+//! The fixed tables the guard reads a host by.
+//!
+//! They say where the cloud metadata services are, which names always stay
+//! on the local network, and which public names answer with whatever
+//! address they are asked for.
 
 /// Where a metadata service listens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,7 +20,7 @@ pub(crate) enum Endpoint {
 /// row cannot be added without being checked.
 ///
 /// A metadata service hands out the machine's credentials to anything on the
-/// machine that asks, which is why this is its own rule and wins over the
+/// machine that asks. That is why this is its own rule, and wins over the
 /// local-address one: the reason says what it is.
 pub(crate) const METADATA: [(Endpoint, &str); 13] = [
     (
@@ -77,15 +79,16 @@ pub(crate) const NETWORK_SUFFIXES: [&str; 12] = [
     "example",
 ];
 
-/// Public names that resolve to the address written in them, or always to
-/// loopback, so the name says nothing about where the request goes (DNS
-/// rebinding services). A name under one is judged as local, whole: reading
-/// an embedded address out of the name would be a second parser to get wrong,
-/// and nothing a fetch is for needs one.
+/// Public names that say nothing about where the request goes (DNS rebinding
+/// services).
 ///
-/// This is a list of what is known; any public name can point at a private
-/// address through its own DNS, and a guard that does no lookup cannot see
-/// that.
+/// They resolve to the address written in them, or always to loopback. A
+/// name under one is judged as local, whole. Reading an embedded address out
+/// of the name would be a second parser to get wrong. Nothing a fetch is for
+/// needs one.
+///
+/// This is a list of what is known. Any public name can point at a private
+/// address through its own DNS. A guard that does no lookup cannot see that.
 pub(crate) const REBINDING: [&str; 15] = [
     "nip.io",
     "sslip.io",

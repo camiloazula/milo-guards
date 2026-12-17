@@ -179,9 +179,11 @@ impl Walker<'_> {
         }
     }
 
-    /// What a command reads again: each word of `let` is an expression, and
-    /// a subscript in a name that `read`, `printf -v`, `getopts`, `declare`
-    /// behind a wrapper, or `test -v` reads is arithmetic.
+    /// What a command reads again.
+    ///
+    /// Each word of `let` is an expression. Some commands read a name with a
+    /// subscript, which is arithmetic. They are `read`, `printf -v`,
+    /// `getopts`, `declare` behind a wrapper, and `test -v`.
     pub(super) fn command_reads(&mut self, command: Node<'_>) {
         let Some((program, args)) = self.program(command) else {
             return;

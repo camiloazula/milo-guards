@@ -69,8 +69,10 @@ pub fn scan(language: Language, code: &str) -> (usize, usize, usize, usize) {
 }
 
 /// The depth and the marks the scan of `code` in `language` counts on its
-/// bytes alone (in Python the stars after an operator, in JavaScript the
-/// `await`s before a `/`), each counted up to one past its bound.
+/// bytes alone.
+///
+/// The marks are the stars after an operator in Python, and the `await`s
+/// before a `/` in JavaScript. Each is counted up to one past its bound.
 #[must_use]
 pub fn raw(language: Language, code: &str) -> (usize, usize) {
     let scanned = scanned(language, code);
@@ -85,9 +87,10 @@ pub const MAX_RAW_STARS: usize = crate::pre_parse_scan::MAX_RAW_STARS;
 /// text lowers the count, before the code is not read.
 pub const MAX_RAW_DEPTH: usize = crate::pre_parse_scan::MAX_RAW_DEPTH;
 
-/// The text of `code` the grammar of `language` is handed: Python with its
-/// line ends as the interpreter reads them, JavaScript with a hashbang line
-/// ended where the language ends it, Ruby as it is.
+/// The text of `code` the grammar of `language` is handed.
+///
+/// Python has its line ends as the interpreter reads them. JavaScript has a
+/// hashbang line ended where the language ends it. Ruby is as it is.
 #[must_use]
 pub fn handed(language: Language, code: &str) -> String {
     match language {
@@ -139,9 +142,10 @@ pub const LISTED_BASE: usize = crate::parse_budget::LISTED_BASE;
 /// keeps them.
 pub const NAMES_KEPT: usize = crate::parse_budget::NAMES_KEPT;
 
-/// The most bytes a grammar is handed at once (more only to end where a
-/// character does): a parse sees that it is past [`HANDED_BYTES`] only
-/// after the piece that took it there.
+/// The most bytes a grammar is handed at once.
+///
+/// It is handed more only to end where a character does. A parse sees that it
+/// is past [`HANDED_BYTES`] only after the piece that took it there.
 pub const PIECE: usize = crate::parse_budget::PIECE;
 
 /// What the readings within one budget did. It depends on the code only, so it is

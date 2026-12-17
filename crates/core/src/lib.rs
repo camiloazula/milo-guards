@@ -8,10 +8,9 @@
 //!   [`Risky`](Assessment::Risky) with a [`Finding`] for each reason, and
 //!   each finding names a rule of the guard's own enum, which implements
 //!   [`RuleName`];
-//! - the directories everything is judged against: [`Paths`], with the
-//!   files the caller gates with ([`Protected`]), the ones it knows hold
-//!   a secret ([`Secret`]), and how this machine spells another system's
-//!   drives;
+//! - the folders everything is judged against: [`Paths`]. It holds the files
+//!   the caller gates with ([`Protected`]), the ones it knows hold a secret
+//!   ([`Secret`]), and how this machine spells another system's drives;
 //! - the path model: [`Resolver`] says where a path spelled out as text
 //!   lands ([`Place`]), by its spelling alone, for POSIX and Windows
 //!   ([`Flavour`]);

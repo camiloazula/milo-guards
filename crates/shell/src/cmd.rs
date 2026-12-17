@@ -228,9 +228,10 @@ struct Walker<'a> {
     /// Whether the commands being walked have a file redirected onto their
     /// input (`python < x.py`, `(python) < x.py`).
     input: bool,
-    /// The `for` loops whose command goes on past where the grammar ends
-    /// it, each with the node it ends with (see [`Walker::open_loop`]):
-    /// `None` for one that ends with the statement this text was split
+    /// The `for` loops whose command goes on past where the grammar ends it.
+    ///
+    /// Each comes with the node it ends with (see [`Walker::open_loop`]). It
+    /// is `None` for one that ends with the statement this text was split
     /// from.
     loops: Vec<Option<usize>>,
     /// Whether the text is the rest of a longer statement, split again on
@@ -239,12 +240,16 @@ struct Walker<'a> {
     /// How many `( … )` blocks the node being walked is in.
     blocks: usize,
     /// The first statement of the block being walked, when it is in one
-    /// block only: the one statement in a block that no line of the block
-    /// comes before (see [`Walker::label`]).
+    /// block only.
+    ///
+    /// It is the one statement in a block that no line of the block comes
+    /// before (see [`Walker::label`]).
     block_head: Option<usize>,
-    /// The command a statement with redirects runs (`ssh host < .env`), by
-    /// its node id, and where the statement is: for the ranges of the
-    /// line's findings, the command is the statement, redirects and all.
+    /// The command a statement with redirects runs (`ssh host < .env`).
+    ///
+    /// It is kept by its node id, with where the statement is. For the ranges
+    /// of the line's findings, the command is the statement, redirects and
+    /// all.
     redirected: Option<(usize, Range<usize>)>,
     split: &'a mut Split,
 }
@@ -289,9 +294,9 @@ impl Walker<'_> {
                 let pipeline = self.split.output.pipeline(stage);
                 self.pipe_in(node, pipeline, 0, level);
             }
-            // The right side of `&&` and `||` may not run, and the right
-            // side of `||` runs only when the left failed: a `cd` on the
-            // left may not have moved the line.
+            // The right side of `&&` and `||` may not run. The right side of
+            // `||` runs only when the left failed. So a `cd` on the left may
+            // not have moved the line.
             node_kinds::COND_EXEC => self.cond_node(node, stage, level),
             // `cmd < f`, `cmd > f`, `< f cmd`: a file redirected onto the
             // command's input feeds the units it runs.
@@ -370,9 +375,9 @@ impl Walker<'_> {
             if !child.is_named() {
                 continue;
             }
-            // A `cd` on the right side runs only when the left let
-            // it: when it did not, the line may still be where that
-            // side began, or where the list did.
+            // A `cd` on the right side runs only when the left let it. When it
+            // did not, the line may still be where that side began, or where
+            // the list did.
             if at > 0 {
                 let link = self.split.link_start();
                 self.walk(child, stage, level + 1);
@@ -581,12 +586,13 @@ impl Walker<'_> {
         self.joined_after(node, unit::text(&node, self.source), level);
     }
 
-    /// [`Self::joined_line`] for `text`, the part of `node` that cmd skips: a
-    /// label, a comment, or what follows the name of a `rem` command (its
-    /// name may be spelled as a word: `rem.`, `r^em`). The text after the
-    /// break is read as cmd's first phase reads it (the quotes a caret
-    /// escapes are characters), and as the grammar reads it, with the lines
-    /// a caret joins as one.
+    /// [`Self::joined_line`] for `text`, the part of `node` that cmd skips.
+    ///
+    /// That part is a label, a comment, or what follows the name of a `rem`
+    /// command. Its name may be spelled as a word: `rem.`, `r^em`. The text
+    /// after the break is read as cmd's first phase reads it, where the
+    /// quotes a caret escapes are characters. It is also read as the grammar
+    /// reads it, with the lines a caret joins as one.
     fn joined_after(&mut self, node: Node<'_>, text: &str, level: usize) {
         let Some(mut rest) = joined_rest(text) else {
             return;
@@ -708,9 +714,9 @@ impl Walker<'_> {
         }
         if is_rem(text) {
             // The grammar ends the comment where cmd's name for the command
-            // does not (`rem.x`, `rem/x`, `rem,x`, `@rem=x`): what follows,
-            // to the end of the line, is skipped too, with the line a caret
-            // and a line break join to it.
+            // does not (`rem.x`, `rem/x`, `rem,x`, `@rem=x`). What follows is
+            // skipped too, to the end of the line. That includes the line a
+            // caret and a line break join to it.
             let after = source_text::slice(self.source, node.end_byte()..);
             if after.starts_with(REM_ENDS) {
                 self.joined_after(node, first_line(after), level);
@@ -738,10 +744,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node`, the right side of an `||`, ends cmd: `exit` (with
-    /// `/b` too, which outside a batch file ends cmd), alone or last in a
-    /// `( … )` block, which runs in cmd itself. Not `exit /?`, which only
-    /// prints its help, nor any argument with `/?` in it (`exit /b/?`).
+    /// Whether `node`, the right side of an `||`, ends cmd.
+    ///
+    /// It does for `exit`, alone or last in a `( … )` block, which runs in cmd
+    /// itself. That holds with `/b` too, which outside a batch file ends cmd.
+    /// It does not for `exit /?`, which only prints its help, nor for any
+    /// argument with `/?` in it (`exit /b/?`).
     fn exits(&self, node: Node<'_>) -> bool {
         let mut node = node;
         loop {
@@ -778,10 +786,11 @@ impl Walker<'_> {
     }
 }
 
-/// The pieces of a command's first word and the pieces after it. The
-/// grammar ends a command's name where cmd does not
-/// (`C:\Windows\System32\cmd.exe` is `C` given `:\Windows…`, `r^d` is `r`
-/// given `^d`): the name and the pieces that touch it are the word.
+/// The pieces of a command's first word and the pieces after it.
+///
+/// The grammar ends a command's name where cmd does not. So
+/// `C:\Windows\System32\cmd.exe` is `C` given `:\Windows…`, and `r^d` is `r`
+/// given `^d`. The name and the pieces that touch it are the word.
 fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t>>)> {
     let mut cursor = node.walk();
     let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -818,9 +827,10 @@ fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t
     Some((word, after))
 }
 
-/// The words [`Walker::spots`] kept for a command's first reading: its
-/// program and how much of its word it leaves as arguments, and the words
-/// of its program and of each argument.
+/// The words [`Walker::spots`] kept for a command's first reading.
+///
+/// They are its program and how much of its word it leaves as arguments.
+/// They are also the words of its program and of each argument.
 struct Recorded {
     program: Arg,
     first: usize,

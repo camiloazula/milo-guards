@@ -228,8 +228,10 @@ impl Walker<'_> {
     }
 
     /// Once what the command's parts run has moved the line, the rest is
-    /// read from where it went, and the command moves it on from there once
-    /// all is read (see [`Split::step_out`]).
+    /// read from where it went.
+    ///
+    /// The command moves it on from there once all is read (see
+    /// [`Split::step_out`]).
     fn moved_on(&mut self, state: &mut Redirects) {
         if state.at_start && self.split.cds.moved_since_start() {
             state.at_start = false;
@@ -237,9 +239,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The file glued to a redirect operator (`..\x.txt` in `1>..\x.txt`):
-    /// a variable by itself is read as one, and anything else with a `$` in
-    /// it is only known when it runs.
+    /// The file glued to a redirect operator (`..\x.txt` in `1>..\x.txt`).
+    ///
+    /// A variable by itself is read as one. Anything else with a `$` in it is
+    /// only known when it runs.
     fn glued_target(&self, text: &str) -> Arg {
         if !text.contains('$') {
             Arg::Known(unescape(text))

@@ -58,9 +58,11 @@ impl Named {
         })
     }
 
-    /// Whether `c` is in the class. A character outside ASCII is read by
-    /// what Unicode says, which a locale may read more widely: names in a
-    /// protected folder are ASCII, so that is the side that matters.
+    /// Whether `c` is in the class.
+    ///
+    /// A character outside ASCII is read by what Unicode says. A locale may
+    /// read it more widely. Names in a protected folder are ASCII, so that is
+    /// the side that matters.
     pub(super) fn holds(self, c: char) -> bool {
         match self {
             Self::Alpha => c.is_alphabetic(),
@@ -159,7 +161,7 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
     let last_close = chars.iter().rposition(|c| *c == ']');
     // A bracket whose only `]`s sit inside `[:a:]`-style elements has a last
     // close and still no end. The places a failed scan stepped on are marked
-    // here, so the next `[` stops at the first one: from there it can only
+    // here, so the next `[` stops at the first one. From there it can only
     // fail the same way, and no place is stepped on twice.
     let mut dead = vec![false; chars.len()];
     let mut out = Vec::new();
@@ -200,12 +202,13 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
 /// up to its `]`; `None` when no `]` closes it. On Windows `!` and `^` first
 /// in it are members, and a backtick makes the next character a member.
 ///
-/// On POSIX `[:alpha:]` inside the brackets is a class of its own, and
+/// On POSIX `[:alpha:]` inside the brackets is a class of its own. The forms
 /// `[=a=]` and `[.a.]` are an equivalence class and a collating symbol. The
-/// first is read; the others, an unknown class name, and a range that starts
-/// or ends on one are not read exactly, so the bracket takes any character.
-/// zsh has no `[=a=]` or `[.a.]`. With `zsh` set they are not elements: `[`
-/// and `.` or `=` are plain members, and the first `]` closes the bracket.
+/// first is read. The others are not read exactly, and neither is an unknown
+/// class name or a range that starts or ends on one. Then the bracket takes
+/// any character. zsh has no `[=a=]` or `[.a.]`. With `zsh` set they are not
+/// elements: `[` and `.` or `=` are plain members, and the first `]` closes
+/// the bracket.
 ///
 /// `dead` is as long as `chars`. A place past the first that a scan stepped
 /// on is marked in it. What follows such a place does not depend on where

@@ -436,8 +436,9 @@ pub(crate) fn may_be_option(args: &[Arg], shell: Shell, could: impl Fn(&str) -> 
 }
 
 /// Whether an argument before `--` that is only known when it runs may be
-/// any option (see [`may_be_option`]): a rule that looks for an option that
-/// destroys takes it as given.
+/// any option (see [`may_be_option`]).
+///
+/// A rule that looks for an option that destroys takes it as given.
 pub(crate) fn unread_option(args: &[Arg], shell: Shell) -> bool {
     may_be_option(args, shell, |_| true)
 }
@@ -494,9 +495,11 @@ impl Flagged {
     }
 }
 
-/// How the POSIX-style option `-short` or `--long` is given: written out
-/// ([`has_flag`]), or maybe, by an argument before `--` only known when it
-/// runs that may be it (see [`may_be_option`] and [`could_be`]).
+/// How the POSIX-style option `-short` or `--long` is given.
+///
+/// It is written out ([`has_flag`]). Or it may be given by an argument before
+/// `--` that is only known when it runs (see [`may_be_option`] and
+/// [`could_be`]).
 pub(crate) fn flagged(
     args: &[Arg],
     shell: Shell,
@@ -508,16 +511,20 @@ pub(crate) fn flagged(
     }))
 }
 
-/// The arguments that are not POSIX-style options: everything after `--`,
-/// and what does not start with `-` before it. `takes_value` names the
-/// options whose next argument is their value, not an operand.
+/// The arguments that are not POSIX-style options.
+///
+/// They are everything after `--`, and what does not start with `-` before
+/// it. The `takes_value` list names the options whose next argument is their
+/// value, not an operand.
 pub(crate) fn operands<'a>(args: &'a [Arg], takes_value: &[&str]) -> Vec<&'a Arg> {
     operands_where(args, takes_value, |_| false)
 }
 
 /// As [`operands`], with the value of an option in `takes_value` among them
-/// when it may split into words when it runs (`shred -n $N f`, see
-/// [`may_split`]): a word after the first is an operand.
+/// when it may split into words when it runs.
+///
+/// An example is `shred -n $N f` (see [`may_split`]). A word after the first
+/// is an operand.
 pub(crate) fn operands_split<'a>(
     args: &'a [Arg],
     takes_value: &[&str],
@@ -566,11 +573,13 @@ pub(crate) fn has_switch(args: &[Arg], name: &str) -> bool {
     })
 }
 
-/// Whether `text` is a `/X`-style switch, not a path: a slash and a switch
-/// name (`/q`, `/-y`, `/?`, `/mir`), or a run of short ones (`/s/q`), each
-/// with an optional `:value` (`/a:-d`, `/R:3`, `/a:h/s/q`). A name is
-/// letters, digits, `-`, `+` and `?`; in a run each is at most [`RUN_NAME`]
-/// characters, so `/evil/share/x` is a path with folders.
+/// Whether `text` is a `/X`-style switch, not a path.
+///
+/// A switch is a slash and a switch name (`/q`, `/-y`, `/?`, `/mir`), or a run
+/// of short ones (`/s/q`). Each may have a `:value` (`/a:-d`, `/R:3`,
+/// `/a:h/s/q`). A name is letters, digits, `-`, `+` and `?`. In a run each is
+/// at most [`RUN_NAME`] characters, so `/evil/share/x` is a path with
+/// folders.
 ///
 /// Anything else is a path, which can only be judged more strictly than a
 /// switch. That includes:

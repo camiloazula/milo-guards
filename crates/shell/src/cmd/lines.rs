@@ -65,8 +65,10 @@ pub(super) fn blank_after_join(source: &str, end: usize) -> bool {
             .is_some_and(|text| join(text) && source[..end].ends_with('^'))
 }
 
-/// The first line of `text`: to the first line break that no `^` joins to the
-/// next line (a `^` before it escapes this one, so the break ends the line).
+/// The first line of `text`, to the first line break that no `^` joins to
+/// the next line.
+///
+/// A `^` before that caret escapes it, so the break ends the line.
 pub(super) fn first_line(text: &str) -> &str {
     let mut chars = text.char_indices();
     while let Some((at, c)) = chars.next() {
@@ -101,9 +103,10 @@ pub(super) fn one_line(text: &str) -> bool {
     !rest.trim_end_matches(['\r', '\n']).contains(['\r', '\n'])
 }
 
-/// The text of `text` after the first `^` that a line break follows, which
-/// joins the next line to it (a `^` before it escapes this one, so the break
-/// is a line's end).
+/// The text of `text` after the first `^` that a line break follows.
+///
+/// That caret joins the next line to it. A `^` before it escapes this one,
+/// so the break is a line's end.
 pub(super) fn joined_rest(text: &str) -> Option<&str> {
     joined_split(text).map(|(_, rest)| rest)
 }
@@ -150,8 +153,8 @@ pub(super) fn holds_more(text: &str) -> bool {
 
 /// Whether `text`, a comment the grammar reads, is the `rem` command the guard trusts.
 ///
-/// That is `rem`, with or without an `@`, in any case, then a space, a tab
-/// or the end of the line, as the grammar reads one. cmd takes more
+/// That is `rem`, with or without an `@`, in any case. Then comes a space, a
+/// tab or the end of the line, as the grammar reads one. cmd takes more
 /// spellings, which the guard judges as text cmd runs.
 pub(super) fn is_rem(text: &str) -> bool {
     let rest = text.strip_prefix('@').unwrap_or(text);

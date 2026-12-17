@@ -87,9 +87,10 @@ impl ShellResolver {
         };
         let text = arg.known()?;
         let mut place = self.place_of(text, shell, hidden, Hold::Whole);
-        // A path protected as it is spelled is the key core knows it to be
-        // before any stream is taken off it: `FileSystem::C:\Users\me\.ssh\id_rsa`
-        // and `C:..\..\.ssh\id_rsa` hold a `:` that is no stream's.
+        // A path protected as it is spelled is the key core knows it to be,
+        // before any stream is taken off it. The paths
+        // `FileSystem::C:\Users\me\.ssh\id_rsa` and `C:..\..\.ssh\id_rsa`
+        // hold a `:` that is no stream's.
         if matches!(place, Place::Protected(_)) {
             if let Some(words) = self.named_secret_of(text, shell) {
                 return Some(words);
@@ -306,8 +307,10 @@ impl ShellResolver {
     }
 
     /// The words core has for the system secret at `parts` from the root of
-    /// the disk, on this machine: `None` when the machine keeps no such secret
-    /// there (the Windows ones on a POSIX machine).
+    /// the disk, on this machine.
+    ///
+    /// It is `None` when the machine keeps no such secret there, such as the
+    /// Windows ones on a POSIX machine.
     pub(super) fn system_secret_words(
         &self,
         parts: &[&str],

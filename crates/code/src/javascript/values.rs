@@ -77,9 +77,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The paths the argument at `at` of a call that reads a file may name:
-    /// a name the code sets to a string is read as each string it is set
-    /// to.
+    /// The paths the argument at `at` of a call that reads a file may name.
+    ///
+    /// A name the code sets to a string is read as each string it is set to.
     pub(super) fn read_target(&mut self, args: &Args<'_>, at: usize) -> Vec<Arg> {
         let Some(node) = args.get(at) else {
             return self.target(args, at).into_iter().collect();
@@ -126,9 +126,11 @@ impl Reader<'_> {
         args
     }
 
-    /// `node` as far as the code gives it, once for each choice of one string
-    /// for each name in it that holds more than one (`for (const n of ['a',
-    /// 'b'])`). Where names are put back as their strings.
+    /// `node` as far as the code gives it, once for each choice of strings.
+    ///
+    /// A name in it may hold more than one string (`for (const n of ['a',
+    /// 'b'])`). There is one result for each choice of one string for each
+    /// such name. This is only where names are put back as their strings.
     pub(super) fn all_parts(&mut self, node: Node<'_>) -> Vec<Parts> {
         self.constants.begin();
         let mut found: Vec<Parts> = Vec::new();
@@ -216,8 +218,8 @@ impl Reader<'_> {
         }
         let name = self.name(node, level);
         // A name of thousands of bytes is copied by each link of a chain on
-        // it, and worked out again from each link past the names kept: the
-        // bytes of the names the links work out are work too.
+        // it. It is worked out again from each link past the names kept. So
+        // the bytes of the names the links work out are work too.
         // Plain identifiers are not charged: their copies are held by the
         // measured "long name read many times" shape (131 ms, 48 MB at 64 KiB).
         if node.kind() != node_kinds::IDENTIFIER
@@ -309,8 +311,10 @@ impl Reader<'_> {
     }
 
     /// The text of a string, a path, or a join of them, as far as the code
-    /// gives it: all of it, or the start it is known to have (see
-    /// [`Parts`]). Where names are put back as their strings, one longer than
+    /// gives it.
+    ///
+    /// That is all of it, or the start it is known to have (see [`Parts`]).
+    /// Where names are put back as their strings, one longer than
     /// [`crate::MAX_STRING`] is not known.
     pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let parts = self.parts_of(node, level);

@@ -5,9 +5,10 @@ use super::tokens::{cases, tokens, tokens_in, Token};
 use super::{Case, Dotglob};
 use crate::Flavour;
 
-/// Whether the cmd pattern `pattern` (or, without its trailing dots and
-/// spaces, which are not part of a name) can match one of `names`; `dos`
-/// reads cmd's own `<`, `>` and `"` as wildcards.
+/// Whether the cmd pattern `pattern` can match one of `names`.
+///
+/// It is also tried without its trailing dots and spaces, which are not part
+/// of a name. With `dos`, cmd's own `<`, `>` and `"` are read as wildcards.
 pub(super) fn can_match_cmd<'a>(
     pattern: &str,
     names: impl Iterator<Item = &'a &'a str> + Clone,

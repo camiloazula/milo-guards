@@ -64,9 +64,10 @@ pub(crate) struct Work {
     /// How many words and how many bytes of them the lists read as each
     /// element alone have made in the line.
     pub(crate) alone_words: usize,
-    /// How many commands fish has been given in all, by the units of the
-    /// line that give it more than one, nested ones too: each is read alone
-    /// and with the rest.
+    /// How many commands fish has been given in all, nested ones too.
+    ///
+    /// They are given by the units of the line that give it more than one.
+    /// Each is read alone and with the rest.
     pub(in crate::unit) fish_codes: usize,
     /// How much work `find -exec` has been read to do, in all.
     ///

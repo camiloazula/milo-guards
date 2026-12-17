@@ -524,8 +524,12 @@ fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_
 }
 
 /// The paths a `git` operand names, and whether each is relative to the
-/// repository's root: `:/x`, `:(top)x` and every magic pathspec, `:x` and
-/// `:0:x` (the index), and `REV:x` (unless `x` starts with `./` or `../`).
+/// repository's root.
+///
+/// These are relative to the root:
+/// - `:/x`, `:(top)x` and every magic pathspec;
+/// - `:x` and `:0:x`, the index;
+/// - `REV:x`, unless `x` starts with `./` or `../`.
 fn git_forms(text: &str) -> Vec<(&str, bool)> {
     let relative = |rest: &str| {
         ["./", "../", ".\\", "..\\"]
@@ -567,8 +571,9 @@ fn git_forms(text: &str) -> Vec<(&str, bool)> {
     }
 }
 
-/// Whether the reader reads the working directory without being told to:
-/// every reader that is not known to read only its operands or its input
+/// Whether the reader reads the working directory without being told to.
+///
+/// Every reader that is not known to read only its operands or its input
 /// does, when it is given no operand to read.
 fn implicit(unit: &Unit, key: &str, opened: &Opened<'_>) -> bool {
     if takes_no_paths(unit.shell, key) {
@@ -659,10 +664,12 @@ fn cmd_recursive(args: &[Arg]) -> bool {
     })
 }
 
-/// Whether the reader goes below the folders it names. Shallow only when the
-/// table says so for the flags it is given: `cat` and the readers of files,
-/// `ls` and `diff` and a PowerShell listing without recursion, `grep` with no
-/// recursive flag. Everything else, a reader added later included, is deep.
+/// Whether the reader goes below the folders it names.
+///
+/// It is shallow only when the table says so for the flags it is given. That
+/// is `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
+/// without recursion, and `grep` with no recursive flag. Everything else is
+/// deep, a reader added later included.
 fn deep(unit: &Unit, key: &str) -> bool {
     if takes_no_paths(unit.shell, key) {
         return false;
@@ -729,9 +736,11 @@ fn cp_follows(args: &[Arg]) -> bool {
     follows
 }
 
-/// Whether a word of `args` is the short flag `short` (alone or in a bundle,
-/// `-RL`) or one of the long flags `long`; a word only known when it runs
-/// may be one.
+/// Whether a word of `args` is the short flag `short` or one of the long
+/// flags `long`.
+///
+/// The short flag may be alone or in a bundle (`-RL`). A word only known
+/// when it runs may be one.
 pub(super) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     args.iter().any(|arg| match arg.known() {
         None => true,

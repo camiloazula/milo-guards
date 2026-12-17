@@ -1,6 +1,8 @@
-//! The aliases and functions a PowerShell line sets (`Set-Alias x
-//! Remove-Item`, `$function:f = $b`): a command of that name may run what
-//! the name was set to, so it is judged as that too.
+//! The aliases and functions a PowerShell line sets.
+//!
+//! Examples are `Set-Alias x Remove-Item` and `$function:f = $b`. A command
+//! of that name may run what the name was set to, so it is judged as that
+//! too.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -13,8 +15,10 @@ use crate::Shell;
 const MAX_SET: usize = 64;
 
 /// How many more readings of its commands the names a line sets may add in
-/// all: each is one more unit to judge, so this bounds the work whatever the
-/// line does.
+/// all.
+///
+/// Each is one more unit to judge. So this bounds the work, whatever the line
+/// does.
 const MAX_READINGS: usize = 256;
 
 /// What a name the line sets stands for.
@@ -89,13 +93,16 @@ impl Setting {
 /// is judged by it too: in a function body, a loop or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
-    /// Each name (in lower case: PowerShell's names ignore case) with what it
-    /// stands for, each pair once, and the key of the command it stands for,
-    /// worked out when it is set.
+    /// Each name with what it stands for, each pair once.
+    ///
+    /// The name is in lower case, since PowerShell's names ignore case. It
+    /// comes with the key of the command it stands for, worked out when it
+    /// is set.
     set: Vec<AliasEntry>,
-    /// What each name a command was named by resolves to, worked out once and
-    /// forgotten when the line sets one more name, so a command costs one
-    /// lookup however many targets its name has.
+    /// What each name a command was named by resolves to.
+    ///
+    /// It is worked out once, and forgotten when the line sets one more name.
+    /// So a command costs one lookup however many targets its name has.
     resolved: HashMap<String, Rc<Resolved>>,
     /// How many names were refused for being past [`MAX_SET`].
     refused: usize,

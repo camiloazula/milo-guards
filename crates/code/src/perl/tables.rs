@@ -126,9 +126,10 @@ pub(super) const PURE: &[&str] = &[
     "exists",
 ];
 
-/// The calls the reader finds a path read in only by what is at it: a path
-/// given to one is a path the code lists, an `Opaque` act where it names a
-/// place.
+/// The calls whose path the reader reads only by what is at it.
+///
+/// A path given to one is a path the code lists. Where it names a place, it
+/// is an `Opaque` act.
 pub(super) const LISTS: [&str; 2] = ["opendir", "glob"];
 
 /// The functions of `POSIX` that only work on values: `use POSIX qw(floor)`

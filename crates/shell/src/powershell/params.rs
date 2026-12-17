@@ -219,8 +219,10 @@ impl<'a> Params<'a> {
     }
 
     /// Whether a parameter was given with no value that may be a value
-    /// parameter: a bare `-n` (`-Name`, read as a switch as it also starts
-    /// `-NoNewline`) leaves its value among the positionals.
+    /// parameter.
+    ///
+    /// A bare `-n` may be `-Name`. It is read as a switch, since it also
+    /// starts `-NoNewline`. So it leaves its value among the positionals.
     pub(crate) fn unclear(&self) -> bool {
         let names = |fulls: &[&str], name: &str| fulls.iter().any(|full| full.starts_with(name));
         self.named.iter().any(|(name, value)| {

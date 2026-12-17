@@ -8,13 +8,15 @@ use crate::launch::ShellFamily;
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct ReadingShell {
     /// The shell whose commands are being read, when the grammar reads them
-    /// as POSIX ones and they are csh's, tcsh's or fish's: its `setenv` and
-    /// `set -x` export a variable as
-    /// `export` does.
+    /// as POSIX ones and they are csh's, tcsh's or fish's.
+    ///
+    /// Its `setenv` and `set -x` export a variable as `export` does.
     pub(crate) family: Option<ShellFamily>,
     /// Whether the commands being read are known to be another shell's than
-    /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
-    /// (`set -U`, `alias -s`, `abbr`) are not read in them.
+    /// fish's (`bash -c`, `zsh -c`, csh, tcsh).
+    ///
+    /// Then fish's builtins and functions (`set -U`, `alias -s`, `abbr`) are
+    /// not read in them.
     pub(crate) other: bool,
     /// Whether the commands being read are of a shell with no `time` word.
     ///
@@ -29,8 +31,10 @@ pub(crate) struct ReadingShell {
 
 impl ReadingShell {
     /// Put back what `outer` knew of the shell, after a script of another
-    /// shell is read. `plain_reading` is left as it is: it is taken by the
-    /// next script a `sh` reads, wherever that is, not by this one's end.
+    /// shell is read.
+    ///
+    /// The `plain_reading` flag is left as it is. It is taken by the next
+    /// script a `sh` reads, wherever that is, not by this one's end.
     pub(crate) fn restore(&mut self, outer: Self) {
         self.family = outer.family;
         self.other = outer.other;
