@@ -62,7 +62,7 @@ pub(crate) fn git_config_variable(name: &str) -> bool {
 }
 
 /// What the lists of the variables a program reads held at a point of the
-/// walk (see [`Split::variables_mark`]).
+/// walk (see `ProgramEnv::variables_mark`).
 pub(crate) struct VariablesMark {
     pub(super) variables: usize,
     pub(super) overflow: (bool, bool),
@@ -71,7 +71,7 @@ pub(crate) struct VariablesMark {
     pub(super) zip: crate::zip_env_options::ZipEnv,
 }
 
-/// What a script that runs in this shell set (see [`Split::carry_since`]).
+/// What a script that runs in this shell set (see `ProgramEnv::carry_since`).
 #[derive(Debug, Default)]
 pub(super) struct Carried {
     /// Each value with whether the line surely gave it.
@@ -111,7 +111,7 @@ struct NotedValue {
     value: Arg,
     /// Whether the line surely gave the variable the value: not in a branch,
     /// a subshell, a function body, a loop or after `&&` or `||`, and not as
-    /// a command's own (see [`Split::sure`]). An append joins what a variable
+    /// a command's own (see `Depth::sure`). An append joins what a variable
     /// holds only when the line surely gave it something to hold.
     sure: bool,
     /// How many values the list holds up to this one.

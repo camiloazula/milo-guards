@@ -1,14 +1,11 @@
 //! The walk of lists and pipes: where a list starts and ends, what `&&`, `||`
 //! and `;` carry, and what a line that exits leaves behind.
 
-use std::ops::Range;
-
-use crate::unit::cd_target::moves_to;
 use crate::unit::split::{Exit, Link, List, Split};
 
 impl Split {
     /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`]
-    /// ends it. When [`Self::list_head`] said it is the left side of the
+    /// ends it. When `Lists::list_head` said it is the left side of the
     /// list being read, it is part of that one's chain.
     pub(crate) fn list_start(&mut self) -> List {
         let outer = if std::mem::take(&mut self.lists.joins) {
@@ -18,16 +15,9 @@ impl Split {
         };
         List {
             moves: self.cds.in_shell,
-            places: self.places(),
+            places: self.locations.places(),
             outer,
         }
-    }
-
-    /// Say whether the next list read, the left side of the one being read,
-    /// is a list itself (`a && b && c` is `(a && b) && c`): it is then part
-    /// of the same chain, whose commands it runs first.
-    pub(crate) fn list_head(&mut self, head: bool) {
-        self.lists.joins = head;
     }
 
     /// End `list`: the line may now be in any folder the list may have
@@ -95,16 +85,6 @@ impl Split {
         self.lists.chain.stayed.clear();
     }
 
-    /// A statement the walk reads begins, or one that negates what it runs
-    /// (`! cd s`, `-not (Set-Location s)`) ends: the right side of an `&&`
-    /// after it runs when that statement succeeded, which says nothing of a
-    /// plain `cd` before it (`cd s; [ -d b ] && rm -rf ../x`), so it is
-    /// judged from the folders that `cd` may have stayed in too (see
-    /// [`Self::link_start`]).
-    pub(crate) fn statement(&mut self) {
-        self.locations.last_cd_stayed.clear();
-    }
-
     /// Begin a right side of `&&` or `||` in a list; [`Self::link_end`] ends
     /// it. It may not run, so it is a branch. After `&&` it runs only when
     /// the left side did, so the folders a plain `cd` that ends the left side
@@ -123,7 +103,7 @@ impl Split {
         self.depth.links += 1;
         Link {
             moves: self.cds.in_shell,
-            places: self.places(),
+            places: self.locations.places(),
             after_cd,
         }
     }
@@ -159,7 +139,7 @@ impl Split {
         if !stops.is_empty() {
             let mut folders = std::mem::take(&mut self.locations.elsewhere);
             folders.extend(stops);
-            self.set_elsewhere(folders);
+            self.locations.set_elsewhere(folders);
         }
         let stayed = std::mem::take(&mut self.lists.chain.stayed);
         if !stayed.is_empty() {
@@ -167,29 +147,5 @@ impl Split {
             folders.extend(stayed);
             self.set_stayed(folders);
         }
-    }
-
-    /// How many `cd`s this shell has run so far, for
-    /// [`Self::opens_before`]: a subshell
-    /// gives the count back, as it does the directory, so a `cd` in one has
-    /// not moved the line.
-    pub(crate) fn moves_so_far(&self) -> usize {
-        self.cds.in_shell
-    }
-
-    /// How many `cd`s the walk has read, in a subshell or not, for
-    /// [`Self::opens_before`].
-    pub(crate) fn moved_so_far(&self) -> usize {
-        self.cds.all
-    }
-
-    /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).
-    pub(crate) fn moves_in(&self, units: Range<usize>) -> bool {
-        self.output
-            .units
-            .get(units)
-            .into_iter()
-            .flatten()
-            .any(|unit| moves_to(unit).is_some())
     }
 }

@@ -1,8 +1,13 @@
 //! Where the line is: the folder the `cd`s read so far moved it to, and the
 //! others it may be in.
 
-use crate::unit::cd_target::Dir;
-use crate::unit::split::{Place, Pwd};
+use std::rc::Rc;
+
+use crate::unit::cd_target::{add_folder, folder_key, others, Dir};
+use crate::unit::limits::MAX_ELSEWHERE;
+use crate::unit::split::{BodyStart, Place, Pwd};
+use crate::unit::walk_types::OpensFrom;
+use crate::unit::Arg;
 use crate::Shell;
 
 /// Where the line is: the folder the `cd`s read so far moved it to, and the
@@ -24,7 +29,7 @@ pub(crate) struct Locations {
     /// in were once more than [`MAX_ELSEWHERE`]: from then on a later
     /// command's paths are also judged from a folder only known when it
     /// runs (see [`Unit::others`]), which stands for every folder such a
-    /// `cd` may leave the line in, so none is kept (see [`Self::set_stayed`]).
+    /// `cd` may leave the line in, so none is kept (see `Split::set_stayed`).
     pub(in crate::unit) adrift: bool,
     /// The other folders the line may be in now, besides [`Locations::dir`]:
     /// where it was before each `cd` that may not have run (in a branch,
@@ -52,7 +57,7 @@ pub(crate) struct Locations {
     /// [`Chain::stayed`]). A `cd` that only steps up (`cd ..`) goes back
     /// through a folder the line came through and is taken as run. At most
     /// [`MAX_ELSEWHERE`]; past that, each file written so far is judged by
-    /// its name (see [`Self::written_by_name`]), none are kept, and the line
+    /// its name (see `Split::written_by_name`), none are kept, and the line
     /// is [`Locations::adrift`].
     pub(in crate::unit) stayed: Vec<Dir>,
     /// The folders the last unit added to [`Locations::stayed`], when it is a
@@ -68,10 +73,166 @@ pub(crate) struct Locations {
     /// What the line does to `PWD` (see [`Pwd`]).
     pub(in crate::unit) pwd: Pwd,
     /// Every folder the line may be in when it ends (see
-    /// [`Split::note_end`]): where zsh runs a `TRAPEXIT` function.
+    /// [`Self::note_end`]): where zsh runs a `TRAPEXIT` function.
     pub(in crate::unit) at_end: Vec<Dir>,
     /// Where the line was before each folder a wrapper started its program
-    /// in (see [`Self::start_in`]), to put it back once that program is
+    /// in (see `Split::start_in`), to put it back once that program is
     /// read.
     pub(in crate::unit) wrapped_from: Vec<Place>,
+}
+
+impl Locations {
+    /// The folder the `cd`s read so far moved the line to.
+    pub(crate) fn directory(&self) -> Dir {
+        self.dir.clone()
+    }
+
+    /// Whether the line makes the shell keep the physical path (`cd -P`,
+    /// `set -P`), which follows a link before it applies a `..`.
+    pub(crate) fn physical(&self) -> bool {
+        self.pwd.physical
+    }
+
+    /// Whether a loop that began at `start` may leave the line, once its
+    /// body has run, in a folder it may not have been in when it began, and
+    /// each such folder the walk knows: where the next pass starts; and
+    /// whether one of them is only known when it runs.
+    pub(in crate::unit::split) fn ends_elsewhere(
+        &self,
+        start: &BodyStart,
+    ) -> (bool, Vec<Dir>, bool) {
+        let folds = self.folds();
+        let began: Vec<_> = start
+            .places
+            .iter()
+            .map(|place| folder_key(place.as_deref(), folds))
+            .collect();
+        let lost = self.adrift && !start.adrift;
+        let (mut new, mut unknown) = (lost, lost);
+        let mut from = Vec::new();
+        for place in std::iter::once(&self.dir)
+            .chain(&self.elsewhere)
+            .chain(&self.stayed)
+        {
+            if !began.contains(&folder_key(place.as_deref(), folds)) {
+                new = true;
+                unknown |= place
+                    .as_deref()
+                    .is_some_and(|place| place.known().is_none());
+                add_folder(&mut from, place);
+            }
+        }
+        (new, from, unknown)
+    }
+
+    /// Note where the line ends, once the line itself is read and before
+    /// the walk puts it back where it began: every folder it may be in then
+    /// (see [`Locations::at_end`]).
+    pub(crate) fn note_end(&mut self) {
+        self.at_end = std::iter::once(&self.dir)
+            .chain(&self.elsewhere)
+            .chain(&self.stayed)
+            .cloned()
+            .collect();
+    }
+
+    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it, which the
+    /// shell expands again where it runs, not where it is written.
+    pub(crate) fn pwd_used(&mut self, value: &str) {
+        if self.pwd.used.is_none() {
+            self.pwd.used = Some(value.to_string());
+        }
+    }
+
+    /// Say the line may also be in each of `folders` (see
+    /// [`Locations::elsewhere`]), once each and not where the walk has it; more
+    /// than [`MAX_ELSEWHERE`] is one folder only known when it runs.
+    pub(in crate::unit::split) fn set_elsewhere(&mut self, folders: Vec<Dir>) {
+        let mut kept = self.distinct(folders);
+        if kept.len() > MAX_ELSEWHERE {
+            kept = vec![Some(Rc::new(Arg::Unknown(
+                "where a cd that may not have run left the line".to_string(),
+            )))];
+        }
+        self.elsewhere = kept;
+    }
+
+    /// Each of `folders` once, and not where the walk has the line: two
+    /// spellings of a folder whose `..` fold to the same one are one folder,
+    /// as a `cd` folds them (`a/..` is where `a` is), unless a `cd` may have
+    /// followed a link physically (see `Split::moved_to`).
+    pub(in crate::unit::split) fn distinct(&self, folders: Vec<Dir>) -> Vec<Dir> {
+        let folds = self.folds();
+        let here = folder_key(self.dir.as_deref(), folds);
+        let keys: Vec<_> = folders
+            .iter()
+            .map(|folder| folder_key(folder.as_deref(), folds))
+            .collect();
+        let mut keep = vec![false; keys.len()];
+        for (at, folded) in keys.iter().enumerate() {
+            let seen = keys
+                .iter()
+                .zip(&keep)
+                .take(at)
+                .any(|(earlier, kept)| *kept && earlier == folded);
+            keep[at] = *folded != here && !seen;
+        }
+        folders
+            .into_iter()
+            .zip(keep)
+            .filter_map(|(folder, kept)| kept.then_some(folder))
+            .collect()
+    }
+
+    /// The shell whose spelling of a folder [`folder_key`] folds, `None`
+    /// when a `cd` may have followed a link physically (see
+    /// `Split::moved_to`).
+    pub(in crate::unit::split) fn folds(&self) -> Option<Shell> {
+        self.last_unit_shell
+            .filter(|shell| *shell != Shell::Posix || !(self.pwd.physical || self.pwd.climbed))
+    }
+
+    /// How many folders wrappers have started their programs in and the
+    /// line is still in, to give to `Split::leave_folders`.
+    pub(crate) fn folders_mark(&self) -> usize {
+        self.wrapped_from.len()
+    }
+
+    /// A statement the walk reads begins, or one that negates what it runs
+    /// (`! cd s`, `-not (Set-Location s)`) ends: the right side of an `&&`
+    /// after it runs when that statement succeeded, which says nothing of a
+    /// plain `cd` before it (`cd s; [ -d b ] && rm -rf ../x`), so it is
+    /// judged from the folders that `cd` may have stayed in too (see
+    /// `Split::link_start`).
+    pub(crate) fn statement(&mut self) {
+        self.last_cd_stayed.clear();
+    }
+
+    /// The other folders the line may be in now, besides where the walk has
+    /// it, as [`Unit::others`] says them for a unit added now.
+    pub(in crate::unit::split) fn others(&self) -> Vec<Dir> {
+        others(
+            self.dir.as_deref(),
+            &self.elsewhere,
+            &self.stayed,
+            self.adrift,
+        )
+    }
+
+    /// Every folder the line may be in now: where the walk has it, then the
+    /// others (see [`Locations::elsewhere`]).
+    pub(in crate::unit::split) fn places(&self) -> Vec<Dir> {
+        std::iter::once(self.dir.clone())
+            .chain(self.elsewhere.iter().cloned())
+            .collect()
+    }
+
+    /// Where the line is now, with the other folders it may be in (see
+    /// [`Unit::others`]): where a redirect on the last command of a list
+    /// opens when that command does not move the line. The list itself may
+    /// have stopped elsewhere, or a plain `cd` before `&&` failed, but then
+    /// its last command does not run.
+    pub(crate) fn opens_now(&self) -> OpensFrom {
+        OpensFrom::start(self.dir.clone(), self.others(), !self.elsewhere.is_empty())
+    }
 }

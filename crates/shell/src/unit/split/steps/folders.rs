@@ -3,13 +3,11 @@
 
 use std::rc::Rc;
 
-use crate::unit::args::is_switch;
 use crate::unit::cd_target::{
-    cmd_drive_switch, fold_dots, folder_key, holds_code, names_after_dots, renames_location,
-    steps_up, too_long, whole_path, Dir,
+    fold_dots, holds_code, names_after_dots, renames_location, steps_up, too_long, whole_path, Dir,
 };
 use crate::unit::limits::MAX_ELSEWHERE;
-use crate::unit::split::{Later, LocationStacks, Place, Saved, Split, Stack};
+use crate::unit::split::{Place, Saved, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
@@ -27,15 +25,7 @@ impl Split {
     /// Whether the line sets `CDPATH` and moves: the folder `cd` finds on it
     /// is the name `PWD` takes.
     fn moves_by_cdpath(&self) -> bool {
-        self.cds.all > 0 && (self.options.cdable || self.reassigned("CDPATH"))
-    }
-
-    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it, which the
-    /// shell expands again where it runs, not where it is written.
-    pub(crate) fn pwd_used(&mut self, value: &str) {
-        if self.locations.pwd.used.is_none() {
-            self.locations.pwd.used = Some(value.to_string());
-        }
+        self.cds.all > 0 && (self.options.cdable || self.variables.reassigned("CDPATH"))
     }
 
     /// After the whole line is read: a value with `$PWD` in it is expanded
@@ -111,13 +101,14 @@ impl Split {
         };
         self.locations.pwd.unplain |= self.locations.dir_holds_code;
         self.locations.dir = Some(Rc::new(dir));
-        self.set_elsewhere(elsewhere);
+        self.locations.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
         added.retain(|folder| self.locations.stayed.contains(folder));
         self.locations.last_cd_stayed = added;
     }
 
-    /// Keep PowerShell's location stacks (see [`LocationStacks`]) for `unit`,
+    /// Keep PowerShell's location stacks (see
+    /// [`LocationStacks`](crate::unit::split::LocationStacks)) for `unit`,
     /// which is about to be added: `Push-Location` saves where the line is,
     /// `Set-Location -StackName` picks the stack, and `Pop-Location` takes
     /// the last folder saved, which is returned when the line goes back to
@@ -135,7 +126,7 @@ impl Split {
         // An alias of a location cmdlet's name (`Set-Alias popd Get-Date`),
         // or of a name only known when it runs, may stand in for it.
         if renames_location(unit, &key) {
-            self.lose_locations();
+            self.powershell.lose_locations();
             return None;
         }
         if !matches!(
@@ -234,26 +225,6 @@ impl Split {
         }
     }
 
-    /// Note that a step the line may or may not take came before, as a
-    /// function or an alias that stands in for a location cmdlet does: no
-    /// location stack can be read after it.
-    pub(crate) fn lose_locations(&mut self) {
-        self.powershell.stack_steps += 1;
-        self.powershell.stacks.lost = true;
-    }
-
-    /// Start a runspace of its own (a thread job's, a `-Parallel` block's),
-    /// whose location stacks are empty, and give back the line's, to put
-    /// back with [`Self::restore_locations`] once it is read.
-    pub(crate) fn take_locations(&mut self) -> LocationStacks {
-        std::mem::take(&mut self.powershell.stacks)
-    }
-
-    /// Put back the line's location stacks, from [`Self::take_locations`].
-    pub(crate) fn restore_locations(&mut self, locations: LocationStacks) {
-        self.powershell.stacks = locations;
-    }
-
     /// Where a `cd` to `target` takes the line from `from`.
     pub(super) fn moved_to(&self, from: Option<&Arg>, target: &Arg, shell: Shell) -> Arg {
         match crate::path::within(from, target, shell) {
@@ -285,55 +256,6 @@ impl Split {
         }
     }
 
-    /// Say the line may also be in each of `folders` (see
-    /// [`Locations::elsewhere`]), once each and not where the walk has it; more
-    /// than [`MAX_ELSEWHERE`] is one folder only known when it runs.
-    pub(super) fn set_elsewhere(&mut self, folders: Vec<Dir>) {
-        let mut kept = self.distinct(folders);
-        if kept.len() > MAX_ELSEWHERE {
-            kept = vec![Some(Rc::new(Arg::Unknown(
-                "where a cd that may not have run left the line".to_string(),
-            )))];
-        }
-        self.locations.elsewhere = kept;
-    }
-
-    /// Each of `folders` once, and not where the walk has the line: two
-    /// spellings of a folder whose `..` fold to the same one are one folder,
-    /// as a `cd` folds them (`a/..` is where `a` is), unless a `cd` may have
-    /// followed a link physically (see [`Self::moved_to`]).
-    fn distinct(&self, folders: Vec<Dir>) -> Vec<Dir> {
-        let folds = self.folds();
-        let here = folder_key(self.locations.dir.as_deref(), folds);
-        let keys: Vec<_> = folders
-            .iter()
-            .map(|folder| folder_key(folder.as_deref(), folds))
-            .collect();
-        let mut keep = vec![false; keys.len()];
-        for (at, folded) in keys.iter().enumerate() {
-            let seen = keys
-                .iter()
-                .zip(&keep)
-                .take(at)
-                .any(|(earlier, kept)| *kept && earlier == folded);
-            keep[at] = *folded != here && !seen;
-        }
-        folders
-            .into_iter()
-            .zip(keep)
-            .filter_map(|(folder, kept)| kept.then_some(folder))
-            .collect()
-    }
-
-    /// The shell whose spelling of a folder [`folder_key`] folds, `None`
-    /// when a `cd` may have followed a link physically (see
-    /// [`Self::moved_to`]).
-    pub(super) fn folds(&self) -> Option<Shell> {
-        self.locations.last_unit_shell.filter(|shell| {
-            *shell != Shell::Posix || !(self.locations.pwd.physical || self.locations.pwd.climbed)
-        })
-    }
-
     /// Say a plain `cd` that failed may have left the line in each of
     /// `folders` (see [`Locations::stayed`]), once each and not where the walk
     /// has
@@ -343,7 +265,7 @@ impl Split {
     /// is
     /// kept, and the files written since are judged by their name too.
     pub(super) fn set_stayed(&mut self, folders: Vec<Dir>) {
-        let mut kept = self.distinct(folders);
+        let mut kept = self.locations.distinct(folders);
         if self.locations.adrift || kept.len() > MAX_ELSEWHERE {
             self.written_by_name();
             self.locations.adrift = true;
@@ -396,90 +318,6 @@ impl Split {
         self.output.unsure_writes.extend(named);
     }
 
-    /// Where the cmd unit `unit`, which moves to `target`, takes the line,
-    /// and `None` when it leaves the line where it was. `cd` and `chdir`
-    /// without `/d` set the working directory of the drive they name and do
-    /// not change the drive the line is on, so a path on another drive does
-    /// not move the line; `/d`, `pushd` and a drive switch (`D:`) change the
-    /// drive. A move to another drive may not have run (a branch, a failed
-    /// `cd /d`), so the drive the line is then on is only a guess; when it is
-    /// not known, or only guessed, and the path names another drive, the
-    /// path may or may not have moved the line, so the place is not known
-    /// either.
-    pub(super) fn cmd_target(&mut self, unit: &Unit, target: Arg) -> Option<Arg> {
-        if let Some(letter) = cmd_drive_switch(unit) {
-            self.change_drive(Some(letter.to_ascii_uppercase()));
-            return Some(target);
-        }
-        let key = unit.key().unwrap_or_default();
-        match key.as_str() {
-            "popd" => {
-                self.change_drive(None);
-                return Some(target);
-            }
-            "cd" | "chdir" | "pushd" => {}
-            // `cd..`, `cd\`: no drive in the name.
-            _ => return Some(target),
-        }
-        let Some(text) = target.known() else {
-            // A path only known when it runs may carry `/d`.
-            self.change_drive(None);
-            return Some(target);
-        };
-        // `/dD:\x` written together is read by cmd as `/d` and a path.
-        let glued = unit.args.iter().filter_map(Arg::known).any(|arg| {
-            arg.get(..2)
-                .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
-                && arg.len() > 2
-                && !is_switch(arg)
-        });
-        if glued {
-            self.change_drive(None);
-            return Some(Arg::Unknown(text.to_string()));
-        }
-        let switch = unit
-            .args
-            .first()
-            .and_then(Arg::known)
-            .is_some_and(|arg| arg.eq_ignore_ascii_case("/d"));
-        // The drive a path names: its own letter, or home's for `~`.
-        let named = if let Some(letter) = crate::path::drive_of(text) {
-            Some(Some(letter))
-        } else if text
-            .strip_prefix('~')
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
-        {
-            Some(self.cmd.home)
-        } else {
-            None
-        };
-        if switch || key == "pushd" {
-            // A network path is mapped to a drive letter the line does not
-            // name.
-            if text.starts_with(r"\\") || text.starts_with("//") {
-                self.change_drive(None);
-            } else if let Some(there) = named {
-                self.change_drive(there);
-            }
-            return Some(target);
-        }
-        match named {
-            // Only the drive's own working directory is shown: nothing moves.
-            Some(Some(_)) if text.len() == 2 => None,
-            None => Some(target),
-            Some(there) if there.is_some() && there == self.cmd.current => Some(target),
-            Some(_) if self.cmd.current.is_some() && !self.cmd.guess => None,
-            Some(_) => Some(Arg::Unknown(text.to_string())),
-        }
-    }
-
-    /// The line is now on `to` (`None`: not known). It is surely there only
-    /// when it surely was, and the move did not change the drive.
-    pub(super) fn change_drive(&mut self, to: Option<char>) {
-        self.cmd.guess = !(to.is_some() && to == self.cmd.current && !self.cmd.guess);
-        self.cmd.current = to;
-    }
-
     /// Start what is read next in `target`, as a process started there
     /// does (a PowerShell job's `-WorkingDirectory`): it is no `cd` of this
     /// shell, so the caller puts the line back where it was afterwards.
@@ -506,45 +344,8 @@ impl Split {
             _ => true,
         };
         self.locations.dir = Some(Rc::new(dir));
-        self.set_elsewhere(elsewhere);
+        self.locations.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
-    }
-
-    /// Read an action that runs later from somewhere unknown.
-    pub(super) fn move_later(&mut self, later: &Later) {
-        let moved = Rc::new(Arg::Unknown("where the line moves to".to_string()));
-        for unit in self
-            .output
-            .units
-            .get_mut(later.units.clone())
-            .unwrap_or_default()
-        {
-            unit.dir = Some(moved.clone());
-        }
-        for write in self
-            .output
-            .writes
-            .get_mut(later.writes.clone())
-            .unwrap_or_default()
-        {
-            write.dir = Some(moved.clone());
-        }
-        for read in self
-            .output
-            .reads
-            .get_mut(later.reads.clone())
-            .unwrap_or_default()
-        {
-            read.dir = Some(moved.clone());
-        }
-        for code in self
-            .output
-            .importing
-            .get_mut(later.importing.clone())
-            .unwrap_or_default()
-        {
-            code.dir = Some(moved.clone());
-        }
     }
 
     /// Start what a wrapper runs in `target`, the folder its own option
@@ -554,21 +355,21 @@ impl Split {
     /// wrapper fails rather than run its program anywhere else. The move is
     /// that program's alone: [`Self::leave_folders`] puts the line back.
     pub(crate) fn start_in(&mut self, target: &Arg, shell: Shell) {
-        self.starts_elsewhere();
+        self.program_env.starts_elsewhere();
         self.locations.wrapped_from.push(self.dir_snapshot());
         if shell == Shell::Cmd {
             // `start /d` names the whole folder: its drive too, and a network
             // path is on a drive the line does not name.
             match target.known() {
                 Some(text) if text.starts_with(r"\\") || text.starts_with("//") => {
-                    self.change_drive(None);
+                    self.cmd.change_drive(None);
                 }
                 Some(text) => {
                     if let Some(letter) = crate::path::drive_of(text) {
-                        self.change_drive(Some(letter));
+                        self.cmd.change_drive(Some(letter));
                     }
                 }
-                None => self.change_drive(None),
+                None => self.cmd.change_drive(None),
             }
         }
         let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
@@ -596,14 +397,8 @@ impl Split {
         };
         self.locations.pwd.unplain |= self.locations.dir_holds_code;
         self.locations.dir = Some(Rc::new(dir));
-        self.set_elsewhere(elsewhere);
+        self.locations.set_elsewhere(elsewhere);
         self.set_stayed(stayed);
-    }
-
-    /// How many folders wrappers have started their programs in and the
-    /// line is still in, to give to [`Self::leave_folders`].
-    pub(crate) fn folders_mark(&self) -> usize {
-        self.locations.wrapped_from.len()
     }
 
     /// Put the line back where it was before the folders wrappers started
@@ -655,7 +450,7 @@ impl Split {
         let inside = self.bodies.later.split_off(place.later);
         for mut later in inside {
             if later.moved_since(self.cds.in_shell, self.cds.all) {
-                self.move_later(&later);
+                self.output.move_later(&later);
             } else {
                 later.moves = place.moves;
                 self.bodies.later.push(later);

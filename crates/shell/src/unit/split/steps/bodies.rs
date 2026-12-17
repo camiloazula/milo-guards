@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::unit::cd_target::{add_folder, folder_key, same_folder, spread, Dir, AGAIN};
+use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, AGAIN};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::split::{
     Began, Body, BodyStart, FunctionRun, Later, Read, RepeatBody, Repeating, Repeats, Split,
@@ -85,26 +85,6 @@ impl Split {
         self.zsh_repeat.repeating.len() - 1
     }
 
-    /// Note that the `repeat` body at `at` (see [`Self::begin_repeat`])
-    /// ends with the statement whose node id is `node`, when the walk
-    /// leaves it (see [`Self::left`]), or that it may close as soon as its
-    /// groups and lists do, when `node` is `None`.
-    pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
-        match node {
-            Some(node) => self.zsh_repeat.waits.push((node, at)),
-            None => {
-                if let Some(repeating) = self.zsh_repeat.repeating.get_mut(at) {
-                    repeating.read = true;
-                }
-            }
-        }
-    }
-
-    /// How many `repeat` bodies are open, for [`Self::end_repeats`].
-    pub(crate) fn repeats_open(&self) -> usize {
-        self.zsh_repeat.repeating.len()
-    }
-
     /// Note that the command whose walk began with `open` `repeat` bodies
     /// open has been read, in the chain of `&&`, `||` and `|` whose node id
     /// is `chain`, if it is in one: a `repeat` it started whose body is
@@ -139,12 +119,6 @@ impl Split {
         if any {
             self.close_repeats(chain);
         }
-    }
-
-    /// Note that the walk took off a `done` that closes a list a `repeat`
-    /// opened; the body closes once its command is read.
-    pub(crate) fn close_do(&mut self) {
-        self.zsh_repeat.open_dos = self.zsh_repeat.open_dos.saturating_sub(1);
     }
 
     /// End each `repeat` body that closes now, the innermost first: its
@@ -194,17 +168,7 @@ impl Split {
         self.depth.branches -= 1;
     }
 
-    /// Set aside the `repeat` bodies and `do` lists open, for a script read
-    /// in the middle of them: a body closes in the script it opens in.
-    pub(crate) fn take_repeats(&mut self) -> Repeats {
-        Repeats {
-            repeating: std::mem::take(&mut self.zsh_repeat.repeating),
-            dos: std::mem::take(&mut self.zsh_repeat.open_dos),
-            waits: std::mem::take(&mut self.zsh_repeat.waits),
-        }
-    }
-
-    /// Put back what [`Self::take_repeats`] set aside, once the script is
+    /// Put back what `ZshRepeat::take_repeats` set aside, once the script is
     /// read: a body or a `do` list it left open is a script the shell does
     /// not run as written.
     pub(crate) fn restore_repeats(
@@ -280,14 +244,14 @@ impl Split {
         }
         // A later pass runs the commands before a variable is set with the
         // value the pass before gave it.
-        let values = self.ruby_values_since(start.variables);
+        let values = self.program_env.ruby_values_since(start.variables);
         if !values.is_empty() {
             self.bodies
                 .loop_values
                 .push((start.units..self.output.units.len(), values));
         }
         if self.cds.in_shell != start.moves {
-            let (new, from, lost) = self.ends_elsewhere(&start);
+            let (new, from, lost) = self.locations.ends_elsewhere(&start);
             if new {
                 // A pass that starts in a folder the first may end in ends
                 // in one of them again, when every `cd` goes to a whole path
@@ -300,35 +264,6 @@ impl Split {
                 self.bodies.reruns.push(body);
             }
         }
-    }
-
-    /// Whether a loop that began at `start` may leave the line, once its
-    /// body has run, in a folder it may not have been in when it began, and
-    /// each such folder the walk knows: where the next pass starts; and
-    /// whether one of them is only known when it runs.
-    fn ends_elsewhere(&self, start: &BodyStart) -> (bool, Vec<Dir>, bool) {
-        let folds = self.folds();
-        let began: Vec<_> = start
-            .places
-            .iter()
-            .map(|place| folder_key(place.as_deref(), folds))
-            .collect();
-        let lost = self.locations.adrift && !start.adrift;
-        let (mut new, mut unknown) = (lost, lost);
-        let mut from = Vec::new();
-        for place in std::iter::once(&self.locations.dir)
-            .chain(&self.locations.elsewhere)
-            .chain(&self.locations.stayed)
-        {
-            if !began.contains(&folder_key(place.as_deref(), folds)) {
-                new = true;
-                unknown |= place
-                    .as_deref()
-                    .is_some_and(|place| place.known().is_none());
-                add_folder(&mut from, place);
-            }
-        }
-        (new, from, unknown)
     }
 
     /// After the whole line is read, and the bodies' hidden names settled:
@@ -418,7 +353,7 @@ impl Split {
     /// them, so a line of many calls is read once.
     fn place_calls(&mut self) {
         // (A trap function's folders are where the line ends: see
-        // [`Self::note_end`].)
+        // `Locations::note_end`.)
         let moved = self.cds.all;
         let calls_end = self
             .bodies
@@ -429,7 +364,7 @@ impl Split {
             .flatten();
         let runs: Vec<FunctionRun> = std::mem::take(&mut self.bodies.function_runs)
             .into_iter()
-            .filter(|run| run.moved != moved && !self.uncalled_since(run, calls_end))
+            .filter(|run| run.moved != moved && !self.cds.uncalled_since(run, calls_end))
             .collect();
         if runs.is_empty() {
             return;
@@ -488,38 +423,6 @@ impl Split {
         self.cds.unit_places.push(at);
     }
 
-    /// Whether the body of `run` cannot run after any `cd` read since it
-    /// began: the first of them comes after the body, and after every unit
-    /// that may call a function (`calls_end`, see [`Self::calls_end`]), and
-    /// the shell calls no function of that name by itself (zsh's `TRAP…`
-    /// and hook functions, which `chpwd` is on every `cd`; bash's
-    /// `command_not_found_handle`). Then each call is made before the `cd`,
-    /// from where the walk has it: `f() { rm -rf build; }; f; (cd sub &&
-    /// make)`.
-    fn uncalled_since(&self, run: &FunctionRun, calls_end: Option<usize>) -> bool {
-        const HOOKS: [&str; 9] = [
-            "chpwd",
-            "precmd",
-            "preexec",
-            "periodic",
-            "zshexit",
-            "zshaddhistory",
-            "zsh_directory_name",
-            "command_not_found_handle",
-            "command_not_found_handler",
-        ];
-        let Some(calls_end) = calls_end else {
-            return false;
-        };
-        let Some(&cd) = self.cds.unit_places.get(run.moved) else {
-            return false;
-        };
-        cd >= run.body.units.end
-            && calls_end <= cd
-            && !run.name.starts_with("TRAP")
-            && !HOOKS.contains(&run.name.as_str())
-    }
-
     /// One past the last unit that may call a function the line defines:
     /// one named as a function the line defines (any, since one may call
     /// another), one known only when it runs, a builtin that runs code it is
@@ -564,7 +467,7 @@ impl Split {
                 || matches!(name.as_str(), "prompt" | "rprompt" | "sprompt")
                 || name.starts_with("rps")
         });
-        if self.bodies.ever_later || hooks || self.renames_builtins() {
+        if self.bodies.ever_later || hooks || self.definitions.renames_builtins() {
             return None;
         }
         let flag = |arg: &Arg, letter: char| {
@@ -608,22 +511,14 @@ impl Split {
                         .any(|word| defined.contains(word))
                 })
             });
-            if self.defines_function(program) || RUNS.contains(&key.as_str()) || names_one {
+            if self.definitions.defines_function(program)
+                || RUNS.contains(&key.as_str())
+                || names_one
+            {
                 end = at + 1;
             }
         }
         Some(end)
-    }
-
-    /// Note where the line ends, once the line itself is read and before
-    /// the walk puts it back where it began: every folder it may be in then
-    /// (see [`Locations::at_end`]).
-    pub(crate) fn note_end(&mut self) {
-        self.locations.at_end = std::iter::once(&self.locations.dir)
-            .chain(&self.locations.elsewhere)
-            .chain(&self.locations.stayed)
-            .cloned()
-            .collect();
     }
 
     /// Note that the action which began at `began` has been read. It runs
@@ -653,7 +548,7 @@ impl Split {
             moves: self.cds.in_shell,
             moved: self.cds.all,
             inherited,
-            own: self.ruby_values_since(began.variables),
+            own: self.program_env.ruby_values_since(began.variables),
             after: self.program_env.argument_variables.len(),
         });
     }
@@ -669,7 +564,7 @@ impl Split {
         // command of it: each as a range of units with its values.
         let mut grants: Vec<(Range<usize>, Vec<RubyValue>)> = Vec::new();
         for later in std::mem::take(&mut self.bodies.later) {
-            let after = self.ruby_values_since(later.after);
+            let after = self.program_env.ruby_values_since(later.after);
             if !after.is_empty() {
                 grants.push((later.units.clone(), after));
             }
@@ -677,57 +572,17 @@ impl Split {
                 grants.push((later.units.end..self.output.units.len(), later.own.clone()));
             }
             if later.moved_since(self.cds.in_shell, self.cds.all) {
-                self.move_later(&later);
+                self.output.move_later(&later);
             }
         }
         grants.extend(std::mem::take(&mut self.bodies.loop_values));
-        self.give_granted(&grants);
-    }
-
-    /// An action read from text with its expansions replaced by a
-    /// placeholder shows `source`, as written, wherever the placeholder
-    /// would be the name of what a finding is about.
-    pub(crate) fn show_source(&mut self, began: Began, source: &str) {
-        let shown = |arg: &mut Arg| {
-            if arg.text().contains(crate::posix::OPAQUE) {
-                *arg = Arg::Unknown(source.to_string());
-            }
-        };
-        for unit in self.output.units.get_mut(began.units..).unwrap_or_default() {
-            shown(&mut unit.program);
-            unit.args.iter_mut().for_each(shown);
-        }
-        for write in self
-            .output
-            .writes
-            .get_mut(began.writes..)
-            .unwrap_or_default()
-        {
-            shown(&mut write.target);
-        }
-        for read in self.output.reads.get_mut(began.reads..).unwrap_or_default() {
-            shown(&mut read.target);
-        }
-        for finding in self
-            .output
-            .findings
-            .get_mut(began.findings..)
-            .unwrap_or_default()
-        {
-            if finding
-                .target
-                .as_deref()
-                .is_some_and(|target| target.contains(crate::posix::OPAQUE))
-            {
-                finding.target = Some(source.to_string());
-            }
-        }
+        self.output.give_granted(&grants);
     }
 
     /// Read everything added since `began` from somewhere only known when it
     /// runs.
     pub(crate) fn unplace(&mut self, began: Began) {
-        self.move_later(&Later {
+        self.output.move_later(&Later {
             units: began.units..self.output.units.len(),
             writes: began.writes..self.output.writes.len(),
             reads: began.reads..self.output.reads.len(),

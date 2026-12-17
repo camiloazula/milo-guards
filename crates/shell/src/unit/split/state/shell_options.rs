@@ -1,7 +1,7 @@
 //! The options of the shell reading the line that change what a word reaches:
 //! `dotglob`, `extendedglob`, `autocd` and `cdablevars`.
 
-use crate::unit::walk_types::Hidden;
+use crate::unit::walk_types::{Flag, Hidden};
 
 /// The options of the shell reading the line that change what a word reaches.
 #[derive(Debug, Default)]
@@ -96,5 +96,98 @@ impl ShellOptions {
     /// the words are in a body (`in_body`), which may run after.
     pub(crate) fn extended_glob(&self, in_body: bool) -> bool {
         self.hidden.extended || (self.extended.bodies && in_body)
+    }
+
+    /// Whether a wildcard in what comes next may match a leading dot.
+    pub(crate) fn hidden(&self) -> bool {
+        self.hidden.any() || self.dotglob.qualified
+    }
+
+    /// Say the command being added has a word with a `(D)` glob qualifier,
+    /// and say what it was, for the caller to put back after the command.
+    ///
+    /// A command that is read while another is being added (the words of
+    /// `eval`, `watch` or `trap` turned into a script) keeps the outer one's
+    /// qualifier: the shell expands the pattern, with the qualifier, before
+    /// it hands what it matched on, so a script that is made of those names
+    /// reads them as hidden ones too.
+    pub(crate) fn qualify(&mut self, on: bool) -> bool {
+        let before = self.dotglob.qualified;
+        self.dotglob.qualified = on || before;
+        before
+    }
+
+    /// Put back what [`Self::qualify`] said, once the command is added.
+    pub(crate) fn restore_qualified(&mut self, before: bool) {
+        self.dotglob.qualified = before;
+    }
+
+    /// Whether the command being added hands the option to a shell it
+    /// starts.
+    pub(crate) fn scoped_hidden(&self) -> bool {
+        self.dotglob.scoped
+    }
+
+    /// The options as the shell has them, to put back after a subshell or a
+    /// script in a process of its own, whose change must not reach the rest
+    /// of the line.
+    pub(crate) fn hidden_snapshot(&self) -> Hidden {
+        self.hidden
+    }
+
+    pub(crate) fn restore_hidden(&mut self, hidden: Hidden) {
+        self.hidden = hidden;
+    }
+
+    pub(in crate::unit::split) fn set_flag(&mut self, flag: Flag, on: bool) {
+        match flag {
+            Flag::Bash => self.hidden.bash = on,
+            Flag::Zsh => self.hidden.zsh = on,
+        }
+        self.dotglob.ever |= on;
+    }
+
+    /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`,
+    /// `BASHOPTS`.
+    pub(crate) fn hide(&mut self) {
+        self.set_flag(Flag::Bash, true);
+    }
+
+    /// Turn the option on for a script started with it, which is not this
+    /// shell's own. The shell is not known, and a function body the line
+    /// exports may run in it, so both flags go on.
+    pub(crate) fn hide_for_script(&mut self) {
+        self.hidden = self.hidden.or(Hidden::ON);
+        self.dotglob.ever = true;
+    }
+
+    /// Turn zsh's `extendedglob` on for the rest of the shell, or for a
+    /// script started with it (`zsh -o extendedglob -c '…'`).
+    pub(crate) fn extend_glob(&mut self) {
+        self.hidden.extended = true;
+        self.extended.ever = true;
+    }
+
+    /// Turn `autocd` on for the rest of the shell (see [`Autocd::on`]).
+    pub(crate) fn turn_autocd_on(&mut self) {
+        self.autocd.turn_on();
+    }
+
+    /// Say a function the line defines runs with the option on, as a
+    /// `GLOBIGNORE=x f` in front of its call does.
+    pub(crate) fn hide_functions(&mut self) {
+        self.dotglob.ever = true;
+    }
+
+    /// Say the command being added hands the option on when `on`, and say
+    /// what it was, for [`Self::unscope_hidden`] to put back.
+    pub(crate) fn scope_hidden(&mut self, on: bool) -> bool {
+        let outer = self.dotglob.scoped;
+        self.dotglob.scoped |= on;
+        outer
+    }
+
+    pub(crate) fn unscope_hidden(&mut self, outer: bool) {
+        self.dotglob.scoped = outer;
     }
 }

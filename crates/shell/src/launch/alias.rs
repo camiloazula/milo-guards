@@ -59,14 +59,16 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
             split.launch_at(shell_at, at, offset);
         }
         unit::script_in(split, &value, shell, depth + 1, true);
-        split.launch_done();
+        split.placing.launch_done();
         let command = std::mem::take(&mut split.definitions.last_read);
         split.alias_command(&name, command, replaces);
         split.end_body(Some(&name));
         split.depth.repeats -= 1;
         split.depth.bodies -= 1;
         split.depth.branches -= 1;
-        split.alias_body(&name, first..split.output.units.len());
+        split
+            .definitions
+            .alias_body(&name, first..split.output.units.len());
     }
 }
 
@@ -93,13 +95,13 @@ pub(super) const MAX_ALIAS_READINGS: usize = 16;
 /// through (`alias rm='rm -i'; rm -rf build` runs `rm -i -rf build`).
 /// `None` when `unit` is no such use. A use without words runs the value as
 /// it is, which is read where the alias is defined, and placed from where
-/// the use is made (see [`Split::alias_body`]).
+/// the use is made (see `Definitions::alias_body`).
 #[inline(never)]
 pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
     if unit.shell != Shell::Posix || unit.args.is_empty() || !expands_alias(&unit.wrappers) {
         return None;
     }
-    split.alias_commands(unit.program.known()?)?;
+    split.definitions.alias_commands(unit.program.known()?)?;
     let mut readings = Vec::new();
     let mut todo = vec![(unit.clone(), Vec::<String>::new())];
     while let Some((mut current, mut seen)) = todo.pop() {
@@ -112,7 +114,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
             .map(str::to_string);
         let commands = name
             .as_deref()
-            .and_then(|name| split.alias_commands(name))
+            .and_then(|name| split.definitions.alias_commands(name))
             .map(|commands| match commands {
                 unit::AliasCommands::Known(known) => Some(known.to_vec()),
                 unit::AliasCommands::Unread => None,
@@ -213,7 +215,7 @@ pub(super) fn add_aliased(
     let program = unit.program.text().to_string();
     split.depth.branches += 1;
     for (index, reading) in readings.into_iter().enumerate() {
-        if index > 0 && !split.fork(MAX_FORKS) {
+        if index > 0 && !split.work.fork(MAX_FORKS) {
             split.problem(
                 Rule::Unreadable,
                 "reads in too many ways to judge each",

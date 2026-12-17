@@ -45,8 +45,8 @@ pub(crate) use option_spec::{
     after_options, has_flag, option_values, OptionArgs, OptionSpec, Value,
 };
 pub(crate) use split::{
-    Added, Binding, Exit, Importing, Link, List, OpensBefore, Place, ReadingShell, RepeatBody,
-    Split,
+    Added, Binding, Exit, Importing, Link, List, OpensBefore, Place, Platform, ReadingShell,
+    RepeatBody, Split, Variables,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,

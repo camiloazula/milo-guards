@@ -205,7 +205,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         landed: collect.then(|| RefCell::new(Vec::new())),
         followed: RefCell::default(),
         stage: Cell::new(None),
-        physical: split.physical(),
+        physical: split.locations.physical(),
         dir: RefCell::new(None),
         cd_target: Cell::new(false),
         placed: RefCell::default(),

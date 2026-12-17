@@ -1,7 +1,7 @@
 //! What the walk sets aside of zsh's `repeat` bodies.
 
 /// The `repeat` bodies, `do` lists and waits a script read in the middle
-/// of them sets aside (see [`Split::take_repeats`]).
+/// of them sets aside (see [`ZshRepeat::take_repeats`]).
 pub(crate) struct Repeats {
     pub(in crate::unit::split) repeating: Vec<Repeating>,
     pub(in crate::unit::split) dos: usize,
@@ -58,6 +58,44 @@ pub(crate) struct ZshRepeat {
     /// list of a `repeat N` before it (`repeat 3; do …; done`): that `do`
     /// runs the command after it.
     pub(crate) do_next: bool,
+}
+
+impl ZshRepeat {
+    /// Note that the `repeat` body at `at` (see `Split::begin_repeat`)
+    /// ends with the statement whose node id is `node`, when the walk
+    /// leaves it (see `Split::left`), or that it may close as soon as its
+    /// groups and lists do, when `node` is `None`.
+    pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
+        match node {
+            Some(node) => self.waits.push((node, at)),
+            None => {
+                if let Some(repeating) = self.repeating.get_mut(at) {
+                    repeating.read = true;
+                }
+            }
+        }
+    }
+
+    /// How many `repeat` bodies are open, for `Split::end_repeats`.
+    pub(crate) fn repeats_open(&self) -> usize {
+        self.repeating.len()
+    }
+
+    /// Note that the walk took off a `done` that closes a list a `repeat`
+    /// opened; the body closes once its command is read.
+    pub(crate) fn close_do(&mut self) {
+        self.open_dos = self.open_dos.saturating_sub(1);
+    }
+
+    /// Set aside the `repeat` bodies and `do` lists open, for a script read
+    /// in the middle of them: a body closes in the script it opens in.
+    pub(crate) fn take_repeats(&mut self) -> Repeats {
+        Repeats {
+            repeating: std::mem::take(&mut self.repeating),
+            dos: std::mem::take(&mut self.open_dos),
+            waits: std::mem::take(&mut self.waits),
+        }
+    }
 }
 
 /// What the body of a zsh `repeat` is, as the command after its count starts it.

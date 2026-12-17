@@ -272,7 +272,7 @@ fn script_to_read(
             (Arg::Known(text), Some(written))
         }
         other => match crate::brace_expansion::ansi_word(&other) {
-            Some(text) if posix && split.ansi_c_words() => (Arg::Known(text), None),
+            Some(text) if posix && split.reading_shell.ansi_c_words() => (Arg::Known(text), None),
             _ => (other, None),
         },
     }
@@ -343,19 +343,19 @@ pub(super) fn add_script(
             // pipeline, which can turn the option on but not
             // off. A `GLOBIGNORE` in front of any is in its
             // environment.
-            let outer = split.hidden_snapshot();
-            if starts_hidden || split.scoped_hidden() {
-                split.hide_for_script();
+            let outer = split.options.hidden_snapshot();
+            if starts_hidden || split.options.scoped_hidden() {
+                split.options.hide_for_script();
             }
             if starts_extended {
-                split.extend_glob();
+                split.options.extend_glob();
             }
             // `autocd` too, which an `eval`, a `trap` or an
             // alias turns on for the line, as each runs in
             // this shell.
             let outer_autocd = split.options.autocd.on;
             if starts_autocd {
-                split.turn_autocd_on();
+                split.options.turn_autocd_on();
             }
             // A `trap`'s script runs later: when the line ends,
             // or between its commands. It is a body, judged with
@@ -383,17 +383,17 @@ pub(super) fn add_script(
                 split.move_unknown("the folder it runs in");
             }
             let outer_shell = enter_shell(&mut split.reading_shell, key);
-            let mark = here.then(|| split.variables_mark());
+            let mark = here.then(|| split.program_env.variables_mark());
             if key == "alias" {
                 define_aliases(split, shell_at, shell, depth);
             } else {
                 split.launch(shell_at, source_of);
                 unit::script_in(split, &text, shell, depth + 1, here);
-                split.launch_done();
+                split.placing.launch_done();
             }
             // What it set of the variables programs read stays set.
             if let Some(mark) = mark {
-                split.carry_since(&mark);
+                split.program_env.carry_since(&mark);
             }
             split.reading_shell.restore(outer_shell);
             if let Some(place) = outer_dir {
@@ -402,7 +402,7 @@ pub(super) fn add_script(
             split.depth.repeats -= usize::from(per_item);
             split.depth.inherits_input -= usize::from(hands_input);
             // What the script runs, it runs for the shell that started it.
-            split.nest(
+            split.output.nest(
                 shell_at..shell_at + 1,
                 shell_at + 1..split.output.units.len(),
             );
@@ -410,7 +410,7 @@ pub(super) fn add_script(
                 split.depth.branches -= 1;
                 split.depth.bodies -= 1;
                 if let Some(source) = &source {
-                    split.show_source(began, source);
+                    split.output.show_source(began, source);
                 }
                 split.end_later(began, inherited);
             }
@@ -418,9 +418,11 @@ pub(super) fn add_script(
                 split.options.autocd.on = outer_autocd;
             }
             if !matches!(key, "eval" | "trap") {
-                split.restore_hidden(outer);
+                split.options.restore_hidden(outer);
             } else if stage.is_some() {
-                split.restore_hidden(outer.or(split.hidden_snapshot()));
+                split
+                    .options
+                    .restore_hidden(outer.or(split.options.hidden_snapshot()));
             }
         }
         other => unread_script(split, &other),

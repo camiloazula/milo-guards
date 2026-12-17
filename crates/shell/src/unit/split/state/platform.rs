@@ -23,3 +23,27 @@ pub(crate) struct Platform {
     /// the words written `//`, which are options.
     pub(crate) slashed: HashSet<String>,
 }
+
+impl Platform {
+    /// Whether the line runs on Windows (see [`Platform::windows`]).
+    pub(crate) fn on_windows(&self) -> bool {
+        self.windows
+    }
+
+    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
+    /// the drives (see [`Platform::mounted`]).
+    pub(crate) fn mounted(&self) -> bool {
+        self.mounted
+    }
+
+    /// Note that the line has a `start` read as cmd's only because of the
+    /// mount (see [`Platform::mounted_start`]).
+    pub(crate) fn note_mounted_start(&mut self) {
+        self.mounted_start = true;
+    }
+
+    /// Whether the line has a `start` read as cmd's only because of the mount.
+    pub(crate) fn has_mounted_start(&self) -> bool {
+        self.mounted_start
+    }
+}

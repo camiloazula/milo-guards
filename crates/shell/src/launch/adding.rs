@@ -15,7 +15,7 @@ use super::{
 };
 use crate::detect::STARTS_NOTHING;
 use crate::finding_message::Message;
-use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
+use crate::unit::{Arg, Platform, Reads, RepeatBody, Split, Unit};
 use crate::zip_env_options::Names;
 use crate::{dotglob, inline_code, shell_startup, unit, Rule, Shell};
 /// [`add_unit`], where at most `wrappers` more may come off and the first
@@ -152,12 +152,12 @@ fn read_program(
     }
     // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
     if unit.args.iter().any(dotglob::assigns_hiding) {
-        split.scope_hidden(true);
+        split.options.scope_hidden(true);
     }
     let (mut unit, key) = named_program(split, unit)?;
     // `ruby -C DIR x.rb` runs the script in another folder.
     if first_reading && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
-        split.starts_elsewhere();
+        split.program_env.starts_elsewhere();
     }
     if skips_spelled_reading(split, &unit, &key) {
         return None;
@@ -213,7 +213,7 @@ fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -
         && unit
             .program
             .known()
-            .is_some_and(|name| split.is_alias(name))
+            .is_some_and(|name| split.definitions.is_alias(name))
         && add_aliased(split, unit, depth, left)
 }
 
@@ -337,7 +337,7 @@ fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bo
         return false;
     }
     let codes = fish_codes(&unit.args).codes.len();
-    if codes <= 1 || split.count_fish_codes(codes, MAX_FISH_CODES) {
+    if codes <= 1 || split.work.count_fish_codes(codes, MAX_FISH_CODES) {
         return false;
     }
     split.problem(
@@ -360,8 +360,11 @@ fn next_launch(
     if let Some(given) = given {
         return given;
     }
-    if key == "start" && unit.shell == Shell::Posix && (split.on_windows() || split.mounted()) {
-        return git_bash_start(split, unit);
+    if key == "start"
+        && unit.shell == Shell::Posix
+        && (split.platform.on_windows() || split.platform.mounted())
+    {
+        return git_bash_start(&mut split.platform, unit);
     }
     let fish = split.reading_shell.family == Some(ShellFamily::Fish);
     let launched = launch(key, unit, Launched { input, fish });
@@ -378,9 +381,9 @@ fn next_launch(
 /// shell hands it where the walk did not read it so (a host that only names
 /// the mount, where the line without the mount does not know `start`, so its
 /// effect is not known).
-fn git_bash_start(split: &mut Split, unit: &Unit) -> Launch {
-    if !split.on_windows() {
-        split.note_mounted_start();
+fn git_bash_start(platform: &mut Platform, unit: &Unit) -> Launch {
+    if !platform.on_windows() {
+        platform.note_mounted_start();
     }
     let args: Vec<Arg> = unit
         .args
@@ -446,7 +449,7 @@ fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch
         _ => Vec::new(),
     };
     for name in names {
-        split.set(&name);
+        split.effect_only.set(&name);
     }
 }
 
@@ -460,7 +463,7 @@ fn add_either_readings(
     left: usize,
     (first, second): (Launch, Launch),
 ) {
-    if !split.fork(MAX_FORKS) {
+    if !split.work.fork(MAX_FORKS) {
         add_flagged(
             split,
             unit,
@@ -471,7 +474,7 @@ fn add_either_readings(
     }
     // Each reading starts where the line is: a folder the first starts its
     // program in is not the second's.
-    let folders = split.folders_mark();
+    let folders = split.locations.folders_mark();
     add_launched(split, unit.clone(), depth, left, Some(first));
     split.leave_folders(folders);
     add_launched(split, unit, depth, left, Some(second));
@@ -525,7 +528,7 @@ fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     }
     let at = split.output.units.len();
     split.push(unit);
-    split.nest(execs, at..at + 1);
+    split.output.nest(execs, at..at + 1);
 }
 
 /// The unit a package runner (`launch` replaced it by `replacement`) runs in
@@ -594,7 +597,7 @@ fn add_inline(
     let at = split.output.units.len();
     split.push(unit);
     inline_code::apply_all(split, at, language, code, depth + 1);
-    split.launch_done();
+    split.placing.launch_done();
 }
 
 /// Add `unit`, the program `key` that runs the code it reads from its input.
@@ -718,7 +721,7 @@ pub(super) fn runs_after(
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
         for name in wrappers::env_unset(&unit.args, start) {
-            split.forget(name.as_deref(), true);
+            split.program_env.forget(name.as_deref(), true);
         }
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
@@ -806,7 +809,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, d
         tools::Output::Command(Arg::Known(command)) => {
             // Placed at the command: what it pipes to is no argument of
             // its own.
-            split.launch_done();
+            split.placing.launch_done();
             unit::script_in(split, &command, Shell::Posix, depth + 1, false);
         }
         tools::Output::Command(command) => split.problem(
@@ -853,9 +856,9 @@ pub(super) fn run_commands(
         };
         // Each runs in a shell of its own, which a `GLOBIGNORE` in front of
         // the program hands the option to.
-        let outer = split.hidden_snapshot();
-        if split.scoped_hidden() {
-            split.hide_for_script();
+        let outer = split.options.hidden_snapshot();
+        if split.options.scoped_hidden() {
+            split.options.hide_for_script();
         }
         // `tar -C dir` runs it from `dir`, or from where the line was:
         // which, only the order of the run shows.
@@ -866,13 +869,15 @@ pub(super) fn run_commands(
         let first = split.output.units.len();
         // Placed at the command: the archiver's arguments say what it
         // runs, not where in them it is.
-        split.launch_done();
+        split.placing.launch_done();
         unit::script_in(split, &text, shell, depth + 1, false);
         if let Some(place) = outer_dir {
             split.restore_dir(place);
         }
-        split.nest(at..at + 1, first..split.output.units.len());
-        split.restore_hidden(outer);
+        split
+            .output
+            .nest(at..at + 1, first..split.output.units.len());
+        split.options.restore_hidden(outer);
     }
 }
 
@@ -882,6 +887,6 @@ pub(super) fn run_commands(
 pub(super) fn note_wrapper(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     if split.effect_only.on {
         let own = unit.args.get(..start).unwrap_or_default();
-        split.wrapped(crate::effect::wrapper(key, own));
+        split.effect_only.wrapped(crate::effect::wrapper(key, own));
     }
 }

@@ -241,7 +241,7 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
 }
 
 /// For each of the `units` of the split, the part of the line that holds
-/// every redirect it holds (see [`Split::hold_redirect`]), and the steps
+/// every redirect it holds (see `Ranges::hold_redirect`), and the steps
 /// that took: one sweep over the units, with the runs that hold each kept
 /// by where their parts start and end, so a unit inside a thousand groups
 /// costs no more than one.

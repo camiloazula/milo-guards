@@ -41,7 +41,7 @@ impl Split {
     /// be run from, the options it is read with, and the variables it is given.
     fn stamp(&mut self, unit: &mut Unit) {
         if unit.place.0.is_none() && self.placing.is_some() {
-            unit.place = self.placed_here();
+            unit.place = self.placing.placed_here();
         }
         self.locations.last_unit_shell = Some(unit.shell);
         unit.dir.clone_from(&self.locations.dir);
@@ -50,7 +50,7 @@ impl Split {
         unit.standing.adrift = self.locations.adrift;
         unit.argument_variables = self.program_env.argument_variables.clone();
         self.locations.last_cd_stayed.clear();
-        unit.standing.hidden = self.hidden();
+        unit.standing.hidden = self.options.hidden();
         unit.standing.repeated = self.depth.repeats > 0;
         self.note_call(unit);
         self.definitions.renaming |= unit
@@ -70,7 +70,7 @@ impl Split {
                 // own, and behind zsh's `noglob` bash runs nothing.
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
                 match on {
-                    Some(true) => self.set_flag(flag, true),
+                    Some(true) => self.options.set_flag(flag, true),
                     Some(false) => self.show(flag, certain),
                     None => {}
                 }
@@ -82,7 +82,7 @@ impl Split {
             .and_then(|key| extended_glob::change(EXTENDED_GLOB, &key, &unit.args))
         {
             if on {
-                self.extend_glob();
+                self.options.extend_glob();
             } else if dotglob::in_shell(&unit.wrappers, Flag::Zsh)
                 && unit.stage.is_none()
                 && self.depth.branches == 0
@@ -110,7 +110,7 @@ impl Split {
                 .and_then(|key| extended_glob::change(AUTO_CD, &key, &unit.args))
                 == Some(true)
         {
-            self.turn_autocd_on();
+            self.options.turn_autocd_on();
         }
     }
 
@@ -159,13 +159,15 @@ impl Split {
         if unit.shell == Shell::Cmd {
             // A program only known when it runs may be a drive switch.
             if unit.program.is_unknown() {
-                self.change_drive(None);
+                self.cmd.change_drive(None);
             }
-            moved = moved.and_then(|target| self.cmd_target(unit, target));
+            moved = moved.and_then(|target| self.cmd.cmd_target(unit, target));
         }
         self.options.cdable |= unit.shell == Shell::Posix && cdable(unit);
         self.powershell.sets_defaults |= unit.shell == Shell::PowerShell && names_defaults(unit);
-        if unit.shell == Shell::Posix && (self.options.cdable || self.reassigned("CDPATH")) {
+        if unit.shell == Shell::Posix
+            && (self.options.cdable || self.variables.reassigned("CDPATH"))
+        {
             moved = moved.map(|target| by_cdpath(unit, target));
         }
         moved
@@ -191,7 +193,7 @@ impl Split {
             self.locations.dir = saved.dir;
             self.locations.dir_holds_code = saved.dir_code;
             self.locations.pwd.unplain |= self.locations.dir_holds_code;
-            self.set_elsewhere(saved.elsewhere);
+            self.locations.set_elsewhere(saved.elsewhere);
             self.set_stayed(saved.stayed);
         } else if let Some(target) = moved {
             self.move_line(&target, unit.shell, unsure);

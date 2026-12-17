@@ -1,5 +1,7 @@
 //! What a line holds that only `effect` reads.
 
+use crate::effect::Kind;
+
 /// What a line holds that only [`crate::effect`] reads.
 #[derive(Debug, Default)]
 pub(crate) struct EffectOnly {
@@ -16,4 +18,35 @@ pub(crate) struct EffectOnly {
     pub(crate) opaque: bool,
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(crate) changes: bool,
+}
+
+impl EffectOnly {
+    /// Record that the line sets or unsets the variable `name`, for `effect`.
+    pub(crate) fn set(&mut self, name: &str) {
+        if self.on {
+            self.sets.push(name.to_string());
+        }
+    }
+
+    /// Record the variable of a `for` loop, for `effect`.
+    pub(crate) fn kept_loop(&mut self, name: &str) {
+        if self.on {
+            self.loops.push(name.to_string());
+        }
+    }
+
+    /// Record that the line runs or changes something that is not a unit,
+    /// for `effect`.
+    pub(crate) fn opaque(&mut self) {
+        self.opaque |= self.on;
+    }
+
+    /// Record what a wrapper's own options do, for `effect`.
+    pub(crate) fn wrapped(&mut self, effect: Kind) {
+        match effect {
+            Kind::Reads => {}
+            Kind::Changes => self.changes |= self.on,
+            Kind::Unknown => self.opaque(),
+        }
+    }
 }

@@ -271,7 +271,7 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
         "TMPDIR" => "/tmp",
         _ => return None,
     };
-    (!split.reassigned(name)).then_some(value)
+    (!split.variables.reassigned(name)).then_some(value)
 }
 
 /// Read `source` as the shell reads a word: quotes and escapes taken off as it
@@ -513,7 +513,7 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
 /// directory, but code and a script have no such reading, so they are read as
 /// the text the word is. `None` for any other argument, and for a word only
 /// partly ANSI-C (`$'a'"$b"`). Only bash and zsh read `$'…'` so (see
-/// [`crate::unit::Split::ansi_c_words`]).
+/// `ReadingShell::ansi_c_words`).
 pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     match arg {
         Arg::Unknown(written) => ansi_text(written),

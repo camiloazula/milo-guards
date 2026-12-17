@@ -664,7 +664,7 @@ impl Walker<'_> {
                 self.split.program_env.node_options.push(value.clone());
             }
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
-            let sure = self.split.sure();
+            let sure = self.split.depth.sure();
             self.split
                 .program_env
                 .zip_env

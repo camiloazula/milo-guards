@@ -4,12 +4,11 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::unit::cd_target::{moves_to, others, Dir};
+use crate::unit::cd_target::{moves_to, Dir};
 use crate::unit::limits::MAX_CALL_STARTS;
 use crate::unit::split::{Moved, Split};
-use crate::unit::walk_types::{referenced, Assigned, OpensFrom, Start, Went};
-use crate::unit::Arg;
-use crate::{Rule, Shell};
+use crate::unit::walk_types::{OpensFrom, Start, Went};
+use crate::Rule;
 
 /// What [`Split::opens_before`] places a redirect from: the folder the body
 /// starts in, where the line stays, the body's units, and how many `cd`s had
@@ -23,25 +22,6 @@ pub(crate) struct OpensBefore {
 }
 
 impl Split {
-    /// Note that the variable `name` is set from what runs in `inside` and
-    /// from the variables `value` names.
-    pub(crate) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
-        self.assign_uses(name, inside, referenced(value));
-    }
-
-    /// Note that the variable `name` is set from what runs in `inside` and
-    /// from the variables `uses`, as [`Self::assign`] does, the names already
-    /// read from the value (as PowerShell reads them, say).
-    pub(crate) fn assign_uses(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
-        if !inside.is_empty() || !uses.is_empty() {
-            self.output.assigned.push(Assigned {
-                name: name.to_string(),
-                inside,
-                uses,
-            });
-        }
-    }
-
     /// The folders the functions called in `units` that move the line were
     /// defined in: a call opens its redirects before the body runs, from
     /// where the line is then, which the walk takes to be one of these. The
@@ -116,7 +96,7 @@ impl Split {
     /// `units` open their files from, before any of it runs: `start` (see
     /// [`Self::opens_here`]) when the body moves the line, `stays` when it
     /// does not (where the line is when the redirect is read, or, for the
-    /// last command of a list, [`Self::opens_now`] before it), and the
+    /// last command of a list, `Locations::opens_now` before it), and the
     /// folder a function it calls was defined in when that moves the line.
     /// `moved_before` is how many `cd`s had been read when the statement
     /// began, and `moves_before` how many this shell had run: the body moves
@@ -255,7 +235,7 @@ impl Split {
                 unit.standing.adrift,
             );
             if self.cds.unsure_starts.contains(&mover) {
-                elsewhere.extend(self.places());
+                elsewhere.extend(self.locations.places());
             }
             // `$PWD` is plain text only when it is so in both folders.
             let code = self.locations.dir_holds_code || self.cds.code_starts.contains(&mover);
@@ -269,27 +249,15 @@ impl Split {
                 adrift: std::mem::replace(&mut self.locations.adrift, adrift),
                 last_stayed: std::mem::take(&mut self.locations.last_cd_stayed),
             };
-            self.set_elsewhere(elsewhere);
+            self.locations.set_elsewhere(elsewhere);
             Some(moved)
         });
         self.cds.entered_starts.push(moved);
     }
 
-    /// Whether what was read since the last [`Self::enter_start`] moved the
-    /// line itself, when that one read from where a command started: a
-    /// PowerShell `$()` argument runs in the session (`cd $(cd ..; 'x')`). A
-    /// `cd` in a subshell or a POSIX substitution has not moved it.
-    pub(crate) fn moved_since_start(&self) -> bool {
-        self.cds
-            .entered_starts
-            .last()
-            .and_then(Option::as_ref)
-            .is_some_and(|moved| moved.moves != self.cds.in_shell)
-    }
-
     /// Put the line back where the command the last [`Self::enter_start`]
     /// read from moved it to. When what was read in between moved the line
-    /// itself (see [`Self::moved_since_start`]), the command moves it on from
+    /// itself (see `Cds::moved_since_start`), the command moves it on from
     /// there, and may not have moved it at all.
     pub(crate) fn leave_start(&mut self) {
         if let Some(mover) = self.step_out() {
@@ -342,7 +310,7 @@ impl Split {
             adrift: std::mem::replace(&mut self.locations.adrift, false),
             last_stayed: std::mem::take(&mut self.locations.last_cd_stayed),
         };
-        self.set_elsewhere(elsewhere);
+        self.locations.set_elsewhere(elsewhere);
         self.cds.entered_starts.push(Some(moved));
     }
 
@@ -367,7 +335,7 @@ impl Split {
     /// read: a PowerShell command's later arguments run where an earlier
     /// `$()` left the session, before the command does.
     pub(crate) fn step_out(&mut self) -> Option<usize> {
-        let moved_inside = self.moved_since_start();
+        let moved_inside = self.cds.moved_since_start();
         let moved = self.cds.entered_starts.pop().flatten()?;
         if moved_inside {
             return Some(moved.mover);
@@ -381,28 +349,10 @@ impl Split {
         None
     }
 
-    /// Where `mover`, a unit that moves the line, moves it to from where
-    /// the line is now, as a path of its shell.
-    fn moved_on_to(&self, mover: usize) -> Option<(Arg, Shell)> {
-        let unit = self.output.units.get(mover)?;
-        let target = moves_to(unit)?;
-        // Where a `Pop-Location` goes back to was taken from its stack
-        // where it was first read.
-        let popped = unit.key().as_deref() == Some("pop-location");
-        Some((
-            if popped {
-                Arg::Unknown(unit.program.text().to_string())
-            } else {
-                target
-            },
-            unit.shell,
-        ))
-    }
-
     /// Move the line on from where it is by `mover`, which
     /// [`Self::step_out`] gave back; it may fail and leave the line there.
     pub(crate) fn move_on(&mut self, mover: usize) {
-        if let Some((target, shell)) = self.moved_on_to(mover) {
+        if let Some((target, shell)) = self.output.moved_on_to(mover) {
             self.move_line(&target, shell, true);
         }
     }
@@ -410,7 +360,7 @@ impl Split {
     /// Where a redirect read before [`Self::move_on`] opens its file from:
     /// where the line is, and where `mover` will move it on to from there.
     pub(crate) fn opens_moved_on(&self, mover: usize) -> OpensFrom {
-        let Some((target, shell)) = self.moved_on_to(mover) else {
+        let Some((target, shell)) = self.output.moved_on_to(mover) else {
             return OpensFrom::Line;
         };
         let went = self.moved_to(self.locations.dir.as_deref(), &target, shell);
@@ -421,33 +371,8 @@ impl Split {
             .chain(&self.locations.stayed)
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), &target, shell))))
             .collect();
-        others.extend(self.others());
+        others.extend(self.locations.others());
         OpensFrom::both(Some(Rc::new(went)), others, Went::Here)
-    }
-
-    /// The other folders the line may be in now, besides where the walk has
-    /// it, as [`Unit::others`] says them for a unit added now.
-    fn others(&self) -> Vec<Dir> {
-        others(
-            self.locations.dir.as_deref(),
-            &self.locations.elsewhere,
-            &self.locations.stayed,
-            self.locations.adrift,
-        )
-    }
-
-    /// Every folder the line may be in now: where the walk has it, then the
-    /// others (see [`Locations::elsewhere`]).
-    pub(super) fn places(&self) -> Vec<Dir> {
-        std::iter::once(self.locations.dir.clone())
-            .chain(self.locations.elsewhere.iter().cloned())
-            .collect()
-    }
-
-    /// Make the redirects read from now on open their files from `from`, and
-    /// give back what it was, to put back.
-    pub(crate) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
-        std::mem::replace(&mut self.redirections.opens_from, from)
     }
 
     /// The folders a redirect read now opens its file from: one, or two when
@@ -456,7 +381,7 @@ impl Split {
     /// [`Unit::others`]), after those.
     pub(super) fn redirect_dirs(&self) -> Vec<(Dir, bool)> {
         let (dirs, also) = match &self.redirections.opens_from {
-            OpensFrom::Line => (vec![self.locations.dir.clone()], self.others()),
+            OpensFrom::Line => (vec![self.locations.dir.clone()], self.locations.others()),
             OpensFrom::Start(start) => (vec![start.dir.clone()], start.others.clone()),
             OpensFrom::Both(start) => (
                 vec![
@@ -485,19 +410,6 @@ impl Split {
         placed
     }
 
-    /// Where the line is now, with the other folders it may be in (see
-    /// [`Unit::others`]): where a redirect on the last command of a list
-    /// opens when that command does not move the line. The list itself may
-    /// have stopped elsewhere, or a plain `cd` before `&&` failed, but then
-    /// its last command does not run.
-    pub(crate) fn opens_now(&self) -> OpensFrom {
-        OpensFrom::start(
-            self.locations.dir.clone(),
-            self.others(),
-            !self.locations.elsewhere.is_empty(),
-        )
-    }
-
     /// Where a redirect on a group, a loop or a branch that begins now opens
     /// its file from: the folder the line is in now. When the body then runs
     /// again from where its last pass left the line, or an earlier `cd` may
@@ -509,9 +421,13 @@ impl Split {
             // it began.
             OpensFrom::Among(vec![self.locations.dir.clone(), None])
         } else if self.depth.repeats > 0 {
-            OpensFrom::both(self.locations.dir.clone(), self.others(), Went::Here)
+            OpensFrom::both(
+                self.locations.dir.clone(),
+                self.locations.others(),
+                Went::Here,
+            )
         } else {
-            OpensFrom::start(self.locations.dir.clone(), self.others(), false)
+            OpensFrom::start(self.locations.dir.clone(), self.locations.others(), false)
         }
     }
 }

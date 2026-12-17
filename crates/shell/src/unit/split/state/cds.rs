@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::unit::cd_target::Dir;
-use crate::unit::split::Moved;
+use crate::unit::split::{FunctionRun, Moved};
 
 /// The `cd`s the walk has read, and where each is among the units.
 #[derive(Debug, Default)]
@@ -35,18 +35,18 @@ pub(crate) struct Cds {
     /// The units that move the line from a folder that may hold code (see
     /// [`Locations::dir_code`]), by their place in `units`: what the shell
     /// expands
-    /// for one before it runs is read from there (see [`Self::enter_start`]).
+    /// for one before it runs is read from there (see `Split::enter_start`).
     pub(in crate::unit) code_starts: HashSet<usize>,
-    /// For each [`Self::enter_start`] not yet put back, where the command it
+    /// For each `Split::enter_start` not yet put back, where the command it
     /// read from moved the line to; `None` for one that does not move it.
     pub(in crate::unit) entered_starts: Vec<Option<Moved>>,
-    /// For each range of units [`Self::starts_in`] has read, the index of the
+    /// For each range of units `Split::starts_in` has read, the index of the
     /// unit in it that moves the line, if one does: a command with many
     /// redirects asks for its range once for each, and the answers must not
     /// read the command's units again, whatever runs in between.
     pub(in crate::unit) starts_cache: HashMap<(usize, usize), Option<usize>>,
     /// The same for the folders of the functions a range of units calls that
-    /// move the line (see [`Self::function_starts`]).
+    /// move the line (see `Split::function_starts`).
     pub(in crate::unit) called_cache: HashMap<(usize, usize), Vec<Dir>>,
 }
 
@@ -55,5 +55,72 @@ impl Cds {
     pub(crate) fn count(&mut self) {
         self.in_shell += 1;
         self.all += 1;
+    }
+
+    /// Whether the body of `run` cannot run after any `cd` read since it
+    /// began: the first of them comes after the body, and after every unit
+    /// that may call a function (`calls_end`, see `Split::calls_end`), and
+    /// the shell calls no function of that name by itself (zsh's `TRAP…`
+    /// and hook functions, which `chpwd` is on every `cd`; bash's
+    /// `command_not_found_handle`). Then each call is made before the `cd`,
+    /// from where the walk has it: `f() { rm -rf build; }; f; (cd sub &&
+    /// make)`.
+    pub(in crate::unit::split) fn uncalled_since(
+        &self,
+        run: &FunctionRun,
+        calls_end: Option<usize>,
+    ) -> bool {
+        const HOOKS: [&str; 9] = [
+            "chpwd",
+            "precmd",
+            "preexec",
+            "periodic",
+            "zshexit",
+            "zshaddhistory",
+            "zsh_directory_name",
+            "command_not_found_handle",
+            "command_not_found_handler",
+        ];
+        let Some(calls_end) = calls_end else {
+            return false;
+        };
+        let Some(&cd) = self.unit_places.get(run.moved) else {
+            return false;
+        };
+        cd >= run.body.units.end
+            && calls_end <= cd
+            && !run.name.starts_with("TRAP")
+            && !HOOKS.contains(&run.name.as_str())
+    }
+
+    /// Whether the line moves to another folder anywhere: `cd`, `pushd`,
+    /// `popd`.
+    pub(crate) fn ever_moves(&self) -> bool {
+        self.all > 0
+    }
+
+    /// How many `cd`s this shell has run so far, for
+    /// `Split::opens_before`: a subshell
+    /// gives the count back, as it does the directory, so a `cd` in one has
+    /// not moved the line.
+    pub(crate) fn moves_so_far(&self) -> usize {
+        self.in_shell
+    }
+
+    /// How many `cd`s the walk has read, in a subshell or not, for
+    /// `Split::opens_before`.
+    pub(crate) fn moved_so_far(&self) -> usize {
+        self.all
+    }
+
+    /// Whether what was read since the last `Split::enter_start` moved the
+    /// line itself, when that one read from where a command started: a
+    /// PowerShell `$()` argument runs in the session (`cd $(cd ..; 'x')`). A
+    /// `cd` in a subshell or a POSIX substitution has not moved it.
+    pub(crate) fn moved_since_start(&self) -> bool {
+        self.entered_starts
+            .last()
+            .and_then(Option::as_ref)
+            .is_some_and(|moved| moved.moves != self.in_shell)
     }
 }

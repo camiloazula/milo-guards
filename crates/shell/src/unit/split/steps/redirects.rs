@@ -5,19 +5,11 @@ use std::ops::Range;
 
 use crate::unit::cd_target::Dir;
 use crate::unit::split::{Binding, Read, Split};
-use crate::unit::walk_types::{Nested, Opening, OpensFrom, Redirect, Written};
+use crate::unit::walk_types::{Opening, OpensFrom, Redirect, Written};
 use crate::unit::{Arg, Write};
 use crate::Shell;
 
 impl Split {
-    /// Note that `inside`, a run of units, ran for the command whose own units
-    /// are `command`.
-    pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
-        if !inside.is_empty() && !command.is_empty() {
-            self.output.nested.push(Nested { command, inside });
-        }
-    }
-
     /// Note that the file `target` is redirected onto `units`.
     pub(crate) fn redirect(&mut self, units: Range<usize>, target: Arg, input: bool) {
         self.redirect_at(units, target, input, None);
@@ -44,7 +36,7 @@ impl Split {
         spot: Option<usize>,
         written: Written,
     ) {
-        self.hold_redirect(units.clone());
+        self.placing.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
                 units: written.placed.unwrap_or_else(|| units.clone()),
@@ -66,7 +58,7 @@ impl Split {
     /// Note that the text `target` (a here-string, a here-document) is fed
     /// to `units`.
     pub(crate) fn feed(&mut self, units: Range<usize>, target: Arg) {
-        self.hold_redirect(units.clone());
+        self.placing.hold_redirect(units.clone());
         self.redirections.files.push(Redirect {
             units,
             target,
@@ -118,32 +110,8 @@ impl Split {
             .collect()
     }
 
-    /// Note that the text `text`, a here-string or a here-document, is fed to
-    /// `units`, as written.
-    pub(crate) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
-        let index = self.redirections.fed_texts.len();
-        for unit in units {
-            self.redirections
-                .fed_by_unit
-                .entry(unit)
-                .or_default()
-                .push(index);
-        }
-        self.redirections.fed_texts.push(text);
-    }
-
-    /// The text fed to the unit at `at` by a here-string or a here-document.
-    pub(crate) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
-        self.redirections
-            .fed_by_unit
-            .get(&at)
-            .into_iter()
-            .flatten()
-            .filter_map(|&index| self.redirections.fed_texts.get(index))
-    }
-
     /// Add a redirect's write, made where the line has moved to, or from
-    /// where the unit it is on started (see [`Self::open_from`]).
+    /// where the unit it is on started (see `Redirections::open_from`).
     pub(crate) fn write(&mut self, shell: Shell, target: Arg) {
         self.write_at(shell, target, None);
     }
@@ -151,8 +119,8 @@ impl Split {
     /// [`Self::write`], of a redirect whose file the walk kept as `spot`
     /// (see [`crate::located`]).
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.hidden();
-        let place = self.placed_here();
+        let hidden = self.options.hidden();
+        let place = self.placing.placed_here();
         for (dir, also) in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.write_in_body.push(self.output.writes.len());
@@ -206,15 +174,15 @@ impl Split {
     }
 
     /// Add a redirect's read, made where the line has moved to, or from
-    /// where the unit it is on started (see [`Self::open_from`]).
+    /// where the unit it is on started (see `Redirections::open_from`).
     pub(crate) fn read(&mut self, shell: Shell, target: Arg) {
         self.read_at(shell, target, None);
     }
 
     /// [`Self::read`], of a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.hidden();
-        let place = self.placed_here();
+        let hidden = self.options.hidden();
+        let place = self.placing.placed_here();
         for (dir, _) in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());

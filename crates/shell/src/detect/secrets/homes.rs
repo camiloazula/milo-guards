@@ -25,7 +25,7 @@ impl Checker<'_> {
         {
             return None;
         }
-        let windows = shell != Shell::Posix || self.split.on_windows();
+        let windows = shell != Shell::Posix || self.split.platform.on_windows();
         let (homes, partly): (Vec<String>, Vec<String>) =
             crate::path::below_unknown_folder(&value, shell, windows)
                 .into_iter()

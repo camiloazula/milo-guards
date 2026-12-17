@@ -14,7 +14,7 @@ pub(crate) struct Depth {
     /// else, and is left out only for whether a `cd` in it may not have run.
     pub(crate) always_taken: usize,
     /// How many of [`Depth::branches`] are the right side of `&&` or `||` in
-    /// a list (see [`Self::link_start`]): a `cd` there is left out of
+    /// a list (see `Split::link_start`): a `cd` there is left out of
     /// whether it may not have run, which the list says for itself, once,
     /// when that side ends.
     pub(in crate::unit) links: usize,
@@ -49,4 +49,21 @@ pub(crate) struct Depth {
     /// How deep the line is inside `find … -exec find … -exec …`: each
     /// level is read once for every place the one outside it searches.
     pub(crate) find_exec: usize,
+}
+
+impl Depth {
+    /// Whether what the line does here is surely done, and for the rest of
+    /// the line: not on the right side of `&&` or `||`, in a branch, a
+    /// loop, a function body, a subshell or a command of its own. A value it
+    /// sets here takes the place of the ones before it; any other is one
+    /// more the variable may hold. A declaration that may fail and a
+    /// statement whose redirect may fail (see [`Depth::failing`]) are not
+    /// sure either: the variable then holds what it did.
+    pub(crate) fn sure(&self) -> bool {
+        self.branches == 0
+            && self.subshell == 0
+            && self.bodies == 0
+            && self.repeats == 0
+            && self.failing == 0
+    }
 }

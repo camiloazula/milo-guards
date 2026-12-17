@@ -35,4 +35,12 @@ impl ReadingShell {
         self.other = outer.other;
         self.plain = outer.plain;
     }
+
+    /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
+    /// escapes make its text (see [`crate::brace_expansion::ansi_word`]): in bash and
+    /// zsh, and not in dash or ash, nor in csh, tcsh or fish, which read a
+    /// `$'` otherwise.
+    pub(crate) fn ansi_c_words(self) -> bool {
+        self.family.is_none() && !self.plain
+    }
 }

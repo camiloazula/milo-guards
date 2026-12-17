@@ -30,7 +30,7 @@ pub(crate) struct Pwd {
 pub(crate) struct Moved {
     /// The unit that moves the line, by its place in [`Output::units`].
     pub(in crate::unit::split) mover: usize,
-    /// How many `cd`s this shell had run then (see [`Split::moves_so_far`]).
+    /// How many `cd`s this shell had run then (see `Cds::moves_so_far`).
     pub(in crate::unit::split) moves: usize,
     pub(in crate::unit::split) dir: Dir,
     pub(in crate::unit::split) dir_code: bool,

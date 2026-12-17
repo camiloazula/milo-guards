@@ -2,6 +2,7 @@
 //! descriptors they open.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use crate::unit::walk_types::{Opening, OpensFrom, Redirect};
 use crate::unit::Arg;
@@ -29,4 +30,31 @@ pub(crate) struct Redirections {
     /// Where the redirects being read open their files from (see
     /// [`OpensFrom`]).
     pub(in crate::unit) opens_from: OpensFrom,
+}
+
+impl Redirections {
+    /// Make the redirects read from now on open their files from `from`, and
+    /// give back what it was, to put back.
+    pub(crate) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
+        std::mem::replace(&mut self.opens_from, from)
+    }
+
+    /// Note that the text `text`, a here-string or a here-document, is fed to
+    /// `units`, as written.
+    pub(crate) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
+        let index = self.fed_texts.len();
+        for unit in units {
+            self.fed_by_unit.entry(unit).or_default().push(index);
+        }
+        self.fed_texts.push(text);
+    }
+
+    /// The text fed to the unit at `at` by a here-string or a here-document.
+    pub(crate) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
+        self.fed_by_unit
+            .get(&at)
+            .into_iter()
+            .flatten()
+            .filter_map(|&index| self.fed_texts.get(index))
+    }
 }

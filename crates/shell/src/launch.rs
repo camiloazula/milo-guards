@@ -165,7 +165,7 @@ pub(super) enum Launch {
 }
 
 pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
-    let outer = split.scope_hidden(false);
+    let outer = split.options.scope_hidden(false);
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
     let options = split.program_env.node_options.len();
@@ -173,16 +173,16 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     let zip = split.program_env.zip_env.clone();
     let variables = split.program_env.argument_variables.len();
     let environment = split.program_env.own_environments;
-    let folders = split.folders_mark();
+    let folders = split.locations.folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
     split.program_env.node_options.truncate(options);
     split.program_env.python_path.truncate(paths);
     split.program_env.zip_env = zip;
-    split.truncate_argument_variables(variables);
+    split.program_env.truncate_argument_variables(variables);
     split.restore_carried();
     split.program_env.own_environments = environment;
-    split.unscope_hidden(outer);
+    split.options.unscope_hidden(outer);
 }
 
 /// Whether the program the `Start-Process` unit `unit` starts may start node,
@@ -245,7 +245,7 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         add(split, first, depth);
         return;
     }
-    if !rest.iter().all(|_| split.fork(MAX_FORKS)) {
+    if !rest.iter().all(|_| split.work.fork(MAX_FORKS)) {
         first.depth = depth;
         split.problem(
             Rule::Unreadable,
@@ -329,7 +329,7 @@ pub(crate) fn add_either(split: &mut Split, unit: Unit, others: Vec<Unit>, depth
     let program = unit.program.text().to_string();
     add(split, unit, depth);
     for other in others {
-        if !split.fork(MAX_FORKS) {
+        if !split.work.fork(MAX_FORKS) {
             split.problem(
                 Rule::Unreadable,
                 "reads in too many ways to judge each",

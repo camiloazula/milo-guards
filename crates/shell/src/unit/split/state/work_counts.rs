@@ -85,3 +85,29 @@ pub(crate) struct Work {
     /// of the line, which is bounded (see [`crate::powershell::Defaults`]).
     pub(crate) defaults_given: usize,
 }
+
+impl Work {
+    /// The bytes the grammars' lexers were handed for the line, and the
+    /// bytes of text the grammars parsed for it, in its last read: what
+    /// [`MAX_LEXED`](crate::unit::MAX_LEXED) holds a line to. Only the shell guard's tests read it
+    /// (the `__testing` feature): the guard keeps these counts whatever the
+    /// feature, and this changes nothing it does.
+    #[cfg(feature = "__testing")]
+    pub(crate) fn lexed(&self) -> (usize, usize) {
+        (self.lexed_bytes, self.parsed_bytes)
+    }
+
+    /// Count one more fork of the line into two readings; `false` once
+    /// `most` forks have been made, when the line is not read any further.
+    pub(crate) fn fork(&mut self, most: usize) -> bool {
+        self.forks += 1;
+        self.forks <= most
+    }
+
+    /// Count `count` more commands given to a fish; `false` once `most` have
+    /// been, when the line is not read any further.
+    pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
+        self.fish_codes = self.fish_codes.saturating_add(count);
+        self.fish_codes <= most
+    }
+}

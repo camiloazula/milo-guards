@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::unit::limits::{MAX_BODIES, MAX_MOVING_FUNCTIONS};
 use crate::unit::split::{Notice, Split};
-use crate::unit::walk_types::{AliasCommands, Defining, Reaching};
+use crate::unit::walk_types::{Defining, Reaching};
 use crate::unit::Unit;
 use crate::Rule;
 
@@ -31,36 +31,6 @@ impl Split {
             opens,
             here: self.opens_here(),
         }
-    }
-
-    /// Note that `units` are the body of the function or alias `name`: a
-    /// call may run any body of its name the line defines. Past
-    /// [`MAX_BODIES`] for one name, the two first are kept as one range from
-    /// the start of the first to the end of the second, which holds both
-    /// and whatever the line runs between them.
-    pub(crate) fn body(&mut self, name: &str, units: Range<usize>) {
-        if units.is_empty() {
-            return;
-        }
-        let bodies = self
-            .definitions
-            .called_bodies
-            .entry(name.to_string())
-            .or_default();
-        if bodies.len() >= MAX_BODIES {
-            let first = bodies.remove(0);
-            if let Some(second) = bodies.first_mut() {
-                *second = first.start.min(second.start)..first.end.max(second.end);
-            }
-        }
-        bodies.push(units);
-    }
-
-    /// Note that `units` are the value of `alias name=…`: a call of `name`
-    /// runs it, with the call's words after its last command.
-    pub(crate) fn alias_body(&mut self, name: &str, units: Range<usize>) {
-        self.body(name, units);
-        self.definitions.aliases.insert(name.to_string());
     }
 
     /// Note that `command` are the units of the last command of a value of
@@ -90,32 +60,6 @@ impl Split {
         }
     }
 
-    /// The units of the last commands of the values an `alias` gives
-    /// `name`, or `None` when no `alias` on the line defines it.
-    pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
-        self.definitions
-            .alias_commands
-            .get(name)
-            .map(|commands| match commands {
-                Some(known) => AliasCommands::Known(known),
-                None => AliasCommands::Unread,
-            })
-    }
-
-    /// Whether an `alias` on the line defines `name`.
-    pub(crate) fn is_alias(&self, name: &str) -> bool {
-        self.definitions.aliases.contains(name)
-    }
-
-    /// The units of the bodies a unit that runs the program `name` may run:
-    /// the functions and aliases of that name the line defines.
-    pub(crate) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
-        self.definitions
-            .called_bodies
-            .get(name)
-            .map_or(&[], Vec::as_slice)
-    }
-
     /// Note that the definition which began at `defining` has been read. A
     /// call to a function whose body moves the line, or that calls one that
     /// does, or whose definition is redirected, starts in a folder the walk
@@ -135,7 +79,7 @@ impl Split {
             replaces,
             ..
         } = defining;
-        self.body(&name, first..self.output.units.len());
+        self.definitions.body(&name, first..self.output.units.len());
         // The walk moves its own line for every `cd` it reads, so a body
         // moves it as far as the walk is concerned unless a subshell or a
         // substitution gave the `cd` back. A `cd` in a pipeline stage, the
