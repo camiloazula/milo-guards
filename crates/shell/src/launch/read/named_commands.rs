@@ -144,18 +144,7 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
 /// The commands the program `key` of `unit` runs that the line names, each
 /// with whether a variable named it, and the shell it hands them to.
 pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
-    // `sudo -e` runs the editor `sudoedit` runs.
-    let key = if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
-        "sudoedit"
-    } else if opens_in_editor(key, &unit.args) {
-        if super::interpreters::is_gem(key) {
-            GEM_EDITOR
-        } else {
-            RUBY_EDITOR
-        }
-    } else {
-        key
-    };
+    let key = editing_key(key, unit);
     let mut found = Vec::new();
     let mut through = Through::System;
     let mut libraries = Vec::new();
@@ -170,29 +159,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         // first, up to the most read. The walk follows the values of the
         // variables that name a command only, and stops past a bound on
         // those. So its cost is not the length of the line.
-        let mut given = Vec::new();
-        for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
-            if walked == MOST_WALKED {
-                too_many = true;
-                break;
-            }
-            let kind = variables
-                .iter()
-                .find(|(variable, _)| variable == name)
-                .map(|&(_, kind)| kind)
-                .or_else(|| {
-                    (key == "cargo")
-                        .then(|| cargo_target_variable(name))
-                        .flatten()
-                });
-            if let Some(kind) = kind {
-                if given.len() == MOST_VALUES {
-                    too_many = true;
-                    break;
-                }
-                given.push((kind, value));
-            }
-        }
+        let given = given_values(key, unit, variables, &mut too_many);
         for (kind, value) in given.into_iter().rev() {
             // An empty value, or PowerShell's `$null`, which removes the
             // variable, names no command: the program runs its own. A value
@@ -243,6 +210,57 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         too_many,
         libraries,
     }
+}
+
+/// The program name `key` stands for as [`VARIABLES`] keys it: `sudo -e`
+/// runs the editor `sudoedit` runs, and a Ruby tool that opens an editor
+/// runs the editor of Ruby's tools.
+fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
+    if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
+        "sudoedit"
+    } else if opens_in_editor(key, &unit.args) {
+        if super::interpreters::is_gem(key) {
+            GEM_EDITOR
+        } else {
+            RUBY_EDITOR
+        }
+    } else {
+        key
+    }
+}
+
+/// The values the line gives the `variables` the program `key` reads, the
+/// newest first, with how each is read; `too_many` is set past the bounds.
+fn given_values<'u>(
+    key: &str,
+    unit: &'u Unit,
+    variables: &[(&str, Value)],
+    too_many: &mut bool,
+) -> Vec<(Value, &'u Arg)> {
+    let mut given = Vec::new();
+    for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
+        if walked == MOST_WALKED {
+            *too_many = true;
+            break;
+        }
+        let kind = variables
+            .iter()
+            .find(|(variable, _)| variable == name)
+            .map(|&(_, kind)| kind)
+            .or_else(|| {
+                (key == "cargo")
+                    .then(|| cargo_target_variable(name))
+                    .flatten()
+            });
+        if let Some(kind) = kind {
+            if given.len() == MOST_VALUES {
+                *too_many = true;
+                break;
+            }
+            given.push((kind, value));
+        }
+    }
+    given
 }
 
 /// The command line a value of `kind` is: a line as it is, a program as a

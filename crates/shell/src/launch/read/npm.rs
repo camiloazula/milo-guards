@@ -467,21 +467,13 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
         }
         let mut name = option.trim_start_matches('-');
         if npx {
-            match name {
-                "always-spawn" | "ignore-existing" | "shell-auto-fallback" | "no-install" => {
-                    continue;
-                }
-                // Taken out together with the word after it.
-                "npm" | "node-arg" | "n" => {
-                    if attached.is_none() && queue.pop_front().is_none() && next.is_some() {
-                        used = true;
-                    }
-                    continue;
-                }
-                "p" => name = "package",
-                "shell" => name = "script-shell",
-                _ => {}
-            }
+            let (unattached, has_next) = (attached.is_none(), next.is_some());
+            let Some(npm_name) =
+                npx_own_option(name, (unattached, has_next), &mut queue, &mut used)
+            else {
+                continue;
+            };
+            name = npm_name;
         }
         // A value written after `=` stands where the next word would.
         if let Some(value) = &attached {
@@ -493,14 +485,7 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
             }
             continue;
         }
-        let mut negated = false;
-        while name
-            .get(..3)
-            .is_some_and(|start| start.eq_ignore_ascii_case("no-"))
-        {
-            negated = !negated;
-            name = &name[3..];
-        }
+        let (name, negated) = without_negations(name);
         let key = setting(name);
         let value_kind = key.is_some_and(|key| NPM_VALUES.contains(&key));
         let boolean =
@@ -534,6 +519,46 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
         }
     }
     operand(call)
+}
+
+/// Take out an option `npx` reads itself, `name`; `None` when it is one,
+/// else the name npm knows it by.
+///
+/// `npm`, `node-arg` and `n` are taken out with the word after them: with
+/// no value after `=` (`unattached`), the queue's next word, or else the
+/// line's next word (`has_next`), which is then `used`.
+fn npx_own_option<'a>(
+    name: &'a str,
+    (unattached, has_next): (bool, bool),
+    queue: &mut VecDeque<String>,
+    used: &mut bool,
+) -> Option<&'a str> {
+    match name {
+        "always-spawn" | "ignore-existing" | "shell-auto-fallback" | "no-install" => None,
+        // Taken out together with the word after it.
+        "npm" | "node-arg" | "n" => {
+            if unattached && queue.pop_front().is_none() && has_next {
+                *used = true;
+            }
+            None
+        }
+        "p" => Some("package"),
+        "shell" => Some("script-shell"),
+        _ => Some(name),
+    }
+}
+
+/// `name` without each `no-` it starts with, and whether they negate it.
+fn without_negations(mut name: &str) -> (&str, bool) {
+    let mut negated = false;
+    while name
+        .get(..3)
+        .is_some_and(|start| start.eq_ignore_ascii_case("no-"))
+    {
+        negated = !negated;
+        name = &name[3..];
+    }
+    (name, negated)
 }
 
 /// Where the program of `npx` starts in `args`: the first word `npm exec`
