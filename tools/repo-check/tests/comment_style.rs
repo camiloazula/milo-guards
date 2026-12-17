@@ -63,7 +63,7 @@ const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 546),
+    ("shell", 3),
     ("url", 0),
 ];
 
