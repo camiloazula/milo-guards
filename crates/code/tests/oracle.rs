@@ -11,9 +11,7 @@
 use milo_guards_code::testing;
 use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 /// The pieces code is made of: each head that once blinded a reading of
 /// the text, and the bytes around strings, comments and brackets.

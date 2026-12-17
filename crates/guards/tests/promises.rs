@@ -32,9 +32,7 @@ use milo_guards::code::Language;
 /// machine; see the module's documentation for why it is small.
 const ROUNDS: usize = 300;
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 /// Pieces of the syntax the guards read, put into a case's text at random:
 /// quotes, brackets and operators of the shells and of Python and

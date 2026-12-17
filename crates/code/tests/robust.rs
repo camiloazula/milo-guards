@@ -275,9 +275,7 @@ const PERL_PUNCTUATION: [&str; 10] = [
     "<<", "<<A", "<<~", "q(", "qq{", "s/", "m/", "tr/", "@{[", "<$",
 ];
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 fn noise(random: &mut Lcg, pieces: &[&str]) -> String {
     let length = random.next() % 24;

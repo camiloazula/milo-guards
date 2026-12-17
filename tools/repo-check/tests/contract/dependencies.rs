@@ -19,6 +19,8 @@ pub(crate) struct Dependency {
     /// `workspace = true`: declared in the root manifest's
     /// `[workspace.dependencies]` instead.
     pub(super) workspace: bool,
+    /// Declared in a `dev-dependencies` table, which no published build reads.
+    pub(super) dev: bool,
 }
 
 /// The text of a quoted TOML string.
@@ -58,6 +60,7 @@ pub(crate) fn dependencies(manifest: &str) -> Vec<Dependency> {
     let mut found: Vec<Dependency> = Vec::new();
     let mut in_deps = false;
     let mut own_table = false;
+    let mut dev = false;
     for line in manifest.lines() {
         let line = strip_comment(line).trim();
         if let Some(header) = line.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
@@ -72,11 +75,13 @@ pub(crate) fn dependencies(manifest: &str) -> Vec<Dependency> {
                 }
                 _ => (header.ends_with("dependencies"), None),
             };
+            dev = header.contains("dev-dependencies");
             in_deps = table && own.is_none();
             own_table = own.is_some();
             if let Some(name) = own {
                 found.push(Dependency {
                     name,
+                    dev,
                     ..Dependency::default()
                 });
             }
@@ -88,6 +93,7 @@ pub(crate) fn dependencies(manifest: &str) -> Vec<Dependency> {
                 if found.last().is_none_or(|last| last.name != name) {
                     found.push(Dependency {
                         name: name.to_string(),
+                        dev,
                         ..Dependency::default()
                     });
                 }

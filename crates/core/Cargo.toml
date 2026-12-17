@@ -44,3 +44,9 @@ required-features = ["__testing"]
 [[test]]
 name = "own_name"
 required-features = ["__testing"]
+
+[dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+# It builds on this crate, which cargo allows for a dev-dependency.
+milo-guards-testkit = { path = "../../tools/testkit" }

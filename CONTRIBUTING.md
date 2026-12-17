@@ -701,7 +701,7 @@ posix hidden picks="your SSH keys" | /home/me/*
 python acts="remove /home/me" understand=no | import shutil\nshutil.rmtree('/home/me')
 ```
 
-The reading of the format is shared, in `crates/core/tests/common/cases.rs`
+The reading of the format is shared, in `tools/testkit/src/cases.rs`
 (tested by `crates/core/tests/cases.rs`), the first word of a case too
 (`head`: `KIND[@PATHS]` as its two parts, which the script guard's runner
 reads its language and paths with); what the words mean for a guard,

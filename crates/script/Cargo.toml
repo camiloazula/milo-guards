@@ -42,6 +42,9 @@ milo-guards-core.workspace = true
 milo-guards-code.workspace = true
 
 [dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+milo-guards-testkit = { path = "../../tools/testkit" }
 milo-guards-core = { workspace = true, features = ["__testing"] }
 # This crate with `__testing` on, so every build of its tests reads the counts
 # of what judging costs (`tests/work.rs`).

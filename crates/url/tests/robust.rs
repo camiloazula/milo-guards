@@ -57,9 +57,7 @@ const PIECES: [&str; 48] = [
     "C:",
 ];
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 #[test]
 fn random_text_never_panics_and_is_never_called_safe_unread() {

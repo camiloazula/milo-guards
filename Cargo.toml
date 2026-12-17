@@ -87,6 +87,7 @@ members = [
     "crates/script",
     "crates/guards",
     "tools/repo-check",
+    "tools/testkit",
 ]
 # The tools of the repository that start processes, never published, each a
 # package of its own
