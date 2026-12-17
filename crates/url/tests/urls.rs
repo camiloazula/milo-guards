@@ -5,7 +5,7 @@
 //! `tests/cases/urls.cases`; what stays here is made in a loop or checks
 //! every answer of that file.
 
-mod common;
+use crate::common;
 
 use common::posix;
 use milo_guards_url::{judge, Rule};

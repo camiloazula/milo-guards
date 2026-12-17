@@ -6,7 +6,7 @@
 //! The lines and their answers are in `tests/cases/sed_scripts.cases`. A long
 //! script is read in time that grows with its length: see `tests/timing/`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

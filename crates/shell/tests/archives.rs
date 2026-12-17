@@ -12,7 +12,7 @@
 //! a long chain of `-C`, whose time, and that of many options and folders of
 //! an unpacker, is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::dash_c_chain;
 use common::posix;

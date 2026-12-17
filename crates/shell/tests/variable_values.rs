@@ -9,7 +9,7 @@
 //! here are the lines that make more readings, or read more words again,
 //! than the guard reads.
 
-mod common;
+use crate::common;
 
 use common::{posix, rules};
 use milo_guards_shell::{Rule, Shell};

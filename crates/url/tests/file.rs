@@ -2,7 +2,7 @@
 //! words, and the path is placed through core's resolver like any other. The
 //! cases are in `tests/cases/file.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case() {

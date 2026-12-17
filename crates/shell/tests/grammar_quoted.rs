@@ -6,7 +6,7 @@
 //! it stays an error. The tool in `tools/grammar-check` holds a line the
 //! guard answers safe to being read in full, so it asks this.
 
-mod common;
+use crate::common;
 
 use common::windows;
 use milo_guards_shell::testing::{grammar, Grammar};

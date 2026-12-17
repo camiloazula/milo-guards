@@ -11,7 +11,7 @@
 //! are the target a finding names, and the key below a folder only known when
 //! it runs that is many names long.
 
-mod common;
+use crate::common;
 
 use common::{classify, posix};
 use milo_guards_shell::{Rule, Shell};

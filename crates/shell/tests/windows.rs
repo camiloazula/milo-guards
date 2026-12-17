@@ -12,7 +12,7 @@
 //! the shells and interpreters a cmd line starts take is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{
     after, cmd_commands_read_again, cmd_nested_before_two_ways, names_set_many_times, CMD_CHAINS,

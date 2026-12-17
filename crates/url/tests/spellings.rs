@@ -3,7 +3,7 @@
 //! differently is unreadable. A fix must never silently reopen one. The
 //! cases are in `tests/cases/spellings.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case() {

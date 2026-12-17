@@ -8,7 +8,7 @@
 //!
 //! The lines and their answers are in `tests/cases/devices.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

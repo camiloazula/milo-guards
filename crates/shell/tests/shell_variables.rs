@@ -14,7 +14,7 @@
 //! time the lines made of many assignments or reads take is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::names;
 use common::{check, posix};

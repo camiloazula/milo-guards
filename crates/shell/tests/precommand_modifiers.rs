@@ -4,7 +4,7 @@
 //!
 //! The lines and their answers are in `tests/cases/precommand_modifiers.cases`.
 
-mod common;
+use crate::common;
 
 use common::posix;
 use milo_guards_shell::{explain, Shell};

@@ -9,7 +9,7 @@
 //! The lines and their answers, one section per set of paths, are in
 //! `tests/cases/reach.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

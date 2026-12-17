@@ -9,7 +9,7 @@
 //! the lines made for every place on the list (each writer, read and delete
 //! of each, in every shell) and the target a finding names.
 
-mod common;
+use crate::common;
 
 use common::{check, check_effect, classify, posix, windows};
 use milo_guards_shell::{Effect, Reach, Rule, Shell};

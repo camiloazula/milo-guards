@@ -14,7 +14,7 @@
 //! is the target of a finding. The time long lines take is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::posix;
 use milo_guards_shell::{Rule, Shell};

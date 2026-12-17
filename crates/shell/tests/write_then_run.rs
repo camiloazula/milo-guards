@@ -14,7 +14,7 @@
 //! here are the script a finding names and the lines made of many names or
 //! patterns. The time long lines take is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::{check, classify, posix, windows};
 use milo_guards_shell::{Rule, Shell};

@@ -9,7 +9,7 @@
 //! judged with, are in `tests/cases/protected.cases`; here is a finding that
 //! is not the first of its rule.
 
-mod common;
+use crate::common;
 
 use common::{classify, posix};
 use milo_guards_shell::{Protected, Rule, Shell};

@@ -14,7 +14,7 @@
 //! The time long patterns, pipelines and listings take is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::listing_chain;
 use common::{check, windows};

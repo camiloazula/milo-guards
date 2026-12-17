@@ -8,7 +8,7 @@
 //! here are the paths a read lists and a long line of many redirects, whose
 //! time is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::redirects_and_substitutions;
 use common::{exact, lists, posix, windows};

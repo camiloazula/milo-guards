@@ -8,7 +8,7 @@
 //! The lines and their answers are in `tests/cases/wrapper_output.cases`;
 //! the time many files a wrapper names take is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

@@ -4,7 +4,7 @@
 //! home a WSL caller names (`Paths::windows_home`). The cases are in
 //! `tests/cases/drives.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_mounted_drive_is_placed_where_the_drive_lands() {

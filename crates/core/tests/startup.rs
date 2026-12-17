@@ -4,7 +4,7 @@
 //! own. The cases, each a spelling a review could try, are in
 //! `tests/cases/startup.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_write_into_a_file_a_tool_runs_is_found_by_every_spelling() {

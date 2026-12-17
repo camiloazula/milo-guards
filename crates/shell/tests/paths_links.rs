@@ -6,7 +6,7 @@
 //! `tests/cases/paths_links.cases`. The plain lists (operands, patterns,
 //! walks) are in `paths/`.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

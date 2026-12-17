@@ -15,7 +15,7 @@
 //! The lines and their answers are in `tests/cases/cd.cases`; here are the
 //! paths a line after `pushd` lists.
 
-mod common;
+use crate::common;
 
 use common::{exact, lists, posix};
 use milo_guards_shell::{effect_paths, Shell};

@@ -613,6 +613,14 @@ starts `#![cfg(...)]`, as `tests/inline_off.rs` does, is checked in another,
 where the same line may get the same answer). A case that gets another answer
 is named by its file and line with what it got.
 
+To run one test file of a crate, name its module in the crate's `suite`
+binary: `cargo test -p milo-guards-shell --all-features --test suite archives::`.
+A new test file is added to the crate's `tests/suite.rs`, a list of `mod`
+lines; the tests that must stay a binary of their own (`timing`, `memory`,
+`stack`, `inline_off`, `cases`, `robust` and the rest) are `[[test]]` entries
+of the crate's `Cargo.toml`, and `tools/repo-check/tests/suite_lists.rs` fails
+for a test file that is neither.
+
 To list every case, one to a line (where it is, the shell, the paths, the
 answer and the line as Rust writes a string, tab separated):
 

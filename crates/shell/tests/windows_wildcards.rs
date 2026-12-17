@@ -11,7 +11,7 @@
 //! The lines and their answers are in `tests/cases/windows_wildcards.cases`;
 //! here are the lines made for each listing and filter, and a long filter.
 
-mod common;
+use crate::common;
 
 use common::{check, windows};
 use milo_guards_shell::{Rule, Shell};

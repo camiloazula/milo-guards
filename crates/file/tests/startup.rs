@@ -5,7 +5,7 @@
 //! `package.json`) stay safe. Every spelling a review could try is a case in
 //! `tests/cases/startup.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_file_a_tool_runs_on_its_own_is_found_however_it_is_spelled() {
