@@ -493,7 +493,7 @@ impl Checker<'_> {
                 }
             }
             // The file RubyGems evaluates is a project (see
-            // `launch::project_folders`).
+            // `launch::read::wrappers::project_folders`).
             "RUBYGEMS_GEMDEPS" => {}
             // JRuby's and TruffleRuby's are read as `RUBYOPT` is: a
             // switch of theirs the guard cannot place (`-J…`) is unknown.
