@@ -8,6 +8,7 @@
 
 pub(crate) mod cloud_copies;
 pub(crate) mod downloaders;
+pub(crate) mod editors;
 pub(crate) mod gnu_long_options;
 pub(crate) mod sed_script;
 pub(crate) mod zip_env_options;

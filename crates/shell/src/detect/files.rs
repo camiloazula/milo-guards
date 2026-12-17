@@ -301,7 +301,7 @@ impl Checker<'_> {
                     self.write(shell, unit.scope(), file, "writes to");
                 }
             }
-            key if super::EDITORS.contains(&key) => self.editor(unit, key),
+            key if crate::programs::editors::EDITORS.contains(&key) => self.editor(unit, key),
             "invoke-webrequest" | "invoke-restmethod" => {
                 if let Some(file) = Params::read(args).values(&["outfile"]).first() {
                     self.write(shell, unit.scope(), file, "writes to");

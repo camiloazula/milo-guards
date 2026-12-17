@@ -23,7 +23,6 @@ use milo_guards_core::Flavour;
 mod archives;
 
 pub(crate) use archives::commands as archive_commands;
-pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
 use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
