@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::programs::zip_env_options::Names;
 use crate::shell_startup::Startup;
 use crate::unit::variables::{
     is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, Carried, NodeOptions, Noted,
@@ -11,7 +12,6 @@ use crate::unit::variables::{
     OVERFLOW_OTHER,
 };
 use crate::unit::Arg;
-use crate::zip_env_options::Names;
 
 /// What the programs the line starts are given in their environment, which the
 /// code they run does not show.
@@ -28,8 +28,8 @@ pub(crate) struct ProgramEnv {
     pub(crate) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
     /// reads them as options before its own. Each value the line may give
-    /// either (see [`crate::zip_env_options::ZipEnv`]).
-    pub(crate) zip_env: crate::zip_env_options::ZipEnv,
+    /// either (see [`crate::programs::zip_env_options::ZipEnv`]).
+    pub(crate) zip_env: crate::programs::zip_env_options::ZipEnv,
     /// What a script that runs in this shell (`eval`) set of the variables above.
     ///
     /// The unit that ran the script hands it on. The script's own wrappers'

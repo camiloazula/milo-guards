@@ -19,7 +19,6 @@ use cmd_commands::{builtin, names_exe, taken};
 pub(super) use copy_tools::{remote, rsync_operands};
 use items::from_pipe;
 pub(super) use items::{item_paths, named_lists, positionals, splatted, MAX_ITEM_PAIRS};
-pub(super) use outputs::saved_to;
 
 impl Checker<'_> {
     /// Judges a write to a sensitive file below a folder only known when it runs.

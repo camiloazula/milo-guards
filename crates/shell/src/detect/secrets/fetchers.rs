@@ -38,12 +38,12 @@ pub(crate) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key == "curl" {
         files.extend(curl_variable_files(args));
     } else {
-        let args = &crate::detect::transfers::expanded(key, args);
+        let args = &crate::programs::downloaders::expanded(key, args);
         files.extend(option_values(
             args,
             "i",
             &["input-file"],
-            crate::detect::send::WGET_VALUES,
+            crate::programs::downloaders::WGET_VALUES,
         ));
     }
     files.retain(|file| file.known() != Some("-"));
@@ -67,15 +67,20 @@ const WGET_CREDENTIALS: [&str; 3] = ["load-cookies", "private-key", "certificate
 /// Each value is read as the option's is: after `=`, attached, or at the end
 /// of a cluster of flags.
 pub(crate) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
-    let args = &crate::detect::transfers::expanded(key, args);
+    let args = &crate::programs::downloaders::expanded(key, args);
     if key == "curl" {
-        let mut files = option_values(args, "b", &["cookie"], crate::detect::send::CURL_VALUES);
+        let mut files = option_values(
+            args,
+            "b",
+            &["cookie"],
+            crate::programs::downloaders::CURL_VALUES,
+        );
         files.retain(|value| value.known().is_none_or(|text| !text.contains('=')));
         files.extend(option_values(
             args,
             "",
             &["netrc-file"],
-            crate::detect::send::CURL_VALUES,
+            crate::programs::downloaders::CURL_VALUES,
         ));
         files
     } else {
@@ -83,7 +88,7 @@ pub(crate) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
             args,
             "",
             &WGET_CREDENTIALS,
-            crate::detect::send::WGET_VALUES,
+            crate::programs::downloaders::WGET_VALUES,
         )
     }
 }
@@ -94,13 +99,23 @@ pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let mut files = if key == "curl" {
         // curl's `--expand-config` is `--config`, its value as it is where it
         // runs.
-        let args = &crate::detect::transfers::expanded(key, args);
-        option_values(args, "K", &["config"], crate::detect::send::CURL_VALUES)
+        let args = &crate::programs::downloaders::expanded(key, args);
+        option_values(
+            args,
+            "K",
+            &["config"],
+            crate::programs::downloaders::CURL_VALUES,
+        )
     } else {
         // wget's `--conf` is `--config`, and a value attached to its option
         // is read as a word of its own.
-        let args = &crate::detect::transfers::expanded(key, args);
-        option_values(args, "", &["config"], crate::detect::send::WGET_VALUES)
+        let args = &crate::programs::downloaders::expanded(key, args);
+        option_values(
+            args,
+            "",
+            &["config"],
+            crate::programs::downloaders::WGET_VALUES,
+        )
     };
     files.retain(|file| file.known() != Some("-"));
     files
@@ -115,46 +130,51 @@ pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// holds an expansion may be any `name@file`, so any file. A file that holds
 /// one is a file only known when it runs.
 pub(crate) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
-    let args = &crate::detect::transfers::expanded("curl", args);
-    option_values(args, "", &["variable"], crate::detect::send::CURL_VALUES)
-        .into_iter()
-        .filter_map(|value| match &value {
-            Arg::Unknown(_) | Arg::Template { .. } => {
-                let (text, template) = match &value {
-                    Arg::Template { text, .. } => (text.as_str(), true),
-                    other => {
-                        let text = other.text();
-                        let text = text
-                            .strip_prefix('"')
-                            .and_then(|inner| inner.strip_suffix('"'))
-                            .filter(|inner| !inner.contains('"'))
-                            .unwrap_or(text);
-                        (text, false)
-                    }
-                };
-                // A file that holds a variable the guard cannot name is the
-                // template it is, its target the word as written.
-                match (expanded_variable_file(text, template)?, &value) {
-                    (Arg::Unknown(file), Arg::Template { source, .. }) => {
-                        let written = crate::effect::operands::as_written(&file, text, source);
-                        Some(Arg::Template {
-                            text: file,
-                            source: written.into(),
-                            runs: false,
-                        })
-                    }
-                    (file, _) => Some(file),
+    let args = &crate::programs::downloaders::expanded("curl", args);
+    option_values(
+        args,
+        "",
+        &["variable"],
+        crate::programs::downloaders::CURL_VALUES,
+    )
+    .into_iter()
+    .filter_map(|value| match &value {
+        Arg::Unknown(_) | Arg::Template { .. } => {
+            let (text, template) = match &value {
+                Arg::Template { text, .. } => (text.as_str(), true),
+                other => {
+                    let text = other.text();
+                    let text = text
+                        .strip_prefix('"')
+                        .and_then(|inner| inner.strip_suffix('"'))
+                        .filter(|inner| !inner.contains('"'))
+                        .unwrap_or(text);
+                    (text, false)
                 }
+            };
+            // A file that holds a variable the guard cannot name is the
+            // template it is, its target the word as written.
+            match (expanded_variable_file(text, template)?, &value) {
+                (Arg::Unknown(file), Arg::Template { source, .. }) => {
+                    let written = crate::effect::operands::as_written(&file, text, source);
+                    Some(Arg::Template {
+                        text: file,
+                        source: written.into(),
+                        runs: false,
+                    })
+                }
+                (file, _) => Some(file),
             }
-            _ => {
-                let text = value.known()?;
-                let (name, file) = text.split_once('@')?;
-                // A name of its own before the `@`: `%NAME` imports one, and
-                // `name=text` sets one.
-                (!name.contains('=') && !file.is_empty()).then(|| Arg::Known(file.to_string()))
-            }
-        })
-        .collect()
+        }
+        _ => {
+            let text = value.known()?;
+            let (name, file) = text.split_once('@')?;
+            // A name of its own before the `@`: `%NAME` imports one, and
+            // `name=text` sets one.
+            (!name.contains('=') && !file.is_empty()).then(|| Arg::Known(file.to_string()))
+        }
+    })
+    .collect()
 }
 
 /// The file a `--variable` value only known when it runs reads, as written.

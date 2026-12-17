@@ -3,10 +3,10 @@
 
 use std::collections::HashSet;
 
-use super::downloads::{certutil_writes, downloads_to};
 use super::{files, Checker};
 use crate::path::{Access, Place, Replaces};
 use crate::powershell::Params;
+use crate::programs::downloaders::{certutil_writes, downloads_to};
 use crate::unit::{may_split, operands, unknown_start, Arg, Scope, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::reasons::WRITES_OVER_DISK;
@@ -142,7 +142,7 @@ pub(super) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -
         // key is `curl` only for the program itself (`curl.exe`).
         "curl" | "wget" => downloads_to(&key, args),
         "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
-            files::saved_to(&key, args)
+            crate::programs::downloaders::saved_to(&key, args)
         }
         "certutil" => certutil_writes(args),
         "invoke-webrequest" | "invoke-restmethod" => Params::read(args)

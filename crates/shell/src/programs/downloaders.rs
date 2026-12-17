@@ -1,89 +1,49 @@
-//! The files `curl` and `wget` write besides the download: what they log, and
-//! the state they keep; and what `aria2c` runs, reads its options from and
-//! writes besides the download.
+//! The download tools that [`DOWNLOADERS`] names, and how they read their
+//! options.
+//!
+//! - This file reads each option as the program reads it ([`expanded`]). It
+//!   also says what `curl` and `wget` write besides the download: what they
+//!   log, and the state they keep.
+//! - `aria2c.rs`: what `aria2c` runs, reads its options from and writes
+//!   besides the download.
+//! - `saves.rs`: where each tool saves the download, and what `certutil`
+//!   writes.
+//! - `tables.rs`: the options of `curl` and `wget`.
 
-use super::send;
 use crate::unit::{long_named, option_values, written_option, Arg};
 use crate::Shell;
 
 mod aria2c;
+mod saves;
 mod tables;
 
 use aria2c::aria2c_expanded;
 pub(crate) use aria2c::aria2c_hooks;
-pub(super) use aria2c::{
+pub(crate) use aria2c::{
     aria2c_logged_to, aria2c_no_conf, aria2c_option_files, aria2c_read_files, aria2c_where,
     ARIA2C_VALUED,
 };
-pub(super) use tables::WGET_PLUGINS;
+pub(crate) use saves::{certutil_trusts, certutil_writes, downloads_to, saved_to, separators};
 use tables::{
     CURL_LONG, CURL_OTHER, CURL_VALUED, CURL_WRITE_OUT, WGET_LONG, WGET_OTHER, WGET_STATS,
     WGET_WARC,
 };
+pub(crate) use tables::{CURL_VALUES, WGET_PLUGINS, WGET_VALUES};
 
-/// How many words gcloud's release track takes.
-///
-/// It is one for `alpha`, `beta` or `preview` as the first operand of
-/// `gcloud`, and none for any other word or program. The track stands before
-/// the command group (`gcloud beta storage cp`) and changes nothing of what
-/// the command does. A global option before it (`gcloud --project p alpha
-/// storage`) is not an operand, so the track is still the first.
-pub(super) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
-    usize::from(key == "gcloud" && matches!(first, Some("alpha" | "beta" | "preview")))
-}
-
-/// A word of a copy tool that names a place of this machine as a remote one.
-///
-/// The answer is that place. Two forms do this:
-/// - rclone's `:local:PATH`, the `local` backend, with or without options
-///   before the second colon. These may hold quoted colons
-///   (`:local,copy_links:PATH`).
-/// - the `file://PATH` of `gsutil` and `gcloud storage`, whose path is what
-///   follows the scheme. A `localhost` host is this machine's.
-///
-/// `None` for any other word.
-pub(super) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
-    let text = arg.known()?;
-    let path = match key {
-        "rclone" => {
-            let spec = text.strip_prefix(':')?;
-            let mut quote = None;
-            let end = spec.char_indices().find_map(|(at, c)| match (quote, c) {
-                (Some(open), c) if c == open => {
-                    quote = None;
-                    None
-                }
-                (Some(_), _) => None,
-                (None, '\'' | '"') => {
-                    quote = Some(c);
-                    None
-                }
-                (None, ':') => Some(at),
-                _ => None,
-            })?;
-            let backend = spec[..end].split(',').next().unwrap_or_default();
-            backend
-                .eq_ignore_ascii_case("local")
-                .then(|| spec[end + 1..].to_string())?
-        }
-        "gsutil" | "gcloud" => {
-            let path = text.get(7..).filter(|_| {
-                text.get(..7)
-                    .is_some_and(|s| s.eq_ignore_ascii_case("file://"))
-            })?;
-            path.strip_prefix("localhost")
-                .filter(|rest| rest.starts_with('/'))
-                .unwrap_or(path)
-                .to_string()
-        }
-        _ => return None,
-    };
-    Some(Arg::Known(if path.is_empty() {
-        ".".to_string()
-    } else {
-        path
-    }))
-}
+/// Programs that download, whose output piped into a shell is a downloaded
+/// script.
+pub(crate) const DOWNLOADERS: [&str; 10] = [
+    "curl",
+    "wget",
+    "fetch",
+    "http",
+    "https",
+    "xh",
+    "aria2c",
+    "invoke-webrequest",
+    "invoke-restmethod",
+    "start-bitstransfer",
+];
 
 /// The options of `key` as the program reads them, written one way.
 ///
@@ -102,7 +62,7 @@ pub(super) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
 /// Options end at `--`.
 ///
 /// Anything else is as it was.
-pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
+pub(crate) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
         "curl" => curl_expanded(args),
         "wget" => wget_expanded(args),
@@ -231,9 +191,9 @@ fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
         return plain.then(|| (format!("--{name}"), Arg::Unknown(value.to_string())));
     }
     let (valued, sent) = match key {
-        "curl" => (send::CURL_VALUES, "dFTH"),
+        "curl" => (CURL_VALUES, "dFTH"),
         "aria2c" => (ARIA2C_VALUED, ""),
-        _ => (send::WGET_VALUES, ""),
+        _ => (WGET_VALUES, ""),
     };
     for (at, letter) in text.char_indices().skip(1) {
         if !letter.is_ascii_alphanumeric() {
@@ -310,7 +270,7 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     let (short, long, valued) = if curl {
         ("Dc", CURL_LONG.as_slice(), CURL_VALUED)
     } else {
-        ("oa", WGET_LONG.as_slice(), send::WGET_VALUES)
+        ("oa", WGET_LONG.as_slice(), WGET_VALUES)
     };
     let args = whole_names(key, &expanded(key, args));
     let mut files = option_values(&args, short, long, valued);
@@ -359,7 +319,7 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
 /// The option of wget2 that loads a plugin (`--plugin`, `--plugin-dirs`,
 /// `--plugin-opt`), each by any start of its name no other option of the
 /// program shares: a library it runs, which the guard does not read.
-pub(super) fn plugin_option(args: &[Arg]) -> Option<Arg> {
+pub(crate) fn plugin_option(args: &[Arg]) -> Option<Arg> {
     expanded("wget", args).into_iter().find(|arg| {
         arg.known()
             .and_then(|text| text.strip_prefix("--"))

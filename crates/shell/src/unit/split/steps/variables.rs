@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use crate::programs::zip_env_options::Names;
 use crate::shell_startup::Startup;
 use crate::unit::split::{Notice, Split};
 use crate::unit::variables::{
@@ -13,7 +14,6 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
-use crate::zip_env_options::Names;
 use crate::{shell_startup, Rule};
 
 impl Split {

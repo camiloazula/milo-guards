@@ -1,10 +1,11 @@
 //! The files `curl`, `wget`, `http` and `xh` send, and the PowerShell parameters read for them.
 
 use super::copies::to_other_machine;
-use super::tables::{cloud_values, CURL_VALUES, SINKS, WGET_VALUES};
+use super::tables::{cloud_values, SINKS};
 use super::trace::is_parameter;
 use super::uploads::{gist_files, Upload};
 use super::MAX_CURL_GLOB;
+use crate::programs::downloaders::{CURL_VALUES, WGET_VALUES};
 use crate::unit::{has_flag, operands, option_values, Arg, Unit};
 
 /// A file named in text; a device that is the input is `-`.
@@ -21,7 +22,7 @@ pub(super) fn named(text: &str, word: bool) -> Upload {
 /// `name=<f`, `-T f` and `-H @f`.
 pub(super) fn curl_files(written: &[Arg]) -> Vec<Upload> {
     // curl's `--expand-NAME` is `--NAME`, its value as it is where it runs.
-    let args = &crate::detect::transfers::expanded("curl", written);
+    let args = &crate::programs::downloaders::expanded("curl", written);
     let mut files = curl_options(args);
     // A variable read from a file (`--variable k@f`) is sent where an
     // `--expand-…` option puts it, which the guard does not follow.
@@ -225,7 +226,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
         .filter(|(name, _)| matches!(name.as_str(), "postfile" | "bodyfile"))
         .map(|(_, file)| named(&file, true))
         .collect();
-    let args = &crate::detect::transfers::expanded("wget", written);
+    let args = &crate::programs::downloaders::expanded("wget", written);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
@@ -261,7 +262,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
 /// `post-file` are `postfile`), and its value after `=`, white space around
 /// either taken off.
 pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
-    let args = &crate::detect::transfers::expanded("wget", args);
+    let args = &crate::programs::downloaders::expanded("wget", args);
     option_values(args, "e", &["execute"], WGET_VALUES)
         .iter()
         .filter_map(Arg::known)
@@ -353,7 +354,7 @@ pub(super) fn takes_input(unit: &Unit, key: &str) -> bool {
                     .and_then(|arg| arg.known())
                     .is_some_and(|word| verbs.contains(&word))
             };
-            let track = crate::detect::transfers::gcloud_track(
+            let track = crate::programs::cloud_copies::gcloud_track(
                 key,
                 words.first().and_then(|arg| arg.known()),
             );

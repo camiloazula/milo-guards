@@ -7,7 +7,6 @@ use super::items::{
     content_params, dedup, from_pipe, is_splat, item_path, narrowed, one_name, MAX_ITEM_TEXT,
 };
 use super::items::{free, item_paths, named_lists, splatted};
-use super::outputs::saved_to;
 use super::outputs::{outfiles, unread_wget_command};
 use super::sed::sed_files;
 use crate::detect::{
@@ -17,6 +16,7 @@ use crate::detect::{
 use crate::launch::{find_may_act_on, find_outputs, find_targets, find_unread_primary};
 use crate::path::{self, Access, Place};
 use crate::powershell::{Param, Params, EXPORT_CLIXML, EXPORT_CSV};
+use crate::programs::downloaders::saved_to;
 use crate::unit::{
     could_be, flagged, has_flag, has_switch, may_be_option, operands, plain, switch_value,
     unread_option, Arg, Flagged, Unit,
@@ -494,7 +494,7 @@ impl Checker<'_> {
         // The commands of the script that run a program or write a
         // file; one it cannot split or read is not read.
         let script_args = self.sed_script_args(shell, args);
-        let acts = crate::sed_script::read(&script_args);
+        let acts = crate::programs::sed_script::read(&script_args);
         if let Some(script) = acts.runs {
             self.add(
                 Rule::Unknown,
@@ -713,7 +713,7 @@ impl Checker<'_> {
             );
         }
         if let Some(plugin) = (key == "wget")
-            .then(|| crate::detect::transfers::plugin_option(args))
+            .then(|| crate::programs::downloaders::plugin_option(args))
             .flatten()
         {
             self.add(
@@ -784,11 +784,11 @@ impl Checker<'_> {
         // their own), and so does the configuration file it reads
         // from the folder a variable names in front of it.
         if key == "aria2c" {
-            let options = crate::detect::transfers::aria2c_option_files(args)
+            let options = crate::programs::downloaders::aria2c_option_files(args)
                 .into_iter()
                 .next()
                 .or_else(|| {
-                    (!crate::detect::transfers::aria2c_no_conf(args))
+                    (!crate::programs::downloaders::aria2c_no_conf(args))
                         .then(|| self.settings_from_variable(key, unit, shell))
                         .flatten()
                 });

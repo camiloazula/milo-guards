@@ -4,6 +4,10 @@
 use crate::finding_message::Message;
 use crate::located::{Ident, Owned};
 use crate::path::{self, Access, Place, Replaces, ShellResolver};
+use crate::programs::downloaders::{
+    certutil_trusts, certutil_writes, downloads_to, formats_from_files, logged_to, separators,
+    DOWNLOADERS,
+};
 use crate::shell_startup;
 use milo_guards_core::spelling::glob;
 
@@ -19,15 +23,12 @@ use milo_guards_core::Flavour;
 mod archives;
 
 pub(crate) use archives::commands as archive_commands;
-use downloads::{certutil_trusts, certutil_writes, downloads_to, remote_name, separators};
 pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
 use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
 pub(crate) use loads::{rubyopt_loads, Load};
 use runs::script_operand;
-pub(crate) use transfers::{aria2c_hooks, curl_long_names};
-use transfers::{expanded, formats_from_files, logged_to};
 use word_owners::{address, Current, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
@@ -40,7 +41,6 @@ mod code;
 mod compressors;
 mod containers_and_ssh;
 mod data;
-mod downloads;
 mod editors;
 mod files;
 mod judge;
@@ -58,7 +58,6 @@ mod secrets;
 mod send;
 mod settings;
 mod system;
-mod transfers;
 mod word_owners;
 mod wording;
 mod writes;
@@ -192,21 +191,6 @@ const EXEC_WRAPPERS: [&str; 7] = [
 
 /// The extensions Windows runs a program by when its name has none.
 const WINDOWS_EXTENSIONS: [&str; 4] = [".bat", ".cmd", ".com", ".exe"];
-
-/// Programs that download, whose output piped into a shell is a downloaded
-/// script.
-pub(crate) const DOWNLOADERS: [&str; 10] = [
-    "curl",
-    "wget",
-    "fetch",
-    "http",
-    "https",
-    "xh",
-    "aria2c",
-    "invoke-webrequest",
-    "invoke-restmethod",
-    "start-bitstransfer",
-];
 
 /// Whether setting the variable `name` leaves a program that starts no shell
 /// as it is: `BASH_ENV` and `ENV`, which only a shell reads, and a variable

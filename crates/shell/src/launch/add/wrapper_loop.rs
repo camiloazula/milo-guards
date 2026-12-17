@@ -298,7 +298,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
-    if let Some(args) = crate::gnu_long_options::whole(key, &unit.args) {
+    if let Some(args) = crate::programs::gnu_long_options::whole(key, &unit.args) {
         unit.args = args;
     }
     // `time` is the shell's word only where it is written bare and the shell

@@ -6,8 +6,8 @@ use super::{
     expand, unescape, unquoted_any, unquoted_operator, without_substitutions, Scan, Walker,
 };
 use crate::cmd::node_kinds;
+use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
-use crate::zip_env_options::Names;
 use crate::{shell_startup, unit};
 
 impl Walker<'_> {

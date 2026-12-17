@@ -118,8 +118,10 @@ impl Checker<'_> {
                 .is_some_and(|word| verbs.contains(&word))
         };
         // gcloud's release track stands before its group.
-        let track =
-            crate::detect::transfers::gcloud_track(key, all.first().and_then(|arg| arg.known()));
+        let track = crate::programs::cloud_copies::gcloud_track(
+            key,
+            all.first().and_then(|arg| arg.known()),
+        );
         let skip = match key {
             "rclone" if verb(0, &["copy", "sync", "move", "copyto", "moveto", "bisync"]) => 1,
             "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
@@ -156,7 +158,7 @@ impl Checker<'_> {
         let all: Vec<Cow<'_, Arg>> = all
             .into_iter()
             .map(|arg| {
-                crate::detect::transfers::local_form(key, arg)
+                crate::programs::cloud_copies::local_form(key, arg)
                     .map_or(Cow::Borrowed(arg), Cow::Owned)
             })
             .collect();

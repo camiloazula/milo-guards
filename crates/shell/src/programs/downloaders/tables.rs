@@ -1,6 +1,12 @@
 //! The options of `curl` and `wget` that name a file, and every other option each has, so that a
 //! name written as the start of one is read.
 
+/// `curl`'s short options that take a value and send none of it from a file.
+pub(crate) const CURL_VALUES: &str = "AbcCDeEKmoPQrtuUwxXyYz";
+
+/// wget's short options that take a value.
+pub(crate) const WGET_VALUES: &str = "oOaAiBTtwQPUDIlReX";
+
 /// The short options of curl that take a value, so that a value's letters in
 /// a cluster are not read as options.
 pub(super) const CURL_VALUED: &str = "AbcCdDeEFHKmoPQrtTuUwxXyYz";

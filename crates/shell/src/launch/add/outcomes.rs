@@ -22,8 +22,8 @@ use crate::launch::read::split_output_files::split_input;
 use crate::launch::read::tools;
 use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
+use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
-use crate::zip_env_options::Names;
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
 /// Add `unit`, which reads two ways (`first` and `second`), once for each

@@ -162,12 +162,6 @@ pub(super) const LOGIN_OPTIONS: &[&str] = &[
     "--config",
 ];
 
-/// `curl`'s short options that take a value and send none of it from a file.
-pub(crate) const CURL_VALUES: &str = "AbcCDeEKmoPQrtuUwxXyYz";
-
-/// wget's short options that take a value.
-pub(crate) const WGET_VALUES: &str = "oOaAiBTtwQPUDIlReX";
-
 /// The options that take a value, for each program that copies to another
 /// machine, so a value is not read as a file to send.
 pub(super) const SCP_VALUES: [&str; 9] = ["-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-S"];

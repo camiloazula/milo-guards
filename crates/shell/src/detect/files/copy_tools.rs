@@ -488,7 +488,7 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     } = fetch_args(key, args)?;
     // A word that names a place of this machine as a remote one is the place.
     for operand in &mut operands {
-        if let Some(local) = crate::detect::transfers::local_form(key, operand) {
+        if let Some(local) = crate::programs::cloud_copies::local_form(key, operand) {
             *operand = local;
         }
     }
@@ -696,7 +696,7 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
             let (all, unsure) = tool_operands(args, valued);
             // gcloud's release track stands before its group.
             let track =
-                crate::detect::transfers::gcloud_track(key, all.first().and_then(Arg::known));
+                crate::programs::cloud_copies::gcloud_track(key, all.first().and_then(Arg::known));
             let rest = match (key, all.get(track)?.known()?) {
                 ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
                 ("gsutil", _) => &all[..],

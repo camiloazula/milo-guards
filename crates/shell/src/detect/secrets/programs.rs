@@ -227,7 +227,7 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         }
         // aria2c reads the files it takes options and addresses from
         // (`-i`, `--conf-path`), its cookies, `netrc`, keys and certificates.
-        "aria2c" => crate::detect::transfers::aria2c_read_files(args)
+        "aria2c" => crate::programs::downloaders::aria2c_read_files(args)
             .into_iter()
             .map(Cow::Owned)
             .collect(),
@@ -241,7 +241,7 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         "sed" | "gsed" => {
             let mut places = table::extra_paths(unit, key).unwrap_or_default();
             places.extend(
-                crate::sed_script::read(args)
+                crate::programs::sed_script::read(args)
                     .reads
                     .into_iter()
                     .map(Cow::Owned),

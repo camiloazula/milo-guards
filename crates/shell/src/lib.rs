@@ -64,7 +64,6 @@ mod effect;
 mod explain;
 mod finding_message;
 mod git_bash;
-mod gnu_long_options;
 mod inline_code;
 mod launch;
 mod located;
@@ -72,7 +71,7 @@ mod path;
 mod posix;
 mod powershell;
 mod pre_parse_limits;
-mod sed_script;
+mod programs;
 mod shell_startup;
 #[cfg(feature = "__testing")]
 #[doc(hidden)]
@@ -80,7 +79,6 @@ pub mod testing;
 mod unit;
 mod variable_values;
 mod words;
-mod zip_env_options;
 
 pub use effect::{Effect, How, Reach, ReadPath};
 pub use explain::{

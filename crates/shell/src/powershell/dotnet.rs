@@ -7,9 +7,9 @@ use super::blocks;
 use super::{variable_name, variables, Walker};
 use crate::finding_message::Message;
 use crate::powershell::node_kinds;
+use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Arg, Stage, Unit};
-use crate::zip_env_options::Names;
 use crate::{Rule, Shell};
 
 /// The .NET methods that read a file they are given by name: `[IO.File]`'s
