@@ -146,44 +146,7 @@ impl Context<'_> {
             }
         }
         let pattern = from.known().is_some_and(glob::has_wildcard);
-        let beyond = match place {
-            Place::Inside
-            | Place::Temp { exact: false }
-            | Place::Null
-            | Place::Workspace { exact: true } => false,
-            Place::Sensitive(_, Sensitivity::Secret) => true,
-            // The repository's history, a startup file and a protected path
-            // are the workspace's own only when they are inside it. A
-            // protected path the caller also named a secret is a secret.
-            //
-            // A pattern is placed by the most serious name it can pick,
-            // which says nothing of the others. One that can pick a hidden
-            // name is the repository's history (`*/.git`). So a pattern is
-            // inside only when the folder it starts in is. For example,
-            // `~/work/*/.env` starts in `~/work` and picks every project
-            // there.
-            // The history of a path written out is the workspace's own
-            // `.git`, which is inside it.
-            Place::Sensitive(_, Sensitivity::History) => {
-                pattern && !self.resolver.inside_workspace(from, shell)
-            }
-            Place::Sensitive(_, Sensitivity::Startup) => {
-                !self.resolver.inside_workspace(from, shell)
-            }
-            Place::Protected(_) => {
-                !self.resolver.inside_workspace(from, shell)
-                    || self.resolver.named_secret(None, from, shell).is_some()
-            }
-            Place::Temp { exact: true }
-            | Place::Workspace { exact: false }
-            | Place::Home { .. }
-            | Place::Top(_)
-            | Place::Session(_)
-            | Place::Registry
-            | Place::Disk
-            | Place::Outside
-            | Place::Unknown => true,
-        };
+        let beyond = self.place_beyond(place, from, shell, pattern);
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.
         let beyond = beyond
@@ -228,6 +191,49 @@ impl Context<'_> {
         // it: the folder above is read.
         if let Some(above) = from.known().and_then(|text| path::climb(text, shell)) {
             self.land_arg(shell, &Arg::Known(above), joined, how.shallow());
+        }
+    }
+
+    /// Whether a read of `from` that lands at `place` is beyond the
+    /// workspace, by the place alone; `pattern` says `from` has a wildcard.
+    fn place_beyond(&self, place: Place, from: &Arg, shell: Shell, pattern: bool) -> bool {
+        match place {
+            Place::Inside
+            | Place::Temp { exact: false }
+            | Place::Null
+            | Place::Workspace { exact: true } => false,
+            Place::Sensitive(_, Sensitivity::Secret) => true,
+            // The repository's history, a startup file and a protected path
+            // are the workspace's own only when they are inside it. A
+            // protected path the caller also named a secret is a secret.
+            //
+            // A pattern is placed by the most serious name it can pick,
+            // which says nothing of the others. One that can pick a hidden
+            // name is the repository's history (`*/.git`). So a pattern is
+            // inside only when the folder it starts in is. For example,
+            // `~/work/*/.env` starts in `~/work` and picks every project
+            // there.
+            // The history of a path written out is the workspace's own
+            // `.git`, which is inside it.
+            Place::Sensitive(_, Sensitivity::History) => {
+                pattern && !self.resolver.inside_workspace(from, shell)
+            }
+            Place::Sensitive(_, Sensitivity::Startup) => {
+                !self.resolver.inside_workspace(from, shell)
+            }
+            Place::Protected(_) => {
+                !self.resolver.inside_workspace(from, shell)
+                    || self.resolver.named_secret(None, from, shell).is_some()
+            }
+            Place::Temp { exact: true }
+            | Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Session(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => true,
         }
     }
 

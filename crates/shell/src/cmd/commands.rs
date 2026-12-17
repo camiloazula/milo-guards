@@ -26,19 +26,7 @@ impl Walker<'_> {
         let Some((word, after)) = parts(node, self.source) else {
             return;
         };
-        // A caret and a line break before white space after the first word:
-        // cmd escapes the white space, and how it then reads the word is not
-        // known (`r^<LF> d` may be `rd`, `r` or `r d`).
-        if word
-            .last()
-            .is_some_and(|last| blank_after_join(self.source, last.end_byte()))
-        {
-            self.split.problem(
-                Rule::Unknown,
-                "has a word a caret and a line break join to a blank, which cmd may read as one word",
-                None,
-            );
-        }
+        self.note_joined_blank(&word);
         let (args, spans) = self.args(&after);
         let mut readings = self.word(&word);
         // `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`):
@@ -84,19 +72,7 @@ impl Walker<'_> {
             }
         });
         readings.extend(called);
-        let statement = readings.iter().any(|reading| {
-            let name = reading.program.known().map(str::to_ascii_lowercase);
-            match name.as_deref() {
-                Some("if" | "for") => true,
-                Some("call") => !reading
-                    .first
-                    .first()
-                    .and_then(|(first, _)| first.known())
-                    .is_some_and(|first| first.starts_with(':')),
-                _ => false,
-            }
-        });
-        if statement {
+        if runs_unread_statement(&readings) {
             self.split.problem(
                 Rule::Unreadable,
                 "runs a call, if or for that cannot be read",
@@ -128,6 +104,22 @@ impl Walker<'_> {
             units.push(unit);
         }
         launch::add_readings(self.split, units, self.depth);
+    }
+
+    /// Note a caret and a line break before white space after the first
+    /// word: cmd escapes the white space, and how it then reads the word is
+    /// not known (`r^<LF> d` may be `rd`, `r` or `r d`).
+    fn note_joined_blank(&mut self, word: &[Node<'_>]) {
+        if word
+            .last()
+            .is_some_and(|last| blank_after_join(self.source, last.end_byte()))
+        {
+            self.split.problem(
+                Rule::Unknown,
+                "has a word a caret and a line break join to a blank, which cmd may read as one word",
+                None,
+            );
+        }
     }
 
     /// Keep the word at `range`, read as `arg`, for the ranges of the
@@ -346,4 +338,21 @@ impl Walker<'_> {
         }
         unit
     }
+}
+
+/// Whether a reading runs a `call`, `if` or `for` that was not read as the
+/// statement it is; a `call` of a label (`call:sub`) runs no program.
+fn runs_unread_statement(readings: &[Reading]) -> bool {
+    readings.iter().any(|reading| {
+        let name = reading.program.known().map(str::to_ascii_lowercase);
+        match name.as_deref() {
+            Some("if" | "for") => true,
+            Some("call") => !reading
+                .first
+                .first()
+                .and_then(|(first, _)| first.known())
+                .is_some_and(|first| first.starts_with(':')),
+            _ => false,
+        }
+    })
 }

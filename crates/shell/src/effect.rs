@@ -171,44 +171,11 @@ struct Read {
 /// Read the line once: its effect, and the paths when `collect` asks.
 fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: bool) -> Read {
     let mut seen = Seen::default();
-    for finding in findings {
-        // A finding only an option the line does not show turns on is not
-        // known to change anything: the line is not understood.
-        if finding.reason.ends_with(crate::detect::UNREAD_OPTION) {
-            seen.add(Kind::Unknown);
-        } else {
-            seen.add(rule_effect(finding.rule));
-        }
-    }
-    // What is read but not a unit.
-    seen.unknown |= split.effect_only.opaque;
-    seen.changes |= split.effect_only.changes;
-    seen.unknown |= split.effect_only.sets.iter().any(|name| !harmless(name));
-    seen.unknown |= split.effect_only.loops.iter().any(|name| !plain_loop(name));
-    // A redirect is written from each folder the line may be in: once one
-    // changes a file, the rest add nothing.
-    seen.changes |= split.output.writes.iter().any(|write| {
-        let place = resolver.place(
-            write.dir.as_deref(),
-            &write.target,
-            write.shell,
-            write.hidden,
-            Access::Content,
-        );
-        !matches!(place, Place::Null)
-    });
-    // The first unit at each pipeline stage, for what a stage is handed.
-    let mut producers = HashMap::new();
-    for unit in &split.output.units {
-        if let Some(stage) = unit.stage {
-            producers
-                .entry((stage.pipeline, stage.index))
-                .or_insert(unit);
-        }
-    }
+    add_findings(&mut seen, findings);
+    add_beside_units(&mut seen, split, resolver);
     let context = Context {
         resolver,
-        producers,
+        producers: first_at_each_stage(&split.output.units),
         beyond: Cell::new(false),
         lost: Cell::new(false),
         landed: collect.then(|| RefCell::new(Vec::new())),
@@ -232,6 +199,66 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
             Manner::default(),
         ));
     }
+    add_unit_effects(&mut seen, split, &context);
+    seen.unknown |= context.lost.get();
+    let effect = seen.effect(context.beyond.get());
+    Read {
+        effect,
+        landed: context.landed.map(RefCell::into_inner).unwrap_or_default(),
+        followed: context.followed.into_inner(),
+    }
+}
+
+/// Add the effect of each finding's rule.
+fn add_findings(seen: &mut Seen, findings: &[Finding]) {
+    for finding in findings {
+        // A finding only an option the line does not show turns on is not
+        // known to change anything: the line is not understood.
+        if finding.reason.ends_with(crate::detect::UNREAD_OPTION) {
+            seen.add(Kind::Unknown);
+        } else {
+            seen.add(rule_effect(finding.rule));
+        }
+    }
+}
+
+/// Add what the line does that is read but not a unit: the variables it
+/// sets, its loops and its redirects.
+fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
+    seen.unknown |= split.effect_only.opaque;
+    seen.changes |= split.effect_only.changes;
+    seen.unknown |= split.effect_only.sets.iter().any(|name| !harmless(name));
+    seen.unknown |= split.effect_only.loops.iter().any(|name| !plain_loop(name));
+    // A redirect is written from each folder the line may be in: once one
+    // changes a file, the rest add nothing.
+    seen.changes |= split.output.writes.iter().any(|write| {
+        let place = resolver.place(
+            write.dir.as_deref(),
+            &write.target,
+            write.shell,
+            write.hidden,
+            Access::Content,
+        );
+        !matches!(place, Place::Null)
+    });
+}
+
+/// The first unit at each pipeline stage, for what a stage is handed.
+fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
+    let mut producers = HashMap::new();
+    for unit in units {
+        if let Some(stage) = unit.stage {
+            producers
+                .entry((stage.pipeline, stage.index))
+                .or_insert(unit);
+        }
+    }
+    producers
+}
+
+/// Add the effect of each unit, read from each folder it may run in and
+/// with a loop's words in place of its variable.
+fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
     for (at, first) in split.output.units.iter().enumerate() {
         // A `for` loop over words written out is read with each word in place
         // of its variable, as if the body were written out.
@@ -263,19 +290,12 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
             match substituted(unit, &enclosing) {
                 Some(copies) => {
                     for copy in &copies {
-                        seen.add(unit_effect(copy, &context));
+                        seen.add(unit_effect(copy, context));
                     }
                 }
-                None => seen.add(unit_effect(unit, &context)),
+                None => seen.add(unit_effect(unit, context)),
             }
         }
-    }
-    seen.unknown |= context.lost.get();
-    let effect = seen.effect(context.beyond.get());
-    Read {
-        effect,
-        landed: context.landed.map(RefCell::into_inner).unwrap_or_default(),
-        followed: context.followed.into_inner(),
     }
 }
 
