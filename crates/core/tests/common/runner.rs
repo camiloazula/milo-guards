@@ -109,6 +109,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub at: String,
     pub flavour: Flavour,
+    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
+    /// the name of a `paths` line, as the dump prints it.
+    pub machine: String,
     pub paths: Paths,
     /// The path is `Spelling::Home`, not `Spelling::Plain`.
     pub home: bool,
@@ -273,10 +276,10 @@ pub fn key(case: &Case) -> Key {
 /// the path as Rust writes a string, tab separated.
 pub fn dumped(case: &Case) -> String {
     format!(
-        "{}\t{:?}\t{:?}\t{}\t{:?}",
+        "{}\t{:?}\t{}\t{}\t{:?}",
         case.at,
         case.flavour,
-        case.paths,
+        case.machine,
         case.spelled(),
         case.path
     )
@@ -349,6 +352,7 @@ fn case(words: &[Word], machines: &HashMap<String, Paths>) -> Result<Case, Vec<S
     let mut case = Case {
         at: String::new(),
         flavour,
+        machine: machine.to_string(),
         paths,
         home: false,
         hidden: false,

@@ -200,6 +200,11 @@ fn a_paths_declaration_names_the_paths_a_case_is_judged_on() {
             Protected::file("/home/me/work/repo/x.yaml", "the agent's rules"),
         ]
     );
+    // The dump names the paths, not their whole `Debug`.
+    let dumped = cases::dumped(&cases[1]);
+    assert!(dumped.contains("\tCmd\ttwo\tsafe\t\"dir\""), "{dumped}");
+    let unnamed = read("posix safe | ls\n");
+    assert_eq!(unnamed[0].machine, "posix");
 }
 
 #[test]
