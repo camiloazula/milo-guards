@@ -10,7 +10,7 @@ use super::{bare_balance, Walker, OPAQUE};
 use crate::launch;
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg};
-use crate::words::brace_expansion::{self, Made, Spelled};
+use crate::words::brace_expansion::{self, BraceSpelling, BraceWord};
 use crate::words::source_text;
 
 /// A brace word spelled out: the arguments it is, instead of the `count`
@@ -290,7 +290,7 @@ fn unescape_quoted(text: &str) -> String {
 ///
 /// `written` is the word as written. A name that is quoted or escaped
 /// (`'X'=v`, `"X"=v`, `X\=v`) is no assignment to the shell. It takes the
-/// word for the program (see [`crate::unit::Unit::lookalikes`]).
+/// word for the program (see [`crate::unit::Unit::lookalike`]).
 pub(super) fn only_reads_as_assignment(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if launch::is_assignment(text) && !launch::is_assignment(written))
 }
@@ -324,8 +324,8 @@ impl Walker<'_> {
             brace_expansion::spell(source, self.split)
         };
         match spelled {
-            Spelled::Plain => None,
-            Spelled::Words(words) => Some(
+            BraceSpelling::Plain => None,
+            BraceSpelling::Words(words) => Some(
                 words
                     .into_iter()
                     .map(|made| self.made_arg(made, source))
@@ -333,7 +333,7 @@ impl Walker<'_> {
             ),
             // Each element alone, in no order: the words are read as well,
             // and the word is one the guard does not spell out too.
-            Spelled::Alone(words) => {
+            BraceSpelling::Alone(words) => {
                 self.split.unspelled(Some(source));
                 Some(
                     words
@@ -344,7 +344,7 @@ impl Walker<'_> {
             }
             // The command is read as written, and a word the guard cannot
             // read is no word it can call safe.
-            Spelled::Unknown => {
+            BraceSpelling::Unknown => {
                 self.split.unspelled(Some(source));
                 Some(vec![Arg::Unknown(source.to_string())])
             }
@@ -355,8 +355,8 @@ impl Walker<'_> {
     ///
     /// A part only known when it runs makes it a template. A `~+` is `$PWD`.
     /// A `~` is only known when it runs once the line sets `HOME`.
-    fn made_arg(&self, made: Made, source: &str) -> Arg {
-        let Made { text, hole, runs } = made;
+    fn made_arg(&self, made: BraceWord, source: &str) -> Arg {
+        let BraceWord { text, hole, runs } = made;
         if hole {
             return Arg::Template {
                 text,

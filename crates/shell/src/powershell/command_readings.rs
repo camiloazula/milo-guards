@@ -117,7 +117,8 @@ impl Walker<'_> {
             unit.words = crate::located::Worded::new(program_word, words);
         }
         if reader.shapes.len() == unit.args.len() {
-            unit.joined = reader.shapes.iter().map(|shape| shape.joined).collect();
+            unit.arg_marks
+                .set_joined(reader.shapes.iter().map(|shape| shape.joined).collect());
         }
         unit.names = Some(self.command_variables(node, key.as_deref(), &unit.args));
         if let Some(key) = key.as_deref() {
@@ -164,7 +165,8 @@ impl Walker<'_> {
             if let Some(elements) = node.child_by_field_name("command_elements") {
                 unit.listings = self.listings(elements);
                 unit.unread_item = self.item.is_some() && self.unread_item(elements);
-                unit.listed = shapes.iter().map(|shape| shape.listing).collect();
+                unit.arg_marks
+                    .set_listed(shapes.iter().map(|shape| shape.listing).collect());
             }
         }
     }
@@ -232,7 +234,7 @@ impl Walker<'_> {
             args,
             stage,
         );
-        unit.listed = listed;
+        unit.arg_marks.set_listed(listed);
         unit.listings = listings;
         launch::add(self.split, unit, self.depth);
     }

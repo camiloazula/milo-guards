@@ -27,7 +27,7 @@ pub(crate) use percent_expansion::extensions_off;
 
 use self::command_text::{
     expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
-    unquoted_operator, vbs_read, without_substitutions, Placed, Scan,
+    unquoted_operator, vbs_read, without_substitutions, ArgInSource, Scan,
 };
 use self::lines::{
     after_label, blank_after_join, first_line, holds_more, is_rem, joined_rest, joined_split,
@@ -828,19 +828,19 @@ struct Recorded {
     words: Vec<Option<usize>>,
 }
 
-struct Reading {
+struct CmdProgram {
     /// The program it names.
     program: Arg,
     /// What is left of the word, the program's first arguments, and where
     /// each is in the source.
-    first: Vec<Placed>,
+    first: Vec<ArgInSource>,
     /// Whether the program is a built-in found before a `.`, `\` or `:` of
     /// the word (`call.bat`, `for.exe`), which cmd may read as the file the
     /// word names instead.
     before_dot: bool,
 }
 
-impl Reading {
+impl CmdProgram {
     fn program(program: Arg) -> Self {
         Self {
             program,
@@ -852,7 +852,7 @@ impl Reading {
 
 /// Where the arguments after a command's name are in the source, as one
 /// stretch: what is left of the first word, then the `after` pieces.
-fn raw_arguments(reading: &Reading, after: &[Node<'_>]) -> Option<Range<usize>> {
+fn raw_arguments(reading: &CmdProgram, after: &[Node<'_>]) -> Option<Range<usize>> {
     let start = reading
         .first
         .first()

@@ -11,7 +11,7 @@ use crate::inline_code::{self, Language};
 use crate::launch::read::commands::assignment_at;
 use crate::launch::read::find::{find_targets, follows_starts};
 use crate::launch::read::interpreters::{is_node, ShellFamily};
-use crate::launch::read::named_commands::{besides, commands, Named, LEAST_READ, TOO_MANY};
+use crate::launch::read::named_commands::{besides, commands, NamedCommands, LEAST_READ, TOO_MANY};
 use crate::launch::{add, Launch, MAX_WRAPPERS};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Rule, Shell};
@@ -41,7 +41,7 @@ pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
 /// that reads it, so those readings are bounded as a line's own text is:
 /// past it, the line is unreadable.
 pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched: Launch) -> Launch {
-    let Named {
+    let NamedCommands {
         shell,
         commands: named,
         too_many,

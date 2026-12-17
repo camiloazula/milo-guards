@@ -674,7 +674,7 @@ impl Checker<'_> {
 
     /// [`Self::unit`], once the unit is the one being judged.
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: bool) {
-        self.called(unit);
+        self.powershell_program_secret(unit);
         let Some(key) = unit.key() else {
             // A program only known when it runs may be a shell, or start one.
             if runs {

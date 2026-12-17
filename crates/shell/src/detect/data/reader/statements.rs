@@ -6,19 +6,19 @@ use super::deletes::{
 };
 use super::nested::{
     body_prefix, creates_routine, dynamic_sql, read_string, replaces_table, restores_backup,
-    Prefix, Scope,
+    Prefix, SqlContext,
 };
 use super::tokenize::{is_word, Token};
-use super::{read_sql, Dialect, Program, Reading, Written};
+use super::{read_sql, Dialect, Program, SqlFindings, SqlOutputFile};
 
 /// What one statement of SQL does.
-pub(super) fn statement(tokens: &[Token], scope: Scope) -> Reading {
-    let mut reading = Reading::default();
+pub(super) fn statement(tokens: &[Token], scope: SqlContext) -> SqlFindings {
+    let mut reading = SqlFindings::default();
     let Some(first) = tokens.first() else {
         return reading;
     };
     if *first == Token::Hole {
-        return Reading::UNREADABLE;
+        return SqlFindings::UNREADABLE;
     }
     let merge = is_merge(tokens);
     // Worked out once, for the first verb that needs it, and the last `WHEN`
@@ -108,12 +108,12 @@ fn is_unfiltered_write(
 
 /// Reads the body of the function or procedure a `CREATE` makes, which every
 /// call of it runs.
-fn routine_bodies(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+fn routine_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     for (at, token) in tokens.iter().enumerate() {
         match token {
             Token::Dollar(body) => reading.merge(read_sql(
                 body,
-                Scope {
+                SqlContext {
                     dialect: Dialect::Postgres,
                     holes: false,
                     ..scope.within(true)
@@ -139,13 +139,13 @@ fn routine_bodies(tokens: &[Token], scope: Scope, reading: &mut Reading) {
 }
 
 /// Reads the statements in the string a `DO` runs.
-fn do_bodies(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+fn do_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     for token in tokens {
         match token {
             Token::Dollar(body) => {
                 reading.merge(read_sql(
                     body,
-                    Scope {
+                    SqlContext {
                         dialect: Dialect::Postgres,
                         holes: false,
                         ..scope.within(true)
@@ -192,14 +192,14 @@ fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize
 ///
 /// A file or a program the statement does not spell out (`E'…'`, `U&'…'`,
 /// an expression) is only known when it runs.
-fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+fn statement_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     verb_acts(tokens, scope, reading);
     call_acts(tokens, scope, reading);
 }
 
 /// What the first words of a statement do: `COPY`, `INSTALL`, `CAPTURE`,
 /// `VACUUM` and `EXPORT`.
-fn verb_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     let first = tokens.first();
     // `COPY t TO 'FILE'`; `TO STDOUT` is the client's output, and `TO
     // PROGRAM` runs a program (see [`statement`]). `DuckDB`'s `COPY FROM
@@ -247,7 +247,7 @@ fn verb_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
 }
 
 /// What the functions and clauses anywhere in a statement do.
-fn call_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
+fn call_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     let shell_functions = matches!(scope.dialect, Dialect::Sqlite | Dialect::DuckDb);
     // Where each `(` closes, worked out once for the first call that needs
     // it: a statement of many calls is read in linear time.
@@ -315,14 +315,14 @@ fn call_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
 
 /// Notes the file or folder `token` names as written, or that the name is
 /// not readable.
-fn write_name(scope: Scope, reading: &mut Reading, token: Option<&Token>, folder: bool) {
+fn write_name(scope: SqlContext, reading: &mut SqlFindings, token: Option<&Token>, folder: bool) {
     match token {
         // A backslash in a string that escapes is not the name it spells.
         Some(Token::Quoted(quote))
             if !has_hole(&quote.body, scope.holes)
                 && (!quote.escapes || !quote.body.contains('\\')) =>
         {
-            reading.write(Written {
+            reading.write(SqlOutputFile {
                 name: quote.body.clone(),
                 folder,
                 database: false,

@@ -2,17 +2,17 @@
 
 use super::commands::has_hole;
 use super::lexical::{hole_end, line};
-use super::{Program, Reading};
+use super::{Program, SqlFindings};
 use std::collections::HashMap;
 
 /// What the `MongoDB` shell script in `text` does: drops a database or a
 /// collection, or deletes every document of one.
-pub(crate) fn mongo(text: &str, holes: bool) -> Reading {
+pub(crate) fn mongo(text: &str, holes: bool) -> SqlFindings {
     let Some(tokens) = js_tokens(text, holes) else {
-        return Reading::UNREADABLE;
+        return SqlFindings::UNREADABLE;
     };
     if tokens.first() == Some(&Js::Hole) {
-        return Reading::UNREADABLE;
+        return SqlFindings::UNREADABLE;
     }
     read_script(&Script::new(tokens), holes)
 }
@@ -102,9 +102,9 @@ fn name_at(chars: &[char], at: &mut usize, holes: bool) -> String {
 }
 
 /// What the tokens of a script do.
-fn read_script(script: &Script, holes: bool) -> Reading {
+fn read_script(script: &Script, holes: bool) -> SqlFindings {
     let tokens = &script.tokens;
-    let mut reading = Reading::default();
+    let mut reading = SqlFindings::default();
     // What each `delete` command's object deletes, worked out once.
     let mut commands: HashMap<usize, bool> = HashMap::new();
     for (at, token) in tokens.iter().enumerate() {
@@ -204,7 +204,7 @@ impl<'a> Call<'a> {
     /// the line does not show.
     fn note(
         &self,
-        reading: &mut Reading,
+        reading: &mut SqlFindings,
         script: &Script,
         commands: &mut HashMap<usize, bool>,
         holes: bool,
@@ -239,7 +239,7 @@ impl<'a> Call<'a> {
     }
 
     /// Note a program or code the call runs, if it does.
-    fn note_program(&self, reading: &mut Reading, script: &Script, holes: bool) {
+    fn note_program(&self, reading: &mut SqlFindings, script: &Script, holes: bool) {
         let called = self.usage == Usage::Called;
         let (named, args) = (self.named, self.args);
         match self.name {
@@ -275,7 +275,7 @@ impl<'a> Call<'a> {
     }
 
     /// Note the program the call runs, or that it runs one that is not shown.
-    fn note_run(&self, reading: &mut Reading, script: &Script, holes: bool) {
+    fn note_run(&self, reading: &mut SqlFindings, script: &Script, holes: bool) {
         if self.usage == Usage::Called {
             run_words(reading, script.literals(self.args), holes);
         } else {
@@ -335,7 +335,7 @@ fn reaches_machine(name: &str) -> bool {
 /// string: none, or one not written out, is a program the line does not show.
 /// A word with a shell expansion in it (`holes`), or a template literal's
 /// `${…}`, is only known when it runs.
-fn run_words(reading: &mut Reading, words: Option<Vec<String>>, holes: bool) {
+fn run_words(reading: &mut SqlFindings, words: Option<Vec<String>>, holes: bool) {
     match words {
         Some(words)
             if !words.is_empty()

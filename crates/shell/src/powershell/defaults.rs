@@ -78,14 +78,14 @@ struct Entry {
 }
 
 /// The nodes of a tree that matter to the table, by kind.
-struct Found<'t> {
+struct TableNodes<'t> {
     assignments: Vec<Node<'t>>,
     calls: Vec<Node<'t>>,
     uses: Vec<Node<'t>>,
     commands: Vec<Node<'t>>,
 }
 
-impl<'t> Found<'t> {
+impl<'t> TableNodes<'t> {
     fn of(root: Node<'t>) -> Self {
         let mut found = Self {
             assignments: Vec::new(),
@@ -235,7 +235,7 @@ impl Walker<'_> {
     /// Read the defaults the tree under `root` sets (see [`Defaults`]), and
     /// add them to the session's.
     pub(super) fn read_defaults(&mut self, root: Node<'_>) {
-        let found = Found::of(root);
+        let found = TableNodes::of(root);
         let mut table = Table {
             starts: self.chain_starts(root, &found.uses),
             read: HashSet::new(),

@@ -81,7 +81,7 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 }
 
 /// An argument and where it is in the source.
-pub(super) type Placed = (Arg, Range<usize>);
+pub(super) type ArgInSource = (Arg, Range<usize>);
 
 /// One way cmd may read a command's first word (see [`Walker::word`]).
 ///

@@ -1,13 +1,13 @@
 //! Where the text a client is given comes from: the stages of its pipeline, a file redirected
 //! onto it, the functions that call it.
 
-use super::clients::Language;
+use super::clients::ClientLanguage;
 use super::echoed_text::{
     echo_said, output_said, printf_said, together, unique, MAX_PRODUCERS, NOTHING_KNOWN, READINGS,
     TEXT_LIMIT,
 };
 use super::options::read_text;
-use super::reader::{Program, Reading};
+use super::reader::{Program, SqlFindings};
 use super::{MAX_UPSTREAM, MAX_WALK};
 use crate::detect::Checker;
 use crate::unit::{Arg, Unit};
@@ -28,10 +28,10 @@ pub(crate) struct Cache {
     /// What each stage says, as texts.
     pub(super) said: HashMap<StageKey, Rc<Vec<Arg>>>,
     /// What each of those texts does, for each language it is read in.
-    read: HashMap<(StageKey, Language), Rc<Vec<Reading>>>,
+    read: HashMap<(StageKey, ClientLanguage), Rc<Vec<SqlFindings>>>,
     /// The stages and languages whose findings a client has already given;
     /// another client of the same language says the same.
-    pub(super) judged: HashSet<(StageKey, Language)>,
+    pub(super) judged: HashSet<(StageKey, ClientLanguage)>,
     /// The stages that hand on what the line does not show: a file, or the
     /// output of a program the rule does not read.
     pub(super) unseen: HashSet<StageKey>,
@@ -137,7 +137,7 @@ pub(crate) fn feeding(unit: &Unit) -> Option<StageKey> {
 pub(super) type Bodies = (Vec<Option<usize>>, Vec<Vec<usize>>);
 
 /// What a stage says, and what each of its texts does.
-pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<Reading>>);
+pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 
 /// The input a command is given: the texts the line shows, and whether it
 /// is also given what the line does not show.
@@ -647,11 +647,15 @@ impl Checker<'_> {
 
     /// What each text the stage `key` says does when it is read in
     /// `language`, worked out once.
-    pub(super) fn stage_readings(&mut self, key: StageKey, language: Language) -> Rc<Vec<Reading>> {
+    pub(super) fn stage_readings(
+        &mut self,
+        key: StageKey,
+        language: ClientLanguage,
+    ) -> Rc<Vec<SqlFindings>> {
         if let Some(readings) = self.data.read.get(&(key, language)) {
             return Rc::clone(readings);
         }
-        let readings: Vec<Reading> = self
+        let readings: Vec<SqlFindings> = self
             .stage_said(key)
             .iter()
             .map(|text| read_text(language, text))

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::unit::cd_target::Dir;
 use crate::unit::split::{Binding, Read, Split};
-use crate::unit::walk_types::{Opening, OpensFrom, Redirect, Written};
+use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectForm};
 use crate::unit::{Arg, Write};
 use crate::Shell;
 
@@ -23,7 +23,7 @@ impl Split {
         input: bool,
         spot: Option<usize>,
     ) {
-        self.redirect_on(units, target, input, spot, Written::default());
+        self.redirect_on(units, target, input, spot, RedirectForm::default());
     }
 
     /// [`Self::redirect_at`], of a redirect written as `written` says (on the
@@ -34,7 +34,7 @@ impl Split {
         target: Arg,
         input: bool,
         spot: Option<usize>,
-        written: Written,
+        written: RedirectForm,
     ) {
         self.placing.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
@@ -73,7 +73,7 @@ impl Split {
     /// It is fed on the descriptor `written` says, if it names one. So is a
     /// copy or a close (`3<&4`, `3<&-`), which leaves the descriptor on what
     /// the line does not show.
-    pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
+    pub(crate) fn opens_text(&mut self, units: Range<usize>, written: RedirectForm) {
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
                 units: written.placed.unwrap_or(units),
@@ -122,22 +122,23 @@ impl Split {
     /// (see [`crate::located`]).
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
-        let place = self.placing.placed_here();
-        for (dir, also) in self.redirect_dirs() {
+        let line_part = self.placing.placed_here();
+        for (dir, in_other_folder) in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.write_in_body.push(self.output.writes.len());
             }
-            let valued =
-                also && self.readings.valued_other && self.locations.elsewhere.contains(&dir);
+            let other_folder_by_value = in_other_folder
+                && self.readings.valued_other
+                && self.locations.elsewhere.contains(&dir);
             self.output.writes.push(Write {
                 shell,
                 target: target.clone(),
                 dir,
                 hidden,
-                place: place.clone(),
+                line_part: line_part.clone(),
                 spot,
-                also,
-                valued,
+                in_other_folder,
+                other_folder_by_value,
             });
         }
         // Whether the line may be in more than one folder where the redirect
@@ -155,10 +156,10 @@ impl Split {
                 target,
                 dir: self.locations.dir.clone(),
                 hidden,
-                place,
+                line_part,
                 spot,
-                also: false,
-                valued: false,
+                in_other_folder: false,
+                other_folder_by_value: false,
             });
         }
     }

@@ -2,12 +2,12 @@
 
 use super::deletes::STARTS_A_STATEMENT;
 use super::tokenize::{is_word, Quote, Token};
-use super::{read_sql, Backslash, Dialect, Reading};
+use super::{read_sql, Backslash, Dialect, SqlFindings};
 
 /// How a read of SQL is placed: the client's dialect, whether the text came
 /// from a double-quoted shell word, and how it came to be read.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Scope {
+pub(super) struct SqlContext {
     pub(super) dialect: Dialect,
     pub(super) holes: bool,
     /// The body of a `DO`: PL/pgSQL, where `EXECUTE` runs text built at run
@@ -22,7 +22,7 @@ pub(super) struct Scope {
 /// The most strings of SQL inside strings of SQL that are read.
 pub(super) const MAX_DEPTH: usize = 8;
 
-impl Scope {
+impl SqlContext {
     /// The scope of SQL found in a string of this one.
     pub(super) fn within(self, in_do: bool) -> Self {
         Self {
@@ -35,9 +35,9 @@ impl Scope {
 
 /// What the text of a string, read as SQL, does. A string whose backslashes
 /// escape is not read as its text says, so it is unknown.
-pub(super) fn read_string(quote: &Quote, scope: Scope) -> Reading {
+pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     if quote.escapes && quote.body.contains('\\') {
-        return Reading::UNREADABLE;
+        return SqlFindings::UNREADABLE;
     }
     read_sql(&quote.body, scope)
 }
@@ -194,7 +194,7 @@ fn runs_text(name: &str) -> Option<bool> {
 /// What text that is run as SQL by the token at `at` does: `EXEC('…')`,
 /// `sp_executesql`, `sp_MSforeachtable`, MySQL's `PREPARE s FROM '…'`; `None`
 /// when the token runs nothing. Text that is not a literal is unknown.
-pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: Scope) -> Option<Reading> {
+pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: SqlContext) -> Option<SqlFindings> {
     let found = match tokens.get(at)? {
         Token::Word(word) if matches!(word.as_str(), "EXEC" | "EXECUTE") => {
             if tokens.get(at + 1) != Some(&Token::Symbol('(')) {
@@ -230,9 +230,9 @@ pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: Scope) -> Option<R
         _ => return None,
     };
     let Some((strings, _)) = found else {
-        return Some(Reading::UNREADABLE);
+        return Some(SqlFindings::UNREADABLE);
     };
-    let mut reading = Reading::default();
+    let mut reading = SqlFindings::default();
     for quote in strings {
         reading.merge(read_string(quote, scope.within(false)));
     }

@@ -301,7 +301,7 @@ pub(crate) fn starts_with(option: ZshOption, args: &[Arg]) -> bool {
 
 /// What a word reads as with the option on.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Reading {
+pub(crate) enum ExtglobMeaning {
     /// A plain pattern (`*`, `?`, `[…]`) that matches every name the word
     /// can, and maybe more.
     Pattern(String),
@@ -395,22 +395,22 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
 ///   A `~` that starts the word is the home directory.
 /// - `x#` and `x##` are any number of `x`: read as `*`. When `x` is the dot
 ///   that starts a name (`.#git`), the pattern can match a hidden name and a
-///   name that is not one, which no plain pattern does: [`Reading::Unknown`].
+///   name that is not one, which no plain pattern does: [`ExtglobMeaning::Unknown`].
 ///   A single `#` may be on a plain character that starts a name, or that
 ///   only such ones come before. It may leave them all out, and a dot after
 ///   then starts the name. So `x#.git` matches `.git` and `x.git`, and reads
-///   as [`Reading::Either`], `.git` and `*.git`. A wildcard or a bracket that
+///   as [`ExtglobMeaning::Either`], `.git` and `*.git`. A wildcard or a bracket that
 ///   starts a name never matches its dot, even repeated (`[x]#.git` is not
-///   `.git`). A second such place in the word is [`Reading::Unknown`].
+///   `.git`). A second such place in the word is [`ExtglobMeaning::Unknown`].
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.
-/// - A group (`(a|b)`) with any of them is [`Reading::Unknown`].
-pub(crate) fn reading(chars: &[(char, bool)]) -> Option<Reading> {
+/// - A group (`(a|b)`) with any of them is [`ExtglobMeaning::Unknown`].
+pub(crate) fn reading(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
     read(chars, true)
 }
 
 /// [`reading`], where `may_split` says whether the word may still be read
-/// as [`Reading::Either`]: once only, so the word is read at most twice.
-fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
+/// as [`ExtglobMeaning::Either`]: once only, so the word is read at most twice.
+fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<ExtglobMeaning> {
     let elements = elements(chars);
     let single = |(start, end): (usize, usize)| (end == start + 1).then(|| chars[start]);
     // What a `~` past the first character leaves out is not read.
@@ -451,7 +451,7 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
                 changed = true;
                 let start = last.unwrap_or(out.len());
                 if start == part && &out[start..] == "." {
-                    return Some(Reading::Unknown);
+                    return Some(ExtglobMeaning::Unknown);
                 }
                 out.truncate(start);
                 if !out[part..].ends_with('*') {
@@ -473,7 +473,7 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
                     .filter(|&&next| single(next).is_some_and(|(c, _)| c == '.'));
                 if let Some(&(dot, _)) = dot.filter(|_| open) {
                     if !may_split {
-                        return Some(Reading::Unknown);
+                        return Some(ExtglobMeaning::Unknown);
                     }
                     may_split = false;
                     // The word with what can be left out left out: its names
@@ -482,8 +482,8 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
                     rest.extend_from_slice(&chars[dot..]);
                     hidden = Some(match read(&rest, false) {
                         None => rest.iter().map(|(c, _)| c).collect(),
-                        Some(Reading::Pattern(text)) => text,
-                        Some(_) => return Some(Reading::Unknown),
+                        Some(ExtglobMeaning::Pattern(text)) => text,
+                        Some(_) => return Some(ExtglobMeaning::Unknown),
                     });
                 }
             }
@@ -511,9 +511,9 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
     }
     match (changed, group, hidden) {
         (false, _, _) => None,
-        (true, true, _) => Some(Reading::Unknown),
-        (true, false, Some(hidden)) => Some(Reading::Either(hidden, out)),
-        (true, false, None) => Some(Reading::Pattern(out)),
+        (true, true, _) => Some(ExtglobMeaning::Unknown),
+        (true, false, Some(hidden)) => Some(ExtglobMeaning::Either(hidden, out)),
+        (true, false, None) => Some(ExtglobMeaning::Pattern(out)),
     }
 }
 
@@ -554,12 +554,12 @@ mod tests {
         out
     }
 
-    fn read(text: &str) -> Option<Reading> {
+    fn read(text: &str) -> Option<ExtglobMeaning> {
         reading(&word(text))
     }
 
-    fn pattern(text: &str) -> Reading {
-        Reading::Pattern(text.to_string())
+    fn pattern(text: &str) -> ExtglobMeaning {
+        ExtglobMeaning::Pattern(text.to_string())
     }
 
     #[test]
@@ -758,7 +758,7 @@ mod tests {
         ] {
             assert_eq!(
                 read(text),
-                Some(Reading::Either(hidden.to_string(), rest.to_string())),
+                Some(ExtglobMeaning::Either(hidden.to_string(), rest.to_string())),
                 "{text}"
             );
         }
@@ -776,7 +776,7 @@ mod tests {
             "x#.#git",
             "x#.(a|b)",
         ] {
-            assert_eq!(read(text), Some(Reading::Unknown), "{text}");
+            assert_eq!(read(text), Some(ExtglobMeaning::Unknown), "{text}");
         }
     }
 

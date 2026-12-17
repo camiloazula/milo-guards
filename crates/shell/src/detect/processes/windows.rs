@@ -481,9 +481,7 @@ fn is_listed(unit: &Unit, arg: &Arg) -> bool {
     unit.args
         .iter()
         .position(|candidate| std::ptr::eq(candidate, arg))
-        .and_then(|at| unit.listed.get(at))
-        .copied()
-        .unwrap_or(false)
+        .is_some_and(|at| unit.listed(at))
 }
 
 /// What a stage between a listing and a stop does to the processes.

@@ -210,7 +210,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
                     .output
                     .writes
                     .get(at)
-                    .and_then(|write| write.place.0.as_deref()),
+                    .and_then(|write| write.line_part.0.as_deref()),
                 Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
                 Some(Origin::Importing(at)) => split
                     .output
@@ -234,7 +234,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
 /// Where the unit at `at` is: its own place, and the redirects it holds
 /// (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
-    let place = split.output.units.get(at)?.place.0.as_deref()?;
+    let place = split.output.units.get(at)?.line_part.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),

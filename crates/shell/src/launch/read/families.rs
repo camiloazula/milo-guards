@@ -34,7 +34,7 @@ use super::wrappers::{
 };
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Form, OptionArgs, OptionSpec, Reads, Unit};
+use crate::unit::{has_flag, Arg, ArgMarks, Form, OptionArgs, OptionSpec, Reads, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -62,7 +62,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
         startup,
         depth,
         names,
-        place,
+        line_part,
         words,
         ..
     } = unit;
@@ -96,7 +96,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
     }
     wrappers.push(key);
     Unit {
-        lookalikes,
+        arg_marks: ArgMarks::of_lookalikes(lookalikes),
         form: Form {
             plain_time,
             ..Form::default()
@@ -106,7 +106,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
         startup,
         depth,
         names,
-        place,
+        line_part,
         words,
         ..Unit::new(shell, program, args, stage)
     }

@@ -438,7 +438,7 @@ impl Options {
 /// Read the options of the interpreter `key`, its own arguments (see
 /// [`own_args`]), up to the script, the module, or the code it is given.
 pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
-    let mut reading = Reading::new(key, args);
+    let mut reading = InterpreterOptionReader::new(key, args);
     while let Some(arg) = args.get(reading.at) {
         if reading.word(arg) == Step::Stop {
             break;
@@ -455,7 +455,7 @@ enum Step {
 }
 
 /// The options of an interpreter being read, one word at a time.
-struct Reading<'a> {
+struct InterpreterOptionReader<'a> {
     key: &'a str,
     args: &'a [Arg],
     /// The interpreter's own table of the options that take a value.
@@ -474,7 +474,7 @@ struct Reading<'a> {
     at: usize,
 }
 
-impl<'a> Reading<'a> {
+impl<'a> InterpreterOptionReader<'a> {
     fn new(key: &'a str, args: &'a [Arg]) -> Self {
         let (code_short, code_long) = code_options(key);
         Self {

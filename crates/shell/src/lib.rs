@@ -302,12 +302,12 @@ struct Reading {
     /// That is with a link, a drive mount or a Windows home named
     /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
     /// naming what only the disk can say never makes an answer less serious.
-    spelled: Option<Spelled>,
+    other_paths: Option<OtherPathsJudged>,
 }
 
 /// A line judged on the paths as given and on each other set, each on its
 /// own.
-struct Spelled {
+struct OtherPathsJudged {
     /// The findings on the paths as given, before the others joined them.
     own: Vec<Finding>,
     /// The resolver of each other set, and its findings.
@@ -325,7 +325,7 @@ impl Reading {
             return Effect::Unknown;
         }
         let merged = effect::of(&self.split, &self.judged.found, &self.resolver);
-        let Some(spelled) = &self.spelled else {
+        let Some(spelled) = &self.other_paths else {
             return merged;
         };
         std::iter::once(effect::of(&self.split, &spelled.own, &self.resolver))
@@ -365,7 +365,7 @@ impl Reading {
         }
         let mut judged = detect::findings(&split, &resolver);
         let others = paths.also_judged_on();
-        let spelled = (!others.is_empty()).then(|| {
+        let other_paths = (!others.is_empty()).then(|| {
             let own = judged.found.clone();
             let others = others
                 .iter()
@@ -381,13 +381,13 @@ impl Reading {
                     (resolver, each)
                 })
                 .collect();
-            Spelled { own, others }
+            OtherPathsJudged { own, others }
         });
         Self {
             split,
             judged,
             resolver,
-            spelled,
+            other_paths,
         }
     }
 }

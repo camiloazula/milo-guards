@@ -284,10 +284,10 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         if !again {
             copies.push(Unit {
                 args,
-                lookalikes: if split {
-                    Vec::new()
+                arg_marks: if split {
+                    unit.arg_marks.with_lookalikes(Vec::new())
                 } else {
-                    unit.lookalikes.clone()
+                    unit.arg_marks.clone()
                 },
                 words: if split {
                     crate::located::Worded::default()

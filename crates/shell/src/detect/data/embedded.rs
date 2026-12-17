@@ -1,9 +1,9 @@
 //! `sqlite3` and `duckdb`: a database in a file, which is the agent's own or not.
 
-use super::clients::Language;
+use super::clients::ClientLanguage;
 use super::feed::{runs_file, StageReading};
 use super::options::{read_text, view};
-use super::reader::{Dialect, Reading};
+use super::reader::{Dialect, SqlFindings};
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{Arg, Unit};
@@ -238,8 +238,8 @@ impl Checker<'_> {
                     .harmless(),
             },
         };
-        let language = Language::Sql(dialect);
-        let readings: Vec<Reading> = statements
+        let language = ClientLanguage::Sql(dialect);
+        let readings: Vec<SqlFindings> = statements
             .iter()
             .map(|statement| read_text(language, statement))
             .collect();
@@ -263,14 +263,14 @@ impl Checker<'_> {
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&Reading::UNSEEN, Some(file), own);
+            self.judge(&SqlFindings::UNSEEN, Some(file), own);
         }
         if unseen {
-            self.judge(&Reading::UNSEEN, Some(target), own);
+            self.judge(&SqlFindings::UNSEEN, Some(target), own);
         }
         // What the statements write and run (`.backup` and `.save` replace
         // the file they are given, even for a client opened `-readonly`).
-        let mut acts = Reading::default();
+        let mut acts = SqlFindings::default();
         let all = statements.iter().zip(readings.iter()).chain(
             stages
                 .iter()

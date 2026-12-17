@@ -43,7 +43,7 @@ pub(crate) use self::shares::{
     directory_drive, drive_of, mounts_windows, on_admin_share, share_on_unknown_server,
 };
 use self::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive, Linked};
-pub(crate) use self::within::{listed, within, Found};
+pub(crate) use self::within::{listed, within, ListingShape};
 
 /// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
 /// are Windows ones.
@@ -216,7 +216,7 @@ fn session(name: &str) -> Option<Place> {
 /// A drive the line makes with `New-PSDrive`: its name, lower case, when it
 /// is written out, and whether its provider is the registry.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Made {
+pub(crate) struct MadeDrive {
     /// The drive's name; `None` when it is only known when it runs.
     pub(crate) name: Option<String>,
     /// Whether the provider is the registry, written out.
@@ -278,7 +278,7 @@ enum Clear {
 /// - that, with the names of file a search there may act on (see
 ///   [`ShellResolver::place_picked`]).
 #[derive(Clone, Copy)]
-enum Reading<'a> {
+enum LocateMode<'a> {
     Into,
     Holding,
     Picked(&'a dyn Fn(&str) -> bool),
@@ -297,7 +297,7 @@ struct PlacedKey {
     holding: Hold,
 }
 
-/// How a place is asked for (see [`Reading`]): the item and what it holds,
+/// How a place is asked for (see [`LocateMode`]): the item and what it holds,
 /// what is written into it, or the name itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Hold {
@@ -398,7 +398,7 @@ impl ShellResolver {
 
     /// Read every path on a drive the line makes with `New-PSDrive` as
     /// that drive's provider (see [`ShellResolver::made_drive`]).
-    pub(crate) fn made(&mut self, made: &[Made]) {
+    pub(crate) fn made(&mut self, made: &[MadeDrive]) {
         self.placed.get_mut().clear();
         for drive in made {
             match &drive.name {

@@ -110,7 +110,7 @@ const RUN_EITHER: &[&str] = &["pull", "quiet-build", "systemd", "unpack"];
 const API_SOCKET: &str = "/var/run/docker.sock:/var/run/docker.sock";
 
 /// What a word of the options of a container's `run` gives to mount.
-enum Given {
+enum MountOption {
     /// The value of `-v` (`--volume`).
     Volume(Arg),
     /// The value of `--mount`.
@@ -164,14 +164,14 @@ impl Checker<'_> {
         let mut sources = Vec::new();
         for given in given {
             match given {
-                Given::Reach(words, word) => {
+                MountOption::Reach(words, word) => {
                     self.add(
                         Rule::Unreadable,
                         format!("runs a command in a container that {words}"),
                         Some(&word),
                     );
                 }
-                Given::Device(value) => {
+                MountOption::Device(value) => {
                     if let Some(words) = self.device_reach(unit, &value) {
                         self.add(
                             Rule::Unreadable,
@@ -180,12 +180,12 @@ impl Checker<'_> {
                         );
                     }
                 }
-                Given::Volume(value) => sources.extend(volume_source(&value, folders)),
-                Given::Mount(value) => sources.extend(mount_source(&value, folders, false)),
-                Given::Secret(value) => sources.extend(mount_source(&value, folders, true)),
-                Given::Unread(word) => sources.push(word),
+                MountOption::Volume(value) => sources.extend(volume_source(&value, folders)),
+                MountOption::Mount(value) => sources.extend(mount_source(&value, folders, false)),
+                MountOption::Secret(value) => sources.extend(mount_source(&value, folders, true)),
+                MountOption::Unread(word) => sources.push(word),
                 // `PATH[:O]`: the overlay the options after the path ask for.
-                Given::Rootfs(word) => sources.push(match word.known() {
+                MountOption::Rootfs(word) => sources.push(match word.known() {
                     Some(text) => Arg::Known(first_field(text).to_string()),
                     None => word,
                 }),
@@ -345,7 +345,7 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
 /// image is the container's command's own. An option that may take a value
 /// or none ([`RUN_EITHER`]) is read both ways. So each place the options may
 /// go on from is read once.
-fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
+fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
     let mut walk = MountWalk {
         unit,
         options,
@@ -373,24 +373,24 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
                 // image after `--rootfs`, it is the path. One that starts as an
                 // option and is not read as one may be any.
                 if rootfs {
-                    walk.given.push(Given::Rootfs(arg.clone()));
+                    walk.given.push(MountOption::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
                     || starts_as_option(arg, unit.shell)
                 {
-                    walk.given.push(Given::Unread(arg.clone()));
+                    walk.given.push(MountOption::Unread(arg.clone()));
                 }
                 break;
             };
             if text == "--" {
                 // The word after it is the image.
                 if let (true, Some(image)) = (rootfs, options.get(at + 1)) {
-                    walk.given.push(Given::Rootfs(image.clone()));
+                    walk.given.push(MountOption::Rootfs(image.clone()));
                 }
                 break;
             }
             if text.len() < 2 || !text.starts_with('-') {
                 if rootfs {
-                    walk.given.push(Given::Rootfs(arg.clone()));
+                    walk.given.push(MountOption::Rootfs(arg.clone()));
                 }
                 break;
             }
@@ -411,7 +411,7 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
 struct MountWalk<'a> {
     unit: &'a Unit,
     options: &'a [Arg],
-    given: Vec<Given>,
+    given: Vec<MountOption>,
     ahead: Vec<(usize, bool)>,
 }
 
@@ -434,7 +434,7 @@ impl MountWalk<'_> {
         // Its name is not all written, or it takes no value written
         // with it: any option.
         if kept && (attached.is_none() || !name.chars().all(is_name_char)) {
-            self.given.push(Given::Unread(arg.clone()));
+            self.given.push(MountOption::Unread(arg.clone()));
             return None;
         }
         // A boolean is on unless it is given `false`.
@@ -443,10 +443,10 @@ impl MountWalk<'_> {
             ("rootfs", _) => *rootfs = *rootfs || on,
             ("use-api-socket", _) if on => {
                 self.given
-                    .push(Given::Volume(Arg::Known(API_SOCKET.to_string())));
+                    .push(MountOption::Volume(Arg::Known(API_SOCKET.to_string())));
             }
             ("privileged", _) if on => {
-                self.given.push(Given::Reach(
+                self.given.push(MountOption::Reach(
                     "has every privilege of this machine",
                     arg.clone(),
                 ));
@@ -461,12 +461,12 @@ impl MountWalk<'_> {
         }
         let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
         match (name, value) {
-            ("volume", Some(value)) => self.given.push(Given::Volume(value)),
-            ("mount", Some(value)) => self.given.push(Given::Mount(value)),
-            ("device", Some(value)) => self.given.push(Given::Device(value)),
+            ("volume", Some(value)) => self.given.push(MountOption::Volume(value)),
+            ("mount", Some(value)) => self.given.push(MountOption::Mount(value)),
+            ("device", Some(value)) => self.given.push(MountOption::Device(value)),
             (name, Some(value)) => {
                 if let Some(words) = reach(name, &value) {
-                    self.given.push(Given::Reach(words, value));
+                    self.given.push(MountOption::Reach(words, value));
                 }
             }
             _ => {}
@@ -486,7 +486,7 @@ impl MountWalk<'_> {
                 // What a letter is when the word runs is not written
                 // past a quote or an expansion: it may be any option.
                 if kept && !letter.is_ascii_alphanumeric() {
-                    self.given.push(Given::Unread(arg.clone()));
+                    self.given.push(MountOption::Unread(arg.clone()));
                     unread = true;
                     break;
                 }
@@ -499,7 +499,7 @@ impl MountWalk<'_> {
             let (value, words) = value_of(unit, options, at, attached.map(str::to_string));
             used = words;
             if let (true, Some(value)) = (letter == 'v', value) {
-                self.given.push(Given::Volume(value));
+                self.given.push(MountOption::Volume(value));
             }
             break;
         }

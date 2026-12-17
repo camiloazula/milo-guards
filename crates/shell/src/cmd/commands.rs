@@ -6,8 +6,8 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::{
-    blank_after_join, expand_variables, is_built_in, parts, raw_arguments, span, uncaret, Reading,
-    Recorded, Walker, DELIMITERS,
+    blank_after_join, expand_variables, is_built_in, parts, raw_arguments, span, uncaret,
+    CmdProgram, Recorded, Walker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::powershell::native;
@@ -147,7 +147,7 @@ impl Walker<'_> {
     pub(super) fn spots(
         &mut self,
         word: &[Node<'_>],
-        readings: &[Reading],
+        readings: &[CmdProgram],
         args: &[Arg],
         spans: &[Range<usize>],
     ) -> Option<Recorded> {
@@ -210,7 +210,7 @@ impl Walker<'_> {
     /// read without it, as `echo.` drops it: `bat`, or a built-in, so
     /// `call.rd /s /q C:\x` runs `rd`. `None` when the rest is not known, or
     /// is that character alone.
-    pub(super) fn called(&self, reading: &Reading) -> Option<Vec<Reading>> {
+    pub(super) fn called(&self, reading: &CmdProgram) -> Option<Vec<CmdProgram>> {
         let (first, span) = reading.first.first()?;
         first.known()?;
         let word = self.source.get(span.clone())?;
@@ -233,7 +233,7 @@ impl Walker<'_> {
     /// may have a part only known when it runs, or be quoted or expanded
     /// apart (`for.;%i in (1) do …`). Such a word may start a loop variable
     /// after the delimiters, and so keeps the built-in reading.
-    pub(super) fn bad_for(&self, reading: &Reading, args: &[Arg]) -> bool {
+    pub(super) fn bad_for(&self, reading: &CmdProgram, args: &[Arg]) -> bool {
         let [(first, _)] = reading.first.as_slice() else {
             return false;
         };
@@ -309,13 +309,13 @@ impl Walker<'_> {
     /// `pieces`; `spans` are where each argument is in the source.
     pub(super) fn unit(
         &self,
-        reading: Reading,
+        reading: CmdProgram,
         mut args: Vec<Arg>,
         mut spans: Vec<Range<usize>>,
         pieces: &[Node<'_>],
         stage: Option<Stage>,
     ) -> Unit {
-        let Reading { program, first, .. } = reading;
+        let CmdProgram { program, first, .. } = reading;
         // `start "title" program …`: cmd takes a first quoted argument as
         // the window's title, which the values here no longer show.
         let title = first.is_empty()

@@ -64,7 +64,7 @@ impl<T> PartialEq for Uncompared<T> {
 }
 
 /// [`Words`], on a unit. It takes no part in what the unit is (see
-/// [`Placed`]).
+/// [`LinePart`]).
 pub(crate) type Worded = Uncompared<Option<Rc<Words>>>;
 
 impl Worded {
@@ -136,7 +136,7 @@ pub(crate) struct Here {
 /// It takes no part in what the unit is. Two units the same but for where
 /// they are written are the same. So the walk, which compares units, reads
 /// the line the same way whether or not it keeps them.
-pub(crate) type Placed = Uncompared<Option<Rc<Here>>>;
+pub(crate) type LinePart = Uncompared<Option<Rc<Here>>>;
 
 /// A text the walk is reading, and where it is in the line.
 #[derive(Debug)]

@@ -45,7 +45,7 @@ pub(crate) struct Moved {
 /// Where the line was, to put back after a subshell or a nested script
 /// whose `cd` must not reach the rest of the line.
 #[derive(Debug, Clone)]
-pub(crate) struct Place {
+pub(crate) struct SavedLocation {
     pub(in crate::unit::split) dir: Dir,
     pub(in crate::unit::split) dir_code: bool,
     pub(in crate::unit::split) drive: Option<char>,

@@ -459,7 +459,7 @@ pub(super) enum Syntax {
 
 /// How far a match may reach.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Reach {
+enum MatchReach {
     /// The name is all that is searched.
     Name,
     /// The name is only the start of a command line: a match that began in
@@ -483,7 +483,7 @@ pub(super) fn matches_any<const N: usize>(
     let Some(re) = parse(pattern, folders) else {
         return [true; N];
     };
-    search(&re, tables, comparison, Reach::Name)
+    search(&re, tables, comparison, MatchReach::Name)
 }
 
 /// Which of `tables` hold a command line the regular expression can match.
@@ -503,7 +503,7 @@ pub(super) fn matches_command_line<const N: usize>(
     let Some(re) = parse(pattern, false) else {
         return [true; N];
     };
-    search(&re, tables, comparison, Reach::CommandLine)
+    search(&re, tables, comparison, MatchReach::CommandLine)
 }
 
 /// Which of `tables` hold a name the expression can match, compared as
@@ -514,13 +514,13 @@ fn search<const N: usize>(
     re: &Re,
     tables: [&[&str]; N],
     comparison: Comparison,
-    reach: Reach,
+    reach: MatchReach,
 ) -> [bool; N] {
     let mut program = Vec::new();
     compile(re, &mut program);
     program.push(Inst::Match);
     let ignore_case = comparison.ignore_case;
-    let open = reach == Reach::CommandLine;
+    let open = reach == MatchReach::CommandLine;
     // A name without a character every match holds is not matched, so the
     // machine is not run over it; an open match may find it past the name.
     let wanted = if open { None } else { required(re) };
@@ -588,12 +588,17 @@ struct Scratch {
 /// Run the program over `scratch.name`, in time proportional to the
 /// program's size times the name's length: the places it can be at after
 /// each character are kept as a set, never followed one by one. With
-/// [`Reach::CommandLine`], the name is only the start of what is searched: a
-/// match that began in it and can go on into a space and what follows
-/// counts.
-fn run(program: &[Inst<'_>], comparison: Comparison, reach: Reach, scratch: &mut Scratch) -> bool {
+/// [`MatchReach::CommandLine`], the name is only the start of what is
+/// searched: a match that began in it and can go on into a space and what
+/// follows counts.
+fn run(
+    program: &[Inst<'_>],
+    comparison: Comparison,
+    reach: MatchReach,
+    scratch: &mut Scratch,
+) -> bool {
     let Comparison { exact, ignore_case } = comparison;
-    let open = reach == Reach::CommandLine;
+    let open = reach == MatchReach::CommandLine;
     let Scratch {
         seen,
         generation,

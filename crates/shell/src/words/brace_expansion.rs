@@ -52,17 +52,17 @@ const HOLE_RUNS: char = '\u{fdd2}';
 
 /// What the shell makes of a word as written.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Spelled {
+pub(crate) enum BraceSpelling {
     /// A word with nothing to spell out: no brace list or sequence outside
     /// quotes, an escape and a `${…}`.
     Plain,
     /// The words it makes, in order, empty ones that were bare left out.
-    Words(Vec<Made>),
+    Words(Vec<BraceWord>),
     /// Each element of each of its lists alone, not the words it makes.
     ///
     /// The other lists are any and nothing. The order and the pairing of the
     /// words are lost. So the word is also one the guard does not spell out.
-    Alone(Vec<Made>),
+    Alone(Vec<BraceWord>),
     /// A word that does have a list or a sequence, and cannot be read: too
     /// long to read one element at a time, or in a form the guard does not
     /// model (zsh's `{a-z}`, ksh's `{1..3%d}`).
@@ -71,7 +71,7 @@ pub(crate) enum Spelled {
 
 /// One word a brace word is spelled out into.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Made {
+pub(crate) struct BraceWord {
     /// What it is, with each expansion only known when the line runs as
     /// [`crate::posix::OPAQUE`].
     pub(crate) text: String,
@@ -99,7 +99,7 @@ impl Room {
 
 /// What the shell makes of `source`, a word as the line writes it, quotes and
 /// all, in the words of a command.
-pub(crate) fn spell(source: &str, split: &mut Split) -> Spelled {
+pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
     spell_as(source, split, false)
 }
 
@@ -107,33 +107,33 @@ pub(crate) fn spell(source: &str, split: &mut Split) -> Spelled {
 ///
 /// The other lists may be any. This is read when the words themselves are
 /// not, as for a word zsh reads another way. It spends no room.
-pub(crate) fn elements(source: &str, split: &mut Split) -> Spelled {
+pub(crate) fn elements(source: &str, split: &mut Split) -> BraceSpelling {
     spell_as(source, split, true)
 }
 
-fn spell_as(source: &str, split: &mut Split, alone: bool) -> Spelled {
+fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
     if !may_list(source) {
-        return Spelled::Plain;
+        return BraceSpelling::Plain;
     }
     if source.contains([EMPTY, HOLE, HOLE_RUNS]) {
-        return Spelled::Unknown;
+        return BraceSpelling::Unknown;
     }
     let Some(scanned) = scan(source, split, true) else {
-        return Spelled::Unknown;
+        return BraceSpelling::Unknown;
     };
     let chars = &scanned.chars;
     let lists = chars.iter().filter(|(c, bare)| *bare && *c == '{').count();
     if lists == 0 {
-        return Spelled::Plain;
+        return BraceSpelling::Plain;
     }
     if lists > MAX_ALONE_LISTS {
-        return Spelled::Unknown;
+        return BraceSpelling::Unknown;
     }
     if first_group(chars).is_none() {
         return if unformed(chars) {
-            Spelled::Unknown
+            BraceSpelling::Unknown
         } else {
-            Spelled::Plain
+            BraceSpelling::Plain
         };
     }
     // A command makes as many words as one of its length can hold: a word is
@@ -160,37 +160,37 @@ fn spell_as(source: &str, split: &mut Split, alone: bool) -> Spelled {
         // bytes it spells out, and as many words as a line of its length
         // holds.
         if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
-            return Spelled::Unknown;
+            return BraceSpelling::Unknown;
         }
         let most = (split.work.line_len)
             .max(MAX_BRACES)
             .saturating_sub(split.work.alone_words);
         let Some(words) = approximate(chars, MAX_BRACES.min(most)) else {
-            return Spelled::Unknown;
+            return BraceSpelling::Unknown;
         };
         let bytes: usize = words.iter().map(String::len).sum();
         split.work.alone_words += words.len();
         split.work.spelled_bytes += bytes.min(full.bytes);
         if bytes > full.bytes {
             split.work.spelled_bytes = MAX_SPELLED;
-            return Spelled::Unknown;
+            return BraceSpelling::Unknown;
         }
         // Their order is lost and so is what goes with what, unless the word
         // is one list, whose elements alone are the words it makes.
         let lone = lists == 1 && first_group(chars).is_some();
         let made = made_of(words);
         return if lone {
-            Spelled::Words(made)
+            BraceSpelling::Words(made)
         } else {
-            Spelled::Alone(made)
+            BraceSpelling::Alone(made)
         };
     };
-    Spelled::Words(made_of(words))
+    BraceSpelling::Words(made_of(words))
 }
 
 /// The words `words` are, as the walk reads a word: the empty ones a bare
 /// element made left out.
-fn made_of(words: Vec<String>) -> Vec<Made> {
+fn made_of(words: Vec<String>) -> Vec<BraceWord> {
     words
         .into_iter()
         .filter_map(|word| {
@@ -206,7 +206,7 @@ fn made_of(words: Vec<String>) -> Vec<Made> {
             }
             // An empty word the shell made of a bare element is no argument;
             // a quoted one (`''`) is.
-            (!text.is_empty() || kept).then_some(Made { text, hole, runs })
+            (!text.is_empty() || kept).then_some(BraceWord { text, hole, runs })
         })
         .collect()
 }

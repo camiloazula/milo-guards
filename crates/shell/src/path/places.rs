@@ -4,7 +4,7 @@ use milo_guards_core::{Flavour, Place, Spelling};
 
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, PlacedKey, Reading, ShellResolver, Start, FOUND,
+    user_homes, within, Access, Hold, LocateMode, PlacedKey, ShellResolver, Start, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::unit::{Arg, Scope};
@@ -24,7 +24,13 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Holding)
+        self.locate(
+            Scope { dir, hidden },
+            arg,
+            shell,
+            access,
+            LocateMode::Holding,
+        )
     }
 
     /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
@@ -45,7 +51,7 @@ impl ShellResolver {
             arg,
             shell,
             Access::Item,
-            Reading::Picked(picks),
+            LocateMode::Picked(picks),
         )
     }
 
@@ -59,7 +65,7 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Into)
+        self.locate(Scope { dir, hidden }, arg, shell, access, LocateMode::Into)
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
@@ -75,9 +81,9 @@ impl ShellResolver {
     ) -> Place {
         let through = arg.known().is_some_and(|text| text.ends_with(['/', '\\']));
         let reading = if through {
-            Reading::Holding
+            LocateMode::Holding
         } else {
-            Reading::Name
+            LocateMode::Name
         };
         self.locate(Scope { dir, hidden }, arg, shell, access, reading)
     }
@@ -90,7 +96,7 @@ impl ShellResolver {
             arg,
             shell,
             Access::Item,
-            Reading::Holding,
+            LocateMode::Holding,
         )
     }
 
@@ -101,7 +107,7 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         access: Access,
-        reading: Reading<'_>,
+        reading: LocateMode<'_>,
     ) -> Place {
         let Scope { dir, hidden } = scope;
         if matches!(arg, Arg::Null) {
@@ -123,10 +129,10 @@ impl ShellResolver {
         match arg.known() {
             Some(text) => {
                 let (holding, picks) = match reading {
-                    Reading::Into => (Hold::Into, None),
-                    Reading::Holding => (Hold::Whole, None),
-                    Reading::Picked(picks) => (Hold::Whole, Some(picks)),
-                    Reading::Name => (Hold::Name, None),
+                    LocateMode::Into => (Hold::Into, None),
+                    LocateMode::Holding => (Hold::Whole, None),
+                    LocateMode::Picked(picks) => (Hold::Whole, Some(picks)),
+                    LocateMode::Name => (Hold::Name, None),
                 };
                 self.place_found(text, shell, hidden, holding, picks)
             }

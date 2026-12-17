@@ -175,7 +175,7 @@ impl Value<'_> {
 
 /// One option as given.
 #[derive(Debug, Clone, Copy)]
-struct Given<'a> {
+struct GivenOption<'a> {
     name: Name<'a>,
     value: Option<Value<'a>>,
 }
@@ -184,7 +184,7 @@ struct Given<'a> {
 #[derive(Debug)]
 enum Item<'a> {
     /// A known option.
-    Option(Given<'a>),
+    Option(GivenOption<'a>),
     /// A word only known when it runs, which may be an option.
     Maybe(&'a Arg),
 }
@@ -256,7 +256,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
     /// order.
     pub(crate) fn long_names(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.items.iter().filter_map(|item| match item {
-            Item::Option(Given {
+            Item::Option(GivenOption {
                 name: Name::Long(name),
                 ..
             }) => Some(*name),
@@ -270,7 +270,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         self.items
             .iter()
             .filter_map(|item| match item {
-                Item::Option(Given {
+                Item::Option(GivenOption {
                     name: Name::Short(letter),
                     value,
                 }) => Some((*letter, *value)),
@@ -324,7 +324,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
     /// written (`/F`): the word after it.
     pub(crate) fn first_word_value(&self, words: &[&str]) -> Option<Arg> {
         self.items.iter().find_map(|item| match item {
-            Item::Option(Given {
+            Item::Option(GivenOption {
                 name: Name::Word(text),
                 value,
             }) if words.contains(text) => value.map(Value::arg),
@@ -411,7 +411,9 @@ impl<'a> Reader<'a, '_> {
     }
 
     fn push_given(&mut self, name: Name<'a>, value: Option<Value<'a>>) {
-        self.parsed.items.push(Item::Option(Given { name, value }));
+        self.parsed
+            .items
+            .push(Item::Option(GivenOption { name, value }));
     }
 
     /// The next word as a value, passing over it.

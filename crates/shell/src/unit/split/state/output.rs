@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::located::Placed;
+use crate::located::LinePart;
 use crate::unit::cd_target::{moves_to, Dir};
 use crate::unit::split::{Began, Later};
 use crate::unit::variables::{RubyValue, MOST_GRANTED, MOST_RUBY_VALUES};
@@ -35,8 +35,8 @@ pub(crate) struct Read {
     pub(crate) dir: Dir,
     /// As [`Unit::hidden`].
     pub(crate) hidden: bool,
-    /// As [`Write::place`].
-    pub(crate) place: Placed,
+    /// As [`Write::line_part`].
+    pub(crate) place: LinePart,
     /// As [`Write::spot`].
     pub(crate) spot: Option<usize>,
 }
@@ -51,8 +51,8 @@ pub(crate) struct Importing {
     pub(crate) runs: Runs,
     /// What it comes to when that folder is not the workspace's.
     pub(crate) finding: Finding,
-    /// As [`Unit::place`]: the code.
-    pub(crate) place: Placed,
+    /// As [`Unit::line_part`]: the code.
+    pub(crate) place: LinePart,
     /// The shell the folder is written for.
     pub(crate) shell: Shell,
     /// Whether the code is only run on a machine that reads the names of

@@ -120,7 +120,7 @@ enum Stop {
 }
 
 /// Where the pass stands in a word, a command and a line.
-struct Place {
+struct PassPosition {
     /// Whether a word starts here.
     word_start: bool,
     /// Whether a command's name or a prefix assignment may stand here.
@@ -135,7 +135,7 @@ struct Scan {
     /// Where the pass stands.
     i: usize,
     unknown: bool,
-    place: Place,
+    place: PassPosition,
     /// Here-documents whose bodies are still to come.
     waiting: VecDeque<Document>,
     /// The body being read: its delimiter and where the stack stood.
@@ -152,7 +152,7 @@ impl Scan {
             }],
             i: 0,
             unknown: false,
-            place: Place {
+            place: PassPosition {
                 word_start: true,
                 cmd_pos: true,
                 line_start: true,

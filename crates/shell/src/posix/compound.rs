@@ -187,7 +187,7 @@ impl Walker<'_> {
     /// heap so that the frame of the walk, which nests as deep as the tree,
     /// does not hold it.
     #[inline(never)]
-    pub(super) fn save_apart(&mut self) -> Box<(unit::Place, unit::Hidden)> {
+    pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::Hidden)> {
         Box::new((
             self.split.dir_snapshot(),
             self.split.options.hidden_snapshot(),
@@ -199,7 +199,7 @@ impl Walker<'_> {
         clippy::boxed_local,
         reason = "the box keeps the saved state off the frame of the walk that recurses"
     )]
-    pub(super) fn restore_apart(&mut self, saved: Box<(unit::Place, unit::Hidden)>) {
+    pub(super) fn restore_apart(&mut self, saved: Box<(unit::SavedLocation, unit::Hidden)>) {
         let (outer, hidden) = *saved;
         self.split.restore_dir(outer);
         self.split.options.restore_hidden(hidden);

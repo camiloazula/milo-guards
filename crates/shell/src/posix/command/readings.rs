@@ -13,7 +13,7 @@ use crate::posix::arguments::{Arguments, ZshReading};
 use crate::posix::words::spelled_arguments;
 use crate::posix::Walker;
 use crate::unit::{self, Arg, Unit};
-use crate::words::extended_glob::{self, Reading};
+use crate::words::extended_glob::{self, ExtglobMeaning};
 use crate::Shell;
 
 impl Walker<'_> {
@@ -59,7 +59,7 @@ impl Walker<'_> {
             });
         self.split.platform.slashed.extend(msys.slashed);
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
-        unit.lookalikes = looks;
+        unit.arg_marks.set_lookalikes(looks);
         unit.form.plain_time = plain_time;
         if self.split.placing.is_some() {
             // The arguments the grammar left out of the tree (a `-`) have
@@ -74,7 +74,7 @@ impl Walker<'_> {
             .map(|mut spelled| {
                 let mut other = unit.clone();
                 other.args = spelled.args;
-                other.lookalikes = spelled.looks;
+                other.arg_marks.set_lookalikes(spelled.looks);
                 if self.split.placing.is_some() {
                     spelled.spots.resize(other.args.len(), None);
                     other.words = crate::located::Worded::new(program_word, spelled.spots);
@@ -204,8 +204,8 @@ impl Walker<'_> {
         let known =
             |text: &String| !(text.starts_with('~') && self.split.variables.reassigned("HOME"));
         Some(match reading {
-            Reading::Pattern(text) if known(&text) => vec![Arg::Known(text)],
-            Reading::Either(hidden, rest) if known(&hidden) && known(&rest) => {
+            ExtglobMeaning::Pattern(text) if known(&text) => vec![Arg::Known(text)],
+            ExtglobMeaning::Either(hidden, rest) if known(&hidden) && known(&rest) => {
                 vec![Arg::Known(hidden), Arg::Known(rest)]
             }
             _ => unknown(),

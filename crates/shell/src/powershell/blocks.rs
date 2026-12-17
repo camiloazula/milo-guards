@@ -116,7 +116,7 @@ pub(super) fn check(
         .zip(shapes)
         .map(|(arg, shape)| Item { arg, shape: *shape })
         .collect();
-    let mut given = Given::read(key, cmdlet, &items);
+    let mut given = BlockArgs::read(key, cmdlet, &items);
     given.written_out |= given.positional.iter().any(|item| item.shape.block);
     // `ForEach-Object` calls a member when it is given `-MemberName` or a
     // word first (a string never converts to a block): what comes after is
@@ -146,7 +146,7 @@ pub(super) fn check(
 
 /// What the arguments of a cmdlet that runs script blocks give it.
 #[derive(Default)]
-struct Given<'i, 'a> {
+struct BlockArgs<'i, 'a> {
     /// Something that may be a block only known when it runs.
     unread: bool,
     /// A script file only known when it runs (`-FilePath $f`).
@@ -164,7 +164,7 @@ struct Given<'i, 'a> {
     arguments: Vec<&'i Item<'a>>,
 }
 
-impl<'i, 'a> Given<'i, 'a> {
+impl<'i, 'a> BlockArgs<'i, 'a> {
     /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
     fn read(key: &str, cmdlet: &Cmdlet, items: &'i [Item<'a>]) -> Self {
         let mut given = Self::default();

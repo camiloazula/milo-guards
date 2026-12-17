@@ -11,7 +11,7 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
+use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit};
 use crate::words::source_text;
 use crate::{Rule, Shell};
 
@@ -435,8 +435,8 @@ impl Walker<'_> {
 
     /// How `redirect` is written on `node`, the command, group or loop it
     /// is on.
-    pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> Written {
-        Written {
+    pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> RedirectForm {
+        RedirectForm {
             descriptor: self.descriptor(redirect),
             width: node.end_byte().saturating_sub(node.start_byte()),
             from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),

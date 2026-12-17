@@ -94,7 +94,7 @@ impl Tri {
 
 /// The places asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+enum SearchTarget {
     /// `.git` directly inside the folder searched, as a folder.
     GitFolder,
     /// The same `.git` as a file or a link, as it is in a linked worktree or
@@ -110,7 +110,7 @@ enum Place {
 /// Every place, in the order of a [`Node::Fixed`]'s answers.
 const PLACES: usize = 4;
 
-impl Place {
+impl SearchTarget {
     fn index(self) -> usize {
         match self {
             Self::GitFolder => 0,
@@ -125,7 +125,7 @@ impl Place {
 /// folder searched, or a file at any depth below it by its name alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Subject<'a> {
-    At(Place),
+    At(SearchTarget),
     /// A file with this name, its path and kind not known.
     Named(&'a str),
 }
@@ -134,8 +134,8 @@ enum Subject<'a> {
 #[derive(Debug)]
 enum Node {
     /// A test whose answer does not depend on the folder searched, for each
-    /// place in the order of [`Place::index`]; a file by its name gets the
-    /// answer of an ordinary entry.
+    /// place in the order of [`SearchTarget::index`]; a file by its name gets
+    /// the answer of an ordinary entry.
     Fixed([Tri; PLACES]),
     /// `-name` and its kin: the answer for each place (as [`Node::Fixed`]),
     /// the pattern as written and as `find`'s matching reads it, whether it
@@ -177,7 +177,7 @@ struct Walk {
 
 /// What a search does with the places below one folder it searches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reach {
+pub(super) enum FolderReach {
     /// It may act on `.git` as a folder, or on an ordinary entry: the folder
     /// is taken whole.
     Whole,
@@ -239,9 +239,9 @@ impl Search {
     }
 
     /// What the search does below each of `starts`.
-    pub(super) fn reach_all(&self, starts: &[Arg]) -> Vec<Reach> {
+    pub(super) fn reach_all(&self, starts: &[Arg]) -> Vec<FolderReach> {
         if self.whole {
-            return vec![Reach::Whole; starts.len()];
+            return vec![FolderReach::Whole; starts.len()];
         }
         // Without a path test, read or not, every folder gets the same
         // answer.
@@ -273,9 +273,9 @@ impl Search {
             }
         }
         if work > MAX_PATH_WORK {
-            return vec![Reach::Whole; starts.len()];
+            return vec![FolderReach::Whole; starts.len()];
         }
-        let reached: BTreeMap<&str, Reach> = folders
+        let reached: BTreeMap<&str, FolderReach> = folders
             .iter()
             .map(|(start, spellings)| (*start, self.reach(Some(spellings))))
             .collect();
@@ -308,17 +308,17 @@ impl Search {
     /// What the search does below a folder whose `.git` is spelled in each
     /// of `git` (`None` when the folder is only known when it runs, or no
     /// test asks).
-    fn reach(&self, git: Option<&[String]>) -> Reach {
-        let folder = self.walk(Subject::At(Place::GitFolder), git);
-        if folder.hands_on || self.walk(Subject::At(Place::Other), git).hands_on {
-            return Reach::Whole;
+    fn reach(&self, git: Option<&[String]>) -> FolderReach {
+        let folder = self.walk(Subject::At(SearchTarget::GitFolder), git);
+        if folder.hands_on || self.walk(Subject::At(SearchTarget::Other), git).hands_on {
+            return FolderReach::Whole;
         }
-        let file = self.walk(Subject::At(Place::GitFile), git).hands_on;
+        let file = self.walk(Subject::At(SearchTarget::GitFile), git).hands_on;
         if folder.prunes && !self.depth_first {
-            return Reach::Inside { git: file };
+            return FolderReach::Inside { git: file };
         }
-        Reach::Inside {
-            git: file || self.walk(Subject::At(Place::Entry), git).hands_on,
+        FolderReach::Inside {
+            git: file || self.walk(Subject::At(SearchTarget::Entry), git).hands_on,
         }
     }
 
@@ -350,7 +350,7 @@ impl Search {
         match &self.nodes[at] {
             Node::Fixed(answers) => match place {
                 Subject::At(place) => answers[place.index()],
-                Subject::Named(_) => answers[Place::Other.index()],
+                Subject::Named(_) => answers[SearchTarget::Other.index()],
             },
             Node::Name {
                 answers,
@@ -375,7 +375,7 @@ impl Search {
                 *answer
             }
             Node::Prune => {
-                walk.prunes |= sure && place == Subject::At(Place::GitFolder);
+                walk.prunes |= sure && place == Subject::At(SearchTarget::GitFolder);
                 Tri::True
             }
             Node::Not(inner) => self.eval(*inner, place, git, sure, walk).not(),
@@ -443,12 +443,12 @@ pub(super) fn git_inside(start: &str) -> String {
 
 /// The answer of a `-path` test for `place`, below a folder whose `.git` is
 /// spelled in each of `git`.
-fn path_answer(place: Place, raw: &str, read: &str, fold: bool, git: &[String]) -> Tri {
+fn path_answer(place: SearchTarget, raw: &str, read: &str, fold: bool, git: &[String]) -> Tri {
     match place {
-        Place::GitFolder | Place::GitFile => {
+        SearchTarget::GitFolder | SearchTarget::GitFile => {
             Tri::all(git.iter().map(|path| matching(raw, read, path, fold)))
         }
-        Place::Entry => {
+        SearchTarget::Entry => {
             // `PREFIX*` takes every path below `.git` when `PREFIX` matches
             // the path of `.git`, or of `.git` and a `/`.
             let every = exact(raw)
@@ -468,7 +468,7 @@ fn path_answer(place: Place, raw: &str, read: &str, fold: bool, git: &[String]) 
                 Tri::False
             }
         }
-        Place::Other => {
+        SearchTarget::Other => {
             if matches_every(raw) {
                 return Tri::True;
             }

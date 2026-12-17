@@ -10,7 +10,7 @@ use crate::{shell_startup, unit, variable_values, Rule, Shell};
 impl Walker<'_> {
     /// Whether a `${!…}` lists names or keys (`${!x@}`, `${!x*}`,
     /// `${!a[@]}`) rather than reading the variable a value names.
-    pub(super) fn listing(name: &Named<'_>, rest: &str) -> bool {
+    pub(super) fn listing(name: &ExpansionName<'_>, rest: &str) -> bool {
         matches!(rest, "@" | "*") || matches!(name.index, Some("@" | "*")) && rest.is_empty()
     }
 
@@ -161,7 +161,7 @@ impl Walker<'_> {
     /// with `!` and the index `i`, then `:-y`. A special or positional
     /// parameter (`${@:1}`, `${1:x}`) is a name too, marked special. `None`
     /// for a `${…}` the guard does not take apart (a length).
-    pub(super) fn parts(text: &str) -> Option<(Named<'_>, &str)> {
+    pub(super) fn parts(text: &str) -> Option<(ExpansionName<'_>, &str)> {
         let inner = text.strip_prefix("${")?.strip_suffix('}')?;
         if inner.starts_with('#') && inner.len() > 1 {
             return None;
@@ -195,7 +195,7 @@ impl Walker<'_> {
             _ => (None, rest),
         };
         Some((
-            Named {
+            ExpansionName {
                 name,
                 bang,
                 special,
@@ -207,7 +207,7 @@ impl Walker<'_> {
 }
 
 /// The variable a `${…}` names.
-pub(super) struct Named<'a> {
+pub(super) struct ExpansionName<'a> {
     pub(super) name: &'a str,
     /// Whether it is `${!…}`.
     pub(super) bang: bool,

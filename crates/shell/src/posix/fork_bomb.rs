@@ -46,7 +46,7 @@ struct Edge<'a> {
 
 /// Where a command stands in a function's body.
 #[derive(Clone, Default)]
-struct Scope {
+struct BodyPosition {
     /// It starts a process of its own: in the background, as a stage of a
     /// pipeline, in a subshell or a substitution, or through `coproc`.
     forks: bool,
@@ -128,7 +128,7 @@ impl Walker<'_> {
                 from,
                 index: &index,
             };
-            self.calls_in(*body, Scope::default(), &caller, &varies, &mut calls);
+            self.calls_in(*body, BodyPosition::default(), &caller, &varies, &mut calls);
         }
         let mut graph = vec![Vec::new(); names.len()];
         for call in &calls {
@@ -204,7 +204,7 @@ impl Walker<'_> {
     fn calls_in(
         &mut self,
         body: Node<'_>,
-        outer: Scope,
+        outer: BodyPosition,
         caller: &Caller<'_>,
         varies: &HashSet<usize>,
         calls: &mut Vec<Call>,
@@ -250,7 +250,13 @@ impl Walker<'_> {
 
     /// The calls in `line`, which `eval` runs at `scope`: read as a line of
     /// its own, each command at its own place in it.
-    fn eval_calls(&mut self, line: &str, scope: Scope, caller: &Caller<'_>, calls: &mut Vec<Call>) {
+    fn eval_calls(
+        &mut self,
+        line: &str,
+        scope: BodyPosition,
+        caller: &Caller<'_>,
+        calls: &mut Vec<Call>,
+    ) {
         // The walk reads the same line, and says when it is too deep or too
         // long to read.
         if self.depth >= unit::MAX_DEPTH || line.len() > unit::MAX_LEN {
@@ -309,7 +315,7 @@ impl Walker<'_> {
     /// In such a loop it starts many copies otherwise. It does too when the
     /// loop is over the arguments and it passes two or more words, which may
     /// grow with each copy.
-    fn placed(&self, scope: &Scope, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
+    fn placed(&self, scope: &BodyPosition, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
         let Edge {
             from,
             to,
@@ -506,7 +512,7 @@ impl Inner {
     }
 
     /// Where `child`, a child of `node`, stands, inside `outer`.
-    fn scope(&self, outer: &Scope, node: Node<'_>, child: Node<'_>) -> Scope {
+    fn scope(&self, outer: &BodyPosition, node: Node<'_>, child: Node<'_>) -> BodyPosition {
         let mut scope = outer.clone();
         match node.kind() {
             // Each stage of a pipeline of two or more runs as a process.

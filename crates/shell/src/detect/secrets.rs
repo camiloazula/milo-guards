@@ -29,7 +29,7 @@ mod spelling;
 
 pub(super) use fetchers::{curl_kind, curl_variable_files, option_files, Via};
 use programs::{opened, opens};
-use reaches::{lists_down, recursive, Reach, Scope};
+use reaches::{lists_down, recursive, ReadOrigin, WalkReach};
 pub(super) use spelling::brace_words;
 use spelling::{candidates, lister, one_path, partial_folder, spelled_args};
 
@@ -38,7 +38,7 @@ impl Checker<'_> {
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
         if let Some(read) = split.output.reads.get(at) {
-            let scope = Scope {
+            let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
                 hidden: read.hidden,
@@ -73,12 +73,12 @@ impl Checker<'_> {
                 );
                 for copy in table::substituted(&target, &held).unwrap_or_default() {
                     if let Some(each) = copy.args.first() {
-                        self.secret_in(&scope, each, &read.target, Reach::default());
+                        self.secret_in(&scope, each, &read.target, WalkReach::default());
                     }
                 }
             }
             if enclosing.is_empty() {
-                self.secret_in(&scope, &read.target, &read.target, Reach::default());
+                self.secret_in(&scope, &read.target, &read.target, WalkReach::default());
                 return;
             }
             let target = Unit::new(
@@ -91,36 +91,36 @@ impl Checker<'_> {
                 Some(copies) => {
                     for copy in &copies {
                         if let Some(each) = copy.args.first() {
-                            self.secret_in(&scope, each, &read.target, Reach::default());
+                            self.secret_in(&scope, each, &read.target, WalkReach::default());
                         }
                     }
                 }
-                None => self.secret_in(&scope, &read.target, &read.target, Reach::default()),
+                None => self.secret_in(&scope, &read.target, &read.target, WalkReach::default()),
             }
         }
     }
 
     /// A file PowerShell is given as the program: `. FILE` dot-sources it and
     /// `& FILE` runs it, so it reads what is in the file.
-    pub(super) fn called(&mut self, unit: &Unit) {
+    pub(super) fn powershell_program_secret(&mut self, unit: &Unit) {
         if unit.shell != Shell::PowerShell {
             return;
         }
-        let scope = Scope {
+        let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
             hidden: unit.standing.hidden,
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
-                self.secret_in(&scope, &unit.program, &unit.program, Reach::default());
+                self.secret_in(&scope, &unit.program, &unit.program, WalkReach::default());
             }
             // A bare `$HOME\.ssh\id_rsa`, which the grammar cannot read into,
             // spelled out.
             Arg::Unknown(source) => {
                 if let Some(path) = crate::powershell::bare_path(source, self.split) {
                     let spelled = Arg::Known(path);
-                    self.secret_in(&scope, &spelled, &unit.program, Reach::default());
+                    self.secret_in(&scope, &spelled, &unit.program, WalkReach::default());
                 }
             }
             _ => {}
@@ -199,7 +199,7 @@ impl Checker<'_> {
             None => &unit,
         };
         let places = opened(unit, key);
-        let scope = Scope {
+        let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
             hidden: unit.standing.hidden,
@@ -207,7 +207,7 @@ impl Checker<'_> {
         // `find -exec` runs the program for each file it finds, so a place
         // it names stands for what is under it.
         let found = unit.wrappers.iter().any(|wrapper| wrapper == "find");
-        let own = Reach {
+        let own = WalkReach {
             recursive: found || recursive(unit, key),
             found,
             follows: crate::effect::follows_links(unit, key),
@@ -216,7 +216,7 @@ impl Checker<'_> {
             match place.as_ref() {
                 Arg::Input => {
                     let (handed, down) = self.handed(unit);
-                    let reach = Reach {
+                    let reach = WalkReach {
                         recursive: own.recursive || down.is_some(),
                         found: found || down == Some(true),
                         follows: own.follows,
@@ -232,7 +232,7 @@ impl Checker<'_> {
 
     /// Judge one place a read lands on, and add the finding. `written` is
     /// the argument it came from (what a pipeline handed on is not one).
-    fn secret_in(&mut self, scope: &Scope<'_>, arg: &Arg, written: &Arg, reach: Reach) {
+    fn secret_in(&mut self, scope: &ReadOrigin<'_>, arg: &Arg, written: &Arg, reach: WalkReach) {
         // A value inside the word may be empty when it runs, as a variable
         // the shell has not set is: the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
@@ -286,7 +286,7 @@ impl Checker<'_> {
     /// which may be the home directory or the root of the disk. Whether it did.
     fn secret_in_homes(
         &mut self,
-        scope: &Scope<'_>,
+        scope: &ReadOrigin<'_>,
         arg: &Arg,
         written: &Arg,
         windows: bool,
@@ -320,10 +320,10 @@ impl Checker<'_> {
     /// reads all the way down that holds one. Whether it did.
     fn secret_in_candidates(
         &mut self,
-        scope: &Scope<'_>,
+        scope: &ReadOrigin<'_>,
         arg: &Arg,
         written: &Arg,
-        reach: Reach,
+        reach: WalkReach,
     ) -> bool {
         // Most words are one path as written.
         let spelled;

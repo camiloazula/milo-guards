@@ -1,6 +1,6 @@
 //! The Redis commands a client is given: what empties a database, and the Lua scripts it runs.
 
-use super::Reading;
+use super::SqlFindings;
 
 /// Whether the Redis command `command` runs a script: its second word is the
 /// script, a digest of one, or the name of a function.
@@ -85,9 +85,9 @@ fn lua_strings(script: &str) -> Vec<String> {
 /// (`FLUSHALL`, `FLUSHDB`), deletes every function (`FUNCTION FLUSH`), or
 /// stops the server without saving what it holds in memory (`SHUTDOWN
 /// NOSAVE`). A script (`EVAL`) that calls such a command does too.
-pub(crate) fn redis(words: &[&str]) -> Reading {
+pub(crate) fn redis(words: &[&str]) -> SqlFindings {
     let Some(command) = words.first() else {
-        return Reading::default();
+        return SqlFindings::default();
     };
     let rest = || words.iter().skip(1);
     let destroys = match command.to_ascii_lowercase().as_str() {
@@ -99,22 +99,22 @@ pub(crate) fn redis(words: &[&str]) -> Reading {
         _ if runs_script(command) => words.iter().any(|word| script_destroys(word)),
         _ => false,
     };
-    Reading {
+    SqlFindings {
         destroys,
-        ..Reading::default()
+        ..SqlFindings::default()
     }
 }
 
 /// What the Redis commands in `text` do, one on each line.
-pub(crate) fn redis_lines(text: &str, holes: bool) -> Reading {
-    let mut reading = Reading::default();
+pub(crate) fn redis_lines(text: &str, holes: bool) -> SqlFindings {
+    let mut reading = SqlFindings::default();
     for row in text.lines() {
         let words = shell_words(row);
         if words
             .first()
             .is_some_and(|word| holes && (word.starts_with('$') || word.starts_with('`')))
         {
-            return Reading::UNREADABLE;
+            return SqlFindings::UNREADABLE;
         }
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         // A script only known when it runs.
@@ -124,7 +124,7 @@ pub(crate) fn redis_lines(text: &str, holes: bool) -> Reading {
                 .get(1)
                 .is_some_and(|word| word.contains('$') || word.contains('`'))
         {
-            return Reading::UNREADABLE;
+            return SqlFindings::UNREADABLE;
         }
         reading.merge(redis(&words));
     }

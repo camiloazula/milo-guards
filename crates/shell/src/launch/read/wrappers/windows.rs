@@ -376,7 +376,7 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
         startup: Rc::clone(&unit.startup),
         depth: unit.depth,
         names: unit.names.clone(),
-        place: unit.place.clone(),
+        line_part: unit.line_part.clone(),
         // Its arguments are not the unit's.
         words: crate::located::Worded::default(),
         ..Unit::new(unit.shell, program.clone(), args, unit.stage)

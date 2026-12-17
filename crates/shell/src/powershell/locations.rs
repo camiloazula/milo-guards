@@ -7,7 +7,7 @@ use super::blocks;
 use super::params::{parameter, Param, Params, COMMON, NEW_PSDRIVE};
 use super::{canonical, Walker};
 use crate::launch;
-use crate::path::Made;
+use crate::path::MadeDrive;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Unit};
 use crate::Shell;
@@ -20,7 +20,7 @@ use crate::Shell;
 ///   (`Microsoft.PowerShell.Core\Registry`).
 ///
 /// A splat may hold either, so with one the name is only known when it runs.
-pub(crate) fn made_drive(args: &[Arg]) -> Made {
+pub(crate) fn made_drive(args: &[Arg]) -> MadeDrive {
     let params = Params::cmdlet(args, &NEW_PSDRIVE);
     let mut positional = params.positional.iter().copied();
     let mut take = |name: &str| {
@@ -45,7 +45,7 @@ pub(crate) fn made_drive(args: &[Arg]) -> Made {
             .unwrap_or(provider)
             .eq_ignore_ascii_case("registry")
     });
-    Made { name, registry }
+    MadeDrive { name, registry }
 }
 
 /// The parameters of `Set-Location`, `Push-Location` and `Pop-Location`:

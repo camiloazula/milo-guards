@@ -3,7 +3,7 @@
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_long_of, is_option, long_names,
-    short_options, takes_value, unknown_option, Given, Word,
+    short_options, takes_value, unknown_option, ShortOptionValue, Word,
 };
 use super::valued::{APPARMOR_LONG, APPARMOR_SHORT, AUDITCTL_VALUED, SEMANAGE_VALUED, SPCTL_LONG};
 use crate::detect::{hedged, Checker, CONTENTS};
@@ -211,9 +211,9 @@ impl Checker<'_> {
         let mut loads = false;
         for (letter, given) in short_options(args, AUDITCTL_VALUED) {
             let value = match given {
-                Given::Nothing => None,
-                Given::Attached(text) => Some(Some(text)),
-                Given::Next(arg) => Some(arg.known()),
+                ShortOptionValue::Nothing => None,
+                ShortOptionValue::Attached(text) => Some(Some(text)),
+                ShortOptionValue::Next(arg) => Some(arg.known()),
             };
             match (letter, value) {
                 ('D', _) => off = true,

@@ -47,7 +47,7 @@ pub(super) struct Client {
     /// Whether a short option may also start with `/` (Windows `sqlcmd`).
     pub(super) slash: bool,
     /// What the statement is written in.
-    pub(super) language: Language,
+    pub(super) language: ClientLanguage,
 }
 
 /// What a client makes of a word that is no option and no option's value.
@@ -76,7 +76,7 @@ pub(super) enum Loose {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Language {
+pub(super) enum ClientLanguage {
     Sql(Dialect),
     Mongo,
     /// `redis-cli`'s commands, one on each line.
@@ -139,7 +139,7 @@ pub(super) const PSQL: Client = Client {
     bundles: true,
     slash: false,
     operands: Operands::Other,
-    language: Language::Sql(Dialect::Postgres),
+    language: ClientLanguage::Sql(Dialect::Postgres),
 };
 
 pub(super) const MYSQL: Client = Client {
@@ -227,7 +227,7 @@ pub(super) const MYSQL: Client = Client {
     bundles: true,
     slash: false,
     operands: Operands::Other,
-    language: Language::Sql(Dialect::MySql),
+    language: ClientLanguage::Sql(Dialect::MySql),
 };
 
 pub(super) const CLICKHOUSE: Client = Client {
@@ -276,7 +276,7 @@ pub(super) const CLICKHOUSE: Client = Client {
     bundles: true,
     slash: false,
     operands: Operands::Statements,
-    language: Language::Sql(Dialect::ClickHouse),
+    language: ClientLanguage::Sql(Dialect::ClickHouse),
 };
 
 pub(super) const SQLCMD: Client = Client {
@@ -304,7 +304,7 @@ pub(super) const SQLCMD: Client = Client {
     bundles: false,
     slash: true,
     operands: Operands::Other,
-    language: Language::Sql(Dialect::SqlServer),
+    language: ClientLanguage::Sql(Dialect::SqlServer),
 };
 
 pub(super) const CQLSH: Client = Client {
@@ -348,7 +348,7 @@ pub(super) const CQLSH: Client = Client {
     bundles: true,
     slash: false,
     operands: Operands::Other,
-    language: Language::Sql(Dialect::Cql),
+    language: ClientLanguage::Sql(Dialect::Cql),
 };
 
 pub(super) const MONGO: Client = Client {
@@ -407,7 +407,7 @@ pub(super) const MONGO: Client = Client {
     bundles: true,
     slash: false,
     operands: Operands::Scripts,
-    language: Language::Mongo,
+    language: ClientLanguage::Mongo,
 };
 
 /// The database clients this rule reads.

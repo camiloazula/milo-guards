@@ -130,7 +130,7 @@ method per kind of rule, each in its own file:
 
 | Method | File | What it judges |
 | --- | --- | --- |
-| `called` | `detect/secrets.rs` | a file PowerShell runs or dot-sources as the program |
+| `powershell_program_secret` | `detect/secrets.rs` | a file PowerShell runs or dot-sources as the program |
 | `elevated` | `detect.rs` | `sudo` and the other programs that run as root |
 | `reads` | `detect.rs` | a shell that runs what it reads from its input |
 | `secrets` | `detect/secrets.rs` | the keys and credentials a program opens |
@@ -192,7 +192,7 @@ holds and who reads it. Each group's type, with its methods, is in
 - `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
 
 `unit/split/state/` also holds the types the groups are made of:
-`saved_places.rs` (`Place`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
+`saved_places.rs` (`SavedLocation`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
 
 The steps that join groups are `impl Split` blocks in `unit/split/steps/`,
 one file to a kind of step:

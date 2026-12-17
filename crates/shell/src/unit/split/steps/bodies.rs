@@ -332,8 +332,8 @@ impl Split {
                     {
                         writes.push(Write {
                             dir: folder.clone(),
-                            also: false,
-                            valued: false,
+                            in_other_folder: false,
+                            other_folder_by_value: false,
                             ..write.clone()
                         });
                     }

@@ -7,7 +7,7 @@ use crate::unit::cd_target::{
     fold_dots, holds_code, names_after_dots, renames_location, steps_up, too_long, whole_path, Dir,
 };
 use crate::unit::limits::MAX_ELSEWHERE;
-use crate::unit::split::{Place, Saved, Split, Stack};
+use crate::unit::split::{Saved, SavedLocation, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
@@ -194,12 +194,12 @@ impl Split {
                 match self
                     .powershell
                     .stacks
-                    .stacks
+                    .by_name
                     .iter_mut()
                     .find(|(n, _)| *n == name)
                 {
                     Some((_, stack)) => stack.push(saved),
-                    None => self.powershell.stacks.stacks.push((name, vec![saved])),
+                    None => self.powershell.stacks.by_name.push((name, vec![saved])),
                 }
                 None
             }
@@ -214,7 +214,7 @@ impl Split {
                 let stack = self
                     .powershell
                     .stacks
-                    .stacks
+                    .by_name
                     .iter_mut()
                     .find(|(n, _)| *n == name)
                     .map(|(_, stack)| stack);
@@ -288,7 +288,7 @@ impl Split {
     /// was.
     fn written_by_name(&mut self) {
         // A write placed from one of the other folders the line may be in
-        // is not one of the files written (see [`Write::also`]).
+        // is not one of the files written (see [`Write::in_other_folder`]).
         let redirects = self
             .output
             .writes
@@ -296,7 +296,7 @@ impl Split {
             .unwrap_or_default();
         let mut named: Vec<Write> = redirects
             .iter()
-            .filter(|write| !write.also)
+            .filter(|write| !write.in_other_folder)
             .cloned()
             .collect();
         for unit in self
@@ -313,10 +313,10 @@ impl Split {
                         target,
                         dir: unit.dir.clone(),
                         hidden: unit.standing.hidden,
-                        place: unit.place.clone(),
+                        line_part: unit.line_part.clone(),
                         spot: None,
-                        also: false,
-                        valued: false,
+                        in_other_folder: false,
+                        other_folder_by_value: false,
                     }),
             );
         }
@@ -437,8 +437,8 @@ impl Split {
 
     /// Where the line has moved to, to put back after a subshell or a nested
     /// script whose `cd` must not reach the rest of the line.
-    pub(crate) fn dir_snapshot(&self) -> Place {
-        Place {
+    pub(crate) fn dir_snapshot(&self) -> SavedLocation {
+        SavedLocation {
             dir: self.locations.dir.clone(),
             dir_code: self.locations.dir_holds_code,
             drive: self.cmd.current,
@@ -455,7 +455,7 @@ impl Split {
     /// Put the line back where it was. An action that runs later, set inside
     /// what ended, is settled by the `cd`s inside it, and the rest of the
     /// line counts against it as it would against one set before.
-    pub(crate) fn restore_dir(&mut self, place: Place) {
+    pub(crate) fn restore_dir(&mut self, place: SavedLocation) {
         let inside = self.bodies.later.split_off(place.later);
         for mut later in inside {
             if later.moved_since(self.cds.in_shell, self.cds.all) {

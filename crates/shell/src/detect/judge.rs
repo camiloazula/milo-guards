@@ -125,8 +125,8 @@ struct WriteKey<'s> {
     dir: Option<&'s Arg>,
     hidden: bool,
     target: &'s Arg,
-    also: bool,
-    valued: bool,
+    in_other_folder: bool,
+    other_folder_by_value: bool,
 }
 
 impl<'s> WriteKey<'s> {
@@ -136,8 +136,8 @@ impl<'s> WriteKey<'s> {
             dir: write.dir.as_deref(),
             hidden: write.hidden,
             target: &write.target,
-            also: write.also,
-            valued: write.valued,
+            in_other_folder: write.in_other_folder,
+            other_folder_by_value: write.other_folder_by_value,
         }
     }
 }
@@ -274,7 +274,7 @@ impl<'a> Judging<'a> {
 
     /// What one redirect finds, from the folder it is written from.
     fn judge_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
-        if !write.also && memo.plain_target != Some(&write.target) {
+        if !write.in_other_folder && memo.plain_target != Some(&write.target) {
             memo.plain_target = Some(&write.target);
             memo.plain = Vec::new();
         }
@@ -287,7 +287,7 @@ impl<'a> Judging<'a> {
             memo.judged.insert(key, found.clone());
             found
         };
-        if !write.also {
+        if !write.in_other_folder {
             memo.plain.extend_from_slice(&found);
         }
         found
@@ -299,7 +299,7 @@ impl<'a> Judging<'a> {
         let before = self.checker.found.len();
         self.checker
             .write(write.shell, write.scope(), &write.target, "writes to");
-        if write.valued {
+        if write.other_folder_by_value {
             // The folder is only the one a value of a `cd` leads to,
             // not one a `cd` that failed left the line in: what is
             // found there is said as it is.
@@ -309,7 +309,7 @@ impl<'a> Judging<'a> {
                     self.checker.found.push(finding);
                 }
             }
-        } else if write.also {
+        } else if write.in_other_folder {
             let mine = std::mem::take(plain);
             self.checker.moved_off_from(&mine, before);
             *plain = mine;
@@ -470,7 +470,12 @@ impl Checker<'_> {
         }
         // A write placed from another folder the line may be in is read for a
         // later run from that folder already (see [`Unit::others`]).
-        for write in split.output.writes.iter().filter(|write| !write.also) {
+        for write in split
+            .output
+            .writes
+            .iter()
+            .filter(|write| !write.in_other_folder)
+        {
             self.written(write.dir.as_deref(), &write.target, write.shell);
         }
         for write in &split.output.unsure_writes {

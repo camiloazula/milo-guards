@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::unit::cd_target::{add_folder, folder_key, others, Dir};
 use crate::unit::limits::MAX_ELSEWHERE;
-use crate::unit::split::{BodyStart, Place, Pwd};
+use crate::unit::split::{BodyStart, Pwd, SavedLocation};
 use crate::unit::walk_types::OpensFrom;
 use crate::unit::Arg;
 use crate::Shell;
@@ -91,7 +91,7 @@ pub(crate) struct Locations {
     /// Where the line was before each folder a wrapper started its program
     /// in (see `Split::start_in`), to put it back once that program is
     /// read.
-    pub(in crate::unit) wrapped_from: Vec<Place>,
+    pub(in crate::unit) wrapped_from: Vec<SavedLocation>,
 }
 
 impl Locations {

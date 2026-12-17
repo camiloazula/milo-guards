@@ -3,7 +3,7 @@
 //! the rules, and a rule that lets everything in.
 
 use super::filters::{nft_commands, NftWord};
-use super::options::{getopt_operands, has_long, is_option, short_options, Given};
+use super::options::{getopt_operands, has_long, is_option, short_options, ShortOptionValue};
 use crate::detect::data::feeding;
 use crate::detect::Checker;
 use crate::launch::is_stdin;
@@ -763,8 +763,8 @@ impl Checker<'_> {
         let mut source = Source::Nothing;
         for (letter, given) in &shorts {
             source = match (letter, given) {
-                ('f', Given::Attached(file)) => source.and(&Value::Is(file)),
-                ('f', Given::Next(file)) => source.and(&Value::of(Some(file))),
+                ('f', ShortOptionValue::Attached(file)) => source.and(&Value::Is(file)),
+                ('f', ShortOptionValue::Next(file)) => source.and(&Value::of(Some(file))),
                 ('i', _) => source.and(&Value::Is("-")),
                 _ => source,
             };
