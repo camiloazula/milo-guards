@@ -9,9 +9,10 @@ use super::{
 
 impl Judge {
     /// The move a command line starts with when the code runs it from
-    /// another directory than where it started, in the machine's shell:
-    /// `cd -- DIR && ` (cmd: `cd /d DIR && `), with a directory only known
-    /// when it runs written as a word that is.
+    /// another directory than where it started, in the machine's shell.
+    ///
+    /// It is `cd -- DIR && `, or `cd /d DIR && ` in cmd. A directory only
+    /// known when it runs is written as a word that is.
     pub(super) fn moved_line(&self) -> Moved {
         let dir = match &self.here.dir {
             Dir::Start => return Moved::Here,
@@ -58,8 +59,8 @@ impl Judge {
             return;
         };
         // On Windows, a list of words handed to a shell is joined into the
-        // line, which the act does not give, and a line that starts with a
-        // quote has its quotes taken off by `cmd /c` as cmd's own rules say.
+        // line, which the act does not give. A line that starts with a quote
+        // has its quotes taken off by `cmd /c`, as cmd's own rules say.
         let unwritten = self.windows() && (self.listed_shell || text.trim_start().starts_with('"'));
         let line = match self.moved_line() {
             _ if unwritten => None,
@@ -92,11 +93,11 @@ impl Judge {
         let windows = self.windows();
         if windows {
             // On Windows the words are joined into one line as Windows joins
-            // them, and a program may hand that line on to cmd (cmd itself, a
-            // batch file, a launcher): a target is only words that cmd and
+            // them. A program may hand that line on to cmd: cmd itself, a
+            // batch file, a launcher. So a target is only words that cmd and
             // the C runtime both read as themselves, bare or in plain double
-            // quotes for a space, and none where the code may hand a shell a
-            // list.
+            // quotes for a space. There is none where the code may hand a
+            // shell a list.
             let joined: Option<Vec<String>> = words
                 .iter()
                 .enumerate()
@@ -147,12 +148,14 @@ pub(super) fn cmd_reads_as_its_own(name: &str) -> bool {
             .any(|word| name.eq_ignore_ascii_case(word))
 }
 
-/// `text` as one word of a POSIX shell line: as it is when every character
-/// is one a shell reads as itself or as a pattern (so the shell guard reads
-/// a `~`, a wildcard and a brace list in it as it reads them in the code),
-/// single-quoted otherwise, and single-quoted when it is a word the shell
-/// reads as its own (`{`, `if`) or, as the program (`first`), when it holds
-/// a `=`, which makes it an assignment.
+/// The word `text` as one word of a POSIX shell line.
+///
+/// It is as it is when every character is one a shell reads as itself or as
+/// a pattern. So the shell guard reads a `~`, a wildcard and a brace list in
+/// it as it reads them in the code. It is single-quoted otherwise. It is
+/// single-quoted too when it is a word the shell reads as its own (`{`,
+/// `if`). As the program (`first`), it is single-quoted when it holds a
+/// `=`, which makes it an assignment.
 pub(super) fn posix_word(text: &str, first: bool) -> String {
     let plain = !text.is_empty()
         && !text.starts_with('#')
@@ -173,13 +176,19 @@ pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// `text` as one word of a cmd line that cmd hands the program as it is: bare
-/// when every character is one cmd reads as itself, double-quoted otherwise,
-/// and quoted when it is a word cmd reads as its own in a command's place
-/// (`if`, `for`, `rem`, a leading `@`). `None` when cmd cannot carry it: a
-/// `"`, a `%` (which cmd expands even in quotes), a control character, or a
-/// backslash at the end of a quoted word (which the program reads as
-/// escaping the quote).
+/// The word `text` as one word of a cmd line that cmd hands the program as
+/// it is.
+///
+/// It is bare when every character is one cmd reads as itself, and
+/// double-quoted otherwise. It is quoted too when it is a word cmd reads as
+/// its own in a command's place (`if`, `for`, `rem`, a leading `@`). It is
+/// `None` when cmd cannot carry it:
+///
+/// - a `"`;
+/// - a `%`, which cmd expands even in quotes;
+/// - a control character;
+/// - a backslash at the end of a quoted word, which the program reads as
+///   escaping the quote.
 pub(super) fn cmd_word(text: &str, first: bool) -> Option<String> {
     if text.is_empty() {
         return Some("\"\"".to_string());

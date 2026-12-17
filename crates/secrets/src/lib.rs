@@ -8,21 +8,22 @@
 //! The text has no place, so unlike the guards that judge a path there is no
 //! `Paths` here: a text in, findings out.
 //!
-//! - **A finding never carries the secret.** [`Finding::target`] is masked:
-//!   the public prefix of a key and its length (`AKIA… (20 chars)`), only the
-//!   length when what was found begins with the secret itself (`… (8 chars)`),
-//!   or the first line of a block of private key. Neither the target nor the
-//!   reason ever holds more of the matched text than that.
+//! - **A finding never carries the secret.** [`Finding::target`] is masked.
+//!   It is the public prefix of a key and its length (`AKIA… (20 chars)`).
+//!   It is only the length when what was found begins with the secret
+//!   itself (`… (8 chars)`). For a block of private key, it is the first
+//!   line. Neither the target nor the reason ever holds more of the matched
+//!   text than that.
 //! - **The spans are offsets, not text.** [`find_spans`] gives the byte range
 //!   of each thing found, on character boundaries, so a caller can replace it
 //!   and leave the text around it as it was. Where two things overlap they
 //!   are one span that covers both, with the rule of the more specific, so
 //!   that scrubbing it leaves no part of either behind.
 //! - **The table is judged by shape and by value.** A key is found by the
-//!   prefix and the length its provider publishes; what is not shaped (a
-//!   password) only where a name says so; and a number only when it passes
-//!   its own check (the Luhn check of a card). What is safe on purpose is
-//!   listed on the design page.
+//!   prefix and the length its provider publishes. What is not shaped, such
+//!   as a password, is found only where a name says so. A number is found
+//!   only when it passes its own check (the Luhn check of a card). What is
+//!   safe on purpose is listed on the design page.
 //! - **A text that is no key is safe.** SHAs, UUIDs, base64 fixtures, hashes,
 //!   minified code and a lockfile's integrity hashes are [`Safe`](Assessment::Safe).
 //! - **Shapeless secrets are a second function**, [`find_high_entropy`],
@@ -85,8 +86,8 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 /// which. A finer split later is a new rule, never a rename.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time, so each caller decides what to do with
-/// the new rule rather than meeting it as an unhandled case at run time.
+/// caller's `match` at compile time. So each caller decides what to do with
+/// the new rule, rather than meeting it as an unhandled case at run time.
 /// [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
@@ -187,11 +188,15 @@ impl milo_guards_core::RuleName for Rule {
 /// Where something was found: its rule and its byte range in the text.
 ///
 /// The range is offsets and never text, so a span is as safe to log as a
-/// finding is. `start` and `end` are on character boundaries, so
+/// finding is. Its `start` and `end` are on character boundaries. So
 /// `&text[start..end]` never panics, and replacing the range leaves the rest
-/// of the text byte for byte as it was. What the range covers is the secret
-/// alone: the password of a connection string and not its host, the value
-/// of `password=` and not its name or quotes, the whole of a key.
+/// of the text byte for byte as it was.
+///
+/// What the range covers is the secret alone:
+///
+/// - the password of a connection string, and not its host;
+/// - the value of `password=`, and not its name or quotes;
+/// - the whole of a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
     /// What was found.
@@ -250,12 +255,16 @@ pub fn find_spans(text: &str) -> Vec<Span> {
 /// The runs of `text` that look random, for a secret with no shape of its
 /// own. Never part of [`find`]: a caller that wants the guess calls it.
 ///
-/// A run is a stretch of letters, digits, `+`, `/`, `_` and `-` at least 20
-/// long, with a letter and a digit in it, that is not a hash (32, 40, 56, 64,
-/// 96 or 128 hex digits), a UUID or an integrity hash (`sha512-…`), and whose
-/// Shannon entropy is at least `bits` per character. A random base64 string
-/// has about 5.5 bits, a random hex one at most 4, English words around 3 to
-/// 4: `4.5` finds the first and not the others. Every span is a
+/// A run is a stretch of letters, digits, `+`, `/`, `_` and `-` that:
+///
+/// - is at least 20 long;
+/// - has a letter and a digit in it;
+/// - is not a hash (32, 40, 56, 64, 96 or 128 hex digits), a UUID or an
+///   integrity hash (`sha512-…`);
+/// - has a Shannon entropy of at least `bits` per character.
+///
+/// A random base64 string has about 5.5 bits, a random hex one at most 4,
+/// English words around 3 to 4. So `4.5` finds the first and not the others. Every span is a
 /// [`Rule::GenericSecret`], in order, none overlapping another. A `bits` that
 /// is not a number finds nothing.
 ///

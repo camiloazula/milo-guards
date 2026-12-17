@@ -143,11 +143,14 @@ pub(super) fn tokens(pattern: &str, flavour: Flavour, zsh: bool) -> Vec<Token> {
     tokens_in(pattern, flavour, zsh, false)
 }
 
-/// The tokens of `pattern`, read as [`tokens`] does; with `dos`, also cmd's
-/// own wildcards, which the file system's matching reads and PowerShell's own
-/// does not: `<` is a `*` (that stops at the last dot, taken here as a `*`),
-/// `>` is a `?` that can match nothing, and `"` is a `.` that can match
-/// nothing.
+/// The tokens of `pattern`, read as [`tokens`] does.
+///
+/// With `dos`, it also reads cmd's own wildcards, which the file system's
+/// matching reads and PowerShell's own does not:
+///
+/// - `<` is a `*` that stops at the last dot, taken here as a `*`;
+/// - `>` is a `?` that can match nothing;
+/// - `"` is a `.` that can match nothing.
 pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -> Vec<Token> {
     let windows = flavour == Flavour::Windows;
     let chars: Vec<char> = pattern.chars().collect();
@@ -201,13 +204,13 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
 /// `[=a=]` and `[.a.]` are an equivalence class and a collating symbol. The
 /// first is read; the others, an unknown class name, and a range that starts
 /// or ends on one are not read exactly, so the bracket takes any character.
-/// zsh has no `[=a=]` or `[.a.]`: with `zsh` set they are not elements, `[`
+/// zsh has no `[=a=]` or `[.a.]`. With `zsh` set they are not elements: `[`
 /// and `.` or `=` are plain members, and the first `]` closes the bracket.
 ///
 /// `dead` is as long as `chars`. A place past the first that a scan stepped
-/// on is marked in it: what follows such a place does not depend on where the
-/// scan began, so a scan that comes to a marked place is one that failed, and
-/// fails at once. A scan that closes leaves marks only before the next
+/// on is marked in it. What follows such a place does not depend on where
+/// the scan began. So a scan that comes to a marked place is one that
+/// failed, and fails at once. A scan that closes leaves marks only before the next
 /// bracket starts. This keeps a run of brackets that never close linear.
 pub(super) fn class(
     chars: &[char],

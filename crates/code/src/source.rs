@@ -12,12 +12,13 @@ pub(crate) struct Ancestor<'t> {
     pub(crate) field: Option<&'static str>,
 }
 
-/// Visit every node under `root`, in the order the code reads, without
-/// recursion so a deep tree cannot overflow the stack. `visit` is given the
-/// node, the field it fills in its parent, and the nodes above it (the root
-/// first). So no reader asks the tree for a node's parent, which walks it from
-/// the top. `visit` returns whether to go on. The walk stops where `budget` is
-/// spent.
+/// Visit every node under `root`, in the order the code reads.
+///
+/// The walk has no recursion, so a deep tree cannot overflow the stack.
+/// `visit` is given the node, the field it fills in its parent, and the nodes
+/// above it (the root first). So no reader asks the tree for a node's parent,
+/// which walks it from the top. `visit` returns whether to go on. The walk
+/// stops where `budget` is spent.
 pub(crate) fn walk<'t>(
     budget: &Budget,
     root: Node<'t>,
@@ -106,8 +107,10 @@ pub(crate) fn named_path(text: &str) -> Option<Arg> {
 }
 
 /// A read of a path that starts as `known` says and ends in something only
-/// known when it runs: the folder it is under, with the rest left open
-/// (`'/home/me/.ssh/id_' + n` is a file in `/home/me/.ssh/`). `None` when no
+/// known when it runs.
+///
+/// It is the folder the path is under, with the rest left open:
+/// `'/home/me/.ssh/id_' + n` is a file in `/home/me/.ssh/`. `None` when no
 /// folder is known.
 pub(crate) fn under(known: &str, code: &str) -> Option<Arg> {
     let end = known.rfind('/')? + 1;

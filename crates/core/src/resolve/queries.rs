@@ -79,9 +79,11 @@ impl Resolver {
     }
 
     /// Whether `path` is spelled from an administrative share (`\\host\C$`,
-    /// `\\host\ADMIN$`) the caller's own paths are not on: it is read as the
-    /// disk it may be, so a place of the caller's own that the disk has is not
-    /// where the share is, which is outside whatever the disk holds.
+    /// `\\host\ADMIN$`) the caller's own paths are not on.
+    ///
+    /// Such a share is read as the disk it may be. So a place of the caller's
+    /// own that the disk has is not where the share is. The share is outside,
+    /// whatever the disk holds.
     // Not API: a question the guards ask of the shares, which may change in
     // any release.
     #[doc(hidden)]
@@ -121,11 +123,12 @@ impl Resolver {
             .any(|landed| matches!(landed.loc.root, Root::Unc(_)))
     }
 
-    /// Whether `name` is the user whose home directory the caller gave: the
-    /// folder it is in has that name (`me` for `/home/me`, `C:\Users\me` and
-    /// `/Users/me`), without regard to case on a Mac and on Windows, where
-    /// the system takes none. `~me` is the home directory itself, not
-    /// another user's.
+    /// Whether `name` is the user whose home directory the caller gave.
+    ///
+    /// It is when the home directory is a folder of that name: `me` for
+    /// `/home/me`, `C:\Users\me` and `/Users/me`. Case does not count on a
+    /// Mac and on Windows, where the system takes none. `~me` is the home
+    /// directory itself, not another user's.
     // Not API: a question the guards ask of the home directory, which may
     // change in any release.
     #[doc(hidden)]
@@ -169,15 +172,22 @@ impl Resolver {
     }
 
     /// The words of what a link the caller named at or below `path` lands
-    /// on, for a tool that follows the links it meets (`grep -R`, `find -L`,
-    /// `chown -RL`, `shutil.copytree`): a key or a credential, a protected
-    /// path, the home directory, a folder holding it, the root of a disk, a
-    /// disk, a place only known when it runs, or a place that, read all the
-    /// way down, reaches a key. `None` when no link at or below it does, and
+    /// on, for a tool that follows the links it meets.
+    ///
+    /// Such a tool is `grep -R`, `find -L`, `chown -RL` or `shutil.copytree`.
+    /// What it lands on counts when it is any of:
+    ///
+    /// - a key or a credential, or a protected path;
+    /// - the home directory, or a folder holding it;
+    /// - the root of a disk, or a disk;
+    /// - a place only known when it runs;
+    /// - a place that, read all the way down, reaches a key.
+    ///
+    /// `None` when no link at or below it does. The guard asks no such thing
     /// for a tool that does not follow links (`grep -r`, `rm -rf`, `mv`,
-    /// `chown -R`), which the guard asks no such thing of. What each folder
-    /// holds is worked out once, when the tree is built, so this costs a
-    /// lookup for each part of the path, whatever the number of links.
+    /// `chown -R`). What each folder holds is worked out once, when the tree
+    /// is built. So this costs a lookup for each part of the path, whatever
+    /// the number of links.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]

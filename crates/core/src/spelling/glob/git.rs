@@ -31,10 +31,12 @@ pub(super) const GIT_ENTRIES: [&str; 18] = [
     "sequencer",
 ];
 
-/// Files deeper in `.git` whose loss hurts as much (a branch's tip, the
-/// repository's description, the last message, `stash`, which is the only
-/// reference to every stash entry, a pack): a name search of
-/// every folder that finds one of these takes history with it.
+/// Files deeper in `.git` whose loss hurts as much.
+///
+/// They are a branch's tip, the repository's description, the last message,
+/// `stash` and a pack. `stash` is the only reference to every stash entry. A
+/// name search of every folder that finds one of these takes history with
+/// it.
 pub(super) const GIT_FILES: [&str; 8] = [
     "description",
     "COMMIT_EDITMSG",
@@ -59,9 +61,12 @@ pub(super) const HEX: &str = "0123456789abcdef";
 /// The digits of an 8.3 short name's `~n` tail.
 pub(super) const TAIL_DIGITS: &str = "123456789";
 
-/// The 8.3 short names Windows gives the long names above on a drive that
-/// creates them (the system drive does by default): cmd matches its wildcards
-/// against these as well as the long names, which is why `*.pac` finds a pack.
+/// The 8.3 short names Windows gives the long names above, on a drive that
+/// creates them.
+///
+/// The system drive creates them by default. Cmd matches its wildcards
+/// against these as well as the long names, which is why `*.pac` finds a
+/// pack.
 /// A name of at most eight characters with an extension of at most three has
 /// none.
 pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
@@ -80,13 +85,19 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 ];
 
 /// Whether the name pattern `pattern` can match the name of something a
-/// repository's `.git` holds: one of its top-level entries (`HEAD`, `config`,
-/// `index`, `objects`, ...), a well-known file deeper in (`description`,
-/// `COMMIT_EDITMSG`, a branch named `main` or `master`), a well-known folder
-/// deeper in (`pack`, `heads`, `tags`, `remotes`, `origin`), or an object by
-/// the shape of its name: a loose object's folder (two hex digits), its file
-/// (thirty-eight) and a pack (`pack-` and forty hex digits, then `.pack` or
-/// `.idx`).
+/// repository's `.git` holds.
+///
+/// That is any of:
+///
+/// - one of its top-level entries (`HEAD`, `config`, `index`, `objects`,
+///   ...);
+/// - a well-known file deeper in (`description`, `COMMIT_EDITMSG`, a branch
+///   named `main` or `master`);
+/// - a well-known folder deeper in (`pack`, `heads`, `tags`, `remotes`,
+///   `origin`);
+/// - an object by the shape of its name: a loose object's folder (two hex
+///   digits), its file (thirty-eight), and a pack (`pack-` and forty hex
+///   digits, then `.pack` or `.idx`).
 ///
 /// It is for a search that goes into every folder below one (`del /s`, a
 /// recursive `Get-ChildItem`), which finds `.git`'s own files whatever folder
@@ -102,8 +113,8 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 /// - the 8.3 short names of the long ones are tried as well (`PACKED~1`,
 ///   `*.pac`, and the six hex digits and `~1` of a loose object's).
 ///
-/// A hex-shaped name is judged by shape: the pattern is asked whether it can
-/// match some string of that many hex digits, so `??`, `1*` and `*7*` are
+/// A hex-shaped name is judged by shape. The pattern is asked whether it can
+/// match some string of that many hex digits. So `??`, `1*` and `*7*` are
 /// told, and `bin`, `obj`, `*.tmp` and `*.log` are not. Only the names above
 /// are tried: a pattern that matches a branch with some other name (`dev`) is
 /// not told.
@@ -235,19 +246,21 @@ pub(super) const GIT_FOLDER_SHORT_NAME: &str = "GIT~1";
 /// [`can_match_git_entry`]).
 ///
 /// It is for a search that hands its pattern to the file system's own
-/// matching, as Windows PowerShell's `-Filter` does through `FindFirstFile`,
-/// which compares a pattern with the short name as well as the long one: `g*`,
-/// `*~1`, `GIT~?` and `?????` find `.git` there, though none matches the name
-/// `.git`.
+/// matching, as Windows PowerShell's `-Filter` does through `FindFirstFile`.
+/// That compares a pattern with the short name as well as the long one. So
+/// `g*`, `*~1`, `GIT~?` and `?????` find `.git` there, though none matches
+/// the name `.git`.
 #[must_use]
 pub fn can_match_git_short_name(pattern: &str) -> bool {
     can_match_cmd(pattern, [GIT_FOLDER_SHORT_NAME].iter(), &[], true)
 }
 
 /// Whether the name pattern `pattern`, handed to the file system's own
-/// matching (a `-Filter`), can match the `.git` folder: by its long name or
-/// its short one, read as cmd reads a wildcard (see [`can_match_git_entry`]),
-/// so `.gi<`, `<` and `.git"` find it.
+/// matching (a `-Filter`), can match the `.git` folder.
+///
+/// It may match by its long name or its short one, read as cmd reads a
+/// wildcard (see [`can_match_git_entry`]). So `.gi<`, `<` and `.git"` find
+/// it.
 #[must_use]
 pub fn can_match_git_folder(pattern: &str) -> bool {
     can_match_cmd(
@@ -285,9 +298,9 @@ pub(super) fn bits(of: Takes, holds: impl Fn(char) -> bool) -> Takes {
 /// Only a pattern that writes the `~` can match one: it takes a number of
 /// any length and may match the hashed form. One that does not (`*2024*`,
 /// `*cafe*`, `GI*`, `git*`, `*1`) is an ordinary pattern. A hashed name
-/// exists only once `GIT~1` to `GIT~4` are taken and every `*a*` would match
-/// it; and `git*` or `*1` matching `GIT~1` is no reason to judge the line
-/// risky, since PowerShell does not match short names and `cmd` skips a
+/// exists only once `GIT~1` to `GIT~4` are taken, and every `*a*` would
+/// match it. And `git*` or `*1` matching `GIT~1` is no reason to judge the
+/// line risky. PowerShell does not match short names, and `cmd` skips a
 /// folder a wildcard matches.
 pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
     let tokens = tokens(part, flavour, false);

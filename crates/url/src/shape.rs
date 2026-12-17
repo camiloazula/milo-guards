@@ -2,10 +2,12 @@
 //! two clients may read as two hosts.
 //!
 //! The host is always the one the parser read. What is looked for here is a
-//! spelling where the parser's reading and another client's could differ,
-//! which makes the URL unreadable: a backslash or a missing slash where the
-//! authority starts, a percent sign in the host, an IPv4 address spelled any
-//! way but four plain decimal numbers.
+//! spelling where the parser's reading and another client's could differ.
+//! Such a spelling makes the URL unreadable:
+//!
+//! - a backslash or a missing slash where the authority starts;
+//! - a percent sign in the host;
+//! - an IPv4 address spelled any way but four plain decimal numbers.
 
 /// The reason of a spelling that two clients may read as two hosts.
 pub(crate) const ODD: &str = "is spelled in a way clients read differently";
@@ -90,8 +92,10 @@ pub(crate) fn idna2003(host: &str) -> Option<String> {
     Some(mapped)
 }
 
-/// Four decimal numbers from 0 to 255 with no leading zero: the one spelling
-/// of an IPv4 address every client reads the same way. `010.0.0.1` is
+/// Whether `text` is four decimal numbers from 0 to 255 with no leading zero.
+///
+/// That is the one spelling of an IPv4 address every client reads the same
+/// way. `010.0.0.1` is
 /// `8.0.0.1` to the parser and to `inet_aton`, and `10.0.0.1` to a client
 /// that reads every number as decimal.
 fn plain_ipv4(text: &str) -> bool {

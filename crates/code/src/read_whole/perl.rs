@@ -12,26 +12,31 @@
 //!
 //! In the subset:
 //!
-//! - ASCII only, no control character but a line feed and a tab, no `#!`
-//!   line, no line that starts with `=` and a letter (a document), and no
-//!   `__END__` or `__DATA__`;
+//! - text: ASCII only, no control character but a line feed and a tab, no
+//!   `#!` line, no line that starts with `=` and a letter (a document), and
+//!   no `__END__` or `__DATA__`;
 //! - statements: an expression, `my` of `$x`, `@a`, `%h` or a list of them
 //!   with or without `=`, `if`/`elsif`/`else` and `unless` with blocks,
 //!   and the modifiers `if` and `unless`;
-//! - values: numbers, strings in `'…'`, strings in `"…"` with the escapes
-//!   `\n \t \r \0 \\ \" \$ \@ \e \a` and the names of what the code declared
-//!   (`$x`, `${x}`, `@a`, not followed by `[ { - : '`), parenthesised lists,
-//!   `=>` after a plain word, `$a[…]` and `$h{…}` of declared names;
+//! - values:
+//!   - numbers, strings in `'…'`;
+//!   - strings in `"…"` with the escapes `\n \t \r \0 \\ \" \$ \@ \e \a`,
+//!     and the names of what the code declared (`$x`, `${x}`, `@a`, not
+//!     followed by `[ { - : '`);
+//!   - parenthesised lists, `=>` after a plain word;
+//!   - `$a[…]` and `$h{…}` of declared names;
 //! - operators: arithmetic, `.`, `x` before a number, comparison, logical,
-//!   `?:`, assignment and `op=` to what `my` declared; `/` only after a
-//!   number, a `$name` or `)`;
-//! - calls, with the name called and never taken as a value: `print`,
-//!   `printf`, `say`, `sprintf`, `length`, `uc`, `lc`, `ucfirst`, `lcfirst`,
-//!   `join`, `reverse`, `abs`, `int`, `sqrt`, `sin`, `cos`, `atan2`, `exp`,
-//!   `log`, `hex`, `oct`, `ord`, `chr`, `index`, `rindex`, `substr`,
-//!   `scalar`, `defined`, `time`, `push`/`pop`/`shift`/`unshift` and
-//!   `sort` on a declared array, `keys`/`values` of a declared hash,
-//!   `exists`/`delete` of an element of one.
+//!   `?:`, assignment and `op=` to what `my` declared. A `/` comes only after
+//!   a number, a `$name` or `)`;
+//! - calls, with the name called and never taken as a value:
+//!   - `print`, `printf`, `say`, `sprintf`, `length`, `uc`, `lc`, `ucfirst`,
+//!     `lcfirst`, `join`, `reverse`;
+//!   - `abs`, `int`, `sqrt`, `sin`, `cos`, `atan2`, `exp`, `log`, `hex`,
+//!     `oct`, `ord`, `chr`;
+//!   - `index`, `rindex`, `substr`, `scalar`, `defined`, `time`;
+//!   - `push`/`pop`/`shift`/`unshift` and `sort` on a declared array;
+//!   - `keys`/`values` of a declared hash, `exists`/`delete` of an element
+//!     of one.
 //!
 //! Not in it: loops, `sub`, `package`, `use`, `require`, `do`, `eval`, `local`,
 //! `our`, `return`, `die`, `exit`, labels, quote-like operators, patterns,

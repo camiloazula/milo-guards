@@ -1,7 +1,7 @@
 //! What a tool of the repository is held to.
 
 use crate::code_text::{code_of, tokens, Token};
-use crate::dependencies::{dependencies, strip_comment, unquote};
+use crate::dependencies::{dependencies, strip_comment, unquote, Dependency};
 use crate::{crates, root, sources};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,8 +18,20 @@ pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 /// The support packages of the repository, by folder: unpublished members of
 /// the workspace that read files and start no process, so the gates build and
 /// test them with the crates. No crate depends on one in `[dependencies]` or
-/// `[build-dependencies]`.
-pub(crate) const SUPPORT: [&str; 1] = ["tools/repo-check"];
+/// `[build-dependencies]`; a crate's tests may name one in
+/// `[dev-dependencies]`.
+pub(crate) const SUPPORT: [&str; 2] = ["tools/repo-check", "tools/testkit"];
+
+/// Whether `dep` is a support package named in a `dev-dependencies` table,
+/// which no published build reads.
+pub(crate) fn is_support_dev(dep: &Dependency) -> bool {
+    dep.dev
+        && dep.path.as_deref().is_some_and(|path| {
+            SUPPORT
+                .iter()
+                .any(|support| path.trim_end_matches('/').ends_with(support))
+        })
+}
 
 /// The files of each tool that may start a process, by their path in it: no
 /// other Rust file of the tool names `process` at all.
@@ -394,7 +406,8 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
         check_support_package(support)?;
         support_names.push(support_name(support)?);
     }
-    // No crate builds on a tool or a support package.
+    // No crate builds on a tool; none builds on a support package but in its
+    // `[dev-dependencies]`, which a published build never reads.
     for name in crates()? {
         let manifest = read_path(root().join("crates").join(&name).join("Cargo.toml"))?;
         for dep in dependencies(&manifest) {
@@ -404,13 +417,21 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
                     || dep
                         .path
                         .as_deref()
-                        .is_some_and(|path| path.contains("tools/"))
+                        .is_some_and(|path| path.trim_end_matches('/').ends_with(**tool))
             });
             assert!(tool.is_none(), "crates/{name} depends on the tool {tool:?}");
+            let by_path = dep.path.as_deref().and_then(|path| {
+                SUPPORT
+                    .iter()
+                    .find(|s| path.trim_end_matches('/').ends_with(**s))
+            });
             let support = names
                 .iter()
                 .flatten()
-                .find(|n| support_names.iter().any(|s| s == **n));
+                .find(|n| support_names.iter().any(|s| s == **n))
+                .copied()
+                .or(by_path.copied())
+                .filter(|_| !dep.dev);
             assert!(
                 support.is_none(),
                 "crates/{name} depends on the support package {support:?}"

@@ -1,46 +1,49 @@
 //! Judges Python, JavaScript, Ruby or Perl code an agent runs directly: [`judge`].
 //!
 //! An agent runs code through a shell line (`python3 -c …`, `node -e …`),
-//! which the shell guard judges, but also through a tool that runs code with
-//! no shell around it: a Python tool, a notebook, a JavaScript sandbox. This
+//! which the shell guard judges. It also runs code through a tool with no
+//! shell around it: a Python tool, a notebook, a JavaScript sandbox. This
 //! guard takes such code as it is, with its [`Language`] and the [`Paths`]
-//! the agent works in, and says whether it is safe to run without asking, or
-//! risky and why.
+//! the agent works in. It says whether the code is safe to run without
+//! asking, or risky and why.
 //!
 //! The code is read by the code reader (`milo-guards-code`), which says what
 //! it is certain to do: the files it deletes, writes, reads and moves, the
 //! programs it starts, the code it runs. Each act is judged here against
-//! core's path model, as the shell guard judges the same act in the code a
-//! line hands an interpreter, with the same rule names and the same reasons:
+//! core's path model. The shell guard judges the same act in the code a line
+//! hands an interpreter in the same way, with the same rule names and the
+//! same reasons:
 //!
-//! - a delete or a move of anything beyond the workspace, the workspace
+//! - A delete or a move of anything beyond the workspace, the workspace
 //!   itself, a key, a startup file, the repository's history or a protected
-//!   path is [`Rule::Delete`]; a write there is [`Rule::Overwrite`]; a change
-//!   of permissions or owner there is [`Rule::Permissions`]; a write over a
-//!   disk is [`Rule::WipeDisk`];
-//! - a read of a key or a credential, or of a file the caller named as one
+//!   path is [`Rule::Delete`]. A write there is [`Rule::Overwrite`]. A
+//!   change of permissions or owner there is [`Rule::Permissions`]. A write
+//!   over a disk is [`Rule::WipeDisk`].
+//! - A read of a key or a credential, or of a file the caller named as one
 //!   with [`Paths::with_secrets`], is [`Rule::ReadSecret`], in the caller's
-//!   words;
-//! - code that starts a program or a shell command is [`Rule::RunProgram`]:
-//!   this guard does not judge the program, which is the shell guard's, and
-//!   the finding's `target` is the command as a line of the machine's shell
+//!   words.
+//! - Code that starts a program or a shell command is [`Rule::RunProgram`].
+//!   This guard does not judge the program, which is the shell guard's. The
+//!   finding's `target` is the command as a line of the machine's shell
 //!   ([`target_shell`] says which), for the caller to ask the shell guard
-//!   about; on Windows a target is only ever words that cmd and the C
-//!   runtime both read as themselves, and elsewhere the program has none. Code that starts a program
-//!   is never read whole, so it is always [`Rule::Unknown`] too: the target
-//!   says which program, and what the shell guard finds in it adds to the
-//!   answer, but a safe answer for every target never makes the code safe;
-//! - code that runs code it downloads is [`Rule::RunDownloaded`];
-//! - code the reader does not follow, or does not understand whole, is
-//!   [`Rule::Unknown`] when nothing worse is found in it, never safe; code
-//!   too long, too deep, that does not parse or that the reader stops on,
-//!   past the work its grammar may do for it, is [`Rule::Unreadable`].
+//!   about. On Windows a target is only ever words that cmd and the C
+//!   runtime both read as themselves; elsewhere the program has none. Code
+//!   that starts a program is never read whole, so it is always
+//!   [`Rule::Unknown`] too. The target says which program, and what the
+//!   shell guard finds in it adds to the answer. But a safe answer for every
+//!   target never makes the code safe.
+//! - Code that runs code it downloads is [`Rule::RunDownloaded`].
+//! - Code the reader does not follow, or does not understand whole, is
+//!   [`Rule::Unknown`] when nothing worse is found in it, never safe.
+//! - Code that cannot be read is [`Rule::Unreadable`]: too long, too deep,
+//!   not parsed, or stopped by the reader past the work its grammar may do
+//!   for it.
 //!
 //! Code read whole that does none of it is safe: `print(1)`,
 //! `console.log(1)`, `open('out.txt', 'w')` inside the workspace. Python
-//! looks for a module in the folder it runs in first, even with no `import`
-//! (an uncaught exception imports `traceback`), so Python is safe only when
-//! the working directory is the workspace's own.
+//! looks for a module in the folder it runs in first, even with no `import`,
+//! since an uncaught exception imports `traceback`. So Python is safe only
+//! when the working directory is the workspace's own.
 //!
 //! The guard only judges. What to do about each rule is the caller's policy.
 //!
@@ -90,31 +93,48 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 /// The rules code is judged by. Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time, so each caller decides what to do with
+/// caller's `match` at compile time. So each caller decides what to do with
 /// the new rule. [`Rule::ALL`] lists every rule. Each rule but
 /// [`RunProgram`](Rule::RunProgram) has the shell guard's wire name for the
 /// same act, and its reasons are the shell guard's for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
-    /// Deletes or moves away a path beyond the workspace, the workspace
-    /// itself, a folder holding it, a key, a startup file, the repository's
-    /// history, a path the caller protects (`Paths::protected`, in the
-    /// caller's words), or a path only known when the code runs.
+    /// Deletes or moves away a path it should not.
+    ///
+    /// That is any of:
+    ///
+    /// - a path beyond the workspace;
+    /// - the workspace itself, or a folder holding it;
+    /// - a key, a startup file, or the repository's history;
+    /// - a path the caller protects (`Paths::protected`), told in the
+    ///   caller's words;
+    /// - a path only known when the code runs.
     Delete,
     /// Writes over a disk, or deletes one.
     WipeDisk,
-    /// Writes to, makes or links to a file beyond the workspace, a key, a
-    /// startup file, a file a tool runs on its own (`.envrc`, a CI
-    /// workflow), the repository's history, a protected path, or a file only
-    /// known when the code runs.
+    /// Writes to, makes or links to a file it should not.
+    ///
+    /// That is any of:
+    ///
+    /// - a file beyond the workspace;
+    /// - a key, or a startup file;
+    /// - a file a tool runs on its own (`.envrc`, a CI workflow);
+    /// - the repository's history;
+    /// - a protected path;
+    /// - a file only known when the code runs.
     Overwrite,
     /// Changes the permissions or the owner of a path beyond the workspace or
     /// a sensitive one, or opens a file to everyone (`0o777`).
     Permissions,
-    /// Reads a key or a credential: a place core marks as holding one, a
-    /// secret the caller named in `Paths::secrets` (in the caller's words), a
-    /// disk, what the kernel serves, or a folder that holds the home
-    /// directory read all the way down.
+    /// Reads a key or a credential.
+    ///
+    /// That is a read of any of:
+    ///
+    /// - a place core marks as holding one;
+    /// - a secret the caller named in `Paths::secrets`, told in the caller's
+    ///   words;
+    /// - a disk, or what the kernel serves;
+    /// - a folder that holds the home directory, read all the way down.
     ReadSecret,
     /// Runs code it downloads (`import('https://…')`).
     RunDownloaded,
@@ -122,9 +142,9 @@ pub enum Rule {
     /// `os.system(…)`, `child_process.exec(…)`). This guard does not judge
     /// the program: that is the shell guard's, and a guard never depends on
     /// another. The finding's `target` is the command as a line for the
-    /// shell guard, in the machine's shell, which [`target_shell`] says: cmd
-    /// on a Windows machine (where `os.system`, `shell=True` and
-    /// `child_process.exec` run `cmd.exe`), a POSIX shell on any other.
+    /// shell guard, in the machine's shell, which [`target_shell`] says. That
+    /// is cmd on a Windows machine, where `os.system`, `shell=True` and
+    /// `child_process.exec` run `cmd.exe`. It is a POSIX shell on any other.
     ///
     /// - A command run in a shell is the line as the code wrote it.
     /// - A program started without a shell is its words, quoted for that
@@ -137,16 +157,18 @@ pub enum Rule {
     ///   target.
     /// - On Windows a target is only ever words that cmd and the C runtime
     ///   both read as themselves, bare or in plain double quotes for a
-    ///   space: a program whose words hold a character cmd reads as its own
-    ///   (`& | < > ( ) ^ % ! "`), a word only known when the code runs, code
-    ///   that may hand a shell a list, and the other shapes the design page
-    ///   lists have no target, and a second `unknown` says so.
+    ///   space. These have no target, and a second `unknown` says so:
+    ///   - a program whose words hold a character cmd reads as its own
+    ///     (`& | < > ( ) ^ % ! "`);
+    ///   - a word only known when the code runs;
+    ///   - code that may hand a shell a list;
+    ///   - the other shapes the design page lists.
     ///
     /// Code that starts a program is never inside the reader's strict
     /// subset, so this finding always comes with an
     /// [`Unknown`](Rule::Unknown) for the code. The target tells a caller
-    /// which program, to ask the shell guard about it and add what it finds;
-    /// it never makes the code safe: a safe answer for every target does not
+    /// which program, to ask the shell guard about it and add what it finds.
+    /// It never makes the code safe: a safe answer for every target does not
     /// mean the code is safe.
     RunProgram,
     /// Code the guard does not read: code the reader does not follow, a path,
@@ -262,11 +284,11 @@ pub fn judge(language: Language, code: &str, paths: &Paths) -> Assessment {
     let (outcome, mut budget) = judge::judge_within(language, code, paths, budget);
     let mut findings = outcome.findings;
     // With a link, a drive mount or a Windows home named, the code is also
-    // judged on each other set of the paths (`Paths::also_judged_on`), and
-    // every finding of each is kept: naming what only the disk can say never
+    // judged on each other set of the paths (`Paths::also_judged_on`). Every
+    // finding of each is kept, so naming what only the disk can say never
     // makes an answer less serious. Each other judging reads the code from
-    // what the one budget kept and draws from its work, so it does not
-    // multiply the work's bound; a reading stopped in any is the cautious
+    // what the one budget kept, and draws from its work. So it does not
+    // multiply the work's bound. A reading stopped in any is the cautious
     // answer of all.
     for other in paths.also_judged_on() {
         let (outcome, rest) = judge::judge_within(language, code, &other, budget);

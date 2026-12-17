@@ -19,12 +19,13 @@ impl Resolver {
         self.protected.first().map(|(_, words, _)| words.clone())
     }
 
-    /// The caller's words for a protected path that `path`, read literally
-    /// as [`named_secret`](Self::named_secret) reads it, is or is under: a
-    /// file API takes one literal path, so `app/[id]/x.json` is the protected
-    /// file of that name, which [`place`](Self::place) reads as a pattern.
-    /// `None` for a path no protected path is at, a device and a path known
-    /// only when it runs.
+    /// The caller's words for a protected path that `path` is or is under.
+    ///
+    /// `path` is read literally, as [`named_secret`](Self::named_secret)
+    /// reads it. A file API takes one literal path. So `app/[id]/x.json` is
+    /// the protected file of that name, which [`place`](Self::place) reads as
+    /// a pattern. `None` for a path no protected path is at, a device and a
+    /// path known only when it runs.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Protected, Resolver, Spelling};
@@ -92,25 +93,27 @@ impl Resolver {
 
     /// The caller's words for a secret it named (`Paths::secrets`) that
     /// `path` is, or is under, whatever [`place`](Self::place) answers for
-    /// it. `place` answers `Sensitive` with [`Sensitivity::Secret`] for such
-    /// a path, unless the caller also named it protected: then it answers
-    /// `Protected`, so a write or a delete keeps the protected finding, and a
+    /// it.
+    ///
+    /// `place` answers `Sensitive` with [`Sensitivity::Secret`] for such a
+    /// path, unless the caller also named it protected. Then it answers
+    /// `Protected`, so a write or a delete keeps the protected finding. A
     /// guard that judges a read asks this where `place` is `Protected`, so
     /// the read keeps the secret's. A guard may also ask it first, to give a
     /// read the caller's words where it has words of its own (a name that
     /// looks like a secret).
     ///
     /// A key or a credential of core's own under a path the caller protects
-    /// (`~/.ssh/id_rsa`, with `~/.ssh` protected) is `Protected` to `place`
-    /// too, for the same reason, and this gives its words (`your SSH keys`),
-    /// so a read of it is a read of the key.
+    /// is `Protected` to `place` too, for the same reason. An example is
+    /// `~/.ssh/id_rsa`, with `~/.ssh` protected. This gives its words (`your
+    /// SSH keys`), so a read of it is a read of the key.
     ///
-    /// The path is read literally: a wildcard is a character of the name, so
-    /// `app/[id]/secret.json` is the secret named at that path, and `.e*` is
-    /// a file named `.e*`, not the `.env` it can pick (what a pattern can
-    /// pick is [`picks_secret`](Self::picks_secret)'s). `None` for a path the
-    /// caller named no secret at, a device and a path known only when it
-    /// runs.
+    /// The path is read literally: a wildcard is a character of the name. So
+    /// `app/[id]/secret.json` is the secret named at that path. And `.e*` is
+    /// a file named `.e*`, not the `.env` it can pick. What a pattern can
+    /// pick is [`picks_secret`](Self::picks_secret)'s to say. `None` for a
+    /// path the caller named no secret at, a device and a path known only
+    /// when it runs.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Place, Protected, Resolver, Secret, Spelling};
@@ -169,19 +172,24 @@ impl Resolver {
         })
     }
 
-    /// The caller's words for a secret it named that `rest`, a relative path
-    /// written from a folder only known when it runs (after `cd "$x"`), can
-    /// name: one whose last names `rest` spells or, for a pattern, can pick,
-    /// part for part (`token.json` and `deploy/token.json` for
-    /// `/home/me/work/repo/deploy/token.json`), and a named folder `rest`
-    /// goes below (`keys/signing.pem` for a folder `keys`). The folder may
-    /// be anywhere, so the name is not read from it. A name that does not
-    /// spell the named path's own last name (`signing.pem` alone, for a
-    /// folder `keys`) is not counted: the folder would have to be that
-    /// folder, which every name could be. `.` and `..` are applied first, and
-    /// a `..` above the first name is dropped, the folder it climbs to being
-    /// one only known when it runs too. `None` for a path with a root, a
-    /// drive or a `~`, and when no secret is named.
+    /// The caller's words for a secret it named that `rest` can name.
+    ///
+    /// `rest` is a relative path written from a folder only known when it
+    /// runs (after `cd "$x"`). It can name:
+    ///
+    /// - a secret whose last names `rest` spells or, for a pattern, can pick,
+    ///   part for part. `token.json` and `deploy/token.json` both name
+    ///   `/home/me/work/repo/deploy/token.json`;
+    /// - a named folder `rest` goes below: `keys/signing.pem` for a folder
+    ///   `keys`.
+    ///
+    /// The folder may be anywhere, so the name is not read from it. A name
+    /// that does not spell the named path's own last name is not counted
+    /// (`signing.pem` alone, for a folder `keys`). The folder would have to
+    /// be that folder, which every name could be. `.` and `..` are applied
+    /// first. A `..` above the first name is dropped, since the folder it
+    /// climbs to is only known when it runs too. `None` for a path with a
+    /// root, a drive or a `~`, and when no secret is named.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Resolver, Secret};

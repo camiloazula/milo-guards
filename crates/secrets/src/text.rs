@@ -141,10 +141,12 @@ const LITERALS: [&str; 12] = [
 ];
 
 /// The words a stand-in is written with, with case, `_`, `-` and `.` left
-/// out: a closed list. A stand-in is one of these, alone or with the word the
-/// name ends in, and up to three digits (`example`, `changeme123`,
-/// `dummy_password`, `your_api_key_here`); never one of them followed by
-/// other characters, which is a value that begins with a word.
+/// out: a closed list.
+///
+/// A stand-in is one of these, alone or with the word the name ends in, and
+/// up to three digits: `example`, `changeme123`, `dummy_password`,
+/// `your_api_key_here`. It is never one of them followed by other
+/// characters, which is a value that begins with a word.
 const STEMS: [&str; 10] = [
     "changeme",
     "replaceme",
@@ -182,25 +184,27 @@ pub(crate) struct Standin<'a> {
     pub(crate) env_file: bool,
 }
 
-/// Whether `value` is a stand-in for a value. **A stand-in is recognised by
-/// the shape of the whole value, never by a prefix or by what it contains**;
-/// anything else is a value, since a password missed costs more than a mask
-/// too many. The shapes:
+/// Whether `value` is a stand-in for a value.
+///
+/// **A stand-in is recognised by the shape of the whole value, never by a
+/// prefix or by what it contains.** Anything else is a value, since a
+/// password missed costs more than a mask too many. The shapes:
 ///
 /// - **its own name**, all of it: `api_key=api_key`, `password=PASSWORD`,
 ///   `token=Token` (case, `_`, `-` and `.` left out on both sides);
 /// - **a literal**: `string`, `null`, `true`, …;
 /// - **a stem** of a closed list, alone or with the name's word, and up to
 ///   three digits: `changeme123`, `dummy_password`, `your_api_key_here`;
-/// - **a constant**, unquoted, not in an address and not on a line of an
-///   environment file (`NAME=value`, which has no constants): upper snake case, letters
-///   only (a trailing number of one or two digits is allowed): `DEFAULT_TOKEN`,
-///   `REPLACE_ME`. `K7X_93QZ_M2PL` is a value;
-/// - **a mask** (`****`, `xxxxxxxx`), **few characters** repeated
-///   (`abababab`), or **an elision**: a short head that ends in `_` or `-`
-///   (or is a key's capital letters, `AKIA`), and a run of `.`, `…`, `*`, `x`
-///   or `0` to the end: `sk-...`, `ghp_xxxxxxxx`. A visible head and tail
-///   around the dots (`ab...cd9X`) is a value;
+/// - **a constant**: upper snake case, letters only, with a trailing number
+///   of one or two digits allowed (`DEFAULT_TOKEN`, `REPLACE_ME`). It is
+///   unquoted, not in an address, and not on a line of an environment file
+///   (`NAME=value`, which has no constants). `K7X_93QZ_M2PL` is a value;
+/// - **a mask** (`****`, `xxxxxxxx`), or **few characters** repeated
+///   (`abababab`);
+/// - **an elision**: a short head and a run of `.`, `…`, `*`, `x` or `0` to
+///   the end (`sk-...`, `ghp_xxxxxxxx`). The head ends in `_` or `-`, or is a
+///   key's capital letters (`AKIA`). A visible head and tail around the dots
+///   (`ab...cd9X`) is a value;
 /// - **documented** by AWS: twenty or forty characters that end in `EXAMPLE` or
 ///   `EXAMPLEKEY`.
 pub(crate) fn is_placeholder(value: &str, context: &Standin<'_>) -> bool {

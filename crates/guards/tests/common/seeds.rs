@@ -2,7 +2,7 @@
 //! of its guard: what the fuzz targets start from (their seed corpus, which
 //! `tools/fuzz` writes from this), and what the gate's `tests/promises.rs`
 //! changes at random. A case file is read with the format every guard shares
-//! (`crates/core/tests/common/cases.rs`); its first word says the target and
+//! (`tools/testkit/src/cases.rs`); its first word says the target and
 //! how the text is judged, the machine a case names after its `@` is the
 //! nearest of [`super::promises::machine`]'s, and a case that names none is
 //! judged on the machine its runner judges it on.
@@ -18,16 +18,7 @@
     reason = "the case files are read from the repository, which no guard may do"
 )]
 
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::duplicate_mod,
-    reason = "the reader of the case files, written for the tests, which the shell \
-              guard's helpers (`super::promises`) include too"
-)]
-#[path = "../../../core/tests/common/cases.rs"]
-mod format;
+use milo_guards_testkit::cases as format;
 
 use std::collections::HashMap;
 use std::fs;

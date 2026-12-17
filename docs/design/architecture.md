@@ -23,7 +23,7 @@ Package names start with `milo-guards-`. Folder names drop the prefix.
 
 Beside the crates, `tools/grammar-check` is a tool of the repository: it holds
 the shell guard's grammars to how the real shells parse each line of its case
-files ([Shell](shell.md#the-grammars-beside-the-real-shells)). It starts
+files ([Shell](shell/grammars.md#the-grammars-beside-the-real-shells)). It starts
 processes, which no crate under `crates/` may, so it lives outside them, is
 never published, and is a package of its own that the workspace excludes,
 with its own `Cargo.lock`: no gate of the workspace builds it, and no release
@@ -305,8 +305,8 @@ A new guard is a new crate. Follow these steps.
 5. **Test it.** Write its safe inputs, and its risky inputs each with the
    rule it must break, in case files
    ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on core's shared reading of the format; core's `__testing`
-   module (a dev-dependency with the `__testing` feature) checks what is made
+   its `tests/common` on the shared reading of the format in `tools/testkit`;
+   core's `__testing` module (a dev-dependency with the `__testing` feature) checks what is made
    in Rust. Add a test that walks `Rule::ALL` and checks
    the wire names are what you documented. Add a `robust.rs` that feeds it
    noise and checks that it never panics.

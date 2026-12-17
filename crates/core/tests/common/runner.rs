@@ -41,10 +41,8 @@
     reason = "a test reads its case files from the crate's `tests/cases`"
 )]
 
-#[path = "cases.rs"]
-pub mod format;
-#[path = "guard_runner.rs"]
-mod guard_runner;
+pub use milo_guards_testkit::cases as format;
+use milo_guards_testkit::guard_runner;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};

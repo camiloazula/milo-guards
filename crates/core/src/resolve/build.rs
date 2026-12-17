@@ -94,8 +94,10 @@ impl Landing {
     }
 
     /// Whether `workspace` holds a mount's folder, or a link is named in it
-    /// or lands in or above it, so that a plain name in it may be a drive,
-    /// or go through a link, or be a name another link lends a key.
+    /// or lands in or above it.
+    ///
+    /// Then a plain name in it may be a drive, or go through a link, or be a
+    /// name another link lends a key.
     fn reaches_into(&self, workspace: &Workspace) -> bool {
         let budget = &self.budget;
         self.active
@@ -457,9 +459,9 @@ impl Resolver {
     /// not clear: a plain name there may be the secret. A workspace that
     /// holds a mount's folder is not clear either: a plain name there may
     /// be a drive (`c/Users` from `/mnt`). Nor is one the caller names a
-    /// link in, or one a link lands in or above (through other links or
-    /// not): a plain name there may go through the link to anywhere, or be
-    /// a name another link lends a key.
+    /// link in, or one a link lands in or above, through other links or not.
+    /// A plain name there may go through the link to anywhere, or be a name
+    /// another link lends a key.
     fn clear_of(&self, landed_cwd: &Loc, landing: &Landing) -> CwdClear {
         let own = |workspace: &Workspace| {
             !workspace.holds_sensitive

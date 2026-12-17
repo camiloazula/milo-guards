@@ -238,10 +238,11 @@ fn the_work_of_a_path_search_grows_with_its_pattern() {
 }
 
 /// The bound a guard that asks `path_can_reach_git_entry` of many folders
-/// holds the work to is written here: for each reading of the pattern,
-/// each token (and one more) costs the table (128), the folder's text, two
-/// times `.git` and a step, and six levels of the names and shapes of
-/// `.git` (400 steps each).
+/// holds the work to is written here.
+///
+/// Take each reading of the pattern. Each token, and one more, costs the
+/// table (128), the folder's text, two times `.git` and a step. It also
+/// costs six levels of the names and shapes of `.git` (400 steps each).
 
 #[test]
 fn the_work_of_a_path_search_is_the_one_written_here() {

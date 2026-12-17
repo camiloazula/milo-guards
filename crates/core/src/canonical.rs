@@ -5,13 +5,18 @@
 //! caller typed may differ only in it. A protected path, a key or a startup
 //! file is matched in either spelling.
 //!
-//! The tables are Unicode 17.0's, the version the shell guard's tables name:
-//! every character with a canonical decomposition but the Hangul syllables
-//! (which decompose by a rule), its full decomposition, and the canonical
-//! combining class of every character that has one. They were made from the
-//! Unicode Character Database's `UnicodeData.txt`, through the decompositions
-//! and combining classes Python 3.15's `unicodedata` holds, and the tests
-//! below hold them to the properties a decomposition has.
+//! The tables are Unicode 17.0's, the version the shell guard's tables name.
+//! They hold:
+//!
+//! - every character with a canonical decomposition, but the Hangul
+//!   syllables, which decompose by a rule;
+//! - its full decomposition;
+//! - the canonical combining class of every character that has one.
+//!
+//! They were made from the Unicode Character Database's `UnicodeData.txt`,
+//! through the decompositions and combining classes Python 3.15's
+//! `unicodedata` holds. The tests below hold them to the properties a
+//! decomposition has.
 
 mod classes;
 mod decomposed;

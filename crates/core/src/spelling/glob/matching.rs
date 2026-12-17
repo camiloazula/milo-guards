@@ -31,10 +31,14 @@ pub(super) fn can_match_cmd<'a>(
     })
 }
 
-/// The tokens of a cmd pattern and which of them can match nothing: a `?` in
-/// a run at the end or just before a `.`, a `.` followed by `*` or `?`
-/// (cmd's DOS dot, which can match nothing at the end of a name; any such dot
-/// is taken to, to err to Risky), and cmd's own `>` and `"` anywhere.
+/// The tokens of a cmd pattern, and which of them can match nothing.
+///
+/// These can match nothing:
+///
+/// - a `?` in a run at the end or just before a `.`;
+/// - a `.` followed by `*` or `?`. That is cmd's DOS dot, which can match
+///   nothing at the end of a name. Any such dot is taken to, to err to Risky;
+/// - cmd's own `>` and `"`, anywhere.
 pub(super) fn cmd_tokens(pattern: &str, dos: bool) -> (Vec<Token>, Vec<bool>) {
     let tokens = tokens_in(pattern, Flavour::Windows, false, dos);
     let mut optional: Vec<bool> = tokens
@@ -181,8 +185,8 @@ pub(super) fn settle(
 /// - `Posix`: `[!x]` and `[^x]` are any other character, and names compare
 ///   with case.
 /// - `Windows`: PowerShell has no negation, so `!` and `^` are members of the
-///   class; a backtick makes the next character itself (`` `* `` is a star);
-///   names compare without case, by the Unicode lower and upper case of each
+///   class. A backtick makes the next character itself (`` `* `` is a star).
+///   Names compare without case, by the Unicode lower and upper case of each
 ///   character, so that `ı` and `İ` count as an `i`.
 ///
 /// `hidden` says whether a wildcard can match a name's leading dot, as
@@ -201,13 +205,14 @@ pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden
     matches_case(pattern, name, flavour, hidden.into(), Case::Folded)
 }
 
-/// As [`matches()`] on POSIX, for a name that may be stored in other cases:
-/// whether the pattern, compared with case, matches the name with any of its
-/// characters in its lower or upper case, as a file system that ignores case
-/// may hold it. A character is taken when the pattern takes it, its lower
-/// case or its upper case, each read with case: `[!R]ules.md` matches
-/// `rules.md`, which a fold of both would refuse. On Windows names compare
-/// without case, as in [`matches()`].
+/// As [`matches()`] on POSIX, for a name that may be stored in other cases.
+///
+/// It says whether the pattern, compared with case, matches the name with
+/// any of its characters in its lower or upper case. A file system that
+/// ignores case may hold it so. A character is taken when the pattern takes
+/// it, its lower case or its upper case, each read with case. So
+/// `[!R]ules.md` matches `rules.md`, which a fold of both would refuse. On
+/// Windows names compare without case, as in [`matches()`].
 #[must_use]
 pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     if flavour == Flavour::Windows {
