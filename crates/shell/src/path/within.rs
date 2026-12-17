@@ -25,7 +25,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
     }
     // A relative path the file system provider names (`FileSystem::x`,
     // `Microsoft.PowerShell.Core\FileSystem::x`) is from the folder the line
-    // is in, as a plain one is; after a `cd` to another provider, or to a
+    // is in, as a plain one is. After a `cd` to another provider, or to a
     // place only known when it runs, where it lands is only known then.
     if shell == Shell::PowerShell {
         if let Some((qualifier, rest)) = text.split_once("::") {
@@ -143,11 +143,14 @@ pub(super) fn root_of_text(dir: &str) -> Root {
     }
 }
 
-/// The root of a folder spelled from two separators: a share
-/// (`\\server\share\x`, `\\?\UNC\server\share\x`) is its own root, a long
-/// path to a drive (`\\?\C:\x`) that drive's, and anything else (a device,
-/// a share with no name) has no root the guard can read. `None` for a folder
-/// that does not start so.
+/// The root of a folder spelled from two separators.
+///
+/// - A share (`\\server\share\x`, `\\?\UNC\server\share\x`) is its own root.
+/// - A long path to a drive (`\\?\C:\x`) has that drive's root.
+/// - Anything else (a device, a share with no name) has no root the guard
+///   can read.
+///
+/// The answer is `None` for a folder that does not start so.
 pub(super) fn share_root(dir: &str) -> Option<Root> {
     let separator = |c: char| matches!(c, '\\' | '/');
     let mut chars = dir.chars();
@@ -195,15 +198,17 @@ pub(crate) struct Found {
     pub(crate) whole: bool,
 }
 
-/// What a listing of `text` hands on, as paths the resolver reads: a
-/// pattern is handed on as written, so the resolver judges it as it would
-/// judge a delete of it (`..` applied, then what it can match), and with
-/// `recurses` also as what it finds at any depth below the folder it starts
-/// in, since its last part then matches in every folder below
-/// (`Get-ChildItem *.yaml -Recurse`); a filtered listing hands files inside
-/// its folder; a folder listed whole (`.`, `~`) hands everything in it,
-/// which is the folder itself and what it holds (see [`WHOLE`]), unless it
-/// is an item handed on as itself (`Get-Item`, not `whole`).
+/// What a listing of `text` hands on, as paths the resolver reads.
+///
+/// - A pattern is handed on as written. So the resolver judges it as it
+///   would judge a delete of it: `..` applied, then what it can match. With
+///   `recurses` it is also handed on as what it finds at any depth below the
+///   folder it starts in. Its last part then matches in every folder below
+///   (`Get-ChildItem *.yaml -Recurse`).
+/// - A filtered listing hands files inside its folder.
+/// - A folder listed whole (`.`, `~`) hands everything in it: the folder
+///   itself and what it holds (see [`WHOLE`]). The exception is an item
+///   handed on as itself (`Get-Item`, not `whole`).
 pub(crate) fn listed(text: &str, found: Found) -> Vec<String> {
     let Found {
         filtered,

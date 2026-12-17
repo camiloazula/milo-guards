@@ -112,13 +112,16 @@ pub(crate) fn on_admin_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `arg`, spelled from an administrative share of
-/// a server only known when it runs (`\\%COMPUTERNAME%\C$\x`,
-/// `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`), names: the machine's own
-/// name is not known to the guard, so such a share may be this machine's
-/// disk, and the path after it is that drive's path (an `ADMIN$` share is the
-/// Windows folder on `C:`). `None` for any other word, and when the path
-/// after the share is only known when it runs too.
+/// The path on the disk that `arg`, spelled from an administrative share,
+/// names.
+///
+/// The share is of a server only known when it runs
+/// (`\\%COMPUTERNAME%\C$\x`, `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`).
+/// The machine's own name is not known to the guard. So such a share may be
+/// this machine's disk, and the path after it is that drive's path. An
+/// `ADMIN$` share is the Windows folder on `C:`. The answer is `None` for any
+/// other word. It is `None` too when the path after the share is only known
+/// when it runs too.
 pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
     let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
         return None;
@@ -143,10 +146,10 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
         Admin::Disk(letter) => format!("{letter}:\\{path}"),
         Admin::Windows => format!("C:\\Windows\\{path}"),
     };
-    // A path after the share that is only known when it runs too, in a word
-    // of PowerShell or cmd, is that drive's path only known when it runs
-    // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`), read as a
-    // name below a folder only known when it runs is.
+    // In a word of PowerShell or cmd, the path after the share may be only
+    // known when it runs too. Then it is that drive's path only known when
+    // it runs: `\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`. It is read
+    // as a name below a folder only known when it runs is.
     if path.contains(['$', '%', '`']) {
         return (shell != Shell::Posix).then_some(Arg::Unknown(drive));
     }

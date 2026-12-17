@@ -19,12 +19,14 @@ pub(crate) enum Replaces {
 }
 
 impl ShellResolver {
-    /// The words of a file a tool runs on its own that a write to `arg`
-    /// is, in a workspace folder at any depth (`.envrc`,
-    /// `.github/workflows/ci.yml`); with `Replaces::Below`, one a recursive copy to it
-    /// can replace, so a folder that holds one counts too (`.github`).
-    /// `None` for any other path, and for one the shell reads another way
-    /// (a brace list, a device, a registry or other provider path).
+    /// The words for a file a tool runs on its own that a write to `arg` is.
+    ///
+    /// The file is in a workspace folder at any depth (`.envrc`,
+    /// `.github/workflows/ci.yml`). With `Replaces::Below`, it is one a
+    /// recursive copy to `arg` can replace. So a folder that holds one counts
+    /// too (`.github`). The answer is `None` for any other path. It is `None`
+    /// too for one the shell reads another way: a brace list, a device, a
+    /// registry or other provider path.
     pub(crate) fn startup(
         &self,
         arg: &Arg,
@@ -77,13 +79,17 @@ impl ShellResolver {
         }
     }
 
-    /// The caller's words for a protected path that a program which picks
-    /// the files it changes in the folder `arg` itself (a search, a patch,
-    /// an archive, a recursive copy) can reach there, run from `dir`: one
-    /// the folder is, is under or holds, whatever else the folder is (see
-    /// `ShellResolver::holds_protected`). `None` for a folder only known when it
-    /// runs and for one the shell reads another way (a brace list, a device,
-    /// a registry or other provider path), whose own place says what it is.
+    /// The caller's words for a protected path a program can reach in `arg`.
+    ///
+    /// The program picks the files it changes in the folder `arg` itself: a
+    /// search, a patch, an archive or a recursive copy. It runs from `dir`.
+    /// The protected path is one the folder is, is under or holds, whatever
+    /// else the folder is (see `ShellResolver::holds_protected`).
+    ///
+    /// The answer is `None` for a folder only known when it runs. It is
+    /// `None` too for one the shell reads another way: a brace list, a
+    /// device, a registry or other provider path. That folder's own place
+    /// says what it is.
     pub(crate) fn holds_protected(
         &self,
         dir: Option<&Arg>,

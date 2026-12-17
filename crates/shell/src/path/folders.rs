@@ -35,16 +35,24 @@ pub(super) const SYSTEM_SECRETS: [&[&str]; 23] = [
     &["System", "Library", "Keychains"],
 ];
 
-/// The paths in the home directory (`~/…`, `~\…` in a shell of Windows)
-/// that `arg` may be when it is a name below a folder only known when it
-/// runs: a word with a variable for a whole part of its path, or a directory
-/// stack entry for its first. The folder may be any, the home directory or
-/// one that holds it or sits below it, so the names after the first part
-/// only known when it runs are taken in each tail that may start at the home
-/// directory: all of them, the ones after the last such part, and the last
-/// [`MOST_TAIL`]. A part with a variable in it stays in a tail as it is, a
-/// name only partly known. Each `..` takes off the name before it, and with
-/// none to take off is dropped. Nothing for any other word, and when no name
+/// The paths in the home directory that `arg` may be, below an unknown folder.
+///
+/// The paths are spelled `~/…`, or `~\…` in a shell of Windows. The word
+/// `arg` is a name below a folder only known when it runs. That is a word
+/// with a variable for a whole part of its path, or a directory stack entry
+/// for its first.
+///
+/// The folder may be any: the home directory, or one that holds it or sits
+/// below it. So the names after the first part only known when it runs are
+/// taken in each tail that may start at the home directory:
+///
+/// - all of them;
+/// - the ones after the last such part;
+/// - the last [`MOST_TAIL`].
+///
+/// A part with a variable in it stays in a tail as it is, a name only partly
+/// known. Each `..` takes off the name before it, and with none to take off
+/// is dropped. The answer is empty for any other word, and when no name
 /// follows that part.
 pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Vec<String> {
     below_unknown_folder_then(arg, None, shell, windows)
@@ -82,9 +90,9 @@ pub(super) fn below_unknown_folder_then(
     let separators: &[char] = if posix { &['/'] } else { &['/', '\\'] };
     // The name of a server only known when it runs, and a share of it that
     // is named: what is below them is on the server, not in the home
-    // directory (a share that is a drive of this machine is read where the
-    // path is placed). A share that is only known when it runs may be the
-    // drive of this machine, so what is below it is read as below any folder
+    // directory. A share that is a drive of this machine is read where the
+    // path is placed. A share that is only known when it runs may be the
+    // drive of this machine. So what is below it is read as below any folder
     // only known when it runs. A POSIX line has no share unless it runs on
     // Windows (`windows`): `//` is a folder of the root there.
     let mut start = text.splitn(5, separators);
@@ -180,15 +188,19 @@ pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
     })
 }
 
-/// The most bytes of a path below a folder only known when it runs that are
-/// read for the paths in the home directory it may be: of a longer one, the
-/// last of them, behind a part only known when it runs when anything before
-/// them was (a path with more names than that holds no key).
+/// The most bytes of a path below an unknown folder that are read.
+///
+/// They are read for the paths in the home directory it may be. Of a longer
+/// path, the last bytes are read. A part only known when it runs stands
+/// before them when anything before them was one. A path with more names
+/// than that holds no key.
 pub(super) const MOST_TEXT: usize = 4096;
 
-/// `text` as it is read for [`below_unknown_folder`]: as it is, or, when it is
-/// longer than [`MOST_TEXT`], its end from a separator on, where a part only
-/// known when it runs stands for what was cut off when it held one.
+/// `text` as it is read for [`below_unknown_folder`].
+///
+/// It is read as it is, or, when it is longer than [`MOST_TEXT`], its end
+/// from a separator on. A part only known when it runs then stands for what
+/// was cut off, when that held one.
 pub(super) fn bounded(text: String, separators: &[char]) -> String {
     use crate::posix::OPAQUE;
     if text.len() <= MOST_TEXT {
@@ -263,11 +275,13 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
     out
 }
 
-/// `~alice/.ssh/id_rsa` as the paths it can be: the user's home directory is
-/// `/home/alice` or `/Users/alice`, and the root user's is `/root` or
-/// `/var/root`, as core reads them, and the rest of the word is below it; on
-/// a Windows machine (`windows`) it is `C:\Users\alice`. `None` for any other
-/// word, and for a directory stack entry (see [`stack_home`]).
+/// `~alice/.ssh/id_rsa` as the paths it can be.
+///
+/// The user's home directory is `/home/alice` or `/Users/alice`, and the
+/// root user's is `/root` or `/var/root`, as core reads them. The rest of
+/// the word is below it. On a Windows machine (`windows`) it is
+/// `C:\Users\alice`. The answer is `None` for any other word, and for a
+/// directory stack entry (see [`stack_home`]).
 pub(crate) fn user_homes(text: &str, windows: bool) -> Option<Vec<String>> {
     let user = text.strip_prefix('~')?;
     let (name, rest) = user.split_once('/').unwrap_or((user, ""));

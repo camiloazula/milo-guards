@@ -14,23 +14,26 @@ pub(crate) enum Access {
     /// PowerShell provider that is not the file system, so a device name
     /// there is never a harmful one.
     Content,
-    /// Reaches the item itself, in whatever provider the folder is: deletes,
-    /// moves, changes permissions or properties of, or creates it, and
-    /// `Set-Content`, `Add-Content`, `Clear-Content` and a copy or move's
-    /// destination, which the `Env:`, `Variable:`, `Function:` and `Alias:`
-    /// providers (content) and the registry (a key) take. In a provider other
-    /// than the file system `NUL` and `CON` are ordinary item names there, so
-    /// a device is read only where the folder is the file system.
+    /// Reaches the item itself, in whatever provider the folder is.
+    ///
+    /// It deletes, moves, changes permissions or properties of, or creates
+    /// it. It also covers `Set-Content`, `Add-Content`, `Clear-Content` and a
+    /// copy or move's destination. The `Env:`, `Variable:`, `Function:` and
+    /// `Alias:` providers take those as content, and the registry as a key.
+    /// In a provider other than the file system `NUL` and `CON` are ordinary
+    /// item names. So a device is read only where the folder is the file
+    /// system.
     Item,
 }
 
-/// Whether a device spelling written from `dir` is a device wherever `dir`
-/// is: in cmd and POSIX a `cd` is always to the file system. In PowerShell a bare
-/// `NUL` or `CON` is the device for a content write (which fails elsewhere)
-/// or after a `cd` to the file system; after a `cd` to the registry, `Env:`,
-/// or a place only known when it runs, it is an item's name, so it joins to
-/// where the `cd` went. PowerShell's `$null` is not a spelling at all (see
-/// [`Arg::Null`]).
+/// Whether a device spelling written from `dir` is a device wherever `dir` is.
+///
+/// In cmd and POSIX a `cd` is always to the file system. In PowerShell a
+/// bare `NUL` or `CON` is the device for a content write, which fails
+/// elsewhere. It is the device too after a `cd` to the file system. After a
+/// `cd` to the registry, `Env:`, or a place only known when it runs, it is
+/// an item's name. So it joins to where the `cd` went. PowerShell's `$null`
+/// is not a spelling at all (see [`Arg::Null`]).
 pub(super) fn device_in_any_folder(dir: Option<&Arg>, shell: Shell, access: Access) -> bool {
     if shell != Shell::PowerShell || access == Access::Content {
         return true;

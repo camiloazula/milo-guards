@@ -285,10 +285,10 @@ impl ShellResolver {
             },
             // The caller's own home directory, spelled with its name (`~me`),
             // is `~`. Another user's, in a POSIX shell, is a folder of the
-            // user that no spelling says, wherever the system keeps it: it
-            // is read as each place it may be, and lands where the most
-            // serious of them does, never as a path of the workspace, which
-            // the home of another user is not.
+            // user that no spelling says, wherever the system keeps it. It is
+            // read as each place it may be, and lands where the most serious
+            // of them does. It is never read as a path of the workspace, as
+            // the home of another user is not one.
             Start::Unknown => {
                 if let Some(rest) = self.own_home(text, shell) {
                     return place_core(Spelling::Home(rest), flavour);

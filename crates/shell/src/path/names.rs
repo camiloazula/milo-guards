@@ -6,20 +6,23 @@ use milo_guards_core::Flavour;
 use super::flavour;
 use crate::Shell;
 
-/// The name an entry stands as that a search or a filtered listing finds
-/// inside a folder (`find . -name '*.yaml'`, `Get-ChildItem -Filter`): which
-/// one, the line does not show, so it may be any entry at any depth below
-/// the folder. A name that is not a wildcard, a device or anything else a
-/// path is read as, so the entry is judged as a plain file in the folder,
-/// and then as what the folder holds. A path a line spells with it is read
-/// the same way (`rm ./…`), which costs only a finding where the folder
-/// holds a protected path.
+/// The name that stands for an entry a search or a filtered listing finds.
+///
+/// The search looks inside a folder (`find . -name '*.yaml'`,
+/// `Get-ChildItem -Filter`). The line does not show which entry it finds,
+/// so it may be any entry at any depth below the folder. This name is not a
+/// wildcard, a device or anything else a path is read as. So the entry is
+/// judged as a plain file in the folder, and then as what the folder holds.
+/// A path a line spells with it is read the same way (`rm ./…`). That costs
+/// only a finding where the folder holds a protected path.
 pub(crate) const FOUND: &str = "\u{2026}";
 
-/// The name that stands for a folder a search or a listing hands on whole
-/// (`find . -type f`, `ls`, `Get-ChildItem -Recurse`): the folder itself,
-/// judged as it is (a delete of it says so), and every entry below it,
-/// which may be a protected path the folder holds. Read as [`FOUND`] is.
+/// The name that stands for a folder a search or a listing hands on whole.
+///
+/// Examples are `find . -type f`, `ls` and `Get-ChildItem -Recurse`. It
+/// stands for the folder itself, judged as it is (a delete of it says so).
+/// It also stands for every entry below it, which may be a protected path
+/// the folder holds. It is read as [`FOUND`] is.
 pub(crate) const WHOLE: &str = "\u{22ef}";
 
 /// What a pattern whose last part matches in every folder below the one it
@@ -60,10 +63,11 @@ pub(super) fn marked_folder<'a>(text: &'a str, marker: &str) -> Option<&'a str> 
     Some(if folder.is_empty() { "/" } else { folder })
 }
 
-/// The parent folder a wildcard part can also pick, written as a path to
-/// read: a part that starts with a dot and matches `..` (`.*`, `.?`) is
-/// `..` in the shells whose patterns match it, so `cat .*/x` can read the
-/// folder above. `None` when no part can.
+/// The parent folder a wildcard part can also pick, written as a path to read.
+///
+/// A part that starts with a dot and matches `..` (`.*`, `.?`) is `..` in
+/// the shells whose patterns match it. So `cat .*/x` can read the folder
+/// above. The answer is `None` when no part can.
 pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     let flavour = flavour(shell);
     let mut start = 0;
@@ -91,11 +95,13 @@ pub(super) fn spelled_flavour(text: &str, flavour: Flavour) -> Flavour {
     }
 }
 
-/// The last name of `text`, a path as `shell`'s system spells it: after the
-/// last `/` (on Windows also `\`, and the drive of `C:name`), trailing
-/// separators left off; `None` for a path that ends in `..` or names no
-/// file (`/`, `C:`). The guard's own reading, the same on every host, where
-/// `std::path` reads a path by the rules of the host it runs on.
+/// The last name of `text`, a path as `shell`'s system spells it.
+///
+/// The name is after the last `/`, with trailing separators left off. On
+/// Windows it is also after the last `\`, and after the drive of `C:name`.
+/// The answer is `None` for a path that ends in `..` or names no file (`/`,
+/// `C:`). This is the guard's own reading, the same on every host. In
+/// contrast, `std::path` reads a path by the rules of the host it runs on.
 pub(crate) fn last_name(text: &str, shell: Shell) -> Option<&str> {
     let separators = flavour(shell).separators();
     let mut text = text.trim_end_matches(separators);
