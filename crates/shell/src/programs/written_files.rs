@@ -115,8 +115,8 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
 ///
 /// Only the files it names count. Whether it also writes files it does not
 /// name (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read for
-/// every unit of the line by `Checker::note_writes` (`detect/judge.rs`), from [`written_with`].
-/// That makes a later run of any file risky, wherever the line may be.
+/// every unit of the line from [`written_with`], by `Checker::note_writes` in
+/// `detect/judge.rs`. That makes a later run of any file risky, wherever the line may be.
 pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
     written_with(unit, None).0
 }
@@ -260,8 +260,9 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
 /// told from a file and its value (`a.txt x.ps1`), so any other operand is a
 /// file too. That holds for one only known when it runs as well:
 /// `Set-Content a.txt,$x y` names a file that cannot be placed (see
-/// `writes_by_cmdlet` in `detect/writes.rs`). Any operand is also a file when a parameter may
-/// have taken the first, and the guard cannot tell whether it takes a value.
+/// `writes_by_cmdlet` in `detect/writes.rs`). Any operand is also a file
+/// when a parameter may have taken the first, and the guard cannot tell
+/// whether it takes a value.
 fn content_files(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let mut files: Vec<Arg> = params

@@ -133,3 +133,68 @@ fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
     assert!(naming.is_empty(), "these readers name Split: {naming:?}");
     Ok(())
 }
+
+/// Whether `path`, relative to `crates/shell/src`, is a file of the rules
+/// or of the answers built on them: `detect`, `effect`, `located`,
+/// `explain`, and `lib.rs`, which joins the stages.
+fn judges(path: &Path) -> bool {
+    let first = path
+        .components()
+        .next()
+        .and_then(|part| part.as_os_str().to_str())
+        .unwrap_or_default();
+    let stem = first.strip_suffix(".rs").unwrap_or(first);
+    matches!(stem, "detect" | "effect" | "located" | "explain" | "lib")
+}
+
+/// The split stage reads a line into units before any rule runs, so it never
+/// imports from the rules. The code map says so, and this keeps it true: no
+/// file outside `detect/`, `effect/`, `located/`, `explain.rs` and `lib.rs`
+/// names `crate::detect`. What both stages need is in `programs/`.
+#[test]
+fn the_split_stage_never_names_the_rules() -> Result<(), String> {
+    let src = root().join("crates/shell/src");
+    let mut files = Vec::new();
+    sources(&src, &mut files)?;
+    assert!(!files.is_empty(), "no file under {}", src.display());
+    let mut naming = Vec::new();
+    for file in &files {
+        let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
+        if judges(relative) {
+            continue;
+        }
+        let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if text.contains("crate::detect") || text.contains("super::detect") {
+            naming.push(relative.display().to_string());
+        }
+    }
+    assert!(
+        naming.is_empty(),
+        "these files of the split stage name crate::detect; move what they need into \
+         programs/: {naming:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_rules_and_the_answers_are_told_from_the_split_stage() {
+    for judging in [
+        "detect.rs",
+        "detect/judge.rs",
+        "effect/reach.rs",
+        "located.rs",
+        "explain.rs",
+        "lib.rs",
+    ] {
+        assert!(judges(Path::new(judging)), "{judging}");
+    }
+    for splitting in [
+        "posix/command.rs",
+        "launch/add/outcomes.rs",
+        "programs/downloaders.rs",
+        "words/dotglob.rs",
+        "unit.rs",
+    ] {
+        assert!(!judges(Path::new(splitting)), "{splitting}");
+    }
+}

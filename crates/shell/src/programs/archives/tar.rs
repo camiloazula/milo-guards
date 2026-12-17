@@ -30,7 +30,7 @@ pub(crate) struct Tar {
     /// an option that may split into words when it runs (`-f $A`) is one
     /// too: a word after the first is a member.
     pub(crate) members: Vec<Arg>,
-    /// The commands it runs through a shell (see [`commands`]).
+    /// The commands it runs through a shell (see [`commands`](super::commands)).
     pub(crate) commands: Vec<Arg>,
     /// The archives it writes: the files `-f` (`--file`) names, when the
     /// mode makes, adds to or rewrites an archive (`-c`, `-r`, `-u`, `-A`,

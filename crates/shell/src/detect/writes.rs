@@ -1,5 +1,8 @@
 //! The rules about what a line writes: a write, a copy, `dd`, `New-Item`, and
 //! where a copy's sources land.
+//!
+//! The files each program names as the ones it writes are read in
+//! `programs/written_files.rs`.
 
 use std::collections::HashSet;
 
@@ -16,9 +19,10 @@ use milo_guards_core::spelling::glob;
 /// be any name.
 pub(super) const CONTENTS: &str = ".";
 
-/// The cmdlets whose files [`written_by`](crate::programs::written_files::written_by) reads from their operands, where a
-/// word in a list of paths is not told from a value: a file one of them names
-/// only when it runs may be any file.
+/// The cmdlets whose files
+/// [`written_by`](crate::programs::written_files::written_by) reads from
+/// their operands, where a word in a list of paths is not told from a value:
+/// a file one of them names only when it runs may be any file.
 pub(super) fn writes_by_cmdlet(unit: &Unit) -> bool {
     matches!(
         unit.key().as_deref(),

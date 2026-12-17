@@ -407,9 +407,9 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
 ///
 /// Each source is taken once, however often it is given. `None` when the
 /// paths the copies land at add up to more than
-/// [`crate::detect::MAX_LANDING_BYTES`]. Each is placed whole, so thousands
-/// of names into a folder (or an archive) thousands of bytes long would
-/// place gigabytes. With `None`, the files the command writes are not named.
+/// [`crate::programs::written_files::MAX_LANDING_BYTES`]. Each is placed
+/// whole, so thousands of names into a folder (or an archive) thousands of
+/// bytes long would place gigabytes. With `None`, the files the command writes are not named.
 pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool, bool)>> {
     let args = unit.args.as_slice();
     let mut found = Vec::new();

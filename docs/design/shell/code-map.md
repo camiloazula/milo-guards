@@ -35,33 +35,125 @@ One line for each `mod` in `lib.rs`.
 
 | Module | What it holds |
 | --- | --- |
-| `brace_expansion` | The words a POSIX shell makes of `{a,b}` and `{1..3}` |
 | `cmd` | The walk of a cmd line, with tree-sitter-batch |
 | `detect` | The rules: one file or folder per kind of risk |
-| `dotglob` | The options that let a wildcard match a leading dot |
 | `effect` | The `effect` answer: does the line only read, and where |
 | `explain` | The `explain` answer: the line as the rules saw it |
-| `extended_glob` | zsh's `extendedglob` and how a word reads under it |
 | `finding_message` | `Message`: a finding's reason and what to do instead |
-| `fish_words` | fish's words, spelled as the POSIX grammar reads them |
 | `git_bash` | A Windows program a POSIX line starts in Git Bash |
-| `gnu_long_options` | GNU long options, and the starts of them that GNU accepts |
-| `host_char_classes` | The characters a grammar reads by the host's C library |
 | `inline_code` | Code given inline to an interpreter (`python3 -c`) |
 | `launch` | Wrappers, interpreters and scripts: what a program runs |
 | `located` | Where in the line each finding is, for `locate` |
-| `parameter_trimming` | What `${x%p}`, `${x#p}` and `${x/p/w}` make of a value |
 | `path` | Where a path argument lands, by its spelling |
 | `posix` | The walk of a POSIX line, with tree-sitter-bash |
 | `powershell` | The walk of a PowerShell line, its aliases and parameters |
 | `pre_parse_limits` | The counts taken before a parse, and their limits |
-| `sed_script` | What a `sed` script runs, writes and reads |
+| `programs` | What the guard knows of a program, read by both the split and the rules |
 | `shell_startup` | Variables a shell runs later: `PS4`, `BASH_ENV` and more |
-| `source_text` | Small helpers over the text of the line |
 | `testing` | What only the crate's own tests read (`__testing`) |
 | `unit` | A unit, the walk that makes units, and its helpers |
 | `variable_values` | What a POSIX line sets its variables to |
-| `zip_env_options` | The options `zip` reads from `ZIPOPT` and `ZIP` |
+| `words` | Helpers that read one word as a shell does: braces, globs, trimming |
+
+## The split never imports the rules
+
+The split stage reads a line into units before any rule runs. So no file
+outside `detect/`, `effect/`, `located/`, `explain.rs` and `lib.rs` names
+`crate::detect`. What both stages need to know of a program is in
+`programs/`, and both import it from there. A test in
+`tools/repo-check/tests/code_map.rs` keeps this true.
+
+## `programs/`: what the guard knows of a program
+
+Each file holds one family of programs. It reads their arguments and
+says what they start, run or write. It judges nothing: the rules in
+`detect/` do.
+
+| File | What it holds |
+| --- | --- |
+| `programs/archives.rs`, `programs/archives/` | how `tar` and `zip` read their arguments; the commands they run through a shell |
+| `programs/builtins.rs` | `STARTS_NOTHING`: the shell builtins that start no program |
+| `programs/cloud_copies.rs` | how `rclone`, `gsutil` and `gcloud` name a local place; gcloud's release track |
+| `programs/downloaders.rs`, `programs/downloaders/` | `DOWNLOADERS`; how `curl`, `wget` and `aria2c` read their options, where they save, what they log |
+| `programs/editors.rs` | `EDITORS`; how `ex`, `vim` and their kin read their command line |
+| `programs/gnu_long_options.rs` | GNU long options, and the starts of them that GNU accepts |
+| `programs/item_cmdlets.rs` | which arguments of a PowerShell cmdlet name its items |
+| `programs/sed_script.rs` | what a `sed` script runs, writes and reads |
+| `programs/written_files.rs` | `written_by`: the files a program names as the ones it writes |
+| `programs/zip_env_options.rs` | the options `zip` reads from `ZIPOPT` and `ZIP` |
+
+What an interpreter or a wrapper runs is read in `launch/read/` instead,
+with the rest of the launch readers. That includes the option lists of
+Ruby and the JVM (`launch/read/interpreters/option_lists.rs`).
+
+## `words/`: reading one word
+
+`words/` holds helpers that read one word, or the text of the line, as a
+shell does. None walks a line or judges a command.
+
+| File | What it holds |
+| --- | --- |
+| `words/brace_expansion.rs` | the words a POSIX shell makes of `{a,b}` and `{1..3}` |
+| `words/dotglob.rs` | the options that let a wildcard match a leading dot |
+| `words/extended_glob.rs` | zsh's `extendedglob` and how a word reads under it |
+| `words/fish_words.rs` | fish's words, spelled as the POSIX grammar reads them |
+| `words/host_char_classes.rs` | the characters a grammar reads by the host's C library |
+| `words/parameter_trimming.rs` | what `${x%p}`, `${x#p}` and `${x/p/w}` make of a value |
+| `words/source_text.rs` | small helpers over the text of the line |
+
+## Where each program lives
+
+A program is read in one place and judged in others. This table names the
+files for the programs asked about most. To find another, search for its
+name in quotes (`"rsync"`).
+
+| Program | Read (what it runs, writes, reads) | Judged |
+| --- | --- | --- |
+| `curl` | `programs/downloaders.rs`, `programs/downloaders/saves.rs`, `programs/downloaders/tables.rs` | `detect/send/web.rs` (what it sends), `detect/secrets/fetchers.rs` (keys it reads), `detect/files/outputs.rs` (files its settings name) |
+| `wget` | the same as `curl` | the same as `curl` |
+| `git` | `launch/read/git.rs` (its own options, `submodule foreach`) | `detect/code.rs` and `detect/code/` (config, hooks, work tree); `effect/programs.rs` |
+| `tar` | `programs/archives/tar.rs`; the commands it runs, added in `launch/read/programs.rs` | `detect/archives.rs` (unpacks and writes), `detect/send/archives.rs` (packing a secret) |
+| `rm` | its operands, in `detect/files.rs` (`deleting`) | `detect/removes.rs` (`delete`, `delete_link`) |
+| `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`ssh_configuration`), `detect/send/tables.rs` (`scp`, `sftp`) |
+| `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
+| `python` | `launch/read/interpreters/names.rs`, `launch/read/interpreters/options.rs`; inline code in `inline_code/` | `detect/runs.rs` (a script it runs) |
+| `find` | `launch/read/find.rs`, `launch/read/find/` (what it searches and acts on); `-exec` in `launch/add/program_steps.rs` | `detect/files/handlers.rs` (`find_deletes`), `detect/listings.rs`; `effect/operands/listed_paths.rs` |
+| `sed` | `programs/sed_script.rs` (its script) | `detect/files/sed.rs` (`sed -i`) |
+
+## The rules' entry points
+
+`detect::judge::findings` runs the rules. Its steps are methods of
+`Checker` in `detect/judge.rs`: `note_writes`, `trace` (in `detect/send.rs`),
+`judge_units`, `judge_reads`, `judge_writes`, `add_unread` and `finish`.
+`judge_units` calls `judge_unit` (`detect.rs`) for each unit. That calls one
+method per kind of rule, each in its own file:
+
+| Method | File | What it judges |
+| --- | --- | --- |
+| `called` | `detect/secrets.rs` | a file PowerShell runs or dot-sources as the program |
+| `elevated` | `detect.rs` | `sudo` and the other programs that run as root |
+| `reads` | `detect.rs` | a shell that runs what it reads from its input |
+| `secrets` | `detect/secrets.rs` | the keys and credentials a program opens |
+| `ruby_loaders` | `detect/loads.rs` | the variables Ruby and Perl load code through |
+| `write_then_run` | `detect/runs.rs` | a script the line writes, then runs |
+| `program_then_run` | `detect/runs.rs` | a script run by its path |
+| `startup_then_run` | `detect/runs.rs` | a shell that runs a startup file (`BASH_ENV`) |
+| `files` | `detect/files.rs` | deleting, moving, copying, archiving and writing files |
+| `send` | `detect/send.rs` | sending a secret to another machine |
+| `data` | `detect/data.rs` | database clients and the tools that drop data |
+| `resources` | `detect/resources.rs` | containers, clusters, stacks and cloud resources |
+| `mounts` | `detect/containers_and_ssh.rs` | a container that mounts a path of this machine |
+| `builds` | `detect/containers_and_ssh/build.rs` | what an image build is sent |
+| `container_copy` | `detect/containers_and_ssh/copy.rs` | a copy into or out of a container |
+| `ssh_configuration` | `detect/containers_and_ssh.rs` | the files `ssh -F` and its kin read and write |
+| `system` | `detect/system.rs` | disks, permissions, shutting down |
+| `settings` | `detect/settings.rs` | services, the firewall and the system's settings |
+| `code` | `detect/code.rs` | git's commands and config, awk, expect, `AppleScript` |
+
+`files` dispatches again, by program, to methods in `detect/files.rs`,
+`detect/files/`, `detect/removes.rs`, `detect/writes.rs`,
+`detect/archives.rs` and `detect/editors.rs`. A finding is added by
+`Checker::add` in `detect/note_finding.rs`.
 
 ## The groups of `Split`
 
@@ -176,4 +268,6 @@ point, beside a folder with one file to a job.
 - **A wrapper** (a program that runs another): `launch/read/wrappers/`, and
   its program name in `launch/read/families.rs`.
 - **The options of a program**: an `OptionSpec` (`unit/option_spec.rs`); for
-  GNU long options, `gnu_long_options.rs`.
+  GNU long options, `programs/gnu_long_options.rs`.
+- **What both stages need to know of a program** (a list of names, how it
+  reads its arguments): a file of its family in `programs/`.

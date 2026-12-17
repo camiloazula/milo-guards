@@ -1,6 +1,8 @@
 //! The rules about `ex` and `vim`: the files they edit, the files their
 //! commands and options write, and the commands they run that the guard
 //! does not read.
+//!
+//! How they read their command line is in `programs/editors.rs`.
 
 use super::Checker;
 use crate::programs::editors::editor_line;

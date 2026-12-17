@@ -1,5 +1,5 @@
 //! The files a program writes by an option, or by a variable that names its settings: the AWS
-//! command line, the download tools, git and wget.
+//! command line, curl, wget and git.
 
 use super::copy_tools::{tool_operands, AWS_VALUED};
 use crate::detect::Checker;
