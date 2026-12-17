@@ -192,63 +192,9 @@ impl Checker<'_> {
         if is_plain_signal_zero(args) {
             return;
         }
-        let mut rest = args;
-        // The options are read as the shell's own loop reads them. `-s SIG`,
-        // `-n SIG`, `-sNAME` and `-nNUM` count at any point. A bare `-SIG`
-        // counts while no signal is named yet. A later bare one, `--`, or any
-        // other word ends them.
-        let mut named = false;
-        while let Some(text) = rest.first().and_then(Arg::known) {
-            let mut used = 1;
-            if matches!(text, "-s" | "-n") {
-                used = 2;
-            } else if text == "--" || text.len() < 2 || !text.starts_with('-') {
-                break;
-            } else if text.starts_with("--") {
-                // `--list` names signals, but only as the first word; later
-                // it is read like any other long option. A long option has
-                // its value, a name or a number, which is not read as an id
-                // either way.
-                if text == "--list" && rest.len() == args.len() {
-                    return;
-                }
-                rest = &rest[1..];
-                break;
-            } else {
-                let name = &text[1..];
-                // The listing options count only as the first word; later
-                // they are words the shell skips, and the ids are judged.
-                if matches!(name, "l" | "L") {
-                    if rest.len() == args.len() {
-                        return;
-                    }
-                    break;
-                }
-                let attached = name.starts_with('s')
-                    || (name.starts_with('n')
-                        && name[1..].starts_with(|c: char| c.is_ascii_digit()));
-                if !attached {
-                    // `-sNAME`, `-nNUM` are signals; anything else is a bare
-                    // one.
-                    // A bare signal once one is named, or a number past the
-                    // last signal, is not one: an id.
-                    let past_signals = name.bytes().all(|b| b.is_ascii_digit())
-                        && !is_signal_zero(name)
-                        && name
-                            .trim_start_matches('0')
-                            .parse::<u8>()
-                            .map_or(true, |number| number > 64);
-                    if named || past_signals {
-                        break;
-                    }
-                }
-            }
-            named = true;
-            rest = rest.get(used..).unwrap_or_default();
-        }
-        if rest.first().and_then(Arg::known) == Some("--") {
-            rest = &rest[1..];
-        }
+        let Some(rest) = kill_ids(args) else {
+            return;
+        };
         for arg in rest {
             match arg.known() {
                 // A job.
@@ -532,4 +478,67 @@ fn takeown_target(args: &[Arg]) -> Option<Arg> {
         .unbundled()
         .past_dashes();
     OptionArgs::read(args, spec).first_word_value(&["/f", "/F"])
+}
+
+/// The words of a `kill` line after its options: the ids it signals.
+///
+/// `None` for a line that only lists signals (`kill -l`, `kill --list`).
+fn kill_ids(args: &[Arg]) -> Option<&[Arg]> {
+    let mut rest = args;
+    // The options are read as the shell's own loop reads them. `-s SIG`,
+    // `-n SIG`, `-sNAME` and `-nNUM` count at any point. A bare `-SIG`
+    // counts while no signal is named yet. A later bare one, `--`, or any
+    // other word ends them.
+    let mut named = false;
+    while let Some(text) = rest.first().and_then(Arg::known) {
+        let mut used = 1;
+        if matches!(text, "-s" | "-n") {
+            used = 2;
+        } else if text == "--" || text.len() < 2 || !text.starts_with('-') {
+            break;
+        } else if text.starts_with("--") {
+            // `--list` names signals, but only as the first word; later
+            // it is read like any other long option. A long option has
+            // its value, a name or a number, which is not read as an id
+            // either way.
+            if text == "--list" && rest.len() == args.len() {
+                return None;
+            }
+            rest = &rest[1..];
+            break;
+        } else {
+            let name = &text[1..];
+            // The listing options count only as the first word; later
+            // they are words the shell skips, and the ids are judged.
+            if matches!(name, "l" | "L") {
+                if rest.len() == args.len() {
+                    return None;
+                }
+                break;
+            }
+            let attached = name.starts_with('s')
+                || (name.starts_with('n') && name[1..].starts_with(|c: char| c.is_ascii_digit()));
+            if !attached {
+                // `-sNAME`, `-nNUM` are signals; anything else is a bare
+                // one.
+                // A bare signal once one is named, or a number past the
+                // last signal, is not one: an id.
+                let past_signals = name.bytes().all(|b| b.is_ascii_digit())
+                    && !is_signal_zero(name)
+                    && name
+                        .trim_start_matches('0')
+                        .parse::<u8>()
+                        .map_or(true, |number| number > 64);
+                if named || past_signals {
+                    break;
+                }
+            }
+        }
+        named = true;
+        rest = rest.get(used..).unwrap_or_default();
+    }
+    if rest.first().and_then(Arg::known) == Some("--") {
+        rest = &rest[1..];
+    }
+    Some(rest)
 }

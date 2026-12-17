@@ -126,7 +126,6 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {
 /// leave none. One that may be `-sdel` (see [`may_be_option`]) may delete
 /// them. With the members comes whether only such an argument does.
 pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
-    let list = || Arg::Unknown("<files from a list>".to_string());
     let unread = may_be_option(args, shell, |start| {
         let start = start.to_ascii_lowercase();
         "-sdel".starts_with(&start) || start.starts_with("-sdel")
@@ -168,19 +167,7 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
             _ => {
                 positional += 1;
                 definite += usize::from(!may_be_switch(arg));
-                match positional {
-                    // The command: one that is not known may add.
-                    1 => {
-                        adds = arg.known().is_none_or(|text| {
-                            matches!(text.to_ascii_lowercase().as_str(), "a" | "u")
-                        });
-                    }
-                    2 => {}
-                    _ => members.push(match arg.known() {
-                        Some(text) if text.starts_with('@') => list(),
-                        _ => arg.clone(),
-                    }),
-                }
+                seven_zip_operand(positional, arg, &mut adds, &mut members);
                 continue;
             }
         };
@@ -206,14 +193,7 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
         {
             // `-i!pattern`, `-ir!pattern`, `-ir0!pattern`, `-i@list`.
             included = true;
-            match include_switch(text) {
-                Include::Pattern(pattern, recursion) => {
-                    recursive_members.push((Arg::Known(pattern.to_string()), recursion));
-                    members.push(Arg::Known(pattern.to_string()));
-                }
-                Include::List => members.push(list()),
-                Include::Nothing => {}
-            }
+            add_included(text, &mut members, &mut recursive_members);
         }
     }
     // Given no names and no `-i`, `a` and `u` pack everything under the
@@ -229,6 +209,43 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
         (members, !deletes)
     } else {
         (Vec::new(), false)
+    }
+}
+
+/// The members a list of `7z` names (`@list`) stands for: files the line
+/// does not show.
+fn seven_zip_list() -> Arg {
+    Arg::Unknown("<files from a list>".to_string())
+}
+
+/// Read the operand `arg` of `7z`, its `positional`th: the command, which
+/// says whether it `adds`, the archive, then the members.
+fn seven_zip_operand(positional: usize, arg: &Arg, adds: &mut bool, members: &mut Vec<Arg>) {
+    match positional {
+        // The command: one that is not known may add.
+        1 => {
+            *adds = arg
+                .known()
+                .is_none_or(|text| matches!(text.to_ascii_lowercase().as_str(), "a" | "u"));
+        }
+        2 => {}
+        _ => members.push(match arg.known() {
+            Some(text) if text.starts_with('@') => seven_zip_list(),
+            _ => arg.clone(),
+        }),
+    }
+}
+
+/// Add the members a `7z` `-i` switch `text` includes, and each pattern with
+/// how it is looked for in the folders below.
+fn add_included(text: &str, members: &mut Vec<Arg>, recursive_members: &mut Vec<(Arg, Recursion)>) {
+    match include_switch(text) {
+        Include::Pattern(pattern, recursion) => {
+            recursive_members.push((Arg::Known(pattern.to_string()), recursion));
+            members.push(Arg::Known(pattern.to_string()));
+        }
+        Include::List => members.push(seven_zip_list()),
+        Include::Nothing => {}
     }
 }
 

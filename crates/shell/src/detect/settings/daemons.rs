@@ -33,6 +33,10 @@ impl Checker<'_> {
     ///
     /// Stopping any other unit is everyday work (`stop docker`), and `--user`
     /// units are the user's own.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "a table of systemctl commands, one arm each"
+    )]
     pub(super) fn systemctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, SYSTEMCTL_SHORT, &SYSTEMCTL_LONG);
         let mut user = false;
@@ -451,28 +455,7 @@ impl Checker<'_> {
             self.launchctl_stops(rest);
             return;
         }
-        // `config system|user KEY VALUE` sets what launchd starts every
-        // service with, for good.
-        if sub == "config" {
-            if !rest.is_empty() {
-                self.add(
-                    Rule::SystemSettings,
-                    "changes how the system starts services",
-                    None,
-                );
-            }
-            return;
-        }
-        // `setenv NAME VALUE` and `unsetenv NAME` change what launchd gives
-        // every process it starts for the user, from then on.
-        if matches!(sub.as_str(), "setenv" | "unsetenv") {
-            if !rest.is_empty() {
-                self.add(
-                    Rule::SystemSettings,
-                    "changes environment variables of the user's later sessions",
-                    None,
-                );
-            }
+        if self.launchctl_defaults(&sub, rest) {
             return;
         }
         let paths: &[&Arg] = match sub.as_str() {
@@ -523,6 +506,36 @@ impl Checker<'_> {
                 paths.first().copied(),
             );
         }
+    }
+
+    /// Judge a `launchctl` command `sub` that sets what launchd starts every
+    /// service or process with; `false` when `sub` is no such command.
+    fn launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
+        // `config system|user KEY VALUE` sets what launchd starts every
+        // service with, for good.
+        if sub == "config" {
+            if !rest.is_empty() {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes how the system starts services",
+                    None,
+                );
+            }
+            return true;
+        }
+        // `setenv NAME VALUE` and `unsetenv NAME` change what launchd gives
+        // every process it starts for the user, from then on.
+        if matches!(sub, "setenv" | "unsetenv") {
+            if !rest.is_empty() {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes environment variables of the user's later sessions",
+                    None,
+                );
+            }
+            return true;
+        }
+        false
     }
 
     /// `kill signal target` and `stop label` end the process of a service.
