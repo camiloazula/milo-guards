@@ -1,0 +1,128 @@
+//! What the walk notes of the inline code a line runs: code it cannot read,
+//! imports, the files it reads and the working directory it sets.
+
+use std::rc::Rc;
+
+use milo_guards_core::reasons::UNREAD_FULLY;
+
+use crate::unit::split::{Importing, Runs, Split};
+use crate::unit::Arg;
+use crate::{inline_code, Finding, Rule, Shell};
+
+impl Split {
+    /// Note that code is given to an interpreter that the guard does not read
+    /// whole: the line is `unknown` unless it has a finding of its own.
+    pub(crate) fn unread_code(&mut self, code: &str) {
+        if self.output.unread.is_empty() {
+            self.place_unread();
+            self.output.unread.push(Self::unread_finding(code));
+        }
+    }
+
+    /// What inline code the guard does not read whole comes to.
+    pub(crate) fn unread_finding(code: &str) -> Finding {
+        Finding {
+            rule: Rule::Unknown,
+            reason: UNREAD_FULLY.to_string(),
+            target: Some(inline_code::shorten(code)),
+            instead: None,
+        }
+    }
+
+    /// Note inline Python read whole that imports a module, run from the
+    /// folder the line has moved to (see [`Output::importing`]).
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code notes an import")
+    )]
+    pub(crate) fn imports(&mut self, code: &str) {
+        let place = self.placing.placed_here();
+        self.output.importing.push(Importing {
+            dir: self.locations.dir.clone(),
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: self.depth.bodies > 0,
+            },
+            finding: Self::unread_finding(code),
+            place,
+            shell: Shell::Posix,
+            windows_only: false,
+            folder: true,
+        });
+    }
+
+    /// Note inline code read whole that imports nothing, in a body that runs
+    /// later (a loop, a function, a trap): whether it is read whole is
+    /// decided once the line is read, by what the line sets (see
+    /// [`Runs::late`]).
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code notes it")
+    )]
+    pub(crate) fn reads_later(&mut self, code: &str) {
+        if self.depth.bodies == 0 {
+            return;
+        }
+        let place = self.placing.placed_here();
+        self.output.importing.push(Importing {
+            dir: self.locations.dir.clone(),
+            runs: Runs {
+                repeated: self.depth.repeats > 0,
+                late: true,
+            },
+            finding: Self::unread_finding(code),
+            place,
+            shell: Shell::Posix,
+            windows_only: false,
+            folder: false,
+        });
+    }
+
+    /// Note a project a runner sets up from its file in `folder` (from where
+    /// the line is), whose code it runs: `unknown` when that folder is not
+    /// the workspace's, judged with the directories as an import is (see
+    /// [`Output::importing`]).
+    pub(crate) fn project_file(
+        &mut self,
+        folder: &Arg,
+        program: &str,
+        shell: Shell,
+        windows_only: bool,
+    ) {
+        let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
+        let place = self.placing.placed_here();
+        self.output.importing.push(Importing {
+            dir: Some(Rc::new(dir)),
+            runs: Runs {
+                repeated: false,
+                late: false,
+            },
+            finding: Finding {
+                rule: Rule::Unknown,
+                reason: "runs code from a project file outside the workspace".to_string(),
+                target: Some(format!("{program} {}", folder.text())),
+                instead: None,
+            },
+            place,
+            shell,
+            windows_only,
+            folder: true,
+        });
+    }
+
+    /// After the whole line is read: a value of a variable Ruby's tools read
+    /// that holds the folder the line is in is only known when it runs if the
+    /// line moves its folder anywhere, before it or after it, in a loop, a
+    /// function, a wrapper or a script it runs.
+    pub(crate) fn settle_ruby_pwd(&mut self) {
+        if self.cds.all > 0 || self.program_env.elsewhere_starts > 0 {
+            if let Some(value) = self.program_env.ruby_pwd.take() {
+                self.problem(
+                    Rule::Unknown,
+                    "sets a variable Ruby reads to a value with the working directory in it, and the line moves its folder",
+                    Some(&value),
+                );
+            }
+        }
+    }
+}

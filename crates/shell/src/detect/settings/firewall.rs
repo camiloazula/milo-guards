@@ -689,7 +689,7 @@ impl Checker<'_> {
             return None;
         }
         let mut texts = Vec::new();
-        for text in self.split.fed_to(at) {
+        for text in self.split.redirections.fed_to(at) {
             texts.push(text.known()?.to_string());
         }
         if let Some(key) = feeding(unit) {

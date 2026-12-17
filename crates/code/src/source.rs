@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::unit::{Arg, Budget};
+use crate::parse_budget::{Arg, Budget};
 
 /// A node above the one a [`walk`] is at, and the field it fills in its own
 /// parent.
@@ -15,8 +15,8 @@ pub(crate) struct Ancestor<'t> {
 /// Visit every node under `root`, in the order the code reads, without
 /// recursion so a deep tree cannot overflow the stack. `visit` is given the
 /// node, the field it fills in its parent, and the nodes above it (the root
-/// first), so no reader asks the tree for a node's parent, which walks it from
-/// the top; it returns whether to go on. The walk stops where `budget` is
+/// first). So no reader asks the tree for a node's parent, which walks it from
+/// the top. `visit` returns whether to go on. The walk stops where `budget` is
 /// spent.
 pub(crate) fn walk<'t>(
     budget: &Budget,
@@ -80,11 +80,11 @@ pub(crate) struct Parts {
     pub(crate) whole: bool,
 }
 
-/// The place a string names when the code hands it to a call, for a string
-/// that is one: an absolute path, one in the home directory, one that goes up
-/// from where the code runs, or a `file:` URL (whose path is the place, and
-/// is only known when it runs if it holds an escape). A bare name is the
-/// workspace's own, and the rest of the strings are words.
+/// The place a string names when the code hands it to a call, for a string that
+/// is one. That is an absolute path, one in the home directory, or one that
+/// goes up from where the code runs. It may also be a `file:` URL, whose path
+/// is the place, and is only known when it runs if it holds an escape. A bare
+/// name is the workspace's own, and the rest of the strings are words.
 pub(crate) fn named_path(text: &str) -> Option<Arg> {
     if text.contains('\n') {
         return None;

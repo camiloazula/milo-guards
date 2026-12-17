@@ -23,13 +23,13 @@
 //!   looks like; that it is understood is what makes finding none safe.
 //!
 //! The reader judges nothing. Whether a delete of a path is risky is the
-//! caller's, which turns an act into what it already judges: a delete is
-//! `rm -rf PATH`, a write a write to that path, a command line a script a
-//! shell reads. It does no I/O and reads no environment: a path is the text
-//! the code gives, never what is on disk, and the same code gives the same
-//! answer on every machine. Code it cannot read is not understood, never
-//! understood by default, and nothing it is given makes it panic or run past
-//! its limits (see [`MAX_DEPTH`], [`MAX_TREE_DEPTH`] and [`MAX_LEN`]).
+//! caller's to say. The caller turns an act into what it already judges. A
+//! delete is `rm -rf PATH`, a write is a write to that path, and a command line
+//! is a script a shell reads. It does no I/O and reads no environment: a path
+//! is the text the code gives, never what is on disk, and the same code gives
+//! the same answer on every machine. Code it cannot read is not understood,
+//! never understood by default, and nothing it is given makes it panic or run
+//! past its limits (see [`MAX_DEPTH`], [`MAX_TREE_DEPTH`] and [`MAX_LEN`]).
 //!
 //! ```
 //! use milo_guards_code::{read, understand, Act, Arg, Language, Understanding};
@@ -53,29 +53,31 @@
 //! assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Unknown(_))]));
 //! ```
 
+mod act_sink;
+mod argument_words;
 mod constants;
-mod fileop;
+mod file_ops;
 mod javascript;
 mod literals;
-mod names;
+mod node_kinds;
+mod parse_budget;
 #[cfg(feature = "perl")]
 mod perl;
+mod pre_parse_scan;
 mod python;
+mod read_whole;
 mod reader;
+mod resolved_names;
 #[cfg(feature = "ruby")]
 mod ruby;
-mod scan;
 #[cfg(any(feature = "ruby", feature = "perl"))]
-mod scripting;
-mod sink;
+mod ruby_perl_shared;
 mod source;
-mod strict;
 #[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
-mod unit;
-mod words;
 
+pub(crate) use self::argument_words::argument_lists;
 pub(crate) use self::constants::{Collapsed, Constants, Expansion, Holds, MAX_ROUNDS, MAX_STRING};
 pub(crate) use self::literals::{
     data_url, environment, foreign_module, join, judged_variable, kill, loads, mark_environment,
@@ -84,8 +86,7 @@ pub(crate) use self::literals::{
 pub use self::literals::{is_data_url, is_foreign_module};
 pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
-pub(crate) use self::words::argument_lists;
-pub use unit::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
+pub use parse_budget::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The languages whose code is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -120,9 +121,10 @@ pub enum Act {
     /// `shutil.make_archive` packs): judged as `grep -r` is, so a folder that
     /// holds a key, or the home directory, is a read of one.
     ReadTree(Arg),
-    /// A path handed to a call the reader does not know: it may read it,
+    /// A path handed to a call the reader does not know. The call may read it,
     /// write it or delete it, so the caller cannot take the code for
-    /// understood, unless the path is a key, which is judged as `cat PATH` is.
+    /// understood. A path that is a key is the exception: it is judged as `cat
+    /// PATH` is.
     Opaque(Arg),
     /// `mv FROM TO`.
     Move {
@@ -197,7 +199,7 @@ impl Reading {
 
 /// What `ask` answers of `code`, and what its parse did, given a budget of
 /// its own.
-fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, unit::Spent) {
+fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::Spent) {
     let budget = Budget::new(code.len());
     let answer = ask(&budget);
     (answer, budget.spent())
@@ -219,7 +221,7 @@ pub fn read(language: Language, code: &str) -> Reading {
 }
 
 /// [`read`], and what its parses did.
-pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, unit::Spent) {
+pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_budget::Spent) {
     counted(code, |budget| budget.read(language, code))
 }
 
@@ -236,7 +238,7 @@ impl Budget {
     /// budget: code whose reading is stopped is not understood.
     #[must_use]
     pub fn understand(&self, language: Language, code: &str) -> Understanding {
-        match strict::reads_whole(language, code, self) {
+        match read_whole::reads_whole(language, code, self) {
             Some(imports) if !self.is_spent() => Understanding::Understood { imports },
             _ => Understanding::NotUnderstood,
         }
@@ -245,7 +247,7 @@ impl Budget {
     /// [`understand_python2`] `code`, within what is left of this budget.
     #[must_use]
     pub fn understand_python2(&self, code: &str) -> Understanding {
-        match strict::reads_whole_python2(code, self) {
+        match read_whole::reads_whole_python2(code, self) {
             Some(imports) if !self.is_spent() => Understanding::Understood { imports },
             _ => Understanding::NotUnderstood,
         }
@@ -284,14 +286,15 @@ pub fn parses(language: Language, code: &str) -> bool {
     parses_counted(language, code).0
 }
 
-/// Why the reader does not parse `code` in `language` at all, in words, when
-/// it is code the grammar reads otherwise than the language does, or past
-/// what the grammar's scanner keeps: a heredoc's word it cannot hold, an
-/// embedded document it ends elsewhere, an escape the language reads longer,
-/// more literals and heredocs than it holds (Ruby), or, in JavaScript and
-/// Ruby, a space or blank past ASCII where the grammar's scanner may ask the
-/// host's C library about it (or a character past ASCII where it asks of a
-/// letter or a digit), which the libraries class differently. Code that is
+/// Why the reader does not parse `code` in `language` at all, in words. The
+/// reader refuses code the grammar reads otherwise than the language does, or
+/// code past what the grammar's scanner keeps. Examples are a heredoc's word it
+/// cannot hold, an embedded document it ends elsewhere, an escape the language
+/// reads longer, and more literals and heredocs than it holds (Ruby). In
+/// JavaScript and Ruby it also refuses a space or blank past ASCII where the
+/// grammar's scanner may ask the host's C library about it. The same goes for a
+/// character past ASCII where the scanner asks whether it is a letter or a
+/// digit. The libraries class these characters differently. Code that is
 /// stopped for the work its parse would take, or that nests too deeply, has
 /// none, and is told by [`Budget`] being spent.
 #[must_use]
@@ -300,28 +303,29 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
 }
 
 /// [`parses`], and what its parse did.
-pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.parses(language, code))
 }
 
-/// Whether `code` in `language` may hand a program it starts something to
-/// read on its input, which [`read`] does not give with the program: in
-/// Python a keyword argument `input` or `stdin` (`subprocess.run(['sh'],
-/// input=b'…')`), a `communicate` or `stdin` member, a `popen` given more
-/// than its command (`os.popen('sh', 'w')`) or a `['stdin']` subscript; in
-/// JavaScript an option `input`, `stdin` or `stdio` (`execSync('sh', { input:
-/// '…' })`), a `stdin` member or subscript (`child.stdin.write(…)`,
-/// `c['stdin']`), or a `stdin` taken apart (`const { stdin: s } = spawn(…)`). It is read loosely, by name, on
-/// any call: a caller asks it of code that starts a program, and takes a yes
-/// for "the program may be given input the line does not show". Code that does
-/// not parse may give input, and so may code whose parse is stopped.
+/// Whether `code` in `language` may hand a program it starts something to read
+/// on its input, which [`read`] does not give with the program. In Python that
+/// is a keyword argument `input` or `stdin` (`subprocess.run(['sh'],
+/// input=b'…')`), a `communicate` or `stdin` member, a `popen` given more than
+/// its command (`os.popen('sh', 'w')`), or a `['stdin']` subscript. In
+/// JavaScript it is an option `input`, `stdin` or `stdio` (`execSync('sh', {
+/// input: '…' })`), a `stdin` member or subscript (`child.stdin.write(…)`,
+/// `c['stdin']`), or a `stdin` taken apart (`const { stdin: s } = spawn(…)`).
+/// It is read loosely, by name, on any call: a caller asks it of code that
+/// starts a program, and takes a yes for "the program may be given input the
+/// line does not show". Code that does not parse may give input, and so may
+/// code whose parse is stopped.
 #[must_use]
 pub fn gives_input(language: Language, code: &str) -> bool {
     gives_input_counted(language, code).0
 }
 
 /// [`gives_input`], and what its parse did.
-pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_input(language, code))
 }
 
@@ -339,18 +343,21 @@ pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, unit
 ///   written out with `shell: true` is read where the call is read: the words
 ///   are joined into the script [`read`] gives.
 ///
-/// On POSIX a shell given a list runs the first word as the line and the
-/// rest as its arguments, which [`read`] gives as an [`Act::Script`] of the
-/// first word; on Windows the words are joined into the line, which no act
-/// gives, so a caller that writes a line for a Windows shell asks this. Code
-/// that does not parse may, and so may code whose parse is stopped.
+/// On POSIX a shell given a list runs the first word as the line and the rest
+/// as its arguments. [`read`] gives that as an [`Act::Script`] of the first
+/// word. On Windows the words are joined into the line, which no act gives. So
+/// a caller that writes a line for a Windows shell asks this. Code that does
+/// not parse may, and so may code whose parse is stopped.
 #[must_use]
 pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
     gives_shell_a_list_counted(language, code).0
 }
 
 /// [`gives_shell_a_list`], and what its parse did.
-pub(crate) fn gives_shell_a_list_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn gives_shell_a_list_counted(
+    language: Language,
+    code: &str,
+) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_shell_a_list(language, code))
 }
 
@@ -365,8 +372,8 @@ pub enum Understanding {
     /// the ones [`read`] gives.
     Understood {
         /// Whether the code may load a module, which looks in the folder the
-        /// code runs in first: all Python code does, with or without an
-        /// `import` (an uncaught exception imports `traceback`), so it is
+        /// code runs in first. All Python code may, with or without an
+        /// `import`: an uncaught exception imports `traceback`. So it is
         /// understood only when that folder is the caller's own. JavaScript
         /// that is understood has no import at all.
         imports: bool,
@@ -375,10 +382,10 @@ pub enum Understanding {
 
 /// Whether `code` is read whole: nothing in it is outside the allow-list.
 ///
-/// The code is held to a strict subset, the same for Python, JavaScript and
-/// Ruby. Ruby is held to more, and Perl to a smaller subset read from the
-/// text, because Perl's lexer reads a `/`, a `<` or a `{` by what comes before
-/// it. The crate's design page has the detail; the subset is:
+/// The code is held to a strict subset, for Python, JavaScript and Ruby alike.
+/// Ruby is held to more. Perl's lexer reads a `/`, a `<` or a `{` by what comes
+/// before it, so Perl is held to a smaller subset read from the text. The
+/// crate's design page has the detail. The subset:
 ///
 /// - it parses, and holds at least one statement;
 /// - its statements are expression statements, assignments to a plain name
@@ -398,38 +405,41 @@ pub enum Understanding {
 ///   and in JavaScript no member other than `length` and the methods on the
 ///   list.
 ///
-/// The list is an allow-list of what the grammar may hold, never a list of
-/// what is known to be dangerous: code with anything else in it is
-/// [`Understanding::NotUnderstood`] because the reader has no row for what it
-/// does, whatever [`read`] found in it.
+/// The list is an allow-list of what the grammar may hold, never a list of what
+/// is known to be dangerous. Code with anything else in it is
+/// [`Understanding::NotUnderstood`], whatever [`read`] found in it, because the
+/// reader has no row for what it does.
 #[must_use]
 pub fn understand(language: Language, code: &str) -> Understanding {
     understand_counted(language, code).0
 }
 
 /// [`understand`], and what its parse did.
-pub(crate) fn understand_counted(language: Language, code: &str) -> (Understanding, unit::Spent) {
+pub(crate) fn understand_counted(
+    language: Language,
+    code: &str,
+) -> (Understanding, parse_budget::Spent) {
     counted(code, |budget| budget.understand(language, code))
 }
 
 /// Whether `code` that Python 2 runs is read whole: the same subset as
 /// [`understand`] for [`Language::Python`], but with only `sys` and `errno` to
-/// import. `time` and `itertools` are shared files of Python 2's
-/// `lib-dynload`, which the import path reaches after the folder the code runs
-/// in, and `builtins` is no built-in module there (it is `__builtin__`), so a
-/// file of that name in the folder would run.
+/// import. `time` and `itertools` are shared files of Python 2's `lib-dynload`,
+/// which the import path reaches after the folder the code runs in. `builtins`
+/// is no built-in module there (it is `__builtin__`). So a file of one of those
+/// names in the folder would run.
 #[must_use]
 pub fn understand_python2(code: &str) -> Understanding {
     Budget::new(code.len()).understand_python2(code)
 }
 
-/// Whether Python, when it reads `code` as bytes (from its input, or the
-/// bytes literal given to `exec`, `eval` or `compile`), honours a coding
-/// declaration that decodes it to other text than the reader sees: it
-/// always reads the text as UTF-8. UTF-8 itself, and the ASCII-compatible
-/// encodings for a text that is all ASCII, read the same. Such code is not
-/// read: a caller that hands Python code its input does not take it for
-/// understood.
+/// Whether Python honours a coding declaration that decodes `code` to other
+/// text than the reader sees, when it reads the code as bytes. Python reads
+/// bytes from its input, or from the bytes literal given to `exec`, `eval` or
+/// `compile`. The reader always reads the text as UTF-8. UTF-8 itself, and the
+/// ASCII-compatible encodings for a text that is all ASCII, read the same. Such
+/// code is not read: a caller that hands Python code its input does not take it
+/// for understood.
 #[must_use]
 pub fn declares_other_encoding(code: &str) -> bool {
     python::declares_other_encoding(code)

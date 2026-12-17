@@ -44,9 +44,9 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     } else {
         Vec::new()
     };
-    split.begin_text(text, &[(&joined.text, edits)]);
+    split.placing.begin_text(text, &[(&joined.text, edits)]);
     read(split, &joined, depth);
-    split.end_text();
+    split.placing.end_text();
 }
 
 /// Read `joined`, a line with its backslash-newlines joined, into `split`.
@@ -73,7 +73,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         return;
     };
     split.note_grammar(depth, &tree);
-    split.text_read(!tree.root_node().has_error());
+    split.placing.text_read(!tree.root_node().has_error());
     // The grammar may read quotes that never close, and then says so; if it
     // does not, the scan above has misread the text, and what follows its
     // stopping place was not joined.
@@ -115,10 +115,10 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     walker.noted();
     walker.split.variables.declares_unread |= assigned.unread;
     for name in assigned.names {
-        walker.split.reassign(&name);
+        walker.split.variables.reassign(&name);
     }
     for name in assigned.looped {
-        walker.split.loop_variable(&name);
+        walker.split.variables.loop_variable(&name);
     }
     if walker.split.effect_only.on {
         environment(walker.split, tree.root_node(), text);
@@ -319,10 +319,10 @@ impl Walker<'_> {
     fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
         if self.split.placing.is_some() {
             let end = range.end;
-            let at = self.split.spot_in(self.source, range, arg, whole);
+            let at = self.split.placing.spot_in(self.source, range, arg, whole);
             // A `(D)` taken out after the word is the word's.
             if self.marks.contains(&end) {
-                self.split.spot_past_cut(at, end);
+                self.split.placing.spot_past_cut(at, end);
             }
             at
         } else {
@@ -387,7 +387,7 @@ impl Walker<'_> {
         }
         self.split.depth.branches += usize::from(background);
         if STATEMENTS.contains(&node.kind()) {
-            self.split.statement();
+            self.split.locations.statement();
             if std::mem::take(&mut self.awaiting) {
                 self.repeat_body(node);
             }
@@ -419,18 +419,18 @@ impl Walker<'_> {
         }
         if first.kind() == node_kinds::COMPOUND_STATEMENT {
             let at = self.split.begin_repeat(RepeatBody::Group);
-            self.split.repeat_until(at, Some(first.id()));
+            self.split.zsh_repeat.repeat_until(at, Some(first.id()));
         } else if first.kind() == node_kinds::COMMAND
             && first
                 .child_by_field_name("name")
                 .is_some_and(|name| bare_word(name, self.source, "do"))
         {
             let at = self.split.begin_repeat(RepeatBody::Do);
-            self.split.repeat_until(at, None);
+            self.split.zsh_repeat.repeat_until(at, None);
             self.split.zsh_repeat.do_next = true;
         } else {
             let at = self.split.begin_repeat(RepeatBody::Short);
-            self.split.repeat_until(at, Some(node.id()));
+            self.split.zsh_repeat.repeat_until(at, Some(node.id()));
         }
     }
 
@@ -447,7 +447,7 @@ impl Walker<'_> {
         self.split.left(node.id(), self.chain);
         // `! cd s && rm -rf ../x` runs `rm` when the `cd` failed.
         if node.kind() == node_kinds::NEGATED_COMMAND {
-            self.split.statement();
+            self.split.locations.statement();
         }
         self.split.depth.branches -= usize::from(background);
     }
@@ -464,7 +464,7 @@ impl Walker<'_> {
             // `GLOBIGNORE=x` on a line of its own, or after `export`: the
             // shell has it from here on.
             node_kinds::VARIABLE_ASSIGNMENT => {
-                self.split.note_assigned(true);
+                self.split.program_env.note_assigned(true);
                 self.assignment(node);
                 self.assigned(node, level);
             }
@@ -495,7 +495,7 @@ impl Walker<'_> {
             | node_kinds::C_STYLE_FOR_STATEMENT
             | node_kinds::FUNCTION_DEFINITION => self.compound_node(node, stage, level),
             node_kinds::PIPELINE => {
-                let pipeline = self.split.pipeline(stage);
+                let pipeline = self.split.output.pipeline(stage);
                 self.pipeline_in(node, pipeline, 0, level);
             }
             node_kinds::FILE_REDIRECT => {
@@ -535,14 +535,14 @@ impl Walker<'_> {
         // A statement's redirects are read in it: a write is placed at the
         // statement, and the commands it redirects hold it (see
         // `Split::hold_redirect`).
-        self.split.enter_command(node.byte_range());
+        self.split.placing.enter_command(node.byte_range());
         // When a redirect may fail the shell does not run the body, so what
         // it gives a variable is not surely what the variable holds.
         let fails = self.redirects_may_fail(node);
         self.with_failing(usize::from(fails), |walker| {
             walker.redirected(node, stage, level);
         });
-        self.split.leave_command();
+        self.split.placing.leave_command();
         self.redirected = outer;
         self.lost = outer_lost;
     }
@@ -555,7 +555,7 @@ impl Walker<'_> {
             .child_by_field_name("name")
             .filter(|_| node.kind() == node_kinds::FUNCTION_DEFINITION)?;
         let name = unit::text(&name, self.source);
-        self.split.define_function(name);
+        self.split.definitions.define_function(name);
         let opens = node
             .child_by_field_name("redirect")
             .is_some_and(|redirect| self.opens_by_folder(redirect));
@@ -711,7 +711,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(value, self.source))
                 .collect();
             let name = unit::text(&variable, self.source);
-            self.split.assign(name, first..end, &text.join(" "));
+            self.split.output.assign(name, first..end, &text.join(" "));
         }
     }
 

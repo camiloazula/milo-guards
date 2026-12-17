@@ -66,7 +66,7 @@ pub(crate) fn apply_all(
         );
     }
     // Code in an ANSI-C word is the text it decodes to.
-    let ansi = split.ansi_c_words();
+    let ansi = split.reading_shell.ansi_c_words();
     let pieces: Vec<Arg> = code
         .pieces
         .iter()
@@ -92,7 +92,7 @@ pub(crate) fn apply_all(
     // line, with no option and no environment around the interpreter, and
     // nothing in it outside the subset (see `milo_guards_code::understand`).
     let read = match pieces.as_slice() {
-        [Arg::Known(text)] if code.plain && !split.environment_set() => {
+        [Arg::Known(text)] if code.plain && !split.program_env.environment_set() => {
             let understood = if code.python2 {
                 budget(split, text).understand_python2(text)
             } else {
@@ -150,9 +150,9 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
         return;
     }
     // What the code does is placed at the word that holds it.
-    split.enter_code();
+    split.placing.enter_code();
     read_code(split, language, code, depth, unplaced);
-    split.leave_code();
+    split.placing.leave_code();
 }
 
 /// [`apply`], once the code is let be read.

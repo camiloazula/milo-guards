@@ -137,7 +137,7 @@ impl Walker<'_> {
         // `rm -rf ${GLOBIGNORE:=x}*git`: set while the words are expanded,
         // before the wildcard is.
         if self.holds_ignore_assignment(node) {
-            self.split.hide();
+            self.split.options.hide();
         }
         let assignments = variable_assignments(node);
         let mut nodes = argument_nodes(node);
@@ -170,8 +170,8 @@ impl Walker<'_> {
             .any(|assignment| self.sets_hiding(*assignment));
         // In front of a call to a function the line defines, it is set while
         // the body runs.
-        if prefixed && program.is_some_and(|name| self.split.defines_function(name)) {
-            self.split.hide_functions();
+        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
+            self.split.options.hide_functions();
         }
         let mut scope = CommandScope::open(self.split, prefixed, assignments.len());
         self.enter_assignments(&assignments, &called.program, &arguments.args);
@@ -300,7 +300,7 @@ impl Walker<'_> {
             && nodes.is_empty()
             && bare_word(name, self.source, "done")
         {
-            self.split.close_do();
+            self.split.zsh_repeat.close_do();
             return true;
         }
         false
@@ -333,7 +333,7 @@ impl Walker<'_> {
     /// shells the line starts later.
     fn note_environment_writes(&mut self, program: &Arg, args: &[Arg]) {
         if sets_globignore(program, args) {
-            self.split.hide();
+            self.split.options.hide();
         }
         if program
             .known()
@@ -386,7 +386,8 @@ impl Walker<'_> {
         // In front of git itself, a value written `$PWD` is expanded by the
         // shell that starts it; a function of the name may be run instead.
         let before_git = program.known().is_some_and(|name| {
-            (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
+            (name == "git" || name.starts_with("git-"))
+                && !self.split.definitions.defines_function(name)
         });
         let assigned = if before_git {
             Assigned::InFrontOfGit
@@ -431,7 +432,7 @@ impl Walker<'_> {
             ..
         } = arguments;
         let mut msys = MsysWords {
-            on_windows: self.split.on_windows(),
+            on_windows: self.split.platform.on_windows(),
             slashed: Vec::new(),
         };
         msys.fix(&mut args);
@@ -581,7 +582,8 @@ impl Walker<'_> {
         if unknown_value {
             return Some(unknown());
         }
-        let known = |text: &String| !(text.starts_with('~') && self.split.reassigned("HOME"));
+        let known =
+            |text: &String| !(text.starts_with('~') && self.split.variables.reassigned("HOME"));
         Some(match reading {
             Reading::Pattern(text) if known(&text) => vec![Arg::Known(text)],
             Reading::Either(hidden, rest) if known(&hidden) && known(&rest) => {
@@ -607,7 +609,7 @@ impl Walker<'_> {
     /// [`Self::command_node`]'s reading of the command.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.output.units.len();
-        let repeats = self.split.repeats_open();
+        let repeats = self.split.zsh_repeat.repeats_open();
         self.enter_command(node);
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
@@ -628,6 +630,7 @@ impl Walker<'_> {
             }
         });
         self.split
+            .output
             .nest(own.clone(), own.end..self.split.output.units.len());
         self.last_command = own.clone();
         let mut cursor = node.walk();
@@ -645,12 +648,12 @@ impl Walker<'_> {
                 self.split.opens_text(own.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
-                self.split.text_fed(own.clone(), text);
+                self.split.redirections.text_fed(own.clone(), text);
             }
         }
         self.split.end_repeats(repeats, self.chain);
         self.awaiting |= alone;
-        self.split.leave_command();
+        self.split.placing.leave_command();
     }
 
     /// Begin reading the command at `node`, for the ranges of the line's
@@ -665,7 +668,7 @@ impl Walker<'_> {
                 .as_ref()
                 .filter(|redirected| redirected.body == node.id())
                 .map_or_else(|| node.byte_range(), |redirected| redirected.range.clone());
-            self.split.enter_command(range);
+            self.split.placing.enter_command(range);
         }
     }
 
@@ -681,6 +684,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(&value, self.source))
                 .unwrap_or_default();
             self.split
+                .output
                 .assign(name, first..self.split.output.units.len(), value);
         }
     }
@@ -720,13 +724,13 @@ impl Walker<'_> {
                     .child_by_field_name("destination")
                     .and_then(|destination| self.spot(destination.byte_range(), &target, true));
                 // Placed at the substitution, with the word of its file.
-                self.split.enter_command(node.byte_range());
+                self.split.placing.enter_command(node.byte_range());
                 let mut unit = Unit::new(Shell::Posix, cat, vec![target], None);
                 if self.split.placing.is_some() {
                     unit.words = crate::located::Worded::new(None, vec![file]);
                 }
                 self.split.push(unit);
-                self.split.leave_command();
+                self.split.placing.leave_command();
             }
         }
     }

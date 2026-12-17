@@ -1,7 +1,7 @@
 //! What a literal in the code stands for: environment names, modes, signals and the modules a load names.
 
+use crate::parse_budget::Arg;
 use crate::source::shorten;
-use crate::unit::Arg;
 use crate::Act;
 
 /// Variables, by name, that make a program load code that is not its own or
@@ -233,13 +233,13 @@ pub fn is_data_url(specifier: &str) -> bool {
     data_url(specifier)
 }
 
-/// Whether the module `specifier` is loaded from outside the workspace: from
-/// the network (`https:`, `http:`) or a registry that downloads it (`jsr:`,
-/// `npm:`), or from a file that is not the workspace's own (an absolute path,
-/// one in the home directory, a `file:` URL, one that goes up from where the
-/// code runs). A relative `./x.js` and an installed package (`fs`,
-/// `node:fs`, `lodash`) are not. The reader finds code that loads one as an
-/// [`Act::Downloaded`] or an [`Act::Loads`]; this is the same answer for a
+/// Whether the module `specifier` is loaded from outside the workspace. That is
+/// from the network (`https:`, `http:`), or from a registry that downloads it
+/// (`jsr:`, `npm:`). It is also from a file that is not the workspace's own: an
+/// absolute path, one in the home directory, a `file:` URL, or one that goes up
+/// from where the code runs. A relative `./x.js` and an installed package
+/// (`fs`, `node:fs`, `lodash`) are not. The reader finds code that loads one as
+/// an [`Act::Downloaded`] or an [`Act::Loads`]; this is the same answer for a
 /// specifier a caller meets outside the code, such as a `--import` option.
 #[must_use]
 pub fn is_foreign_module(specifier: &str) -> bool {

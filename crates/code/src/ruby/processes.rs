@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::Arg;
+use crate::parse_budget::Arg;
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{Act, Language};
 
+use super::node_kinds;
 use super::strings::key_name;
 use super::Reader;
 
@@ -64,7 +65,7 @@ impl Reader<'_, '_> {
             // `x.instance_eval { … }`: the block is read where it is.
             return;
         };
-        if first.kind() == "string" {
+        if first.kind() == node_kinds::STRING {
             let parts = self.literal(*first, 1);
             if parts.whole {
                 self.act(Act::Code(Language::Ruby, parts.text));
@@ -83,14 +84,21 @@ impl Reader<'_, '_> {
     pub(super) fn spawn(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
         // An environment the program is given.
-        let environed = given.first().is_some_and(|first| first.kind() == "hash");
+        let environed = given
+            .first()
+            .is_some_and(|first| first.kind() == node_kinds::HASH);
         if environed {
             given = &given[1..];
         }
         let words: Vec<Node<'_>> = given
             .iter()
             .copied()
-            .filter(|arg| !matches!(arg.kind(), "pair" | "hash" | "block_argument"))
+            .filter(|arg| {
+                !matches!(
+                    arg.kind(),
+                    node_kinds::PAIR | node_kinds::HASH | node_kinds::BLOCK_ARGUMENT
+                )
+            })
             .collect();
         let before = self.reading.acts.len();
         self.command(&words, call);
@@ -102,18 +110,21 @@ impl Reader<'_, '_> {
     /// `[program, argv0]`.
     pub(super) fn command(&mut self, words: &[Node<'_>], call: Node<'_>) {
         let shown = crate::shorten(self.text(call));
-        if words.iter().any(|word| word.kind() == "splat_argument") {
+        if words
+            .iter()
+            .any(|word| word.kind() == node_kinds::SPLAT_ARGUMENT)
+        {
             self.act(Act::Script(Arg::Unknown(shown)));
             return;
         }
         match words {
             [] => {}
-            [single] if single.kind() != "array" => {
+            [single] if single.kind() != node_kinds::ARRAY => {
                 let script = self.arg(*single);
                 self.act(Act::Script(script));
             }
             [first, rest @ ..] => {
-                let program = if first.kind() == "array" {
+                let program = if first.kind() == node_kinds::ARRAY {
                     let mut cursor = first.walk();
                     let elements: Vec<Node<'_>> = first.named_children(&mut cursor).collect();
                     match elements.first() {
@@ -133,20 +144,20 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The options of a call that starts a program, for the acts it added
-    /// from `before` on: `chdir:` runs them from that directory, a file the
-    /// program's output or input is redirected to is written or read, and
-    /// an environment given makes them a program started with one.
+    /// The options of a call that starts a program, for the acts it added from
+    /// `before` on. `chdir:` runs them from that directory. A file the
+    /// program's output or input is redirected to is written or read. An
+    /// environment given makes them a program started with one.
     pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, environed: bool) {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in given {
             match arg.kind() {
-                "pair" => pairs.push(*arg),
-                "hash" => {
+                node_kinds::PAIR => pairs.push(*arg),
+                node_kinds::HASH => {
                     let mut cursor = arg.walk();
                     pairs.extend(
                         arg.named_children(&mut cursor)
-                            .filter(|n| n.kind() == "pair"),
+                            .filter(|n| n.kind() == node_kinds::PAIR),
                     );
                 }
                 _ => {}
@@ -172,10 +183,10 @@ impl Reader<'_, '_> {
                     // A redirect: `out: "f"`, `[:out, :err] => "f"`, `2 => "f"`,
                     // `out: ["f", "w"]`; `in:` is read.
                     let target = match value.kind() {
-                        "string" => Some(value),
-                        "array" => value
+                        node_kinds::STRING => Some(value),
+                        node_kinds::ARRAY => value
                             .named_child(0)
-                            .filter(|first| first.kind() == "string"),
+                            .filter(|first| first.kind() == node_kinds::STRING),
                         _ => None,
                     };
                     if let Some(target) = target {
@@ -206,7 +217,9 @@ impl Reader<'_, '_> {
     /// arguments, an environment first and options last among them.
     pub(super) fn popen(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
-        let environed = given.first().is_some_and(|first| first.kind() == "hash");
+        let environed = given
+            .first()
+            .is_some_and(|first| first.kind() == node_kinds::HASH);
         if environed {
             given = &given[1..];
         }
@@ -214,16 +227,20 @@ impl Reader<'_, '_> {
         let mut options: Vec<Node<'_>> = given.get(1..).unwrap_or_default().to_vec();
         let mut environed = environed;
         match given.first() {
-            Some(command) if command.kind() == "array" => {
+            Some(command) if command.kind() == node_kinds::ARRAY => {
                 let mut cursor = command.walk();
                 let mut elements: Vec<Node<'_>> = command.named_children(&mut cursor).collect();
-                if elements.first().is_some_and(|first| first.kind() == "hash") {
+                if elements
+                    .first()
+                    .is_some_and(|first| first.kind() == node_kinds::HASH)
+                {
                     elements.remove(0);
                     environed = true;
                 }
-                let (inner, words): (Vec<Node<'_>>, Vec<Node<'_>>) = elements
-                    .into_iter()
-                    .partition(|element| matches!(element.kind(), "pair" | "hash"));
+                let (inner, words): (Vec<Node<'_>>, Vec<Node<'_>>) =
+                    elements.into_iter().partition(|element| {
+                        matches!(element.kind(), node_kinds::PAIR | node_kinds::HASH)
+                    });
                 options.extend(inner);
                 if let [program] = words.as_slice() {
                     // `IO.popen(["ls"])` runs `ls` without a shell.

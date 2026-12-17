@@ -245,7 +245,7 @@ impl Checker<'_> {
         // directory, which that folder may be.
         // A word that starts as an option is read as the program reads its
         // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
-        let windows = scope.shell != Shell::Posix || self.split.on_windows();
+        let windows = scope.shell != Shell::Posix || self.split.platform.on_windows();
         // A share of a server only known when it runs may be this machine's
         // disk, and a folder only known when it runs below it is that
         // drive's (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).

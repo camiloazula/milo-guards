@@ -2,28 +2,29 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::Arg;
+use crate::parse_budget::Arg;
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{mode, named_path, path, read_path, writes, Act, Parts};
 
+use super::node_kinds;
 use super::strings::key_name;
 use super::Reader;
 
 impl Reader<'_, '_> {
     /// Whether the options a read (`File.read`, `readlines`, `foreach`) is
-    /// given open the file for writing, or may: a `mode` that is not a string
-    /// of a mode that only reads (a number is flags), `flags`, `open_args`,
-    /// or a hash only known when it runs, wherever they are given (`mode:`,
-    /// `:mode =>`, `{mode: …}`).
+    /// given open the file for writing, or may. Such options are a `mode` that
+    /// is not a string of a mode that only reads (a number is flags), `flags`,
+    /// `open_args`, or a hash only known when it runs. They count wherever they
+    /// are given (`mode:`, `:mode =>`, `{mode: …}`).
     pub(super) fn opens_for_write(&mut self, args: &[Node<'_>]) -> bool {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in args.iter().skip(1) {
             match arg.kind() {
-                "pair" => pairs.push(*arg),
-                "hash" => {
+                node_kinds::PAIR => pairs.push(*arg),
+                node_kinds::HASH => {
                     let mut cursor = arg.walk();
                     for child in arg.named_children(&mut cursor) {
-                        if child.kind() == "pair" {
+                        if child.kind() == node_kinds::PAIR {
                             pairs.push(child);
                         } else {
                             return true;
@@ -32,7 +33,10 @@ impl Reader<'_, '_> {
                 }
                 // A literal that is no hash is a length, an offset or a
                 // separator; any other value may be the hash of a mode.
-                "string" | "integer" | "nil" | "block_argument" => {}
+                node_kinds::STRING
+                | node_kinds::INTEGER
+                | node_kinds::NIL
+                | node_kinds::BLOCK_ARGUMENT => {}
                 _ => return true,
             }
         }
@@ -42,7 +46,7 @@ impl Reader<'_, '_> {
             };
             match key_name(key, self.src) {
                 "mode" => pair.child_by_field_name("value").is_none_or(|value| {
-                    value.kind() != "string"
+                    value.kind() != node_kinds::STRING
                         || self
                             .parts(value, 1)
                             .value()
@@ -74,11 +78,11 @@ impl Reader<'_, '_> {
             return;
         }
         let given = args.iter().skip(1).find_map(|arg| match arg.kind() {
-            "pair" => arg
+            node_kinds::PAIR => arg
                 .child_by_field_name("key")
                 .filter(|key| key_name(*key, self.src) == "mode")
                 .and_then(|_| arg.child_by_field_name("value")),
-            "hash" | "block_argument" => None,
+            node_kinds::HASH | node_kinds::BLOCK_ARGUMENT => None,
             _ => Some(*arg),
         });
         let write = match given {
@@ -94,12 +98,12 @@ impl Reader<'_, '_> {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in args.iter().skip(1) {
             match arg.kind() {
-                "pair" => pairs.push(*arg),
-                "hash" => {
+                node_kinds::PAIR => pairs.push(*arg),
+                node_kinds::HASH => {
                     let mut cursor = arg.walk();
                     pairs.extend(
                         arg.named_children(&mut cursor)
-                            .filter(|n| n.kind() == "pair"),
+                            .filter(|n| n.kind() == node_kinds::PAIR),
                     );
                 }
                 _ => {}
@@ -127,7 +131,7 @@ impl Reader<'_, '_> {
     /// The mode `chmod` is given: octal for a number.
     pub(super) fn mode_of(&mut self, node: Node<'_>) -> Arg {
         let text = self.text(node).to_string();
-        if node.kind() == "integer" {
+        if node.kind() == node_kinds::INTEGER {
             if let Some(octal) = mode(&text) {
                 return Arg::Known(octal);
             }

@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::Arg;
+use crate::parse_budget::Arg;
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{path, read_path, Act, Parts};
 
+use super::node_kinds;
 use super::shape::Shape;
 use super::Reader;
 
@@ -34,7 +35,7 @@ impl Reader<'_, '_> {
         });
         let target = args[2];
         // A reference to a name is an in-memory file.
-        let memory = target.kind() == "refgen_expression";
+        let memory = target.kind() == node_kinds::REFGEN_EXPRESSION;
         match base.as_deref() {
             Some("<") => {
                 if !memory {
@@ -168,7 +169,7 @@ impl Reader<'_, '_> {
                 .filter(|expression| {
                     matches!(
                         expression.kind(),
-                        "string_literal" | "interpolated_string_literal"
+                        node_kinds::STRING_LITERAL | node_kinds::INTERPOLATED_STRING_LITERAL
                     )
                 });
             let program = match program {
@@ -178,7 +179,7 @@ impl Reader<'_, '_> {
             let mut words = vec![program];
             // The first word of the list is the name the program is given.
             let rest = match call.args.split_first() {
-                Some((first, rest)) if first.kind() != "array" => rest,
+                Some((first, rest)) if first.kind() != node_kinds::ARRAY => rest,
                 _ => call.args.as_slice(),
             };
             for word in rest {
@@ -197,7 +198,12 @@ impl Reader<'_, '_> {
         let shown = crate::shorten(self.text(call));
         match words {
             [] => {}
-            [single] if !matches!(single.kind(), "array" | "anonymous_array_expression") => {
+            [single]
+                if !matches!(
+                    single.kind(),
+                    node_kinds::ARRAY | node_kinds::ANONYMOUS_ARRAY_EXPRESSION
+                ) =>
+            {
                 let script = self.arg(*single);
                 self.act(Act::Script(script));
             }

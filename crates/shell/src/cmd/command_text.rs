@@ -166,7 +166,7 @@ pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
         // A PowerShell line that starts this cmd may have changed it
         // (`$env:TEMP = …`, `Set-Item Env:TEMP …`): cmd is handed the
         // session's environment.
-        if split.reassigned(name) || split.reassigned(&format!("env:{name}")) {
+        if split.variables.reassigned(name) || split.variables.reassigned(&format!("env:{name}")) {
             return None;
         }
         value.push_str(place(name)?);

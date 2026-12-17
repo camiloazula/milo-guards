@@ -384,7 +384,7 @@ impl Checker<'_> {
     /// text fed to it, and what the stage before it says. Also whether that
     /// is more than the line shows.
     pub(super) fn passed_on(&mut self, producer: usize) -> (Vec<Arg>, bool) {
-        let mut texts: Vec<Arg> = self.split.fed_to(producer).cloned().collect();
+        let mut texts: Vec<Arg> = self.split.redirections.fed_to(producer).cloned().collect();
         let up = self.upstream(producer);
         texts.extend(up.texts);
         let mut unseen = up.unseen;
@@ -533,7 +533,8 @@ impl Checker<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(at, unit)| {
-                    unit.form.bare_exec && (fed.contains(at) || split.fed_to(*at).next().is_some())
+                    unit.form.bare_exec
+                        && (fed.contains(at) || split.redirections.fed_to(*at).next().is_some())
                 })
                 .map(|(at, _)| at)
                 .collect()
@@ -552,7 +553,8 @@ impl Checker<'_> {
             .collect();
         for exec in execs {
             up.unseen |= self.file_fed(exec);
-            up.texts.extend(self.split.fed_to(exec).cloned());
+            up.texts
+                .extend(self.split.redirections.fed_to(exec).cloned());
         }
         if let Some(inherited) = &self.data.inherited {
             up.texts.extend(inherited.texts.iter().cloned());
@@ -582,7 +584,8 @@ impl Checker<'_> {
                     up.unseen = true;
                 }
                 if current != at {
-                    up.texts.extend(self.split.fed_to(current).cloned());
+                    up.texts
+                        .extend(self.split.redirections.fed_to(current).cloned());
                 }
                 let mut stage = self
                     .split

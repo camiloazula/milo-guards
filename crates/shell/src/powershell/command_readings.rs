@@ -128,7 +128,7 @@ impl Walker<'_> {
         let at = unit.stage;
         let scope = self.add_unit(node, key.as_deref(), unit);
         if let Some(scope) = scope {
-            self.split.leave_variables(&scope);
+            self.split.program_env.leave_variables(&scope);
         }
         if stops {
             // `ForEach-Object Kill` stops each process it is handed, as a
@@ -192,7 +192,7 @@ impl Walker<'_> {
             }
         }
         let scope = (key == Some("start-process")).then(|| {
-            let scope = self.split.variables_mark();
+            let scope = self.split.program_env.variables_mark();
             self.start_environment(node, &mut unit);
             scope
         });

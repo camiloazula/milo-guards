@@ -66,7 +66,14 @@ One line for each `mod` in `lib.rs`.
 ## The groups of `Split`
 
 `Split` (`unit/split.rs`) is the walk's state. Each field is a group of
-what belongs together. Its type is in `unit/split/`, in the file named here.
+what belongs together. A method that needs one group is on that group's
+type, so a call says which state it touches: `split.options.hide()`,
+`split.locations.places()`. `Split`'s own methods are the steps that join
+groups: `push`, `problem`, `write_at`, `begin_body` and more.
+
+`unit/split.rs` holds the struct and a table of the groups: what each
+holds and who reads it. Each group's type, with its methods, is in
+`unit/split/state/`, in the file named here.
 
 - `work` (`work_counts.rs`): how much work the walk did, against its limits.
 - `platform` (`platform.rs`): what the caller and the line say of the machine.
@@ -88,11 +95,32 @@ what belongs together. Its type is in `unit/split/`, in the file named here.
 - `cds` (`cds.rs`): the `cd`s read, and where each is among the units.
 - `zsh_repeat` (`zsh_repeat.rs`): zsh's `repeat` bodies.
 - `effect_only` (`effect_only.rs`): what only `effect` reads.
-- `placing` (`located/`): the ranges `locate` asks for; empty otherwise.
+- `placing` (`located/ranges.rs`, type `Ranges`): the ranges `locate` asks
+  for; empty otherwise.
 - `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
 
-The other files in `unit/split/` are `impl Split` blocks: steps that use
-more than one group.
+`unit/split/state/` also holds the types the groups are made of:
+`saved_places.rs` (`Place`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
+
+The steps that join groups are `impl Split` blocks in `unit/split/steps/`,
+one file to a kind of step:
+
+| File | Steps |
+| --- | --- |
+| `add_unit.rs` | adding a unit: `push`, and what a unit changes for the rest of the line |
+| `bodies.rs` | loops, function bodies, traps and zsh `repeat`: reading them again |
+| `folders.rs` | `cd`, `pushd`, `popd` and the location cmdlets: where the line is |
+| `functions.rs` | functions and aliases: their bodies and their calls |
+| `inline_code_notes.rs` | inline code: what it imports and reads, and code not read whole |
+| `lists_and_pipes.rs` | `&&` and `\|\|` lists and pipelines |
+| `opens_from.rs` | where a redirect or a started program opens its files from |
+| `problems.rs` | findings: `problem` and the limits on readings with values |
+| `redirects.rs` | redirects: `write_at` and what a redirect reads |
+| `shell_flags.rs` | shell options that need more than their group: `extendedglob`, `autocd` |
+| `variables.rs` | assigning, appending and carrying variables; `BASH_ENV` files |
+
+Two more files add steps to `Split`: `located/split_ranges.rs` joins
+`output` and `placing`, and `unit/driver.rs` keeps the `grammar` field.
 
 ## Where do I add…
 

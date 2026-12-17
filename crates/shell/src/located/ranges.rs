@@ -1,0 +1,288 @@
+//! The `placing` group of the split: what the walk keeps for the ranges of
+//! the line's findings, and the methods that need only it.
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use super::split_ranges::code_here;
+use super::{Edit, Fit, Here, Kind, Map, Placed, Placing, Spot, Text, Uncompared};
+use crate::unit::Arg;
+
+/// What the walk keeps for the ranges of the line's findings, when
+/// [`crate::locate`] asks for them; `None` otherwise, when it keeps nothing.
+#[derive(Debug, Default)]
+pub(crate) struct Ranges(pub(crate) Option<Box<Placing>>);
+
+impl Ranges {
+    /// Whether the walk keeps the ranges: [`crate::locate`] asked for them.
+    pub(crate) fn is_some(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// What the walk keeps, when it keeps anything.
+    pub(crate) fn as_deref(&self) -> Option<&Placing> {
+        self.0.as_deref()
+    }
+
+    /// What the walk keeps, when it keeps anything (as [`Self::as_deref`]).
+    pub(crate) fn as_ref(&self) -> Option<&Placing> {
+        self.0.as_deref()
+    }
+
+    /// What the walk keeps, to change, when it keeps anything.
+    pub(crate) fn as_deref_mut(&mut self) -> Option<&mut Placing> {
+        self.0.as_deref_mut()
+    }
+
+    /// Begin reading the text a grammar is handed, which the guard made
+    /// from `text` in `steps`: each the text it made and the edits that
+    /// made it of the one before. The last is what the grammar reads.
+    #[inline(never)]
+    pub(crate) fn begin_text(&mut self, text: &str, steps: &[(&str, Vec<Edit>)]) {
+        let Some(placing) = self.as_deref_mut() else {
+            return;
+        };
+        let nested = !placing.texts.is_empty();
+        // What a text the grammar did not read in full hands on is not read
+        // in full either.
+        let broken = placing.texts.last().is_some_and(|text| text.broken);
+        let outer = placing.here();
+        let mut map = placing.map_of(text);
+        let mut prepared = text;
+        for (made, edits) in steps {
+            if !edits.is_empty() || made.len() != prepared.len() {
+                map = map.edited(edits, made.len());
+                placing.work += 1 + edits.len() + map.pieces.len();
+            }
+            prepared = made;
+        }
+        placing.work += 1;
+        let (mut range, _) = map.locate_counted((0, prepared.len()), &mut placing.work);
+        // An empty script is placed where what runs it is; the line itself
+        // is the whole line, whatever the guard cut off it.
+        if range.is_empty() || !nested {
+            range = if nested { outer.range } else { 0..placing.line };
+        }
+        placing.texts.push(Text {
+            at: prepared.as_ptr() as usize,
+            len: prepared.len(),
+            map,
+            broken,
+        });
+        placing.heres.push(Here {
+            range,
+            kind: if nested { Kind::Part } else { Kind::Line },
+            target_range: None,
+        });
+    }
+
+    /// Say whether the grammar read the text being read in full (see
+    /// [`Text::broken`]).
+    #[inline(never)]
+    pub(crate) fn text_read(&mut self, in_full: bool) {
+        if let Some(text) = self
+            .as_deref_mut()
+            .and_then(|placing| placing.texts.last_mut())
+        {
+            text.broken |= !in_full;
+        }
+    }
+
+    /// The text [`Self::begin_text`] began is read.
+    #[inline(never)]
+    pub(crate) fn end_text(&mut self) {
+        if let Some(placing) = self.as_deref_mut() {
+            placing.texts.pop();
+            placing.heres.pop();
+        }
+    }
+
+    /// Begin reading a command at `range` of the text being read: what is
+    /// found in it until [`Self::leave_command`] is placed there.
+    #[inline(never)]
+    pub(crate) fn enter_command(&mut self, range: Range<usize>) {
+        let Some(placing) = self.as_deref_mut() else {
+            return;
+        };
+        let Some(text) = placing.texts.last() else {
+            return;
+        };
+        let (mut range, _) = text
+            .map
+            .locate_counted((range.start, range.end), &mut placing.work);
+        // A command the grammar reads as missing (a node of no width) is
+        // placed where the walk is.
+        if range.is_empty() {
+            range = placing.here().range;
+        }
+        placing.heres.push(Here {
+            range,
+            kind: Kind::Part,
+            target_range: None,
+        });
+    }
+
+    /// The command [`Self::enter_command`] began is read.
+    #[inline(never)]
+    pub(crate) fn leave_command(&mut self) {
+        if let Some(placing) = self.as_deref_mut() {
+            if placing.heres.len() > placing.texts.len() {
+                placing.heres.pop();
+            }
+        }
+    }
+
+    /// The script or code `Split::launch` named is read.
+    #[inline(never)]
+    pub(crate) fn launch_done(&mut self) {
+        if let Some(placing) = self.as_deref_mut() {
+            placing.launcher = None;
+        }
+    }
+
+    /// Begin reading inline code the unit being launched hands its
+    /// interpreter: what the code does is placed at the word that holds it
+    /// (see [`Placing::launched`]), or at the command.
+    #[inline(never)]
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code reads code")
+    )]
+    pub(crate) fn enter_code(&mut self) {
+        let Some(placing) = self.as_deref_mut() else {
+            return;
+        };
+        let here = code_here(placing);
+        placing.heres.push(here);
+        // Counted as a text, so `leave_command` does not take it off; it
+        // holds no text of the line a grammar reads, and a script the code
+        // runs is placed at the code's word as a whole.
+        placing.texts.push(Text {
+            at: 0,
+            len: 0,
+            map: Map::whole(0, 0..0),
+            broken: true,
+        });
+    }
+
+    /// The code [`Self::enter_code`] began is read.
+    #[inline(never)]
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code reads code")
+    )]
+    pub(crate) fn leave_code(&mut self) {
+        self.end_text();
+    }
+
+    /// Keep the word at `range` of `source`, the text being read, as
+    /// [`Self::spot`] does, when the line is read for its ranges.
+    pub(crate) fn spot_in(
+        &mut self,
+        source: &str,
+        range: Range<usize>,
+        arg: &Arg,
+        whole: bool,
+    ) -> Option<usize> {
+        self.as_ref()?;
+        let written = crate::source_text::slice(source, range.clone());
+        self.spot(range, arg, written, whole)
+    }
+
+    /// Keep the word at `range` of the text being read, written `written`
+    /// there, which the guard read as `arg`; its place in the spots. `whole`
+    /// says the word is that one argument, not one of several it holds.
+    #[inline(never)]
+    pub(crate) fn spot(
+        &mut self,
+        range: Range<usize>,
+        arg: &Arg,
+        written: &str,
+        whole: bool,
+    ) -> Option<usize> {
+        let placing = self.as_deref_mut()?;
+        let text = placing.texts.last()?;
+        let (map, broken) = (&text.map, text.broken);
+        let work = &mut placing.work;
+        let (line, fit) = map.locate_counted((range.start, range.end), work);
+        // A word the grammar reads as missing is not one the line writes,
+        // nor is what a pipeline hands on (`$_`, `<input>`).
+        if line.is_empty() || matches!(arg, Arg::Input) {
+            return None;
+        }
+        let reading = arg.text();
+        // A word read as nothing is no word that reads as its target. A word
+        // only known when it runs reads as its source text, which is the
+        // line's only when each byte of it is the line's.
+        let known = matches!(arg, Arg::Known(_));
+        let whole = whole
+            && !broken
+            && !reading.is_empty()
+            && (fit == Fit::Exact || known && fit == Fit::Ends);
+        // The value is the word's own bytes, or the bytes inside its quotes.
+        let offset = if !matches!(arg, Arg::Known(_)) || written == reading {
+            (written == reading).then_some(0)
+        } else {
+            let quote = written.chars().next().filter(|c| matches!(c, '\'' | '"'));
+            let inner = quote
+                .filter(|quote| written.len() >= 2 && written.ends_with(*quote))
+                .and_then(|_| written.get(1..written.len() - 1));
+            (inner == Some(reading)).then_some(1)
+        };
+        let value = offset.and_then(|offset| {
+            let from = range.start + offset;
+            let (value, fit) = map.locate_counted((from, from + reading.len()), work);
+            (fit == Fit::Exact).then_some(value.start)
+        });
+        placing.spots.push(Spot {
+            range: line,
+            whole,
+            value,
+            reading: reading.to_string(),
+        });
+        Some(placing.spots.len() - 1)
+    }
+
+    /// Stretch the end of the spot at `at`, a word that ended at `to` of the
+    /// text being read, over what the guard took out of the line right
+    /// after it (zsh's `(D)` glob qualifier): the word as written holds it.
+    #[inline(never)]
+    pub(crate) fn spot_past_cut(&mut self, at: Option<usize>, to: usize) {
+        let Some(placing) = self.as_deref_mut() else {
+            return;
+        };
+        let past = placing.map().and_then(|map| map.past_cut(to));
+        if let (Some(past), Some(spot)) = (past, at.and_then(|at| placing.spots.get_mut(at))) {
+            spot.range.end = spot.range.end.max(past);
+        }
+    }
+
+    /// Where the walk is now, for a unit, a redirect or a finding read
+    /// here.
+    #[inline(never)]
+    pub(crate) fn placed_here(&self) -> Placed {
+        Uncompared(self.as_deref().map(|placing| Rc::new(placing.here())))
+    }
+
+    /// The units at `units` take their input or their output from a
+    /// redirect read now: each is placed so that it holds the redirect, as a
+    /// command holds its own (`true && nc h 1 < f`: the `nc` is in
+    /// `nc h 1 < f`). Kept as the run and the part, and laid over the units
+    /// once, when the line is placed (see [`held`]).
+    #[inline(never)]
+    pub(crate) fn hold_redirect(&mut self, units: Range<usize>) {
+        let Some(placing) = self.as_deref_mut() else {
+            return;
+        };
+        if units.is_empty() {
+            return;
+        }
+        let here = placing.here().range;
+        // The redirects of one command hold the same units at the same part:
+        // `{ a; b; } >f >g` is held once.
+        if placing.holds.last() != Some(&(units.clone(), here.clone())) {
+            placing.holds.push((units, here));
+        }
+        placing.work += 1;
+    }
+}

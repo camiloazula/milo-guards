@@ -145,7 +145,7 @@ impl Checker<'_> {
     /// may be this machine's disk, and is read as the drive's path.
     pub(super) fn named_send<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let named = self.named_names(unit);
-        if unit.shell == Shell::Posix && !self.split.on_windows() {
+        if unit.shell == Shell::Posix && !self.split.platform.on_windows() {
             return named;
         }
         // A folder only known when it runs below the share is the drive's,
@@ -377,7 +377,7 @@ impl Checker<'_> {
         }
         // A share of a server only known when it runs may be this machine's
         // disk: the path after it is that drive's.
-        let share = (unit.shell != Shell::Posix || self.split.on_windows())
+        let share = (unit.shell != Shell::Posix || self.split.platform.on_windows())
             .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
             .flatten();
         let arg = share.as_ref().unwrap_or(arg);
@@ -498,7 +498,7 @@ impl Checker<'_> {
         arg: &Arg,
         is_pattern: bool,
     ) -> Option<Cow<'static, str>> {
-        let windows = unit.shell != Shell::Posix || self.split.on_windows();
+        let windows = unit.shell != Shell::Posix || self.split.platform.on_windows();
         is_pattern
             .then(|| {
                 self.resolver.picks_secret(

@@ -29,7 +29,7 @@ impl Checker<'_> {
         unit: &Unit,
         shell: Shell,
     ) -> Option<Arg> {
-        let windows = shell != Shell::Posix || self.split.on_windows();
+        let windows = shell != Shell::Posix || self.split.platform.on_windows();
         let dir = unit.dir.as_deref();
         // The home directory itself, written out, or as the
         // line's own `~` or `$HOME`, bare or in double quotes
@@ -159,7 +159,8 @@ impl Checker<'_> {
         };
         crate::unit::written_from_pwd(text, source)
             && crate::unit::pwd_prints_the_folder(source, || {
-                self.split.defines_function("pwd") || self.split.is_alias("pwd")
+                self.split.definitions.defines_function("pwd")
+                    || self.split.definitions.is_alias("pwd")
             })
             && self
                 .resolver

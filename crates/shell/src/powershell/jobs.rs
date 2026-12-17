@@ -52,7 +52,7 @@ impl Walker<'_> {
         let began = self.split.begin_later();
         self.split.depth.subshell += 1;
         // Its location stacks are its own, and empty.
-        self.split.take_locations();
+        self.split.powershell.take_locations();
         if let Some(folder) = folder {
             self.split.enter(folder, Shell::PowerShell);
         }
@@ -60,7 +60,7 @@ impl Walker<'_> {
             self.walk(*block, None, level + 1);
         }
         self.split.depth.subshell -= 1;
-        if found.len() > 1 && self.split.moved_so_far() != began.moved() {
+        if found.len() > 1 && self.split.cds.moved_so_far() != began.moved() {
             self.split.unplace(began);
         }
         self.split.restore_dir(outer);
