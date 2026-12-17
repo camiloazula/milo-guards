@@ -375,10 +375,10 @@ pub enum Understanding {
 
 /// Whether `code` is read whole: nothing in it is outside the allow-list.
 ///
-/// The code is held to a strict subset, for Python, JavaScript and Ruby alike
-/// (Ruby is held to more, and Perl, whose lexer reads a `/`, a `<` or a `{` by
-/// what comes before it, to a smaller one read from the text; see the crate's
-/// design page):
+/// The code is held to a strict subset, the same for Python, JavaScript and
+/// Ruby. Ruby is held to more, and Perl to a smaller subset read from the
+/// text, because Perl's lexer reads a `/`, a `<` or a `{` by what comes before
+/// it. The crate's design page has the detail; the subset is:
 ///
 /// - it parses, and holds at least one statement;
 /// - its statements are expression statements, assignments to a plain name
