@@ -6,11 +6,15 @@ use crate::unit::{option_values, Arg};
 use crate::Shell;
 use std::borrow::Cow;
 
-/// The files `curl` and `wget` read, in every shell: `curl file:///etc/shadow`
-/// reads the file it names, `-K` the file it takes its options from, `-b` the
-/// file it takes cookies from and `--netrc-file` the logins it sends; wget
-/// reads its options from `--config`, the addresses it fetches from `-i`
-/// (`--input-file`), and the cookies, key and certificate it is given.
+/// The files `curl` and `wget` read, in every shell.
+///
+/// - `curl file:///etc/shadow` reads the file it names.
+/// - curl's `-K` reads the file it takes its options from.
+/// - curl's `-b` reads the file it takes cookies from.
+/// - curl's `--netrc-file` reads the logins it sends.
+/// - wget reads its options from `--config`, and the addresses it fetches
+///   from `-i` (`--input-file`).
+/// - wget also reads the cookies, key and certificate it is given.
 pub(super) fn fetched<'u>(shell: Shell, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     let urls = args
         .iter()
@@ -23,11 +27,12 @@ pub(super) fn fetched<'u>(shell: Shell, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         .collect()
 }
 
-/// The files `curl` and `wget` take their options or addresses from:
-/// curl's `-K` (`--config`) and the files of its `--variable name@file`,
-/// wget's `--config` and `-i` (`--input-file`), as a word of their own,
-/// after `=`, attached or at the end of a cluster of flags (`-sK f`,
-/// `-qi f`); `-` is the input.
+/// The files `curl` and `wget` take their options or addresses from.
+///
+/// These are curl's `-K` (`--config`) and the files of its `--variable
+/// name@file`, and wget's `--config` and `-i` (`--input-file`). Each is read
+/// as a word of its own, after `=`, attached, or at the end of a cluster of
+/// flags (`-sK f`, `-qi f`). `-` is the input.
 pub(crate) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let mut files = option_files(key, args);
     if key == "curl" {
@@ -51,12 +56,16 @@ pub(crate) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// trusts are no secret.
 const WGET_CREDENTIALS: [&str; 3] = ["load-cookies", "private-key", "certificate"];
 
-/// The files `curl` and `wget` read cookies, saved logins, a key or a
-/// certificate from: curl's `-b` (`--cookie`), a file only when its value has
-/// no `=` (with one it is the cookies themselves), and `--netrc-file`, the
-/// file of logins it sends to the host that matches the address; wget's
-/// `--load-cookies`, `--private-key` and `--certificate`. Each value is read as
-/// the option's is: after `=`, attached, or at the end of a cluster of flags.
+/// The files `curl` and `wget` read cookies, saved logins, keys or certificates from.
+///
+/// - curl's `-b` (`--cookie`) names a file only when its value has no `=`.
+///   With one, it is the cookies themselves.
+/// - curl's `--netrc-file` is the file of logins it sends to the host that
+///   matches the address.
+/// - wget's `--load-cookies`, `--private-key` and `--certificate`.
+///
+/// Each value is read as the option's is: after `=`, attached, or at the end
+/// of a cluster of flags.
 pub(crate) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let args = &crate::detect::transfers::expanded(key, args);
     if key == "curl" {
@@ -97,13 +106,14 @@ pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The files curl's `--variable name@file` reads into a variable, `-` the
-/// input. A value (`name=text`) with an `@` in its text is no file. The value
-/// of a `--variable` or `--expand-variable` that is only known when it runs
-/// (`"$X"`, `k@"$F"`, or one that holds `{{`, which is expanded where the
-/// line runs) is read as it is written: a name that holds an expansion may be
-/// any `name@file`, so any file, and a file that holds one is a file only
-/// known when it runs.
+/// The files curl's `--variable name@file` reads into a variable.
+///
+/// `-` is the input. A value (`name=text`) with an `@` in its text is no
+/// file. A value of `--variable` or `--expand-variable` may be only known
+/// when it runs: `"$X"`, `k@"$F"`, or one that holds `{{`, which is expanded
+/// where the line runs. Such a value is read as it is written. A name that
+/// holds an expansion may be any `name@file`, so any file. A file that holds
+/// one is a file only known when it runs.
 pub(crate) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
     let args = &crate::detect::transfers::expanded("curl", args);
     option_values(args, "", &["variable"], crate::detect::send::CURL_VALUES)
@@ -147,12 +157,14 @@ pub(crate) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The file a `--variable` value only known when it runs reads, as it is
-/// written: any file when the name before the first `=` or `@` holds an
-/// expansion (what it expands to may be `name@file`), else the part after an
-/// `@`, which holds one or is written out (`k@build.log`, when the value is
-/// a `template` the guard read: any other is not known past its text).
-/// `%NAME` imports a variable of the environment.
+/// The file a `--variable` value only known when it runs reads, as written.
+///
+/// It is any file when the name before the first `=` or `@` holds an
+/// expansion, since what it expands to may be `name@file`. Otherwise it is
+/// the part after an `@`, which holds one or is written out (`k@build.log`).
+/// A written-out part counts only when the value is a `template` the guard
+/// read: any other is not known past its text. `%NAME` imports a variable of
+/// the environment.
 fn expanded_variable_file(text: &str, template: bool) -> Option<Arg> {
     if text.starts_with('%') {
         return None;
@@ -201,10 +213,16 @@ pub(super) fn is_variable_option(option: &str) -> bool {
     matches!(option, "--variable" | "--expand-variable")
 }
 
-/// The kind of file-reading option the curl word `option` is, by the letter
-/// of `curl_file`: `d` for `-d` and the options that read data like it, `u`
-/// for `--data-urlencode`, `F` for a form field, `H` for a header; `None`
-/// for any other, `-T` among them (it names the file as a word of its own).
+/// The kind of file-reading option the curl word `option` is.
+///
+/// The kind is a letter of `curl_file`:
+/// - `d` for `-d` and the options that read data like it;
+/// - `u` for `--data-urlencode`;
+/// - `F` for a form field;
+/// - `H` for a header.
+///
+/// `None` for any other, `-T` among them, since it names the file as a word
+/// of its own.
 pub(crate) fn curl_kind(option: &str) -> Option<char> {
     match option {
         "--data" | "--data-binary" | "--data-ascii" | "--json" => Some('d'),
@@ -288,15 +306,19 @@ fn unknown_mark(arg: &Arg, via: Via, shell: Shell) -> Option<(&str, &str)> {
     Some((text.get(..end)?, text.get(end..)?))
 }
 
-/// Where the mark of a file field ends in the text written before a
-/// variable: the end of `f=@` (the file's content as a value), `f:=@` (JSON
-/// from a file) or `f@` (a file upload) after a field name, with `-Ff=@` and
-/// `--field=f=@` for the field an option of `gh` takes. The text up to the
-/// first separator holds nothing but the name and the mark, so `me@box:/…`,
-/// a host of `scp`, is none, and a name with an `=` or a `:` in it is none.
-/// An upload (`f@`) is a mark only when a path follows it, a separator, a
-/// drive (`C:\`, in a shell of Windows: in a POSIX one `h:/` is a host) or the
-/// variable itself.
+/// Where the mark of a file field ends in the text written before a variable.
+///
+/// The mark follows a field name. It is one of:
+/// - `f=@`, the file's content as a value;
+/// - `f:=@`, JSON from a file;
+/// - `f@`, a file upload.
+///
+/// `-Ff=@` and `--field=f=@` count for the field an option of `gh` takes. The
+/// text up to the first separator holds nothing but the name and the mark.
+/// So `me@box:/…`, a host of `scp`, is none, and a name with an `=` or a `:`
+/// in it is none. An upload (`f@`) is a mark only when a path, a separator
+/// or the variable itself follows it. In a shell of Windows a drive (`C:\`)
+/// may follow it too. In a POSIX one, `h:/` is a host.
 fn mark_end(head: &str, windows: bool) -> Option<usize> {
     let lead = head.split(['/', '\\']).next().unwrap_or(head);
     let at = lead.find('@')?;
@@ -321,11 +343,13 @@ fn mark_end(head: &str, windows: bool) -> Option<usize> {
     (plain && (valued || path)).then_some(at + 1)
 }
 
-/// What stands before the file `arg` names, and the rest of the word: an
-/// option's name and `=` (`--post-file=…`), and, in a value of a curl option
-/// that reads a file from it, what marks the file (`@`, `name=@`, `name=<`,
-/// `name@`), put back as the mark with any name. Nothing when the value of
-/// such an option has no mark, so names no file.
+/// What stands before the file `arg` names, and the rest of the word.
+///
+/// What stands before is an option's name and `=` (`--post-file=…`). In a
+/// value of a curl option that reads a file from it, it is also what marks
+/// the file (`@`, `name=@`, `name=<`, `name@`), put back as the mark with any
+/// name. Nothing when the value of such an option has no mark, so names no
+/// file.
 pub(super) fn before_file(arg: &Arg, via: Via, shell: Shell) -> Option<(String, Arg)> {
     let kind = match via {
         Via::Curl(kind) => kind,
@@ -443,11 +467,11 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
 
 /// How much of an operand's text stays before the variable it holds.
 ///
-/// An operand with a name before the variable (`if=$d/…`, `f=@$d/…`,
-/// `f@$d/…`): the name stays, as the program reads the operand, and for a
-/// program that reads a mark in it (see [`Via::Plain`], `marked`) all that is
-/// written before the part that holds the variable, its mark among it. (A
-/// value of a curl option is read by its own marks.)
+/// This is for an operand with a name before the variable (`if=$d/…`,
+/// `f=@$d/…`, `f@$d/…`). The name stays, as the program reads the operand.
+/// For a program that reads a mark in it (see [`Via::Plain`], `marked`), all
+/// that is written before the part that holds the variable stays, its mark
+/// among it. A value of a curl option is read by its own marks.
 fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
     let head = text
         .find(crate::posix::OPAQUE)
@@ -462,10 +486,10 @@ fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
         (None, false) if marked && head.contains('@') => head.len(),
         (None, _) => 0,
     };
-    // The mark of a file field stays with its name even when a path
-    // is written after it and before the variable (`f=@/home/$U/…`),
-    // and in PowerShell and cmd, whose words keep their variables as
-    // written, so that `head` is empty, it is read the same.
+    // The mark of a file field stays with its name even when a path is
+    // written after it and before the variable (`f=@/home/$U/…`). It is read
+    // the same in PowerShell and cmd, whose words keep their variables as
+    // written, so that `head` is empty.
     marked
         .then(|| mark_end(written_head(text, shell), shell != Shell::Posix))
         .flatten()

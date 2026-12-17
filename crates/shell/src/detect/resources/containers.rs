@@ -90,11 +90,13 @@ fn run_by_find(unit: &Unit) -> bool {
     unit.wrappers.iter().any(|wrapper| wrapper == "find")
 }
 
-/// Whether an operand names several containers or images: one only known
-/// when it runs that the shell splits (see [`computed`]), or a wildcard the
-/// shell expands to every name it matches (`docker rm -f *`): a POSIX shell
-/// does, and so does PowerShell on Linux and macOS for a program it runs.
-/// cmd never does; the program is handed the pattern as it is.
+/// Whether an operand names several containers or images.
+///
+/// It does when it is one only known when it runs that the shell splits
+/// (see [`computed`]). It also does as a wildcard the shell expands to every
+/// name it matches (`docker rm -f *`). A POSIX shell expands it, and so does
+/// PowerShell on Linux and macOS for a program it runs. cmd never does: the
+/// program is handed the pattern as it is.
 fn several(arg: &Arg, unit: &Unit, split: &Split) -> bool {
     computed(arg, unit, split)
         || (unit.shell != Shell::Cmd && arg.known().is_some_and(glob::has_wildcard))

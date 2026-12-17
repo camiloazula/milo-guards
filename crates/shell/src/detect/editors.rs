@@ -82,15 +82,16 @@ pub(crate) fn reads_input(unit: &Unit, key: &str) -> bool {
 }
 
 impl Checker<'_> {
-    /// `ex`, `vi`, `vim`, `nvim`, `view`, `vimdiff` and `gvim`: each file it
-    /// is given may be written, with or without a command that says so (an
-    /// editor's input may hold `:wq` too), and so may each file an ex command
-    /// on the line names (`-c 'w /etc/x'`). A command the guard does not read
-    /// (`!`, `call`, `source`, `normal`, `edit`) is code it does not read. In
-    /// ex mode, a here-document of plain text holds more commands. A file
-    /// opened read-only (`-R`, `view`) is written only by a command that
-    /// writes it; what an input it reads holds is judged as an input (see
-    /// [`reads_input`]).
+    /// `ex`, `vi`, `vim`, `nvim`, `view`, `vimdiff` and `gvim`: what they write.
+    ///
+    /// Each file it is given may be written, with or without a command that
+    /// says so, since an editor's input may hold `:wq` too. So may each file
+    /// an ex command on the line names (`-c 'w /etc/x'`). A command the guard
+    /// does not read (`!`, `call`, `source`, `normal`, `edit`) is code it does
+    /// not read. In ex mode, a here-document of plain text holds more
+    /// commands. A file opened read-only (`-R`, `view`) is written only by a
+    /// command that writes it. What an input it reads holds is judged as an
+    /// input (see [`reads_input`]).
     pub(super) fn editor(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         let mut line = editor_line(unit, key);
@@ -132,14 +133,18 @@ impl Checker<'_> {
     }
 }
 
-/// Reads an editor's arguments as vim does: options until `--` or, with
-/// `+cmd`, anywhere; a bundle of letters (`-es`, `-sc wq`) is read one letter
-/// at a time, and a letter that takes a value takes the rest of the bundle
-/// or the next argument. `-s` is silent mode in ex mode (`ex`, after `-e` or
-/// `-E`), and otherwise the script of keys to type. `-V[N][file]` takes only
-/// the rest of its bundle: the digits of a level, then a file it writes.
-/// nvim's `-l script` (`-ll`) runs a Lua script, every word after it the
-/// script's.
+/// Reads an editor's arguments as vim does.
+///
+/// Options run until `--`, or anywhere with `+cmd`. A bundle of letters
+/// (`-es`, `-sc wq`) is read one letter at a time. A letter that takes a
+/// value takes the rest of the bundle or the next argument.
+///
+/// - `-s` is silent mode in ex mode (`ex`, after `-e` or `-E`), and
+///   otherwise the script of keys to type.
+/// - `-V[N][file]` takes only the rest of its bundle: the digits of a level,
+///   then a file it writes.
+/// - nvim's `-l script` (`-ll`) runs a Lua script, every word after it the
+///   script's.
 fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
     let args = unit.args.as_slice();
     let mut line = Line {
@@ -409,13 +414,17 @@ fn plain_set(argument: &str) -> bool {
     })
 }
 
-/// What a list of ex commands writes: the files it names (`w /etc/x`,
-/// `saveas f`), each a file only known when it runs when vim expands it (`$X`,
-/// a wildcard, `%` but where it stands for `current`, the one file edited),
-/// and whether it writes the file it edits; `None` when it holds a command
-/// the guard does not read, or a write through a program (`w !sh`). A bar or
-/// a new line ends a command, and `"` starts a comment to the end of its
-/// line. `nested` is a `:g` command's own, where another `:g` is not read.
+/// What a list of ex commands writes.
+///
+/// It is the files it names (`w /etc/x`, `saveas f`), and whether it writes
+/// the file it edits. A named file is only known when it runs when vim
+/// expands it: `$X`, a wildcard, or `%` except where it stands for
+/// `current`, the one file edited.
+///
+/// `None` when it holds a command the guard does not read, or a write
+/// through a program (`w !sh`). A bar or a new
+/// line ends a command, and `"` starts a comment to the end of its line.
+/// `nested` is a `:g` command's own, where another `:g` is not read.
 fn ex_writes(text: &str, nested: bool, current: Option<&str>) -> Option<Writes> {
     let mut writes = Writes::default();
     let mut rest = text;

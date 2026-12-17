@@ -119,10 +119,12 @@ pub(super) fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> 
     found
 }
 
-/// The names `csplit` gives the suffix of its pieces by `format`, a `printf`
-/// format of one integer conversion (`%02d.txt`, `c%.0d`): for the numbers
-/// of the first pieces, and the pattern of every name it makes
-/// (`chap*.md`). `None` for a format that is not one of those.
+/// The names `csplit` gives the suffix of its pieces by `format`.
+///
+/// `format` is a `printf` format of one integer conversion (`%02d.txt`,
+/// `c%.0d`). The answer holds the names for the numbers of the first
+/// pieces, and the pattern of every name it makes (`chap*.md`). `None` for a
+/// format that is not one of those.
 pub(super) fn formatted_suffixes(format: &str) -> Option<(Vec<String>, String)> {
     let at = {
         let mut chars = format.char_indices();

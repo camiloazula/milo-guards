@@ -226,10 +226,12 @@ const FUNCSAVE: [Opt; 3] = [
     ('h', "help", false),
 ];
 
-/// The files that `key`, run with `args`, writes beyond its output:
-/// fish's own options when `key` is fish (in any shell but cmd), and the
-/// builtins and functions above, which only a POSIX shell (`posix`) runs,
-/// and only when the code is not known to be another shell's.
+/// The files that `key`, run with `args`, writes beyond its output.
+///
+/// They come from fish's own options when `key` is fish, in any shell but
+/// cmd. They also come from the builtins and functions above, which only a
+/// POSIX shell (`posix`) runs, and only when the code is not known to be
+/// another shell's.
 pub(in crate::launch) fn written(key: &str, args: &[Arg], posix: bool, code: Code) -> Vec<Arg> {
     if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         return fish_codes(args).files;
@@ -284,10 +286,11 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable
-/// unless a scope says otherwise: the last of `-g`, `-U` and `-P` wins, and
-/// one only known when it runs is a write. `-n` and `-h` change nothing, and
-/// no path is nothing to add.
+/// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable.
+///
+/// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P`
+/// wins, and one only known when it runs is a write. The options `-n` and
+/// `-h` change nothing, and no path is nothing to add.
 fn add_path(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &ADD_PATH, true);
     let scope = read
@@ -329,10 +332,11 @@ fn config(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `alias --save` writes a function for each name it defines. `alias -s` is
-/// the same in fish, and zsh's suffix alias (`alias -s txt=vim`, every operand
-/// a `NAME=BODY`) saves nothing: where the shell is not known it is read as
-/// zsh's.
+/// `alias --save` writes a function for each name it defines.
+///
+/// `alias -s` is the same in fish. zsh's suffix alias (`alias -s txt=vim`,
+/// every operand a `NAME=BODY`) saves nothing. Where the shell is not known,
+/// it is read as zsh's.
 fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
     let read = read(args, &ALIAS, true);
     let suffix = !read.operands.is_empty()

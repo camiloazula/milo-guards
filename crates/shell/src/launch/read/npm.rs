@@ -293,11 +293,12 @@ const NPX_SWITCHES: [&str; 10] = [
     "h",
 ];
 
-/// The most steps one word is read for. A shorthand stands for words that
-/// are not shorthands, so a word of `n` letters (`-yyyy`) is read as at most
-/// two words per letter, one more for a value after `=`, and one to start
-/// with: the bound grows with the word, so no word npm can read runs out of
-/// steps.
+/// The most steps one word is read for.
+///
+/// A shorthand stands for words that are not shorthands. So a word of `n`
+/// letters (`-yyyy`) is read as at most two words per letter, one more for a
+/// value after `=`, and one to start with. The bound grows with the word, so
+/// no word npm can read runs out of steps.
 fn max_steps(word: &str) -> usize {
     4 * word.len() + 8
 }

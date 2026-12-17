@@ -8,11 +8,11 @@ use crate::powershell::Params;
 use crate::unit::{option_values, Arg, Unit};
 use crate::Shell;
 
-/// Whether the path `value` is one git reads from where it moved to, which is
-/// no place the line shows: git moves to a repository, or the top folder of
-/// its work tree (`-C`, `--git-dir`, a repository an operand names,
-/// `GIT_DIR`), and reads a relative path from there, so a relative path is
-/// never the workspace's.
+/// Whether git reads `value` from a place it moved to, which the line does not show.
+///
+/// git moves to a repository, or the top folder of its work tree (`-C`,
+/// `--git-dir`, a repository an operand names, `GIT_DIR`). It reads a
+/// relative path from there. So a relative path is never the workspace's.
 fn git_unplaced(value: &Arg) -> bool {
     matches!(value, Arg::Known(text)
         if !text.is_empty() && !text.starts_with(['/', '~', '\\'])
@@ -31,19 +31,16 @@ impl Checker<'_> {
     ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.platform.on_windows();
         let dir = unit.dir.as_deref();
-        // The home directory itself, written out, or as the
-        // line's own `~` or `$HOME`, bare or in double quotes
-        // (a value only known when it runs is read as it was
-        // written). A quoted `~` or a single-quoted `$HOME`
+        // The home directory itself, written out, or as the line's own `~` or
+        // `$HOME`, bare or in double quotes. A value only known when it runs
+        // is read as it was written. A quoted `~` or a single-quoted `$HOME`
         // is a folder of that name, which is no home.
-        // (In PowerShell and cmd the home is `$HOME`,
-        // `$env:USERPROFILE` or `%USERPROFILE%`, in any
-        // case, and a value only known when it runs is the
-        // statement that sets it: what follows its last
-        // `=`. A literal `~` there names a folder of that
-        // name, and so does `%HOME%`, which cmd leaves as it
-        // is written where the machine has no variable of
-        // that name.)
+        // In PowerShell and cmd the home is `$HOME`, `$env:USERPROFILE` or
+        // `%USERPROFILE%`, in any case. There a value only known when it runs
+        // is the statement that sets it: what follows its last `=`. A literal
+        // `~` there names a folder of that name. So does `%HOME%`, which cmd
+        // leaves as it is written where the machine has no variable of that
+        // name.
         let at_home = |value: &Arg| match value {
             Arg::Known(text) => {
                 !(text.starts_with('~') || key == "git" && git_unplaced(value))
@@ -82,12 +79,13 @@ impl Checker<'_> {
         settings_variable(key, unit, windows, &at_home, &ours)
     }
 
-    /// Whether `value`, the value of `name` the line gives git (a file of
-    /// config, a folder it looks for one in, or the places it runs programs
-    /// from), is the workspace's own, or holds nothing: what git reads from
-    /// the workspace is the project's own, as a script there is, and a file
-    /// that is empty or the null device holds no config. A descriptor holds
-    /// what the line opened on it, which is only known when it runs.
+    /// Whether `value`, given to git as `name`, is the workspace's own or empty.
+    ///
+    /// The value is a file of config, a folder git looks for one in, or the
+    /// places it runs programs from. What git reads from the workspace is the
+    /// project's own, as a script there is. A file that is empty or the null
+    /// device holds no config. A descriptor holds what the line opened on it,
+    /// which is only known when it runs.
     pub(crate) fn git_value_ours(
         &self,
         unit: &Unit,
@@ -123,12 +121,17 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `text`, the value of `name` the line gives git, is where git
-    /// reads the user's own config from when it is not given: the home
-    /// directory (`HOME`, `USERPROFILE`), `~/.config` (`XDG_CONFIG_HOME`), or
-    /// one of the files of global config in it (`GIT_CONFIG_GLOBAL`), by the
-    /// path it lands on. The walk spells a `~` the shell leaves (`'~/x'`) as
-    /// a name in the working folder (`./~/x`), which is no such place.
+    /// Whether `text`, given to git as `name`, is where the user's config lives.
+    ///
+    /// That is where git reads the user's own config from when it is not
+    /// given:
+    /// - the home directory (`HOME`, `USERPROFILE`);
+    /// - `~/.config` (`XDG_CONFIG_HOME`);
+    /// - one of the files of global config in it (`GIT_CONFIG_GLOBAL`).
+    ///
+    /// It is judged by the path it lands on. The walk spells a `~` the shell
+    /// leaves (`'~/x'`) as a name in the working folder (`./~/x`), which is no
+    /// such place.
     fn git_default(&self, name: &str, text: &str, shell: Shell) -> bool {
         let defaults: &[&str] = match name {
             "HOME" | "USERPROFILE" => &["~"],
@@ -169,12 +172,18 @@ impl Checker<'_> {
     }
 }
 
-/// The commands of the AWS command line that take the file they write what
-/// they get into as their last operand, by their service and name: the
-/// object of a bucket (`s3api`'s and `mediastore-data`'s), a function's
-/// response, an API's export or SDK, a Glacier job's output, speech, a
-/// model's, an endpoint's or a bot's answer, a stream's media and a package's
-/// asset, after the options the command takes.
+/// The AWS commands that take the file they write into as their last operand.
+///
+/// Each is keyed by its service and name. The operand comes after the
+/// options the command takes. The file gets one of these:
+/// - the object of a bucket (`s3api`'s and `mediastore-data`'s);
+/// - a function's response;
+/// - an API's export or SDK;
+/// - a Glacier job's output;
+/// - speech;
+/// - a model's, an endpoint's or a bot's answer;
+/// - a stream's media;
+/// - a package's asset.
 const AWS_OUTFILES: [(&str, &str); 15] = [
     ("s3api", "get-object"),
     ("s3api", "get-object-torrent"),
@@ -219,11 +228,13 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The files a download tool saves to besides curl's and wget's: aria2c's
-/// `-o` in its `-d` folder (or in the working directory), `HTTPie`'s and
-/// xh's `-o` (`--output`) when it downloads, `bitsadmin /transfer`'s local
-/// name (the word after each URL), and the `-Destination` of a
-/// `Start-BitsTransfer` that downloads (its `-Source` an address).
+/// The files a download tool other than curl and wget saves to.
+///
+/// - aria2c's `-o`, in its `-d` folder or in the working directory;
+/// - `HTTPie`'s and xh's `-o` (`--output`) when it downloads;
+/// - `bitsadmin /transfer`'s local name, the word after each URL;
+/// - the `-Destination` of a `Start-BitsTransfer` that downloads, its
+///   `-Source` an address.
 pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
         // Its `-d` folder, and in it its `-o` name, the names `-O` gives the
@@ -307,18 +318,24 @@ pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The value of a variable that names the options file `key` reads, or the
-/// folder it looks for one in, when the line sets it for the program:
-/// wget's `WGETRC` and `SYSTEM_WGETRC`, curl's `CURL_HOME` and
-/// `XDG_CONFIG_HOME`, and the `HOME` both look in. On a Windows machine
-/// (`windows`) `USERPROFILE` too, and for curl `APPDATA`. git's are the files
-/// of config it reads (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
-/// `GIT_CONFIG`) and the same two folders. A home or profile folder set to
-/// the home directory itself (`at_home`) moves nothing, and a value `ours`
-/// says is the workspace's own, or holds nothing, is none the guard does
-/// not read. Only the values of those variables are walked, and no more than
-/// [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES) of them: past
-/// that, the answer is a value only known when it runs.
+/// The value of a variable naming the options file `key` reads, or its folder.
+///
+/// This is when the line sets the variable for the program. The variables
+/// are:
+/// - wget's `WGETRC` and `SYSTEM_WGETRC`;
+/// - curl's `CURL_HOME` and `XDG_CONFIG_HOME`;
+/// - the `HOME` both look in;
+/// - on a Windows machine (`windows`), `USERPROFILE` too, and for curl
+///   `APPDATA`;
+/// - git's files of config (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+///   `GIT_CONFIG`), and the same two folders.
+///
+/// A home or profile folder set to the home directory itself (`at_home`)
+/// moves nothing. A value `ours` says is the workspace's own, or holds
+/// nothing, is none the guard does not read. Only the values of those
+/// variables are walked, and no more than
+/// [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES) of them.
+/// Past that, the answer is a value only known when it runs.
 fn settings_variable(
     key: &str,
     unit: &Unit,
@@ -379,10 +396,13 @@ fn settings_variable(
         .map(|(_, value)| value.clone())
 }
 
-/// A wgetrc command `wget -e` runs that the guard does not read: one but a
-/// send of a file it reads (`post_file`, `body_file`) and the few that only
-/// change how wget fetches (`robots = off`, retries, waits, timeouts, the
-/// user agent, certificate checks, recursion and its depth).
+/// A wgetrc command `wget -e` runs that the guard does not read.
+///
+/// That is any command but these:
+/// - a send of a file it reads (`post_file`, `body_file`);
+/// - the few that only change how wget fetches: `robots = off`, retries,
+///   waits, timeouts, the user agent, certificate checks, recursion and its
+///   depth.
 pub(super) fn unread_wget_command(args: &[Arg]) -> Option<Arg> {
     const READ: [&str; 29] = [
         "postfile",

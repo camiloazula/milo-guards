@@ -143,11 +143,14 @@ fn has_input_file(args: &[Arg]) -> bool {
     !option_values(args, "i", &["input-file"], send::WGET_VALUES).is_empty()
 }
 
-/// The addresses `wget` (and curl's `-O`) is given: each word with a scheme,
-/// each word that has none but is written as an address (a name with a dot, a
-/// slash or a colon in it: wget fetches it over HTTP), and, as `None`, one
-/// only known when it runs. A word that is the value of an option that takes
-/// one is none.
+/// The addresses `wget`, or curl's `-O`, is given.
+///
+/// - Each word with a scheme.
+/// - Each word that has none but is written as an address: a name with a
+///   dot, a slash or a colon in it, which wget fetches over HTTP.
+/// - As `None`, one only known when it runs.
+///
+/// A word that is the value of an option that takes one is none.
 fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
     let mut found = Vec::new();
     let mut iter = args.iter();
@@ -261,12 +264,15 @@ pub(super) fn remote_name(url: &str) -> Option<&str> {
         .filter(|name| !name.is_empty() && !name.contains(':'))
 }
 
-/// What a `certutil` line holds: its verb (the first of `-urlcache`,
-/// `-decode`, `-encode`, `-decodehex` and `-encodehex`), whether `-split` is
-/// given, every option's name in lower case, and its operands. A verb or an
-/// option is `-`, `/` or a Unicode dash (U+2010 to U+2015, U+2212, which
-/// certutil reads as `-`) and a name, in any case; every other word is an
-/// operand, so an option's value only adds a file judged where it lands.
+/// What a `certutil` line holds.
+///
+/// It holds its verb (the first of `-urlcache`, `-decode`, `-encode`,
+/// `-decodehex` and `-encodehex`), and whether `-split` is given. It also
+/// holds every option's name in lower case, and its operands. A verb or an
+/// option is a dash and a name, in any case. The dash is `-`, `/` or a
+/// Unicode dash (U+2010 to U+2015, U+2212), which certutil reads as `-`.
+/// Every other word is an operand. So an option's value only adds a file
+/// judged where it lands.
 struct Certutil<'a> {
     verb: Option<String>,
     split: bool,
@@ -310,11 +316,13 @@ impl<'a> Certutil<'a> {
     }
 }
 
-/// The files `certutil` writes: `-urlcache` downloads its URL to each
-/// operand after it, or with `-split` and none to the URL's name in the
-/// folder the line is in (`-urlcache * delete` works on the cache, no file);
-/// `-decode`, `-encode`, `-decodehex` and `-encodehex` write each operand
-/// after the first.
+/// The files `certutil` writes.
+///
+/// - `-urlcache` downloads its URL to each operand after it. With `-split`
+///   and none, it downloads to the URL's name in the folder the line is in.
+///   `-urlcache * delete` works on the cache, and writes no file.
+/// - `-decode`, `-encode`, `-decodehex` and `-encodehex` write each operand
+///   after the first.
 pub(crate) fn certutil_writes(args: &[Arg]) -> Vec<Arg> {
     let line = Certutil::read(args);
     let Some((first, rest)) = line.operands.split_first() else {

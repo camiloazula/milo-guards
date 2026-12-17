@@ -1,17 +1,21 @@
-//! The rules about archives. One unpacked into a folder is a write into that
-//! folder, judged like the destination of `cp`; with no folder given it
-//! unpacks into the working directory, and the paths stored in the archive
-//! cannot be seen from the line and are not read, unless an option keeps
-//! them absolute (`tar -P`), or the program does so by default (GNU `cpio
-//! -i`, `pax -r`): then they land anywhere. An archive written (`tar -cf
-//! x.tar`, `zip x.zip`, `cpio -o -F x`) is a write of its file. The
-//! archivers other than `tar`, `zip`, `unzip`, `7z`, `Expand-Archive` and
-//! `Compress-Archive` are read in [`unpackers`]. One packed with an option
-//! that removes what it packs (`tar --remove-files`, `zip -m`, `7z a
-//! -sdel`, `rar m`) deletes the members
-//! named on the line, judged like the operands of `rm`. The commands `tar`
-//! and `zip` run through a shell ([`commands`]) are read as lines of their
-//! own when the line is split.
+//! The rules about archives.
+//!
+//! One unpacked into a folder is a write into that folder, judged like the
+//! destination of `cp`. With no folder given, it unpacks into the working
+//! directory. The paths stored in the archive cannot be seen from the line
+//! and are not read. The exception is when an option keeps them absolute
+//! (`tar -P`), or the program does so by default (GNU `cpio -i`, `pax -r`).
+//! Then they land anywhere.
+//!
+//! An archive written (`tar -cf x.tar`, `zip x.zip`, `cpio -o -F x`) is a
+//! write of its file. The archivers other than `tar`, `zip`, `unzip`, `7z`,
+//! `Expand-Archive` and `Compress-Archive` are read in [`unpackers`].
+//!
+//! One packed with an option that removes what it packs deletes the members
+//! named on the line, judged like the operands of `rm`. Such options are
+//! `tar --remove-files`, `zip -m`, `7z a -sdel` and `rar m`. The commands
+//! `tar` and `zip` run through a shell ([`commands`]) are read as lines of
+//! their own when the line is split.
 
 mod unpackers;
 
@@ -33,12 +37,15 @@ use tar::tar;
 use zip::{readable, unzip, zip};
 
 impl Checker<'_> {
-    /// What an archiver writes: the folder `tar -x`, `unzip`, `7z x`,
-    /// `Expand-Archive` and the unpackers of [`unpackers`] (`cpio -i`,
-    /// `ditto -x`, `pax -r`, `unrar x`, `unar`, `jar x`, `aunpack`,
-    /// `python -m zipfile -e`) fill, and the archive `tar -c`, `zip`, `7z
-    /// a`, `rar a`, `Compress-Archive` and the archivers of [`unpackers`]
-    /// (`cpio -o`, `pax -w`, `jar c`, `ditto -c`, `apack`) write.
+    /// What an archiver writes.
+    ///
+    /// - The folder that `tar -x`, `unzip`, `7z x`, `Expand-Archive` and the
+    ///   unpackers of [`unpackers`] fill. Those are `cpio -i`, `ditto -x`,
+    ///   `pax -r`, `unrar x`, `unar`, `jar x`, `aunpack` and
+    ///   `python -m zipfile -e`.
+    /// - The archive that `tar -c`, `zip`, `7z a`, `rar a`,
+    ///   `Compress-Archive` and the archivers of [`unpackers`] write. Those
+    ///   are `cpio -o`, `pax -w`, `jar c`, `ditto -c` and `apack`.
     pub(super) fn archive(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -253,12 +260,14 @@ enum Recursion {
     Every,
 }
 
-/// The `.git` folders whose entries the archiver may take when it matches the
-/// names of `members` in every folder below, as `recursion` says: a name that
-/// can be one of the entries `.git` holds (`HEAD`, `config`, `*.pack`, see
-/// [`glob::can_match_git_entry`]) finds them inside the `.git` of the folder
-/// the member names (`src/*.pack` looks below `src`). `fold` compares
-/// without case, as 7-Zip does; on Windows a name always does.
+/// The `.git` folders whose entries the archiver may take by matching `members`.
+///
+/// This is when it matches the names of `members` in every folder below, as
+/// `recursion` says. A name that can be one of the entries `.git` holds
+/// (`HEAD`, `config`, `*.pack`, see [`glob::can_match_git_entry`]) finds
+/// them. It finds them inside the `.git` of the folder the member names
+/// (`src/*.pack` looks below `src`). `fold` compares without case, as 7-Zip
+/// does. On Windows a name always does.
 fn git_reached(members: &[Arg], recursion: Recursion, shell: Shell, fold: bool) -> Vec<Arg> {
     if recursion == Recursion::None {
         return Vec::new();

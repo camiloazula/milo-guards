@@ -279,10 +279,11 @@ impl<'a> Options<'a> {
         options
     }
 
-    /// A long option, written after `--` (or after one `-`, when it fits
-    /// one). `getopt_long` takes the name as written, or else any prefix
-    /// that fits a long option; a prefix that fits several is read as all of
-    /// them (see [`matching`]).
+    /// A long option, written after `--`, or after one `-` when it fits one.
+    ///
+    /// `getopt_long` takes the name as written, or else any prefix that fits
+    /// a long option. A prefix that fits several is read as all of them (see
+    /// [`matching`]).
     fn long(&mut self, long: &str, longs: &[Long], iter: &mut std::slice::Iter<'a, Arg>) {
         let name = long.split_once('=').map_or(long, |(name, _)| name);
         let found = matching(name, longs);
@@ -304,11 +305,13 @@ impl<'a> Options<'a> {
         }
     }
 
-    /// The first operand, and every word after it: macOS and BSD `killall`
-    /// and `pkill` stop reading options at the first name, so each later
-    /// word (a `-u` and its user included) is a name there, while GNU
-    /// `pkill` reads on and takes them as options. The words are options
-    /// here too, so that both readings are judged and the riskier counts.
+    /// The first operand, and every word after it.
+    ///
+    /// macOS and BSD `killall` and `pkill` stop reading options at the first
+    /// name. So each later word, a `-u` and its user included, is a name
+    /// there. GNU `pkill` reads on and takes them as options. The words are
+    /// options here too, so that both readings are judged and the riskier
+    /// counts.
     fn operand(&mut self, arg: &'a Arg, rest: &'a [Arg]) {
         if self.operands.is_empty() {
             self.operands.push(arg);
@@ -386,15 +389,19 @@ fn is_signal(letters: &str) -> bool {
     SIGNALS.contains(&name)
 }
 
-/// Whether a `pkill` given the selections in `options` and no pattern stops
-/// every process they pick: the children of `init` or of nothing (`-P 1`),
-/// the processes older than a time, in a state, a control group, a namespace
-/// or with a variable, and a terminal's.
+/// Whether a `pkill` given `options` and no pattern stops every process they pick.
+///
+/// The selections that pick so are:
+/// - the children of `init` or of nothing (`-P 1`);
+/// - the processes older than a time, in a state, a control group, a
+///   namespace, or with a variable;
+/// - a terminal's.
 fn picks_without_pattern(options: &Options<'_>) -> bool {
     // A parent, session or process group that is `launchd`'s or `init`'s (1),
-    // the caller's own (0: `pkill -s 0` is the terminal's processes and the
-    // shell that runs this) or only known when it runs. `pkill -P $$`, the
-    // children of this shell, is read by its source text.
+    // the caller's own (0), or only known when it runs. The form
+    // `pkill -s 0` is the terminal's processes and the shell that runs this.
+    // The form `pkill -P $$`, the children of this shell, is read by its
+    // source text.
     let picks = |names: [&str; 2], own_shell_is_known: bool| {
         names.iter().any(|name| {
             options

@@ -15,20 +15,24 @@ pub(crate) struct ToolLoads {
     pub(crate) paths: Vec<Arg>,
     /// The spec files and folders rspec is told to run.
     pub(crate) files: Vec<Arg>,
-    /// What each tool reads from where it is, a temporary folder no
-    /// exception: rspec's default path and its patterns, rubocop's
-    /// configuration file and the files and folders it inspects, whose
-    /// own configuration (which may load code) it reads from the folder each
-    /// is in and those above it.
+    /// What each tool reads, judged by where it is, a temporary folder too.
+    ///
+    /// These are rspec's default path and its patterns, and rubocop's
+    /// configuration file and the files and folders it inspects. rubocop reads
+    /// their own configuration, which may load code, from the folder each is
+    /// in and those above it.
     pub(crate) places: Vec<Arg>,
 }
 
-/// The options of rspec that take the next word as their value, from its
-/// option parser (`rspec-core`'s `option_parser.rb`): `-I`, `-r`, `-O` and the
-/// patterns and the default path are read apart. `-w` and `--warnings`, `-p`
-/// and `--profile` (which takes a count only when the next word does not start
-/// with a dash, so the word may be a spec file), `--bisect` and `--fail-fast`
-/// (a value only after `=`) take none.
+/// The options of rspec that take the next word as their value.
+///
+/// They come from its option parser (`rspec-core`'s `option_parser.rb`).
+/// `-I`, `-r`, `-O`, the patterns and the default path are read apart. These
+/// take none:
+/// - `-w` and `--warnings`;
+/// - `-p` and `--profile`, which take a count only when the next word does
+///   not start with a dash, so the word may be a spec file;
+/// - `--bisect` and `--fail-fast`, which take a value only after `=`.
 pub(super) const RSPEC_VALUES: [&str; 16] = [
     "-e",
     "--example",
@@ -57,36 +61,44 @@ pub(super) const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-
 /// more is read as one only known when it runs.
 pub(super) const MOST_PLACES: usize = 64;
 
-/// The most steps (a path whose first group is expanded, or that has none)
-/// the expansion of one value takes, a multiple of [`MOST_PLACES`] that holds
-/// every pattern of a few groups of a few alternatives with room to spare:
-/// past it the value is only known when it runs. Each step scans a path no
-/// longer than the value, so the work a value costs is bounded by it and by
-/// the value's length, however its groups nest or how many alternatives are
-/// empty.
+/// The most steps the expansion of one value takes.
+///
+/// A step is a path whose first group is expanded, or a path that has none.
+/// The limit is a multiple of [`MOST_PLACES`] that holds every pattern of a
+/// few groups of a few alternatives, with room to spare. Past it, the value
+/// is only known when it runs. Each step scans a path no longer than the
+/// value. So the work a value costs is bounded by this and by the value's
+/// length, however its groups nest or how many alternatives are empty.
 pub(super) const MOST_STEPS: usize = 8 * MOST_PLACES;
 
-/// The most bytes, brace groups and levels of braces inside one another a
-/// value of rspec's patterns has to be expanded: a longer one, or one with
-/// more, is only known when it runs, so what a line makes the guard copy and
-/// rescan is bounded by these, not by the length of the line.
+/// The most bytes a value of rspec's patterns has to be expanded.
+///
+/// [`MOST_GROUPS`] and [`MOST_NESTED`] below bound its brace groups and the
+/// levels of braces inside one another. A longer value, or one with more, is
+/// only known when it runs. So what a line makes the guard copy and rescan is
+/// bounded by these, not by the length of the line.
 pub(super) const MOST_PATTERN: usize = 4096;
 
 pub(super) const MOST_GROUPS: usize = 64;
 
 pub(super) const MOST_NESTED: usize = 8;
 
-/// A value of rspec's `--default-path`, `--pattern` or `--exclude-pattern`
-/// as the places it names. rspec hands the patterns to `Dir.glob` as one
-/// group of alternatives (`{a,b}`, a comma and the spaces around it being the
-/// separator), so the value is expanded the way a glob expands it: each
-/// brace group into its alternatives, nested ones too, and each path it makes
-/// is a place (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`). A value
-/// that has an escape (a glob drops a backslash, so `spec/.\./x` is
-/// `spec/../x`), whose braces do not pair, that is longer than
-/// [`MOST_PATTERN`], has more than [`MOST_GROUPS`] groups or [`MOST_NESTED`]
-/// levels of them, or that expands to more than [`MOST_PLACES`] is only known
-/// when it runs.
+/// The places a value of rspec's path or pattern options names.
+///
+/// The options are `--default-path`, `--pattern` and `--exclude-pattern`.
+/// rspec hands the patterns to `Dir.glob` as one group of alternatives
+/// (`{a,b}`), a comma and the spaces around it being the separator. So the
+/// value is expanded the way a glob expands it: each brace group into its
+/// alternatives, nested ones too. Each path it makes is a place
+/// (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`).
+///
+/// A value is only known when it runs if it:
+/// - has an escape, since a glob drops a backslash (`spec/.\./x` is
+///   `spec/../x`);
+/// - has braces that do not pair;
+/// - is longer than [`MOST_PATTERN`];
+/// - has more than [`MOST_GROUPS`] groups or [`MOST_NESTED`] levels of them;
+/// - expands to more than [`MOST_PLACES`].
 pub(super) fn place_parts(value: Arg) -> Vec<Arg> {
     let Some(text) = value.known() else {
         return vec![value];
@@ -99,13 +111,18 @@ pub(super) fn place_parts(value: Arg) -> Vec<Arg> {
     }
 }
 
-/// What a glob makes of the patterns `text` (a list at its commas, as rspec
-/// reads it): each of the paths its braces expand to, `None` when they cannot
-/// be read (see [`place_parts`]). The text is bounded before any of it is
-/// copied, the paths (the empty ones too, which are dropped but still a leaf
-/// of the expansion) are counted before each group's alternatives are made,
-/// and the steps are counted as they are taken, so at most [`MOST_STEPS`]
-/// paths are scanned, none longer than the text, whatever the groups hold.
+/// The paths a glob makes of the patterns `text`.
+///
+/// `text` is a list at its commas, as rspec reads it. The result is each of
+/// the paths its braces expand to, or `None` when they cannot be read (see
+/// [`place_parts`]). The work is bounded in three ways:
+/// - the text is bounded before any of it is copied;
+/// - the paths are counted before each group's alternatives are made, the
+///   empty ones too, which are dropped but still a leaf of the expansion;
+/// - the steps are counted as they are taken.
+///
+/// So at most [`MOST_STEPS`] paths are scanned, none longer than the text,
+/// whatever the groups hold.
 pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
     if text.len() > MOST_PATTERN || text.contains('\\') {
         return None;
@@ -185,19 +202,25 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
     Some(found)
 }
 
-/// How many paths the patterns in the options `text` of rspec (or of
-/// rubocop, or rake's test task) may expand to, at most, and none for a word
-/// with no group and no comma. Each word of the options is read as
-/// [`expand_braces`] reads a value, as one group of alternatives (`{word}`):
-/// the groups of an alternative multiply, the alternatives of a group add (a
-/// comma outside the groups of a word separates patterns, as one inside a group
-/// separates alternatives), and so do the words (a space is no separator inside
-/// a group, but the options are split into words before a value is read, so none
-/// holds one). An empty alternative is counted, as [`expand_braces`] counts it.
-/// It is worked out in one scan of the text, without expanding anything, so
-/// what a line holds can be counted against what is judged for every command,
-/// and it saturates; it is never less than the paths [`expand_braces`] makes
-/// of a word.
+/// How many paths the patterns in the options `text` of rspec may expand to.
+///
+/// The same holds for the options of rubocop, or of rake's test task. The
+/// count is an upper bound, and none for a word with no group and no comma.
+/// Each word of the options is read as [`expand_braces`] reads a value, as
+/// one group of alternatives (`{word}`). The counts combine like this:
+/// - the groups of an alternative multiply;
+/// - the alternatives of a group add, and a comma outside the groups of a
+///   word separates patterns, as one inside a group separates alternatives;
+/// - the words add too.
+///
+/// A space is no separator inside a group. But the options are split into
+/// words before a value is read, so no word holds one. An empty alternative
+/// is counted, as [`expand_braces`] counts it.
+///
+/// It is worked out in one scan of the text, without expanding anything. So
+/// what a line holds can be counted against what is judged for every
+/// command. The count saturates. It is never less than the paths
+/// [`expand_braces`] makes of a word.
 pub(crate) fn pattern_places(text: &str) -> usize {
     // Each open group, the text itself the first: the places of its
     // alternatives before the one it is in, of that one so far, and whether
@@ -244,11 +267,12 @@ pub(crate) fn pattern_places(text: &str) -> usize {
     })
 }
 
-/// The options of rubocop that take the next word as their value (the ones
-/// that take a list of cops, or a revision, take it only when it does not
-/// start with a dash, so that word is let be a file the guard judges). The
-/// ones `-c`, `-r`, `--plugin`, `--stdin` and `--list-enabled-cops-for`
-/// name are read apart.
+/// The options of rubocop that take the next word as their value.
+///
+/// The ones that take a list of cops, or a revision, take it only when it
+/// does not start with a dash. So that word is let be a file the guard
+/// judges. `-c`, `-r`, `--plugin`, `--stdin` and `--list-enabled-cops-for`
+/// are read apart.
 pub(super) const RUBOCOP_VALUES: [&str; 11] = [
     "-f",
     "--format",
@@ -263,17 +287,19 @@ pub(super) const RUBOCOP_VALUES: [&str; 11] = [
     "--explain",
 ];
 
-/// The options of rubocop that take a file or folder, as its operands are:
-/// `--stdin` names the file it reads as, and `--list-enabled-cops-for` the one
-/// it lists the cops of; the configuration each is judged by is the one of the
+/// The options of rubocop that take a file or folder, as its operands do.
+///
+/// `--stdin` names the file it reads as, and `--list-enabled-cops-for` the
+/// one it lists the cops of. Each is judged by the configuration of the
 /// folder it is in and those above it.
 pub(super) const RUBOCOP_FILES: [&str; 2] = ["stdin", "list-enabled-cops-for"];
 
-/// The long options of rspec and of rubocop that load code, each read as
-/// `OptionParser` reads it, so any start of the name that is no other's
-/// (`--req`): the libraries (and rubocop's plugins) and the lists of paths;
-/// rubocop's configuration file, which may name libraries to load, is read
-/// by where it is.
+/// The long options of rspec and of rubocop that load code.
+///
+/// Each is read as `OptionParser` reads it, so any start of the name that is
+/// no other's counts (`--req`). They name the libraries, rubocop's plugins
+/// and the lists of paths. rubocop's configuration file, which may name
+/// libraries to load, is read by where it is.
 pub(super) const RSPEC_LIBRARIES: [&str; 1] = ["require"];
 
 pub(super) const RSPEC_LISTS: [&str; 2] = ["include", "options"];
@@ -299,15 +325,20 @@ pub(super) fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a
     Some((name.to_ascii_lowercase(), args.get(at + 1..)?))
 }
 
-/// What `rspec` and `rubocop` load: `-r` and `--require` (as `OptionParser`
-/// reads them, the value joined, after `=` or the next word, in a bundle of
-/// flags, and as any start of the long name), rubocop's `--plugin` and
-/// `-c`/`--config` (a file that names libraries to load, judged by where it
-/// is), rspec's `-I` and `-O` (`--options`), its default path and patterns,
-/// and the spec files rspec runs and the files and folders rubocop inspects
-/// (it reads the configuration of the folders each is in), the words that are
-/// no option and no option's value. `None` for any other program; `ruby
-/// bin/rspec` is rspec.
+/// What `rspec` and `rubocop` load, or `None` for any other program.
+///
+/// They load:
+/// - `-r` and `--require`, as `OptionParser` reads them: the value joined,
+///   after `=` or as the next word, in a bundle of flags, and as any start of
+///   the long name;
+/// - rubocop's `--plugin` and `-c`/`--config`, a file that names libraries
+///   to load, judged by where it is;
+/// - rspec's `-I` and `-O` (`--options`), and its default path and patterns;
+/// - the spec files rspec runs and the files and folders rubocop inspects:
+///   the words that are no option and no option's value. rubocop reads the
+///   configuration of the folders each is in.
+///
+/// `ruby bin/rspec` is rspec.
 pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
     let (tool, args) = match key {
         "rspec" | "rubocop" => (key.to_string(), args),

@@ -19,18 +19,20 @@ pub(super) const WSL_VALUES: [&str; 7] = [
     "--shell-type",
 ];
 
-/// `wsl` runs its words as a line in the Linux shell of a distribution:
-/// after its options (a `~` among them is one, to start in the home
-/// directory), or all of them after `--`. `-e` (`--exec`) runs the
-/// words after it as a program and its arguments, with no shell. Any other
-/// option (`--list`, `--install`, `--shutdown`) manages WSL and runs no
-/// command; with no words it opens a shell.
+/// `wsl` runs its words as a line in the Linux shell of a distribution.
+///
+/// The words are those after its options, or all of them after `--`. A `~`
+/// among the options is one, to start in the home directory. `-e`
+/// (`--exec`) runs the words after it as a program and its arguments, with
+/// no shell. Any other option (`--list`, `--install`, `--shutdown`) manages
+/// WSL and runs no command. With no words it opens a shell.
 ///
 /// Windows hands `wsl` one command line, which it passes on to the shell as
 /// it is. How the line it is started from turns its arguments into that
-/// line, an argument with a space quoted or not, is not on the line, so both
-/// are read and the riskier counts: `wsl pwsh -c "Remove-Item …"` runs
-/// `Remove-Item …` as one script, `wsl 'rm -rf ~'` may run `rm -rf ~`.
+/// line is not on the line: an argument with a space may be quoted or not.
+/// So both are read and the riskier counts. `wsl pwsh -c "Remove-Item …"`
+/// runs `Remove-Item …` as one script, and `wsl 'rm -rf ~'` may run `rm -rf
+/// ~`.
 ///
 /// `--cd DIR` starts the shell in `DIR` (see [`in_linux`]): `wsl --cd
 /// C:\Windows rm -rf System32` deletes `/mnt/c/Windows/System32`, which is
@@ -136,9 +138,10 @@ pub(super) fn windows_line(words: &[Arg]) -> Arg {
     }
 }
 
-/// `lima` runs its words in the default Lima virtual machine: it is a
-/// script that hands them all to `limactl shell --instance default`, so
-/// `limactl shell`'s options may stand first, a `--` ends them, and the
+/// `lima` runs its words in the default Lima virtual machine.
+///
+/// It is a script that hands them all to `limactl shell --instance default`.
+/// So `limactl shell`'s options may stand first, a `--` ends them, and the
 /// words after them are the command.
 pub(crate) fn lima(args: &[Arg]) -> Launch {
     let Ok(start) = after_known(args, 0, limactl_option) else {
@@ -191,13 +194,15 @@ pub(crate) fn limactl(args: &[Arg]) -> Launch {
 }
 
 /// The command `limactl shell` runs from `start`, with its options `own`.
-/// Lima quotes each word and hands the line to the machine's shell, but
-/// leaves the leading words with a `=` as assignments, their names
-/// unquoted: a `NAME=value` sets a variable for the command, and a word
-/// whose name is not one is shell text, so the line is read as the shell
-/// reads it. `--workdir DIR` starts the command in `DIR`, a path of the
-/// machine; without it Lima runs `cd` to the folder the line is in, and to
-/// the home directory when that folder is not shared with the machine, so
+///
+/// Lima quotes each word and hands the line to the machine's shell. But it
+/// leaves the leading words with a `=` as assignments, their names unquoted.
+/// A `NAME=value` sets a variable for the command. A word whose name is not
+/// one is shell text, so the line is read as the shell reads it.
+///
+/// `--workdir DIR` starts the command in `DIR`, a path of the machine.
+/// Without it, Lima runs `cd` to the folder the line is in. When that folder
+/// is not shared with the machine, it runs `cd` to the home directory. So
 /// the command is read from both.
 pub(super) fn guest_command(args: &[Arg], own: &[Arg], start: usize) -> Launch {
     let program = after_assignments(args, start);

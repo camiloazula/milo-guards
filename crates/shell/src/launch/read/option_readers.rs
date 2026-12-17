@@ -90,10 +90,11 @@ pub(crate) fn after_options_by(
     None
 }
 
-/// [`after_options`] for a program that reads its options as `getopt`
-/// does: short letters in a bundle, where a letter of `short` takes the rest
-/// of the bundle or, at its end, the next word (`-fo log`); a long option of
-/// `long` takes the next word unless its value follows `=`.
+/// [`after_options`] for a program that reads its options as `getopt` does.
+///
+/// Short letters come in a bundle. A letter of `short` takes the rest of the
+/// bundle or, at its end, the next word (`-fo log`). A long option of `long`
+/// takes the next word unless its value follows `=`.
 pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<usize> {
     OptionArgs::read(args, OptionSpec::getopt(short, long)).first_operand()
 }
@@ -121,12 +122,13 @@ pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> Word {
     Word::Flag
 }
 
-/// The commands a program that reads its options as `getopt` does runs
-/// through a shell: the value of every option `letter` (also in a bundle,
-/// `-qc CMD`, or attached, `-cCMD`) or `--name` (also `--name=value`)
-/// before a `--`, each one read, so that neither the first nor the last can
-/// hide another. `short` and `long` are the other options that take a
-/// value, whose values are skipped. `None` when no such option is given.
+/// The commands a `getopt`-style program runs through a shell.
+///
+/// They are the value of every option `letter` (also in a bundle, `-qc
+/// CMD`, or attached, `-cCMD`) or `--name` (also `--name=value`) before a
+/// `--`. Each one is read, so that neither the first nor the last can hide
+/// another. `short` and `long` are the other options that take a value,
+/// whose values are skipped. `None` when no such option is given.
 pub(crate) fn getopt_script(
     args: &[Arg],
     letter: Option<char>,

@@ -67,17 +67,22 @@ pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
     }
 }
 
-/// The words `args` as `cmd` reads them when a PowerShell or POSIX line
-/// starts it: the shell builds one command line, putting a word that holds
-/// white space in double quotes, and cmd splits it again, keeping the
-/// quotes, by its own rule for those around the command after `/c` (see
-/// [`native::words`]). So `cmd /c bash -c "rm -rf ~"` runs `bash -c "rm -rf
-/// ~"` from any shell, not `bash -c rm -rf ~`. PowerShell quotes a word with
-/// white space outside the quotes it holds and leaves those as they are (as
-/// it does for `cmd.exe` in every mode of passing arguments); a POSIX shell
-/// on Windows (Cygwin, MSYS2) quotes one with white space or a quote, and
-/// puts `\` before each quote in it, as the C runtime reads them. A word only
-/// known when it runs stays one, where it stands.
+/// The words `args` as `cmd` reads them when a PowerShell or POSIX line starts it.
+///
+/// The shell builds one command line, putting a word that holds white space
+/// in double quotes. cmd splits it again, keeping the quotes, by its own
+/// rule for those around the command after `/c` (see [`native::words`]). So
+/// `cmd /c bash -c "rm -rf ~"` runs `bash -c "rm -rf ~"` from any shell, not
+/// `bash -c rm -rf ~`.
+///
+/// - PowerShell quotes a word with white space outside the quotes it holds,
+///   and leaves those as they are. It does so for `cmd.exe` in every mode of
+///   passing arguments.
+/// - A POSIX shell on Windows (Cygwin, MSYS2) quotes one with white space or
+///   a quote. It puts `\` before each quote in it, as the C runtime reads
+///   them.
+///
+/// A word only known when it runs stays one, where it stands.
 pub(super) fn command_line(args: &[Arg], shell: Shell) -> Vec<Arg> {
     let mut words = Vec::new();
     let mut line: Vec<String> = Vec::new();
@@ -134,10 +139,14 @@ pub(super) fn quoted_for_cmd(word: &str, shell: Shell) -> String {
     text
 }
 
-/// `powershell` and `pwsh`: `-Command` (or, in Windows PowerShell, a first
-/// argument that is not a parameter) runs the rest; `-EncodedCommand` runs
-/// what cannot be read; `-File` runs a script file; with none of them it
-/// reads commands from its input.
+/// `powershell` and `pwsh`: what they run.
+///
+/// - `-Command`, or in Windows PowerShell a first argument that is not a
+///   parameter, runs the rest.
+/// - `-EncodedCommand` runs what cannot be read.
+/// - `-File` runs a script file.
+/// - With none of them, it reads commands from its input.
+///
 /// `-WorkingDirectory` (`-wd`) starts the script in a folder of its own.
 pub(crate) fn powershell(args: &[Arg]) -> Launch {
     let (entry, folder) = powershell_entry(args);
@@ -152,10 +161,11 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
     }
 }
 
-/// The script file `powershell` or `pwsh` runs from its arguments: the one
-/// `-File` names, or the first word that is not a parameter (which `pwsh`
-/// runs as a file and Windows PowerShell as a command). `None` when it is not
-/// known now, or no file is run.
+/// The script file `powershell` or `pwsh` runs from its arguments.
+///
+/// It is the one `-File` names, or the first word that is not a parameter.
+/// `pwsh` runs that word as a file, and Windows PowerShell as a command.
+/// `None` when it is not known now, or no file is run.
 pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
     match powershell_entry(args).0 {
         Entry::File(file) => Some(file),

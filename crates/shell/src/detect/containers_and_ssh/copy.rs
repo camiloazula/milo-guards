@@ -38,10 +38,11 @@ fn copy_operands<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
-/// Whether `arg`, an operand of `cp`, names a file of a container
-/// (`CONTAINER:PATH`) as the engine reads it: a word with a colon after a
-/// name, which is no path (no separator before the colon, and not a path of
-/// its own that starts with a dot or a root).
+/// Whether `arg`, an operand of `cp`, names a file of a container (`CONTAINER:PATH`).
+///
+/// It does as the engine reads it: a word with a colon after a name, which
+/// is no path. A word is a path when a separator comes before the colon, or
+/// when it starts with a dot or a root.
 fn in_container(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| {
         !text.starts_with(['/', '\\', '.'])
@@ -51,11 +52,12 @@ fn in_container(arg: &Arg) -> bool {
     })
 }
 
-/// The files of this machine a container copy reads, and the ones it writes,
-/// as `(read, written)`: the operand after the container's file is where it
-/// lands, and the operand before it is read to go in. `-` (the input or the
-/// output of a tar) is no file. A word only known when it runs may be either
-/// of the container's or this machine's.
+/// The files of this machine a container copy reads, and the ones it writes.
+///
+/// They come as `(read, written)`. The operand after the container's file
+/// is where it lands. The operand before it is read to go in. `-` (the input
+/// or the output of a tar) is no file. A word only known when it runs may be
+/// either of the container's or this machine's.
 pub(crate) fn container_copy(key: &str, args: &[Arg]) -> (Vec<Arg>, Vec<Arg>) {
     let Some(rest) = copy_operands(key, args) else {
         return (Vec::new(), Vec::new());

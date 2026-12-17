@@ -1,9 +1,11 @@
-//! The rules about patches. `patch` changes the files its patch names, which
-//! the line does not show, in the folder `-d` moves it to or the one the
-//! line is in: a write into that folder, which may change a protected path
+//! The rules about patches.
+//!
+//! `patch` changes the files its patch names, which the line does not show.
+//! It changes them in the folder `-d` moves it to, or the one the line is
+//! in. That is a write into that folder, which may change a protected path
 //! the folder holds. Given an original file (`patch x.c fix.diff`) or `-o`,
 //! it writes that one file. The reject file (`-r`) and the backups a prefix
-//! puts in a folder (`-B`, `-Y`) are written too: which hunks fail, and so
+//! puts in a folder (`-B`, `-Y`) are written too. Which hunks fail, and so
 //! what the reject file holds, is the patch's. A dry run, `--help` and
 //! `--version` write nothing.
 

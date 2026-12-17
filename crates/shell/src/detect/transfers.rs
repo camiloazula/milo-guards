@@ -21,22 +21,27 @@ use tables::{
     WGET_WARC,
 };
 
-/// How many words gcloud's release track takes: one for `alpha`, `beta` or
-/// `preview` as the first operand of `gcloud`, which stands before the
-/// command group (`gcloud beta storage cp`) and changes nothing of what the
-/// command does; none for any other word or program. A global option before
-/// it (`gcloud --project p alpha storage`) is not an operand, so the track
-/// is still the first.
+/// How many words gcloud's release track takes.
+///
+/// It is one for `alpha`, `beta` or `preview` as the first operand of
+/// `gcloud`, and none for any other word or program. The track stands before
+/// the command group (`gcloud beta storage cp`) and changes nothing of what
+/// the command does. A global option before it (`gcloud --project p alpha
+/// storage`) is not an operand, so the track is still the first.
 pub(super) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
     usize::from(key == "gcloud" && matches!(first, Some("alpha" | "beta" | "preview")))
 }
 
-/// A word of the line of a copy tool that names a place of this machine
-/// written as a remote one, as the place: rclone's `:local:PATH` (the
-/// `local` backend, with or without options before the second colon, which
-/// may hold quoted colons: `:local,copy_links:PATH`), and the `file://PATH`
-/// of `gsutil` and `gcloud storage`, whose path is what follows the scheme
-/// (a `localhost` host is this machine's). `None` for any other word.
+/// A word of a copy tool that names a place of this machine as a remote one.
+///
+/// The answer is that place. Two forms do this:
+/// - rclone's `:local:PATH`, the `local` backend, with or without options
+///   before the second colon. These may hold quoted colons
+///   (`:local,copy_links:PATH`).
+/// - the `file://PATH` of `gsutil` and `gcloud storage`, whose path is what
+///   follows the scheme. A `localhost` host is this machine's.
+///
+/// `None` for any other word.
 pub(super) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
     let text = arg.known()?;
     let path = match key {
@@ -80,17 +85,23 @@ pub(super) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
     }))
 }
 
-/// The options of `key` as the program reads them, written one way: the
-/// option and its value as two words, the value only known when it runs
-/// where it is written as one word with the option (see [`attached_value`]).
+/// The options of `key` as the program reads them, written one way.
 ///
-/// For curl, `--expand-NAME` is `--NAME`, whose value (curl 8.3 and later) has
-/// each `{{variable}}` in it replaced where the line runs, so a value that
-/// holds one is only known when it runs; a form with `=` is split into the
-/// option and its value. For wget, each long option written as the start of
-/// its name is the option it names, as getopt reads it: by any start of its
-/// name that no other long option of wget is, and by its own name before any
-/// longer one it starts; options end at `--`. Anything else is as it was.
+/// Each is the option and its value as two words. Where the two are written
+/// as one word, the value is only known when it runs (see
+/// [`attached_value`]).
+///
+/// For curl, `--expand-NAME` is `--NAME`. Its value (curl 8.3 and later) has
+/// each `{{variable}}` in it replaced where the line runs. So a value that
+/// holds one is only known when it runs. A form with `=` is split into the
+/// option and its value.
+///
+/// For wget, each long option written as the start of its name is the option
+/// it names, as getopt reads it. That is any start of its name that no other
+/// long option of wget is, and its own name before any longer one it starts.
+/// Options end at `--`.
+///
+/// Anything else is as it was.
 pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
         "curl" => curl_expanded(args),
@@ -100,10 +111,11 @@ pub(super) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The long options of curl that start with the name of one it reads a file
-/// with, and that it has added since 8.5, the last version that takes any
-/// start of the name of an option: a start of such a name is read as the
-/// older option, which the older curl takes it for.
+/// The long options of curl, added since 8.5, that start with a file option's name.
+///
+/// curl 8.5 is the last version that takes any start of the name of an
+/// option. A start of such a name is read as the older option it starts
+/// with, which the older curl takes it for.
 const CURL_NEWER: [&str; 1] = ["upload-flags"];
 
 /// Every long option of curl whose start curl 8.5 and before take for it: the
@@ -203,13 +215,14 @@ fn wget_expanded(args: &[Arg]) -> Vec<Arg> {
     out
 }
 
-/// An option of curl or wget written as one word that is only known when it
-/// runs (`-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, wget's
-/// `-O"$F"`, `-qo"$F"`, `--output-file="$F"`), as the option and its value as
-/// two words, the value as it is written and only known when it runs: the
-/// option is the same whether its value is a word of its own or attached to
-/// it. `None` for a word that is not an option with a value attached to it,
-/// or whose name is not all written.
+/// An option of curl or wget whose one word is only known when it runs.
+///
+/// Examples: `-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, and
+/// wget's `-O"$F"`, `-qo"$F"`, `--output-file="$F"`. The answer is the option
+/// and its value as two words. The value is as it is written, and only known
+/// when it runs. The option is the same whether its value is a word of its
+/// own or attached to it. `None` for a word that is not an option with a
+/// value attached to it, or whose name is not all written.
 fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
     let text = written_option(arg)?;
     if let Some(long) = text.strip_prefix("--") {
@@ -236,10 +249,12 @@ fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
     None
 }
 
-/// The options of `key` with each long option of the files it writes that is
-/// written as the start of its name read as the whole, as getopt reads it:
-/// by any start of its name that no other option of the program is, and by
-/// its own name before any longer one it starts.
+/// The options of `key`, with shortened long options of written files read whole.
+///
+/// This covers each long option of the files it writes that is written as
+/// the start of its name. getopt reads such a name by any start of it that no
+/// other option of the program is. It also reads it by its own name before
+/// any longer one it starts.
 fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let curl = key == "curl";
     let (writers, others) = if curl {
@@ -274,18 +289,22 @@ fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The files `curl` and `wget` write besides the download: what they log,
-/// and the state they keep. curl's `-D` (`--dump-header`), `-c`
-/// (`--cookie-jar`), `--trace`, `--trace-ascii`, `--stderr`, `--etag-save`,
-/// `--hsts`, `--alt-svc`, `--libcurl`, `--ssl-sessions` and the `%output{FILE}`
-/// of `-w`; wget's `-o` (`--output-file`), `-a` (`--append-output`),
-/// `--save-cookies`, `--rejected-log`, `--hsts-file` and `--warc-file`, which
-/// writes the archive `PREFIX.warc.gz`. Each value is read as the option's
-/// value is: after `=`, attached, at the end of a cluster of flags, and a
-/// long option by any start of its name that no other option of the program
-/// is (curl's `--expand-NAME` options by their value only known when it runs
-/// when it holds `{{`). A `-w` format only known when it runs may write any
-/// file. `-`, the output a program writes to, is no file.
+/// The files `curl` and `wget` write besides the download.
+///
+/// These are what they log and the state they keep:
+/// - curl's `-D` (`--dump-header`), `-c` (`--cookie-jar`), `--trace`,
+///   `--trace-ascii`, `--stderr`, `--etag-save`, `--hsts`, `--alt-svc`,
+///   `--libcurl`, `--ssl-sessions` and the `%output{FILE}` of `-w`;
+/// - wget's `-o` (`--output-file`), `-a` (`--append-output`),
+///   `--save-cookies`, `--rejected-log`, `--hsts-file` and `--warc-file`,
+///   which writes the archive `PREFIX.warc.gz`.
+///
+/// Each value is read as the option's value is: after `=`, attached, or at
+/// the end of a cluster of flags. A long option is read by any start of its
+/// name that no other option of the program is. curl's `--expand-NAME`
+/// options are read by their value, only known when it runs when it holds
+/// `{{`. A `-w` format only known when it runs may write any file. `-`, the
+/// output a program writes to, is no file.
 pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     let curl = key == "curl";
     let (short, long, valued) = if curl {
@@ -351,14 +370,18 @@ pub(super) fn plugin_option(args: &[Arg]) -> Option<Arg> {
     })
 }
 
-/// Whether the text of a format only known when it runs holds an expansion
-/// that may be, or hold, a `%output{FILE}`: its own `%output`, a `$` or a
-/// backtick (a variable or a command), a `{{` (a variable of curl's own, which
-/// an `--expand-…` option puts in where it runs), or a name between two `%` or
-/// two `!` (cmd's, with the `:` and what follows it that cmd gives a name:
-/// `%F:x=y%`, `%F:~0,40%`); in PowerShell too a `(` (an expression) and a
-/// leading `@` (a splat). A cmd line's `%{http_code}` has none: curl's own
-/// `%{…}` is no name.
+/// Whether a format only known when it runs may be, or hold, a `%output{FILE}`.
+///
+/// It may when its text holds an expansion:
+/// - its own `%output`;
+/// - a `$` or a backtick, a variable or a command;
+/// - a `{{`, a variable of curl's own, which an `--expand-…` option puts in
+///   where it runs;
+/// - a name between two `%` or two `!`, cmd's, with the `:` and what follows
+///   it that cmd gives a name (`%F:x=y%`, `%F:~0,40%`);
+/// - in PowerShell, also a `(`, an expression, and a leading `@`, a splat.
+///
+/// A cmd line's `%{http_code}` has none: curl's own `%{…}` is no name.
 fn holds_expansion(text: &str, shell: Shell) -> bool {
     let named = |mark: char| {
         let mut parts = text.split(mark).skip(1).peekable();

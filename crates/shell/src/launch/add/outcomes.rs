@@ -192,9 +192,9 @@ pub(super) fn add_reading(
         return;
     }
     // An interpreter given a here-document or here-string of plain text
-    // reads that as its code, unless node is also told to load code from a
-    // `data:` URL first: that code runs and is not read, so the line stays
-    // unknown whatever its input holds.
+    // reads that as its code. The exception is when node is also told to
+    // load code from a `data:` URL first. That code runs and is not read, so
+    // the line stays unknown whatever its input holds.
     let data = loads_foreign(key, &unit, split);
     let source = match (reads, inline_code::language(key), &unit.stdin) {
         (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
@@ -211,10 +211,12 @@ pub(super) fn add_reading(
     split.push(unit);
 }
 
-/// A variable the command is given a value only known when it runs for may
-/// be one the shell or the program reads (`time RUBYOPT=$X ruby x.rb`): the
-/// line is unknown, as a program only known when it runs was before the word
-/// was stepped over. `own` are the words before the command.
+/// Marks the line unknown for a command given a variable only known when it runs.
+///
+/// The variable may be one the shell or the program reads (`time
+/// RUBYOPT=$X ruby x.rb`). So the line is unknown, as a program only known
+/// when it runs was before the word was stepped over. `own` are the words
+/// before the command.
 pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     if let Some(arg) = own
         .iter()
@@ -377,10 +379,10 @@ pub(super) fn runs_from_input(
     unit
 }
 
-/// Add what a wrapper writes its own output to (see [`tools::outputs`]): a
-/// file is written as a redirect writes it, from where the wrapper runs, and
-/// a command it pipes the output to is a script of its own for a POSIX
-/// shell.
+/// Add what a wrapper writes its own output to (see [`tools::outputs`]).
+///
+/// A file is written as a redirect writes it, from where the wrapper runs. A
+/// command it pipes the output to is a script of its own for a POSIX shell.
 pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, depth: usize) {
     let shell = unit.shell;
     match output {

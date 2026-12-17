@@ -38,13 +38,14 @@ pub(super) const SYSTEM_PROCESSES: [&str; 26] = [
     "dwm",
 ];
 
-/// The command lines the system processes usually start with: the program
-/// and the arguments they are started with, where there are any (launchd's
-/// job for `loginwindow` runs it as `loginwindow console` and the one for
-/// `WindowServer` as `WindowServer -daemon`); a match that goes on past the
-/// end is read as more arguments, which are not known. `pkill -f` searches
-/// these as a whole, so a pattern that is part of one (`/System/Library`,
-/// `console`, `-daemon`) stops the process.
+/// The command lines the system processes usually start with.
+///
+/// Each is the program and the arguments it is started with, where there are
+/// any. launchd's job for `loginwindow` runs it as `loginwindow console`, and
+/// the one for `WindowServer` as `WindowServer -daemon`. A match that goes on
+/// past the end is read as more arguments, which are not known. `pkill -f`
+/// searches these as a whole. So a pattern that is part of one
+/// (`/System/Library`, `console`, `-daemon`) stops the process.
 pub(super) const SYSTEM_COMMAND_LINES: [&str; 17] = [
     "/sbin/launchd",
     "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow console",
@@ -65,16 +66,21 @@ pub(super) const SYSTEM_COMMAND_LINES: [&str; 17] = [
     "/usr/lib/systemd/systemd-logind",
 ];
 
-/// The processes of the daemons that protect the machine, as they are named
-/// when they run: the audit daemon, firewalld, `ClamAV`, Microsoft Defender
-/// (`mdatp`, `wdavdaemon`), `CrowdStrike` Falcon, `osquery`, Wazuh,
-/// `SentinelOne`, and on a Mac the application firewall, Gatekeeper's policy
-/// daemon, `XProtect`, Endpoint Security and Little Snitch. Stopping one
-/// turns that protection off, as stopping its service does. `ufw` and
-/// `AppArmor` are left out, as they never run as a process (`ufw` loads the
-/// rules and exits, `AppArmor` lives in the kernel), and so is
-/// `fail2ban-server`: `pkill` searches a name for its pattern, and `pkill
-/// app` and `pkill server` are everyday work.
+/// The processes of the daemons that protect the machine, as named when they run.
+///
+/// They are the audit daemon, firewalld, `ClamAV`, Microsoft Defender
+/// (`mdatp`, `wdavdaemon`), `CrowdStrike` Falcon, `osquery`, Wazuh and
+/// `SentinelOne`. On a Mac they are also the application firewall,
+/// Gatekeeper's policy daemon, `XProtect`, Endpoint Security and Little
+/// Snitch. Stopping one turns that protection off, as stopping its service
+/// does.
+///
+/// Three protections are left out of the list:
+///
+/// - `ufw` never runs as a process: it loads the rules and exits.
+/// - `AppArmor` never runs as a process: it lives in the kernel.
+/// - `fail2ban-server` is left out because `pkill` searches a name for its
+///   pattern, and `pkill app` and `pkill server` are everyday work.
 pub(super) const PROTECTING_PROCESSES: [&str; 21] = [
     "auditd",
     "firewalld",
@@ -141,17 +147,20 @@ pub(crate) fn is_system_unit(name: &str) -> bool {
     matches!(unit, "ssh" | "dbus") || names_system_process(unit, Names::Literal)
 }
 
-/// Whether a unit pattern, which `systemctl` matches against the unit names
-/// (or a service folder a shell expands against the files), may match one of
-/// `names`: a unit by its name, by its name with `.service` (`ufw.*`), or
-/// by the name before its instance (`clamd@*` matches `clamd@scan`). A
-/// folder before the pattern is left out (`/etc/service/uf*`), and case is
-/// not told apart. A brace list the shell expands (`{ufw,nginx}`) is read
-/// as a `*`, which matches all it can expand to. Each name is read once for
-/// the name and its `.service`, and the reading stops when nothing can
-/// match any more, as a line may give thousands of patterns. A pattern
-/// whose reading here may differ from `fnmatch`'s and the shell's is taken
-/// to match any name: see [`may_match_anything`].
+/// Whether a unit pattern may match one of `names`.
+///
+/// `systemctl` matches the pattern against the unit names. The pattern may
+/// also be a service folder, which a shell expands against the files. A unit
+/// matches by its name, by its name with `.service` (`ufw.*`), or by the
+/// name before its instance (`clamd@*` matches `clamd@scan`). A folder
+/// before the pattern is left out (`/etc/service/uf*`), and case is not told
+/// apart. A brace list the shell expands (`{ufw,nginx}`) is read as a `*`,
+/// which matches all it can expand to.
+///
+/// Each name is read once for the name and its `.service`. The reading stops
+/// when nothing can match any more, as a line may give thousands of
+/// patterns. A pattern whose reading here may differ from `fnmatch`'s and
+/// the shell's is taken to match any name: see [`may_match_anything`].
 pub(crate) fn unit_pattern_matches(pattern: &str, names: &[&str]) -> bool {
     if may_match_anything(pattern) {
         return true;
@@ -174,12 +183,15 @@ pub(crate) fn unit_pattern_matches(pattern: &str, names: &[&str]) -> bool {
     })
 }
 
-/// Whether a unit pattern holds what [`wildcard_pieces`] does not read as
-/// `fnmatch` and the shell do, so that it may match a name the pieces do
-/// not: a `\`, which quotes the character after it (`u\fw*` is `ufw*`),
-/// a class, equivalence class or collating symbol in a set (`[[:alpha:]]`,
-/// `[[=u=]]`, `[[.u.]]`), and a set whose first member is `]` (`[]u]`,
-/// `[!]]`, `[^]]`), which the pieces close too early.
+/// Whether a unit pattern holds what [`wildcard_pieces`] reads unlike `fnmatch`.
+///
+/// Such a pattern may match a name the pieces do not. It holds one of these,
+/// as `fnmatch` and the shell read them:
+/// - a `\`, which quotes the character after it (`u\fw*` is `ufw*`);
+/// - a class, equivalence class or collating symbol in a set
+///   (`[[:alpha:]]`, `[[=u=]]`, `[[.u.]]`);
+/// - a set whose first member is `]` (`[]u]`, `[!]]`, `[^]]`), which the
+///   pieces close too early.
 fn may_match_anything(pattern: &str) -> bool {
     pattern.contains('\\')
         || ["[:", "[=", "[.", "[]", "[!]", "[^]"]

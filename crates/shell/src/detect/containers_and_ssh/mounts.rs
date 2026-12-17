@@ -32,13 +32,15 @@ pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg
     }
 }
 
-/// What the options of a command read wherever they stand give to mount: the
-/// value of `-v` and `--volume`, `--mount` and `--mount-add`, and the source
-/// of a file a build is given as a secret (`--secret id=k,src=PATH`), read as
-/// a mount is. A word only known when it runs that may be options, or that
-/// starts as one, may be any of them; in a `build`, one that does not start
-/// as an option, and `--ssh` and `--file` written with an expansion, are read
-/// by [`sent_to_build`] as what the build is sent.
+/// What the options of a command, wherever they stand, give to mount.
+///
+/// These are the value of `-v` and `--volume`, `--mount` and `--mount-add`.
+/// The source of a file a build is given as a secret (`--secret
+/// id=k,src=PATH`) is read as a mount is. A word only known when it runs
+/// that may be options, or that starts as one, may be any of them. In a
+/// `build`, [`sent_to_build`] reads some words as what the build is sent:
+/// one that does not start as an option, and `--ssh` and `--file` written
+/// with an expansion.
 pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<Given> {
     let mut given = Vec::new();
     let mut at = 0;
@@ -92,9 +94,10 @@ pub(super) fn is_name_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
 }
 
-/// The text of a word only known when it runs that is one word and an
-/// option, as it is written (see [`written_option`]): `None` for a word that
-/// may be several (see [`may_split`]) and for one that is not written so.
+/// The text of a one-word option only known when it runs, as it is written.
+///
+/// See [`written_option`]. `None` for a word that may be several (see
+/// [`may_split`]), and for one that is not written so.
 pub(super) fn spelled_option(arg: &Arg, shell: Shell) -> Option<&str> {
     written_option(arg).filter(|_| !may_split(arg, shell))
 }
@@ -159,13 +162,19 @@ pub(super) fn volume_source(value: &Arg, folders: Folders) -> Option<Arg> {
     (source.len() < text.len() && is_path(source)).then(|| Arg::Known(source.to_string()))
 }
 
-/// The path of this machine that the value of `--mount` (`type=bind,
-/// source=PATH,target=PATH`) mounts: a bind (or a glob, podman's), or a mount
-/// given no type, from a source that is a path; or a volume of the local
-/// driver that is told to bind a path (`volume-opt=device=PATH`). The value
-/// is read as docker reads it, as CSV with the names and the type in any
-/// case. A `--secret` (`secret`) is a file of the machine too when it says
-/// `type=file`, docker's own name for one, which no `--mount` has.
+/// The path of this machine that the value of `--mount` mounts.
+///
+/// The value looks like `type=bind,source=PATH,target=PATH`. It mounts a
+/// path in these cases:
+/// - a bind, or a glob (podman's), from a source that is a path;
+/// - a mount given no type, from a source that is a path;
+/// - a volume of the local driver that is told to bind a path
+///   (`volume-opt=device=PATH`).
+///
+/// The value is read as docker reads it, as CSV with the names and the type
+/// in any case. A `--secret` (`secret`) is a file of the machine too when it
+/// says `type=file`. That is docker's own name for one, which no `--mount`
+/// has.
 pub(super) fn mount_source(value: &Arg, folders: Folders, secret: bool) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_mount(value, folders));
@@ -220,14 +229,15 @@ pub(super) fn mount_source(value: &Arg, folders: Folders, secret: bool) -> Optio
     None
 }
 
-/// The source of a `--mount` whose value is only known when it runs
-/// (`type=bind,source="$(pwd)",target=/app`): the workspace when its one
-/// source is the folder the line is in and no other field holds an expansion
-/// (any of them may add a source of its own, and docker takes the last), and
-/// any path only known when it runs otherwise. The value is read from the
-/// word as it is written, so it is only read when nothing in it is a quote or
-/// an escape that the shell or the program takes out before CSV reads it
-/// ([`plain_mount`]).
+/// The source of a `--mount` whose value is only known when it runs.
+///
+/// An example is `type=bind,source="$(pwd)",target=/app`. The source is the
+/// workspace when its one source is the folder the line is in and no other
+/// field holds an expansion. Any of them may add a source of its own, and
+/// docker takes the last. Otherwise it is any path only known when it runs.
+/// The value is read from the word as it is written. So it is only read when
+/// nothing in it is a quote or an escape that the shell or the program takes
+/// out before CSV reads it ([`plain_mount`]).
 fn unknown_mount(value: &Arg, folders: Folders) -> Arg {
     // The word's own quotes are the shell's, not CSV's.
     let text = value.text();
@@ -263,13 +273,15 @@ fn unknown_mount(value: &Arg, folders: Folders) -> Arg {
     }
 }
 
-/// Whether the written value of a `--mount`, as the word is spelt, is what CSV
-/// reads: a quote or a backslash in it (`"dst=/h,src"=/`, `'src=/'`, `src\=/`,
-/// `s\rc=/`, `sr''c=/`), and cmd's `^`, is taken out by the shell, or is part
-/// of the line the program reads its own way, so the CSV it is given is not
-/// the text. Only the source's own value may hold them: one pair of double
-/// quotes around all of it (`src="$(pwd)"`), and in PowerShell and cmd the
-/// backslash of a path, but not at its end, where it would escape a quote.
+/// Whether a `--mount` value, as the word is spelt, is what CSV reads.
+///
+/// A quote or a backslash in it (`"dst=/h,src"=/`, `'src=/'`, `src\=/`,
+/// `s\rc=/`, `sr''c=/`), and cmd's `^`, is taken out by the shell. Or it is
+/// part of the line the program reads its own way. Either way the CSV it is
+/// given is not the text. Only the source's own value may hold them:
+/// - one pair of double quotes around all of it (`src="$(pwd)"`);
+/// - in PowerShell and cmd, the backslash of a path, but not at its end,
+///   where it would escape a quote.
 fn plain_mount(text: &str, shell: Shell) -> bool {
     let odd = |c: char| matches!(c, '"' | '\'' | '\\') || (shell == Shell::Cmd && c == '^');
     text.split(',').all(|piece| {
@@ -333,10 +345,11 @@ fn csv_fields(text: &str) -> Vec<String> {
     fields
 }
 
-/// The source of a mount whose value is only known when it runs: the folder
-/// the line is in when it starts with that (`$PWD`, `$(pwd)`) and no more
-/// than a path written out after it, which is the workspace's, otherwise a
-/// path only known when it runs.
+/// The source of a mount whose value is only known when it runs.
+///
+/// It is the folder the line is in when the value starts with that (`$PWD`,
+/// `$(pwd)`) and has no more than a path written out after it. That path is
+/// the workspace's. Otherwise it is a path only known when it runs.
 pub(super) fn unknown_source(value: &Arg, folders: Folders) -> Arg {
     let text = value.text();
     // A source written in quotes (`"$PWD":/app`) ends before the colon.
@@ -390,11 +403,14 @@ impl Folders {
     }
 }
 
-/// Whether a path found below a temporary folder is a plainly named one the
-/// agent made (`/tmp/build`), not one of what other programs keep there: the
-/// sockets of the display, the terminal multiplexer, the SSH, GPG and
-/// keyring agents and the session bus, a name that starts with a dot, or a
-/// pattern.
+/// Whether a path below a temporary folder is a plainly named one the agent made.
+///
+/// An example is `/tmp/build`. It is not one of what other programs keep
+/// there:
+/// - the sockets of the display, the terminal multiplexer, the SSH, GPG and
+///   keyring agents and the session bus;
+/// - a name that starts with a dot;
+/// - a pattern.
 pub(super) fn plain_temporary(source: &Arg) -> bool {
     let Some(text) = source.known() else {
         return false;

@@ -38,10 +38,12 @@ pub(super) struct XargsOptions {
     arg_file: Option<Arg>,
 }
 
-/// The options of `xargs` as it reads them: a long one by its whole name or
-/// by any start of it that no other long option starts with, as `getopt_long`
-/// reads it; one that takes a value only after `=` (`--replace`, `--eof`,
-/// `--max-lines`) takes no word of its own.
+/// The options of `xargs` as it reads them.
+///
+/// A long one is read by its whole name, or by any start of it that no
+/// other long option starts with, as `getopt_long` reads it. One that takes
+/// a value only after `=` (`--replace`, `--eof`, `--max-lines`) takes no
+/// word of its own.
 pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
     let names: Vec<&str> = XARGS_LONG.iter().map(|(name, _)| *name).collect();
     let mut found = XargsOptions {
@@ -52,9 +54,9 @@ pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
     while let Some(arg) = args.get(found.at) {
         let Some(text) = arg.known() else {
             // An option whose value is only known when it runs, attached to
-            // it (`--max-args="$N"`, `-n$N`), is one word of xargs's own; one
-            // whose value says what xargs puts the words in place of, or
-            // where it reads them from, is not read.
+            // it (`--max-args="$N"`, `-n$N`), is one word of xargs's own. One
+            // whose value says what xargs puts the words in place of, or where
+            // it reads them from, is not read.
             if xargs_valued(arg, &names) {
                 found.at += 1;
                 continue;
@@ -126,11 +128,12 @@ impl XargsOptions {
         }
     }
 
-    /// Read a cluster of flags, the word without its `-`: how many words it
-    /// takes. One that ends in a flag that takes a value (`-0a FILE`, `-tn 1`)
-    /// takes the next word as that value, and one with it attached
-    /// (`-0aFILE`) takes none. `-e`, `-i` and `-l` take only the rest of their
-    /// word, so the cluster ends at the first of them.
+    /// Read a cluster of flags, the word without its `-`: how many words it takes.
+    ///
+    /// One that ends in a flag that takes a value (`-0a FILE`, `-tn 1`) takes
+    /// the next word as that value. One with it attached (`-0aFILE`) takes
+    /// none. `-e`, `-i` and `-l` take only the rest of their word, so the
+    /// cluster ends at the first of them.
     fn bundle(&mut self, bundle: &str, args: &[Arg]) -> usize {
         let valued = bundle
             .char_indices()
@@ -183,10 +186,12 @@ impl XargsOptions {
     }
 }
 
-/// Whether `arg`, a word only partly known when it runs, is an option of
-/// `xargs` with a value attached that only counts or splits what it hands on
-/// (`--max-args=$N`, `--max-a=$N`, `-n$N`, `-0d$D`): its name, and every
-/// letter of a cluster, written out before the value.
+/// Whether `arg` is an `xargs` option with a value that only counts or splits.
+///
+/// `arg` is a word only partly known when it runs. The value is attached,
+/// and only counts or splits what xargs hands on (`--max-args=$N`,
+/// `--max-a=$N`, `-n$N`, `-0d$D`). Its name, and every letter of a cluster,
+/// must be written out before the value.
 pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
     let Arg::Template { text, .. } = arg else {
         return false;

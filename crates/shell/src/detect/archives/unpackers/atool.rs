@@ -6,20 +6,26 @@ use crate::detect::archives::{long_option, Archiving, Unpack};
 use crate::unit::{could_be, may_split, unknown_start, Arg};
 use crate::Shell;
 
-/// What atool is asked to do. `aunpack` (`atool -x`, `--extract`) unpacks
-/// into the folder `-X` (`--extract-to`) names, or the working directory;
-/// `apack` (`atool -a`, `--add`) writes the archive its first operand
-/// names; `arepack` (`atool -r`, `--repack`) writes the archive its second
-/// operand names, or with `-e` (`--each`) each archive it is given again,
-/// beside itself in the format `-F` names, judged by the name as written;
-/// `--save-outdir` writes the file it names; `-S` (`--simulate`)
-/// writes nothing. A word only known when it runs may be a mode of
-/// `atool`, which may write any operand, and one that may be `-X` names a
-/// folder only known when it runs.
+/// What atool is asked to do.
+///
+/// - `aunpack` (`atool -x`, `--extract`) unpacks into the folder `-X`
+///   (`--extract-to`) names, or the working directory.
+/// - `apack` (`atool -a`, `--add`) writes the archive its first operand
+///   names.
+/// - `arepack` (`atool -r`, `--repack`) writes the archive its second
+///   operand names. With `-e` (`--each`), it writes each archive it is given
+///   again, beside itself in the format `-F` names, judged by the name as
+///   written.
+/// - `--save-outdir` writes the file it names.
+/// - `-S` (`--simulate`) writes nothing.
+///
+/// A word only known when it runs may be a mode of `atool`, which may write
+/// any operand. One that may be `-X` names a folder only known when it runs.
+///
 /// atool reads its options with Perl's `Getopt::Long`, which takes any
-/// unique prefix of a long name (`--extract-t`, `--ad`, `--rep`, `--sav`): the
-/// options that make it write are read from a prefix, and those that make
-/// it write less (`--simulate`, `--list`) only from the whole name.
+/// unique prefix of a long name (`--extract-t`, `--ad`, `--rep`, `--sav`).
+/// The options that make it write are read from a prefix. Those that make
+/// it write less (`--simulate`, `--list`) are read only from the whole name.
 pub(super) fn atool(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     let mut reading = AtoolReading {
         modes: AtoolModes {

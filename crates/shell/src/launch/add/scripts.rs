@@ -20,12 +20,14 @@ use crate::located::Source;
 use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
 use crate::{dotglob, extended_glob, fish_words, unit, Rule, Shell};
 
-/// What the commands fish is given make of `key`, which `launch` read as
-/// POSIX does: `source` and `.` given no file (or `-`, after `--` or not)
-/// read their input, and one given a file after `--` runs it; `begin`, `and`,
-/// `or` and `not` run the command after the `NAME=value` words they are
-/// given; and `eval`, a `trap`'s action and an `alias`'s body are fish code,
-/// so they are spelled as the grammar reads them, or the line is unknown.
+/// What fish's own commands make of `key`, which `launch` read as POSIX.
+///
+/// - `source` and `.` given no file, or `-` after `--` or not, read their
+///   input. Given a file after `--`, they run it.
+/// - `begin`, `and`, `or` and `not` run the command after the `NAME=value`
+///   words they are given.
+/// - `eval`, a `trap`'s action and an `alias`'s body are fish code. So they
+///   are spelled as the grammar reads them, or the line is unknown.
 pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
     let args = &unit.args;
     match key {
@@ -68,10 +70,11 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
     }
 }
 
-/// What fish's `alias` is read as: each body it defines is fish code, read
-/// where the alias is defined (see [`define_aliases`]), the first here to
-/// start the read; one that cannot be spelled as the grammar reads it makes
-/// the line unknown.
+/// What fish's `alias` is read as.
+///
+/// Each body it defines is fish code, read where the alias is defined (see
+/// [`define_aliases`]), the first here to start the read. One that cannot
+/// be spelled as the grammar reads it makes the line unknown.
 pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
     let definitions = fish_aliases(args);
     let Some((_, first)) = definitions.first() else {
@@ -104,12 +107,14 @@ pub(super) fn foreign_dialect(key: &str) -> Option<ShellFamily> {
     })
 }
 
-/// Whether `key` hands the script it is given to `/bin/sh`: `sh` and `posh`
-/// themselves, `watch`, and the programs that run a line through `sh -c`
-/// (`git submodule foreach`, `git rebase -x`, `npx -c`, `npm exec -c`, a
-/// package runner's shell mode, `mise exec -c`). That `sh` is dash on Debian
-/// and Ubuntu, which has no `time` word, and bash on macOS, Fedora, Arch and
-/// openSUSE, which keeps it in POSIX mode.
+/// Whether `key` hands the script it is given to `/bin/sh`.
+///
+/// These do: `sh` and `posh` themselves, `watch`, and the programs that run
+/// a line through `sh -c`. Those are `git submodule foreach`, `git rebase
+/// -x`, `npx -c`, `npm exec -c`, a package runner's shell mode, and `mise
+/// exec -c`. That `sh` is dash on Debian and Ubuntu, which has no `time`
+/// word. It is bash on macOS, Fedora, Arch and openSUSE, which keeps it in
+/// POSIX mode.
 pub(super) fn runs_sh(key: &str) -> bool {
     key.starts_with("posh")
         || ShellFamily::of(key) == Some(ShellFamily::Sh)
@@ -316,12 +321,10 @@ pub(super) fn add_script(
     let (script, source) = script_to_read(split, key, script, posix);
     match script {
         Arg::Known(text) => {
-            // A script in a process of its own sets its options
-            // for itself; `eval` and `trap` run in this shell,
-            // or in a subshell when they are a stage of a
-            // pipeline, which can turn the option on but not
-            // off. A `GLOBIGNORE` in front of any is in its
-            // environment.
+            // A script in a process of its own sets its options for itself.
+            // But `eval` and `trap` run in this shell, or in a subshell when
+            // they are a stage of a pipeline, which can turn the option on but
+            // not off. A `GLOBIGNORE` in front of any is in its environment.
             let outer = split.options.hidden_snapshot();
             if starts_hidden || split.options.scoped_hidden() {
                 split.options.hide_for_script();

@@ -33,7 +33,7 @@ const CEILINGS: [(&str, usize); 8] = [
     ("guards", 1),
     ("script", 31),
     ("secrets", 21),
-    ("shell", 521),
+    ("shell", 16),
     ("url", 14),
 ];
 

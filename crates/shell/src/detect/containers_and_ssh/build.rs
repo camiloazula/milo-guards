@@ -7,13 +7,15 @@ use crate::unit::{may_split, Arg, Unit};
 use crate::{Rule, Shell};
 
 impl Checker<'_> {
-    /// What a build sends to the builder, which may be a daemon on another
-    /// machine (`DOCKER_HOST`) and which runs the steps of the file: the
-    /// context folder (`docker build ~`), the file `-f` names as the
-    /// Dockerfile, and the keys or the agent `--ssh` gives the build. The
-    /// context and the file are judged as a mount of them is: `unreadable`
-    /// beyond the workspace or when only known when it runs; `--ssh` as a
-    /// mount of the SSH keys.
+    /// What a build sends to the builder.
+    ///
+    /// The builder may be a daemon on another machine (`DOCKER_HOST`), and it
+    /// runs the steps of the file. The build sends the context folder
+    /// (`docker build ~`), the file `-f` names as the Dockerfile, and the keys
+    /// or the agent `--ssh` gives the build. The context and the file are
+    /// judged as a mount of them is: `unreadable` beyond the workspace, or
+    /// when only known when it runs. `--ssh` is judged as a mount of the SSH
+    /// keys.
     pub(crate) fn builds(&mut self, unit: &Unit, key: &str) {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
@@ -76,9 +78,11 @@ pub(super) fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]>
     }
 }
 
-/// The short options of a build that take a value (`-t`, `-f`, `-v`, `-o` of
-/// docker's and nerdctl's, `-c` and `-m`), so that the letters of a value in
-/// a cluster are not read as options and the value is not the context.
+/// The short options of a build that take a value.
+///
+/// They are `-t`, `-f`, `-v` and `-o` of docker's and nerdctl's, and `-c`
+/// and `-m`. So the letters of a value in a cluster are not read as
+/// options, and the value is not the context.
 const BUILD_VALUED_SHORT: &str = "cfmotv";
 
 /// The long options of a build that take a value as their own word or after
@@ -201,12 +205,13 @@ enum Sent {
     Ssh(Arg),
 }
 
-/// What the options of a build send to the builder, read as pflag reads
-/// them: wherever the options stand, the value of an option of
-/// [`BUILD_VALUED_SHORT`] and [`BUILD_VALUED`] being the next word or the
-/// rest of the word, and each other word an operand, so a context. A word
-/// that is a flag or may be several words when it runs is left to the mounts,
-/// which read it as any option (see [`scanned_mounts`]).
+/// What the options of a build send to the builder, read as pflag reads them.
+///
+/// The options are read wherever they stand. The value of an option of
+/// [`BUILD_VALUED_SHORT`] and [`BUILD_VALUED`] is the next word or the rest
+/// of the word. Each other word is an operand, so a context. A word that is
+/// a flag, or may be several words when it runs, is left to the mounts.
+/// They read it as any option (see [`scanned_mounts`]).
 fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
     let mut sent = Vec::new();
     let mut at = 0;

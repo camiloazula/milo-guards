@@ -79,9 +79,11 @@ const ELEVATORS: [&str; 12] = [
     "paexec",
 ];
 
-/// Whether a POSIX `sh` may be interactive, the only one that runs the file
-/// `ENV` names: given `-i`, or given no `-c`, no script and no input of a
-/// file or text (`sh`, `sh -s`), when it reads commands from a terminal.
+/// Whether a POSIX `sh` may be interactive.
+///
+/// Only an interactive `sh` runs the file `ENV` names. It is one when given
+/// `-i`, or when given no `-c`, no script and no input of a file or text
+/// (`sh`, `sh -s`), since it then reads commands from a terminal.
 fn interactive(unit: &Unit) -> bool {
     let mut command = false;
     let mut operand = false;
@@ -119,18 +121,22 @@ pub(crate) const STARTS_NOTHING: [&str; 21] = [
     "read", "declare", "typeset", "local", "readonly", "shift", "exit", "return", "wait",
 ];
 
-/// Programs that start no shell, whatever they are given: they read, list,
-/// compare, copy or remove files and print what they find, so a `BASH_ENV`
-/// or `ENV` file is not run for them either. Only these, named by a bare
-/// name in a POSIX shell, and started directly or through a wrapper of
-/// [`EXEC_WRAPPERS`] (not `env`, which may set `PATH`): a path names another
-/// program, which may be a script.
-/// Not here: a program that runs another one it is given (`sort
-/// --compress-program`, `rg --pre`, `split --filter`, `find`, `xargs`),
-/// one that runs code it is pointed at or that a project holds (`make`,
-/// `cargo`, `git` and its hooks), a pager or editor (`less`), and a
-/// program some systems ship as a script (`egrep`, `zcat`, `ldd`,
-/// `which`).
+/// Programs that start no shell, whatever they are given.
+///
+/// They read, list, compare, copy or remove files and print what they find.
+/// So a `BASH_ENV` or `ENV` file is not run for them either. Only these count,
+/// named by a bare name in a POSIX shell. They must be started directly or
+/// through a wrapper of [`EXEC_WRAPPERS`], not `env`, which may set `PATH`.
+/// A path names another program, which may be a script.
+///
+/// Not here:
+/// - a program that runs another one it is given (`sort
+///   --compress-program`, `rg --pre`, `split --filter`, `find`, `xargs`);
+/// - one that runs code it is pointed at or that a project holds (`make`,
+///   `cargo`, `git` and its hooks);
+/// - a pager or editor (`less`);
+/// - a program some systems ship as a script (`egrep`, `zcat`, `ldd`,
+///   `which`).
 const STARTS_NO_SHELL: [&str; 44] = [
     "ls",
     "cat",
@@ -215,11 +221,13 @@ fn leaves_programs(name: &str) -> bool {
         || crate::effect::harmless(name)
 }
 
-/// Whether `unit` may change which program a bare name runs, or what that
-/// program loads: `hash`, and a declaration with a word that may set a
-/// variable [`leaves_programs`] does not take: one whose name is not plain
-/// as the word reads (`export "$v=./bin"`), or another variable (`command
-/// export PATH=./bin`). A plain name alone (`export PATH`) sets nothing.
+/// Whether `unit` may change which program a bare name runs, or what it loads.
+///
+/// Two kinds of unit do: `hash`, and a declaration with a word that may set a
+/// variable [`leaves_programs`] does not take. Such a word has a name that is
+/// not plain as the word reads (`export "$v=./bin"`), or names another
+/// variable (`command export PATH=./bin`). A plain name alone (`export PATH`)
+/// sets nothing.
 fn respells(unit: &Unit) -> bool {
     let plain = |name: &str| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -262,11 +270,12 @@ fn starts_no_shell(unit: &Unit) -> bool {
             .is_some_and(|program| STARTS_NO_SHELL.contains(&program))
 }
 
-/// The most distinct patterns the line is read for: each script the line
-/// runs is matched against every one of them (and PowerShell tries a name
-/// with each of the executable extensions), so the work of a line grows with
-/// the patterns it writes by and the scripts it runs. Past this many, the
-/// line is read as writing any file.
+/// The most distinct patterns the line is read for.
+///
+/// Each script the line runs is matched against every one of them, and
+/// PowerShell tries a name with each of the executable extensions. So the
+/// work of a line grows with the patterns it writes by and the scripts it
+/// runs. Past this many, the line is read as writing any file.
 const MAX_PATTERNS: usize = 8;
 
 /// The longest file name part of a pattern the line is read for: matching
@@ -323,10 +332,11 @@ struct Checker<'a> {
     /// The file name part of each pattern the line writes by (`*.ps1`), with
     /// the shell that wrote it: every file it matches is written.
     patterns: Vec<WrittenPattern>,
-    /// The file name of each file the line writes where it may be in more
-    /// than one folder (see [`Output::unsure_writes`]), in lower case: when a
-    /// `cd` before it did not run, the file is in a folder the walk may no
-    /// longer have, so a script of that name, in any folder, may be it.
+    /// The lower-case names of files the line writes that may be in several folders.
+    ///
+    /// See [`Output::unsure_writes`]. When a `cd` before the write did not
+    /// run, the file is in a folder the walk may no longer have. So a script
+    /// of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
     /// Whether the line writes a file that is any file: a name a write
     /// cmdlet takes only when it runs, or more patterns, or longer ones,
@@ -337,11 +347,12 @@ struct Checker<'a> {
     /// command that may run it (a function's call, an action that runs
     /// later) is the template.
     templates: std::cell::Cell<Option<bool>>,
-    /// What the options a line sets for rspec, rubocop and rake's test task
-    /// load, read once for each value (by the variable's loader and its
-    /// text), not for each command that sees it: a pattern in them is
-    /// expanded, and each of its paths judged, so a line of many commands
-    /// after one value would read it again at every one. At most
+    /// What the options a line sets for rspec, rubocop and rake's test task load.
+    ///
+    /// Each value is read once, keyed by the variable's loader and its text,
+    /// not once for each command that sees it. A pattern in them is expanded,
+    /// and each of its paths judged. So a line of many commands after one
+    /// value would otherwise read it again at every one. At most
     /// [`MOST_OPTION_VALUES`] are kept.
     option_loads: HashMap<(&'static str, String), Loads>,
     /// For each pipeline, the first stage that downloads.
@@ -355,10 +366,11 @@ struct Checker<'a> {
     /// output it is handed (see [`Checker::source_stage`]), worked out once
     /// for the line.
     sources: HashMap<(usize, usize), usize>,
-    /// Whether the unit a copy reads its sources of follows the links it
-    /// meets, worked out once for all its sources: a source is read with a
-    /// scan of every word of the unit, so many sources would be read in
-    /// quadratic time.
+    /// Whether the unit a copy reads its sources of follows the links it meets.
+    ///
+    /// It is worked out once for all its sources. A source is read with a scan
+    /// of every word of the unit, so many sources would be read in quadratic
+    /// time.
     follows: std::cell::Cell<Option<bool>>,
     /// Whether the line lists keys in Redis, once worked out: every
     /// `redis-cli del` that is given keys asks, and the answer is the line's.
@@ -367,12 +379,12 @@ struct Checker<'a> {
     data: data::Cache,
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
-    /// The redirects on each descriptor number, by index in
-    /// [`Redirections::openings`], the last of those on one range of units and
-    /// one
-    /// width of what they are written on: worked
-    /// out once for the line, when a script is first read from a descriptor,
-    /// so each is a lookup, not a scan of every redirect.
+    /// The redirects on each descriptor number, by index in [`Redirections::openings`].
+    ///
+    /// Each list holds the last of those on one range of units and one width
+    /// of what they are written on. It is worked out once for the line, when a
+    /// script is first read from a descriptor. So each is a lookup, not a scan
+    /// of every redirect.
     descriptors: Option<HashMap<u64, Vec<usize>>>,
     /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
     /// first asks for it.
@@ -380,12 +392,14 @@ struct Checker<'a> {
     /// Where secrets are read and where they go, for the rule that finds
     /// them sent away.
     flow: send::Flow,
-    /// Whether the line may change which program a bare name runs, or what
-    /// that program loads: it sets a variable other than those
-    /// [`leaves_programs`] takes (`PATH`, zsh's `path`, `LD_PRELOAD`), by a
-    /// prefix assignment, a declaration or a plain assignment, declares a
-    /// name it does not show, or runs `hash`, which ties a name to a file
-    /// (see [`respells`]).
+    /// Whether the line may change which program a bare name runs, or what it loads.
+    ///
+    /// It may when it does one of these:
+    /// - sets a variable other than those [`leaves_programs`] takes (`PATH`,
+    ///   zsh's `path`, `LD_PRELOAD`), by a prefix assignment, a declaration or
+    ///   a plain assignment;
+    /// - declares a name it does not show;
+    /// - runs `hash`, which ties a name to a file (see [`respells`]).
     respelled: bool,
     /// The findings a unit's step says of the whole line (what its flow of
     /// secrets comes to), for their ranges: no unit of it.
@@ -588,13 +602,18 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line may write the file `script` names from `dir`, other
-    /// than by a name it can read: it writes any file (see
-    /// [`Self::anywhere`]), a file of its name from a folder it may not have
-    /// (see [`Self::unsure_names`]), or by a pattern whose folder is the
-    /// script's and whose name matches its name. Each call costs a bounded amount: at most
-    /// [`MAX_PATTERNS`] matches of at most [`MAX_PATTERN_LEN`] bytes against
-    /// a name of at most [`MAX_NAME_LEN`].
+    /// Whether the line may write the script's file other than by a name it can read.
+    ///
+    /// `script` is named from `dir`. The line may write it in one of three ways:
+    /// - it writes any file (see [`Self::anywhere`]);
+    /// - it writes a file of its name from a folder it may not have (see
+    ///   [`Self::unsure_names`]);
+    /// - it writes by a pattern whose folder is the script's and whose name
+    ///   matches its name.
+    ///
+    /// Each call costs a bounded amount: at most [`MAX_PATTERNS`] matches of
+    /// at most [`MAX_PATTERN_LEN`] bytes against a name of at most
+    /// [`MAX_NAME_LEN`].
     fn pattern_written(&self, dir: Option<&Arg>, script: &str, shell: Shell) -> bool {
         if self.anywhere {
             return true;
@@ -625,11 +644,11 @@ impl Checker<'_> {
     /// a file the line wrote too, which a copy of it in another folder the
     /// line may be in leaves to the unit itself (see [`Unit::others`]).
     fn unit(&mut self, at: usize, unit: &Unit, runs: bool) {
-        // A Windows program on the `PATH` that a POSIX line runs on Windows
-        // (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge
-        // it, on the words the program is given (see [`crate::git_bash`]),
-        // in place of the POSIX rules; what one reading finds that another
-        // found too is said once.
+        // A Windows program on the `PATH` that a POSIX line runs on Windows is
+        // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
+        // judge the words the program is given (see [`crate::git_bash`]), in
+        // place of the POSIX rules. What one reading finds that another found
+        // too is said once.
         if self.split.platform.on_windows() || self.resolver.mounted() {
             let views = crate::git_bash::views(unit, &self.split.platform.slashed, self.resolver);
             if !views.is_empty() {
@@ -649,8 +668,8 @@ impl Checker<'_> {
             return;
         }
         // A host that names the mount judges the line as spelled too, by the
-        // POSIX rules, which read a word `//E` of such a program as the
-        // option it is to the program (and not as a folder of a share).
+        // POSIX rules. They read a word `//E` of such a program as the option it
+        // is to the program, not as a folder of a share.
         if self.split.platform.mounted() {
             if let Some(read) = crate::git_bash::switches(unit) {
                 self.unit_as_read(at, &read, runs);
@@ -789,13 +808,14 @@ impl Checker<'_> {
         (found, hidden)
     }
 
-    /// The stage whose output `unit` is handed, as its pipeline and index:
-    /// the one before it, or before the stages between that only hand on
-    /// some of what they are handed, the same objects (`Where-Object`,
-    /// `Sort-Object`, a `Select-Object` that only picks, `Get-Unique`), so
+    /// The stage whose output `unit` is handed, as its pipeline and index.
+    ///
+    /// It is the stage before `unit`. Stages between that only hand on some of
+    /// the same objects they are handed are skipped: `Where-Object`,
+    /// `Sort-Object`, a `Select-Object` that only picks, `Get-Unique`. So
     /// `Get-ChildItem src | Where-Object { … } | Remove-Item` deletes some of
-    /// what `Get-ChildItem src` lists. `None` for a unit at no stage, or at
-    /// the first.
+    /// what `Get-ChildItem src` lists. `None` for a unit at no stage, or at the
+    /// first.
     fn source_stage(&self, unit: &Unit) -> Option<(usize, usize)> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
         let index = self
@@ -812,12 +832,13 @@ impl Checker<'_> {
             .place(scope.dir, arg, shell, scope.hidden, access)
     }
 
-    /// The caller's words for a protected path that a program which picks
-    /// the files it changes in `folder` itself (the files a patch names, an
-    /// archive holds, a recursive copy brings) can reach: one the folder is,
-    /// is under or holds. Only where the folder's own place is the agent's,
-    /// the workspace or a temporary folder itself included: a place that is
-    /// already risky keeps its own words.
+    /// The caller's words for a protected path reachable from `folder`.
+    ///
+    /// The program picks the files it changes in `folder` itself: the files a
+    /// patch names, an archive holds, a recursive copy brings. The path is one
+    /// the folder is, is under or holds. This applies only where the folder's
+    /// own place is the agent's, the workspace or a temporary folder itself
+    /// included. A place that is already risky keeps its own words.
     fn protected_in(
         &self,
         shell: Shell,
@@ -882,9 +903,11 @@ impl Checker<'_> {
         )
     }
 
-    /// A folder made at `target`: as a write, except that an empty folder is
-    /// no code, so one on the list of what a tool runs on its own is not a
-    /// finding (`mkdir -p .github/workflows`); what is written into it is.
+    /// A folder made at `target`, judged as a write.
+    ///
+    /// An empty folder is no code, though. So one on the list of what a tool
+    /// runs on its own is not a finding (`mkdir -p .github/workflows`). What
+    /// is written into it is.
     fn make_folder(&mut self, shell: Shell, scope: Scope<'_>, target: &Arg, access: Access) {
         if self
             .startup(shell, scope, target, Replaces::Itself)

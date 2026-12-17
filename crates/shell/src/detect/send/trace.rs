@@ -101,10 +101,14 @@ impl Checker<'_> {
         });
     }
 
-    /// `written` with every file the copies put a secret into: one whose
-    /// source is a secret by its name, the workspace or the home directory
-    /// for a copy of a whole folder, or a file already known to hold one,
-    /// and a copy of that, to any depth, each file once.
+    /// `written` with every file the copies put a secret into.
+    ///
+    /// A copy puts a secret into its file when its source is one of these:
+    /// - a secret by its name;
+    /// - the workspace or the home directory, for a copy of a whole folder;
+    /// - a file already known to hold one.
+    ///
+    /// A copy of that counts too, to any depth, each file once.
     pub(super) fn copied(
         &self,
         copies: &[Copy],
@@ -455,9 +459,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The files the line writes from a secret it reads or is handed, by
-    /// their key, with the secret each holds: a redirect of what a unit that
-    /// reads or is handed one prints (`env > e.txt`), and what `tee` is
+    /// The files the line writes from a secret it reads or is handed, by their key.
+    ///
+    /// Each comes with the secret it holds. They are a redirect of what a unit
+    /// that reads or is handed one prints (`env > e.txt`), and what `tee` is
     /// handed. A copy of a file is among [`Self::copies`].
     pub(super) fn secret_writes(&self, flow: &Flow) -> Vec<(String, Hit)> {
         let units = &self.split.output.units;
@@ -532,12 +537,17 @@ impl Checker<'_> {
             })
     }
 
-    /// The variables that hold a secret, by name: one set from a command
-    /// that reads a secret, or from a variable that holds one; one a `for`
-    /// takes from such a command; one a `read`, `mapfile` or `printf -v`
-    /// sets from a secret it is handed. Each name is settled once, from the
-    /// first secret found for it, whatever the order the line sets them in
-    /// (a loop or a function runs them again).
+    /// The variables that hold a secret, by name.
+    ///
+    /// They are:
+    /// - one set from a command that reads a secret, or from a variable that
+    ///   holds one;
+    /// - one a `for` takes from such a command;
+    /// - one a `read`, `mapfile` or `printf -v` sets from a secret it is
+    ///   handed.
+    ///
+    /// Each name is settled once, from the first secret found for it, whatever
+    /// the order the line sets them in. A loop or a function runs them again.
     pub(super) fn held(&self, flow: &Flow) -> HashMap<String, Hit> {
         let units = &self.split.output.units;
         let assigned = &self.split.output.assigned;
@@ -669,9 +679,10 @@ fn place_in_stages(flow: &mut Flow, split: &Split) {
 }
 
 /// The first unit that sources a secret into the shell, and the secret.
-/// `source .env` sets variables from the file, and `export $(cat .env)` from
-/// what a substitution prints, which the line does not show: any variable
-/// read after it may hold the secret.
+///
+/// `source .env` sets variables from the file. `export $(cat .env)` sets
+/// them from what a substitution prints, which the line does not show. Any
+/// variable read after it may hold the secret.
 fn find_sourced(flow: &Flow, units: &[Unit]) -> Option<(usize, Hit)> {
     units.iter().enumerate().find_map(|(at, unit)| {
         if unit.shell != Shell::Posix {
@@ -746,10 +757,10 @@ fn stages(flow: &mut Flow) {
             continue;
         };
         let hit = hit.clone();
-        // From the stage up through the stages of the pipelines it runs
-        // in, while this is the earliest read: an outer pipeline's
-        // entry is set once for each inner one, so what an earlier
-        // read already set is as far as the walk needs to go.
+        // From the stage up through the stages of the pipelines it runs in,
+        // while this is the earliest read. An outer pipeline's entry is set
+        // once for each inner one. So what an earlier read already set is as
+        // far as the walk needs to go.
         let mut stage = stage;
         loop {
             let first = flow

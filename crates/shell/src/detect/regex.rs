@@ -1,9 +1,13 @@
-//! A small reading of the regular expressions `pkill` and `killall -r` take
-//! (POSIX extended syntax), enough to answer two questions about one: does
-//! every match of it hold a letter or digit it spells out, and can it match
-//! a given name. Anything it does not know exactly is read as matching more
-//! (`.`, a set and an escape are any one character; a quantifier is a run of
-//! them), so an answer of "no" is always right and "yes" may be too many.
+//! A small reading of the regular expressions `pkill` and `killall -r` take.
+//!
+//! They use POSIX extended syntax. The reading is enough to answer two
+//! questions about one:
+//! - does every match of it hold a letter or digit it spells out;
+//! - can it match a given name.
+//!
+//! Anything it does not know exactly is read as matching more. `.`, a set
+//! and an escape are any one character, and a quantifier is a run of them.
+//! So an answer of "no" is always right, and "yes" may be too many.
 
 /// The deepest nesting of groups read; deeper cannot be read.
 const MAX_NESTING: usize = 32;
@@ -299,17 +303,21 @@ fn escape(escaped: char) -> Re {
     }
 }
 
-/// Whether a .NET regular expression (a PowerShell `-match` pattern) holds
-/// something the POSIX reading here would take for plain text: a group that
-/// starts with `(?` (a lookaround, an option, a comment, a named group, a
-/// conditional) or an escape that is a letter or digit other than `\d \D \w
-/// \W \s \S \b \B` (`\x6f`, `\157`, `\cO`, `o`, `\p{L}`, `\k<n>`), a backslash
-/// inside a bracket expression (.NET reads it as an escape, so `[\]o]` is the
-/// set `]` and `o`, where POSIX closes the set at the first `]`), a `[`
-/// inside one (`[:`, `[.` and `[=` are a plain `[` to .NET, which closes the
-/// set at the next `]`, and `[a-z-[0]]` is a subtraction), or a
-/// character that is not ASCII (.NET ignores case by the current culture, so
-/// `İ` and `ſ` can stand for `i` and `s`). Such a pattern is not read at all.
+/// Whether a .NET pattern holds something the POSIX reading would take for text.
+///
+/// The pattern is a PowerShell `-match` pattern. Such a pattern is not read
+/// at all. It holds one of these:
+/// - A group that starts with `(?`: a lookaround, an option, a comment, a
+///   named group, a conditional.
+/// - An escape that is a letter or digit other than `\d \D \w \W \s \S \b
+///   \B` (`\x6f`, `\157`, `\cO`, `o`, `\p{L}`, `\k<n>`).
+/// - A backslash inside a bracket expression. .NET reads it as an escape, so
+///   `[\]o]` is the set `]` and `o`, where POSIX closes the set at the first
+///   `]`.
+/// - A `[` inside one. `[:`, `[.` and `[=` are a plain `[` to .NET, which
+///   closes the set at the next `]`, and `[a-z-[0]]` is a subtraction.
+/// - A character that is not ASCII. .NET ignores case by the current
+///   culture, so `İ` and `ſ` can stand for `i` and `s`.
 pub(super) fn dotnet_only(pattern: &str) -> bool {
     if pattern.contains("(?") || !pattern.is_ascii() {
         return true;
@@ -328,10 +336,10 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
                 }
                 _ => {}
             },
-            // A `[` inside a set: `[:`, `[.` and `[=` are a literal `[` in
-            // .NET, which closes the set at the next `]` (POSIX reads a class
-            // or a collating element up to `:]`, `.]` or `=]`), and `-[` is
-            // a subtraction (`[a-z-[0]]`).
+            // A `[` inside a set. `[:`, `[.` and `[=` are a literal `[` in
+            // .NET, which closes the set at the next `]`. POSIX reads a class
+            // or a collating element up to `:]`, `.]` or `=]`. And `-[` is a
+            // subtraction (`[a-z-[0]]`).
             '[' if in_set => return true,
             '[' => {
                 in_set = true;
@@ -478,14 +486,15 @@ pub(super) fn matches_any<const N: usize>(
     search(&re, tables, comparison, Reach::Name)
 }
 
-/// Which of `tables` hold the command line of a process the regular
-/// expression, searched for in a whole command line as `pkill -f` does, can
-/// match: each table lists programs (their paths, with the arguments they
-/// usually start with) that are given arguments that are not known, so a
-/// match that began in the path and can go on into a space and the
-/// arguments counts. A `/` is a plain character here, since the program is
-/// not what the expression is compared with. An expression that cannot be
-/// read counts as matching.
+/// Which of `tables` hold a command line the regular expression can match.
+///
+/// The expression is searched for in a whole command line, as `pkill -f`
+/// does. Each table lists programs, by their paths with the arguments they
+/// usually start with. They are given arguments that are not known. So a
+/// match that began in the path and can go on into a space and the arguments
+/// counts. A `/` is a plain character here, since the program is not what
+/// the expression is compared with. An expression that cannot be read counts
+/// as matching.
 pub(super) fn matches_command_line<const N: usize>(
     pattern: &str,
     tables: [&[&str]; N],
@@ -559,11 +568,14 @@ fn required(re: &Re) -> Option<char> {
     }
 }
 
-/// What a run of the machine works in, kept from one name to the next so
-/// that a run allocates nothing once the first has grown it: the name's
-/// characters, the generation each instruction was last reached in, the
-/// places entered before the next character, the places it can be at, and
-/// the places still to follow.
+/// What a run of the machine works in, kept from one name to the next.
+///
+/// So a run allocates nothing once the first has grown it. It holds:
+/// - the name's characters;
+/// - the generation each instruction was last reached in;
+/// - the places entered before the next character;
+/// - the places it can be at;
+/// - the places still to follow.
 struct Scratch {
     seen: Vec<u32>,
     generation: u32,

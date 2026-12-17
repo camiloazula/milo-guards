@@ -34,10 +34,12 @@ pub(super) enum Token {
     Symbol(char),
 }
 
-/// Cut `text` into tokens. `None` when a string, a comment or a `$$` string
-/// is never closed: the rest of the text could be anything. `holes` says the
-/// text came from a double-quoted shell word, where `$x` and `` `x` `` are
-/// the shell's expansions.
+/// Cut `text` into tokens.
+///
+/// `None` when a string, a comment or a `$$` string is never closed: the
+/// rest of the text could be anything. The flag `holes` says the text came
+/// from a double-quoted shell word, where `$x` and `` `x` `` are the shell's
+/// expansions.
 pub(super) fn tokenize(
     text: &str,
     dialect: Dialect,

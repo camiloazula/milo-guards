@@ -167,12 +167,13 @@ impl Checker<'_> {
             return;
         }
         if params.has(&["id", "inputobject"]) || !params.positional.is_empty() {
-            // Picked by id or by object: judged by what they hold, a
-            // listing written in the argument or `$_` in a block that is a
-            // stage after one. After a `Get-Process`, a value built on `$_`
-            // that is not the item or one of the process's own members
-            // (`$_.Parent`, `($_.Parent)`, `$_ + 1`) is another process, only
-            // known when it runs; after anything else `$_` is not a process.
+            // Picked by id or by object: judged by what they hold. That is a
+            // listing written in the argument, or `$_` in a block that is a
+            // stage after one. After a `Get-Process`, some values built on
+            // `$_` are another process, only known when it runs. They are the
+            // ones that are not the item or one of the process's own members
+            // (`$_.Parent`, `($_.Parent)`, `$_ + 1`). After anything else,
+            // `$_` is not a process.
             let listed = unit
                 .stage
                 .is_some_and(|stage| stage.index > 0 && self.pipeline(stage.pipeline).is_some());
@@ -285,11 +286,13 @@ impl Checker<'_> {
         }
     }
 
+    /// `Invoke-CimMethod` and `Invoke-WmiMethod` calls that stop or start processes.
+    ///
     /// `Invoke-CimMethod -MethodName Terminate` and `Invoke-WmiMethod -Name
-    /// Terminate` stop the processes their instances are, which come from a
+    /// Terminate` stop the processes their instances are. Those come from a
     /// listing the guard does not follow. `Create` of the class
-    /// `Win32_Process` (or `CIM_Process`) starts the command line it is
-    /// given, as `wmic process call create` does.
+    /// `Win32_Process` (or `CIM_Process`) starts the command line it is given,
+    /// as `wmic process call create` does.
     pub(crate) fn wmi_method(&mut self, args: &[Arg]) {
         let named = |name: &str| {
             args.iter().any(|arg| {
@@ -313,13 +316,17 @@ impl Checker<'_> {
     }
 
     /// One process id a stop is given (`Stop-Process -Id`, `taskkill /PID`).
-    /// An id written out in digits is a process the agent picked, unless it
-    /// is one `kill` already refuses to take lightly: 0 is the caller's own
-    /// process group (where PowerShell runs on Linux and macOS, as `kill 0`)
-    /// and 1 the first process of the system. `$PID` is the shell that runs
-    /// the line. Any other value (a variable, a substitution, a file's text,
-    /// another cmdlet's listing, a word that is not a number) is only known
-    /// when it runs and may be any process, those included.
+    ///
+    /// An id written out in digits is a process the agent picked. The
+    /// exceptions are ids `kill` already refuses to take lightly:
+    /// - 0 is the caller's own process group, where PowerShell runs on Linux
+    ///   and macOS, as `kill 0`;
+    /// - 1 is the first process of the system.
+    ///
+    /// `$PID` is the shell that runs the line. Any other value is only known
+    /// when it runs and may be any process, those included. That covers a
+    /// variable, a substitution, a file's text, another cmdlet's listing, and
+    /// a word that is not a number.
     fn stop_id(&mut self, id: &Arg) {
         let read = match id {
             Arg::Known(text) => {
@@ -459,10 +466,11 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a word is, in PowerShell, text with a variable or an escape in it
-/// (`name=$n`, `name=$env:P`, a backtick): a bareword the walker reads as
-/// written, whose value is only known when it runs. cmd and POSIX shells read
-/// a `$` as it is written.
+/// Whether a PowerShell word is text with a variable or an escape in it.
+///
+/// Examples are `name=$n`, `name=$env:P` and a backtick. Such a bareword is
+/// read by the walker as written, and its value is only known when it runs.
+/// cmd and POSIX shells read a `$` as it is written.
 fn expands(text: &str, shell: Shell) -> bool {
     shell == Shell::PowerShell && text.contains(['$', '`'])
 }
@@ -488,12 +496,14 @@ fn between(unit: &Unit) -> Between {
     }
 }
 
-/// The name a `Where-Object` stage picks processes by, and how it reads it,
-/// when it is only a comparison of `Name` or `ProcessName` with `-eq`,
-/// `-like` or `-match`: `Where-Object Name -eq node`, `-Property ProcessName
-/// -Like -Value 'node*'` (a block of the same is read into this form by the
-/// splitter). A name `-match` is given is a pattern searched for in each name,
-/// as `pkill` reads it, so `-match 'node'` is read as `-like '*node*'`.
+/// The name a `Where-Object` stage picks processes by, and how it reads it.
+///
+/// This is when the stage is only a comparison of `Name` or `ProcessName`
+/// with `-eq`, `-like` or `-match`. Examples are `Where-Object Name -eq
+/// node` and `-Property ProcessName -Like -Value 'node*'`. The splitter
+/// reads a block of the same into this form. A name `-match` is given is a
+/// pattern searched for in each name, as `pkill` reads it. So `-match
+/// 'node'` is read as `-like '*node*'`.
 fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
     let mut property = None;
     let mut value = None;

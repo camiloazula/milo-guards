@@ -236,12 +236,13 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
     }
 }
 
-/// `sg [-] GROUP [-c] COMMAND`: it runs the command, a shell line, with the
-/// group. Words a shell reads back as they are (no white space, quote,
-/// expansion, operator or pattern in them) make the same words when joined
-/// and read again, so they are read as the program and its arguments, which
+/// `sg [-] GROUP [-c] COMMAND` runs the command, a shell line, with the group.
+///
+/// Words a shell reads back as they are make the same words when joined and
+/// read again. Such words have no white space, quote, expansion, operator or
+/// pattern in them. So they are read as the program and its arguments. That
 /// costs no second reading of the rest of the line at every `sg` of a chain
-/// of them; any other word makes the line the shell reads.
+/// of them. Any other word makes the line the shell reads.
 pub(super) fn sg(args: &[Arg]) -> Launch {
     let mut at = usize::from(args.first().and_then(Arg::known) == Some("-")) + 1;
     if args.get(at).and_then(Arg::known) == Some("-c") {
@@ -371,10 +372,12 @@ pub(super) fn cgexec(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `capsh [OPTIONS] [-- ARGS…]`: its options are each one word
-/// (`--caps=…`, `--user=…`), and the words after `--` are handed to bash, or
-/// to the shell `--shell=` names (`capsh -- -c 'cmd'` runs `bash -c
-/// 'cmd'`); `==` runs capsh again with the words after it.
+/// `capsh [OPTIONS] [-- ARGS…]`: what it runs.
+///
+/// Its options are each one word (`--caps=…`, `--user=…`). The words after
+/// `--` are handed to bash, or to the shell `--shell=` names (`capsh -- -c
+/// 'cmd'` runs `bash -c 'cmd'`). `==` runs capsh again with the words after
+/// it.
 pub(super) fn capsh(unit: &Unit) -> Launch {
     let args = &unit.args;
     let mut shell = "/bin/bash".to_string();
@@ -590,12 +593,15 @@ pub(super) const TERMINALS: [&str; 25] = [
     "aterm",
 ];
 
-/// What a terminal emulator runs: the words after `-x`, `--execute` or
-/// `--` as a program and its arguments; after `-e`, `--command`, `--exec`
-/// or `--execute-command` the same, or the word after it as a command line
-/// (terminals differ: xterm and alacritty take the words, gnome-terminal
-/// and xfce4-terminal a line), so both are judged; and the line joined to
-/// one of those (`--command='…'`).
+/// What a terminal emulator runs.
+///
+/// - The words after `-x`, `--execute` or `--` run as a program and its
+///   arguments.
+/// - After `-e`, `--command`, `--exec` or `--execute-command`, the same, or
+///   the word after it as a command line. Terminals differ: xterm and
+///   alacritty take the words, gnome-terminal and xfce4-terminal a line. So
+///   both are judged.
+/// - The line joined to one of those (`--command='…'`).
 pub(super) fn terminal(args: &[Arg]) -> Launch {
     for (at, arg) in args.iter().enumerate() {
         let Some(text) = arg.known() else { continue };

@@ -36,13 +36,14 @@ impl Checker<'_> {
         }
     }
 
-    /// A file copied or moved into a folder lands there at its own name
-    /// (`cp config /etc/selinux/`), and a folder copied whole replaces what
-    /// is below where it lands (`cp -r selinux /etc/`): either may be a
-    /// file `SELinux` reads its mode from. `leaves` are the names of what is
-    /// copied; one that is a pattern, or a folder's contents
-    /// ([`CONTENTS`]), may be any. The folder is placed once,
-    /// however many there are.
+    /// A file copied or moved into a folder lands there at its own name.
+    ///
+    /// An example is `cp config /etc/selinux/`. A folder copied whole
+    /// replaces what is below where it lands (`cp -r selinux /etc/`). Either
+    /// may be a file `SELinux` reads its mode from. `leaves` are the names of
+    /// what is copied. One that is a pattern, or a folder's contents
+    /// ([`CONTENTS`]), may be any. The folder is placed once, however many
+    /// there are.
     pub(crate) fn selinux_landing(
         &mut self,
         (shell, dir): (Shell, Option<&Arg>),
@@ -186,12 +187,17 @@ impl Checker<'_> {
         }
     }
 
-    /// `auditctl -D` deletes every audit rule, `-e` with anything but `1`
-    /// (on) or `2` (on and locked) turns auditing off, and so does a rule
-    /// `-a` or `-A` adds whose action is `never` or whose list is `exclude`
-    /// (`-a never,task`, `-a always,exclude -F msgtype=SYSCALL`). `-d` and
-    /// `-W` delete a rule or a watch, and `-R` loads rules from a file the
-    /// line does not show, which may delete them all.
+    /// `auditctl` options that turn auditing off or delete its rules.
+    ///
+    /// - `-D` deletes every audit rule.
+    /// - `-e` with anything but `1` (on) or `2` (on and locked) turns auditing
+    ///   off.
+    /// - A rule `-a` or `-A` adds turns it off too, when its action is
+    ///   `never` or its list is `exclude` (`-a never,task`, `-a
+    ///   always,exclude -F msgtype=SYSCALL`).
+    /// - `-d` and `-W` delete a rule or a watch.
+    /// - `-R` loads rules from a file the line does not show, which may delete
+    ///   them all.
     pub(super) fn auditctl(&mut self, args: &[Arg]) {
         let keeps_on = |mode: &str| matches!(mode, "1" | "2");
         // The action and list of a rule, in either order (`exit,never`).

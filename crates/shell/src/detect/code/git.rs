@@ -11,11 +11,12 @@ use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Ar
 use crate::{Rule, Shell};
 
 impl Checker<'_> {
-    /// git's commands that throw work away. An argument only known when it
-    /// runs that may be the option that makes one do so (`git push $F
-    /// origin main`, `git push "-$F" origin main`, see [`may_be_option`])
-    /// is taken as given, and the finding says it may (see [`hedged`]); an
-    /// option that keeps work is taken only as written.
+    /// git's commands that throw work away.
+    ///
+    /// An argument only known when it runs may be the option that makes one
+    /// do so (`git push $F origin main`, `git push "-$F" origin main`, see
+    /// [`may_be_option`]). It is taken as given, and the finding says it may
+    /// (see [`hedged`]). An option that keeps work is taken only as written.
     pub(super) fn git(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let global = git_global(args);
@@ -429,9 +430,11 @@ impl Subcommand<'_> {
 /// What a push that rewrites or deletes says, when nothing better is known.
 const REWRITES: &str = "rewrites or deletes branches on the remote";
 
-/// What to do instead of a `git clean` that deletes, when the dry run
-/// cannot be spelled out from the line: it moves git to another repository,
-/// or an argument that may be an option is only known when it runs.
+/// Advice for a deleting `git clean` whose dry run cannot be spelled out.
+///
+/// The dry run cannot be spelled out from the line when it moves git to
+/// another repository, or when an argument that may be an option is only
+/// known when it runs.
 const CLEAN_SAME: &str = "list what would go first with `git clean -n` and the same options";
 
 /// What to do instead of throwing changes away.
@@ -455,12 +458,14 @@ fn refspec_starts(arg: &Arg, shell: Shell, start: char) -> bool {
     }
 }
 
-/// The dry run of a `git clean` that deletes: `git clean -n`, with the `-d`,
-/// `-x` and `-X` it is given, so it lists what the same clean would delete
-/// in its folders and among the ignored files. Its options are read as
-/// [`git_dry_run`] reads them: the value of `-e`/`--exclude` is a pattern.
-/// `None` when an argument before `--` is only known when it runs, since it
-/// may hold a `-d` or `-x` the dry run would then leave out.
+/// The dry run of a `git clean` that deletes.
+///
+/// It is `git clean -n`, with the `-d`, `-x` and `-X` it is given. So it
+/// lists what the same clean would delete in its folders and among the
+/// ignored files. Its options are read as [`git_dry_run`] reads them: the
+/// value of `-e`/`--exclude` is a pattern. `None` when an argument before
+/// `--` is only known when it runs. It may hold a `-d` or `-x` the dry run
+/// would then leave out.
 fn clean_dry_run(args: &[Arg]) -> Option<String> {
     let mut options = String::from("n");
     let mut words = args.iter();
@@ -491,12 +496,13 @@ fn clean_dry_run(args: &[Arg]) -> Option<String> {
     Some(format!("git clean -{options}"))
 }
 
-/// Whether `git clean` is left a dry run by its options. git reads them in
-/// order, so the last of `-n`, `--dry-run` and `--no-dry-run` wins, each
-/// also given as a prefix (`--dry`, `--no-d`); a prefix of `--no-` names
-/// several options, so git refuses it, and it is read as a dry run off. The
-/// value of `-e`/`--exclude` is not an option: in `-enx` and in `-e -n` the
-/// `n` is a pattern.
+/// Whether `git clean` is left a dry run by its options.
+///
+/// git reads them in order, so the last of `-n`, `--dry-run` and
+/// `--no-dry-run` wins. Each may also be given as a prefix (`--dry`,
+/// `--no-d`). A prefix of `--no-` names several options, so git refuses it,
+/// and it is read as a dry run off. The value of `-e`/`--exclude` is not an
+/// option: in `-enx` and in `-e -n` the `n` is a pattern.
 fn git_dry_run(args: &[Arg]) -> bool {
     let mut dry = false;
     let mut words = args.iter().filter_map(Arg::known);

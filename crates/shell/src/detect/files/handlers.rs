@@ -46,11 +46,11 @@ impl Checker<'_> {
 
     /// `find` with `-delete`: delete what the search finds.
     ///
-    /// An argument only known when it runs that may be the option
-    /// that deletes (`-delete`, `--delete`, `/MIR`) or edits in place
-    /// (`-i`) is taken as given, and the finding says it may: one
-    /// that may split into words, one that starts with `-`, and in
-    /// find's expression any that is not a test's value.
+    /// Some arguments only known when they run may be the option that
+    /// deletes (`-delete`, `--delete`, `/MIR`) or edits in place (`-i`). Such
+    /// an argument is taken as given, and the finding says it may. These are
+    /// one that may split into words, one that starts with `-`, and in find's
+    /// expression any that is not a test's value.
     pub(super) fn find_deletes(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -377,12 +377,12 @@ impl Checker<'_> {
             })
             .collect();
         let params = Params::read(&renamed_args);
-        // Every path and positional is the item or the new name; a
-        // new name made at run time (`$name`, `($a + 'x')`) after
-        // the first positional is not a place of the item, unless the
-        // guard cannot tell which is which: a bare `-n` (read as a
-        // switch, it leaves its value among the positionals), a
-        // `--`, or a splat (`@p` may bind `-Path` or `-NewName`).
+        // Every path and positional is the item or the new name. A new name
+        // made at run time (`$name`, `($a + 'x')`) after the first positional
+        // is not a place of the item, unless the guard cannot tell which is
+        // which. It cannot with a bare `-n`, which, read as a switch, leaves
+        // its value among the positionals. Nor can it with a `--`, or a splat
+        // (`@p` may bind `-Path` or `-NewName`).
         let doubtful = params
             .named
             .iter()
@@ -556,11 +556,11 @@ impl Checker<'_> {
         } else {
             "writes to"
         };
-        // `Out-File` and `Tee-Object` need a file system path. `New-Item`
-        // makes a key in the registry, and `Set-Content`, `Add-Content`
-        // and `Clear-Content` take an item of the `Env:`, `Variable:`,
-        // `Function:` and `Alias:` providers (`Set-Content NUL ...`
-        // in `Function:` defines a function named NUL).
+        // Only `Out-File` and `Tee-Object` need a file system path. A
+        // `New-Item` makes a key in the registry. And `Set-Content`,
+        // `Add-Content` and `Clear-Content` take an item of the `Env:`,
+        // `Variable:`, `Function:` and `Alias:` providers (`Set-Content NUL
+        // ...` in `Function:` defines a function named NUL).
         let access = if matches!(key, "out-file" | "tee-object") {
             Access::Content
         } else {
@@ -629,11 +629,11 @@ impl Checker<'_> {
         let shell = unit.shell;
         let params = Params::read_property(args);
         let mut targets = params.values(&["path", "literalpath"]);
-        // The first positional and every known one are judged; every
-        // positional when the guard cannot tell which is the path: a
-        // bare named parameter that may take a value (`-n`, read as
-        // a switch, leaves its value among the positionals), a `--`
-        // or a splat (`@p` may bind `-Path`).
+        // The first positional and every known one are judged. Every
+        // positional is judged when the guard cannot tell which is the path.
+        // It cannot with a bare named parameter that may take a value: `-n`,
+        // read as a switch, leaves its value among the positionals. Nor can it
+        // with a `--` or a splat (`@p` may bind `-Path`).
         let doubtful = params.unclear() || params.ended || splatted(args);
         targets.extend(
             params
@@ -819,10 +819,12 @@ impl Checker<'_> {
 
     /// Programs that write a file their line names, as `sort -o` and `git archive -o` do.
     ///
-    /// The file or folder a few programs write that their line names:
-    /// `sort -o` (Windows' `sort /o`: in PowerShell a bare `sort` is
-    /// `Sort-Object`, only `sort.exe` is the program), git's
-    /// `archive -o` and `clone`, a copy out of a bucket or a pod.
+    /// These are the file or folder a few programs write that their line
+    /// names:
+    /// - `sort -o`, and Windows' `sort /o`. In PowerShell a bare `sort` is
+    ///   `Sort-Object`, and only `sort.exe` is the program.
+    /// - git's `archive -o` and `clone`.
+    /// - A copy out of a bucket or a pod.
     pub(super) fn named_outputs(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;

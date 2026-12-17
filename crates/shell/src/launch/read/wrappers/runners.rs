@@ -24,15 +24,16 @@ pub(super) fn pnpm_word(text: &str) -> Word {
     }
 }
 
-/// `launch`, which the runner `key` runs from its arguments `args`, with
-/// the program (or the script) at `end`, started in the folder the runner's
-/// own options before it name: pnpm's `--dir` (`-C`), yarn's and bun's
-/// `--cwd`, uv's `--directory`. `uv run --project DIR` finds its project in
-/// `DIR` and, by the uv in use, may run the command there or where the line
-/// is, so both are judged. So are npm's and npx's `--prefix` (`-C`): it
-/// names the project, and whether `npm exec` runs the command there or
-/// where the line is has changed between versions of npm (npm 11 runs it
-/// where the line is).
+/// `launch`, which the runner `key` runs, started in its options' folder.
+///
+/// The runner runs it from its arguments `args`, with the program (or the
+/// script) at `end`. The folder comes from the runner's own options before
+/// it: pnpm's `--dir` (`-C`), yarn's and bun's `--cwd`, uv's `--directory`.
+/// `uv run --project DIR` finds its project in `DIR`. By the uv in use, it
+/// may run the command there or where the line is, so both are judged. So
+/// are npm's and npx's `--prefix` (`-C`). It names the project, and whether
+/// `npm exec` runs the command there or where the line is has changed
+/// between versions of npm. npm 11 runs it where the line is.
 pub(crate) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> Launch {
     let own = args.get(..end).unwrap_or_default();
     let listed = |names: &[&str], values: &[&str]| {
@@ -130,12 +131,14 @@ pub(super) fn locate(
     Some((from, program))
 }
 
-/// The index of the subcommand among `words` in `args`, past the options
-/// `values` lists as taking the next word. An option the table does not
-/// list may take the word after it or not, so when the word after the
-/// options is no subcommand but one is where such an option takes a word
-/// (`micromamba --log-level info run`), that one is: the reading that runs
-/// a command is the one judged. `None` when neither reading finds one.
+/// The index of the subcommand among `words` in `args`, past the listed options.
+///
+/// The options `values` lists take the next word. An option the table does
+/// not list may take the word after it or not. The word after the options
+/// may be no subcommand while one is where such an option takes a word
+/// (`micromamba --log-level info run`). Then that one is the subcommand,
+/// since the reading that runs a command is the one judged. `None` when
+/// neither reading finds one.
 pub(crate) fn listed_subcommand(args: &[Arg], values: &[&str], words: &[&str]) -> Option<usize> {
     let names = |at: &usize| args[*at].known().is_some_and(|text| words.contains(&text));
     let at = after_options(args, values)?;
@@ -145,15 +148,16 @@ pub(crate) fn listed_subcommand(args: &[Arg], values: &[&str], words: &[&str]) -
     programs(args, 0, values).into_iter().find(names)
 }
 
-/// A package runner: `npx`, `npm exec`, `pnpm dlx`, `pnpm exec`,
-/// `yarn dlx`, `yarn exec`, `bunx`, `bun x`, `deno x`, `dx`, `uvx`,
-/// `uv tool run`, `uv run`, `pipx run`. It runs the program it names, so
-/// that program is judged, with a version after the package taken off
-/// (`rimraf@5`). Where the runner names the package apart from the program
-/// (`npx -p pkg prog`, `uvx --from pkg prog`) the program is the one after
-/// the options. `npx -c`, `pnpm -c exec` and `yarn exec` run a shell command
-/// instead. `pnpm` and `yarn` also start a delete tool of the project by its
-/// name (`pnpm rimraf dist`).
+/// A package runner, which runs the program it names.
+///
+/// The runners are `npx`, `npm exec`, `pnpm dlx`, `pnpm exec`, `yarn dlx`,
+/// `yarn exec`, `bunx`, `bun x`, `deno x`, `dx`, `uvx`, `uv tool run`, `uv
+/// run` and `pipx run`. The program is judged, with a version after the
+/// package taken off (`rimraf@5`). Where the runner names the package apart
+/// from the program (`npx -p pkg prog`, `uvx --from pkg prog`), the program
+/// is the one after the options. Instead, `npx -c`, `pnpm -c exec` and `yarn
+/// exec` run a shell command. `pnpm` and `yarn` also start a delete tool of
+/// the project by its name (`pnpm rimraf dist`).
 pub(crate) fn runner(key: &str, unit: &Unit) -> Launch {
     // `yarn workspace NAME CMD` and `yarn workspaces foreach … CMD` run
     // `yarn CMD`.

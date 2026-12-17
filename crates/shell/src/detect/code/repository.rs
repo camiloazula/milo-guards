@@ -6,14 +6,15 @@ use crate::unit::{self, Arg, Unit};
 use crate::Rule;
 
 impl Checker<'_> {
-    /// The repository git works in, which it reads config from and runs
-    /// programs of (`core.fsmonitor`, hooks): where `-C` moves it to (each
-    /// from the one before), and the places `--git-dir`, `--work-tree`,
-    /// `GIT_DIR` and `GIT_WORK_TREE` name, a relative one from where `-C`
-    /// moved. A repository in a workspace is the workspace's own, as a script
-    /// there is; one outside it, or only known when it runs, is config the
-    /// guard does not read. Where the line is, with none of these, is left
-    /// alone.
+    /// The repository git works in, whose config it reads and whose programs it runs.
+    ///
+    /// The programs are `core.fsmonitor` and hooks. The repository is where
+    /// `-C` moves git to, each from the one before. It is also the places
+    /// `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` name, a
+    /// relative one from where `-C` moved. A repository in a workspace is the
+    /// workspace's own, as a script there is. One outside it, or only known
+    /// when it runs, is config the guard does not read. Where the line is,
+    /// with none of these, is left alone.
     pub(super) fn git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
         let shell = unit.shell;
         let empty = |arg: &Arg| matches!(arg, Arg::Known(text) if text.is_empty());
@@ -56,14 +57,15 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `folder`, where `-C` moves git to, is next to the workspace:
-    /// a folder (or one below it) in the one that holds the workspace folder
-    /// the line runs in (`git -C ../other status` from `/work/app`, for
-    /// `/work/other`), the
-    /// repositories an agent works on beside each other. It is the user's
-    /// own, as the workspace is, and the folder that holds them all is not
-    /// (`git -C .. status`), nor is a temporary folder, a home directory or a
-    /// system folder, which the place of the folder says.
+    /// Whether `folder`, where `-C` moves git to, is next to the workspace.
+    ///
+    /// That is a folder, or one below it, in the one that holds the workspace
+    /// folder the line runs in. An example is `git -C ../other status` from
+    /// `/work/app`, for `/work/other`. These are the repositories an agent
+    /// works on beside each other. Such a folder is the user's own, as the
+    /// workspace is. The folder that holds them all is not (`git -C ..
+    /// status`). Nor is a temporary folder, a home directory or a system
+    /// folder, which the place of the folder says.
     fn beside_workspace(&self, unit: &Unit, folder: &Arg) -> bool {
         let shell = unit.shell;
         let dir = unit.dir.as_deref();

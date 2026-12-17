@@ -79,11 +79,13 @@ pub(super) fn strip_program(args: &[Arg]) -> Launch {
     }
 }
 
-/// `mapfile -C CALLBACK` (`readarray`): bash evaluates the callback as a
-/// command each time it has read as many lines as `-c` says, with the index
-/// of the next element and the line as its arguments, which are only known
-/// when it runs. The options are read as bash reads them: a letter that takes
-/// a value (`d n O s u C c`) takes the rest of its word or the next one.
+/// `mapfile -C CALLBACK` (`readarray`) runs the callback as a command.
+///
+/// bash evaluates the callback each time it has read as many lines as `-c`
+/// says. Its arguments are the index of the next element and the line,
+/// which are only known when it runs. The options are read as bash reads
+/// them: a letter that takes a value (`d n O s u C c`) takes the rest of its
+/// word or the next one.
 #[inline(never)]
 pub(super) fn mapfile(args: &[Arg]) -> Launch {
     let mut commands = Vec::new();
@@ -170,9 +172,11 @@ pub(super) fn faketime(args: &[Arg]) -> Launch {
     }
 }
 
-/// What a bubblewrap or proot run is read as: the program it starts, judged
-/// as written, and unreadable as well, since a bind or another root makes a
-/// path it names stand for any folder (`bwrap --bind ~/.ssh /x cat /x/id_rsa`).
+/// What a bubblewrap or proot run is read as.
+///
+/// It is the program it starts, judged as written, and unreadable as well.
+/// A bind or another root makes a path it names stand for any folder
+/// (`bwrap --bind ~/.ssh /x cat /x/id_rsa`).
 pub(super) fn mapped(program: Launch) -> Launch {
     let unread = Launch::Opaque("runs a command in a file system it maps");
     match program {
@@ -323,12 +327,13 @@ pub(super) fn proot(args: &[Arg]) -> Launch {
     }
 }
 
-/// The commands `man` is told to run, which it hands to a shell: the pager
-/// (`-P CMD`, `-PCMD`, `--pager=CMD`) and the browser (`-HCMD`,
-/// `--html=CMD`). Its short options are read as getopt reads them: in a
-/// bundle (`-aP CMD`), an option that takes a value takes the rest of the
-/// word, or the next word when the rest is empty, and `-H` takes only what is
-/// attached. A word only known when it runs may be any of them.
+/// The commands `man` is told to run, which it hands to a shell.
+///
+/// They are the pager (`-P CMD`, `-PCMD`, `--pager=CMD`) and the browser
+/// (`-HCMD`, `--html=CMD`). Its short options are read as getopt reads them,
+/// in a bundle (`-aP CMD`). An option that takes a value takes the rest of
+/// the word, or the next word when the rest is empty. `-H` takes only what
+/// is attached. A word only known when it runs may be any of them.
 pub(super) fn man_commands(args: &[Arg]) -> Vec<Arg> {
     /// The short options of man-db that take a value.
     const VALUED: &str = "CRLmMSepPrE";

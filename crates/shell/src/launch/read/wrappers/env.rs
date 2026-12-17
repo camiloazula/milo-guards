@@ -37,13 +37,15 @@ pub(crate) fn rsh(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// `env`: assignments and options, then the program. `-C DIR` (`--chdir`)
-/// starts it in `DIR`. `-S STRING` (`--split-string`) splits `STRING` into
-/// words and reads them again as `env`'s own arguments, in its place: the
-/// options in it too (`env -S '-C / rm -rf etc'`). The options are read as
-/// GNU `getopt_long` reads them: in a bundle (`-iC DIR`), with the value
-/// joined (`-CDIR`, `-S'…'`) and a long one by any prefix that names it
-/// alone (`--ch DIR`, `--chd=DIR`).
+/// `env`: assignments and options, then the program.
+///
+/// `-C DIR` (`--chdir`) starts it in `DIR`. `-S STRING` (`--split-string`)
+/// splits `STRING` into words and reads them again as `env`'s own
+/// arguments, in its place. That includes the options in it (`env -S '-C /
+/// rm -rf etc'`). The options are read as GNU `getopt_long` reads them:
+/// - in a bundle (`-iC DIR`);
+/// - with the value joined (`-CDIR`, `-S'…'`);
+/// - a long one by any prefix that names it alone (`--ch DIR`, `--chd=DIR`).
 pub(crate) fn env(unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let mut folder = None;
@@ -79,15 +81,17 @@ pub(crate) fn env(unit: &Unit) -> Launch {
     Launch::Itself
 }
 
-/// `env -S STRING` at `at`, the option and its value taking `used` words:
-/// `env` again, with the words of the string in their place. A string only
-/// known when it runs runs a command only known when it runs, and a word
-/// with a `${NAME}` that `env` fills in from its environment is a word only
-/// known when it runs (`rm -rf ${HOME}` deletes a path only known when it
-/// runs). A string `env` refuses to split (another `$`, an escape it does not know, a quote left
-/// open) runs nothing, as `env` stops there; it is still read as the shell
-/// line it looks like, so a line that only differs from a working one by a
-/// typo is not taken as safe.
+/// `env -S STRING` at `at`: `env` again, with the words of the string in place.
+///
+/// The option and its value take `used` words. A string only known when it
+/// runs runs a command only known when it runs. A word with a `${NAME}` that
+/// `env` fills in from its environment is a word only known when it runs
+/// (`rm -rf ${HOME}` deletes a path only known when it runs).
+///
+/// `env` refuses to split some strings: another `$`, an escape it does not
+/// know, a quote left open. Such a string runs nothing, as `env` stops
+/// there. It is still read as the shell line it looks like. So a line that
+/// only differs from a working one by a typo is not taken as safe.
 pub(super) fn split_string(
     unit: &Unit,
     at: usize,
@@ -288,10 +292,12 @@ pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
     names
 }
 
-/// The value the wrapper's own word `arg` gives the variable `name`:
-/// `NAME=value` is the value; a word whose value is only known when it runs
-/// (`NAME=$x`, `NAME="$(f)"`), or that appends (`NAME+=value`, to what the
-/// line may not know), is only known when it runs, kept as written.
+/// The value the wrapper's own word `arg` gives the variable `name`.
+///
+/// `NAME=value` gives the value. Some words give a value only known when it
+/// runs, kept as written: one whose value is only known then (`NAME=$x`,
+/// `NAME="$(f)"`), and one that appends (`NAME+=value`) to what the line may
+/// not know.
 pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
     match arg {
         Arg::Known(text) => {
@@ -319,10 +325,10 @@ pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
 /// runs.
 pub(super) const MOST_CALLS: usize = 8;
 
-/// What `npx` and `npm exec` run for the values the line gave
-/// `npm_config_call`, every one of them: the commands, each a reading of the
-/// runner, or a command only known when it runs past [`MOST_CALLS`] of them.
-/// `None` when the line gave none.
+/// What `npx` and `npm exec` run for each value the line gave `npm_config_call`.
+///
+/// Each command is a reading of the runner. Past [`MOST_CALLS`] of them, it
+/// is a command only known when it runs. `None` when the line gave none.
 pub(super) fn npm_call_readings(shell: Shell, unit: &Unit) -> Option<Launch> {
     let mut scripts: Vec<&Arg> = Vec::new();
     for (name, script) in unit.argument_variables.iter() {
@@ -376,11 +382,12 @@ pub(crate) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
         .collect()
 }
 
-/// The variables `env` takes out of the environment of the program it runs
-/// with `-u` (`--unset`, in a bundle, with the value joined or as the next
-/// word, a long option by any start of its name), as [`env`] reads its
-/// options: the words before the program at `start`. A name only known when
-/// it runs is `None`, which may be any.
+/// The variables `env -u` takes out of the environment of the program it runs.
+///
+/// `-u` is also `--unset`. It is read in a bundle, with the value joined or
+/// as the next word, and a long option by any start of its name. This is as
+/// [`env`] reads its options: the words before the program at `start`. A
+/// name only known when it runs is `None`, which may be any.
 pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
     let mut names = Vec::new();
     let mut at = 0;

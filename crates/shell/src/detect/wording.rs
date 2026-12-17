@@ -4,12 +4,13 @@ use std::borrow::Cow;
 
 use super::{path, Arg, Shell, Unit};
 
-/// The word `arg` with each folder only known when it runs taken off the
-/// front of a name the line wrote out (`"$PWD/.env"` after a `cd` to a name
-/// that may hold code, `"$x/.env"`): the name, as the rules that follow a
-/// secret read it, since a secret is named by its file name wherever the
-/// folder is. `None` when no name is left to read or the word holds another
-/// expansion past the last folder.
+/// The word `arg` with each unknown folder taken off the front of a written name.
+///
+/// The folder is only known when it runs (`"$PWD/.env"` after a `cd` to a
+/// name that may hold code, `"$x/.env"`). The result is the name, as the
+/// rules that follow a secret read it. A secret is named by its file name
+/// wherever the folder is. `None` when no name is left to read, or the word
+/// holds another expansion past the last folder.
 pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
@@ -85,9 +86,10 @@ pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {
     })
 }
 
-/// How a reason ends when only an option the line does not show, an
-/// argument only known when it runs that may be it, makes the program do
-/// what it says: `may force a push with an option only known when it runs`.
+/// How a reason ends when only an option the line hides makes it so.
+///
+/// That option is an argument only known when it runs that may be it. An
+/// example is `may force a push with an option only known when it runs`.
 /// `effect` reads such a finding as not understood, not as a change.
 pub(crate) const UNREAD_OPTION: &str = " with an option only known when it runs";
 

@@ -111,11 +111,12 @@ pub(super) fn letters(key: &str) -> Letters {
 
 /// What the shell `key` makes of a cluster of flags (`-euo`, `+o`).
 pub(crate) struct Cluster {
-    /// How many words after it the cluster takes as values: each `o` of
-    /// bash and the shells that read options as it does takes one wherever
-    /// it stands (`-oe NAME`), and so does bash's `O`, `shopt`'s name;
-    /// zsh, mksh and fish for their own letters take the rest of the word
-    /// when it has any (`-ofoo`, `-d3`), as `getopt` does.
+    /// How many words after it the cluster takes as values.
+    ///
+    /// Each `o` of bash and the shells that read options as it does takes
+    /// one, wherever it stands (`-oe NAME`). So does bash's `O`, `shopt`'s
+    /// name. zsh, mksh and fish, for their own letters, take the rest of the
+    /// word when it has any (`-ofoo`, `-d3`), as `getopt` does.
     pub taken: usize,
     /// Whether a letter is one the table does not have, an ambiguous one,
     /// or a valued one that has letters after it in a shell where it may take

@@ -19,11 +19,13 @@ enum Names {
     /// As written: `killall node`.
     Literal,
     /// As a regular expression, searched for in each name: `pkill node`.
-    /// `exact` is `pkill -x`, which wants the whole name to match;
-    /// `ignore_case` is `pkill -i` and `killall -I`; `full` is `pkill -f`,
-    /// which searches the whole command line, not only the name.
-    /// `dotnet` is PowerShell's `-match`, a .NET expression, where a `/` is
-    /// a plain character and not the end of a folder.
+    ///
+    /// - `exact` is `pkill -x`, which wants the whole name to match.
+    /// - `ignore_case` is `pkill -i` and `killall -I`.
+    /// - `full` is `pkill -f`, which searches the whole command line, not
+    ///   only the name.
+    /// - `dotnet` is PowerShell's `-match`, a .NET expression, where a `/` is
+    ///   a plain character and not the end of a folder.
     Regex {
         exact: bool,
         ignore_case: bool,

@@ -410,11 +410,14 @@ pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether the Ruby `key` starts requires `bundler` first (`bundler/setup`
-/// evaluates the `Gemfile`), by `-r` or by the `RUBYOPT` the line gives, in
-/// any case and with `./` and doubled `/` dropped from the name: `Some(true)`
-/// when only by a variable named in another case than the one a POSIX
-/// machine reads.
+/// Whether the Ruby `key` starts requires `bundler` first.
+///
+/// `bundler/setup` evaluates the `Gemfile`. It may be required by `-r` or
+/// by the `RUBYOPT` the line gives, in any case, with `./` and doubled `/`
+/// dropped from the name.
+///
+/// `Some(true)` when only by a variable named in another case than the one
+/// a POSIX machine reads.
 pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     if super::super::interpreters::loads_ruby_libraries(key)
         && super::super::interpreters::options(key, &unit.args)
@@ -465,12 +468,13 @@ pub(super) fn names_bundler(name: &str) -> bool {
         .is_some_and(|first| first.starts_with("bundler"))
 }
 
-/// Every value of the variable `name` the line gives, each once, with
-/// whether it is one given in another case than `name`: a machine that reads
-/// the names of variables in any case (a Windows one) hands Ruby one of
-/// those. Each is judged, for the line may have set it where it need not run
-/// (`… || export NAME=…`, in a group, in a function); the list holds few (see
-/// [`MOST_RUBY_VALUES`](crate::unit)).
+/// Every value of the variable `name` the line gives, each once.
+///
+/// Each comes with whether it is given in another case than `name`. A
+/// machine that reads the names of variables in any case (a Windows one)
+/// hands Ruby one of those. Each is judged, for the line may have set it
+/// where it need not run (`… || export NAME=…`, in a group, in a function).
+/// The list holds few (see [`MOST_RUBY_VALUES`](crate::unit)).
 pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
     let mut found: Vec<(Arg, bool)> = Vec::new();
     for (written, value) in unit.argument_variables.ruby_values() {
@@ -498,10 +502,11 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
     found
 }
 
-/// The values `rake NAME=VALUE` (`rails` hands what is not its own to rake)
-/// gives the variable `name`, each with whether `NAME` is written in another
-/// case than `name`, as [`variable_values`] gives them: rake sets them in its
-/// own environment, which the Ruby it runs reads.
+/// The values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
+///
+/// `rails` hands what is not its own to rake. Each value comes with whether
+/// `NAME` is written in another case than `name`. rake sets them in its own
+/// environment, which the Ruby it runs reads.
 pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
     let Some(args) = super::super::interpreters::rake_arguments(key, &unit.args) else {
         return Vec::new();
@@ -528,12 +533,13 @@ pub(super) fn bundle_word<'a>(args: &'a [Arg], values: &[&str]) -> (&'a [Arg], O
     (rest, word)
 }
 
-/// Why `bundle` or `asdf` with these arguments does what the line does not
-/// show, when it does: `bundle plugin install` and `asdf plugin add`
-/// download a plugin and run it, and `bundle config` writes the settings of
-/// the user, which every project's bundle reads, unless it is `--local`
-/// (`bundle config set path x` too, `--delete`, and the old `config KEY
-/// VALUE`).
+/// Why `bundle` or `asdf` with these arguments does what the line does not show.
+///
+/// `None` when it does not. `bundle plugin install` and `asdf plugin add`
+/// download a plugin and run it. `bundle config` writes the settings of the
+/// user, which every project's bundle reads, unless it is `--local`. That
+/// covers `bundle config set path x` too, `--delete`, and the old `config
+/// KEY VALUE`.
 pub(crate) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
     if key == "asdf" {
         let (rest, word) = bundle_word(&unit.args, &[]);

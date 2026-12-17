@@ -44,10 +44,12 @@ impl<'a> Value<'a> {
     }
 }
 
-/// Whether an address list (`a,b`) matches every address: `any` or
-/// `anywhere`, or an address whose mask keeps no bit of it, a prefix length
-/// of 0 (`/0`, `/00`) or a mask of zeros (`/0.0.0.0`), whatever the address
-/// before it says (`1.2.3.4/0`, `::0/0`).
+/// Whether an address list (`a,b`) matches every address.
+///
+/// It does with `any` or `anywhere`, or with an address whose mask keeps no
+/// bit of it. That is a prefix length of 0 (`/0`, `/00`) or a mask of zeros
+/// (`/0.0.0.0`), whatever the address before it says (`1.2.3.4/0`,
+/// `::0/0`).
 fn anywhere(text: &str) -> bool {
     text.split(',').any(|part| {
         part.eq_ignore_ascii_case("any")
@@ -165,14 +167,17 @@ enum Opt<'a> {
     Short(char),
 }
 
-/// Whether `args`, given to `iptables` (or `ebtables`, `arptables`), add a
-/// rule that ACCEPTs everything on the input or forward chain: with no
-/// match, or only matches of everything (`-s 0.0.0.0/0`, `-i +`, a
-/// comment) or of every service (`-p all`, `-p tcp`), and counters to start
-/// from (`-c 0 0`). A match only known when it runs is taken to narrow it,
-/// as a rule's other values are, but while the rule names no target, a word
-/// only known when it runs may be the target (`iptables -I INPUT $x`, with
-/// `$x` as `-jACCEPT`).
+/// Whether `args` for `iptables` add a rule that accepts everything coming in.
+///
+/// `ebtables` and `arptables` count too. The rule ACCEPTs on the input or
+/// forward chain. It has no match, or only these:
+/// - matches of everything (`-s 0.0.0.0/0`, `-i +`, a comment);
+/// - matches of every service (`-p all`, `-p tcp`);
+/// - counters to start from (`-c 0 0`).
+///
+/// A match only known when it runs is taken to narrow it, as a rule's other
+/// values are. But while the rule names no target, a word only known when it
+/// runs may be the target (`iptables -I INPUT $x`, with `$x` as `-jACCEPT`).
 pub(super) fn opens_everything(args: &[Arg]) -> bool {
     let mut rule = Added::default();
     let mut iter = args.iter().peekable();
@@ -374,12 +379,13 @@ pub(super) fn nft_opens(commands: &[Vec<NftWord>]) -> bool {
     commands.iter().any(|command| nft_rule_opens(command)) || policy_opens(&pieces(commands))
 }
 
-/// Whether a chain's policy is set to accept (or to a policy only known
-/// when it runs) on a hook that lets things in: the hook named in the same
-/// chain, unless that is `output` or `postrouting`, and a chain whose type
-/// is not `nat` or `route`, which do not filter. What a chain says ends with
-/// the command it is in, or at the next `chain` word, so a hook of one
-/// chain does not carry over to another.
+/// Whether a chain's policy accepts on a hook that lets things in.
+///
+/// A policy only known when it runs counts as accepting. The hook is the one
+/// named in the same chain, unless that is `output` or `postrouting`. The
+/// chain's type must not be `nat` or `route`, which do not filter. What a
+/// chain says ends with the command it is in, or at the next `chain` word.
+/// So a hook of one chain does not carry over to another.
 fn policy_opens(pieces: &[Piece<'_>]) -> bool {
     let mut depth = 0_usize;
     let mut hook: Option<Option<&str>> = None;
@@ -439,10 +445,11 @@ fn skip_value<'a>(words: &mut impl Iterator<Item = Option<&'a str>>) {
     }
 }
 
-/// Whether an `nft` command adds a rule that accepts everything on the
-/// input chain: `add`, `insert` or `replace rule [FAMILY] TABLE CHAIN` on a
-/// chain named `input` or `forward` (in any case) or only known when it
-/// runs, whose statements are `accept` and only `counter`, `log`, a
+/// Whether an `nft` command adds a rule that accepts everything on the input chain.
+///
+/// The command is `add`, `insert` or `replace rule [FAMILY] TABLE CHAIN`. The
+/// chain is named `input` or `forward` (in any case), or is only known when
+/// it runs. Its statements are `accept`, and only `counter`, `log`, a
 /// `comment` or an address match of anywhere (`ip saddr 0.0.0.0/0`). Any
 /// other statement narrows it, and so does a word only known when it runs,
 /// as for `iptables`.
@@ -503,11 +510,12 @@ fn nft_rule_opens(command: &[NftWord]) -> bool {
     accepts
 }
 
-/// Whether `ufw` operands (`allow from any`) let everything in: an `allow`
-/// (also after `insert N`, `prepend` or `route`) from anywhere to anywhere,
-/// in, over every protocol or TCP or UDP, with nothing else to narrow it (a
-/// port, an interface, an application). A source or protocol only known
-/// when it runs may be any.
+/// Whether `ufw` operands (`allow from any`) let everything in.
+///
+/// They do with an `allow`, also after `insert N`, `prepend` or `route`. It
+/// must be from anywhere to anywhere, in, over every protocol or TCP or UDP.
+/// Nothing else may narrow it: a port, an interface, an application. A
+/// source or protocol only known when it runs may be any.
 pub(super) fn ufw_opens(words: &[&Arg]) -> bool {
     let lower = |arg: &&Arg| arg.known().map(str::to_ascii_lowercase);
     let mut words = words.iter().map(lower).peekable();
@@ -547,12 +555,17 @@ pub(super) fn ufw_opens(words: &[&Arg]) -> bool {
     extended
 }
 
-/// Whether `netsh advfirewall firewall` operands add a rule that lets
-/// everything in: `add rule` with `dir=in` and `action=allow`, not disabled
-/// (`enable=no`), with nothing to narrow it: no program, no service, port,
-/// address or interface type but `any`, no remote computers or users, no
-/// security asked for, and a protocol that reaches every service. An
-/// operand only known when it runs may narrow it, as for `iptables`.
+/// Whether `netsh advfirewall firewall` operands add a rule that lets everything in.
+///
+/// That is `add rule` with `dir=in` and `action=allow`, not disabled
+/// (`enable=no`). Nothing may narrow it:
+/// - no program;
+/// - no service, port, address or interface type but `any`;
+/// - no remote computers or users;
+/// - no security asked for;
+/// - a protocol that reaches every service.
+///
+/// An operand only known when it runs may narrow it, as for `iptables`.
 pub(in crate::detect) fn netsh_opens(args: &[Arg]) -> bool {
     let Some(words) = args
         .iter()
@@ -670,11 +683,13 @@ impl Source {
 }
 
 impl Checker<'_> {
-    /// The text the unit at `at` reads from its input, when the line shows
-    /// all of it: a here-string or here-document of plain text, or what the
-    /// `echo` and `printf` of the stage before it say. `None` when any of it
-    /// is a file, is only known when it runs, or nothing on the line feeds
-    /// it.
+    /// The text the unit at `at` reads from its input, when the line shows all of it.
+    ///
+    /// That is a here-string or here-document of plain text, or what the
+    /// `echo` and `printf` of the stage before it say.
+    ///
+    /// `None` when any of it is a file, is only known when it runs, or
+    /// nothing on the line feeds it.
     fn input_texts(&mut self, at: usize, unit: &Unit) -> Option<Vec<String>> {
         if matches!(unit.stdin, Some(ref arg) if arg.known().is_none()) {
             return None;

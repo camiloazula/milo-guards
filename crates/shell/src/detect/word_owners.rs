@@ -13,12 +13,13 @@ pub(super) struct Current {
     pub(super) at: usize,
 }
 
-/// What an argument handed to a rule is, by where it is in memory: each
-/// unit's arguments, each unit's program and each redirect's file of the
-/// split, sorted by where they start. A rule hands on the argument it
-/// judged by reference, so its address is that argument's, and no other
-/// argument has it: no two equal words are told apart by what they read
-/// as, but by which one the rule was handed.
+/// What an argument handed to a rule is, by where it is in memory.
+///
+/// It holds each unit's arguments, each unit's program and each redirect's
+/// file of the split, sorted by where they start. A rule hands on the
+/// argument it judged by reference. So its address is that argument's, and
+/// no other argument has it. No two equal words are told apart by what they
+/// read as, but by which one the rule was handed.
 #[derive(Default)]
 pub(super) struct Owners {
     /// Where each starts and ends, and what it is.

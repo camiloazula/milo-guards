@@ -113,16 +113,18 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {
     (positional.next().cloned().into_iter().collect(), unsure)
 }
 
-/// The files `7z a` and `7z u` delete after adding them, which `-sdel`
-/// asks for: the operands after the archive's name, the patterns of `-i`,
-/// and the lists named with `@`; with none of them, `*`. `-si` packs its
-/// input, not files, so with it there is no `*`. An argument whose
-/// readable start is `-` is a switch whatever follows (`-p"$PASS"`); one
-/// that may be `-i` adds a member only known when it runs. An argument
-/// wholly unknown (`$OPTS`) may be a switch too, so the default `*` stays
-/// among the members when the operands that are known leave none. One that
-/// may be `-sdel` (see [`may_be_option`]) may delete them; with the members,
-/// whether only such an argument does.
+/// The files `7z a` and `7z u` delete after adding them, which `-sdel` asks for.
+///
+/// They are the operands after the archive's name, the patterns of `-i`,
+/// and the lists named with `@`. With none of them, they are `*`. `-si`
+/// packs its input, not files, so with it there is no `*`.
+///
+/// An argument whose readable start is `-` is a switch whatever follows
+/// (`-p"$PASS"`). One that may be `-i` adds a member only known when it
+/// runs. An argument wholly unknown (`$OPTS`) may be a switch too. So the
+/// default `*` stays among the members when the operands that are known
+/// leave none. One that may be `-sdel` (see [`may_be_option`]) may delete
+/// them. With the members comes whether only such an argument does.
 pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
     let list = || Arg::Unknown("<files from a list>".to_string());
     let unread = may_be_option(args, shell, |start| {

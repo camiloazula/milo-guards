@@ -17,11 +17,13 @@ struct Walk<'a> {
     loose: bool,
 }
 
-/// The text of a statement, and whether it has expansions in it: what is known
-/// of a value, not the source of one that is only known when it runs. A
-/// template with an escaped `$` or backtick in it is not known: the reader
-/// turns `\$(…)`, `\${…}` and a pair of escaped backticks into one expansion,
-/// which would hide the text between them from a client that gets it as it is.
+/// The text of a statement, and whether it has expansions in it.
+///
+/// The text is what is known of a value, not the source of one that is only
+/// known when it runs. A template with an escaped `$` or backtick in it is
+/// not known. The reader turns `\$(…)`, `\${…}` and a pair of escaped
+/// backticks into one expansion. That would hide the text between them from
+/// a client that gets it as it is.
 pub(super) fn statement_text(arg: &Arg) -> Option<(&str, bool)> {
     match arg {
         Arg::Known(text) => Some((text, false)),
@@ -148,11 +150,12 @@ enum Long {
 }
 
 impl Client {
-    /// The long option `name` is: the option of that name, or else the only
-    /// one that starts with it (`getopt_long` and the clients' own parsers
-    /// read any unique abbreviation: `psql --co` is `--command`, `--c` is
-    /// ambiguous with `--csv` and runs nothing), with `_` read as `-` where
-    /// no option has the name as it is written.
+    /// The long option `name` is: that option, or the only one it starts.
+    ///
+    /// `getopt_long` and the clients' own parsers read any unique
+    /// abbreviation. So `psql --co` is `--command`, and `--c` is ambiguous
+    /// with `--csv` and runs nothing. Where no option has the name as it is
+    /// written, `_` is read as `-`.
     fn resolve(&self, name: &str) -> Option<&'static str> {
         // `mysql --init_command` is `--init-command`.
         self.resolve_spelled(name).or_else(|| {

@@ -68,17 +68,20 @@ impl Input {
     }
 }
 
-/// An interpreter runs code the guard does not read when it is given code inline
-/// or reads it from its input; a script file or a module is its own
-/// business. The flags that carry inline code differ per interpreter, so a
-/// bundle (`-le`, `-Sc`) is read letter by letter: `-E` is code for perl
-/// but an encoding for ruby. Where the script is, is read with the
-/// interpreter's own table of the options that take a value ([`options`]):
-/// `perl -I lib` has no script, so it reads its input. `posix` is whether the
-/// line is a POSIX shell's and `input` whether the interpreter is handed an
-/// input (something piped into it, a file redirected onto it): a line with
-/// nothing to run reads its input always under a POSIX shell, and under cmd
-/// and PowerShell only when it is handed one.
+/// An interpreter runs code the guard does not read when given code inline.
+///
+/// It also does when it reads code from its input. A script file or a
+/// module is its own business. The flags that carry inline code differ per
+/// interpreter. So a bundle (`-le`, `-Sc`) is read letter by letter: `-E` is
+/// code for perl but an encoding for ruby. Where the script is, is read with
+/// the interpreter's own table of the options that take a value
+/// ([`options`]). `perl -I lib` has no script, so it reads its input.
+///
+/// `posix` is whether the line is a POSIX shell's. `input` is whether the
+/// interpreter is handed an input: something piped into it, a file
+/// redirected onto it. A line with nothing to run always reads its input
+/// under a POSIX shell. Under cmd and PowerShell it does only when it is
+/// handed one.
 pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) -> Launch {
     let input = input == Input::Handed;
     let console = posix || input;
@@ -112,13 +115,13 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
             }
         }
     }
-    // CPython's words after the script or the module are its own
-    // arguments, not the interpreter's: `python3 -m zipfile -c a.zip src`
-    // makes an archive. Its table names every option that takes a value,
-    // and it refuses one it does not know. Not so for the others that read
-    // python's options: IPython reads its own options after the file (`-c`
-    // there runs code), and PyPy has long options the table does not know
-    // that take a value (`--jit off`), so every word of theirs is read.
+    // CPython's words after the script or the module are its own arguments,
+    // not the interpreter's: `python3 -m zipfile -c a.zip src` makes an
+    // archive. Its table names every option that takes a value, and it
+    // refuses one it does not know. Not so for the others that read python's
+    // options. IPython reads its own options after the file (`-c` there runs
+    // code). PyPy has long options the table does not know that take a value
+    // (`--jit off`). So every word of theirs is read.
     let cpython = key.starts_with("python") || is_py_launcher(key);
     let end = read
         .script

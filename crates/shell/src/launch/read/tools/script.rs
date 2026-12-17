@@ -24,11 +24,13 @@ pub(super) const SCRIPT_LONG: &[&str] = &[
     "output-limit",
 ];
 
-/// `script`: `-c` (`--command`) runs a shell line, wherever it stands, as
-/// util-linux reads its options; otherwise the words after the file it
-/// records to are the command (the BSDs and macOS). `-p` plays a recording
-/// back and runs nothing. `-F` takes a value on FreeBSD and none on macOS,
-/// so where the two readings differ both are judged.
+/// What `script` runs.
+///
+/// `-c` (`--command`) runs a shell line, wherever it stands, as util-linux
+/// reads its options. Otherwise, the words after the file it records to are
+/// the command, as on the BSDs and macOS. `-p` plays a recording back and
+/// runs nothing. `-F` takes a value on FreeBSD and none on macOS. So where
+/// the two readings differ, both are judged.
 pub(crate) fn script(args: &[Arg]) -> Launch {
     let flag = script_with(args, SCRIPT_SHORT);
     let valued = script_with(args, &format!("{SCRIPT_SHORT}F"));
@@ -59,10 +61,12 @@ pub(super) fn script_with(args: &[Arg], short: &str) -> Launch {
     runs(args, Some(start))
 }
 
-/// Whether `script`'s options `options`, read with the letters of `short`
-/// taking a value, play a recording back: `-p` as a flag letter in a
-/// bundle, before the first letter that takes a value (`-dp`, not `-cpwd`
-/// or `-Bperf.log`), and never the value of an option (`-c -p`).
+/// Whether `script`'s options `options` play a recording back.
+///
+/// They are read with the letters of `short` taking a value. They play back
+/// with `-p` as a flag letter in a bundle, before the first letter that
+/// takes a value (`-dp`, not `-cpwd` or `-Bperf.log`). The value of an
+/// option is never one (`-c -p`).
 pub(super) fn plays_back(options: &[Arg], short: &str) -> bool {
     let mut at = 0;
     while let Some(text) = options.get(at).and_then(Arg::known) {
@@ -85,11 +89,12 @@ pub(super) fn plays_back(options: &[Arg], short: &str) -> bool {
     false
 }
 
-/// The options of `script` read for the files it writes: util-linux's and
-/// the BSDs', with the long names util-linux gives them (a long one may be
-/// shortened, as `getopt_long` reads it). `-t` takes its file attached on
-/// util-linux and a time on the BSDs: its value is read as a file either
-/// way. [`SCRIPT_PIPE`] adds FreeBSD's `-F pipe`.
+/// The options of `script` read for the files it writes.
+///
+/// They are util-linux's and the BSDs', with the long names util-linux gives
+/// them. A long one may be shortened, as `getopt_long` reads it. `-t` takes
+/// its file attached on util-linux, and a time on the BSDs. Its value is
+/// read as a file either way. [`SCRIPT_PIPE`] adds FreeBSD's `-F pipe`.
 pub(super) const SCRIPT_OPTIONS: Getopt = Getopt {
     short: &[
         ('c', "command"),
@@ -164,10 +169,12 @@ pub(crate) enum Output {
     Command(Arg),
 }
 
-/// What the program `key` writes its own output to, by `args`: `strace -o`
-/// (`--output`), `ltrace -o` (`--output`), `time -o` and `gtime -o` (`--output`, with or
-/// without `-a`), and `script`'s file (`typescript` when it names none) and
-/// the files of its `-B`, `-I`, `-O`, `-T` and `-t` (see [`script_outputs`]).
+/// What the program `key` writes its own output to, by `args`.
+///
+/// - `strace -o` and `ltrace -o` (`--output`);
+/// - `time -o` and `gtime -o` (`--output`, with or without `-a`);
+/// - `script`'s file (`typescript` when it names none), and the files of its
+///   `-B`, `-I`, `-O`, `-T` and `-t` (see [`script_outputs`]).
 pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
     match key {
         "strace" => written(args, false, strace_option)
@@ -191,10 +198,11 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
     }
 }
 
-/// The values of the options among a program's own, before what it runs,
-/// that `read` says are files it writes: `read` is given each word that
-/// starts with a dash and the word after it, and says what the word is (see
-/// [`Word`]) and the file it names. When the program `permutes` its
+/// The values of a program's own options that `read` says are files it writes.
+///
+/// The options come before what the program runs. `read` is given each word
+/// that starts with a dash and the word after it. It says what the word is
+/// (see [`Word`]) and the file it names. When the program `permutes` its
 /// arguments, as GNU `getopt` does, its options are read among its operands
 /// too, up to a `--`.
 pub(super) fn written(
@@ -273,13 +281,17 @@ pub(super) fn strace_output(file: Arg) -> Output {
     }
 }
 
-/// The files `script` writes: the one it records to, the first word after
-/// its options (`typescript`, in the folder it runs in, when there is none),
-/// unless `-p` plays that back (see [`plays_back`]), and the files of `-B`, `-I`, `-O` and `-T`
-/// (`--log-io`, `--log-in`, `--log-out`, `--log-timing`), of `-t` and
-/// `--timing=`, and of FreeBSD's `-F pipe`, wherever they stand, as
-/// util-linux reads its options. Both readings of `-F` (see [`script`]) are
-/// taken.
+/// The files `script` writes.
+///
+/// - The file it records to: the first word after its options, or
+///   `typescript` in the folder it runs in when there is none. It is not
+///   written when `-p` plays it back (see [`plays_back`]).
+/// - The files of `-B`, `-I`, `-O` and `-T` (`--log-io`, `--log-in`,
+///   `--log-out`, `--log-timing`), of `-t` and `--timing=`, and of FreeBSD's
+///   `-F pipe`.
+///
+/// They are read wherever they stand, as util-linux reads its options. Both
+/// readings of `-F` (see [`script`]) are taken.
 pub(super) fn script_outputs(args: &[Arg]) -> Vec<Arg> {
     let mut files: Vec<Arg> = Vec::new();
     let mut seen: HashSet<Arg> = HashSet::new();

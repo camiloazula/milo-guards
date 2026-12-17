@@ -186,17 +186,17 @@ impl Checker<'_> {
     /// `kill -0 $pid` asks whether a process is there) are everyday work.
     fn kill(&mut self, args: &[Arg]) {
         // The `kill` program reorders its words and reads a signal option
-        // after an id, so how a line is read is not modelled: it is signal 0
+        // after an id. So how a line is read is not modelled. It is signal 0
         // only in the one plain shape below, and every other line is judged
         // by its ids.
         if is_plain_signal_zero(args) {
             return;
         }
         let mut rest = args;
-        // The options are read as the shell's own loop reads them: `-s SIG`,
-        // `-n SIG`, `-sNAME` and `-nNUM` at any point, and a bare `-SIG`
-        // while no signal is named yet; a later bare one, `--`, or any other
-        // word ends them.
+        // The options are read as the shell's own loop reads them. `-s SIG`,
+        // `-n SIG`, `-sNAME` and `-nNUM` count at any point. A bare `-SIG`
+        // counts while no signal is named yet. A later bare one, `--`, or any
+        // other word ends them.
         let mut named = false;
         while let Some(text) = rest.first().and_then(Arg::known) {
             let mut used = 1;
@@ -347,13 +347,19 @@ fn is_signal_zero(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b == b'0')
 }
 
-/// Whether a `kill` line is plainly signal 0, which sends nothing. The first
-/// word after `kill` is exactly `-0`, `-s 0`, `-n 0` or `--signal=0`, and every
-/// word after it is a literal positive decimal id, a job (`%1`), `$!`, `$$`,
-/// `$PPID`, or a plain variable (`$pid`, `"$pid"`). No other option, no `--`,
-/// no brace list, wildcard or substitution and no dash anywhere else is read:
-/// the `kill` program reorders its words and reads a signal option after an
-/// id, so any other line is judged by its ids.
+/// Whether a `kill` line is plainly signal 0, which sends nothing.
+///
+/// The first word after `kill` is exactly `-0`, `-s 0`, `-n 0` or
+/// `--signal=0`. Every word after it is one of these:
+/// - a literal positive decimal id;
+/// - a job (`%1`);
+/// - `$!`, `$$` or `$PPID`;
+/// - a plain variable (`$pid`, `"$pid"`).
+///
+/// No other option, no `--`, no brace list, wildcard or substitution, and no
+/// dash anywhere else is read. The `kill` program reorders its words and
+/// reads a signal option after an id. So any other line is judged by its
+/// ids.
 fn is_plain_signal_zero(args: &[Arg]) -> bool {
     let after = match args.first().and_then(Arg::known) {
         Some("-0" | "--signal=0") => 1,

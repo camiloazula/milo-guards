@@ -28,12 +28,14 @@ use std::collections::HashSet;
 const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
 
 impl Checker<'_> {
-    /// The files an `sftp` batch puts on the other machine: the batch is
-    /// its input (a here-string, an ANSI-C one included, a here-document, or
-    /// what an `echo` or a `printf` before it prints) unless `-b` names a
-    /// file other than its input (`-`, `/dev/stdin`); a process substitution
-    /// it reads (`-b <(echo …)`, `< <(echo …)`) is read as well. A `put -r`
-    /// of a folder that holds the workspace sends it.
+    /// The files an `sftp` batch puts on the other machine.
+    ///
+    /// The batch is its input, unless `-b` names a file other than its input
+    /// (`-`, `/dev/stdin`). The input is a here-string, an ANSI-C one
+    /// included, a here-document, or what an `echo` or a `printf` before it
+    /// prints. A process substitution it reads (`-b <(echo …)`, `< <(echo
+    /// …)`) is read as well. A `put -r` of a folder that holds the workspace
+    /// sends it.
     pub(super) fn sftp_batch(&mut self, at: usize, unit: &Unit) {
         let mut batches = Vec::new();
         if let Some(Arg::Known(text)) = &unit.stdin {
@@ -189,11 +191,13 @@ impl Checker<'_> {
         }
     }
 
-    /// The secret a name the stage before `unit` lists is: the name itself,
-    /// and for a folder it hands on whole (`find .env`, `find .`) the folder
-    /// too, which is the secret it names (`find .env`), or holds the
-    /// workspace and its `.env` file (`find .`, `find ..`) when the listing
-    /// shows names that start with a dot (`dotfiles`).
+    /// The secret a name the stage before `unit` lists is.
+    ///
+    /// It is the name itself. For a folder it hands on whole (`find .env`,
+    /// `find .`), it is the folder too. That folder is the secret it names
+    /// (`find .env`). Or it holds the workspace and its `.env` file (`find .`,
+    /// `find ..`), when the listing shows names that start with a dot
+    /// (`dotfiles`).
     pub(super) fn listed_secret(
         &self,
         unit: &Unit,
@@ -208,10 +212,11 @@ impl Checker<'_> {
         })
     }
 
-    /// The workspace a file `find -exec` hands on stands for: `{}` is each
-    /// file found, and for a folder `find` hands on whole (`find .`, `find
-    /// ..`) the folder holds the workspace and its `.env` file, as `find`
-    /// lists names that start with a dot. A secret named as that folder
+    /// The workspace a file `find -exec` hands on stands for.
+    ///
+    /// `{}` is each file found. For a folder `find` hands on whole (`find .`,
+    /// `find ..`), the folder holds the workspace and its `.env` file, as
+    /// `find` lists names that start with a dot. A secret named as that folder
     /// (`find .env`) is the unit's own read, for the senders that read one.
     pub(super) fn found_workspace(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         let root = Arg::Known(whole_folder(file.known()?)?.to_string());
@@ -388,15 +393,21 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
     found
 }
 
-/// The copies one command makes on this machine, each as the file it reads,
-/// the file it writes and whether it copies a whole folder: `cp`, `mv`,
-/// `install`, `ditto` and `ln` (into a folder, under the source's name
-/// there), `dd if= of=`, an `rsync` to a place on this machine, and the
-/// archive `tar` or `zip` writes to a file. Each source is taken once
-/// however often it is given. `None` when the paths the copies land at add
-/// up to more than [`crate::detect::MAX_LANDING_BYTES`]: each is placed whole, so
-/// thousands of names into a folder (or an archive) thousands of bytes long
-/// would place gigabytes, and the files the command writes are not named.
+/// The copies one command makes on this machine.
+///
+/// Each is the file it reads, the file it writes, and whether it copies a
+/// whole folder. The commands are:
+/// - `cp`, `mv`, `install`, `ditto` and `ln`, into a folder, under the
+///   source's name there;
+/// - `dd if= of=`;
+/// - an `rsync` to a place on this machine;
+/// - the archive `tar` or `zip` writes to a file.
+///
+/// Each source is taken once, however often it is given. `None` when the
+/// paths the copies land at add up to more than
+/// [`crate::detect::MAX_LANDING_BYTES`]. Each is placed whole, so thousands
+/// of names into a folder (or an archive) thousands of bytes long would
+/// place gigabytes. With `None`, the files the command writes are not named.
 pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool, bool)>> {
     let args = unit.args.as_slice();
     let mut found = Vec::new();
@@ -528,10 +539,11 @@ pub(super) fn to_other_machine(arg: &Arg, unknown: bool, shell: Shell) -> bool {
     }
 }
 
-/// The arguments of `unit` that may name a file it reads, without the ones
-/// that name a key it logs in with or are code an interpreter is given
-/// (`node -p 'process.env'`), and the value of each `name=value`; for `tar`
-/// and `zip` packing an archive, its members.
+/// The arguments of `unit` that may name a file it reads.
+///
+/// It leaves out the ones that name a key it logs in with, or are code an
+/// interpreter is given (`node -p 'process.env'`). It adds the value of each
+/// `name=value`, and for `tar` and `zip` packing an archive, its members.
 pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
     // What an archive packs is its members, not its options' patterns.
     if let Some(archive) = archive(unit, key) {
@@ -571,12 +583,13 @@ pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
     found
 }
 
-/// Whether the interpreter `key`'s option or command takes the code it runs
-/// as the next word: an option that carries code (see
-/// [`crate::launch::code_options`]) alone or ending a bundle of short options
-/// (`perl -lne`), but not after one that takes a value of its own (`php -d
-/// e`, `python3 -Wignore`); php's `-F` names a file it runs, which it reads.
-/// `deno eval` and `bun -p` too.
+/// Whether the interpreter `key`'s option or command takes its code as the next word.
+///
+/// That is an option that carries code (see
+/// [`crate::launch::code_options`]), alone or ending a bundle of short
+/// options (`perl -lne`). It is not one after an option that takes a value
+/// of its own (`php -d e`, `python3 -Wignore`). php's `-F` names a file it
+/// runs, which it reads. `deno eval` and `bun -p` take code too.
 fn takes_code(key: &str, text: &str) -> bool {
     if (key == "deno" && text == "eval") || (key == "bun" && text == "-p") {
         return true;

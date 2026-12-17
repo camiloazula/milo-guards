@@ -6,10 +6,11 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// The arguments of `sed` as its script reader takes them: a PowerShell
-    /// double-quoted word whose variables are only known when it runs
-    /// (`"s/$a/b/"`) is a template, each variable standing where it is, as a
-    /// POSIX shell's is; one with a subexpression (`$(…)`) stays unknown.
+    /// The arguments of `sed` as its script reader takes them.
+    ///
+    /// A PowerShell double-quoted word whose variables are only known when it
+    /// runs (`"s/$a/b/"`) is a template, each variable standing where it is,
+    /// as a POSIX shell's is. One with a subexpression (`$(…)`) stays unknown.
     pub(super) fn sed_script_args<'a>(&self, shell: Shell, args: &'a [Arg]) -> Cow<'a, [Arg]> {
         if shell != Shell::PowerShell {
             return Cow::Borrowed(args);

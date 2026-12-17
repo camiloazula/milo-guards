@@ -210,10 +210,11 @@ pub(super) fn launchctl(unit: &Unit) -> Launch {
 /// the command starts, or what it is, is not known.
 pub(super) const UNKNOWN_OPTION: &str = "runs a command after an option that cannot be read";
 
-/// The index of the first word of `args`, from `at`, that is not one of a
-/// wrapper's options, `read` giving how many words each option takes, itself
-/// among them; a `--` ends the options. `Err` with the index of an option
-/// `read` does not know (`None`).
+/// The index of the first word of `args`, from `at`, that is not a wrapper option.
+///
+/// `read` gives how many words each option takes, itself among them. A `--`
+/// ends the options. `Err` with the index of an option `read` does not know
+/// (`None`).
 pub(super) fn after_known(
     args: &[Arg],
     mut at: usize,
@@ -245,10 +246,12 @@ pub(super) fn follows(args: &[Arg], at: usize, words: &[&str]) -> bool {
         .any(|arg| arg.known().is_some_and(|text| words.contains(&text)))
 }
 
-/// What a program does when it is given an option the guard does not know
-/// before its subcommand, which the option may take as its value: when one
-/// of the `subcommands` that run a command follows, from `at`, that command
-/// is not read; otherwise the program is judged itself.
+/// What a program does when given an unknown option before its subcommand.
+///
+/// The option is one the guard does not know, and it may take the
+/// subcommand as its value. When one of the `subcommands` that run a command
+/// follows, from `at`, that command is not read. Otherwise the program is
+/// judged itself.
 pub(super) fn unknown_before(args: &[Arg], at: usize, subcommands: &[&str]) -> Launch {
     if follows(args, at, subcommands) {
         Launch::Opaque(UNKNOWN_OPTION)
@@ -257,10 +260,11 @@ pub(super) fn unknown_before(args: &[Arg], at: usize, subcommands: &[&str]) -> L
     }
 }
 
-/// What a program does when a word only known when it runs stands where its
-/// subcommand does: when one of `words`, which follow the subcommand that
-/// runs a command, follows from `at`, the word may be that subcommand, and
-/// the command is not read; otherwise the program is judged itself.
+/// What a program does when a word only known when it runs stands for its subcommand.
+///
+/// When one of `words`, which follow the subcommand that runs a command,
+/// follows from `at`, the word may be that subcommand. Then the command is
+/// not read. Otherwise the program is judged itself.
 pub(super) fn unknown_subcommand(args: &[Arg], at: usize, words: &[&str]) -> Launch {
     if follows(args, at, words) {
         Launch::Opaque(UNKNOWN_WORD)
@@ -269,11 +273,16 @@ pub(super) fn unknown_subcommand(args: &[Arg], at: usize, words: &[&str]) -> Lau
     }
 }
 
-/// How many words the option `text` takes, itself among them, as a Go
-/// program built on cobra reads it: `--name=value` and `-xVALUE` one, a
-/// long option of `long_values` or a short one of `short_values` two at the
-/// end of its word, one of `long_flags` or `short_flags` one (short flags in
-/// a bundle). `None` for one the guard does not know.
+/// How many words the option `text` takes, itself among them, as cobra reads it.
+///
+/// This is for a Go program built on cobra:
+/// - `--name=value` and `-xVALUE` take one;
+/// - a long option of `long_values` or a short one of `short_values` takes
+///   two, at the end of its word;
+/// - one of `long_flags` or `short_flags` takes one, short flags in a
+///   bundle.
+///
+/// `None` for one the guard does not know.
 pub(super) fn cobra_option(
     text: &str,
     short_values: &str,

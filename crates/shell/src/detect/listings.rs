@@ -83,19 +83,24 @@ pub(super) struct Pattern {
     pub(super) filter: bool,
 }
 
-/// The hidden files a `-Force` or `-Hidden` listing with a filter hands on:
-/// each pattern as written, and `.git` itself when the pattern can match it
-/// (`*`, `.g*`, `.git`). A `-Filter` is matched by the file system against
-/// the 8.3 short name too, so one that can match `GIT~1` (`g*`, `*~1`,
-/// `?????`) hands on `.git` as well; `-Include` is matched against the long
-/// name only. When the listing recurses, the folders below are searched too,
-/// so `.git` is handed on when a pattern can match one of the names it holds:
-/// a top-level entry or a well-known file (`config` finds `.git\config`), a
-/// well-known folder (`pack`, `heads`, `tags`, `remotes`, `origin`), or an
-/// object by the shape of its name (`??` finds a loose object's folder, `1*` a
-/// loose object or a pack). A pattern that is not known hands on every hidden
-/// folder. What the pattern keeps that is not hidden is judged as
-/// written, so `*.tmp` stays the files of the folder.
+/// The hidden files a `-Force` or `-Hidden` listing with a filter hands on.
+///
+/// It hands on each pattern as written, and `.git` itself when the pattern
+/// can match it (`*`, `.g*`, `.git`). The file system matches a `-Filter`
+/// against the 8.3 short name too. So one that can match `GIT~1` (`g*`,
+/// `*~1`, `?????`) hands on `.git` as well. `-Include` is matched against
+/// the long name only.
+///
+/// When the listing recurses, the folders below are searched too. So `.git`
+/// is handed on when a pattern can match one of the names it holds:
+/// - a top-level entry or a well-known file (`config` finds `.git\config`);
+/// - a well-known folder (`pack`, `heads`, `tags`, `remotes`, `origin`);
+/// - an object by the shape of its name (`??` finds a loose object's folder,
+///   `1*` a loose object or a pack).
+///
+/// A pattern that is not known hands on every hidden folder. What the
+/// pattern keeps that is not hidden is judged as written, so `*.tmp` stays
+/// the files of the folder.
 pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: bool) -> Vec<Arg> {
     let mut found = Vec::new();
     if patterns.is_empty() {
@@ -151,12 +156,13 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
     found
 }
 
-/// An `-Include` pattern written so the resolver reads it against long names
-/// only: each `~` of a wildcard is put in a class (`*~1` is `*[~]1`), so it is
-/// no longer a pattern for an 8.3 short name (`GIT~1`), which `-Include` is
+/// An `-Include` pattern rewritten so the resolver reads it against long names only.
+///
+/// Each `~` of a wildcard is put in a class (`*~1` is `*[~]1`). So it is no
+/// longer a pattern for an 8.3 short name (`GIT~1`), which `-Include` is
 /// never matched against. It picks the same long names. A text with no
-/// wildcard, or with a class of its own (a `~` there is a member, and is not
-/// to be put in another class), is as written.
+/// wildcard is as written. So is one with a class of its own, since a `~`
+/// there is a member and is not to be put in another class.
 fn long_names_only(text: &str) -> String {
     if glob::has_wildcard(text) && !text.contains('[') {
         text.replace('~', "[~]")
@@ -307,16 +313,18 @@ impl Checker<'_> {
         self.listed_paths(unit, paths)
     }
 
-    /// The items a PowerShell item cmdlet that takes a list of paths acts on
-    /// (`Clear-Item`, `Set-Item`): every `-Path` and
-    /// `-LiteralPath` value and every positional, as `Remove-Item` reads
-    /// them; with none, what the stage before it lists (or `$_` in a
-    /// `ForEach-Object` block). A positional may be the
-    /// rest of a list (`-Path a,b`, `a, b`) or an item that a parameter the
-    /// guard reads as a switch (`-n`) or `--` pushed out of the first place,
-    /// so each is judged; a value or a new name that is a place of its own
-    /// (`Set-Item src\a HKLM:\x`) makes the cmdlet fail,
-    /// so judging it costs only commands that do nothing.
+    /// The items a PowerShell item cmdlet that takes a list of paths acts on.
+    ///
+    /// Such cmdlets are `Clear-Item` and `Set-Item`. The items are every
+    /// `-Path` and `-LiteralPath` value and every positional, as `Remove-Item`
+    /// reads them. With none, they are what the stage before it lists, or `$_`
+    /// in a `ForEach-Object` block.
+    ///
+    /// A positional may be the rest of a list (`-Path a,b`, `a, b`). It may
+    /// also be an item pushed out of the first place by `--` or by a parameter
+    /// the guard reads as a switch (`-n`). So each is judged. A value or a new
+    /// name that is a place of its own (`Set-Item src\a HKLM:\x`) makes the
+    /// cmdlet fail. So judging it costs only commands that do nothing.
     pub(super) fn list_items(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         paths.extend(params.positional.iter().copied());
@@ -333,13 +341,15 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `arg`, or the places the stage before lists when it is the pipeline's
-    /// input. A listing (`Get-ChildItem`, `ls`, `dir`) of the whole workspace
-    /// hands on what is inside it, so that place is dropped, unless the
-    /// listing is `-Force` or `-Hidden`, which hands on the hidden files too
-    /// (`.git`): they are kept as the hidden files of the workspace. `Get-Item`
-    /// hands on the item itself, so only a pattern of its (`Get-Item *`) is
-    /// dropped and a workspace root named as written is kept.
+    /// `arg`, or the places the stage before lists when it is the pipeline's input.
+    ///
+    /// A listing (`Get-ChildItem`, `ls`, `dir`) of the whole workspace hands
+    /// on what is inside it, so that place is dropped. The exception is a
+    /// listing with `-Force` or `-Hidden`, which hands on the hidden files too
+    /// (`.git`). They are kept as the hidden files of the workspace.
+    /// `Get-Item` hands on the item itself. So only a pattern of its
+    /// (`Get-Item *`) is dropped, and a workspace root named as written is
+    /// kept.
     fn listed_items(&self, unit: &Unit, arg: &Arg) -> Vec<Arg> {
         if *arg != Arg::Input {
             return vec![arg.clone()];

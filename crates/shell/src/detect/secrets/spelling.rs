@@ -56,11 +56,15 @@ pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
                 && (!text.starts_with('~') || text == "~" || text.starts_with("~/")))
 }
 
-/// The paths an argument can be, for the places to be judged: itself; a brace
-/// list in a POSIX shell (`~/.ssh/{id_rsa,x}`) spelled out; another user's
-/// home directory (`~alice/.ssh/id_rsa`) wherever a system keeps one; or the
-/// folder a word is under when it only ends in something known when the line
-/// runs (`~/.ssh/$f`), which lands in that folder whatever `$f` is.
+/// The paths an argument can be, for the places to be judged.
+///
+/// - Itself.
+/// - A brace list in a POSIX shell (`~/.ssh/{id_rsa,x}`), spelled out.
+/// - Another user's home directory (`~alice/.ssh/id_rsa`), wherever a
+///   system keeps one.
+/// - The folder a word is under when it only ends in something known when
+///   the line runs (`~/.ssh/$f`). That lands in that folder whatever `$f`
+///   is.
 pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
     if shell != Shell::Posix {
         return vec![arg.clone()];
@@ -85,10 +89,12 @@ pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
     listed.into_iter().flat_map(homes).collect()
 }
 
-/// The folder a word is a name in when the name is only partly known when
-/// the line runs: what is written up to the last separator before the part
-/// that is not. `None` for any other word, and for one whose
-/// name is wholly unknown, which [`candidates`] reads.
+/// The folder a word is a name in, when the name is only partly known.
+///
+/// The name is only partly known when the line runs. The folder is what is
+/// written up to the last separator before the part that is not. `None` for
+/// any other word, and for one whose name is wholly unknown, which
+/// [`candidates`] reads.
 pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
@@ -144,10 +150,11 @@ pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<
     changed.then_some(args)
 }
 
-/// The words a POSIX word stands for when the shell spells a brace list in
-/// it out (`~/.ssh/id_rsa{,.pub}` is `~/.ssh/id_rsa` and
-/// `~/.ssh/id_rsa.pub`), as the read rule reads them: for a sender handed
-/// one. `None` for a word with none, and for a list too big to spell out.
+/// The words a POSIX word stands for when the shell spells out a brace list in it.
+///
+/// `~/.ssh/id_rsa{,.pub}` is `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`. They
+/// are read as the read rule reads them, for a sender handed one. `None` for
+/// a word with none, and for a list too big to spell out.
 pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
     let list = match arg {
         Arg::Known(text) if text.contains('{') => words(text),

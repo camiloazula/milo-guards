@@ -38,12 +38,14 @@ pub(super) type Programs = (
     Through,
 );
 
-/// The variables whose value a program runs, by program: its name as the
-/// guard keys it, the variables it reads, and how it runs them. Only the
-/// variables a program reads as a command or a program to start are here,
-/// from each one's documentation; one that names a file of settings
-/// (`GIT_CONFIG_GLOBAL`), a folder of programs (`GIT_EXEC_PATH`) or the
-/// options of the program itself (`LESS`, `TAR_OPTIONS`) is not.
+/// The variables whose value a program runs, by program.
+///
+/// Each entry holds the program's name as the guard keys it, the variables
+/// it reads, and how it runs them. Only the variables a program reads as a
+/// command or a program to start are here, from each one's documentation.
+/// These are not: one that names a file of settings (`GIT_CONFIG_GLOBAL`), a
+/// folder of programs (`GIT_EXEC_PATH`), or the options of the program
+/// itself (`LESS`, `TAR_OPTIONS`).
 pub(super) const VARIABLES: &[Programs] = &[
     (
         &["git"],

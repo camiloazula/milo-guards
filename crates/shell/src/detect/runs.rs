@@ -543,15 +543,22 @@ impl Checker<'_> {
         }
     }
 
-    /// `unit`, the one at `at`, runs `script`, the descriptor `number`
-    /// (`bash /dev/fd/3`): the file the redirect the shell uses opens on it
-    /// (`3< install.sh`; of those that cover the unit, the one on the
-    /// narrowest command or group, and of those the last), judged as `bash
-    /// install.sh` is, and its input when that is what the redirect opens. A descriptor the command does
-    /// not open a file on, one a here-document or a here-string fills, and
-    /// one opened on another descriptor, were opened where the line does not
-    /// show, so what they hold is only known when it runs; so is a file that
-    /// is, and a download when it is a process substitution that downloads.
+    /// Judges `unit`, the one at `at`, running `script`, the descriptor `number`.
+    ///
+    /// An example is `bash /dev/fd/3`. The descriptor holds the file that the
+    /// redirect the shell uses opens on it (`3< install.sh`). Of the redirects
+    /// that cover the unit, that is the one on the narrowest command or group,
+    /// and of those the last. The file is judged as `bash install.sh` is. So is
+    /// its input, when that is what the redirect opens.
+    ///
+    /// Some descriptors were opened where the line does not show, so what they
+    /// hold is only known when it runs:
+    /// - a descriptor the command does not open a file on;
+    /// - one a here-document or a here-string fills;
+    /// - one opened on another descriptor.
+    ///
+    /// What it holds is also only known when it runs when its file is. It is
+    /// a download when the redirect is a process substitution that downloads.
     fn runs_descriptor(&mut self, at: usize, unit: &Unit, script: &Arg, number: u64, reads: Reads) {
         let split = self.split;
         let index = self.descriptors.get_or_insert_with(|| {
@@ -637,13 +644,14 @@ impl Checker<'_> {
         }
     }
 
-    /// A script a shell or an interpreter runs by its path from outside
-    /// every workspace folder and temporary folder (`bash ~/.ssh/x`,
-    /// `python3 /opt/x.py`): it is not the workspace's own code, which a
-    /// script file in the workspace is, and the guard does not read it. A
-    /// path only known when it runs is said so elsewhere. A library a Ruby
-    /// is told to load first (`ruby -r /tmp/x`) is code the line does not
-    /// show wherever it is, a temporary folder too (`temp` is `Refused`).
+    /// A script run by its path from outside every workspace and temporary folder.
+    ///
+    /// A shell or an interpreter runs it (`bash ~/.ssh/x`, `python3
+    /// /opt/x.py`). It is not the workspace's own code, which a script file in
+    /// the workspace is, and the guard does not read it. A path only known
+    /// when it runs is said so elsewhere. A library a Ruby is told to load
+    /// first (`ruby -r /tmp/x`) is code the line does not show wherever it
+    /// is. That includes a temporary folder (`temp` is `Refused`).
     pub(super) fn runs_outside(
         &mut self,
         unit: &Unit,
@@ -690,22 +698,30 @@ impl Checker<'_> {
         }
     }
 
-    /// A program started by a path (`./x.sh`, `x/run`, `/tmp/x`) is that
-    /// file run as the program, as `sh x.sh` runs it, so it is checked
-    /// against the files the line writes the same way. A bare name is looked
-    /// up in `PATH`, not in the folder, so it is not a file the line wrote;
-    /// cmd looks in the working folder first, so a bare name there is the
-    /// file when the line writes one of that name (not judged when it cannot
-    /// be placed: `dir` and `echo` are programs of cmd, not files). For a
-    /// Windows shell a name with no extension may be the file with one of
-    /// the executable extensions (`a` runs `a.bat`), and PowerShell also
-    /// tries `a.ps1` first. A script it runs by its path, from outside the
-    /// workspace, is unknown as one `powershell -File` is given is, and
-    /// the same when it is run by PowerShell's `&` or `.`: a path to a
-    /// `.ps1`, `.psm1`, `.bat` or `.cmd`, however it is run, and a path with
-    /// no extension run by `&` or `.`; in cmd a path to a `.bat` or `.cmd`.
-    /// A program (`.exe`) outside the workspace is not judged, as `/opt/x`
-    /// is not in a POSIX shell.
+    /// A program started by a path, checked against the files the line writes.
+    ///
+    /// A path (`./x.sh`, `x/run`, `/tmp/x`) runs that file as the program, as
+    /// `sh x.sh` runs it. So it is checked against the files the line writes
+    /// the same way. A bare name is looked up in `PATH`, not in the folder, so
+    /// it is not a file the line wrote.
+    ///
+    /// cmd looks in the working folder first. So a bare name there is the file
+    /// when the line writes one of that name. It is not judged when it cannot
+    /// be placed: `dir` and `echo` are programs of cmd, not files.
+    ///
+    /// For a Windows shell, a name with no extension may be the file with one
+    /// of the executable extensions (`a` runs `a.bat`). PowerShell also tries
+    /// `a.ps1` first.
+    ///
+    /// A script the shell runs by its path, from outside the workspace, is
+    /// unknown, as one `powershell -File` is given is. The same holds when
+    /// PowerShell's `&` or `.` runs it. Such a script is:
+    /// - a path to a `.ps1`, `.psm1`, `.bat` or `.cmd`, however it is run;
+    /// - a path with no extension run by `&` or `.`;
+    /// - in cmd, a path to a `.bat` or `.cmd`.
+    ///
+    /// A program (`.exe`) outside the workspace is not judged, as `/opt/x` is
+    /// not in a POSIX shell.
     pub(super) fn program_then_run(&mut self, unit: &Unit) {
         let Some(program) = unit.program.known() else {
             return;
@@ -783,19 +799,27 @@ impl Checker<'_> {
         );
     }
 
-    /// A program that starts a bash runs the file `BASH_ENV` names before
-    /// that bash's own script, which the line does not show, and is unknown
-    /// with the reason that the same line writes it when it does: a shell,
-    /// and any program that may start one (`make` runs its recipes with the
-    /// `SHELL` of its makefile, a script with a `#!/bin/bash` line, `git`
-    /// its hooks). A POSIX `sh` runs the file `ENV` names the same way
+    /// A program that starts a bash runs the file `BASH_ENV` names first.
+    ///
+    /// That file runs before the bash's own script, and the line does not show
+    /// it. The unit is unknown, with the reason that the same line writes the
+    /// file when it does. Such a program is a shell, or any program that may
+    /// start one: `make` runs its recipes with the `SHELL` of its makefile, a
+    /// script may have a `#!/bin/bash` line, and `git` runs its hooks. A POSIX
+    /// `sh` runs the file `ENV` names the same way
     /// ([`shell_startup::SH_SHELLS`]), when it may be interactive (see
-    /// [`interactive`]). What starts nothing is a builtin that only prints,
-    /// tests or sets a variable ([`STARTS_NOTHING`]), a program that starts
-    /// no shell ([`STARTS_NO_SHELL`], see [`starts_no_shell`]), and in
-    /// PowerShell and cmd a cmdlet or a built-in command (but `start` and
-    /// `call`, which run a program); `key` is `None` for a program only
-    /// known when it runs. A file that is the null device runs nothing.
+    /// [`interactive`]).
+    ///
+    /// These start nothing:
+    /// - a builtin that only prints, tests or sets a variable
+    ///   ([`STARTS_NOTHING`]);
+    /// - a program that starts no shell ([`STARTS_NO_SHELL`], see
+    ///   [`starts_no_shell`]);
+    /// - in PowerShell and cmd, a cmdlet or a built-in command, but not
+    ///   `start` and `call`, which run a program.
+    ///
+    /// `key` is `None` for a program only known when it runs. A file that is
+    /// the null device runs nothing.
     pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
         if (unit.startup.is_empty() && self.split.program_env.startup.is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
@@ -814,10 +838,10 @@ impl Checker<'_> {
         if own {
             return;
         }
-        // The files the line sets for every shell it starts count wherever
-        // the unit sits, as the files it writes do: an assignment is read
-        // where it is written, and a trap action, the next pass of a loop or
-        // a function body runs after it.
+        // The files the line sets for every shell it starts count wherever the
+        // unit sits, as the files it writes do. An assignment is read where it
+        // is written, and a trap action, the next pass of a loop or a function
+        // body runs after it.
         // One finding of a file the line does not show says it of the unit:
         // a line may set many, and start many shells.
         let mut unshown = false;
@@ -873,11 +897,13 @@ impl Checker<'_> {
         }
     }
 
-    /// `unit` runs `script`, from `dir`: say so when the line writes it, or
-    /// may. From where `unit` runs, it is also judged from every other folder
-    /// the line may be in then (see [`Unit::elsewhere`] and
-    /// [`Unit::stayed`]): a `cd` that may not have run, or failed, after the
-    /// line wrote the file, may have left it where the file is.
+    /// Judges `unit` running `script` from `dir` against what the line writes.
+    ///
+    /// It says so when the line writes the script, or may. From where `unit`
+    /// runs, it is also judged from every other folder the line may be in then
+    /// (see [`Unit::elsewhere`] and [`Unit::stayed`]). A `cd` after the line
+    /// wrote the file may not have run, or may have failed. Either may have
+    /// left the line where the file is.
     fn runs_written(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         let (others, stayed): (&[Dir], &[Dir]) = if dir == unit.dir.as_deref() {
             (&unit.elsewhere, &unit.stayed)

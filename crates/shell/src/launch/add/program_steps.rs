@@ -88,12 +88,14 @@ pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
     unit.args = words;
 }
 
-/// The most work `find -exec` may be read to do for one line, in all the
-/// `find`s inside `find`s, counted in bytes of the program and arguments
-/// built to hand on, `{}` replaced: each level runs the program once for
-/// each place it searches, so the work could grow as fast as the line is
-/// long, or faster. Arguments would not do: one holding a thousand `{}` is
-/// a thousand times the bytes of one that holds none.
+/// The most work `find -exec` may be read to do for one line.
+///
+/// It counts all the `find`s inside `find`s, in bytes of the program and
+/// arguments built to hand on, with `{}` replaced. Each level runs the
+/// program once for each place it searches. So the work could grow as fast
+/// as the line is long, or faster. Counting arguments would not do: one
+/// holding a thousand `{}` is a thousand times the bytes of one that holds
+/// none.
 const MAX_EXEC_WORK: usize = 1024 * 1024;
 
 /// `find`'s `-exec`, `-execdir`, `-ok` and `-okdir` run a program for each

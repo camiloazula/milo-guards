@@ -13,10 +13,12 @@ pub(super) struct Tar {
     /// other mode and no `-O`; or a mode only known when it runs that no mode
     /// letter rules out.
     pub(super) unpacks: bool,
-    /// Whether `--remove-files` is given to a mode that makes or adds to an
-    /// archive (`-c`, `-r`, `-u`), or to one only known when it runs that
-    /// no mode letter rules out: `Unread` when only an argument only known
-    /// when it runs may be `--remove-files` (`$OPTS`, `"--$X"`).
+    /// Whether `--remove-files` is given to a mode that makes or adds to an archive.
+    ///
+    /// Such modes are `-c`, `-r` and `-u`. A mode only known when it runs,
+    /// that no mode letter rules out, counts too. `Unread` when only an
+    /// argument only known when it runs may be `--remove-files` (`$OPTS`,
+    /// `"--$X"`).
     pub(super) removes: Flagged,
     /// Whether `-P` (`--absolute-names`) keeps the paths stored in the
     /// archive as they are, absolute and with their `..`.
@@ -124,13 +126,16 @@ const TAR_LONG_VALUES: &[&str] = &[
     "passphrase",
 ];
 
-/// Long options of `tar` that take none, and that a name could stand for as
-/// well as for one that takes a value (`--sparse`, `--checkpoint[=N]`,
-/// `--xattrs`; `--inc` is `--incremental` in GNU tar and `--include` in
-/// bsdtar; `--mod` is `--mode` in GNU tar, which takes a value, and the only
-/// prefix of `--modification-time` in bsdtar, which takes none). A name that
-/// may be one of them is read as the flag, which takes no argument: the next
-/// one is then a member, the riskier reading.
+/// Long options of `tar` that take no value but share a name start with one that does.
+///
+/// Examples are `--sparse`, `--checkpoint[=N]` and `--xattrs`. Two names
+/// differ between the tars:
+/// - `--inc` is `--incremental` in GNU tar and `--include` in bsdtar;
+/// - `--mod` is `--mode` in GNU tar, which takes a value, and the only
+///   prefix of `--modification-time` in bsdtar, which takes none.
+///
+/// A name that may be one of them is read as the flag, which takes no
+/// argument. The next one is then a member, the riskier reading.
 const TAR_LONG_FLAGS: [&str; 5] = [
     "sparse",
     "checkpoint",
@@ -164,10 +169,12 @@ fn split_member(value: &Arg, under: Option<&Arg>, shell: Shell, members: &mut Ve
     splits
 }
 
-/// What `tar` is asked to do. A mode that only the line's run shows (`tar
-/// "$mode" -f x.tar`) counts as extracting, and as packing. `key` is the
-/// program's name: `-I` is a command to GNU tar and a list of members to
-/// bsdtar, and `tar` may be either.
+/// What `tar` is asked to do.
+///
+/// A mode that only the line's run shows (`tar "$mode" -f x.tar`) counts as
+/// extracting, and as packing. The argument `key` is the program's name.
+/// The option `-I` is a command to GNU tar and a list of members to bsdtar,
+/// and `tar` may be either.
 pub(super) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
     let mut read = TarRead {
         shell,

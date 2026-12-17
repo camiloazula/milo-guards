@@ -3,12 +3,12 @@
 //! These run beside what the program does itself. Examples are
 //! `GIT_SSH_COMMAND='…' git fetch`, `PAGER='…' git log`, `ssh -o
 //! ProxyCommand='…' host`, `git rebase -x '…'`, `fd -x cmd` and `sort
-//! --compress-program=prog`. `cargo` may be told to run programs in place of
-//! `rustc`, with the binaries it builds, and as its linker (`--config
-//! build.rustc-wrapper=…`).
+//! --compress-program=prog`. Also, `cargo` may be told to run programs in
+//! place of `rustc`, with the binaries it builds, and as its linker
+//! (`--config build.rustc-wrapper=…`).
 //!
-//! Each is read as a command line of the shell the program hands it to. So are
-//! `rsync -e` and `man -P`. Each is judged by every rule.
+//! Each is read as a command line of the shell the program hands it to. So
+//! are `rsync -e` and `man -P`. Each is judged by every rule.
 
 use super::git::{global as git_global, is_long as git_long};
 use super::option_readers::{getopt_word, shell_word};
@@ -100,10 +100,10 @@ const MOST_VALUES: usize = 64;
 /// past [`MOST_VALUES`].
 const MOST_WALKED: usize = 4 * MOST_VALUES;
 
-/// What reading a command a variable sets costs of the budget of such
-/// readings at the least, in bytes: even a short one is a parse of its
-/// own, so a line that runs it at every program of thousands is stopped
-/// after about a thousand.
+/// The least a read of a command a variable sets costs of the budget, in bytes.
+///
+/// Even a short one is a parse of its own. So a line that runs it at every
+/// program of thousands is stopped after about a thousand.
 pub(in crate::launch) const LEAST_READ: usize = 64;
 
 /// Why a line is unreadable past [`MOST_VALUES`] or past the bound on what
@@ -167,9 +167,9 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         }
         through = *how;
         // The values of the variables the program reads, the last given
-        // first, up to the most read: the walk follows the values of the
+        // first, up to the most read. The walk follows the values of the
         // variables that name a command only, and stops past a bound on
-        // those, so its cost is not the length of the line.
+        // those. So its cost is not the length of the line.
         let mut given = Vec::new();
         for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
             if walked == MOST_WALKED {
@@ -261,13 +261,16 @@ fn read_value(value: &Arg, kind: Value) -> Arg {
     }
 }
 
-/// The values of an option, as a program that reads its options as
-/// `getopt` does gives them, before a `--`: `-x VALUE` and `-xVALUE` (also
-/// at the end of a bundle, `-ix VALUE`) for `letter`, `--name VALUE` and
-/// `--name=VALUE` for a long name `long` says is the one (git takes a
-/// prefix of it). `short` are the other letters that take a value, whose
-/// value is skipped; a long option of `long_values` takes the next word
-/// unless its value follows `=`.
+/// The values of an option, before a `--`, as a `getopt`-style program gives them.
+///
+/// - For `letter`: `-x VALUE` and `-xVALUE`, also at the end of a bundle
+///   (`-ix VALUE`).
+/// - For a long name `long` says is the one: `--name VALUE` and
+///   `--name=VALUE`. git takes a prefix of it.
+///
+/// `short` are the other letters that take a value, whose value is skipped.
+/// A long option of `long_values` takes the next word unless its value
+/// follows `=`.
 fn values_of(
     args: &[Arg],
     letter: Option<char>,

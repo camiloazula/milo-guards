@@ -13,12 +13,14 @@ impl Checker<'_> {
         self.found.push(finding);
     }
 
-    /// Note a finding of `rule` about `target`: its reason, and what to do
-    /// instead where there is a real way out (see [`Message`]). When the line
-    /// is read for its ranges, `target` is told by where it is in memory:
-    /// an argument, the program or a redirect's file of the split, or of
-    /// the unit being judged (see [`Owners`]); anything else (a value the
-    /// rule made) is no word of the line.
+    /// Note a finding of `rule` about `target`.
+    ///
+    /// The finding has its reason, and what to do instead where there is a
+    /// real way out (see [`Message`]). When the line is read for its ranges,
+    /// `target` is told by where it is in memory. It is an argument, the
+    /// program or a redirect's file of the split, or of the unit being judged
+    /// (see [`Owners`]). Anything else, such as a value the rule made, is no
+    /// word of the line.
     pub(super) fn add(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&Arg>) {
         let finding = said
             .into()
@@ -83,11 +85,11 @@ impl Checker<'_> {
         let finding = said.into().finding(rule, Some(target.text().to_string()));
         if let Some(idents) = self.idents.as_mut() {
             let at = self.current.map(|current| current.at);
-            // The flow says which word it read the secret from, but not that
-            // the command it belongs to reads it (it takes a program's
-            // operands for what it reads): a word of the sending command, or
-            // a redirect's file, is that word; one of another command places
-            // the finding at both commands.
+            // The flow says which word it read the secret from. It does not
+            // say that the command it belongs to reads it, since it takes a
+            // program's operands for what it reads. A word of the sending
+            // command, or a redirect's file, is that word. One of another
+            // command places the finding at both commands.
             let ident = owned.map(|owned| match owned {
                 Owned::Arg { unit, .. } | Owned::Program(unit) if Some(unit) != at => {
                     Ident::Spans(unit)
@@ -151,11 +153,12 @@ impl Checker<'_> {
         }
     }
 
-    /// The findings from `own` on were judged from another folder a `cd`
-    /// before the unit may have left the line in (see [`Unit::others`]): one
-    /// the unit made from where the walk has the line (from `before`) is
-    /// that one, and any other says where it comes from, so a caller sees
-    /// what to change (`&&` after the `cd`, or `|| exit`).
+    /// The findings from `own` on were judged from another folder.
+    ///
+    /// A `cd` before the unit may have left the line in that folder (see
+    /// [`Unit::others`]). A finding the unit made from where the walk has the
+    /// line (from `before`) is that one. Any other says where it comes from,
+    /// so a caller sees what to change (`&&` after the `cd`, or `|| exit`).
     pub(super) fn moved_off(&mut self, before: usize, own: usize) {
         let mine = self.found[before..own].to_vec();
         self.moved_off_from(&mine, own);

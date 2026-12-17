@@ -1,11 +1,15 @@
-//! What a program that runs something in another place is given to reach
-//! this machine with: the host paths a container mounts (`docker run -v`,
-//! `--mount`, a build's volumes and secrets, a service's mounts), what a
-//! container is given that reaches the machine with no path (every privilege,
-//! the processes or the network of the machine, a disk, a capability, a
-//! confinement turned off), the files `docker cp` copies from and to, and the
-//! configuration file `ssh` reads (`-F`), whose commands the guard does not
-//! see; and the files OpenSSH's programs write.
+//! What a program that runs something in another place is given to reach this machine.
+//!
+//! This module reads:
+//! - the host paths a container mounts (`docker run -v`, `--mount`, a
+//!   build's volumes and secrets, a service's mounts);
+//! - what a container is given that reaches the machine with no path: every
+//!   privilege, the processes or the network of the machine, a disk, a
+//!   capability, a confinement turned off;
+//! - the files `docker cp` copies from and to;
+//! - the configuration file `ssh` reads (`-F`), whose commands the guard
+//!   does not see;
+//! - the files OpenSSH's programs write.
 
 use super::resources::{self, ENGINE_VALUES};
 use super::Checker;
@@ -32,15 +36,19 @@ use mounts::{
 /// only makes a word after it a value, which only makes the line riskier.
 const RUN_VALUED: &str = "acehlmnpuvw";
 
-/// The long options of `run` that take no value (docker's, podman's,
-/// nerdctl's and compose's), the global ones their cobra command accepts
-/// after `run` among them (`--remote`, `--syslog`, `--noout` and
-/// `--transient-store` of podman, `--debug`, `--debug-full`, `--experimental`
-/// and `--kube-hide-dupe` of nerdctl, docker's `--debug`, `--tls` and
-/// `--tlsverify`). Any other takes the next word, whatever it
-/// looks like (pflag gives an option that takes a value the next word even
-/// when it starts with `-`): one that takes none would make the image its
-/// value, and a `-v` after it the container's own.
+/// The long options of `run` that take no value.
+///
+/// They are docker's, podman's, nerdctl's and compose's. Among them are the
+/// global ones their cobra command accepts after `run`:
+/// - podman's `--remote`, `--syslog`, `--noout` and `--transient-store`;
+/// - nerdctl's `--debug`, `--debug-full`, `--experimental` and
+///   `--kube-hide-dupe`;
+/// - docker's `--debug`, `--tls` and `--tlsverify`.
+///
+/// Any other takes the next word, whatever it looks like. pflag gives an
+/// option that takes a value the next word even when it starts with `-`.
+/// Reading one that takes none that way would make the image its value, and
+/// a `-v` after it the container's own.
 const RUN_FLAGS: &[&str] = &[
     "build",
     "debug",
@@ -90,10 +98,11 @@ const RUN_FLAGS: &[&str] = &[
     "no-resolve-image",
 ];
 
-/// The long options of `run` that a program may read with a value or without
-/// one (`--pull` and `--systemd` of podman, nerdctl's `--unpack`, compose's
-/// `--quiet-build`, which is a flag or takes a value by version): both
-/// readings are judged, and a mount either finds is one.
+/// The long options of `run` that a program may read with a value or without.
+///
+/// They are podman's `--pull` and `--systemd`, nerdctl's `--unpack`, and
+/// compose's `--quiet-build`, which is a flag or takes a value by version.
+/// Both readings are judged, and a mount either finds is one.
 const RUN_EITHER: &[&str] = &["pull", "quiet-build", "systemd", "unpack"];
 
 /// What mounting the Docker socket is spelled as: what `--use-api-socket`
@@ -121,11 +130,13 @@ enum Given {
     Device(Arg),
 }
 
-/// What the line says the folder it is in is called, by shell: whether
-/// `$PWD` (`%CD%`) is still the folder (the line sets no variable of that
-/// name, and has not moved to a name that may hold code), and whether `pwd`
-/// is the command that prints it (the line defines no function or alias of
-/// that name).
+/// What the line says the folder it is in is called, by shell.
+///
+/// It holds two facts:
+/// - whether `$PWD` (`%CD%`) is still the folder: the line sets no variable
+///   of that name, and has not moved to a name that may hold code;
+/// - whether `pwd` is the command that prints it: the line defines no
+///   function or alias of that name.
 #[derive(Clone, Copy)]
 struct Folders {
     shell: Shell,
@@ -134,10 +145,12 @@ struct Folders {
 }
 
 impl Checker<'_> {
+    /// Judges the paths of this machine a container mounts.
+    ///
     /// A container that mounts a path of this machine (`docker run -v
-    /// /:/host`) runs a command that reads and changes it, which the line
-    /// does not show: a mount beyond the workspace, or one only known when
-    /// it runs, is `unreadable`, as bubblewrap's binds are.
+    /// /:/host`) runs a command that reads and changes it, which the line does
+    /// not show. A mount beyond the workspace, or one only known when it runs,
+    /// is `unreadable`, as bubblewrap's binds are.
     pub(super) fn mounts(&mut self, unit: &Unit, key: &str) {
         let key = resources::read_as(key);
         let folders = self.folders(unit.shell);
@@ -324,13 +337,14 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
-/// What the options of a `run` (`options`, which start after the command and
-/// are the unit's own words) give to mount, read as pflag reads them: up to
-/// the image, which is the first word that is no option, a value of an option
-/// being the next word whatever it looks like, and every word after the image
-/// the container's command's own. An option that may take a value or none
-/// ([`RUN_EITHER`]) is read both ways, so each place the options may go on
-/// from is read once.
+/// What the options of a `run` give to mount, read as pflag reads them.
+///
+/// `options` start after the command and are the unit's own words. They run
+/// up to the image, which is the first word that is no option. The value of
+/// an option is the next word, whatever it looks like. Every word after the
+/// image is the container's command's own. An option that may take a value
+/// or none ([`RUN_EITHER`]) is read both ways. So each place the options may
+/// go on from is read once.
 fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
     let mut walk = MountWalk {
         unit,
@@ -344,20 +358,20 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<Given> {
         while seen.insert((at, rootfs)) {
             let Some(arg) = options.get(at) else { break };
             // The option the word is, as it is written. A word only known when
-            // it runs that is one word, an option with an expansion in quotes
-            // in it (`--env="A=$B"`, `-u"$(id -u)"`), is read by its name and
-            // the value written with it, which is only known when it runs.
+            // it runs may still be one word: an option with an expansion in
+            // quotes in it (`--env="A=$B"`, `-u"$(id -u)"`). It is read by its
+            // name and the value written with it, which is only known when it
+            // runs.
             let kept = arg.known().is_none();
             let option = arg
                 .known()
                 .or_else(|| spelled_option(arg, unit.shell).filter(|_| !rootfs));
             let Some(text) = option else {
-                // A word only known when it runs, where an option or the
-                // image stands, may be several options and the image, or no
-                // more than the image: with a word after it, it may be
-                // options, and as the image after `--rootfs` it is the path.
-                // One that starts as an option and is not read as one may be
-                // any.
+                // A word only known when it runs, where an option or the image
+                // stands, may be several options and the image, or no more than
+                // the image. With a word after it, it may be options. As the
+                // image after `--rootfs`, it is the path. One that starts as an
+                // option and is not read as one may be any.
                 if rootfs {
                     walk.given.push(Given::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
@@ -496,12 +510,16 @@ impl MountWalk<'_> {
     }
 }
 
-/// What an option of `run` with the value it is given makes the container
-/// that reaches this machine with no path: it shares a namespace of it
-/// (`--pid host`, and the network, memory, names, users and control groups),
-/// it is given a capability that reaches it (`--cap-add SYS_ADMIN`, `ALL`) or
-/// devices (`--device-cgroup-rule`), or its confinement is off (`--security-opt
-/// seccomp=unconfined`). A value only known when it runs may be any of them.
+/// How an option of `run` lets the container reach this machine with no path.
+///
+/// The option, with the value it is given, does one of these:
+/// - it shares a namespace of the machine (`--pid host`, and the network,
+///   memory, names, users and control groups);
+/// - it gives a capability that reaches it (`--cap-add SYS_ADMIN`, `ALL`)
+///   or devices (`--device-cgroup-rule`);
+/// - it turns the confinement off (`--security-opt seccomp=unconfined`).
+///
+/// A value only known when it runs may be any of them.
 fn reach(name: &str, value: &Arg) -> Option<&'static str> {
     let shared = match name {
         "pid" => "shares the processes of this machine",

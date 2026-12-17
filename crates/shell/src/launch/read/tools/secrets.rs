@@ -125,12 +125,13 @@ pub(super) const OP_LONG: &[&str] = &[
     "environment",
 ];
 
-/// `doppler run`, `infisical run` and `op run` run the command after their
-/// options (or after `--`) with secrets in its environment, from any shell.
-/// `doppler run --command` and `infisical run --command` run a shell line
-/// instead: in the system shell, `cmd` on Windows. `doppler`'s options are
-/// all known to the guard, and one it does not know leaves its command
-/// unread.
+/// `doppler run`, `infisical run` and `op run` run a command with secrets in its environment.
+///
+/// The command is the words after their options, or after `--`, from any
+/// shell. Instead, `doppler run --command` and `infisical run --command` run
+/// a shell line, in the system shell: `cmd` on Windows. The options of
+/// `doppler` are all known to the guard, and one it does not know leaves its
+/// command unread.
 pub(crate) fn secrets_run(key: &str, unit: &Unit) -> Launch {
     let args = &unit.args;
     let system = if unit.shell == Shell::Posix {

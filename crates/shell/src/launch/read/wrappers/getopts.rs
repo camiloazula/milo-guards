@@ -5,10 +5,11 @@
 use super::{Launch, Word};
 use crate::unit::Arg;
 
-/// How a program that reads its options as GNU `getopt_long` does reads
-/// them: the short options that take a value, each with the name of the
-/// long one it stands for, and the long options, each with whether it
-/// takes a value.
+/// How a program that reads its options as GNU `getopt_long` does reads them.
+///
+/// It holds the short options that take a value, each with the name of the
+/// long one it stands for. It also holds the long options, each with whether
+/// it takes a value.
 pub(crate) struct Getopt {
     pub(in crate::launch) short: &'static [(char, &'static str)],
     pub(in crate::launch) long: &'static [(&'static str, bool)],
@@ -100,11 +101,13 @@ pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
     }
 }
 
-/// The folder the last of the options `names` gives among `args`, a
-/// wrapper's own options before what it runs, each other option read as
-/// `read` says (see [`Word`]): `--dir DIR` and `--dir=DIR` for a long name,
-/// `-C DIR` for a short one, and also `-CDIR` when `joined`. The words that
-/// do not start with a dash (a subcommand, `exec`) are passed over.
+/// The folder the last of the options `names` gives among `args`.
+///
+/// `args` are a wrapper's own options before what it runs. Each other
+/// option is read as `read` says (see [`Word`]). The forms are `--dir DIR`
+/// and `--dir=DIR` for a long name, `-C DIR` for a short one, and also
+/// `-CDIR` when `joined`. The words that do not start with a dash (a
+/// subcommand, `exec`) are passed over.
 pub(crate) fn folder_option(
     args: &[Arg],
     names: &[&str],

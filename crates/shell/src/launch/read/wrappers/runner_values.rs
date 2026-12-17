@@ -56,10 +56,11 @@ pub(crate) const RUNNERS: [&str; 35] = [
     "cross-env",
 ];
 
-/// The commands of `pnpm` and their aliases (`pnpm --help`, pnpm.io/cli),
-/// with the npm commands it passes on. `pnpm NAME` for any other name runs
-/// NAME as a script of the project or, when there is none, as a program: it
-/// is read as `pnpm exec NAME`.
+/// The commands of `pnpm` and their aliases, with the npm commands it passes on.
+///
+/// They come from `pnpm --help` and pnpm.io/cli. `pnpm NAME` for any other
+/// name runs NAME as a script of the project. When there is none, it runs it
+/// as a program. So it is read as `pnpm exec NAME`.
 pub(super) const PNPM_COMMANDS: &[&str] = &[
     "add",
     "approve-builds",

@@ -65,10 +65,12 @@ enum Nesting {
     Unsure,
 }
 
-/// How a string takes a backslash. A server setting the text can change
-/// (`sql_mode` in MySQL, `standard_conforming_strings` in PostgreSQL) turns
-/// the escape on or off, so a text is read with the rule the dialect has and
-/// with the others it may have: what any of them shows counts.
+/// How a string takes a backslash.
+///
+/// A server setting, which the text can change (`sql_mode` in MySQL,
+/// `standard_conforming_strings` in PostgreSQL), turns the escape on or off.
+/// So a text is read with the rule the dialect has, and with the others it
+/// may have. What any of them shows counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Backslash {
     /// The dialect's own: `E'…'` in PostgreSQL, every string in MySQL.
@@ -299,13 +301,15 @@ impl Reading {
     }
 }
 
-/// What the SQL in `text` does. `holes` says `text` came from a
-/// double-quoted shell word, whose expansions are only known when it runs.
-/// Where the server decides how a backslash in a string reads, it is read
-/// with each rule, and what any of them shows counts. A client sends each
-/// statement as its `;` arrives, so in such a reading what is before a string
-/// that never closes runs: the statements that end before it count, and only
-/// the open tail, which is not a statement the client sends, is left out.
+/// What the SQL in `text` does.
+///
+/// `holes` says `text` came from a double-quoted shell word, whose
+/// expansions are only known when it runs. Where the server decides how a
+/// backslash in a string reads, it is read with each rule, and what any of
+/// them shows counts. A client sends each statement as its `;` arrives. So
+/// in such a reading, what is before a string that never closes runs. The
+/// statements that end before it count. Only the open tail, which is not a
+/// statement the client sends, is left out.
 pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> Reading {
     let scope = Scope {
         dialect,
@@ -323,10 +327,11 @@ pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> Reading {
     reading
 }
 
-/// What the SQL in `text` does, read in `scope`, as a client that sends each
-/// statement when it ends reads it: if a string, comment or `$$` string is
-/// never closed, the statements before it are read and the open tail is not.
-/// `None` when it is nested too deep.
+/// What the SQL in `text` does, read in `scope` as a client reads it.
+///
+/// The client sends each statement when it ends. If a string, comment or
+/// `$$` string is never closed, the statements before it are read and the
+/// open tail is not. `None` when it is nested too deep.
 fn read_sql_prefix(text: &str, scope: Scope) -> Option<Reading> {
     if scope.depth > MAX_DEPTH {
         return None;

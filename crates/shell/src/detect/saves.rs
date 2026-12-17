@@ -1,10 +1,13 @@
-//! The files a few programs write that their line names: `sort -o` (and
-//! Windows' `sort /o`), the files and folders of `git`'s `config --file`,
-//! `clone`, `archive`, `format-patch`, `bundle create` and `--output` of its
-//! diffs, the local file a copy from a bucket (`s3cmd get` and `sync`, `mc cp`, `s5cmd cp`), a
-//! storage account (`az storage blob download`), a pod (`kubectl cp`) or a
-//! release (`gh release download`) writes. Each is judged as a write where it lands,
-//! as the file of a copy is.
+//! The files a few programs write that their line names.
+//!
+//! - `sort -o`, and Windows' `sort /o`;
+//! - the files and folders of `git`'s `config --file`, `clone`, `archive`,
+//!   `format-patch`, `bundle create` and `--output` of its diffs;
+//! - the local file a copy writes from a bucket (`s3cmd get` and `sync`,
+//!   `mc cp`, `s5cmd cp`), a storage account (`az storage blob download`), a
+//!   pod (`kubectl cp`) or a release (`gh release download`).
+//!
+//! Each is judged as a write where it lands, as the file of a copy is.
 
 use crate::path;
 use crate::unit::{self, has_flag, operands, option_values, Arg};
@@ -56,14 +59,16 @@ fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
     landing(&words[at + 1..], is_remote)
 }
 
-/// Where the last operand of `operands` lands, the one a copy writes, unless
-/// it is `remote`, which is an upload: the last word, and the last that no
-/// option of unknown arity may have taken as its value, which an option after
-/// the destination makes of the last word. An option only shifts what follows
-/// it, never makes a source the destination. When the last word no option
-/// could have taken is remote and the last word is not, the last word is
-/// still a place written: a flag between the operands may be a boolean one,
-/// and the word after it the destination.
+/// Where the last operand of `operands` lands, the one a copy writes.
+///
+/// Nothing lands when it is `remote`, which is an upload. It is the last
+/// word, and the last that no option of unknown arity may have taken as its
+/// value. An option after the destination may take the last word that way.
+/// An option only shifts what follows it, and never makes a source the
+/// destination. When the last word no option could have taken is remote and
+/// the last word is not, the last word is still a place written. A flag
+/// between the operands may be a boolean one, and the word after it the
+/// destination.
 fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     let Some(last) = operands.last() else {
         return Vec::new();

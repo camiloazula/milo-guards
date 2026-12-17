@@ -5,13 +5,15 @@ use crate::unit::{Arg, Flagged, Unit};
 use crate::Rule;
 
 impl Checker<'_> {
-    /// awk code that runs commands (`system(…)`, a pipe) or writes files
-    /// (`print > "f"`) is risky; so is code the guard cannot read (`-f script`,
-    /// a library `-i` or `@include` loads, a variable), and so is a shared
-    /// library `-l` or `@load` loads, native code whatever its name. gawk's
-    /// `inplace` library (`-i inplace`) edits each file awk reads, so each
-    /// is a write, as is the file `-o`, `-p` or `-d` is given. The options
-    /// are read as gawk's `getopt_long` reads them (see [`awk_options`]).
+    /// awk code that runs commands or writes files is risky.
+    ///
+    /// It runs commands with `system(…)` or a pipe, and writes files with
+    /// `print > "f"`. Code the guard cannot read is risky too: `-f script`, a
+    /// library `-i` or `@include` loads, a variable. So is a shared library
+    /// `-l` or `@load` loads, native code whatever its name. gawk's `inplace`
+    /// library (`-i inplace`) edits each file awk reads, so each is a write.
+    /// So is the file `-o`, `-p` or `-d` is given. The options are read as
+    /// gawk's `getopt_long` reads them (see [`awk_options`]).
     pub(super) fn awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let read = awk_options(args);
@@ -240,13 +242,19 @@ struct AwkOptions<'a> {
     pub(super) end: usize,
 }
 
-/// gawk's options, read as its `getopt_long` reads them up to the first word
-/// that is not one (its option list starts with `+`): a bundle one letter
-/// at a time (`-bf s.awk`), a letter that takes a value taking the rest of
-/// the bundle or else the next word, and one that may take one only the
-/// rest; a long option by any prefix only one name starts with
-/// (`--incl=inplace`), its value after `=` or in the next word; `-W name`
-/// as `--name`. `-E` is the last option gawk reads.
+/// gawk's options, read as its `getopt_long` reads them.
+///
+/// They are read up to the first word that is not one, since its option
+/// list starts with `+`.
+///
+/// - A bundle is read one letter at a time (`-bf s.awk`).
+/// - A letter that takes a value takes the rest of the bundle, or else the
+///   next word. One that may take one takes only the rest.
+/// - A long option is read by any prefix only one name starts with
+///   (`--incl=inplace`). Its value is after `=` or in the next word.
+/// - `-W name` is read as `--name`.
+///
+/// `-E` is the last option gawk reads.
 fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
     let mut read = AwkOptions::default();
     let mut at = 0;

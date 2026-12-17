@@ -177,16 +177,21 @@ fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize
     None
 }
 
-/// The files a statement writes and the programs it runs that it shows:
-/// `COPY … TO 'FILE'`, `INTO OUTFILE` and `INTO DUMPFILE`, `VACUUM INTO`,
-/// `EXPORT DATABASE`, and the functions of the `sqlite3` shell that write a
-/// file (`writefile`), load a library (`load_extension`) or run an editor
-/// (`edit`), and `PostgreSQL`'s `lo_export(OID, 'FILE')`, a function named
-/// by a quoted identifier too (`"writefile"(…)`, `[load_extension](…)`); a
-/// `DuckDB` `INSTALL` or `LOAD` of an extension, native code the client
-/// loads; and `cqlsh`'s `CAPTURE 'FILE'`. A file or a program the statement
-/// does not spell out (`E'…'`, `U&'…'`, an expression) is only known when it
-/// runs.
+/// The files a statement writes and the programs it runs that it shows.
+///
+/// - `COPY … TO 'FILE'`, `INTO OUTFILE` and `INTO DUMPFILE`, `VACUUM INTO`,
+///   `EXPORT DATABASE`;
+/// - the functions of the `sqlite3` shell that write a file (`writefile`),
+///   load a library (`load_extension`) or run an editor (`edit`);
+/// - `PostgreSQL`'s `lo_export(OID, 'FILE')`;
+/// - such a function named by a quoted identifier too (`"writefile"(…)`,
+///   `[load_extension](…)`);
+/// - a `DuckDB` `INSTALL` or `LOAD` of an extension, native code the client
+///   loads;
+/// - `cqlsh`'s `CAPTURE 'FILE'`.
+///
+/// A file or a program the statement does not spell out (`E'…'`, `U&'…'`,
+/// an expression) is only known when it runs.
 fn statement_acts(tokens: &[Token], scope: Scope, reading: &mut Reading) {
     verb_acts(tokens, scope, reading);
     call_acts(tokens, scope, reading);

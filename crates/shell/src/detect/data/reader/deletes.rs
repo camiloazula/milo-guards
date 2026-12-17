@@ -13,11 +13,12 @@ pub(super) const NOT_A_VERB_AFTER: [&str; 10] = [
     "DO", "KEY", "FOR", "OR", "AFTER", "BEFORE", "OF", "GRANT", "REVOKE", "DENY",
 ];
 
-/// The words that follow `ON DELETE` or `ON UPDATE` when it is a rule of a
-/// foreign key, a column or a rewrite rule, and not a statement: `ON DELETE
-/// CASCADE`, `ON DELETE SET NULL`, `ON DELETE NO ACTION`, `ON UPDATE
-/// RESTRICT`, `ON UPDATE CURRENT_TIMESTAMP`, `CREATE RULE r AS ON DELETE TO
-/// t`.
+/// The words after `ON DELETE` or `ON UPDATE` when it is a rule, not a statement.
+///
+/// The rule is of a foreign key, a column or a rewrite rule. Examples are
+/// `ON DELETE CASCADE`, `ON DELETE SET NULL`, `ON DELETE NO ACTION`, `ON
+/// UPDATE RESTRICT`, `ON UPDATE CURRENT_TIMESTAMP` and `CREATE RULE r AS ON
+/// DELETE TO t`.
 const REFERENTIAL: [&str; 9] = [
     "CASCADE",
     "SET",

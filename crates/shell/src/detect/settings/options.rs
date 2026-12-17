@@ -85,10 +85,11 @@ pub(super) fn short_options<'a>(args: &'a [Arg], takes_value: &str) -> Vec<(char
         .collect()
 }
 
-/// The arguments of a program that reads them with `getopt_long`, told
-/// apart: `shorts` are the short options that take a value, `longs` the long
-/// ones, which may be abbreviated (an abbreviation that fits two options is
-/// an error to the program, so it changes nothing).
+/// The arguments of a program that reads them with `getopt_long`, told apart.
+///
+/// `shorts` are the short options that take a value, and `longs` the long
+/// ones. A long one may be abbreviated. An abbreviation that fits two
+/// options is an error to the program, so it changes nothing.
 pub(super) struct Walk<'a> {
     /// The arguments that are not options.
     pub(super) operands: Vec<&'a Arg>,
@@ -115,10 +116,11 @@ pub(super) fn getopt_walk<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> 
     }
 }
 
-/// Whether `text`, an option as written, takes the next argument as its
-/// value, to a program that reads its options with `getopt_long`: a long
-/// one in `longs` (or a prefix of it) without `=`, or a bundle whose first
-/// letter in `shorts` that takes a value is its last.
+/// Whether `text`, an option as written, takes the next argument as its value.
+///
+/// This is for a program that reads its options with `getopt_long`. It does
+/// for a long one in `longs`, or a prefix of it, without `=`. It does for a
+/// bundle whose first letter in `shorts` that takes a value is its last.
 pub(super) fn takes_value(text: &str, shorts: &str, longs: &[&str]) -> bool {
     match text.strip_prefix("--") {
         Some(name) => !name.contains('=') && longs.iter().any(|full| is_option(name, full, 1)),
@@ -131,14 +133,15 @@ pub(super) fn takes_value(text: &str, shorts: &str, longs: &[&str]) -> bool {
     }
 }
 
-/// Whether `args` hold an argument only known when it runs that may be an
-/// option: one before `--` that is not the value of the option before it,
-/// and whose known start is empty or a `-` ([`may_be_option`]). `valued`
-/// says whether a known option, as written, takes the next argument as its
-/// value; one written with `=` (`--zone=public`) holds its value, and never
-/// takes the next. Such an argument may be the option that turns a
-/// protection off (`spctl $x`, `iptables $flag`), so a program that reads
-/// one is changed in a way only known when it runs.
+/// Whether `args` hold an argument only known when it runs that may be an option.
+///
+/// Such an argument stands before `--` and is not the value of the option
+/// before it. Its known start is empty or a `-` ([`may_be_option`]).
+/// `valued` says whether a known option, as written, takes the next
+/// argument as its value. One written with `=` (`--zone=public`) holds its
+/// value, and never takes the next. Such an argument may be the option that
+/// turns a protection off (`spctl $x`, `iptables $flag`). So a program that
+/// reads one is changed in a way only known when it runs.
 pub(super) fn unknown_option(args: &[Arg], valued: impl Fn(&str) -> bool) -> bool {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {

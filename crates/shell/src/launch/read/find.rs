@@ -45,9 +45,10 @@ pub(crate) const FIND_VALUED: [&str; 28] = [
     "-regextype",
 ];
 
-/// Whether an argument of `find`'s expression, after the places it searches,
-/// is only known when it runs where only a test or an action can stand: not
-/// the value of a test or an action that takes one (`-name "$p"`), nor a
+/// Whether a `find` argument only known when it runs may be a test or an action.
+///
+/// The argument is in the expression, after the places it searches. It is
+/// not the value of a test or an action that takes one (`-name "$p"`), nor a
 /// word of the command an `-exec` runs. It may be `-delete`.
 pub(crate) fn find_unread_primary(args: &[Arg]) -> bool {
     /// Actions and tests beside [`FIND_VALUED`] that take one value.
@@ -138,13 +139,15 @@ fn starts_expression(arg: &Arg) -> bool {
     }
 }
 
-/// The paths a `find` acts on, for each folder it searches: the folder
-/// handed on whole (the folder itself and what it holds, see
-/// [`crate::path::WHOLE`]) when its expression may act on `.git` there as a
-/// folder, or on an entry no name or path pattern picks out, else an entry
-/// inside it, and `.git` too when the expression may act on `.git` as a
-/// file or on one of the entries it holds (`-name HEAD`, `-name '*.pack'`),
-/// which a name search finds at any depth (see [`search`]).
+/// The paths a `find` acts on, for each folder it searches.
+///
+/// - The folder handed on whole (the folder itself and what it holds, see
+///   [`crate::path::WHOLE`]), when its expression may act on `.git` there
+///   as a folder, or on an entry no name or path pattern picks out.
+/// - Else an entry inside it, and `.git` too when the expression may act on
+///   `.git` as a file or on one of the entries it holds (`-name HEAD`,
+///   `-name '*.pack'`). A name search finds those at any depth (see
+///   [`search`]).
 pub(crate) fn find_targets(args: &[Arg]) -> Vec<Arg> {
     let starts = find_starts(args);
     let search = Search::read(expression(args));

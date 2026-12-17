@@ -109,12 +109,13 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files one `curl` option's value names (see [`curl_file`]) when the
-/// value is only known when it runs, read as it is written: a file that
-/// holds an expansion is only known when it runs, and so is any file of a
-/// value the guard cannot read (a word of the code an interpreter runs).
-/// Only a file written out beside an expansion elsewhere in the value is the
-/// file it names (`-F "$N=@.env"`).
+/// The files one `curl` option's value names, when it is only known when it runs.
+///
+/// See [`curl_file`]. The value is read as it is written. A file that holds
+/// an expansion is only known when it runs. So is any file of a value the
+/// guard cannot read, such as a word of the code an interpreter runs. Only a
+/// file written out beside an expansion elsewhere in the value is the file
+/// it names (`-F "$N=@.env"`).
 fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
     let (text, template) = match value {
         Arg::Template { text, .. } => (text.as_str(), true),

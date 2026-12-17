@@ -114,10 +114,11 @@ impl Checker<'_> {
             .or_else(|| stdin.cloned())
     }
 
-    /// What `tar` or `zip` packs onto its output that no name says is a
-    /// secret: the home directory, or the workspace, which may hold an
-    /// `.env` file, unless an exclude leaves every secret name out (`tar
-    /// czf - . | ssh host …`). `tar -C dist .` packs `dist`.
+    /// What `tar` or `zip` packs onto its output that no name says is a secret.
+    ///
+    /// That is the home directory, or the workspace, which may hold an `.env`
+    /// file. It is none when an exclude leaves every secret name out
+    /// (`tar czf - . | ssh host …`). `tar -C dist .` packs `dist`.
     fn archived(&self, unit: &Unit, key: &str, written: &HashMap<String, Hit>) -> Option<Hit> {
         let archive = archive(unit, key)?;
         if !(archive.whole && archive.to.iter().all(|to| to == "-")) {
@@ -133,13 +134,14 @@ impl Checker<'_> {
         })
     }
 
-    /// `unit` with each word that names a file under a folder only known
-    /// when it runs read by the name it ends in (see [`crate::detect::named`]),
-    /// `curl -T "$PWD/.env"` sending `.env`. The folder may be the home
+    /// `unit` with words under an unknown folder read by the name they end in.
+    ///
+    /// The folder is only known when it runs (see [`crate::detect::named`]).
+    /// So `curl -T "$PWD/.env"` sends `.env`. The folder may be the home
     /// directory, so a name that is a secret there is read as there:
-    /// `"$x/.ssh/id_rsa"` is `~/.ssh/id_rsa`, and so is the file an option
-    /// names after its `=` (`--post-file=$x/.ssh/id_rsa`, and in PowerShell
-    /// `--post-file=$x\.ssh\id_rsa`, which its walk reads so).
+    /// `"$x/.ssh/id_rsa"` is `~/.ssh/id_rsa`. So is the file an option names
+    /// after its `=` (`--post-file=$x/.ssh/id_rsa`). In PowerShell that is
+    /// `--post-file=$x\.ssh\id_rsa`, which its walk reads so.
     ///
     /// A word that is a share of a server only known when it runs (`\\%X%\\C$\\x`)
     /// may be this machine's disk, and is read as the drive's path.
@@ -184,9 +186,9 @@ impl Checker<'_> {
         })
     }
 
-    /// `unit` with each word that holds a value inside a name of its path
-    /// as the path the word is when the value is empty (see
-    /// [`crate::path::emptied`]): `scp ~/.ssh$Y/id_rsa h:` sends
+    /// `unit` with each word read as its path when a value inside a name is empty.
+    ///
+    /// See [`crate::path::emptied`]. So `scp ~/.ssh$Y/id_rsa h:` sends
     /// `~/.ssh/id_rsa` when `Y` is not set. `None` when no word is such.
     pub(super) fn emptied(unit: &Unit) -> Option<Unit> {
         let mut changed = false;
@@ -346,10 +348,11 @@ impl Checker<'_> {
         let Lookup { home, glob } = lookup;
         let from = self.ident_of(arg);
         // A brace list the shell spells out hands the program each word it
-        // makes (`scp ~/.ssh/id_rsa{,.pub} host:`): each is read, as the read
+        // makes (`scp ~/.ssh/id_rsa{,.pub} host:`). Each is read, as the read
         // rule reads them, and a secret among them is the word's.
-        // curl reads its own lists in `-T` (see `curl_glob`), which `-g` turns
-        // off, and the guard cannot tell a quoted list from a bare one.
+        // The program curl reads its own lists in `-T` (see `curl_glob`),
+        // which `-g` turns off, and the guard cannot tell a quoted list from a
+        // bare one.
         if glob && unit.shell == Shell::Posix && unit.key().as_deref() != Some("curl") {
             if let Some(list) = crate::detect::secrets::brace_words(arg, self.split) {
                 let target = arg.text().to_string();
@@ -419,10 +422,11 @@ impl Checker<'_> {
         })
     }
 
-    /// The secret the caller named in the word, before a name that looks like
-    /// one, and also where it is protected too, read as the name written
-    /// (`-d @sec[prod].json`); after a `cd` the guard cannot follow, a name
-    /// may be one wherever it is.
+    /// The secret the caller named in the word, read before a look-alike name.
+    ///
+    /// It is read even where the place is protected too, as the name written
+    /// (`-d @sec[prod].json`). After a `cd` the guard cannot follow, a name may
+    /// be one wherever it is.
     ///
     /// A `letter` is a wildcard the shell does not expand: it names no other
     /// secret. A link through more links than any system follows, a link the
@@ -519,9 +523,9 @@ impl Checker<'_> {
                         })
                     })
             })
-            // The read rule's own lookup: a Windows name the spelling does not
+            // The read rule's own lookup. A Windows name the spelling does not
             // settle (a stream, a part that ends in a space or a dot) is the
-            // file it is a name of; so is a device path a POSIX line on
+            // file it is a name of. So is a device path a POSIX line on
             // Windows hands on.
             .or_else(|| {
                 windows
