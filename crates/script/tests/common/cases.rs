@@ -51,6 +51,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub at: String,
     pub language: Language,
+    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
+    /// the name of a `paths` line, as the dump prints it.
+    pub machine: String,
     pub paths: Paths,
     pub expect: Expect,
     /// The code judged, decoded.
@@ -184,10 +187,10 @@ pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
 /// and the code as Rust writes a string, tab separated.
 pub fn dumped(case: &Case) -> String {
     format!(
-        "{}\t{}\t{:?}\t{}\t{:?}",
+        "{}\t{}\t{}\t{}\t{:?}",
         case.at,
         language_name(case.language),
-        case.paths,
+        case.machine,
         case.expect.spelled(),
         case.code
     )
@@ -203,6 +206,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         paths,
         expect,
         code,
+        ..
     } = case;
     let assessment = judge(*language, code, paths);
     let findings = assessment.findings();
@@ -305,9 +309,10 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         "CODE",
         machines,
         |record, code, machines| {
-            case(&record.words, machines).map(|(language, paths, expect)| Case {
+            case(&record.words, machines).map(|(language, (machine, paths), expect)| Case {
                 at: record.at.clone(),
                 language,
+                machine,
                 paths,
                 expect,
                 code: code.to_string(),
@@ -317,11 +322,11 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The language, paths and answer of a case's words.
+/// The language, paths (with their name) and answer of a case's words.
 fn case(
     words: &[Word],
     machines: &HashMap<String, Paths>,
-) -> Result<(Language, Paths, Expect), Vec<String>> {
+) -> Result<(Language, (String, Paths), Expect), Vec<String>> {
     let Some((language, machine)) = format::head(words) else {
         return Err(vec!["a case starts with its language".to_string()]);
     };
@@ -338,7 +343,7 @@ fn case(
         .ok_or_else(|| vec![format!("no paths named `{machine}`")])?
         .clone();
     let expect = runner::answer_of(&words[1..], answer, whole)?;
-    Ok((language, paths, expect))
+    Ok((language, (machine.to_string(), paths), expect))
 }
 
 /// `expect` with the word `name` (and its `value`) added.

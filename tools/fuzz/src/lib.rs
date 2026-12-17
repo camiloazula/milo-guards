@@ -1,5 +1,5 @@
 //! Fuzz targets for every entry point of the guards, and the runner that
-//! seeds and runs them (`just fuzz`, CONTRIBUTING.md).
+//! seeds and runs them (`just fuzz`, docs/maintainers.md).
 //!
 //! Each target is a program of two lines in `src/bin`, built by cargo-fuzz
 //! with `libFuzzer` and a nightly Rust (`rust-toolchain.toml` here names

@@ -11,8 +11,8 @@ step and the function to start reading at.
 
 | Step | Where | Start at |
 | --- | --- | --- |
-| Refuse a line too tangled to parse | `pre_parse_limits.rs` | `over_pre_parse_limit` |
 | Split the line into units | `unit/driver.rs` | `split_on` |
+| Refuse a script too tangled to parse | `pre_parse_limits.rs` | `over_pre_parse_limit` |
 | Parse and walk a POSIX line | `posix/` | `posix::split` |
 | Parse and walk a PowerShell line | `powershell/` | `powershell::split` |
 | Parse and walk a cmd line | `cmd/` | `cmd::split` |
@@ -28,6 +28,10 @@ step and the function to start reading at.
 
 `judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
 same `Reading`: one split and one set of findings.
+
+The pre-parse limits run inside the split, not before it. `script_in` in
+`unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
+parsed: the line itself, and every script nested in it.
 
 ## The modules
 

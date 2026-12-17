@@ -3,7 +3,7 @@
 **/target/
 
 # What cargo-fuzz keeps when it is run by hand in `tools/fuzz`: inputs, which
-# may be a security report (CONTRIBUTING.md, Fuzzing), never committed.
+# may be a security report (docs/maintainers.md, Fuzzing), never committed.
 /tools/fuzz/artifacts/
 /tools/fuzz/corpus/
 /tools/fuzz/coverage/

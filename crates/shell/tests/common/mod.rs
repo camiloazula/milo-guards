@@ -654,7 +654,7 @@ pub fn under(what: &str, took: Duration, bound: Duration) -> bool {
 /// that passes printed (`--show-output`), so the timing job's log holds
 /// every row's time on the runner, not only a failing row's: the margin a
 /// row has there is read from it, and a row within half of its bound is held
-/// to how its time grows or to a count instead (CONTRIBUTING.md).
+/// to how its time grows or to a count instead (docs/maintainers.md).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"

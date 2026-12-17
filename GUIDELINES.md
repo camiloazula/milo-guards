@@ -65,7 +65,7 @@ crates depend on each other and how that is enforced is in
   I/O and the direction of the dependencies are enforced by `tools/repo-check/tests/contract/` and
   clippy; never panics and unreadable-is-risky by each guard's `robust`
   test, and for any input by the front door's `tests/promises.rs` and the fuzz
-  targets of `tools/fuzz` ([Fuzzing](CONTRIBUTING.md#fuzzing)).
+  targets of `tools/fuzz` ([Fuzzing](docs/maintainers.md#fuzzing)).
   [Architecture](docs/design/architecture.md)
 - **Policy stays with the caller.** A guard reports findings; it never decides
   to ask, refuse or allow, and has no modes.
@@ -132,7 +132,7 @@ crates depend on each other and how that is enforced is in
   `tools/grammar-check` hands `pwsh` to reach PowerShell's own parser, which
   only PowerShell (or .NET) can call; they are embedded in its Rust, take
   every line as data and run none. No other workflow and no file of the
-  repository holds a script. [Releasing](CONTRIBUTING.md#releasing),
+  repository holds a script. [Releasing](docs/maintainers.md#releasing),
   [Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells)
 
 ### Tests
@@ -206,11 +206,11 @@ A few words mean one thing everywhere in the code:
 
 ## Where to look
 
-- Design pages: [docs/design/](docs/design/). [Architecture](docs/design/architecture.md),
-  [core](docs/design/core.md), [code](docs/design/code.md),
-  [shell](docs/design/shell.md) and [file](docs/design/file.md).
-  [url](docs/design/url.md), [secrets](docs/design/secrets.md) and
-  [script](docs/design/script.md).
+- Design pages: [docs/design/](docs/design/). They are
+  [architecture](docs/design/architecture.md), [core](docs/design/core.md),
+  [code](docs/design/code.md), [shell](docs/design/shell.md),
+  [file](docs/design/file.md), [url](docs/design/url.md),
+  [secrets](docs/design/secrets.md) and [script](docs/design/script.md).
 - What belongs here: only what the code and `cargo`/`clippy` cannot tell you.
 - A convention a coding agent gets wrong: add the fix here, as one line, with
   its detail on a design page.
