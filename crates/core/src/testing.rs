@@ -93,9 +93,11 @@ pub fn work_of_each(
 }
 
 /// The counted work placing `path`, spelled for `flavour`, spends on a
-/// fresh resolver for `paths` (each part a walk through a drive mount read,
-/// each name a pattern was matched against), the same on every machine, for
-/// a test that holds it to a bound; and the place.
+/// fresh resolver for `paths`; and the place.
+///
+/// The work counts each part a walk through a drive mount read, and each
+/// name a pattern was matched against. It is the same on every machine, for
+/// a test that holds it to a bound.
 #[must_use]
 pub fn mount_work(paths: &Paths, path: &str, flavour: Flavour) -> (usize, Place) {
     Resolver::mount_work(paths, Spelling::Plain(path), flavour)

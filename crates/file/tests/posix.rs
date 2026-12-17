@@ -1,7 +1,7 @@
 //! Reads and writes judged against a POSIX machine's paths, and a Mac's. The
 //! cases are in `tests/cases/posix.cases`; what stays here is made in a loop.
 
-mod common;
+use crate::common;
 
 use common::{posix, safe};
 use milo_guards_file::{judge, Access, Rule};

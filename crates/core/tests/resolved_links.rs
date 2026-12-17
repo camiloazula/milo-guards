@@ -4,7 +4,7 @@
 //! pick one read through it too. The cases are in `tests/cases/resolved_links.cases`;
 //! what the API itself does is tested here.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 

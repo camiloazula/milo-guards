@@ -124,7 +124,7 @@ oldest-rust:
 # Every test, run once in an instrumented build, with the line-coverage floor.
 coverage:
     cargo llvm-cov clean --profraw-only
-    cargo llvm-cov --no-clean --workspace --all-features --locked --fail-under-lines 90
+    cargo llvm-cov --no-clean --workspace --all-features --locked --fail-under-lines 90 --ignore-filename-regex '^tools/'
 
 # Every test that reads the clock is in a crate's `tests/timing.rs`, and only
 # there. They compare against limits that describe an optimized build, and the

@@ -65,8 +65,8 @@ pub(crate) fn judge(url: &Url, paths: &Paths) -> (String, String) {
         let resolver = Resolver::new(paths);
         let mut place = placed(&resolver, &path, flavour);
         // With a link, a drive mount or a Windows home named, the path is
-        // also placed on each other set of the paths, and the more telling
-        // words are kept: a key's, then any other sensitive or protected
+        // also placed on each other set of the paths. The more telling words
+        // are kept: a key's first, then any other sensitive or protected
         // place's, then any place's that is not the agent's own.
         for other in paths.also_judged_on() {
             let other = placed(&Resolver::new(&other), &path, flavour);

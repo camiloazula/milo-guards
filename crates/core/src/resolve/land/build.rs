@@ -122,10 +122,11 @@ fn lose_moving_links(places: &mut [Option<Loc>], lost: &mut [bool], next: Vec<Op
 }
 
 impl Tree {
-    /// The tree for `paths`, and where its mounts' folders land: each link
-    /// placed where it lands (a link named below another one is placed
-    /// through it, whichever way it is named and in whatever order), kept
-    /// under both of its spellings.
+    /// The tree for `paths`, and where its mounts' folders land.
+    ///
+    /// Each link is placed where it lands, and kept under both of its
+    /// spellings. A link named below another one is placed through it,
+    /// whichever way it is named and in whatever order.
     pub(super) fn new(paths: &Paths) -> (Self, Vec<Loc>) {
         let reading = LinkReading::of(paths);
         let empty = Self {
@@ -200,11 +201,12 @@ impl Tree {
         Some(named)
     }
 
-    /// Place every link, round after round, until none moves: each round
-    /// places every link through the tree of the round before, all at once,
-    /// each from its own name, so the answer is the same for every order of
-    /// the list. A link whose place cannot be worked out is lost. `None`
-    /// when the work is spent.
+    /// Place every link, round after round, until none moves.
+    ///
+    /// Each round places every link through the tree of the round before,
+    /// all at once, each from its own name. So the answer is the same for
+    /// every order of the list. A link whose place cannot be worked out is
+    /// lost. `None` when the work is spent.
     fn settle(&self, work: &Placement<'_>) -> Option<Placed> {
         let mut places: Vec<Option<Loc>> = work
             .named
@@ -304,9 +306,11 @@ impl Tree {
     }
 
     /// The tree of the links `named`, each at its own name and at its place
-    /// in `places` (`None` for one with none), with every spelling a Mac or a
-    /// drive mount gives it: one with no place, or lost in `lost_links`, is
-    /// lost at each.
+    /// in `places`.
+    ///
+    /// A place is `None` for a link with none. Each is kept with every
+    /// spelling a Mac or a drive mount gives it. A link with no place, or
+    /// lost in `lost_links`, is lost at each.
     pub(super) fn build(
         &self,
         named: &[(Loc, Target)],
@@ -395,12 +399,15 @@ impl Tree {
         }
     }
 
-    /// The spellings a link at `at` is kept under: on a Mac, also through
-    /// each of its links to the root (`/System/Volumes/Data`) and the other
-    /// side of its link into `/private` (`/tmp` and `/private/tmp`), so a
-    /// path spelled either way goes through it; on a machine with drive
-    /// mounts, a link on a drive also under each mount's folder (`C:\x` is
-    /// `/mnt/c/x`), and one under a mount's folder also on the drive.
+    /// The spellings a link at `at` is kept under.
+    ///
+    /// - On a Mac, it is also kept through each of its links to the root
+    ///   (`/System/Volumes/Data`). It is kept at the other side of its link
+    ///   into `/private` too (`/tmp` and `/private/tmp`). So a path spelled
+    ///   either way goes through it.
+    /// - On a machine with drive mounts, a link on a drive is also kept under
+    ///   each mount's folder (`C:\x` is `/mnt/c/x`). One under a mount's
+    ///   folder is also kept on the drive.
     pub(super) fn spellings(&self, at: &Loc, mounts: &Mounts) -> Vec<Loc> {
         let mut spellings = vec![at.clone()];
         if let Some(drive) = self.on_drive(at, mounts) {
@@ -457,12 +464,17 @@ impl Tree {
     }
 
     /// The target `text` of a link at `link`, spelled as the machine spells
-    /// paths: on a POSIX machine a POSIX path (from `/`, or from the folder
-    /// the link is in), a link on a mounted drive included; on Windows a
-    /// Windows one, the raw forms a junction holds read too (`\??\C:\x`,
-    /// `\\?\C:\x`), a root with no drive the link's own drive. `None`, an
-    /// empty text, one longer than any system keeps, and one that names no
-    /// drive or share (a volume, a device) are lost.
+    /// paths.
+    ///
+    /// - On a POSIX machine it is a POSIX path, from `/` or from the folder
+    ///   the link is in. A link on a mounted drive is read so too.
+    /// - On Windows it is a Windows one. The raw forms a junction holds are
+    ///   read too (`\??\C:\x`, `\\?\C:\x`). A root with no drive is the
+    ///   link's own drive.
+    ///
+    /// These targets are lost: `None`, an empty text, one longer than any
+    /// system keeps, and one that names no drive or share (a volume, a
+    /// device).
     pub(super) fn target(&self, text: Option<&Path>, link: &Loc) -> Target {
         let lost = Target {
             start: Start::Lost,

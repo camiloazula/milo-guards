@@ -117,6 +117,8 @@ milo-guards-core = { path = "../../crates/core", features = ["__testing"] }
 milo-guards-shell = { path = "../../crates/shell", features = ["__testing"] }
 milo-guards-code = { path = "../../crates/code", features = ["__testing"] }
 milo-guards-script = { path = "../../crates/script", features = ["__testing"] }
+# The reading of the case files, which `src/seeds.rs` shares with the gate's tests.
+milo-guards-testkit = { path = "../testkit" }
 
 # The workspace's `[workspace.lints]`, copied: a package outside the
 # workspace cannot inherit them.

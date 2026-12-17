@@ -34,8 +34,7 @@
     reason = "this test reads the repository's own case files, which no guard may do"
 )]
 
-#[path = "../../core/tests/common/cases.rs"]
-mod format;
+use milo_guards_testkit::cases as format;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -389,9 +388,7 @@ fn every_finding_of_every_case_stays_with_links_named() {
     );
 }
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 /// The pieces a generated POSIX path is made of.
 const POSIX_PIECES: [&str; 32] = [

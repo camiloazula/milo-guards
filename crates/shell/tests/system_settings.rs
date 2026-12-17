@@ -6,7 +6,7 @@
 //! The lines and their answers, one section per tool and then the reason a
 //! prompt can show, are in `tests/cases/system_settings.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

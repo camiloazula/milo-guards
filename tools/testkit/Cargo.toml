@@ -1,0 +1,20 @@
+[package]
+name = "milo-guards-testkit"
+description = "What the tests of the guards share: the reading of the case files, the loop over their cases and a seeded generator. Never published."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# A tool of this repository, never published: each crate names it under
+# `[dev-dependencies]` by path only, so cargo leaves it out of the published
+# manifest. It reads the case files with `std::fs`, which no crate under
+# `crates/` may, and starts no process.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+milo-guards-core.workspace = true

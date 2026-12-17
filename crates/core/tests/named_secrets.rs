@@ -5,7 +5,7 @@
 //! `tests/cases/named_secrets.cases`; what the API itself does is tested
 //! here.
 
-mod common;
+use crate::common;
 
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Secret, Sensitivity, Spelling};
 

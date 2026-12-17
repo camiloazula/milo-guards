@@ -11,7 +11,7 @@
 //! here are the lines made from each runner's options that take a value, and
 //! from runs of short options of growing length.
 
-mod common;
+use crate::common;
 
 use common::{check, posix};
 use milo_guards_shell::{Rule, Shell};

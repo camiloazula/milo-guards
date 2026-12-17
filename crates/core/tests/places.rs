@@ -1,7 +1,7 @@
 //! `Resolver::places`: every place a path can land, the one it is read as
 //! written first, and none of the readings of a path dropped.
 
-mod common;
+use crate::common;
 
 use milo_guards_core::{Flavour, Place, Resolver, Sensitivity, Spelling};
 

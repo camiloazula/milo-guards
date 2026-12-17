@@ -137,8 +137,10 @@ pub struct Finding<R> {
     /// `~`.
     pub target: Option<String>,
     /// What to do instead, in the same voice as `reason`, where there is a
-    /// real way out: "stash the changes first (`git stash`)" beside `throws
-    /// away uncommitted changes`. `None` where there is no safe general
+    /// real way out.
+    ///
+    /// An example is "stash the changes first (`git stash`)" beside `throws
+    /// away uncommitted changes`. It is `None` where there is no safe general
     /// advice, as for a line that runs as root.
     pub instead: Option<String>,
 }

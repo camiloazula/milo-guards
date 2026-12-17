@@ -23,7 +23,7 @@ Package names start with `milo-guards-`. Folder names drop the prefix.
 
 Beside the crates, `tools/grammar-check` is a tool of the repository: it holds
 the shell guard's grammars to how the real shells parse each line of its case
-files ([Shell](shell.md#the-grammars-beside-the-real-shells)). It starts
+files ([Shell](shell/grammars.md#the-grammars-beside-the-real-shells)). It starts
 processes, which no crate under `crates/` may, so it lives outside them, is
 never published, and is a package of its own that the workspace excludes,
 with its own `Cargo.lock`: no gate of the workspace builds it, and no release
@@ -233,7 +233,11 @@ answer is not. There are three kinds of test, and each has its place:
   `#[cfg(test)] mod tests`.
 - A test of what a crate does, and of its edge cases, is in
   `crates/<crate>/tests/<what-it-checks>.rs`, one thing to a file, with the
-  helpers the files share in `tests/common`.
+  helpers the files share in `tests/common`. A crate links its test files as
+  one binary, `suite`: a new file is added to the crate's `tests/suite.rs`,
+  which lists them, unless it must stay a binary of its own (a `[[test]]` of
+  the crate's `Cargo.toml`: the ones the justfile names, such as `timing`,
+  and the ones that read process-wide state).
 - A test of the front door from end to end is in `crates/guards/tests`:
   `agree.rs` (the shell and the file guard give one answer), `agree_code.rs`
   (the script and the shell guard give one answer for the same code),
@@ -305,8 +309,8 @@ A new guard is a new crate. Follow these steps.
 5. **Test it.** Write its safe inputs, and its risky inputs each with the
    rule it must break, in case files
    ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on core's shared reading of the format; core's `__testing`
-   module (a dev-dependency with the `__testing` feature) checks what is made
+   its `tests/common` on the shared reading of the format in `tools/testkit`;
+   core's `__testing` module (a dev-dependency with the `__testing` feature) checks what is made
    in Rust. Add a test that walks `Rule::ALL` and checks
    the wire names are what you documented. Add a `robust.rs` that feeds it
    noise and checks that it never panics.

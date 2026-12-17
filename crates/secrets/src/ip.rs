@@ -6,11 +6,12 @@
 use crate::rows::Candidate;
 use crate::text;
 
-/// An IPv4 address of four plain numbers (no leading zero, none over 255)
-/// that is not a piece of a longer dotted number, and is in no range a
-/// public host cannot have: this network, private, shared, loopback,
-/// link-local, protocol assignments, documentation, benchmarking, multicast,
-/// reserved, broadcast.
+/// An IPv4 address of four plain numbers that a public host can have.
+///
+/// The numbers have no leading zero, and none is over 255. It is not a piece
+/// of a longer dotted number. It is in no range a public host cannot have:
+/// this network, private, shared, loopback, link-local, protocol
+/// assignments, documentation, benchmarking, multicast, reserved, broadcast.
 pub(crate) fn is_public_v4(candidate: &Candidate<'_>) -> bool {
     let mut octets = [0u8; 4];
     let mut count = 0;

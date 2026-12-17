@@ -15,7 +15,7 @@
 //! here are the paths a group lists and the lines made of many definitions
 //! and calls. The time those take is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{
     many_definitions_that_may_not_run, many_functions_that_move_the_line,

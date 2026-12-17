@@ -86,10 +86,13 @@ impl Reader<'_, '_> {
         found
     }
 
+    /// Read again, as a `Code` act, the code Ruby runs past an `__END__` the
+    /// grammar ends at.
+    ///
     /// The grammar ends the code at `__END__` wherever it starts a line's
-    /// words; Ruby only at one alone on its line, at its start, and reads on
-    /// past any other (`__END__ x`, `  __END__`, `__END__\r…`): the code after
-    /// it is code Ruby runs, read again as a `Code` act.
+    /// words. Ruby ends it only at one alone on its line, at its start. It
+    /// reads on past any other (`__END__ x`, `  __END__`, `__END__\r…`). The
+    /// code after such a one is code Ruby runs, read again as a `Code` act.
     pub(super) fn past_end(&mut self, root: Node<'_>) {
         let mut cursor = root.walk();
         let Some(rest) = root

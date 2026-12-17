@@ -6,25 +6,26 @@
 //! whose code they find nothing in is only safe when the code is nothing else
 //! than a few plain statements the guard reads in full. Those statements are an
 //! allow-list of what the grammar may hold, not a list of what is known to be
-//! dangerous. Code that has anything else in it (a function, a class, a loop,
-//! an import off the list, a call off the list, a name nothing bound) is
-//! `unknown`, because the reader has no row for what it does.
+//! dangerous. Code that has anything else in it is `unknown`, because the
+//! reader has no row for what it does. That is a function, a class, a loop,
+//! an import off the list, a call off the list, or a name nothing bound.
 //!
 //! The subset, for Python and for JavaScript alike:
 //!
 //! - it parses, and holds at least one statement;
 //! - its statements are expression statements, assignments to a plain name
 //!   and `if`/`else`, so the code runs straight through;
-//! - its calls are on a short list that only computes (`print`, `len`, `str`,
-//!   `time.time`, `console.log`, `Math.max`, the methods of a string or a
-//!   list), or `open` in Python, which the reader judges by its path and mode;
-//! - its imports are the modules built into the interpreter binary (`sys`,
-//!   `errno`, `itertools`, `time`) in Python 3, and `sys` and `errno` alone in
-//!   Python 2, which no file in the folder the code runs in can stand in for,
-//!   and it has no import, `require` or `eval` in JavaScript;
+//! - its calls are on a short list that only computes: `print`, `len`,
+//!   `str`, `time.time`, `console.log`, `Math.max`, the methods of a string
+//!   or a list. In Python `open` is allowed too; the reader judges it by its
+//!   path and mode;
+//! - its imports are modules built into the interpreter binary, which no
+//!   file in the folder the code runs in can stand in for. In Python 3 they
+//!   are `sys`, `errno`, `itertools` and `time`. In Python 2 they are `sys`
+//!   and `errno` alone. In JavaScript it has no import, `require` or `eval`;
 //! - it names nothing that is not a name it set, a call on the list or a
-//!   module on the list that it imported (JavaScript's are always there), and
-//!   sets none of those;
+//!   module on the list that it imported, and sets none of those.
+//!   JavaScript's modules on the list are always there;
 //! - it reaches into nothing: no attribute that starts with an underscore, and
 //!   in JavaScript no member other than `length` and the methods on the list.
 //!
@@ -53,11 +54,11 @@ use self::python::python;
 use self::ruby::ruby;
 
 /// Whether `code` is read whole: nothing in it is outside the subset above.
-/// `None` when it is not; when it is, `Some(true)` if it may load a module,
-/// which looks in the folder the code runs in first (all Python code does,
-/// with or without an `import`).
-/// The code is parsed within `budget`: code whose parse is stopped is not
-/// read whole.
+///
+/// It is `None` when it is not. When it is, it is `Some(true)` if the code
+/// may load a module, which looks in the folder the code runs in first. All
+/// Python code may, with or without an `import`. The code is parsed within
+/// `budget`: code whose parse is stopped is not read whole.
 pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Option<bool> {
     if has_odd_character(code) {
         return None;

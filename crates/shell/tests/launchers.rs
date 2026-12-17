@@ -10,7 +10,7 @@
 //!
 //! The lines and their answers are in `tests/cases/launchers.cases`.
 
-mod common;
+use crate::common;
 
 use common::posix;
 use milo_guards_shell::{judge, Shell};

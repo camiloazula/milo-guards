@@ -20,7 +20,8 @@
 //! the end of a line are refused, so what a case holds is what its line
 //! shows.
 //!
-//! Every guard's tests include this file by its path; it uses only `std`.
+//! Every guard's tests use this module as `milo_guards_testkit::cases`; it
+//! uses only `std`.
 
 #![allow(
     dead_code,
@@ -58,7 +59,10 @@ pub enum Word {
 
 /// Where the crate that runs the test keeps its case files.
 pub fn folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases")
+    // Read when the test runs: cargo sets it to the crate under test, while
+    // `env!` would name this package.
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| ".".into());
+    Path::new(&manifest).join("tests/cases")
 }
 
 /// The file of the cases named `name`: `tests/cases/NAME.cases`.

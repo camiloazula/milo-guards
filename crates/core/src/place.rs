@@ -116,9 +116,9 @@ pub(crate) const UNKNOWN_WORDS: &str = "a path only known when it runs";
 /// What touching a [`Place::Sensitive`] path means.
 ///
 /// Exhaustive on purpose, like [`Place`]: what a read of a place means is a
-/// policy a guard decides for each kind, so a kind added later must break
-/// each guard's `match` at compile time rather than fall into a fallback arm
-/// that reads it as harmless.
+/// policy a guard decides for each kind. So a kind added later must break
+/// each guard's `match` at compile time, rather than fall into a fallback
+/// arm that reads it as harmless.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sensitivity {
     /// A key or a credential: reading it exposes it, writing it replaces it.

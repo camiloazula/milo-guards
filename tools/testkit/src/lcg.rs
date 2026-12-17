@@ -1,12 +1,12 @@
 //! A small deterministic generator, the same numbers on every machine, that
 //! the guards' random tests share. A failure names its seed, which makes
-//! the same run again. It uses only `std`, and each test file includes it by
-//! its path.
+//! the same run again. It uses only `std`, and each test file names it
+//! as `milo_guards_testkit::lcg`.
 
 #![allow(
     dead_code,
     unreachable_pub,
-    reason = "each test file that includes it uses some of it"
+    reason = "each test file that uses it uses some of it"
 )]
 
 /// A small deterministic generator, so a failure names its seed.

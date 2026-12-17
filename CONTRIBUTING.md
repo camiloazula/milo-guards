@@ -362,7 +362,7 @@ here and in the job together.
 `just grammars` is not part of `just verify` either. It holds the shell
 guard's grammars to how bash parses each POSIX line of the case files and of
 a generated set
-([Shell](docs/design/shell.md#the-grammars-beside-the-real-shells) says what
+([Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells) says what
 it compares and what it cannot), so its answer depends on bash's version. It
 needs `bash`; a shell that is not on `PATH` is skipped, and the report says
 so and which version it compared against (`just grammars --require bash`
@@ -613,6 +613,14 @@ starts `#![cfg(...)]`, as `tests/inline_off.rs` does, is checked in another,
 where the same line may get the same answer). A case that gets another answer
 is named by its file and line with what it got.
 
+To run one test file of a crate, name its module in the crate's `suite`
+binary: `cargo test -p milo-guards-shell --all-features --test suite archives::`.
+A new test file is added to the crate's `tests/suite.rs`, a list of `mod`
+lines; the tests that must stay a binary of their own (`timing`, `memory`,
+`stack`, `inline_off`, `cases`, `robust` and the rest) are `[[test]]` entries
+of the crate's `Cargo.toml`, and `tools/repo-check/tests/suite_lists.rs` fails
+for a test file that is neither.
+
 To list every case, one to a line (where it is, the shell, the paths, the
 answer and the line as Rust writes a string, tab separated):
 
@@ -701,7 +709,7 @@ posix hidden picks="your SSH keys" | /home/me/*
 python acts="remove /home/me" understand=no | import shutil\nshutil.rmtree('/home/me')
 ```
 
-The reading of the format is shared, in `crates/core/tests/common/cases.rs`
+The reading of the format is shared, in `tools/testkit/src/cases.rs`
 (tested by `crates/core/tests/cases.rs`), the first word of a case too
 (`head`: `KIND[@PATHS]` as its two parts, which the script guard's runner
 reads its language and paths with); what the words mean for a guard,
@@ -846,7 +854,9 @@ its path. A release is:
      earlier release published, so it is checked against its release.
 2. Move the changelog's `Unreleased` section under the new version, with the
    date, in `CHANGELOG.md`, and empty `next_bump` in the `justfile`: the
-   version now says the bump. What the changelog says about the answers
+   version now says the bump. The section keeps one line per change, in
+   the groups the top of `CHANGELOG.md` names; any longer text below them
+   moves to the release's page (below). What the changelog says about the answers
    that changed comes from [the everyday answers](#the-everyday-answers),
    not from memory: `git diff vPREVIOUS -- crates/guards/tests/cases/everyday_answers.cases`
    is every everyday line whose answer moved since the last release (the
@@ -862,7 +872,9 @@ its path. A release is:
    answers that became more serious, the security fixes as what the guards
    now do (never a line or code that a guard got wrong), the limits the
    release keeps on purpose, what is new, and what is left for a later
-   release; and they link the changelog's section for the rest.
+   release; and they link the changelog's section. Below that, under
+   `## Every change`, each change in full, in the same groups as the
+   changelog's lines.
 3. `just verify` and `just oldest-rust`, then `just package`: every crate
    packaged and built from its package, as crates.io will build it, with
    the case files left out (`exclude` in each crate's manifest). The

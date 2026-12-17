@@ -64,10 +64,12 @@ impl Judge {
         })
     }
 
-    /// `~alice/rest` as the paths it can be: the user's home directory under
-    /// the folders systems keep them in (`/home`, `/Users`, `C:\Users`), and
-    /// the root user's (`/root`, `/var/root`), as the shell guard reads it.
-    /// `None` for a path that is not in another user's home directory.
+    /// The paths `~alice/rest` can be, as the shell guard reads it.
+    ///
+    /// It can be the user's home directory under the folders systems keep
+    /// them in (`/home`, `/Users`, `C:\Users`), or the root user's (`/root`,
+    /// `/var/root`). It is `None` for a path that is not in another user's
+    /// home directory.
     pub(super) fn homes(&self, text: &str) -> Option<Vec<String>> {
         let user = text.strip_prefix('~')?;
         let (name, rest) = user

@@ -15,7 +15,7 @@
 //! lists and pipelines of the item cmdlets. Their time is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{long_hidden_listings, long_item_cmdlet_lines};
 use common::{check, rules, windows};

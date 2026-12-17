@@ -26,7 +26,7 @@
 //! the runner the same way. It is held to the exact bytes handed at each
 //! depth, which are far below the budget.
 
-mod common;
+use crate::common;
 
 use common::windows;
 use milo_guards_shell::testing::{lexed, LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};

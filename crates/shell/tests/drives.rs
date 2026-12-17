@@ -3,7 +3,7 @@
 //! caller names the mount, for a read, a send, a write, a delete and
 //! `effect`. The cases are in `tests/cases/drives.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

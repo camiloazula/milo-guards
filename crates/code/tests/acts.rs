@@ -2,7 +2,7 @@
 //! the paths they name. The cases, each code and the acts it must give, are
 //! in `tests/cases/acts.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn reading_code_finds_its_acts_in_order() {

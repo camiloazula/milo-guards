@@ -7,10 +7,11 @@
 //!
 //! A sentence is the text of a run of comment lines, cut where a full stop,
 //! question mark or exclamation mark is followed by a space and a capital
-//! letter, at a blank comment line, and before a list item. Its length is
-//! its words, split at white space. These are not read: lines inside a
-//! fenced code block of a comment, the rows of a table, and a comment after
-//! code on the same line.
+//! letter. A run ends at a blank comment line. Each list item and each table
+//! row starts a run of its own, since it is a case, not part of a sentence.
+//! A sentence's length is its words, split at white space. Lines inside a
+//! fenced code block of a comment, and a comment after code on the same line,
+//! are not read.
 
 #![allow(
     clippy::disallowed_methods,
@@ -27,14 +28,14 @@ const MOST_WORDS: usize = 40;
 /// The most sentences over [`MOST_WORDS`] each crate may hold: the count of
 /// today. Lower a ceiling when a change brings its count down.
 const CEILINGS: [(&str, usize); 8] = [
-    ("code", 34),
-    ("core", 139),
-    ("file", 6),
-    ("guards", 1),
-    ("script", 31),
-    ("secrets", 21),
-    ("shell", 16),
-    ("url", 14),
+    ("code", 2),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 1),
+    ("url", 0),
 ];
 
 /// The files (or, ending in `/`, the folders) whose comments are not
@@ -88,9 +89,8 @@ fn is_frozen(relative: &str) -> bool {
 
 /// The text of each run of whole-line comments in `source`.
 ///
-/// A blank comment line ends a run, and so does the start of a list item
-/// (`- `, `* ` or a number and `. `). The lines of a fenced block and the
-/// rows of a table (lines that start with `|`) are left out.
+/// A blank comment line ends a run, and a list item or a table row starts
+/// one. The lines of a fenced block are left out.
 fn comment_runs(source: &str) -> Vec<String> {
     let mut runs = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -111,11 +111,11 @@ fn comment_runs(source: &str) -> Vec<String> {
             fenced = !fenced;
             continue;
         }
-        if body.is_empty() || body.starts_with('|') {
+        if body.is_empty() {
             runs.push(current.join(" "));
             current.clear();
         } else if !fenced {
-            if is_list_item(body) {
+            if starts_a_case(body) {
                 runs.push(current.join(" "));
                 current.clear();
             }
@@ -127,13 +127,13 @@ fn comment_runs(source: &str) -> Vec<String> {
     runs
 }
 
-/// Whether a comment line starts a list item: `- `, `* `, or a number and
-/// `. ` (`2. `).
-fn is_list_item(body: &str) -> bool {
-    let unnumbered = body.trim_start_matches(|c: char| c.is_ascii_digit());
-    body.starts_with("- ")
-        || body.starts_with("* ")
-        || (unnumbered.len() < body.len() && unnumbered.starts_with(". "))
+/// Whether a comment line starts a list item (`- `, `* `, `1. `) or a table
+/// row (`| `).
+fn starts_a_case(body: &str) -> bool {
+    let numbered = body.split_once(". ").is_some_and(|(number, _)| {
+        !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+    });
+    numbered || ["- ", "* ", "| "].iter().any(|mark| body.starts_with(mark))
 }
 
 /// The sentences of `text`, cut after `.`, `?` or `!` when a space and a
@@ -242,13 +242,9 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
     // A fenced block is not prose.
     let source = format!("/// ```\n/// {long} {long}\n/// ```\n");
     assert_eq!(long_sentences(&source), 0);
-    // A table row is not prose.
-    let source = format!("//! | {long} |\n//! | {long} |\n");
-    assert_eq!(long_sentences(&source), 0);
-    // Each list item starts a run of its own.
-    let source = format!("/// {long}\n/// - {long}\n/// - {long}\n");
-    assert_eq!(long_sentences(&source), 0);
-    let source = format!("//! 1. {long}\n//! 2. {long}\n");
+    // Each list item and table row is read apart from the others.
+    let item = "word ".repeat(25);
+    let source = format!("/// - {item}\n/// - {item}\n/// | {item} |\n/// 1. {item}\n");
     assert_eq!(long_sentences(&source), 0);
     // A trailing comment after code is not read.
     let source = format!("let x = 1; // {long} {long}\n");

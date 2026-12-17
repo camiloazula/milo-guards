@@ -6,7 +6,7 @@
 //! `tests/cases/found_whole.cases`; what stays here builds such a value in
 //! Rust, so that none sits in the repository.
 
-mod common;
+use crate::common;
 
 use common::{fill, nothing_wrong, p};
 

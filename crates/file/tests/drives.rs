@@ -3,7 +3,7 @@
 //! with the Windows home the caller names as a home directory. The cases are
 //! in `tests/cases/drives.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_path_through_a_drive_mount_is_judged_on_the_drive() {

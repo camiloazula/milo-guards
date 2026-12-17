@@ -10,7 +10,7 @@
 //! what a finding names as its target, the lines nested past the depth
 //! limit, and how a shell is known by its program.
 
-mod common;
+use crate::common;
 
 use common::lines::FIND_EXPRESSIONS;
 use common::{classify, posix, rules};

@@ -15,6 +15,9 @@ rust-version.workspace = true
 # repository; a published crate does not carry them.
 exclude = ["tests/cases/"]
 
+# The tests are the `[[test]]` entries at the end: `suite` and the ones that stay alone.
+autotests = false
+
 [lints]
 workspace = true
 
@@ -46,7 +49,41 @@ tree-sitter-javascript.workspace = true
 tree-sitter-ruby = { workspace = true, optional = true }
 ts-parser-perl = { workspace = true, optional = true }
 
+# One binary links the crate once for every folded test file; `tests/suite.rs` lists them.
+# A test that must stay alone has its own entry below.
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
+
+[[test]]
+name = "timing"
+path = "tests/timing.rs"
+
+[[test]]
+name = "memory"
+path = "tests/memory.rs"
+
+[[test]]
+name = "stack"
+path = "tests/stack.rs"
+
+[[test]]
+name = "parse_budget"
+path = "tests/parse_budget.rs"
+
+[[test]]
+name = "cases"
+path = "tests/cases.rs"
+
+[[test]]
+name = "robust"
+path = "tests/robust.rs"
+
 [dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+milo-guards-testkit = { path = "../../tools/testkit" }
 # This crate with `__testing` on, so every build of its tests reads the count
 # of the work its parses do (`tests/parse_budget.rs`).
 milo-guards-code = { path = ".", features = ["__testing"] }

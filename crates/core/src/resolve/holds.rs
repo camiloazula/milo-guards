@@ -11,12 +11,13 @@ use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
 impl Resolver {
-    /// The workspace folder `path` is in, or is, the deepest when folders
-    /// nest, as an absolute path: the top of the work tree a program such as
-    /// `git am` changes when it runs anywhere below it. `None` when `path`
-    /// is in no workspace folder, and when it is not one definite place on
-    /// a disk (a device, a wildcard, a path on another drive's own working
-    /// directory).
+    /// The workspace folder `path` is in, or is, as an absolute path.
+    ///
+    /// When folders nest it is the deepest. It is the top of the work tree a
+    /// program such as `git am` changes when it runs anywhere below it. It is
+    /// `None` when `path` is in no workspace folder. It is `None` too when it
+    /// is not one definite place on a disk: a device, a wildcard, a path on
+    /// another drive's own working directory.
     #[must_use]
     pub fn workspace_of(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
         let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
@@ -34,16 +35,20 @@ impl Resolver {
     }
 
     /// The caller's words for a protected path that a program can reach when
-    /// it changes files below `path` that the line does not name: the files
-    /// a search finds there, the ones a patch or an archive names, what a
-    /// recursive copy brings. That is a protected path `path` is, is under,
-    /// or holds, whatever else `path` is: the workspace itself, a temporary
-    /// folder and the home directory included, where [`place`](Self::place)
-    /// says only that (a verdict that is already risky keeps its own words
-    /// there, and what to say is the guard's). A pattern is read as for
-    /// `place`: it holds one when it can pick the path or a folder that holds
-    /// it, or go below a protected folder. `None` when no protected path is
-    /// there, and for a path known only when it runs (`place` says so).
+    /// it changes files below `path` that the line does not name.
+    ///
+    /// Those files are the ones a search finds there, the ones a patch or an
+    /// archive names, and what a recursive copy brings. The protected path is
+    /// one `path` is, is under, or holds, whatever else `path` is. That
+    /// includes the workspace itself, a temporary folder and the home
+    /// directory, where [`place`](Self::place) says only that. A verdict that
+    /// is already risky keeps its own words there, and what to say is the
+    /// guard's.
+    ///
+    /// A pattern is read as for `place`. It holds one when it can pick the
+    /// path or a folder that holds it, or go below a protected folder. `None`
+    /// when no protected path is there, and for a path known only when it
+    /// runs (`place` says so).
     #[must_use]
     pub fn holds_protected(
         &self,

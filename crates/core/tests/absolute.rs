@@ -2,7 +2,7 @@
 //! disk, so a link is not followed and no case is folded. The cases, each a
 //! spelling a review could try, are in `tests/cases/absolute.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_spelling_names_the_absolute_path_its_dots_and_drive_give() {

@@ -44,11 +44,13 @@ pub(super) fn coding_declared(code: &str) -> Option<String> {
     })
 }
 
-/// Whether Python, when it reads `code` as bytes (from its input, or the
-/// bytes literal given to `exec`, `eval` or `compile`), honours a coding
-/// declaration that decodes it to other text than the reader sees: it
-/// always reads the text as UTF-8. UTF-8 itself, and the ASCII-compatible
-/// encodings for a text that is all ASCII, read the same.
+/// Whether Python honours a coding declaration in `code` that decodes it to
+/// other text than the reader sees.
+///
+/// Python honours one when it reads `code` as bytes: from its input, or the
+/// bytes literal given to `exec`, `eval` or `compile`. The reader always
+/// reads the text as UTF-8. UTF-8 itself, and the ASCII-compatible encodings
+/// for a text that is all ASCII, read the same.
 pub(crate) fn declares_other_encoding(code: &str) -> bool {
     let Some(name) = coding_declared(code) else {
         return false;

@@ -4,7 +4,7 @@
 //! and core's table lists places known to hold a secret, not every one. The
 //! cases are in `tests/cases/limits.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn what_the_guard_does_not_see_stays_as_it_is() {

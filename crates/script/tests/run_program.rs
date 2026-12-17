@@ -1,7 +1,7 @@
 //! Code that starts a program says the command line, for the shell guard.
 //! The cases are in `tests/cases/run_program.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_program_the_code_starts_is_run_program_with_its_command_line() {

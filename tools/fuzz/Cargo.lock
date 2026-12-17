@@ -83,6 +83,7 @@ dependencies = [
  "milo-guards-core",
  "milo-guards-script",
  "milo-guards-shell",
+ "milo-guards-testkit",
 ]
 
 [[package]]
@@ -321,6 +322,13 @@ dependencies = [
  "tree-sitter-bash",
  "tree-sitter-batch",
  "tree-sitter-powershell",
+]
+
+[[package]]
+name = "milo-guards-testkit"
+version = "0.4.0"
+dependencies = [
+ "milo-guards-core",
 ]
 
 [[package]]

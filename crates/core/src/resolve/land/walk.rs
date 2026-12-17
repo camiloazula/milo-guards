@@ -74,15 +74,16 @@ impl Tree {
     }
 
     /// Where `raw` lands: its parts walked in order from its root, `..` kept
-    /// where it was written, each name looked up as it comes. A link is
-    /// replaced by its target, whose parts are walked next, and a `..` after
-    /// it climbs from there, as a POSIX system climbs. Under a mount (see
-    /// `mount`), a folder of one letter is that drive, where `mapping` says
-    /// a POSIX path is read, and a `..` above the drive's root is the
-    /// mount's folder again; `entered` says the walk starts on a drive read
-    /// through that folder (a relative path in Git Bash). `None` for a path
-    /// through more links than [`MOST_HOPS`], through a lost link, or past
-    /// the budget.
+    /// where it was written, each name looked up as it comes.
+    ///
+    /// A link is replaced by its target, whose parts are walked next. A `..`
+    /// after it climbs from there, as a POSIX system climbs. Under a mount
+    /// (see `mount`), a folder of one letter is that drive. The argument
+    /// `mapping` says where a POSIX path is read. A `..` above the drive's
+    /// root is the mount's folder again. The flag `entered` says the walk
+    /// starts on a drive read through that folder, as a relative path in Git
+    /// Bash does. It is `None` for a path through more links than
+    /// [`MOST_HOPS`], through a lost link, or past the budget.
     pub(in crate::resolve) fn land(
         &self,
         mounts: &Mounts,
@@ -110,8 +111,10 @@ impl Tree {
     }
 
     /// The names other links lend a path that landed at `out` by way of the
-    /// places `names`: where it lands may be where a link lands too, and
-    /// that link's name is lent to it, and to each name it has on the way.
+    /// places `names`.
+    ///
+    /// Where it lands may be where a link lands too. Then that link's name is
+    /// lent to it, and to each name it has on the way.
     fn lent_names(&self, out: &Loc, names: &[Loc], budget: &Budget) -> Vec<Loc> {
         if self.landed.is_empty() {
             return Vec::new();
@@ -142,17 +145,20 @@ impl Tree {
         lent
     }
 
-    /// The readings of a pattern whose parts `tail`, from the folder it
-    /// starts in (`folder`, already landed), can pick a link or a drive
-    /// under a mount: a part is matched against a link's name (`matches`
-    /// says how, with whether the name is on Windows), one part to one name,
-    /// a part of two or more stars (`**`) to any number of them, and the
-    /// link's target then lands with the plain parts that follow, and what
-    /// is left of the pattern from its next wildcard part, which is read
-    /// again for the links below where it lands. A drive is read as each of
-    /// `letters`, where `mapping` says a POSIX path is read. Each name is
-    /// matched once for each part, and every match and landing is counted
-    /// against the budget: past it, the reading is `None`.
+    /// The readings of a pattern whose parts `tail` can pick a link or a
+    /// drive under a mount, from the folder it starts in (`folder`, already
+    /// landed).
+    ///
+    /// A part is matched against a link's name. `matches` says how, with
+    /// whether the name is on Windows. One part matches one name, and a part
+    /// of two or more stars (`**`) any number of them. The link's target then
+    /// lands with the plain parts that follow. What is left of the pattern,
+    /// from its next wildcard part, is read again for the links below where
+    /// it lands.
+    ///
+    /// A drive is read as each of `letters`, where `mapping` says a POSIX
+    /// path is read. Each name is matched once for each part. Every match and
+    /// landing is counted against the budget: past it, the reading is `None`.
     pub(in crate::resolve) fn picked(
         &self,
         mounts: &Mounts,
@@ -348,9 +354,11 @@ impl Tree {
     }
 
     /// Whether a name below is a link that lands somewhere harmless, with
-    /// nothing serious at or below where it lands (what the build worked
-    /// out): it gives a reading no answer is more serious for, so it is not
-    /// matched or read again, and costs the budget nothing.
+    /// nothing serious at or below where it lands.
+    ///
+    /// The build worked that out. Such a link gives a reading no answer is
+    /// more serious for. So it is not matched or read again, and costs the
+    /// budget nothing.
     fn is_harmless_link(&self, link: Option<u32>, mount: Option<usize>) -> bool {
         mount.is_none()
             && link.is_some_and(|child| {

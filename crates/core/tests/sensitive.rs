@@ -5,7 +5,7 @@
 //! `tests/cases/sensitive.cases`; what is left here is made in a loop or asks
 //! the API itself.
 
-mod common;
+use crate::common;
 
 use common::cases::{macos, posix, windows};
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Spelling};

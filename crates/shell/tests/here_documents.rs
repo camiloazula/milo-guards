@@ -12,7 +12,7 @@
 //! The lines and their answers are in `tests/cases/here_documents.cases`;
 //! here are the lines made for each quoted delimiter.
 
-mod common;
+use crate::common;
 
 use common::lines::{
     latex_rows, operator_run, operator_run_is_code, ESCAPED_REDIRECTS, LATEX_ROWS,

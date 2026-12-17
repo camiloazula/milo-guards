@@ -5,7 +5,7 @@
 //! `tests/cases/holds_protected.cases`; `holds_protected_picked`, which takes
 //! the names a search may act on, is tested here.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_folder_holds_the_protected_paths_below_it() {

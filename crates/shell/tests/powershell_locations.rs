@@ -14,7 +14,7 @@
 //!
 //! The lines and their answers are in `tests/cases/powershell_locations.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

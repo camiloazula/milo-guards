@@ -6,7 +6,7 @@
 //! Rust, so that no value shaped like a real key sits in the repository, or
 //! is a whole page.
 
-mod common;
+use crate::common;
 
 use common::{base64url, fill};
 use milo_guards_secrets::find;

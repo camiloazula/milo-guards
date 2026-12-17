@@ -33,10 +33,8 @@
     reason = "a test reads its case files from the crate's `tests/cases`"
 )]
 
-#[path = "../../../core/tests/common/cases.rs"]
-pub mod format;
-#[path = "../../../core/tests/common/guard_runner.rs"]
-mod runner;
+pub use milo_guards_testkit::cases as format;
+use milo_guards_testkit::guard_runner as runner;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;

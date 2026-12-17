@@ -8,7 +8,7 @@
 //! every case file is also held to `locate`'s agreement with `judge` and
 //! to ranges that read as their targets, in `tests/common` (`misplaced`).
 
-mod common;
+use crate::common;
 
 use common::cases::format;
 use milo_guards_shell::{locate, Covers, Located, Rule, Shell};

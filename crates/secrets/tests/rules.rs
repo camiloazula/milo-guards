@@ -6,7 +6,7 @@
 //! in `tests/cases/rules.cases`; what stays here builds such a value in Rust,
 //! so that none sits in the repository.
 
-mod common;
+use crate::common;
 
 use common::{base64url, discord, fill, pem, token};
 use milo_guards_core::testing::check;

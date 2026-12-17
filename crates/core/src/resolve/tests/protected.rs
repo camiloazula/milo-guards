@@ -386,11 +386,13 @@ fn with_no_protected_paths_nothing_changes() {
     }
 }
 
-/// The cheaper ways a pattern part is matched against a name (a test of
-/// the letters and digits it must hold, and a matcher of plain ASCII
-/// parts) say what matching each reading by its tokens says, for every
-/// part of up to three characters of a few that matter, against names
-/// that start with a dot, differ in case, or have a short name.
+/// The cheaper ways a pattern part is matched against a name say what
+/// matching each reading by its tokens says.
+///
+/// The cheaper ways are a test of the letters and digits a part must hold,
+/// and a matcher of plain ASCII parts. They are tried for every part of up
+/// to three characters of a few that matter. The names start with a dot,
+/// differ in case, or have a short name.
 #[test]
 fn a_pattern_part_picks_the_same_names_however_it_is_matched() {
     let by_tokens = |part: &str, name: &str, flavour, hidden, windows| {

@@ -5,7 +5,7 @@
 //! protected keeps its protected finding for a write or a delete. The cases
 //! are in `tests/cases/named_secrets.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

@@ -12,7 +12,7 @@
 //! line, and lines too large or too deep to read. Their time is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{clients_after_a_big_group, numbered};
 use common::{check, posix, rules};
