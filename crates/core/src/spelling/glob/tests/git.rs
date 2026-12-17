@@ -44,6 +44,7 @@ fn a_filter_finds_the_git_folder_by_its_short_name() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "a table of patterns, one row each")]
 fn a_name_search_can_find_the_files_of_git() {
     let windows = Flavour::Windows;
     for pattern in [

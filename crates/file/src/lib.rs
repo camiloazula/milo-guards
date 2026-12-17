@@ -211,18 +211,11 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let resolver = Resolver::new(paths);
     let flavour = resolver.flavour();
     let mut share = network(path, flavour);
-    let mut findings = Vec::new();
-    let target = (path.len() <= MAX_PATH_LEN).then(|| path.to_string());
-    let mut add = |rule: Rule, reason: String| {
-        if !findings.iter().any(|found: &Finding| found.rule == rule) {
-            findings.push(Finding {
-                rule,
-                reason,
-                target: target.clone(),
-                instead: None,
-            });
-        }
+    let mut found = Found {
+        findings: Vec::new(),
+        target: (path.len() <= MAX_PATH_LEN).then(|| path.to_string()),
     };
+    let mut add = |rule: Rule, reason: String| found.add(rule, reason);
 
     let readings = match readings(path, flavour) {
         Ok(readings) => readings,
@@ -231,7 +224,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             if share {
                 add(Rule::NetworkShare, SHARE.to_string());
             }
-            return findings.into_iter().collect();
+            return found.findings.into_iter().collect();
         }
     };
     // A bracket class (`app/[id]/page.tsx`) is read as the resolver reads a
@@ -279,22 +272,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             );
             continue;
         }
-        // A git folder at any depth, a hook named for what it does.
-        if let Some(words) = resolver
-            .git(*reading, flavour)
-            .filter(|_| access == Access::Write)
-        {
-            add(Rule::WriteSensitive, format!("writes to {words}"));
-        }
-        // A file a tool runs on its own, in a workspace folder at any depth
-        // (`.vscode/tasks.json`, `.envrc`, `.github/workflows/ci.yml`): to
-        // write one is to plant code. Reading one is everyday work.
-        if let Some(words) = resolver
-            .startup(*reading, flavour, true)
-            .filter(|_| access == Access::Write)
-        {
-            add(Rule::WriteSensitive, format!("writes to {words}"));
-        }
+        add_code_folder_writes(&mut add, &resolver, *reading, flavour, access);
         if let Some((rule, reason)) = of_place(access, &place) {
             add(rule, reason);
         }
@@ -309,20 +287,84 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
                 add(rule, reason);
             }
         }
-        // What the kernel serves is a file only by name: to read it is to
-        // read what it holds, and to write it is to write whatever it is
-        // (`/dev/fd/3` is any file the process has open).
-        if let Some(words) = resolver.kernel(*reading, flavour) {
-            match access {
-                Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
-                Access::Write => add(Rule::WriteOutside, format!("writes to {words}")),
-            }
-        }
+        add_kernel_file(&mut add, &resolver, *reading, flavour, access);
     }
     if share && !inside {
         add(Rule::NetworkShare, SHARE.to_string());
     }
-    findings.into_iter().collect()
+    found.findings.into_iter().collect()
+}
+
+/// The findings of one judged path, each rule once, and the path they name.
+struct Found {
+    /// The findings so far, in the order they were found.
+    findings: Vec<Finding>,
+    /// The path, when it is short enough to name in a finding.
+    target: Option<String>,
+}
+
+impl Found {
+    /// Add a finding of `rule`, unless one of that rule is already found.
+    fn add(&mut self, rule: Rule, reason: String) {
+        if !self
+            .findings
+            .iter()
+            .any(|found: &Finding| found.rule == rule)
+        {
+            self.findings.push(Finding {
+                rule,
+                reason,
+                target: self.target.clone(),
+                instead: None,
+            });
+        }
+    }
+}
+
+/// Add a write to a git folder, or to a file a tool runs on its own.
+fn add_code_folder_writes(
+    add: &mut dyn FnMut(Rule, String),
+    resolver: &Resolver,
+    reading: Spelling<'_>,
+    flavour: Flavour,
+    access: Access,
+) {
+    // A git folder at any depth, a hook named for what it does.
+    if let Some(words) = resolver
+        .git(reading, flavour)
+        .filter(|_| access == Access::Write)
+    {
+        add(Rule::WriteSensitive, format!("writes to {words}"));
+    }
+    // A file a tool runs on its own, in a workspace folder at any depth
+    // (`.vscode/tasks.json`, `.envrc`, `.github/workflows/ci.yml`): to
+    // write one is to plant code. Reading one is everyday work.
+    if let Some(words) = resolver
+        .startup(reading, flavour, true)
+        .filter(|_| access == Access::Write)
+    {
+        add(Rule::WriteSensitive, format!("writes to {words}"));
+    }
+}
+
+/// Add a read or a write of a file the kernel serves.
+///
+/// Such a file is a file only by name: to read it is to read what it
+/// holds, and to write it is to write whatever it is (`/dev/fd/3` is any
+/// file the process has open).
+fn add_kernel_file(
+    add: &mut dyn FnMut(Rule, String),
+    resolver: &Resolver,
+    reading: Spelling<'_>,
+    flavour: Flavour,
+    access: Access,
+) {
+    if let Some(words) = resolver.kernel(reading, flavour) {
+        match access {
+            Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
+            Access::Write => add(Rule::WriteOutside, format!("writes to {words}")),
+        }
+    }
 }
 
 /// Whether a place is one the caller itself works in or gates with: a share

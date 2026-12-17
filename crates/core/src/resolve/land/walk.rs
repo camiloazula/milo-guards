@@ -17,6 +17,20 @@ pub(super) struct WalkResources<'a> {
     pub(super) budget: &'a Budget,
 }
 
+/// One part of a pattern, as a walk matches it at one folder.
+struct PartAt<'a> {
+    /// The part, with `**` read as `*`.
+    pattern: &'a str,
+    /// Where the parts after it start in the pattern.
+    from: usize,
+    /// The parts after it.
+    rest: &'a [String],
+    /// Whether names are matched as Windows matches them.
+    windows: bool,
+    /// Whether a part matches a name.
+    matches: &'a dyn Fn(&str, &str, bool) -> bool,
+}
+
 impl Tree {
     /// The node of a root, when anything is below it.
     pub(super) fn root(&self, root: &Root) -> Option<u32> {
@@ -235,23 +249,16 @@ impl Tree {
             let from = if globstar { depth } else { depth + 1 };
             let rest = &tail[from..];
             if mount.is_some_and(|node| mounts.is_mount(node)) {
-                for &letter in letters {
-                    if !budget.spend(1) {
-                        readings.push((None, None));
-                        return readings;
-                    }
-                    let name = letter.to_ascii_lowercase().to_string();
-                    if matches(pattern, &name, windows) && picked.insert((letter, from)) {
-                        readings.push((
-                            self.reading(
-                                WalkResources { mounts, budget },
-                                Loc::at(Root::Drive(letter)),
-                                rest,
-                                None,
-                            ),
-                            None,
-                        ));
-                    }
+                let part = PartAt {
+                    pattern,
+                    from,
+                    rest,
+                    windows,
+                    matches,
+                };
+                let resources = WalkResources { mounts, budget };
+                if !self.pick_drive_letters(resources, letters, &part, &mut picked, &mut readings) {
+                    return readings;
                 }
             }
             for below in self.names_below(link, mount, mounts, &at.root) {
@@ -272,12 +279,8 @@ impl Tree {
                 }
                 let mut next = at.clone();
                 next.parts.push(name.to_string());
-                match link_child
-                    .map(|child| self.nodes[child as usize].target)
-                    .filter(|&target| target != NONE)
-                {
+                match self.link_target(link_child) {
                     Some(target) => {
-                        let target = &self.targets[target as usize];
                         let resources = WalkResources { mounts, budget };
                         readings.push(self.follow(resources, &at, target, rest, mapping));
                     }
@@ -291,6 +294,50 @@ impl Tree {
             }
         }
         readings
+    }
+
+    /// Where the link node `link` points, when it is a link with a target.
+    fn link_target(&self, link: Option<u32>) -> Option<&Target> {
+        link.map(|child| self.nodes[child as usize].target)
+            .filter(|&target| target != NONE)
+            .map(|target| &self.targets[target as usize])
+    }
+
+    /// Read each drive letter a mount may hold that `part` picks, each once
+    /// for each place in the pattern. `false` once the budget is spent: the
+    /// readings then end with one that is not known.
+    fn pick_drive_letters(
+        &self,
+        resources: WalkResources<'_>,
+        letters: &[char],
+        part: &PartAt<'_>,
+        picked: &mut std::collections::HashSet<(char, usize)>,
+        readings: &mut Vec<(Picked, Option<Root>)>,
+    ) -> bool {
+        for &letter in letters {
+            if !resources.budget.spend(1) {
+                readings.push((None, None));
+                return false;
+            }
+            let name = letter.to_ascii_lowercase().to_string();
+            if (part.matches)(part.pattern, &name, part.windows)
+                && picked.insert((letter, part.from))
+            {
+                readings.push((
+                    self.reading(
+                        WalkResources {
+                            mounts: resources.mounts,
+                            budget: resources.budget,
+                        },
+                        Loc::at(Root::Drive(letter)),
+                        part.rest,
+                        None,
+                    ),
+                    None,
+                ));
+            }
+        }
+        true
     }
 
     /// Where the link `target` in the folder `at` lands, with `rest` after

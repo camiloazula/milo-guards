@@ -26,6 +26,38 @@ pub(super) struct NameRules {
     pub(super) hidden: Dotglob,
 }
 
+/// The device a plain path names as spelled, `..` applied past `/dev/fd`.
+///
+/// As spelled, a path past `/dev/fd` is the device its parts name once `..`
+/// is applied: `/dev/fd/../null` is `/dev/null`.
+fn spelled_device(text: &str, flavour: Flavour) -> Option<Place> {
+    if let Some(device) = device(text, flavour) {
+        return Some(device);
+    }
+    if flavour == Flavour::Posix && through_fd(text) {
+        let spelled = format!("/{}", parts(text, flavour).join("/"));
+        if let Some(device) = device(&spelled, flavour) {
+            return Some(device);
+        }
+    }
+    None
+}
+
+/// `kept` with each `..` before the part at `at` applied to the text, and
+/// the parts from `at` on as they are.
+fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
+    let mut raw = Loc::at(kept.root.clone());
+    for part in &kept.parts[..at] {
+        if part == ".." {
+            raw.parts.pop();
+        } else {
+            raw.parts.push(part.clone());
+        }
+    }
+    raw.parts.extend(kept.parts[at..].iter().cloned());
+    raw
+}
+
 impl Resolver {
     /// Where `path` lands. It never answers [`Place::Registry`]: a path this
     /// spelled out is a file path, and the guard that reads the syntax around
@@ -281,18 +313,9 @@ impl Resolver {
         places: &mut Vec<(Place, Option<Cow<'static, str>>)>,
     ) {
         if let Spelling::Plain(text) = path {
-            if let Some(device) = device(text, flavour) {
+            if let Some(device) = spelled_device(text, flavour) {
                 places.push((device, None));
                 return;
-            }
-            // As spelled, a path past `/dev/fd` is the device its parts
-            // name once `..` is applied: `/dev/fd/../null` is `/dev/null`.
-            if flavour == Flavour::Posix && through_fd(text) {
-                let spelled = format!("/{}", parts(text, flavour).join("/"));
-                if let Some(device) = device(&spelled, flavour) {
-                    places.push((device, None));
-                    return;
-                }
             }
         }
         // A long path (`\\?\C:\x`) is the plain path it names.
@@ -362,27 +385,33 @@ impl Resolver {
             } else {
                 self.picked_drives(path, &cut, flavour, hidden)
             };
-            for reading in picked {
-                let Some((loc, tail)) = reading else {
-                    places.push((Place::Unknown, None));
-                    continue;
-                };
-                let text = tail.as_ref().map(|tail| tail.join("/")).unwrap_or_default();
-                let cut = Cut {
-                    loc,
-                    tail,
-                    moved: true,
-                    itself: None,
-                    lent: false,
-                };
-                places.push(self.place_cut(
-                    &cut,
-                    None,
-                    &text,
-                    NameRules { flavour, hidden },
-                    touch,
-                ));
-            }
+            self.place_picked(picked, NameRules { flavour, hidden }, touch, places);
+        }
+    }
+
+    /// Place each reading a pattern's parts `picked`: the place it lands
+    /// with the rest of the pattern, or unknown for one not known.
+    fn place_picked(
+        &self,
+        picked: Vec<Picked>,
+        rules: NameRules,
+        touch: Touch,
+        places: &mut Vec<(Place, Option<Cow<'static, str>>)>,
+    ) {
+        for reading in picked {
+            let Some((loc, tail)) = reading else {
+                places.push((Place::Unknown, None));
+                continue;
+            };
+            let text = tail.as_ref().map(|tail| tail.join("/")).unwrap_or_default();
+            let cut = Cut {
+                loc,
+                tail,
+                moved: true,
+                itself: None,
+                lent: false,
+            };
+            places.push(self.place_cut(&cut, None, &text, rules, touch));
         }
     }
 
@@ -543,28 +572,7 @@ impl Resolver {
             matches!(path, Spelling::Plain(text) if !text.starts_with(flavour.separators()));
         let git_bash = self.cwd.windows() && flavour == Flavour::Posix && relative;
         let Some(links) = self.links.as_ref().map(|links| links.tree()) else {
-            let mut landings: Vec<Option<Landed>> = self
-                .tree
-                .lands(spelled, mapping, None, &self.budget)
-                .into_iter()
-                .map(|landed| landed.map(Landed::plain))
-                .collect();
-            if git_bash {
-                for folder in &self.mounts {
-                    landings.extend(
-                        self.tree
-                            .lands(
-                                self.locate_dots(path, flavour, true),
-                                None,
-                                Some((folder.clone(), self.cwd.root.clone())),
-                                &self.budget,
-                            )
-                            .into_iter()
-                            .map(|landed| landed.map(Landed::plain)),
-                    );
-                }
-            }
-            return landings;
+            return self.landings_without_links(path, flavour, spelled, mapping, git_bash);
         };
         let kept = self.locate_dots(path, flavour, true);
         let walked = links.land(
@@ -598,15 +606,7 @@ impl Resolver {
                 if part != ".." {
                     continue;
                 }
-                let mut raw = Loc::at(kept.root.clone());
-                for part in &kept.parts[..at] {
-                    if part == ".." {
-                        raw.parts.pop();
-                    } else {
-                        raw.parts.push(part.clone());
-                    }
-                }
-                raw.parts.extend(kept.parts[at..].iter().cloned());
+                let raw = dots_applied_before(&kept, at);
                 landings.push(links.land(&self.tree, raw, mapping.clone(), None, &self.budget));
             }
         }
@@ -619,6 +619,40 @@ impl Resolver {
                     Some((folder.clone(), self.cwd.root.clone())),
                     &self.budget,
                 ));
+            }
+        }
+        landings
+    }
+
+    /// Every place `path` lands when no link is named: through the mounts
+    /// alone, and for Git Bash from each drive mount's folder.
+    fn landings_without_links(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        spelled: Loc,
+        mapping: Option<Root>,
+        git_bash: bool,
+    ) -> Vec<Option<Landed>> {
+        let mut landings: Vec<Option<Landed>> = self
+            .tree
+            .lands(spelled, mapping, None, &self.budget)
+            .into_iter()
+            .map(|landed| landed.map(Landed::plain))
+            .collect();
+        if git_bash {
+            for folder in &self.mounts {
+                landings.extend(
+                    self.tree
+                        .lands(
+                            self.locate_dots(path, flavour, true),
+                            None,
+                            Some((folder.clone(), self.cwd.root.clone())),
+                            &self.budget,
+                        )
+                        .into_iter()
+                        .map(|landed| landed.map(Landed::plain)),
+                );
             }
         }
         landings
