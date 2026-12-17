@@ -88,9 +88,7 @@ const PIECES: [&str; 74] = [
     "😀",
 ];
 
-#[path = "../../core/tests/common/lcg.rs"]
-mod lcg;
-use lcg::Lcg;
+use milo_guards_testkit::lcg::Lcg;
 
 /// What every answer must hold: spans on boundaries, in order, apart, and one
 /// finding for each.

@@ -53,6 +53,9 @@ milo-guards-secrets = { workspace = true, optional = true }
 milo-guards-script = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+milo-guards-testkit = { path = "../../tools/testkit" }
 # The test kit of the shell guard's test helpers, which `tests/everyday.rs`
 # and `tests/everyday_answers.rs` share to run their case files.
 milo-guards-core = { workspace = true, features = ["__testing"] }

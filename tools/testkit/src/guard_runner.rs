@@ -1,9 +1,9 @@
 //! What the runners of the guards that judge on `Paths` share, over the case
-//! format of `cases.rs` (the `format` module beside this one): the reading of
+//! format of `cases.rs` (the `cases` module beside this one): the reading of
 //! a rule's wire name, of the words of an answer and of a `paths` line, and
 //! the loop over the cases of a file. Each guard's own runner says what the
 //! words mean for it. It uses `std` and the core's own types; the code
-//! reader, which builds on no guard, does not include it.
+//! reader, which builds on no guard, does not use it.
 
 #![allow(
     dead_code,
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use milo_guards_core::{Link, Paths, Protected, RuleName, Secret};
 
-use super::format::{declaration, read, repeated, Record, Word};
+use crate::cases::{declaration, read, repeated, Record, Word};
 
 /// The comma-separated items of `value`, none of them empty.
 pub fn list(value: &str) -> Result<Vec<&str>, String> {

@@ -6,9 +6,7 @@
 use milo_guards_core::testing::{posix, windows};
 use milo_guards_shell::Shell;
 
-#[path = "../../../core/tests/common/lcg.rs"]
-mod lcg;
-pub use lcg::Lcg;
+pub use milo_guards_testkit::lcg::Lcg;
 
 /// More syntax than `PIECES`: quotes and substitutions left open, here-
 /// documents with no end, here-strings, control and Unicode edge characters,

@@ -207,6 +207,7 @@ dependencies = [
  "milo-guards-script",
  "milo-guards-secrets",
  "milo-guards-shell",
+ "milo-guards-testkit",
  "milo-guards-url",
 ]
 
@@ -215,6 +216,7 @@ name = "milo-guards-code"
 version = "0.4.0"
 dependencies = [
  "milo-guards-code",
+ "milo-guards-testkit",
  "tree-sitter",
  "tree-sitter-javascript",
  "tree-sitter-python",
@@ -225,12 +227,16 @@ dependencies = [
 [[package]]
 name = "milo-guards-core"
 version = "0.4.0"
+dependencies = [
+ "milo-guards-testkit",
+]
 
 [[package]]
 name = "milo-guards-file"
 version = "0.4.0"
 dependencies = [
  "milo-guards-core",
+ "milo-guards-testkit",
 ]
 
 [[package]]
@@ -244,6 +250,7 @@ dependencies = [
  "milo-guards-code",
  "milo-guards-core",
  "milo-guards-script",
+ "milo-guards-testkit",
 ]
 
 [[package]]
@@ -251,6 +258,7 @@ name = "milo-guards-secrets"
 version = "0.4.0"
 dependencies = [
  "milo-guards-core",
+ "milo-guards-testkit",
  "regex",
 ]
 
@@ -261,6 +269,7 @@ dependencies = [
  "milo-guards-code",
  "milo-guards-core",
  "milo-guards-shell",
+ "milo-guards-testkit",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-batch",
@@ -268,10 +277,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "milo-guards-testkit"
+version = "0.4.0"
+dependencies = [
+ "milo-guards-core",
+]
+
+[[package]]
 name = "milo-guards-url"
 version = "0.4.0"
 dependencies = [
  "milo-guards-core",
+ "milo-guards-testkit",
  "percent-encoding",
  "url",
 ]

@@ -305,8 +305,8 @@ A new guard is a new crate. Follow these steps.
 5. **Test it.** Write its safe inputs, and its risky inputs each with the
    rule it must break, in case files
    ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on core's shared reading of the format; core's `__testing`
-   module (a dev-dependency with the `__testing` feature) checks what is made
+   its `tests/common` on the shared reading of the format in `tools/testkit`;
+   core's `__testing` module (a dev-dependency with the `__testing` feature) checks what is made
    in Rust. Add a test that walks `Rule::ALL` and checks
    the wire names are what you documented. Add a `robust.rs` that feeds it
    noise and checks that it never panics.

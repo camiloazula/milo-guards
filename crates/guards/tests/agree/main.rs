@@ -21,8 +21,7 @@
     reason = "this test reads the repository's own files, which no guard may do"
 )]
 
-#[path = "../../../core/tests/common/cases.rs"]
-mod format;
+use milo_guards_testkit::cases as format;
 
 mod acts;
 mod machines;

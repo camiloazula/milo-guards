@@ -47,6 +47,9 @@ tree-sitter-ruby = { workspace = true, optional = true }
 ts-parser-perl = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+milo-guards-testkit = { path = "../../tools/testkit" }
 # This crate with `__testing` on, so every build of its tests reads the count
 # of the work its parses do (`tests/parse_budget.rs`).
 milo-guards-code = { path = ".", features = ["__testing"] }

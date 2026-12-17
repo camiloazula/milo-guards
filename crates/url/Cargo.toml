@@ -27,4 +27,7 @@ url.workspace = true
 percent-encoding.workspace = true
 
 [dev-dependencies]
+# The shared runner of the case files and the seeded generator of the tests: an
+# unpublished tool, named by path only so cargo leaves it out of the published manifest.
+milo-guards-testkit = { path = "../../tools/testkit" }
 milo-guards-core = { workspace = true, features = ["__testing"] }

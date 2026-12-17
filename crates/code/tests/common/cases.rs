@@ -30,8 +30,7 @@
     reason = "a test reads its case files from the crate's `tests/cases`"
 )]
 
-#[path = "../../../core/tests/common/cases.rs"]
-pub mod format;
+pub use milo_guards_testkit::cases as format;
 
 use std::collections::{BTreeMap, HashSet};
 
