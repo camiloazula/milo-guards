@@ -111,10 +111,7 @@ fn comment_runs(source: &str) -> Vec<String> {
             fenced = !fenced;
             continue;
         }
-        if body.is_empty() {
-            runs.push(current.join(" "));
-            current.clear();
-        } else if body.starts_with('|') {
+        if body.is_empty() || body.starts_with('|') {
             runs.push(current.join(" "));
             current.clear();
         } else if !fenced {
