@@ -608,12 +608,15 @@ impl Logged {
     }
 }
 
-/// Run `parser` over `code` once, within what is left of `budget`: without
-/// the log for at most `quiet` reports, stopping at an error, or with it.
-/// [`Parsed::Stopped`] when it went past the budget, which is then spent;
-/// [`Parsed::Error`] when it met an error, which spends nothing more;
-/// [`Parsed::Failed`] when the run gave no tree, a run without the log cut
-/// short included.
+/// Run `parser` over `code` once, within what is left of `budget`.
+///
+/// The run is without the log for at most `quiet` reports, stopping at an
+/// error, or with it. It gives:
+///
+/// - [`Parsed::Stopped`] when it went past the budget, which is then spent;
+/// - [`Parsed::Error`] when it met an error, which spends nothing more;
+/// - [`Parsed::Failed`] when the run gave no tree, a run without the log cut
+///   short included.
 fn parse_once(
     parser: &mut tree_sitter::Parser,
     budget: &Budget,
@@ -779,12 +782,14 @@ fn settle(
     }
 }
 
-/// Where each chain of assignments among `found` ends (`a = b = 'x'` sets `a`
-/// to `'x'` too), by the id of each assignment of the kind `kind`. The end is
-/// the value after the last assignment of the chain, or that assignment when it
-/// has no value. Found once for each chain, from its end, so a chain of
-/// thousands (`x = a = a = …`) is not walked again from each assignment in it,
-/// which took seconds at the length limit. `found` is in the order the tree is
+/// Where each chain of assignments among `found` ends, by the id of each
+/// assignment of the kind `kind`.
+///
+/// In a chain, `a = b = 'x'` sets `a` to `'x'` too. The end is the value after
+/// the last assignment of the chain, or that assignment when it has no value.
+/// It is found once for each chain, from its end. So a chain of thousands
+/// (`x = a = a = …`) is not walked again from each assignment in it. That
+/// took seconds at the length limit. `found` is in the order the tree is
 /// walked, each node before the ones inside it.
 pub(crate) fn chain_ends<'t>(
     found: &[tree_sitter::Node<'t>],

@@ -6,19 +6,19 @@
 //! `let secret = get_secret();`). It judges the value it reads.
 //!
 //! **Where a value ends is decided on the text as it was written**, with the
-//! quoting and the separators that text uses; reading escapes is for
-//! recognising a secret, never for ending one. `%26`, `%20`, `"` and a
+//! quoting and the separators that text uses. Reading escapes is for
+//! recognising a secret, never for ending one. So `%26`, `%20`, `"` and a
 //! JSON `\"` inside a value are part of it:
 //!
 //! - a value in quotes ends at its closing quote, read with the escaping of
 //!   the formats that write one: `\"` and `\'` (JSON, shell, code), `''`
 //!   (YAML, SQL);
 //! - a value in a string written `\"…\"` ends at the closing `\"`;
-//! - any other value ends at white space or the end of the line, and at the
-//!   closer of the bracket or quote the name sits in (`(a=b)`, `"a=b"`), and
-//!   at the format's own separator: `&` before another `name=` of a query,
-//!   `;` before another `Name=` of a connection string. `|`, `,`, `(` and
-//!   a backtick do not end it.
+//! - any other value ends at white space or the end of the line. It also
+//!   ends at the closer of the bracket or quote the name sits in (`(a=b)`,
+//!   `"a=b"`). And it ends at the format's own separator: `&` before another
+//!   `name=` of a query, `;` before another `Name=` of a connection string.
+//!   A `|`, `,`, `(` or backtick does not end it.
 //!
 //! The text is scanned once from front to back: after a value has been read,
 //! accepted or not, the scan goes on after it, so no byte is read again.
@@ -28,17 +28,21 @@
 //! - the name must end in a word that names a secret (`password`, `secret`,
 //!   `token`, `api_key`, …); `tokens`, `max_tokens` and `password_hash` do
 //!   not;
-//! - a value that is no value is not a secret: empty, shorter than six
-//!   characters, a reference to a variable or a template field, a stand-in
-//!   ([`text::is_placeholder`]), a call, an index, or a chain of names; the
-//!   value of a cursor of pagination (`next_page_token`); a quoted word of
-//!   a locale file (`"password": "Contraseña"`); a quoted value of under
-//!   eight characters after `token` or `api_key`;
-//! - a quoted value has no space in it; an unquoted one is a secret when the
-//!   name is tied to it (`password=value`, as an environment file, a query
-//!   or a connection string write it), when it has a digit in it
-//!   (`password: hunter22`), which a word of code does not, or when it ends
-//!   in `=` (base64 padding).
+//! - a value that is no value is not a secret:
+//!   - empty, or shorter than six characters;
+//!   - a reference to a variable or a template field;
+//!   - a stand-in ([`text::is_placeholder`]);
+//!   - a call, an index, or a chain of names;
+//!   - the value of a cursor of pagination (`next_page_token`);
+//!   - a quoted word of a locale file (`"password": "Contraseña"`);
+//!   - a quoted value of under eight characters after `token` or `api_key`;
+//! - a quoted value has no space in it;
+//! - an unquoted value is a secret only in one of these cases:
+//!   - the name is tied to it (`password=value`), as an environment file, a
+//!     query or a connection string write it;
+//!   - it has a digit in it (`password: hunter22`), which a word of code
+//!     does not;
+//!   - it ends in `=` (base64 padding).
 //!
 //! The span is the value, without its quotes, so a caller that scrubs it
 //! keeps the name.

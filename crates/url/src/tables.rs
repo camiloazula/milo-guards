@@ -46,11 +46,18 @@ pub(crate) const METADATA: [(Endpoint, &str); 13] = [
 /// it (RFC 6761), which a resolver answers with a loopback address.
 pub(crate) const LOOPBACK_NAME: &str = "localhost";
 
-/// Name endings (a whole label, or labels, at the end) that are for a local
-/// network and never delegated on the public one: RFC 6762 `local`, RFC 8375
-/// `home.arpa`, the `internal` ending ICANN set aside for private use, and
-/// the endings routers, Windows domains and local development servers use by
-/// habit. A public name never ends in one of them.
+/// Name endings that are for a local network and never delegated on the
+/// public one.
+///
+/// An ending is a whole label, or labels, at the end. They are:
+///
+/// - RFC 6762 `local`;
+/// - RFC 8375 `home.arpa`;
+/// - the `internal` ending ICANN set aside for private use;
+/// - the endings routers, Windows domains and local development servers use
+///   by habit.
+///
+/// A public name never ends in one of them.
 pub(crate) const NETWORK_SUFFIXES: [&str; 12] = [
     "local",
     // Kubernetes: `kubernetes.default.svc` (and `.svc.cluster.local`, under

@@ -10,10 +10,13 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity, TopKind};
 
 impl Resolver {
-    /// Where the drive mounts are read for `path`: on a POSIX machine every
-    /// POSIX path is on its root, the working directory's included; on
-    /// Windows, only a POSIX path written from `/` (a Git Bash line's), on
-    /// the root a `/` is read on there. A Windows spelling has none.
+    /// Where the drive mounts are read for `path`.
+    ///
+    /// - On a POSIX machine every POSIX path is on its root, the working
+    ///   directory's included.
+    /// - On Windows only a POSIX path written from `/` (a Git Bash line's)
+    ///   has one: the root a `/` is read on there.
+    /// - A Windows spelling has none.
     pub(super) fn mapping(&self, path: Spelling<'_>, flavour: Flavour) -> Option<Root> {
         if !self.cwd.windows() {
             return Some(Root::Unix);
@@ -88,13 +91,15 @@ impl Resolver {
             .map(|(_, words, _)| words.clone())
     }
 
-    /// Where a path lands. A protected path, or one under it, is `Protected`
-    /// before anything else but the home directory itself, and a secret the
-    /// caller named, or a path under it, is `Sensitive` as a key is, right
-    /// after it. A verdict that would otherwise be harmless is `Protected`
-    /// too when the path holds a protected one (`holding`), so a delete of
-    /// the folder is a delete of it; a verdict that is already risky keeps
-    /// its own place and words.
+    /// Where a path lands.
+    ///
+    /// A protected path, or one under it, is `Protected` before anything
+    /// else but the home directory itself. Right after it, a secret the
+    /// caller named, or a path under it, is `Sensitive` as a key is. A
+    /// verdict that would otherwise be harmless is `Protected` too when the
+    /// path holds a protected one (`holding`). So a delete of the folder is a
+    /// delete of it. A verdict that is already risky keeps its own place and
+    /// words.
     pub(super) fn judge(&self, loc: &Loc, flavour: Flavour, holding: Holding) -> Place {
         if loc.parts.is_empty() {
             return Place::Top(TopKind::DiskRoot);

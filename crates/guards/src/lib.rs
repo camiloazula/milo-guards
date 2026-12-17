@@ -2,9 +2,9 @@
 //!
 //! Each guard reads what an agent is about to do and says whether it is
 //! safe to do without asking, or risky and why. They are built for agents
-//! that work on your machine with small local models, so a guard is
-//! offline and deterministic: it makes no model call, reads no file and no
-//! environment variable, and gives the same answer for the same input.
+//! that work on your machine with small local models. So a guard is offline
+//! and deterministic: it makes no model call, and reads no file and no
+//! environment variable. It gives the same answer for the same input.
 //! What cannot be read is risky, never safe.
 //!
 //! A guard only judges. What to do with a risky answer (ask, refuse, allow
@@ -17,19 +17,22 @@
 //!   [`Paths::new`]. A caller names what it gates with (its settings, its
 //!   rules) as [`Protected`] paths, through [`Paths::with_protected`].
 //! - [`Protected`]: a file or folder the caller treats as its own, with the
-//!   words a reason calls it by (`Protected::file`, `Protected::folder`). Touching one is a finding, even inside the workspace.
+//!   words a reason calls it by (`Protected::file`, `Protected::folder`).
+//!   Touching one is a finding, even inside the workspace.
 //! - [`Secret`]: a file or folder the caller knows holds a secret that the
-//!   guards' own table does not list (a project's `.env`, a password vault),
-//!   with the words a reason calls it by (`Secret::file`, `Secret::folder`),
-//!   added through [`Paths::with_secrets`]. Reading one is a finding, even
-//!   inside the workspace, as reading a key is. How the machine spells
-//!   another system's drives the caller says too: the folders it mounts
-//!   them in ([`Paths::with_drive_mounts`], WSL's `/mnt`) and, on WSL, the
-//!   Windows home ([`Paths::with_windows_home`]).
+//!   guards' own table does not list, such as a project's `.env` or a
+//!   password vault. It comes with the words a reason calls it by
+//!   (`Secret::file`, `Secret::folder`), added through
+//!   [`Paths::with_secrets`]. Reading one is a finding, even inside the
+//!   workspace, as reading a key is.
+//! - Drive mounts: the caller also says how the machine spells another
+//!   system's drives. It names the folders it mounts them in
+//!   ([`Paths::with_drive_mounts`], WSL's `/mnt`) and, on WSL, the Windows
+//!   home ([`Paths::with_windows_home`]).
 //! - [`Link`]: a link the caller has resolved and where it points, added
-//!   through [`Paths::with_links`]: a path through one is judged where it
-//!   lands. A guard reads no disk; the caller that can names the links it
-//!   finds, as it names the drive mounts.
+//!   through [`Paths::with_links`]. A path through one is judged where it
+//!   lands. A guard reads no disk, so the caller names the links it finds,
+//!   as it names the drive mounts.
 //! - [`Assessment`]: [`Safe`](Assessment::Safe), or
 //!   [`Risky`](Assessment::Risky) with a [`Finding`] for each reason.
 //! - [`Finding`]: the rule that found it, a reason a prompt can show, what
@@ -45,12 +48,30 @@
 //!
 //! | Feature | Module | Judges |
 //! | --- | --- | --- |
-//! | `shell` (default) | `shell` | a shell line: POSIX shell, PowerShell or cmd; `shell::effect` also says whether it only reads, and whether the reads stay in the workspace; `shell::explain` shows how the line was read, unit by unit, with what each found; `shell::locate` says where in the line each finding is |
-//! | `code` (default) | `code` | not a guard: Python, JavaScript, Ruby or Perl code, read for the acts it is certain to do (`code::read`) and for whether it is understood in full (`code::understand`); the shell guard reads inline code with it |
+//! | `shell` (default) | `shell` | a shell line: POSIX shell, PowerShell or cmd |
+//! | `code` (default) | `code` | not a guard: reads Python, JavaScript, Ruby or Perl code |
 //! | `file` (default) | `file` | one read or write of a path through a file API |
-//! | `url` (default) | `url` | a URL an agent is about to fetch: its host as a parser reads it, its scheme, its user-info; `url::judge_address` judges the address the fetch connected to, with the same tables |
-//! | `script` (default) | `script` | Python, JavaScript, Ruby or Perl code an agent runs directly, with no shell line around it, act by act with the shell guard's rules and reasons; a program it starts is `run_program`, with its command line for the shell guard, and the code is `unknown` beside it |
-//! | `secrets` | `secrets` | a text: the keys, tokens, passwords and personal data in it, and where; `secrets::find_spans` gives the ranges to scrub |
+//! | `url` (default) | `url` | a URL an agent is about to fetch |
+//! | `script` (default) | `script` | Python, JavaScript, Ruby or Perl code an agent runs directly |
+//! | `secrets` | `secrets` | a text: the keys, tokens, passwords and personal data in it, and where |
+//!
+//! What each module gives beyond its `judge`:
+//!
+//! - `shell`: `shell::effect` says whether a line only reads, and whether
+//!   the reads stay in the workspace. `shell::explain` shows how the line
+//!   was read, unit by unit, with what each found. `shell::locate` says
+//!   where in the line each finding is.
+//! - `code`: `code::read` gives the acts the code is certain to do, and
+//!   `code::understand` says whether it is understood in full. The shell
+//!   guard reads inline code with it.
+//! - `url`: the guard judges the URL's host as a parser reads it, its scheme
+//!   and its user-info. `url::judge_address` judges the address the fetch
+//!   connected to, with the same tables.
+//! - `script`: the code has no shell line around it, and is judged act by
+//!   act with the shell guard's rules and reasons. A program it starts is
+//!   `run_program`, with its command line for the shell guard, and the code
+//!   is `unknown` beside it.
+//! - `secrets`: `secrets::find_spans` gives the ranges to scrub.
 //!
 //! ```
 //! # #[cfg(feature = "shell")] {
@@ -83,10 +104,10 @@
 //! # }
 //! ```
 //!
-//! The code reader judges nothing: it says what code is certain to do, and a
-//! caller (the shell guard, for the code a line gives an interpreter) turns that
-//! into what it judges. Code it does not understand in full is never taken for
-//! harmless:
+//! The code reader judges nothing: it says what code is certain to do. A
+//! caller turns that into what it judges, as the shell guard does for the
+//! code a line gives an interpreter. Code the reader does not understand in
+//! full is never taken for harmless:
 //!
 //! ```
 //! # #[cfg(feature = "code")] {
@@ -103,14 +124,16 @@
 //! # }
 //! ```
 //!
-//! Code an agent runs through a code tool (a Python tool, a notebook, a
-//! JavaScript sandbox) is judged by the script guard, as the same code handed
-//! to an interpreter on a shell line is. A program the code starts is the
-//! shell guard's to judge: the finding gives its command line, for the
-//! machine's shell (`Shell::Cmd` on Windows, `Shell::Posix` elsewhere), and
-//! the caller adds what the shell guard finds in it. Code that starts a
-//! program is never read whole, so it is `unknown` too: a safe answer for
-//! the program never makes the code safe.
+//! Code an agent runs through a code tool is judged by the script guard. A
+//! code tool is a Python tool, a notebook or a JavaScript sandbox. The
+//! script guard judges such code as the shell guard judges the same code
+//! handed to an interpreter on a shell line.
+//!
+//! A program the code starts is the shell guard's to judge. The finding
+//! gives its command line for the machine's shell (`Shell::Cmd` on Windows,
+//! `Shell::Posix` elsewhere). The caller adds what the shell guard finds in
+//! it. Code that starts a program is never read whole, so it is `unknown`
+//! too: a safe answer for the program never makes the code safe.
 //!
 //! ```
 //! # #[cfg(all(feature = "script", feature = "shell"))] {
@@ -194,10 +217,10 @@
 //! ```
 //!
 //! The guard does no lookup, so a public name whose DNS points at this
-//! machine is safe to `judge`. The caller makes the connection: it judges
-//! the address the connection went to as well, before it sends the request,
-//! with the same tables and reasons (`url::judge_address` says where the
-//! address must come from: pinning, proxies, redirects):
+//! machine is safe to `judge`. The caller makes the connection, so it also
+//! judges the address the connection went to, before it sends the request.
+//! It uses the same tables and reasons. `url::judge_address` says where the
+//! address must come from (pinning, proxies, redirects):
 //!
 //! ```
 //! # #[cfg(feature = "url")] {

@@ -236,8 +236,10 @@ impl Reader<'_> {
     }
 
     /// What one node of [`Self::bindings`] binds, or nothing when it binds
-    /// no name a read can see (the methods and calls it notes on the way).
-    /// `deep` is set when a name set on the global object may be any name.
+    /// no name a read can see.
+    ///
+    /// It notes the methods and calls on the way. The flag `deep` is set
+    /// when a name set on the global object may be any name.
     fn bound_by(
         &mut self,
         node: Node<'_>,

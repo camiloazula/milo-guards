@@ -31,8 +31,8 @@ pub(crate) struct Scan<'a> {
 /// Detectors run from the most specific to the least (a key block, a key of
 /// a provider, a password in an address, a name assigned a value, then
 /// personal data). Hits that overlap become one hit that covers both, with
-/// the rule of the more specific: a password written `password=Xy9!` and a
-/// provider's key is one secret to a caller that scrubs it, and the span
+/// the rule of the more specific. A password written `password=Xy9!` that is
+/// also a provider's key is one secret to a caller that scrubs it. A span
 /// that leaves a part of it behind is a leak.
 pub(crate) fn scan(original: &str) -> Scan<'_> {
     let reading = Reading::new(original);

@@ -25,13 +25,17 @@ impl Resolver {
     }
 
     /// The words of what the kernel serves that `path` is, on a POSIX
-    /// machine: a device under `/dev` that is not one of the few safe to read
-    /// (`null`, `zero`, `random`, `urandom`, `tty`, the standard streams
-    /// `stdin`, `stdout`, `stderr` and descriptors 0 to 2), or anything under
-    /// `/proc` that is not one of the machine's own facts (`cpuinfo`,
-    /// `meminfo`, ...): a process's environment, memory and command line, and
-    /// its `root` and `cwd`, which lead to any file. Names compare without
-    /// case, since a Mac does not; `None` for any other path and on Windows.
+    /// machine.
+    ///
+    /// - A device under `/dev` that is not one of the few safe to read. The
+    ///   safe ones are `null`, `zero`, `random`, `urandom`, `tty`, the
+    ///   standard streams `stdin`, `stdout`, `stderr`, and descriptors 0 to 2.
+    /// - Anything under `/proc` that is not one of the machine's own facts
+    ///   (`cpuinfo`, `meminfo`, ...). That is a process's environment, memory
+    ///   and command line, and its `root` and `cwd`, which lead to any file.
+    ///
+    /// Names compare without case, since a Mac does not; `None` for any other
+    /// path and on Windows.
     ///
     /// A guard that lets reads through uses it to refuse these: they are
     /// files only by name, and what they hold is the agent's own keys.

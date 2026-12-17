@@ -1,21 +1,26 @@
 //! Judges one read or write of a path through a file API: [`judge`].
 //!
-//! A shell line shows what a shell is about to do; an agent also reads and
+//! A shell line shows what a shell is about to do. An agent also reads and
 //! writes files through a file API, and no line shows those calls. This guard
-//! takes the two things such a call has, an [`Access`] and the path as the
-//! agent wrote it, and says whether it is safe to do without asking, or risky
-//! and why.
+//! takes the two things such a call has: an [`Access`], and the path as the
+//! agent wrote it. It says whether the call is safe to do without asking, or
+//! risky and why.
 //!
 //! The path is one literal path. It is resolved by its spelling alone, by
-//! core's path model, against the [`Paths`] the caller passes: relative to
-//! the working directory, `~` as the home directory, `..` applied, and the
-//! Windows spellings (drives, shares, long paths, short names, any case)
-//! read as Windows reads them, whatever host the guard runs on. Nothing is
-//! read from the disk, so a symlink is judged by its own name, unless the
-//! caller names it with [`Paths::with_links`], and a POSIX spelling of a
-//! Windows drive (WSL's `/mnt/c`) as a folder of this machine's, unless the
-//! caller names the mount with [`Paths::with_drive_mounts`]: then a path
-//! through it is judged where it lands.
+//! core's path model, against the [`Paths`] the caller passes:
+//!
+//! - relative to the working directory;
+//! - `~` as the home directory;
+//! - `..` applied;
+//! - the Windows spellings (drives, shares, long paths, short names, any
+//!   case) read as Windows reads them, whatever host the guard runs on.
+//!
+//! Nothing is read from the disk. So a symlink is judged by its own name,
+//! unless the caller names it with [`Paths::with_links`]. And a POSIX
+//! spelling of a Windows drive (WSL's `/mnt/c`) is judged as a folder of
+//! this machine's, unless the caller names the mount with
+//! [`Paths::with_drive_mounts`]. Once named, a path through either is judged
+//! where it lands.
 //!
 //! - A **read** is safe wherever it lands, except a key or a credential, or
 //!   a file the caller named as one with [`Paths::with_secrets`]
@@ -23,12 +28,12 @@
 //!   caller lets run unasked.
 //! - A **write** (an edit, a create, an append, a rename's target) is safe
 //!   inside a workspace folder, to a temporary file and to the null device.
-//!   Anywhere else it is a finding: beyond the workspace
-//!   ([`Rule::WriteOutside`]), to a key, a startup file, a file a tool runs
-//!   on its own (`.envrc`, `.vscode/tasks.json`, `.github/workflows/*`) or the
-//!   repository's history ([`Rule::WriteSensitive`]), or to what the caller
-//!   gates with
-//!   ([`Rule::WriteProtected`]).
+//!   Anywhere else it is a finding:
+//!   - beyond the workspace ([`Rule::WriteOutside`]);
+//!   - to a key, a startup file, a file a tool runs on its own (`.envrc`,
+//!     `.vscode/tasks.json`, `.github/workflows/*`) or the repository's
+//!     history ([`Rule::WriteSensitive`]);
+//!   - to what the caller gates with ([`Rule::WriteProtected`]).
 //! - A path that is not one literal path, or that cannot be placed, is
 //!   [`Rule::Unreadable`]; one on another machine is
 //!   [`Rule::NetworkShare`].
@@ -92,15 +97,21 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 /// The rules a path is judged by. Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time, so each caller decides what to do with
+/// caller's `match` at compile time. So each caller decides what to do with
 /// the new rule. [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
-    /// Reads a key or a credential: a place core knows holds one, a path the
-    /// caller named in `Paths::secrets` (in the caller's words, even when it
-    /// is protected too), or a path under either. Not the repository's
-    /// history, not a shell startup file and not a protected path: reading
-    /// those is safe.
+    /// Reads a key or a credential.
+    ///
+    /// That is a read of any of:
+    ///
+    /// - a place core knows holds one;
+    /// - a path the caller named in `Paths::secrets`, told in the caller's
+    ///   words, even when it is protected too;
+    /// - a path under either.
+    ///
+    /// Not the repository's history, not a shell startup file and not a
+    /// protected path: reading those is safe.
     ReadSecret,
     /// Writes beyond the workspace: outside it, a system folder, the home
     /// directory, the workspace folder itself, a disk.
@@ -176,8 +187,8 @@ pub const MAX_PATH_LEN: usize = 4096;
 pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
     let found = judge_on(access, path, paths);
     // With a link, a drive mount or a Windows home named, the path is also
-    // judged on each other set of the paths (`Paths::also_judged_on`), and
-    // every finding of each is kept: naming what only the disk can say never
+    // judged on each other set of the paths (`Paths::also_judged_on`). Every
+    // finding of each is kept, so naming what only the disk can say never
     // makes an answer less serious.
     let others = paths.also_judged_on();
     if others.is_empty() {
@@ -233,17 +244,16 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
         // A link the caller named may land on a share.
         share |= resolver.lands_on_share(*reading, flavour);
         // The plain spelling is the last reading. A share of a disk (`C$`)
-        // that is not the caller's own is read as the disk it may be, and
-        // what it holds there is not where the share is: the caller's own
+        // that is not the caller's own is read as the disk it may be. What
+        // it holds there is not where the share is. It is the caller's own
         // place only if the share as spelled is.
         inside |= at + 1 == readings.len()
             && is_the_callers(&place)
             && !resolver.on_foreign_disk_share(*reading, flavour);
         // A secret the caller named, read as the one literal path a file API
-        // takes: a bracket is a character of its name (`app/[id]/x.json`),
-        // and a path also protected is protected to the resolver, so a
-        // write keeps its protected rule there and a read is a read of the
-        // secret.
+        // takes. A bracket is a character of its name (`app/[id]/x.json`).
+        // A path also protected is protected to the resolver. So a write
+        // keeps its protected rule there, and a read is a read of the secret.
         let named = resolver.named_secret(*reading, flavour);
         // A write to a secret is `write_sensitive`, after the rule of the
         // place below: a path both protected and secret is a write to both,
@@ -379,9 +389,12 @@ fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
 }
 
 /// The spellings the path can mean, the one the agent most likely meant
-/// first: a `~` at the start is the home directory (agents write it meaning
-/// home), and also a folder named `~` in the working directory, since a file
-/// API may not expand it. `Err` says why the path is not one literal path.
+/// first.
+///
+/// A `~` at the start is the home directory, since agents write it meaning
+/// home. It is also a folder named `~` in the working directory, since a
+/// file API may not expand it. `Err` says why the path is not one literal
+/// path.
 fn readings(path: &str, flavour: Flavour) -> Result<Vec<Spelling<'_>>, &'static str> {
     if path.is_empty() {
         return Err("is empty");

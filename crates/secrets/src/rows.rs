@@ -70,8 +70,10 @@ struct Spec {
     /// written in escapes.
     raw: bool,
     /// Whether a match that is no hit lets the search go on one character
-    /// after its start and not after its end: for a row whose matches are
-    /// short and whose check can reject a decoy that hides a real token.
+    /// after its start, and not after its end.
+    ///
+    /// It is for a row whose matches are short, and whose check can reject a
+    /// decoy that hides a real token.
     rescan: bool,
 }
 
@@ -223,10 +225,10 @@ fn run(
             break;
         };
         let whole = captures.get(0).map_or(at..at, |m| m.start()..m.end());
-        // Where the search goes on: after the match, or, when the match is
-        // no hit and the row is told to rescan, one character after its
-        // start, so a decoy cannot swallow a real token that overlaps it or
-        // follows it. A match is short, so the cost stays linear.
+        // Where the search goes on: after the match. When the match is no
+        // hit and the row is told to rescan, it goes on one character after
+        // its start. So a decoy cannot swallow a real token that overlaps it
+        // or follows it. A match is short, so the cost stays linear.
         let past = if whole.end > whole.start {
             whole.end
         } else {
@@ -306,10 +308,10 @@ fn telegram(candidate: &Candidate<'_>) -> bool {
 /// Up to three letters or digits may touch its front: a decoy match
 /// (`NMTIz…`) starts one letter too early, and that letter must not hide the
 /// token that begins after it. Four or more are a longer id of which this
-/// is only a tail (an id's digits come in groups of four characters), and a
+/// is only a tail (an id's digits come in groups of four characters). A
 /// letter or digit after it is a longer third part. Only the run of letters
-/// and digits counts: the base64url of an id made of digits never holds `_`
-/// or `-`, so one that touches the token proves it is not the tail of a
+/// and digits counts. The base64url of an id made of digits never holds `_`
+/// or `-`. So one that touches the token proves it is not the tail of a
 /// longer id (`token_…`, `my-bot-…`), and the run stops there.
 fn discord_bot(candidate: &Candidate<'_>) -> bool {
     let glued = candidate

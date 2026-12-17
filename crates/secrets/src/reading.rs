@@ -3,11 +3,14 @@
 //! A secret written `ghp_Abc…`, `AKIA%41…` or with a zero-width space in
 //! the middle is the same secret to whatever reads it next, so it is judged as
 //! the same one. Before the table is run, a text is read into a second one:
-//! an escape that stands for a printable ASCII character is that character
-//! (`%41`, `\x41`, `A`, `\u{41}`, `&#65;`, `&#x41;`), and a character
-//! that shows nothing (a zero-width space or joiner, a byte order mark, a
-//! soft hyphen) is dropped. The table runs over the second text, and each
-//! range found is carried back to the first, covering the whole escape.
+//!
+//! - an escape that stands for a printable ASCII character is that
+//!   character (`%41`, `\x41`, `A`, `\u{41}`, `&#65;`, `&#x41;`);
+//! - a character that shows nothing is dropped: a zero-width space or
+//!   joiner, a byte order mark, a soft hyphen.
+//!
+//! The table runs over the second text. Each range found is carried back to
+//! the first, covering the whole escape.
 //!
 //! Only escapes of printable ASCII are read, so no line end is made and no
 //! character is made that the text did not already hold a spelling of.

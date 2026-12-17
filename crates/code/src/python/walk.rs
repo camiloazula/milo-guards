@@ -10,10 +10,15 @@ use super::node_kinds;
 use super::tables::{DUNDERS, HOLDERS, METHODS};
 use super::Reader;
 
-/// Whether `mode` is a mode `open` takes: the letters `r`, `w`, `x`, `a`, `b`,
-/// `t`, `+` and `U`, each once, one of `r`, `w`, `x` and `a` (or a `U`
-/// alone), and not both `b` and `t`. `Path.open` raises on anything else
-/// before it opens a file.
+/// Whether `mode` is a mode `open` takes.
+///
+/// A mode holds:
+///
+/// - the letters `r`, `w`, `x`, `a`, `b`, `t`, `+` and `U`, each once;
+/// - one of `r`, `w`, `x` and `a`, or a `U` alone;
+/// - not both `b` and `t`.
+///
+/// `Path.open` raises on anything else before it opens a file.
 pub(super) fn is_open_mode(mode: &str) -> bool {
     let letters: Vec<char> = mode.chars().collect();
     let distinct = letters
@@ -44,9 +49,11 @@ pub(super) fn opens_for_writing(literal: &str) -> bool {
 }
 
 /// A string literal's text with its escapes read, as Python reads a string
-/// that is not raw: `\n`, `\x41`, `é`, octal, and a backslash before
-/// anything else stays. `None` when an escape is not decoded (`\N{NAME}`, a
-/// `\x` or `\u` without its digits, a number that is no character): the
+/// that is not raw.
+///
+/// It reads `\n`, `\x41`, `é` and octal, and a backslash before anything
+/// else stays. It is `None` when an escape is not decoded: `\N{NAME}`, a
+/// `\x` or `\u` without its digits, a number that is no character. The
 /// string is then only known when it runs.
 pub(super) fn unescape(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());

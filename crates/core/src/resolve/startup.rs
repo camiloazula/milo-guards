@@ -9,21 +9,28 @@ use crate::spelling::glob::Dotglob;
 pub(super) const STARTUP_WORDS: &str = "a file a tool runs on its own";
 
 /// Places in a workspace that something runs on its own, without anyone
-/// typing a command: an editor opens its tasks, direnv loads `.envrc` on
-/// `cd`, git runs hooks, CI runs its workflows with the repository's secrets,
-/// a container builds from its folder, an editor starts the servers an MCP
-/// file names. Each is a run of names and whether it is a folder (everything
-/// below it counts, and a pattern can go below it). They are found at any
-/// depth below a workspace folder, as a `.git` is, and compared as every
-/// sensitive name is: without case, by Windows short name on Windows.
+/// typing a command.
+///
+/// - An editor opens its tasks.
+/// - direnv loads `.envrc` on `cd`.
+/// - git runs hooks.
+/// - CI runs its workflows with the repository's secrets.
+/// - A container builds from its folder.
+/// - An editor starts the servers an MCP file names.
+///
+/// Each is a run of names and whether it is a folder. For a folder,
+/// everything below it counts, and a pattern can go below it. They are found
+/// at any depth below a workspace folder, as a `.git` is. They compare as
+/// every sensitive name does: without case, by Windows short name on
+/// Windows.
 ///
 /// A write to one plants code that runs later, so it is `Sensitive`; a read
 /// is the agent's everyday work. A file that only runs when someone asks for
-/// it (`Makefile`, `justfile`, `package.json`, `.cargo/config.toml`) is not
-/// here: a person types the command that runs it, and the line that does is
-/// judged then. This lists the places known to run code; it is not a proof
-/// that nowhere else does (`.vscode/settings.json` and a tool's own config
-/// are not in it).
+/// it is not here: `Makefile`, `justfile`, `package.json`,
+/// `.cargo/config.toml`. A person types the command that runs it, and the
+/// line that does is judged then. This lists the places known to run code.
+/// It is not a proof that nowhere else does: `.vscode/settings.json` and a
+/// tool's own config are not in it.
 pub(super) const STARTUP: &[(&[&str], bool)] = &[
     // An editor's tasks and launch configurations, and the servers it starts.
     (&[".vscode", "tasks.json"], false),
@@ -136,12 +143,13 @@ pub(super) fn bare(part: &str) -> bool {
     part.bytes().all(|b| matches!(b, b'*' | b'?'))
 }
 
-/// Whether the path `folder` (for a pattern, the folder before its first
-/// wildcard part, with `tail` the pattern's parts from there) is a place on
-/// the [`STARTUP`] list: one of its places is among its names, or a pattern
-/// can pick one below it. `below` asks for more: that a write can replace
-/// anything below the path, so a path that ends in the first names of a place
-/// holds it.
+/// Whether the path `folder` is a place on the [`STARTUP`] list.
+///
+/// For a pattern, `folder` is the folder before its first wildcard part, and
+/// `tail` the pattern's parts from there. It is on the list when one of its
+/// places is among its names, or a pattern can pick one below it. `below`
+/// asks for more: that a write can replace anything below the path. Then a
+/// path that ends in the first names of a place holds it.
 pub(super) fn runs_on_its_own(
     folder: &Loc,
     tail: Option<&[String]>,
@@ -193,9 +201,9 @@ pub(super) fn runs_on_its_own(
                             pattern_matches(part, name, flavour, hidden, windows)
                         };
                         // The pattern starts where the names end, so it reads the
-                        // rest of the place from its first part; from above the
-                        // place it can go down any number of folders first, and
-                        // a pattern of nothing but wildcards (`src/*`) takes
+                        // rest of the place from its first part. From above the
+                        // place it can go down any number of folders first. A
+                        // pattern of nothing but wildcards (`src/*`) takes
                         // whatever is there without naming a place.
                         // Every start is read from one table (see
                         // [`picks_from_each`]), so a long pattern costs time

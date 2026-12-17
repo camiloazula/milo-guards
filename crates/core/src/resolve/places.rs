@@ -40,8 +40,10 @@ impl Resolver {
     }
 
     /// As [`place`](Self::place), for a pattern that may match hidden names
-    /// when `hidden` is set: the shell has `dotglob` (or `globdots`, or
-    /// `GLOBIGNORE`) on, so a wildcard matches a leading dot as it does on
+    /// when `hidden` is set.
+    ///
+    /// `hidden` means the shell has `dotglob` (or `globdots`, or
+    /// `GLOBIGNORE`) on. So a wildcard matches a leading dot, as it does on
     /// the `Windows` flavour. `hidden` changes nothing on `Windows`, whose
     /// wildcards always do, and nothing for a path without a wildcard.
     #[must_use]
@@ -52,12 +54,15 @@ impl Resolver {
     }
 
     /// As [`place_hidden`](Self::place_hidden), for a path something is
-    /// written *into* (a copy's destination, a redirect's target): a folder
-    /// that merely holds a protected path is not a write of that path, so it
-    /// is not `Protected`, where `place_hidden` answers `Protected` for it.
+    /// written *into*, such as a copy's destination or a redirect's target.
+    ///
+    /// A folder that merely holds a protected path is not a write of that
+    /// path. So it is not `Protected` here, where `place_hidden` answers
+    /// `Protected` for it.
+    ///
     /// A file a tool runs on its own (see [`startup`](Self::startup)) is
-    /// `Sensitive` with [`Sensitivity::Startup`]: writing it plants code, so
-    /// a path that only a write reaches says so, and a delete or a read, which
+    /// `Sensitive` with [`Sensitivity::Startup`]: writing it plants code. So
+    /// a path that only a write reaches says so. A delete or a read, which
     /// use [`place`](Self::place), do not. Everything else is the same.
     #[must_use]
     pub fn place_into(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
@@ -69,10 +74,11 @@ impl Resolver {
     }
 
     /// As [`place_hidden`](Self::place_hidden), for what acts on a name
-    /// itself (a delete, a rename, `unlink`): a path that ends at a link the
-    /// caller named is the link, not what it points to, and a pattern reads
-    /// the links it can pick as names. Without a link named it is
-    /// `place_hidden`.
+    /// itself: a delete, a rename, `unlink`.
+    ///
+    /// A path that ends at a link the caller named is the link, not what it
+    /// points to. A pattern reads the links it can pick as names. Without a
+    /// link named it is `place_hidden`.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]
@@ -92,16 +98,19 @@ impl Resolver {
         .0
     }
 
-    /// The words of a file a tool runs on its own that a write to `path` is,
-    /// in a workspace folder, at any depth: `.vscode/tasks.json`, `.envrc`,
-    /// `.husky/pre-commit`, `.github/workflows/ci.yml`... (the list is
-    /// `STARTUP`). A pattern that can pick one is one too. `None` for any
-    /// other path, and for one that is already something else (the
-    /// repository's history, a protected path, a key, beyond the workspace):
-    /// what those are is their own place's to say. Names compare as the
-    /// sensitive places do: without case on every host, by Windows short name
-    /// on Windows. Reading one is the agent's everyday work and is not
-    /// judged here.
+    /// The words of a file a tool runs on its own that a write to `path` is.
+    ///
+    /// Such a file is in a workspace folder, at any depth:
+    /// `.vscode/tasks.json`, `.envrc`, `.husky/pre-commit`,
+    /// `.github/workflows/ci.yml`... The list is `STARTUP`. A pattern that
+    /// can pick one is one too.
+    ///
+    /// It is `None` for any other path. It is `None` too for one that is
+    /// already something else: the repository's history, a protected path, a
+    /// key, beyond the workspace. What those are is their own place's to say.
+    /// Names compare as the sensitive places do: without case on every host,
+    /// by Windows short name on Windows. Reading one is the agent's everyday
+    /// work and is not judged here.
     #[must_use]
     pub fn startup(
         &self,
@@ -115,11 +124,13 @@ impl Resolver {
     }
 
     /// As [`startup`](Self::startup), for a write that can replace anything
-    /// below `path` (a recursive copy): a folder that holds one counts too,
-    /// when the path itself ends in the first names of a place on the list
-    /// (`.github` holds `.github/workflows`, `.vscode` holds
-    /// `.vscode/tasks.json`). A workspace folder or any other folder holds
-    /// some below it that a name cannot tell, so it does not count.
+    /// below `path`, such as a recursive copy.
+    ///
+    /// A folder that holds one counts too, when the path itself ends in the
+    /// first names of a place on the list. So `.github` holds
+    /// `.github/workflows`, and `.vscode` holds `.vscode/tasks.json`. A
+    /// workspace folder or any other folder holds some below it that a name
+    /// cannot tell, so it does not count.
     #[must_use]
     pub fn startup_below(
         &self,
@@ -132,16 +143,17 @@ impl Resolver {
             .1
     }
     /// `holding` says whether a harmless folder that holds a protected path
-    /// is judged as that path. `writes` says whether the path is written,
-    /// and then the words of a file a tool runs on its own come with the
-    /// place when it is the workspace's own (for every reading, if any gives
-    /// them: the most serious place wins, and only an `Inside` one has them).
+    /// is judged as that path. `writes` says whether the path is written.
+    /// Then the words of a file a tool runs on its own come with the place,
+    /// when it is the workspace's own. They come for every reading, if any
+    /// gives them: the most serious place wins, and only an `Inside` one has
+    /// them.
     ///
     /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`)
-    /// is judged as every way that part can be read, `.` and `..` as well as
-    /// a name, and the most serious place wins: an old shell (bash 3.2, dash)
-    /// expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`, and the guard cannot
-    /// know which shell runs the line.
+    /// is judged as every way that part can be read: `.` and `..` as well as
+    /// a name. The most serious place wins. An old shell (bash 3.2, dash)
+    /// expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`, and the guard
+    /// cannot know which shell runs the line.
     pub(super) fn place_as(
         &self,
         path: Spelling<'_>,
@@ -255,10 +267,11 @@ impl Resolver {
         places
     }
 
-    /// The places one spelling of a path lands: where it is read as written,
-    /// and, for a pattern whose parts can pick a drive in a mount, where
-    /// each such drive lands with the rest of the pattern (see `mount`), so
-    /// the most serious wins.
+    /// The places one spelling of a path lands, so the most serious wins.
+    ///
+    /// It lands where it is read as written. A pattern whose parts can pick
+    /// a drive in a mount also lands where each such drive lands, with the
+    /// rest of the pattern (see `mount`).
     pub(super) fn place_one(
         &self,
         path: Spelling<'_>,
@@ -373,10 +386,11 @@ impl Resolver {
         }
     }
 
-    /// Where a path cut at `cut` lands. `named` is the secret the caller named
-    /// that the spelling it was cut from names read literally, `None` for a
-    /// reading through a drive a pattern picks, and `text` its text (the
-    /// pattern's, for its shape).
+    /// Where a path cut at `cut` lands.
+    ///
+    /// `named` is the secret the caller named that the spelling it was cut
+    /// from names, read literally. It is `None` for a reading through a drive
+    /// a pattern picks. `text` is its text: the pattern's, for its shape.
     pub(super) fn place_cut(
         &self,
         cut: &Cut,
@@ -428,9 +442,11 @@ impl Resolver {
     }
 
     /// Where a path is cut at its first wildcard part, for each place it
-    /// lands (see [`landings`](Self::landings)): the location before it (the
-    /// whole path when there is none), and, for a pattern, the text of each
-    /// part from there on. `None` among them for a landing past the budget.
+    /// lands (see [`landings`](Self::landings)).
+    ///
+    /// A cut is the location before that part, or the whole path when there
+    /// is none. For a pattern it also holds the text of each part from there
+    /// on. `None` among them is a landing past the budget.
     ///
     /// Each part holding a wildcard stands for one entry, so a `..` after it
     /// (`src/*/../../x`) still climbs; what a pattern matches lies in the
@@ -496,21 +512,27 @@ impl Resolver {
         cuts
     }
 
-    /// Every place `path` lands, each a landing: with its `..` applied, and
-    /// each drive in a mount read as the drive (see `mount`); and, for a
-    /// relative POSIX path on Windows, also walked from each drive mount's
-    /// folder above the drive (Git Bash's `..` from `C:\` is `/`, where a
-    /// Windows program's is `C:\`). With a link named (see `land`), walked
-    /// part by part, a `..` after a link climbing from where it points (as a
-    /// system opens a path, and a shell's `cd -P` goes); walked with its
-    /// `..` applied to the text first (as Windows applies them, and a shell's
-    /// `cd` goes); and, for each `..` after the first link, with the `..`
-    /// before it applied to the text and the rest walked (a `cd` the shell
-    /// went to by the text, then a path opened from there). The guard does
-    /// not know which program reads it, so each is a place the path may
-    /// land. Without a mount or a link named, only the path as spelled, its
-    /// `..` applied. `None` among them for a landing that cannot be
-    /// finished.
+    /// Every place `path` lands, each a landing.
+    ///
+    /// The guard does not know which program reads the path, so each of
+    /// these is a place it may land:
+    ///
+    /// - The path with its `..` applied, and each drive in a mount read as
+    ///   the drive (see `mount`).
+    /// - For a relative POSIX path on Windows, the path walked from each
+    ///   drive mount's folder above the drive. Git Bash's `..` from `C:\` is
+    ///   `/`, where a Windows program's is `C:\`.
+    /// - With a link named (see `land`), the path walked part by part. A
+    ///   `..` after a link climbs from where it points, as a system opens a
+    ///   path and a shell's `cd -P` goes.
+    /// - With a link named, the path walked with its `..` applied to the text
+    ///   first, as Windows applies them and a shell's `cd` goes.
+    /// - With a link named, for each `..` after the first link, the path with
+    ///   the `..` before it applied to the text and the rest walked. That is a
+    ///   `cd` the shell went to by the text, then a path opened from there.
+    ///
+    /// Without a mount or a link named, it is only the path as spelled, its
+    /// `..` applied. `None` among them is a landing that cannot be finished.
     pub(super) fn landings(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Landed>> {
         let spelled = self.locate_dots(path, flavour, false);
         if !self.landing {
@@ -622,10 +644,11 @@ impl Resolver {
     }
 
     /// The readings of a pattern cut at `cut` whose parts can pick a drive
-    /// in a mount below the folder it starts in (see `mount`): each where
-    /// the drive lands, with what is left of the pattern there; `None` for
-    /// one past the budget. Empty for a path that is no pattern, and when no
-    /// mount is named.
+    /// in a mount below the folder it starts in (see `mount`).
+    ///
+    /// Each is where the drive lands, with what is left of the pattern
+    /// there. `None` is one past the budget. It is empty for a path that is
+    /// no pattern, and when no mount is named.
     /// [`picked`](Self::picked), of the drives in a mount alone: a link a
     /// pattern can pick is read as a name.
     pub(super) fn picked_drives(

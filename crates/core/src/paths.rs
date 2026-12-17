@@ -50,24 +50,34 @@ pub struct Paths {
     /// workspace folder, as reading a key core knows of is. See [`Secret`]
     /// for what is not.
     pub secrets: Vec<Secret>,
-    /// The folders this machine's POSIX paths show each Windows drive in, as
-    /// a folder named for its letter: `/mnt` on WSL (`/mnt/c` is `C:\`, or
-    /// the `root` WSL's `automount` setting names), `/` in Git Bash and MSYS2
-    /// (`/c`), `/cygdrive` in Cygwin. A POSIX path through one is also placed
-    /// where the drive's path lands. Each is an absolute POSIX path (from
-    /// `/`; its empty and `.` parts are dropped, so `//mnt/./` is `/mnt`):
-    /// any other spelling (empty, relative, from `~`, a Windows path) names
-    /// no mount, as a [`Secret`] that names nothing is none. Empty from
-    /// [`Paths::new`]: add to it with [`Paths::with_drive_mounts`].
+    /// The folders this machine's POSIX paths show each Windows drive in.
+    ///
+    /// Each drive is a folder named for its letter in one of them:
+    ///
+    /// - `/mnt` on WSL: `/mnt/c` is `C:\`. WSL's `automount` setting may
+    ///   name another `root`.
+    /// - `/` in Git Bash and MSYS2: `/c`.
+    /// - `/cygdrive` in Cygwin.
+    ///
+    /// A POSIX path through one is also placed where the drive's path lands.
+    /// Each is an absolute POSIX path, from `/`. Its empty and `.` parts are
+    /// dropped, so `//mnt/./` is `/mnt`. Any other spelling (empty, relative,
+    /// from `~`, a Windows path) names no mount, as a [`Secret`] that names
+    /// nothing is none. Empty from [`Paths::new`]: add to it with
+    /// [`Paths::with_drive_mounts`].
     pub drive_mounts: Vec<PathBuf>,
     /// The user's Windows home directory, on a machine whose `home` is not
-    /// one (WSL): its keys and credentials are judged as a Windows home's
-    /// are, and the folder itself as a home directory. Spelled as Windows
-    /// spells it, from a drive (`C:\Users\me`), or through a drive mount
-    /// the caller names (`/mnt/c/Users/me`); any other spelling (a relative
-    /// one, `Users\me`, or `/mnt/c/Users/me` with no mount named) names no
-    /// Windows home. `None` from [`Paths::new`]: set it with
-    /// [`Paths::with_windows_home`].
+    /// one (WSL).
+    ///
+    /// Its keys and credentials are judged as a Windows home's are, and the
+    /// folder itself as a home directory. It is spelled in one of two ways:
+    ///
+    /// - as Windows spells it, from a drive (`C:\Users\me`);
+    /// - through a drive mount the caller names (`/mnt/c/Users/me`).
+    ///
+    /// Any other spelling names no Windows home: a relative one, `Users\me`,
+    /// or `/mnt/c/Users/me` with no mount named. `None` from [`Paths::new`]:
+    /// set it with [`Paths::with_windows_home`].
     pub windows_home: Option<PathBuf>,
     /// The links the caller has resolved, each a link and where it points: a
     /// path through one is placed where it lands. See [`Links`] and [`Link`].
@@ -77,32 +87,43 @@ pub struct Paths {
 /// A link the caller found, and where it points: a symbolic link, a
 /// junction, or any other name the system follows to another place.
 ///
-/// The guard reads no disk, so it cannot tell a link from a folder; a caller
-/// that can names the links it found in the workspace folders, and a path
-/// through one is placed where it lands. A write through a link into a
-/// protected or a sensitive place is judged as a write there, and a read
-/// through one to a key as a read of the key. A guard judges a path both as
+/// The guard reads no disk, so it cannot tell a link from a folder. A caller
+/// that can names the links it found in the workspace folders. A path
+/// through one is then placed where it lands. A write through a link into a
+/// protected or a sensitive place is judged as a write there. A read through
+/// one to a key is judged as a read of the key. A guard judges a path both as
 /// it is spelled and where it lands, and keeps every finding of both, so
 /// naming a link never takes a finding away.
 ///
 /// `path` is spelled the way the workspace folders are: absolute, and
 /// canonical or as the user wrote it, like the rest of [`Paths`]. One that
-/// starts with `~` is read from the home directory, and any other relative
-/// one from the first workspace folder (from the home directory when there
-/// is none), never from the working directory, which a caller may change
-/// from one call to the next. An empty `path` names nothing. A link below
-/// another may be named through the first link or where that one lands.
-/// The struct is `#[non_exhaustive]`, so a field added later (whether the
-/// link is to a file or a folder) does not break a caller: build one with
-/// [`Link::new`] or [`Link::unknown`]. `target` is the link's own text,
-/// absolute or relative to the folder the link is in (`../../.ssh`),
-/// spelled as the machine spells paths: a POSIX path on a POSIX machine
-/// (WSL's links on a mounted drive included), a Windows one on Windows, where the raw forms a junction holds are read
-/// too (`\??\C:\x`, `\\?\C:\x`, a share). A target the guard cannot place
-/// (empty, longer than any system keeps, a volume or a device name), a link
-/// the caller could not read ([`Link::unknown`]), a link named twice with
-/// two targets, and a link the guard cannot place among the others (see
-/// [`Links`]) make every path through it one only known when it runs.
+/// starts with `~` is read from the home directory. Any other relative one
+/// is read from the first workspace folder, or from the home directory when
+/// there is none. It is never read from the working directory, which a
+/// caller may change from one call to the next. An empty `path` names
+/// nothing. A link below another may be named through the first link or
+/// where that one lands.
+///
+/// The struct is `#[non_exhaustive]`, so a field added later does not break
+/// a caller. Such a field might say whether the link is to a file or a
+/// folder. Build one with [`Link::new`] or [`Link::unknown`].
+///
+/// `target` is the link's own text, absolute or relative to the folder the
+/// link is in (`../../.ssh`). It is spelled as the machine spells paths:
+///
+/// - a POSIX path on a POSIX machine, WSL's links on a mounted drive
+///   included;
+/// - a Windows one on Windows, where the raw forms a junction holds are
+///   read too (`\??\C:\x`, `\\?\C:\x`, a share).
+///
+/// Every path through a link is one only known when it runs, when the link
+/// is any of:
+///
+/// - a link whose target the guard cannot place: empty, longer than any
+///   system keeps, a volume or a device name;
+/// - a link the caller could not read ([`Link::unknown`]);
+/// - a link named twice with two targets;
+/// - a link the guard cannot place among the others (see [`Links`]).
 ///
 /// ```
 /// use milo_guards_core::{Link, Paths};
@@ -146,32 +167,42 @@ impl Link {
 
 /// The links the caller has resolved.
 ///
-/// The list is kept as given, and shared by every copy of the [`Paths`]. The
-/// guards read it as a tree of names, which is built the first time a guard
-/// judges with these directories, once, and kept with the list for every
-/// later call and every copy: a guard's call then costs a few lookups for
-/// each part of a path, however many links are named. The tree is built for
-/// every field of the [`Paths`] but the working directory, which a caller
-/// may change from call to call at no cost; a builder (`with_...`) builds it
-/// again on first use, and a guard handed [`Paths`] whose other fields were
-/// set by hand since builds its own for each call. Naming links one at a
-/// time (`with_links([link])` in a loop) costs the same as naming them in
-/// one call.
+/// The list is kept as given, and shared by every copy of the [`Paths`].
 ///
-/// The tree keeps about 1.1 KB of memory for each link (measured for
-/// package-manager links of six parts each and targets of four), and its
-/// build takes about 3 KB and 7 to 10 microseconds for each while it runs,
-/// in time linear in the parts of the links' names and targets, and a
-/// counted amount of work for each: a caller that starts a process for each
-/// tool call builds it on every call. Past [`MOST_LINKS`] links, past
-/// [`MOST_LINK_PARTS`] parts of their names and targets, or past the work
-/// the build may spend, the guard holds none of them, and every path is
-/// only known when it runs. At the bound of parts a build takes about a
-/// second and 440 MB at the most (links 60 folders deep, each in folders of
-/// its own), and 0.75 seconds and 285 MB for 104,000 package-manager links; a link it cannot place
-/// among the others (one named through more than eight links named through
-/// links, or through a link it cannot place) makes the paths through it so,
-/// whatever the order of the list.
+/// The guards read it as a tree of names. The tree is built once, the first
+/// time a guard judges with these directories. It is kept with the list for
+/// every later call and every copy. A guard's call then costs a few lookups
+/// for each part of a path, however many links are named.
+///
+/// The tree is built for every field of the [`Paths`] but the working
+/// directory, which a caller may change from call to call at no cost. A
+/// builder (`with_...`) builds it again on first use. A guard handed
+/// [`Paths`] whose other fields were set by hand since builds its own for
+/// each call. Naming links one at a time (`with_links([link])` in a loop)
+/// costs the same as naming them in one call.
+///
+/// The tree keeps about 1.1 KB of memory for each link. That was measured
+/// for package-manager links of six parts each and targets of four. While
+/// the build runs it takes about 3 KB and 7 to 10 microseconds for each
+/// link. Its time is linear in the parts of the links' names and targets,
+/// with a counted amount of work for each. A caller that starts a process
+/// for each tool call builds it on every call.
+///
+/// The guard holds none of the links, and every path is only known when it
+/// runs, past any of these bounds:
+///
+/// - [`MOST_LINKS`] links;
+/// - [`MOST_LINK_PARTS`] parts of their names and targets;
+/// - the work the build may spend.
+///
+/// At the bound of parts a build takes about a second and 440 MB at the
+/// most, for links 60 folders deep, each in folders of its own. It takes
+/// 0.75 seconds and 285 MB for 104,000 package-manager links.
+///
+/// A link the guard cannot place among the others makes the paths through
+/// it only known when it runs, whatever the order of the list. Such a link
+/// is named through more than eight links named through links, or through a
+/// link the guard cannot place.
 #[derive(Debug, Clone, Default)]
 pub struct Links {
     /// Shared, so that copying the directories copies no link.
@@ -185,8 +216,10 @@ pub struct Links {
 pub const MOST_LINKS: usize = crate::resolve::MOST_LINKS;
 
 /// The most parts the names and targets of the links the guards hold may
-/// have, all together, a part counting once more for each 64 bytes in it:
-/// past it, every path is only known when it runs. A package manager's link
+/// have, all together.
+///
+/// A part counts once more for each 64 bytes in it. Past the bound, every
+/// path is only known when it runs. A package manager's link
 /// (`/home/me/work/repo/node_modules/pkg` to
 /// `.pnpm/pkg@1.0.0/node_modules/pkg`) has ten.
 pub const MOST_LINK_PARTS: usize = crate::resolve::MOST_PARTS;
@@ -265,13 +298,14 @@ impl<'a> IntoIterator for &'a Links {
 /// it sits in. The resolver answers `Place::Protected` with the caller's
 /// words for it.
 ///
-/// The caller says whether it protects a file or a folder, which costs the
-/// guard no I/O and lets a pattern be read the right way: only a folder can
+/// The caller says whether it protects a file or a folder. That costs the
+/// guard no I/O, and lets a pattern be read the right way. Only a folder can
 /// have more below it, so `**/*.rs` goes into a protected folder and not past
-/// a protected file. Build one with [`Protected::file`] or
-/// [`Protected::folder`], and choose `folder` when unsure: a folder marked as
-/// a file opens patterns below its name, where a file marked as a folder only
-/// adds noise.
+/// a protected file.
+///
+/// Build one with [`Protected::file`] or [`Protected::folder`]. Choose
+/// `folder` when unsure: a folder marked as a file opens patterns below its
+/// name, where a file marked as a folder only adds noise.
 ///
 /// ```
 /// use milo_guards_core::{Paths, Protected};
@@ -308,25 +342,28 @@ pub enum ProtectedKind {
 /// A file or folder the caller knows holds a secret, and what a reason
 /// calls it.
 ///
-/// Core knows where keys and credentials live (SSH keys, cloud logins, the
-/// system's password hashes), not a project's own: an `.env` file, a token
-/// a tool keeps in the workspace, a browser's cookie store, a password
-/// vault. A caller that knows which files hold secrets on this machine names
-/// them here, and the resolver answers `Place::Sensitive` with
-/// `Sensitivity::Secret` and the caller's words for each, so a guard judges a
-/// read of one as it judges a read of a key: the shell guard's and the file
-/// guard's `read_secret`, and the shell guard's `send_secret`.
+/// Core knows where keys and credentials live: SSH keys, cloud logins, the
+/// system's password hashes. It does not know a project's own secrets: an
+/// `.env` file, a token a tool keeps in the workspace, a browser's cookie
+/// store, a password vault. A caller that knows which files hold secrets on
+/// this machine names them here.
 ///
-/// The path is spelled the way the workspace folders are (absolute, and
-/// canonical or as the user wrote it, like the rest of [`Paths`]), and is
+/// The resolver answers `Place::Sensitive` with `Sensitivity::Secret` and
+/// the caller's words for each. So a guard judges a read of one as it judges
+/// a read of a key: the shell guard's and the file guard's `read_secret`,
+/// and the shell guard's `send_secret`.
+///
+/// The path is spelled the way the workspace folders are: absolute, and
+/// canonical or as the user wrote it, like the rest of [`Paths`]. It is
 /// compared as a protected path is: without case on every host, in either
 /// Unicode canonical spelling, by a Windows short name. It covers the path
 /// itself and everything under it, and wins over a workspace folder it sits
-/// in. A path the caller names both protected and secret is
-/// `Place::Protected` to the resolver, so a write or a delete of it keeps its
-/// protected finding, and a read of it is still a read of the secret: a
-/// guard asks [`Resolver::named_secret`](crate::Resolver::named_secret) for
-/// it.
+/// in.
+///
+/// A path the caller names both protected and secret is `Place::Protected`
+/// to the resolver. So a write or a delete of it keeps its protected
+/// finding. A read of it is still a read of the secret: a guard asks
+/// [`Resolver::named_secret`](crate::Resolver::named_secret) for it.
 ///
 /// Build one with [`Secret::file`] or [`Secret::folder`]. As for
 /// [`Protected`], only a folder has something below its name for a pattern
@@ -334,26 +371,26 @@ pub enum ProtectedKind {
 ///
 /// What it does not make a finding, as for core's own secrets:
 ///
-/// - a recursive read or copy of a folder that holds one (`grep -r KEY .`,
-///   `tar czf x.tgz .`, `cp -r . /tmp/b`) is safe to the shell guard's
-///   `judge`, which names only the home directory, a folder holding it
-///   and the root of a disk; its `effect` answers `ReadsOnly(Reach::Beyond)`
-///   for a line that only reads so (`grep -r KEY .`, where the archive and
-///   the copy are `Changes`). Once a secret is named inside the workspace, every reader that
-///   walks the working directory answers `Beyond` so: `git status`, `git
-///   log`, `git diff`, `git ls-files` and the rest of git, `find .`, `ls -R`,
-///   `rg`, `fd`, `Get-ChildItem -Recurse`;
-/// - a folder handed whole to a sender (`scp -r app host:`), for the same
-///   reason;
-/// - a one-level listing handed to a reader (`ls | xargs cat`, `ls -a |
+/// - A recursive read or copy of a folder that holds one (`grep -r KEY .`,
+///   `tar czf x.tgz .`, `cp -r . /tmp/b`). It is safe to the shell guard's
+///   `judge`, which names only the home directory, a folder holding it and
+///   the root of a disk. Its `effect` answers `ReadsOnly(Reach::Beyond)` for
+///   a line that only reads so (`grep -r KEY .`); the archive and the copy
+///   are `Changes`. Once a secret is named inside the workspace, every
+///   reader that walks the working directory answers `Beyond` so: `git
+///   status`, `git log`, `git diff`, `git ls-files` and the rest of git,
+///   `find .`, `ls -R`, `rg`, `fd`, `Get-ChildItem -Recurse`.
+/// - A folder handed whole to a sender (`scp -r app host:`), for the same
+///   reason.
+/// - A one-level listing handed to a reader: `ls | xargs cat`, `ls -a |
 ///   xargs cat`, `ls deploy | xargs -I{} cat deploy/{}`, PowerShell's
-///   `Get-ChildItem | Get-Content`): the guard reads the listed folder as the
-///   folder, not as each name in it, so these are safe and `effect` says
+///   `Get-ChildItem | Get-Content`. The guard reads the listed folder as the
+///   folder, not as each name in it. So these are safe, and `effect` says
 ///   `ReadsOnly(Reach::Workspace)`, as for a key of core's own in the same
-///   place;
-/// - a name alone: the path is absolute, like the rest of [`Paths`]; a
+///   place.
+/// - A name alone. The path is absolute, like the rest of [`Paths`]. A
 ///   relative path (`.env`) or a `~` path is read from the root of the disk
-///   (`/.env`, a folder named `~` there), so it names no file the caller
+///   (`/.env`, a folder named `~` there). So it names no file the caller
 ///   means, and `.env` anywhere below the workspace cannot be named.
 ///
 /// ```
@@ -474,14 +511,15 @@ impl Paths {
     /// These directories with `mounts` added to the folders this machine's
     /// POSIX paths show a Windows drive in. Each call adds to the list.
     ///
-    /// For the lines a POSIX shell runs in Git Bash or MSYS2 (the shell guard
-    /// with `Shell::Posix`), the caller spells the directories as Git Bash
-    /// does, from `/` (`/c/Users/me/dev/repo`), and names the mount `/`: then
-    /// a Git Bash path to the workspace is the workspace, and the drive's
-    /// keys, home and system folders are what they are on Windows. The file,
-    /// script and URL guards, and PowerShell and cmd lines, take Windows
-    /// paths, so for them the caller keeps directories spelled the Windows
-    /// way (`C:\Users\me\dev\repo`). A POSIX line judged on those is also
+    /// Take the lines a POSIX shell runs in Git Bash or MSYS2 (the shell
+    /// guard with `Shell::Posix`). For them the caller spells the directories
+    /// as Git Bash does, from `/` (`/c/Users/me/dev/repo`), and names the
+    /// mount `/`. Then a Git Bash path to the workspace is the workspace. The
+    /// drive's keys, home and system folders are what they are on Windows.
+    ///
+    /// The file, script and URL guards, and PowerShell and cmd lines, take
+    /// Windows paths. So for them the caller keeps directories spelled the
+    /// Windows way (`C:\Users\me\dev\repo`). A POSIX line judged on those is also
     /// judged as spelled, where `/c/Users/me/dev/repo` is `C:\c\Users\...`,
     /// beyond the workspace. On WSL, the working directory and the workspace
     /// are spelled alike: a workspace spelled `C:\Users\me\repo` is not that
@@ -528,10 +566,11 @@ impl Paths {
         self
     }
 
-    /// Each drive mount the caller names as the folder core reads it in:
-    /// absolute, with its empty and `.` parts dropped and each `..` applied
-    /// (`//mnt/./` is `/mnt`, `/cygdrive/.` is `/cygdrive`, `/./` is `/`),
-    /// in the order they were named. A spelling that names no mount (see
+    /// Each drive mount the caller names, as the folder core reads it in.
+    ///
+    /// Each is absolute, with its empty and `.` parts dropped and each `..`
+    /// applied: `//mnt/./` is `/mnt`, `/cygdrive/.` is `/cygdrive`, `/./` is
+    /// `/`. They come in the order they were named. A spelling that names no mount (see
     /// [`drive_mounts`](Self::drive_mounts)) is left out.
     ///
     /// ```
@@ -573,15 +612,19 @@ impl Paths {
         self
     }
 
-    /// These directories as they are spelled: the same, with no link, no
-    /// drive mount and no Windows home; `None` when none is named. A guard
-    /// judges its input on the directories it is given, on these, and on
-    /// [`mounts_alone`](Self::mounts_alone), and keeps every finding of
-    /// each, so naming what only the disk can say never makes an answer less
-    /// serious. [`Resolver`](crate::Resolver) answers where a path lands on
-    /// the directories it is given (`/mnt/c/Windows/Temp/x` is a temporary
-    /// folder through the mount): a caller of it that wants the same must
-    /// ask it of these too, and keep the more serious answer.
+    /// These directories as they are spelled, with no link, drive mount or
+    /// Windows home.
+    ///
+    /// It is `None` when none of those is named. A guard judges its input
+    /// on three sets: the directories it is given, these, and
+    /// [`mounts_alone`](Self::mounts_alone). It keeps every finding of each,
+    /// so naming what only the disk can say never makes an answer less
+    /// serious.
+    ///
+    /// [`Resolver`](crate::Resolver) answers where a path lands on the
+    /// directories it is given. Through the mount, `/mnt/c/Windows/Temp/x`
+    /// is a temporary folder. A caller of it that wants what a guard does
+    /// must ask it of these too, and keep the more serious answer.
     #[must_use]
     pub fn as_spelled(&self) -> Option<Self> {
         (!self.links.is_empty() || !self.drive_mounts.is_empty() || self.windows_home.is_some())
@@ -597,10 +640,11 @@ impl Paths {
             })
     }
 
-    /// These directories with the links dropped and the drive mounts and the
-    /// Windows home kept; `None` unless both links and one of those are
-    /// named (otherwise it is these directories or
-    /// [`as_spelled`](Self::as_spelled)). A guard judges on it too, so a link
+    /// These directories with the links dropped, and the drive mounts and the
+    /// Windows home kept.
+    ///
+    /// It is `None` unless both links and one of those are named. Otherwise
+    /// it would be these directories or [`as_spelled`](Self::as_spelled). A guard judges on it too, so a link
     /// never takes away what a mount says.
     #[must_use]
     pub fn mounts_alone(&self) -> Option<Self> {

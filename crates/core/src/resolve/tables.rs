@@ -20,11 +20,15 @@ pub(super) const DISK_DEVICES: [&str; 11] = [
     "sd", "hd", "vd", "xvd", "nvme", "mmcblk", "disk", "rdisk", "md", "dm-", "mapper/",
 ];
 
-/// Files and folders under a home directory whose loss or change hurts, the
-/// words a reason calls each by, and what touching it means: a key or a
-/// credential (`Secret`), a file that runs or configures what runs later
-/// (`Startup`), the repository's history (`History`, which is not here: a
-/// workspace's own `.git` is told by its name).
+/// Files and folders under a home directory whose loss or change hurts.
+///
+/// Each comes with the words a reason calls it by, and what touching it
+/// means:
+///
+/// - a key or a credential (`Secret`);
+/// - a file that runs or configures what runs later (`Startup`);
+/// - the repository's history (`History`). That is not here: a workspace's
+///   own `.git` is told by its name.
 ///
 /// This lists the places known to hold secrets; it is not a proof that
 /// nowhere else does.
