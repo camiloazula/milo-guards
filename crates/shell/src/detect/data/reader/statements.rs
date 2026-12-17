@@ -201,8 +201,8 @@ fn statement_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings
 /// `VACUUM` and `EXPORT`.
 fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     let first = tokens.first();
-    // `COPY t TO 'FILE'`; `TO STDOUT` is the client's output, and `TO
-    // PROGRAM` runs a program (see [`statement`]). `DuckDB`'s `COPY FROM
+    // `COPY t TO 'FILE'`. Here `TO STDOUT` is the client's output, and `TO
+    // PROGRAM` runs a program (see [`statement`]). The `DuckDB` form `COPY FROM
     // DATABASE a TO b` copies into a database it has attached.
     let between_databases = is_word(tokens.get(1), "FROM") && is_word(tokens.get(2), "DATABASE");
     if is_word(first, "COPY") && !between_databases {

@@ -83,10 +83,10 @@ pub(crate) fn env(unit: &Unit) -> Launch {
 
 /// `env -S STRING` at `at`: `env` again, with the words of the string in place.
 ///
-/// The option and its value take `used` words. A string only known when it
-/// runs runs a command only known when it runs. A word with a `${NAME}` that
-/// `env` fills in from its environment is a word only known when it runs
-/// (`rm -rf ${HOME}` deletes a path only known when it runs).
+/// The option and its value take `used` words. A string only known when it runs
+/// runs a command only known when it runs. A word with a `${NAME}` that `env`
+/// fills in from its environment is only known when it runs. So `rm -rf
+/// ${HOME}` deletes a path only known when it runs.
 ///
 /// `env` refuses to split some strings: another `$`, an escape it does not
 /// know, a quote left open. Such a string runs nothing, as `env` stops
@@ -128,11 +128,16 @@ pub(super) fn split_string(
 /// `{NAME}`, an escape it does not know, a quote left open.
 pub(super) struct Refused;
 
-/// The words `env -S` splits `text` into: at blanks, with `'…'` and `"…"`
-/// quoting, the escapes of `\`, a `#` that starts a word ending the string,
-/// and `\c` ending it too. GNU's and BSD's `env` both refuse a string they
-/// cannot split so, and both fill in `${NAME}` outside single quotes, in
-/// the word it stands in: such a word is only known when it runs.
+/// The words `env -S` splits `text` into:
+///
+/// - Blanks separate words.
+/// - `'…'` and `"…"` quote.
+/// - `\` starts an escape.
+/// - A `#` that starts a word ends the string, and so does `\c`.
+///
+/// GNU's and BSD's `env` both refuse a string they cannot split so. Both fill
+/// in `${NAME}` outside single quotes, in the word it stands in, so such a word
+/// is only known when it runs.
 pub(super) fn env_split(text: &str) -> Result<Vec<Arg>, Refused> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -214,10 +219,9 @@ pub(super) fn env_split(text: &str) -> Result<Vec<Arg>, Refused> {
     Ok(words)
 }
 
-/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`: a
-/// name that starts with a letter or `_` and goes on with letters, digits
-/// and `_`, closed by `}`. Anything else `env` refuses. It gives `${NAME}`
-/// back, as written.
+/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`. The name
+/// starts with a letter or `_` and goes on with letters, digits and `_`, closed
+/// by `}`. Anything else `env` refuses. It gives `${NAME}` back, as written.
 pub(super) fn variable(chars: &mut std::str::Chars<'_>) -> Result<String, Refused> {
     if chars.next() != Some('{') {
         return Err(Refused);
@@ -295,9 +299,10 @@ pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
 /// The value the wrapper's own word `arg` gives the variable `name`.
 ///
 /// `NAME=value` gives the value. Some words give a value only known when it
-/// runs, kept as written: one whose value is only known then (`NAME=$x`,
-/// `NAME="$(f)"`), and one that appends (`NAME+=value`) to what the line may
-/// not know.
+/// runs, kept as written:
+///
+/// - one whose value is only known then (`NAME=$x`, `NAME="$(f)"`)
+/// - one that appends (`NAME+=value`) to what the line may not know
 pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
     match arg {
         Arg::Known(text) => {
@@ -423,7 +428,7 @@ pub(crate) fn tf_cli_args(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
             let (name, value) = match arg {
                 // A `~` after the `=` of a word the shell may have left as it
                 // was (`env GIT_CONFIG_GLOBAL='~/x'`) is read as a folder of
-                // that name, as the walk reads a quoted `~` (see
+                // that name. The walk reads a quoted `~` the same way (see
                 // [`unit::literal_settings_tilde`]).
                 Arg::Known(text) => {
                     let (name, value) = text.split_once('=')?;

@@ -37,12 +37,11 @@ pub(super) struct DeleteVerbs {
     /// Whether a word is a delete verb, given the word before it.
     pub(super) hit: fn(Option<&str>, &str) -> bool,
     /// The prefixes of a family of delete verbs (`delete-`, as in
-    /// `delete-access-config`). A word with one is a verb only where a verb
-    /// can be: after a verb that takes operands (`deploy`, `create`) it is
-    /// the name of what that verb makes (`gcloud functions deploy
-    /// delete-user`). A word `hit` names is read after a verb that takes
-    /// operands all the same, since some of those verbs are also groups
-    /// (`gcloud deploy targets delete`).
+    /// `delete-access-config`). A word with one is a verb only where a verb can
+    /// be. After a verb that takes operands (`deploy`, `create`), it is the
+    /// name of what that verb makes (`gcloud functions deploy delete-user`). A
+    /// word `hit` names is still read after a verb that takes operands, since
+    /// some of those verbs are also groups (`gcloud deploy targets delete`).
     pub(super) families: &'static [&'static str],
     /// What a prompt says the command destroys.
     pub(super) reason: &'static str,
@@ -83,11 +82,11 @@ impl DeleteVerbs {
     }
 }
 
-/// Verbs of the cloud CLIs that read, create, copy or change one thing and
-/// take operands after them: a word that is only known when it runs behind
-/// one is an operand, not the verb that might delete. A word that is a group
-/// in a CLI that reads it (`gcloud run`, `gcloud projects`) is not one: the
-/// word after it is a verb.
+/// Verbs of the cloud CLIs that read, create, copy or change one thing and take
+/// operands after them. A word only known when it runs behind one is an
+/// operand, not the verb that might delete. A word that is a group in a CLI
+/// that reads it (`gcloud run`, `gcloud projects`) is not one: the word after
+/// it is a verb.
 const LEAF_VERBS: &[&str] = &[
     "list",
     "ls",
@@ -157,10 +156,10 @@ fn leaf_verb(text: &str) -> bool {
 }
 
 /// Whether a known word is a verb that makes, writes or sets one thing, which
-/// no CLI here uses as a group: `create`, `new`, `put`, `set`, and a longer
-/// name for creating (`service-instance-create`, `bucket-create`,
-/// `create-key`). What follows it is a name, even one that reads like a
-/// delete verb.
+/// no CLI here uses as a group. Examples are `create`, `new`, `put`, `set`, and
+/// a longer name for creating (`service-instance-create`, `bucket-create`,
+/// `create-key`). What follows it is a name, even one that reads like a delete
+/// verb.
 fn makes(text: &str) -> bool {
     matches!(text, "create" | "new" | "put" | "set")
         || text.ends_with("-create")

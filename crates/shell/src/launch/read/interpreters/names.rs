@@ -4,9 +4,9 @@
 
 use crate::unit::Arg;
 
-/// The shells the guard tells apart: each reads its options and its script
-/// as it does, and a name that stands for another shell's (`rbash`, `posh`)
-/// is read as that shell.
+/// The shells the guard tells apart. Each reads its options and its script as
+/// it does. A name that stands for another shell's (`rbash`, `posh`) is read as
+/// that shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShellFamily {
     Sh,
@@ -189,9 +189,9 @@ pub(crate) fn is_gem(key: &str) -> bool {
     key == "jgem" || versioned(key, "gem") || versioned(key, "gem-")
 }
 
-/// Whether `key` is `JRuby` or `TruffleRuby`, or one of a version
-/// (`jruby9.4`, `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`), which read
-/// `-X` as an option of their own and not as a folder to move to.
+/// Whether `key` is `JRuby` or `TruffleRuby`, or one of a version (`jruby9.4`,
+/// `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`). These read `-X` as an
+/// option of their own and not as a folder to move to.
 pub(crate) fn is_jruby(key: &str) -> bool {
     ["jruby", "truffleruby"].iter().any(|name| {
         versioned(key, name)
@@ -203,9 +203,11 @@ pub(crate) fn is_jruby(key: &str) -> bool {
 }
 
 /// Whether the interpreter `key` is `CRuby` or one that reads its options and
-/// runs its code: `ruby` and a `ruby` of a version (`ruby3.3`, `ruby-3.3`),
-/// `rubyw` (Windows' without a console), `jruby`, `truffleruby` and theirs of a
-/// version.
+/// runs its code:
+///
+/// - `ruby` and a `ruby` of a version (`ruby3.3`, `ruby-3.3`)
+/// - `rubyw` (Windows' without a console)
+/// - `jruby`, `truffleruby` and theirs of a version
 pub(crate) fn is_ruby(key: &str) -> bool {
     is_jruby(key)
         || matches!(key, "rubyw" | "rvm-auto-ruby")
@@ -265,11 +267,11 @@ pub(crate) fn is_node(key: &str) -> bool {
     matches!(key, "node" | "nodejs" | "tsx") || is_ts_node(key)
 }
 
-/// The arguments the interpreter `key` reads as its own options: all of
-/// them, but for the Python launcher `py`, whose first word may pick the
-/// Python it starts (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`), which reads the
-/// rest. PowerShell reads `-3` as a number, a word it computes: as written,
-/// it is the same word.
+/// The arguments the interpreter `key` reads as its own options: all of them,
+/// but for the Python launcher `py`. Its first word may pick the Python it
+/// starts (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`), which reads the rest.
+/// PowerShell reads `-3` as a number, a word it computes, but as written it is
+/// the same word.
 pub(crate) fn own_args<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     match args.split_first() {
         Some((first, rest)) if is_py_launcher(key) && picks_python(first.text()) => rest,

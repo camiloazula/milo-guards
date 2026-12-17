@@ -15,7 +15,7 @@ use crate::unit::{Arg, Unit, MAX_LEN};
 use crate::Shell;
 
 /// The runners of a project's or a tool's environment that run the command
-/// after `run` (`poetry run pytest`), with the options of each that take the
+/// after `run` (`poetry run pytest`). Each comes with its options that take the
 /// next word, before `run` and after it.
 pub(super) fn run_values(key: &str) -> Option<&'static [&'static str]> {
     Some(match key {
@@ -32,10 +32,9 @@ pub(super) fn run_values(key: &str) -> Option<&'static [&'static str]> {
             "--venv",
         ],
         // hatch's global options, and those of `hatch env run` that take a
-        // value; the environment may also stand in front of the command
-        // (`hatch run test:cov`, see [`hatch_command`]), and the matrix
-        // variables before it (`hatch run +py=3.12 cov`, see
-        // [`past_selectors`]).
+        // value. The environment may also stand in front of the command (`hatch
+        // run test:cov`, see [`hatch_command`]). The matrix variables may stand
+        // before it (`hatch run +py=3.12 cov`, see [`past_selectors`]).
         "hatch" => &[
             "-e",
             "--env",
@@ -128,8 +127,8 @@ pub(super) const MISE_VALUES: &[&str] = &[
 ];
 
 /// The line `mise exec -c` (`--command`) runs among `args`, the options of
-/// `mise exec`: the next word, or the value joined to the option (`-c'cmd'`,
-/// `-c=cmd`, `--command=cmd`), as mise's option parser reads it.
+/// `mise exec`. It is the next word, or the value joined to the option
+/// (`-c'cmd'`, `-c=cmd`, `--command=cmd`), as mise's option parser reads it.
 pub(super) fn mise_command(args: &[Arg]) -> Option<Arg> {
     let mut words = args.iter();
     while let Some(arg) = words.next() {
@@ -196,8 +195,8 @@ pub(super) fn corepack_runs(args: &[Arg]) -> bool {
 /// The commands of `yarn` (version 1 and later) and their aliases.
 ///
 /// `yarn NAME` for any other name runs the script NAME of the project. When
-/// there is none, it runs the program of that name the project has (`yarn
-/// cdk destroy`), so it is read as that program. `node` is not among them:
+/// there is none, it runs the program of that name the project has (`yarn cdk
+/// destroy`), so it is read as that program. The name `node` is not among them:
 /// `yarn node` runs node.
 const YARN_COMMANDS: &[&str] = &[
     "access",
@@ -491,9 +490,9 @@ fn fill_in(line: &Arg, passed: &[Arg], shell: Shell) -> Arg {
     }
 }
 
-/// `word` quoted for `shell` as a word of its own: as it is when it holds
-/// nothing the shell reads apart (a `~` stays, so the shell expands it, as
-/// concurrently leaves it), in quotes otherwise.
+/// `word` quoted for `shell` as a word of its own. It stays as it is when it
+/// holds nothing the shell reads apart. A `~` stays, so the shell expands it,
+/// as concurrently leaves it. Otherwise it is put in quotes.
 fn quoted(word: &str, shell: Shell) -> String {
     let plain = !word.is_empty()
         && word

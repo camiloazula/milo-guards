@@ -177,12 +177,12 @@ fn wget_expanded(args: &[Arg]) -> Vec<Arg> {
 
 /// An option of curl or wget whose one word is only known when it runs.
 ///
-/// Examples: `-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, and
-/// wget's `-O"$F"`, `-qo"$F"`, `--output-file="$F"`. The answer is the option
-/// and its value as two words. The value is as it is written, and only known
-/// when it runs. The option is the same whether its value is a word of its
-/// own or attached to it. `None` for a word that is not an option with a
-/// value attached to it, or whose name is not all written.
+/// Examples: `-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, and wget's
+/// `-O"$F"`, `-qo"$F"`, `--output-file="$F"`. The answer is the option and its
+/// value as two words. The value is as it is written, and only known when it
+/// runs. The option is the same whether its value is a word of its own or
+/// attached to it. It is `None` for a word that is not an option with a value
+/// attached to it. It is also `None` for one whose name is not all written.
 fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
     let text = written_option(arg)?;
     if let Some(long) = text.strip_prefix("--") {
@@ -211,10 +211,10 @@ fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
 
 /// The options of `key`, with shortened long options of written files read whole.
 ///
-/// This covers each long option of the files it writes that is written as
-/// the start of its name. getopt reads such a name by any start of it that no
-/// other option of the program is. It also reads it by its own name before
-/// any longer one it starts.
+/// This covers each long option of the files it writes that is written as the
+/// start of its name. The getopt parser reads such a name by any start of it
+/// that no other option of the program is. It also reads it by its own name
+/// before any longer one it starts.
 fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let curl = key == "curl";
     let (writers, others) = if curl {
@@ -259,10 +259,10 @@ fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
 ///   `--save-cookies`, `--rejected-log`, `--hsts-file` and `--warc-file`,
 ///   which writes the archive `PREFIX.warc.gz`.
 ///
-/// Each value is read as the option's value is: after `=`, attached, or at
-/// the end of a cluster of flags. A long option is read by any start of its
-/// name that no other option of the program is. curl's `--expand-NAME`
-/// options are read by their value, only known when it runs when it holds
+/// Each value is read as the option's value is: after `=`, attached, or at the
+/// end of a cluster of flags. A long option is read by any start of its name
+/// that no other option of the program is. The `--expand-NAME` options of curl
+/// are read by their value. That value is only known when it runs when it holds
 /// `{{`. A `-w` format only known when it runs may write any file. `-`, the
 /// output a program writes to, is no file.
 pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
@@ -318,7 +318,8 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
 
 /// The option of wget2 that loads a plugin (`--plugin`, `--plugin-dirs`,
 /// `--plugin-opt`), each by any start of its name no other option of the
-/// program shares: a library it runs, which the guard does not read.
+/// program shares. The plugin is a library it runs, which the guard does not
+/// read.
 pub(crate) fn plugin_option(args: &[Arg]) -> Option<Arg> {
     expanded("wget", args).into_iter().find(|arg| {
         arg.known()

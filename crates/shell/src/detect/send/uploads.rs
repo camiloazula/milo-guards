@@ -108,8 +108,8 @@ fn socat_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach: the
-/// values of `-a`, `-A` and `--attach`, given apart or joined, up to the
+/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach. They are
+/// the values of `-a`, `-A` and `--attach`, given apart or joined, up to the
 /// next option (`mutt -a f1 f2 -- to`).
 fn attachments(args: &[Arg]) -> Vec<Upload> {
     let mut files = Vec::new();
@@ -169,9 +169,9 @@ pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
     )
 }
 
-/// The files `gh gist edit` posts: the files `-a` (`--add`) adds, and the
-/// local file after the gist, which replaces the file `-f` (`--filename`)
-/// names; `None` for any other `gh` command.
+/// The files `gh gist edit` posts. They are the files `-a` (`--add`) adds, and
+/// the local file after the gist, which replaces the file `-f` (`--filename`)
+/// names. It is `None` for any other `gh` command.
 fn gist_edit_files(args: &[Arg]) -> Option<Vec<Upload>> {
     let all = operands(
         args,
@@ -261,10 +261,9 @@ fn gh_files(args: &[Arg]) -> Option<Vec<Upload>> {
         arg: arg.clone(),
         word: true,
     };
-    // A file named after an option, after `=` in it, attached to it
-    // (`-F/path`, `-F=/path`) or at the end of a cluster of flags
-    // (`-Ff=@file`).
-    // `gh` reads `-F=value` as the value, as its flag parser does.
+    // A file named after an option: after `=` in it, attached to it (`-F/path`,
+    // `-F=/path`), or at the end of a cluster of flags (`-Ff=@file`).
+    // The `gh` tool reads `-F=value` as the value, as its flag parser does.
     let values = |short: &str, long: &[&str]| -> Vec<Arg> {
         let mut found = Vec::new();
         for value in option_values(args, short, long, GH_SHORT_VALUED) {

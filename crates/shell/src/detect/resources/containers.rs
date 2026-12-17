@@ -214,9 +214,9 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
         name = "drain";
         rest = after;
     }
-    // A rehearsal before the command counts too: kubectl reads the flags of
-    // its command on either side of it, and one it does not take there is
-    // an error that runs nothing.
+    // A rehearsal before the command counts too. The kubectl tool reads the
+    // flags of its command on either side of it, and one it does not take there
+    // is an error that runs nothing.
     if !matches!(name, "delete" | "drain" | "scale" | "replace" | "apply") || dry_run(args) {
         return Safe;
     }

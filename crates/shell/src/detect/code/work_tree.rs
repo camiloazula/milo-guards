@@ -199,11 +199,12 @@ fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether `git checkout` may read an operand as a revision: a name git
-/// refuses as a ref, and that no revision expression is either (`.`, `..`,
-/// `./src`, `src/`, a wildcard, a Windows path), is a path. A commit found
-/// by its message (`HEAD^{/fix*}`, `:/fix`) or a reflog entry (`main@{1}`)
-/// may hold any of those, and is a revision.
+/// Whether `git checkout` may read an operand as a revision.
+///
+/// A name git refuses as a ref, and that no revision expression is either, is a
+/// path (`.`, `..`, `./src`, `src/`, a wildcard, a Windows path). A commit
+/// found by its message (`HEAD^{/fix*}`, `:/fix`) or a reflog entry
+/// (`main@{1}`) may hold any of those, and is a revision.
 fn may_be_revision(text: &str) -> bool {
     if text.contains("^{") || text.contains("@{") || text.starts_with(":/") {
         return true;

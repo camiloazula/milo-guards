@@ -326,9 +326,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Each unit that calls a function or an alias the line defines, with
-    /// the bodies the call may run: a body runs where its call stands, in
-    /// its stage of a pipeline.
+    /// Each unit that calls a function or an alias the line defines, with the
+    /// bodies the call may run. A body runs where its call stands, in its stage
+    /// of a pipeline.
     pub(super) fn calls(&self) -> Vec<(usize, &[Range<usize>])> {
         self.split
             .output
@@ -343,13 +343,14 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// What each body a call may run does, found once for each body however
-    /// many calls run it: the first secret it reads, and whether it sends
-    /// anything. A body that calls another does what that one does, followed
-    /// through the calls between bodies to any depth, each body once. Each
-    /// call then reads what its bodies read, in its own place in the line
-    /// (`f | nc host 1`, `curl -d "$(f)"`, `k=$(f)`), and is noted as
-    /// sending when one of them sends.
+    /// What each body a call may run does: the first secret it reads, and
+    /// whether it sends anything.
+    ///
+    /// It is found once for each body, however many calls run it. A body that
+    /// calls another does what that one does. The calls between bodies are
+    /// followed to any depth, each body once. Each call then reads what its
+    /// bodies read, in its own place in the line (`f | nc host 1`, `curl -d
+    /// "$(f)"`, `k=$(f)`). It is noted as sending when one of its bodies sends.
     fn follow_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
         if calls.is_empty() {
             return;
@@ -513,9 +514,9 @@ impl Checker<'_> {
                 readers.entry(name).or_default().push(at);
             }
         }
-        // `read k < .env`, `cat .env | while read l`, `mapfile -t a < .env`,
-        // `printf -v k '%s' "$(cat .env)"`: the names a builtin sets from
-        // what it reads or is handed.
+        // The names a builtin sets from what it reads or is handed. Examples
+        // are `read k < .env`, `cat .env | while read l`, `mapfile -t a < .env`
+        // and `printf -v k '%s' "$(cat .env)"`.
         for (at, unit) in units.iter().enumerate() {
             let names = sets(unit);
             if names.is_empty() {
@@ -715,28 +716,31 @@ pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
     (at > *from && reads).then(|| hit.clone())
 }
 
-/// Whether a word of `export`, `declare` and the like is a substitution
-/// whose output it reads as `NAME=VALUE` words (`export $(cat .env |
-/// xargs)`), not an assignment of its own (`export k=$(cat .env)`, which
-/// sets `k` alone).
+/// Whether a word of `export`, `declare` and the like is a substitution whose
+/// output it reads as `NAME=VALUE` words (`export $(cat .env | xargs)`). Such a
+/// word is not an assignment of its own (`export k=$(cat .env)`, which sets `k`
+/// alone).
 fn sets_from_output(arg: &Arg) -> bool {
     let text = arg.text().trim_start_matches('"');
     arg.is_unknown() && (text.starts_with("$(") || text.starts_with('`'))
 }
 
-/// Whether `unit` is `exec` with no program, which makes its redirects the
-/// shell's own for the rest of the line: `exec < .env`, and with only
-/// options, `exec -a name < .env`, `exec -- < .env`.
+/// Whether `unit` is `exec` with no program. That makes its redirects the
+/// shell's own for the rest of the line: `exec < .env`, and with only options,
+/// `exec -a name < .env`, `exec -- < .env`.
 fn replaces_input(unit: &Unit) -> bool {
     unit.form.bare_exec
 }
 
-/// The variables a builtin sets from what it reads: `read`'s names (or
-/// `REPLY`) and the array of `-a`, `mapfile`'s and `readarray`'s array (or
-/// `MAPFILE`), and the name `printf -v` prints into. In PowerShell, the
-/// variable `Set-Variable` sets from what it is handed (`gc .env | sv k`),
-/// and the one a cmdlet's `-OutVariable` or `-PipelineVariable` sets from
-/// what it prints (see [`crate::powershell::variables_set`]).
+/// The variables a builtin sets from what it reads:
+///
+/// - `read`'s names (or `REPLY`) and the array of `-a`
+/// - `mapfile`'s and `readarray`'s array (or `MAPFILE`)
+/// - the name `printf -v` prints into
+/// - in PowerShell, the variable `Set-Variable` sets from what it is handed
+///   (`gc .env | sv k`)
+/// - in PowerShell, the one a cmdlet's `-OutVariable` or `-PipelineVariable`
+///   sets from what it prints (see [`crate::powershell::variables_set`])
 fn sets(unit: &Unit) -> Vec<String> {
     if unit.shell == Shell::PowerShell {
         return unit
@@ -810,9 +814,9 @@ pub(super) fn is_parameter(text: &str) -> bool {
     })
 }
 
-/// The array `read -a` fills: the value of its last `-a`, alone, in a bundle
-/// (`-ra arr`) or attached (`-aarr`), past the values of the options of `read`
-/// that take one.
+/// The array `read -a` fills: the value of its last `-a`. The `-a` may stand
+/// alone, in a bundle (`-ra arr`) or attached (`-aarr`). It is found past the
+/// values of the options of `read` that take one.
 fn array_option(args: &[Arg]) -> Option<Arg> {
     let spec = OptionSpec::new().shorts("a").looking_at("dinNptu");
     OptionArgs::read(args, spec).last_value("a", &[])

@@ -59,14 +59,14 @@ const FLOCK_OPTIONS: Getopt = Getopt {
 const FLOCK_UNKNOWNS: usize = 2;
 
 /// `flock [OPTIONS] FILE COMMAND…` runs the command after the lock file with
-/// its own words, and `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the
-/// options) hands a line to a shell. A `-c` is flock's only among its own
-/// options and straight after the file: in the command's words it is the
+/// its own words. With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the
+/// options), it hands a line to a shell. A `-c` is flock's only among its own
+/// options and straight after the file. In the command's words it is the
 /// command's (`flock f python3 -c …`, `flock f git -c a=b push`).
 ///
-/// A word only known when it runs, where the lock file would stand
-/// (`flock $OPTS f -c …`), may be the lock file, or any options (a flag, an
-/// option and its value) or none: each reading is judged.
+/// A word only known when it runs, where the lock file would stand (`flock
+/// $OPTS f -c …`), may be any of these. It may be the lock file, any options (a
+/// flag, an option and its value), or none. Each reading is judged.
 pub(super) fn flock(args: &[Arg]) -> Launch {
     let mut readings = Vec::new();
     flock_from(args, 0, 0, &mut readings);
@@ -147,9 +147,9 @@ pub(super) fn cargo(args: &[Arg]) -> Launch {
     }
 }
 
-/// The options of GNU `time` (`-a`, `-p`, `-q` and `-v` take none), which
-/// also names a long one by a shorter start of it; the BSDs' and macOS's
-/// `-o` is the same.
+/// The options of GNU `time`, which also names a long one by a shorter start of
+/// it. Of them, `-a`, `-p`, `-q` and `-v` take no value. The `-o` of the BSDs
+/// and macOS is the same.
 pub(super) const TIME_OPTIONS: Getopt = Getopt {
     short: &[('f', "format"), ('o', "output")],
     long: &[
@@ -176,9 +176,9 @@ pub(super) fn chronic(args: &[Arg]) -> Launch {
     runs(args, after_options(args, &[]))
 }
 
-/// `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…` run a program;
-/// `launchctl submit … -- cmd…` starts one as a job, `-p` naming the program
-/// whose arguments (its own name first) follow the `--`.
+/// `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…` run a program.
+/// With `launchctl submit … -- cmd…` it starts one as a job. There `-p` names
+/// the program, whose arguments follow the `--`, its own name first.
 pub(super) fn launchctl(unit: &Unit) -> Launch {
     let args = &unit.args;
     match args.first().and_then(Arg::known) {
@@ -205,9 +205,9 @@ pub(super) fn launchctl(unit: &Unit) -> Launch {
     }
 }
 
-/// Why a wrapper's command is not read when the wrapper is given an option
-/// the guard does not know: the option may take the word after it, so where
-/// the command starts, or what it is, is not known.
+/// Why a wrapper's command is not read when the wrapper is given an option the
+/// guard does not know. The option may take the word after it, so where the
+/// command starts, or what it is, is not known.
 pub(super) const UNKNOWN_OPTION: &str = "runs a command after an option that cannot be read";
 
 /// The index of the first word of `args`, from `at`, that is not a wrapper option.
@@ -234,8 +234,8 @@ pub(super) fn after_known(
 }
 
 /// Why a wrapper's command is not read when a word only known when it runs
-/// stands where its options or its subcommand do: the word may be the
-/// option, or the subcommand, that runs a command.
+/// stands where its options or its subcommand do. The word may be the option,
+/// or the subcommand, that runs a command.
 pub(super) const UNKNOWN_WORD: &str = "runs a command after a word only known when it runs";
 
 /// Whether one of `words` is among `args` from `at`.

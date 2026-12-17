@@ -126,8 +126,8 @@ pub(super) const RAKE_FLAG: [&str; 18] = [
 /// The long option of rake that `name` stands for.
 ///
 /// `name` may be written whole, or as a start of a name only one option has
-/// (`--execute-p` is `--execute-print`), as `OptionParser` reads it. `None`
-/// for a name that no option or more than one starts with.
+/// (`--execute-p` is `--execute-print`), as `OptionParser` reads it. It is
+/// `None` for a name that no option or more than one starts with.
 pub(super) fn rake_long(name: &str) -> Option<&'static str> {
     let all = || {
         RAKE_CODE
@@ -404,8 +404,9 @@ pub(super) fn template(args: &[Arg]) -> Option<Launch> {
 }
 
 /// `rake app:template` and `rails app:template` read `LOCATION` from the
-/// environment too, when no argument gives it: the launch of the template it
-/// names (one only known when it runs is code the guard does not read).
+/// environment too, when no argument gives it. That is the launch of the
+/// template it names. One only known when it runs is code the guard does not
+/// read.
 pub(crate) fn template_from(args: &[Arg], location: Option<&Arg>) -> Option<Launch> {
     let location = location?;
     let given = args.iter().any(|arg| {
@@ -490,10 +491,10 @@ pub(super) const RAILS_NAMESPACED: [&str; 8] = [
 ];
 
 /// `rails runner CODE` (`r`) and `rails console` (`c`) run Ruby, with the
-/// application loaded first: code the guard does not read. `rails new` runs
-/// the template its `-m` names, a download when it is a URL. Any other
-/// command not Rails' own (`rails db:migrate`, `rails -e CODE`) it hands to
-/// rake with its options, which are read as rake's.
+/// application loaded first: code the guard does not read. The command `rails
+/// new` runs the template its `-m` names, a download when it is a URL. Rails
+/// hands any other command not its own to rake with its options, which are read
+/// as rake's (`rails db:migrate`, `rails -e CODE`).
 pub(crate) fn rails(args: &[Arg]) -> Launch {
     let first = args.first().and_then(Arg::known);
     match first {

@@ -80,9 +80,9 @@ pub(crate) struct Zip {
     /// The files it adds: see [`zip`].
     pub(crate) members: Vec<Arg>,
     /// Whether it matches its names in every folder below the working
-    /// directory: every name with `-R` (`--recurse-patterns`), a pattern with
-    /// `-r` (`--recurse-paths`); or an argument only known when it runs may
-    /// ask it to.
+    /// directory. With `-R` (`--recurse-patterns`) it does for every name, and
+    /// with `-r` (`--recurse-paths`) for a pattern. An argument only known when
+    /// it runs may also ask it to.
     pub(crate) recurses: Recursion,
     /// The commands `-TT` (`--unzip-command`) gives it to test the archive.
     pub(crate) commands: Vec<Arg>,
@@ -107,17 +107,22 @@ impl Zip {
     }
 }
 
-/// What `zip` is asked to do. Its members are the operands after the
-/// archive's name, and the names it reads from its input (`-@`). The
-/// patterns that follow a bare `-x` stay, up to a lone `@`; those that
-/// follow a bare `-i` only choose among the files under each operand, and
-/// stand in for them when none is given. With no operand and no pattern,
-/// `-u`, `-f` and `-FS` take the files the archive lists, which are under
-/// the working directory (`*`). `-xpat` and `--exclude=pat` are one value
-/// and open no list. An argument that only a run can show, inside a list,
-/// may end it (it may start with `-` or be `@`), so the list is closed
-/// after it. The value of an option that may split into words when it runs
-/// is a member too (see [`may_split`]).
+/// What `zip` is asked to do.
+///
+/// Its members are the operands after the archive's name, and the names it
+/// reads from its input (`-@`).
+///
+/// - The patterns that follow a bare `-x` stay, up to a lone `@`.
+/// - Those that follow a bare `-i` only choose among the files under each
+///   operand. They stand in for the operands when none is given.
+/// - With no operand and no pattern, `-u`, `-f` and `-FS` take the files the
+///   archive lists, which are under the working directory (`*`).
+/// - `-xpat` and `--exclude=pat` are one value and open no list.
+///
+/// An argument that only a run can show, inside a list, may end it, since it
+/// may start with `-` or be `@`. So the list is closed after it. The value of
+/// an option that may split into words when it runs is a member too (see
+/// [`may_split`]).
 pub(crate) fn zip(args: &[Arg], shell: Shell) -> Zip {
     let unread = may_be_option(args, shell, |start| {
         could_be(start, Some('m'), Some("move"))
@@ -470,9 +475,9 @@ fn pairs_fit(operands: &[Arg], patterns: &[Arg]) -> bool {
     pairs <= ZIP_PAIRS_LIMIT && joined <= ZIP_PAIRS_BYTES
 }
 
-/// What can be read of the start of an argument, as far as it is text: the
-/// value of one that is known, and the text as written of one only known
-/// when it runs (`-p"$PASS"` starts with `-p`).
+/// What can be read of the start of an argument, as far as it is text. For a
+/// known argument it is the value. For one only known when it runs it is the
+/// text as written (`-p"$PASS"` starts with `-p`).
 pub(crate) fn readable(arg: &Arg) -> &str {
     match arg {
         Arg::Known(text) | Arg::Unknown(text) | Arg::Template { text, .. } => text,

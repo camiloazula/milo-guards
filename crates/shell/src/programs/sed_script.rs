@@ -4,9 +4,9 @@
 //! - `w` and `W` and the `w` flag of `s` write a file;
 //! - `r` and `R` read one.
 //!
-//! The script is split only as far as it takes to find them: its addresses,
-//! its commands and their flags, the text of `a`, `i` and `c`, and the parts
-//! of `s` and `y` between their delimiters.
+//! The script is split only as far as it takes to find them. That means its
+//! addresses, its commands and their flags, the text of `a`, `i` and `c`, and
+//! the parts of `s` and `y` between their delimiters.
 //!
 //! A script that cannot be split cleanly is unread, and so is a script a
 //! file holds. A script cannot be split cleanly when it has:
@@ -27,9 +27,8 @@ use std::collections::HashSet;
 use crate::posix::OPAQUE;
 use crate::unit::Arg;
 
-/// What stands for a shell expansion in a script that holds some: the text
-/// it expands to is not known, and only a place where any text may stand
-/// takes it.
+/// What stands for a shell expansion in a script that holds some. The text it
+/// expands to is not known, so only a place where any text may stand takes it.
 const HOLE: char = '\u{1}';
 
 /// The delimiters of `s` and `y` that are read: any other is unusual.
@@ -507,9 +506,11 @@ impl SedPass<'_> {
         None
     }
 
-    /// Past a bracket expression, its `[` read: a `^` and a `]` first belong
-    /// to it, `[:class:]`, `[.symbol.]` and `[=class=]` are read whole, and a
-    /// backslash is a character like any other.
+    /// Past a bracket expression, its `[` read.
+    ///
+    /// - A `^` and a `]` first belong to it.
+    /// - `[:class:]`, `[.symbol.]` and `[=class=]` are read whole.
+    /// - A backslash is a character like any other.
     fn bracket(&mut self) -> Option<()> {
         if self.peek() == Some('^') {
             self.at += 1;

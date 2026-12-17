@@ -27,10 +27,10 @@ pub(super) const SCRIPT_LONG: &[&str] = &[
 /// What `script` runs.
 ///
 /// `-c` (`--command`) runs a shell line, wherever it stands, as util-linux
-/// reads its options. Otherwise, the words after the file it records to are
-/// the command, as on the BSDs and macOS. `-p` plays a recording back and
-/// runs nothing. `-F` takes a value on FreeBSD and none on macOS. So where
-/// the two readings differ, both are judged.
+/// reads its options. Otherwise, the words after the file it records to are the
+/// command, as on the BSDs and macOS. With `-p` it plays a recording back and
+/// runs nothing. The `-F` option takes a value on FreeBSD and none on macOS. So
+/// where the two readings differ, both are judged.
 pub(crate) fn script(args: &[Arg]) -> Launch {
     let flag = script_with(args, SCRIPT_SHORT);
     let valued = script_with(args, &format!("{SCRIPT_SHORT}F"));

@@ -80,9 +80,9 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
 /// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
-/// Whether a signal `s6-svc -s` sends may end the process: any it accepts
-/// but `CONT` and `WINCH`, by name, with or without `SIG`, or by number
-/// (18 and 28; 19, `CONT` on the BSDs, is [`pauses`]).
+/// Whether a signal `s6-svc -s` sends may end the process. Any it accepts may,
+/// except `CONT` and `WINCH`, given by name, with or without `SIG`, or by
+/// number (18 and 28). Signal 19, `CONT` on the BSDs, is [`pauses`].
 fn ends(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();
     let name = upper.strip_prefix("SIG").unwrap_or(&upper);
@@ -97,11 +97,11 @@ fn pauses(signal: &str) -> bool {
     matches!(name, "STOP" | "19" | "17")
 }
 
-/// Whether the legacy arguments of `update-rc.d name start|stop NN
-/// runlevel... .` stop the service in a runlevel the system runs in: `2` to
-/// `5`, or `S`, the one it boots through. A group that names no runlevel
-/// (`update-rc.d ssh stop`), a runlevel or a keyword only known when it runs
-/// may be one of them. `words` start at the first keyword.
+/// Whether the legacy arguments of `update-rc.d name start|stop NN runlevel...
+/// .` stop the service in a runlevel the system runs in. Those are `2` to `5`,
+/// or `S`, the one it boots through. These may be one of them: a group that
+/// names no runlevel (`update-rc.d ssh stop`), or a runlevel or keyword only
+/// known when it runs. The `words` start at the first keyword.
 pub(super) fn legacy_stops(words: &[&Arg]) -> bool {
     let mut iter = words.iter();
     while let Some(keyword) = iter.next() {
@@ -142,11 +142,15 @@ pub(super) fn legacy_stops(words: &[&Arg]) -> bool {
 }
 
 impl Checker<'_> {
-    /// `rcctl [-df] command daemon...`, OpenBSD's: `stop` stops each daemon,
-    /// and `disable` and `set daemon status off` take it out of what starts
-    /// at boot. A command, a variable or a value of `set status` only known
-    /// when it runs may be any of them. `rcctl` refuses `set daemon flags
-    /// NO`, so no value of `flags` disables the daemon.
+    /// OpenBSD's `rcctl [-df] command daemon...`.
+    ///
+    /// - `stop` stops each daemon.
+    /// - `disable` and `set daemon status off` take it out of what starts at
+    ///   boot.
+    ///
+    /// A command, a variable or a value of `set status` only known when it runs
+    /// may be any of them. The tool refuses `set daemon flags NO`, so no value
+    /// of `flags` disables the daemon.
     pub(super) fn rcctl(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let rest = words.get(1..).unwrap_or_default();
@@ -320,9 +324,12 @@ impl Checker<'_> {
     /// - `shutdown` stops the system.
     ///
     /// The option `-u` (`--user`) talks to the user's own instance. That holds
-    /// unless one of these, later, names the system's: a `-s` (`--system`), a
-    /// socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
-    /// says, or an option only known when it runs.
+    /// unless one of these, later, names the system's:
+    ///
+    /// - a `-s` (`--system`)
+    /// - a socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
+    ///   says
+    /// - an option only known when it runs
     pub(super) fn dinitctl(&mut self, args: &[Arg]) {
         let mut user = false;
         let mut socket = false;
@@ -380,10 +387,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `insserv -r script` (`--remove`, or a prefix of it such as `--rem`,
-    /// as `getopt_long` reads one) takes a script out of the boot sequence,
-    /// whatever the service; `-n` (`--dryrun`) only shows what it
-    /// would do. An option only known when it runs may be `-r`.
+    /// `insserv -r script` takes a script out of the boot sequence, whatever
+    /// the service. The option may be `--remove`, or a prefix of it such as
+    /// `--rem`, as `getopt_long` reads one. With `-n` (`--dryrun`) it only
+    /// shows what it would do. An option only known when it runs may be `-r`.
     pub(super) fn insserv(&mut self, args: &[Arg]) {
         if has_flag(args, Some('n'), Some("dryrun")) {
             return;

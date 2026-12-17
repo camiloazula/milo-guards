@@ -59,13 +59,15 @@ impl Checker<'_> {
         }
     }
 
-    /// The `rename` of util-linux (`perl` says it is perl's), `rename FROM TO file...`, whose new names
-    /// are plain text: the first `FROM` in each name (every one, with `-a`)
-    /// becomes `TO`. Only these options are read: `-v`, `-n`, `-o`, `-s`,
-    /// `-i`, `-a` and their long forms; any other changes what the new name
-    /// is, and so does an expression, which is perl's `rename` and code the
-    /// guard does not read. Both leave the new name of each file, in its own
-    /// folder, unknown. What is renamed away is judged as `mv` judges it.
+    /// The `rename` of util-linux (`perl` says it is perl's), `rename FROM TO
+    /// file...`, whose new names are plain text. The first `FROM` in each name
+    /// becomes `TO`, or every one with `-a`.
+    ///
+    /// Only these options are read: `-v`, `-n`, `-o`, `-s`, `-i`, `-a` and
+    /// their long forms. Any other changes what the new name is. So does an
+    /// expression, which is perl's `rename` and code the guard does not read.
+    /// Both leave the new name of each file, in its own folder, unknown. What
+    /// is renamed away is judged as `mv` judges it.
     pub(super) fn rename_files(&mut self, unit: &Unit, perl: bool) {
         const KNOWN: [&str; 6] = [
             "--verbose",

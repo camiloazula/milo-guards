@@ -305,12 +305,12 @@ fn git_members(
     git
 }
 
-/// The archive `rar` (and `WinRAR.exe`) writes with a command that makes,
-/// adds to or changes one (`a`, `m`, `mf`, `u`, `f`, `d`, `c`, `ch`, `k`,
-/// `rn`, `rr`, `s`, any case): the operand after the command. A command
-/// only known when it runs may be one of them. Switches are single words
-/// that start with `-`, anywhere before `--`. With it, whether the command
-/// is only known when it runs.
+/// The archive `rar` (and `WinRAR.exe`) writes with a command that makes, adds
+/// to or changes one. That command is `a`, `m`, `mf`, `u`, `f`, `d`, `c`, `ch`,
+/// `k`, `rn`, `rr` or `s`, in any case. The archive is the operand after the
+/// command. A command only known when it runs may be one of them. Switches are
+/// single words that start with `-`, anywhere before `--`. With it, whether the
+/// command is only known when it runs.
 pub(crate) fn rar_written(args: &[Arg]) -> (Vec<Arg>, bool) {
     let mut options_done = false;
     let mut positional = args.iter().filter(|arg| {

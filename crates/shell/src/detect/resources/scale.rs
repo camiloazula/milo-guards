@@ -27,9 +27,9 @@ impl Replicas {
 }
 
 /// The last count the line gives the option `name` (`--replicas 0`,
-/// `--replicas=0`, and for a short one `-N0` too), read from the arguments
-/// that are not another option's value (`--cache-dir --replicas=0` is a
-/// directory) and before `--`.
+/// `--replicas=0`, and for a short one `-N0` too). It is read before `--`, from
+/// the arguments that are not another option's value (`--cache-dir
+/// --replicas=0` is a directory).
 pub(super) fn count_of(args: &[Arg], name: &str, values: &[&str]) -> Replicas {
     let short = name.len() == 2 && !name.starts_with("--");
     let mut found = Replicas::Other;
@@ -95,9 +95,9 @@ fn number(text: &str) -> Replicas {
     }
 }
 
-/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes: a
-/// prefix, then only zeros and underscores, each underscore after a digit or
-/// the prefix and none last (Go's `underscoreOK`).
+/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes. That is
+/// a prefix, then only zeros and underscores. Each underscore comes after a
+/// digit or the prefix, and none is last (Go's `underscoreOK`).
 fn zero_in_base_zero(digits: &str) -> bool {
     let bytes = digits.as_bytes();
     let (body, mut after_digit) = match bytes {
@@ -130,7 +130,7 @@ const SCALES_TO_NOTHING: &str = "scales a workload down to nothing";
 const SCALES_UNREAD: &str = "scales to a count only known when it runs";
 
 /// Commands that set how many of a thing run, by the CLI, the words of the
-/// command and the options that set the count: a count of zero takes the
+/// command and the options that set the count. A count of zero takes the
 /// service down as a delete would.
 const SCALES: &[(&str, &[&str], &[&str])] = &[
     ("aws", &["ecs", "update-service"], &["--desired-count"]),
@@ -165,7 +165,7 @@ const SCALES: &[(&str, &[&str], &[&str])] = &[
 ];
 
 /// A count of zero, or one only known when it runs, given to one of the
-/// [`SCALES`] commands of `key`. gcloud's release track in front of a
+/// [`SCALES`] commands of `key`. A release track of gcloud in front of a
 /// command changes nothing here.
 pub(super) fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a> {
     let words = words(args, values);
@@ -186,8 +186,8 @@ pub(super) fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a>
         }
     }
     // The thing scaled is named by an option of each command's own
-    // (`--service`, `-n`), or by an operand among option values the line
-    // does not tell apart: no target is shown.
+    // (`--service`, `-n`). Or it is an operand among option values the line
+    // does not tell apart. So no target is shown.
     said_of(found, None)
 }
 

@@ -89,10 +89,10 @@ pub(crate) fn sources_and_destination<'a>(
     }
 }
 
-/// The destination folder an argument only known when it runs names, when
-/// its readable start is `-t` given its value (`--target-directory=$T`,
-/// `--target-directory="$T"`, `-t"$T"`, `-rt$T`): a folder only known when
-/// it runs, the value as written.
+/// The destination folder an argument only known when it runs names, when its
+/// readable start is `-t` given its value. Examples are
+/// `--target-directory=$T`, `--target-directory="$T"`, `-t"$T"` and `-rt$T`. It
+/// is a folder only known when it runs, with the value as written.
 fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
     let start = unknown_start(arg, shell)?;
     let written = arg.text();
@@ -113,10 +113,11 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
 
 /// The files a unit writes, for matching a script the line then runs.
 ///
-/// Only the files it names count. Whether it also writes files it does not
-/// name (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read for
-/// every unit of the line from [`written_with`], by `Checker::note_writes` in
-/// `detect/judge.rs`. That makes a later run of any file risky, wherever the line may be.
+/// Only the files it names count. Whether it also writes files it does not name
+/// (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read separately.
+/// For every unit of the line, `Checker::note_writes` in `detect/judge.rs`
+/// reads it from [`written_with`]. That makes a later run of any file risky,
+/// wherever the line may be.
 pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
     written_with(unit, None).0
 }
@@ -286,12 +287,16 @@ fn is_name(arg: &Arg) -> bool {
     matches!(arg, Arg::Known(_) | Arg::Unknown(_) | Arg::Template { .. })
 }
 
-/// The files `New-Item` creates: its path (named, or the first operand), or,
-/// with `-Name`, each name inside that folder (the working folder when no
-/// path is given). Any other operand is one more path, or one more name (a
-/// list is handed over as separate words). A part only known when it runs is
-/// kept as it is: the file cannot be placed, and any run of a script on the
-/// line is judged for it (see `writes_by_cmdlet` in `detect/writes.rs`).
+/// The files `New-Item` creates:
+///
+/// - its path, named or the first operand
+/// - with `-Name`, each name inside that folder instead, or inside the working
+///   folder when no path is given
+///
+/// Any other operand is one more path, or one more name (a list is handed over
+/// as separate words). A part only known when it runs is kept as it is. The
+/// file cannot then be placed, and any run of a script on the line is judged
+/// for it (see `writes_by_cmdlet` in `detect/writes.rs`).
 fn new_item_files(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let mut folders = params.values(&["path", "literalpath"]);
@@ -331,9 +336,8 @@ fn new_item_files(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The most files `New-Item` is read to create at once: each path is made with
-/// each name, so a line of many of both is read as one file that is not
-/// known.
+/// The most files `New-Item` is read to create at once. Each path is made with
+/// each name, so a line of many of both is read as one file that is not known.
 const MAX_NEW_ITEMS: usize = 64;
 
 /// A `$null` destination of `Copy-Item` or `Move-Item` is no destination, so

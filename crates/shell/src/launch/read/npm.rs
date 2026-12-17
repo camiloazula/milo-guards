@@ -322,8 +322,8 @@ fn shorthand(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, words)| *words)
 }
 
-/// The words a name stands for when it is not a setting of its own, as
-/// nopt resolves one: a shorthand, single-letter shorthands run together
+/// The words a name stands for when it is not a setting of its own, as nopt
+/// resolves one. It may be a shorthand, single-letter shorthands run together
 /// (`-yg`), or an unambiguous start of a shorthand's name.
 fn expand(name: &str) -> Option<Vec<&'static str>> {
     if NPM_VALUES
@@ -381,11 +381,13 @@ pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> Word {
     read_npm(text, next, false, "call").word
 }
 
-/// How `npm exec` reads one word `npx` hands it: the same, after the words
-/// `npx` has rewritten (`-p` is `--package`, `--shell` is `--script-shell`,
-/// `--no-install` is `--yes=false`) or taken out (`--npm x`, `-n x`,
-/// `--node-arg x`, `--always-spawn`, `--ignore-existing` and
-/// `--shell-auto-fallback`).
+/// How `npm exec` reads one word `npx` hands it. It reads it the same, after
+/// `npx` has rewritten some words and taken out others.
+///
+/// - Rewritten: `-p` is `--package`, `--shell` is `--script-shell`,
+///   `--no-install` is `--yes=false`.
+/// - Taken out: `--npm x`, `-n x`, `--node-arg x`, `--always-spawn`,
+///   `--ignore-existing` and `--shell-auto-fallback`.
 fn npx_lead_word(text: &str, next: Option<&Arg>) -> Word {
     read_npm(text, next, true, "call").word
 }
@@ -438,9 +440,9 @@ fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
     values
 }
 
-/// Read one word `text` that starts with a dash, given the word `next`
-/// after it, as npm does (as `npx` hands it when `npx`), keeping the value
-/// of the setting `wanted` when the word gives it one.
+/// Read one word `text` that starts with a dash, given the word `next` after
+/// it, as npm does. When `npx`, read it as `npx` hands it. Keep the value of
+/// the setting `wanted` when the word gives it one.
 fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
     let mut queue: VecDeque<String> = VecDeque::from([text.to_string()]);
     let mut used = false;
@@ -524,9 +526,9 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
 /// Take out an option `npx` reads itself, `name`; `None` when it is one,
 /// else the name npm knows it by.
 ///
-/// `npm`, `node-arg` and `n` are taken out with the word after them: with
-/// no value after `=` (`unattached`), the queue's next word, or else the
-/// line's next word (`has_next`), which is then `used`.
+/// `npm`, `node-arg` and `n` are taken out with the word after them. That holds
+/// when no value follows `=` (`unattached`). The word is the queue's next word,
+/// or else the line's next word (`has_next`), which is then `used`.
 fn npx_own_option<'a>(
     name: &'a str,
     (unattached, has_next): (bool, bool),
@@ -561,8 +563,8 @@ fn without_negations(mut name: &str) -> (&str, bool) {
     (name, negated)
 }
 
-/// Where the program of `npx` starts in `args`: the first word `npm exec`
-/// leaves unread when `npx` has put its `--` before the word its own pass
+/// Where the program of `npx` starts in `args`. It is the first word `npm exec`
+/// leaves unread, when `npx` has put its `--` before the word its own pass
 /// takes for the program.
 pub(super) fn npx_start(args: &[Arg]) -> Option<usize> {
     let end = after_options_by(args, npx_word)?;

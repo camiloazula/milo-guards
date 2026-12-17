@@ -68,8 +68,8 @@ impl Checker<'_> {
         }
         if unit.shell != Shell::PowerShell && NAMES_ONLY.contains(&key.as_str()) {
             // Under `xargs` the words it prints are what its input holds
-            // (`xargs echo < .env`), and a list of names it is given is
-            // read and printed a name to a line (`file -f .env`).
+            // (`xargs echo < .env`). A list of names it is given is read and
+            // printed a name to a line (`file -f .env`).
             if unit.wrappers.iter().any(|wrapper| wrapper == "xargs") {
                 return stdin.cloned();
             }
@@ -366,8 +366,8 @@ impl Checker<'_> {
                     });
             }
         }
-        // A value inside the word may be empty when it runs, as a variable
-        // the shell has not set is: the word is also the path without it
+        // A value inside the word may be empty when it runs, as a variable the
+        // shell has not set is. So the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
         if let Some(emptied) = crate::path::emptied(arg, unit.shell) {
             if let Some(hit) = self.secret_of(unit, &emptied, lookup, written) {
@@ -429,9 +429,11 @@ impl Checker<'_> {
     /// be one wherever it is.
     ///
     /// A `letter` is a wildcard the shell does not expand: it names no other
-    /// secret. A link through more links than any system follows, a link the
-    /// caller could not read, or one past the work a line may spend, is only
-    /// known when it runs.
+    /// secret. These are only known when it runs:
+    ///
+    /// - a link through more links than any system follows
+    /// - a link the caller could not read
+    /// - a link past the work a line may spend
     fn named_by_caller(&self, unit: &Unit, arg: &Arg, letter: bool) -> Option<Cow<'static, str>> {
         let named = self
             .resolver
@@ -454,8 +456,9 @@ impl Checker<'_> {
         named
     }
 
-    /// What the word is by its text and its place: the environment, a secret by
-    /// its name, or a secret place, or a public key, which is no secret at all.
+    /// What the word is by its text and its place. It is the environment, a
+    /// secret by its name, or a secret place. Or it is a public key, which is
+    /// no secret at all.
     fn words_of_place(&self, unit: &Unit, arg: &Arg, text: &str, lookup: Lookup) -> PlaceWords {
         let Lookup { home, glob } = lookup;
         if is_environ(text) {
@@ -663,12 +666,17 @@ fn public_key(text: &str) -> bool {
     text.to_ascii_lowercase().ends_with(".pub")
 }
 
-/// The secret a file's name says it holds: an `.env` file (`.env`,
-/// `.env.local`, `config/.env.production`, `prod.env`), an `.envrc`, or a
-/// shell's or a prompt's history; when the shell expands it (`glob`), a
-/// pattern that can name an `.env` or `.envrc` file. Not a folder, a
-/// template (`.env.example`, `example.env`) or an encrypted copy
-/// (`.env.gpg`, `.env.vault`), which are made to be committed or sent.
+/// The secret a file's name says it holds:
+///
+/// - an `.env` file (`.env`, `.env.local`, `config/.env.production`,
+///   `prod.env`)
+/// - an `.envrc`
+/// - a shell's or a prompt's history
+/// - when the shell expands it (`glob`), a pattern that can name an `.env` or
+///   `.envrc` file
+///
+/// Not a folder, a template (`.env.example`, `example.env`) or an encrypted
+/// copy (`.env.gpg`, `.env.vault`). Those are made to be committed or sent.
 fn secret_name(text: &str, shell: Shell, matching: Matching) -> Option<&'static str> {
     let Matching { hidden, glob } = matching;
     let windows = shell != Shell::Posix;

@@ -125,9 +125,10 @@ pub(super) fn runs_sh(key: &str) -> bool {
 }
 
 /// `launched`, what the program `key` does, read both ways when it hands a
-/// script that names `time` to a `sh` (see [`runs_sh`]): as bash reads it,
-/// and as dash does, where `time` is the program. A line takes the findings
-/// of both. A script that does not name `time` reads the same either way.
+/// script that names `time` to a `sh` (see [`runs_sh`]). One way is as bash
+/// reads it. The other is as dash does, where `time` is the program. A line
+/// takes the findings of both. A script that does not name `time` reads the
+/// same either way.
 pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
     fn names_time(launch: &Launch) -> bool {
         match launch {
@@ -188,11 +189,13 @@ pub(super) enum ScriptReading {
     Second,
 }
 
-/// Whether `time` in the script the program `key` runs is the program, not
-/// the shell's word: in dash and ash, which have none, and in the second
-/// reading (`second`) of what a `sh` is given (see [`both_readings`]). Any
-/// other shell has the word, and what is not a shell (`eval`, `trap`) runs
-/// its script where it stands (`outer`).
+/// Whether `time` in the script the program `key` runs is the program, not the
+/// shell's word.
+///
+/// It is the program in dash and ash, which have no such word. It is also the
+/// program in the second reading (`second`) of what a `sh` is given (see
+/// [`both_readings`]). Any other shell has the word. What is not a shell
+/// (`eval`, `trap`) runs its script where it stands (`outer`).
 pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) -> bool {
     let second = reading == ScriptReading::Second;
     match ShellFamily::of(key) {
@@ -235,11 +238,12 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
 /// The script `script` the program `key` runs, as it is read, and the text it
 /// was written as when that is not what is read.
 ///
-/// A `trap` action in double quotes is expanded when the trap is set and its
-/// result read as code when it runs, as `eval "…"` does: whatever an
-/// expansion holds becomes code. The text around the expansions is still
+/// A `trap` action in double quotes is expanded when the trap is set, and its
+/// result is read as code when it runs. This is what `eval "…"` does: whatever
+/// an expansion holds becomes code. The text around the expansions is still
 /// read. A script written as an ANSI-C word (`bash -c $'…'`) is the text it
-/// decodes to, where the line is read in a shell that has them (`posix`).
+/// decodes to. That holds where the line is read in a shell that has them
+/// (`posix`).
 fn script_to_read(
     split: &mut Split,
     key: &str,
@@ -262,8 +266,9 @@ fn script_to_read(
     }
 }
 
-/// What launches a script: the program, the shell it runs the script in, whether
-/// it runs it in a folder the line does not name, and how deep the line is.
+/// What launches a script. It holds the program, the shell it runs the script
+/// in, and whether it runs it in a folder the line does not name. It also holds
+/// how deep the line is.
 #[derive(Clone, Copy)]
 pub(super) struct Launching<'a> {
     pub(super) key: &'a str,
@@ -272,11 +277,13 @@ pub(super) struct Launching<'a> {
     pub(super) depth: usize,
 }
 
-/// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
-/// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
-/// `elsewhere` says it runs it in a folder the line does not name (`git
-/// submodule foreach`). A function of its own, so that what it holds is not
-/// on the stack of [`add_launched`] in the deepest walk of a nested line.
+/// Add `unit`, a program that runs `script` in `shell`, and what the script
+/// runs. Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias
+/// x='…'`. `elsewhere` says it runs it in a folder the line does not name (`git
+/// submodule foreach`).
+///
+/// This is a function of its own, so that what it holds is not on the stack of
+/// [`add_launched`]. That matters in the deepest walk of a nested line.
 #[inline(never)]
 pub(super) fn add_script(
     split: &mut Split,
@@ -425,8 +432,8 @@ fn runs_per_item(unit: &Unit, key: &str) -> bool {
 
 /// Put back the shell options a script of `key` changed, once it is read.
 ///
-/// A script in a process of its own sets them for itself. `eval` and
-/// `trap` run in this shell, or in a subshell when `in_pipeline`, which can
+/// A script in a process of its own sets them for itself. The builtins `eval`
+/// and `trap` run in this shell, or in a subshell when `in_pipeline`. That can
 /// turn an option on but not off.
 fn restore_script_options(
     split: &mut Split,

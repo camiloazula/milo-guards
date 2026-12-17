@@ -6,7 +6,7 @@ use crate::unit::{Arg, Reads, Unit};
 use crate::Shell;
 
 /// `rvm-shell VERSION -c TEXT` runs TEXT in a shell, with the Ruby the version
-/// picks first on `PATH`; the `-c` may stand in a bundle of flags (`-lc`), as a
+/// picks first on `PATH`. The `-c` may stand in a bundle of flags (`-lc`), as a
 /// shell reads it. Without one, it reads its commands from its input, as the
 /// shell does.
 pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
@@ -88,9 +88,9 @@ pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
     let mut iter = rest[at + 1..].iter().peekable();
     match gem_command(word.known()?)? {
-        // `install` and `update` read the gems a file lists with `-g`, which
-        // is read as OptionParser reads it: in a bundle (`-Ng FILE`), joined
-        // (`-gFILE`), by a start of its long name (`--fil`).
+        // `install` and `update` read the gems a file lists with `-g`. That
+        // option is read as OptionParser reads it: in a bundle (`-Ng FILE`),
+        // joined (`-gFILE`), or by a start of its long name (`--fil`).
         "install" | "update" => file_to_install(&mut iter),
         // `build` evaluates the gemspec it is given, the one of the folder
         // when none (RubyGems 3.4 builds it from `-C DIR`).
@@ -292,8 +292,8 @@ pub(super) const BUNDLE_COMMANDS: [&str; 31] = [
 ];
 
 /// The command of `names` that `word` is, as written or by the start of its
-/// name only one has (`RubyGems` and Thor accept `inst` for `install`); `None`
-/// for a word that starts none, or more than one.
+/// name only one has. `RubyGems` and Thor accept `inst` for `install`. It is
+/// `None` for a word that starts none, or more than one.
 pub(super) fn command_of(word: &str, names: &[&'static str]) -> Option<&'static str> {
     if let Some(exact) = names.iter().find(|name| **name == word) {
         return Some(exact);
@@ -365,11 +365,11 @@ pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
         "ruby-build" => args,
         _ => return None,
     };
-    // The options that take a word are `-p`/`--patch` (a patch read from the
-    // input), `--version`'s kin and `-s`/`--skip-existing`: none takes one.
-    // The first word that is no option is the definition (`ruby-build`'s
-    // second is the folder it installs to), a name when it has no slash; one
-    // only known when it runs may be a path.
+    // None of the options takes a word: `-p`/`--patch` (a patch read from the
+    // input), `--version`'s kin and `-s`/`--skip-existing`. The first word that
+    // is no option is the definition, and `ruby-build`'s second is the folder
+    // it installs to. The definition is a name when it has no slash. One only
+    // known when it runs may be a path.
     operands
         .iter()
         .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
@@ -453,10 +453,11 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     found
 }
 
-/// Whether the library `name` may be `bundler` or one of its files: in any
-/// case, as Ruby expands each candidate path (`.` and `..` and doubled `/`
-/// dropped, `\` as `/`). A name that still holds `..` after that, or a `~`
-/// past its start (a short name of Windows, `bundle~1`), may be.
+/// Whether the library `name` may be `bundler` or one of its files. The name is
+/// compared in any case, as Ruby expands each candidate path (`.` and `..` and
+/// doubled `/` dropped, `\` as `/`). A name that still holds `..` after that
+/// may be, and so may one with a `~` past its start (a short name of Windows,
+/// `bundle~1`).
 pub(super) fn names_bundler(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let mut parts: Vec<&str> = Vec::new();
@@ -544,11 +545,11 @@ pub(super) fn bundle_word<'a>(args: &'a [Arg], values: &[&str]) -> (&'a [Arg], O
 
 /// Why `bundle` or `asdf` with these arguments does what the line does not show.
 ///
-/// `None` when it does not. `bundle plugin install` and `asdf plugin add`
-/// download a plugin and run it. `bundle config` writes the settings of the
-/// user, which every project's bundle reads, unless it is `--local`. That
-/// covers `bundle config set path x` too, `--delete`, and the old `config
-/// KEY VALUE`.
+/// `None` when it does not. The commands `bundle plugin install` and `asdf
+/// plugin add` download a plugin and run it. The command `bundle config` writes
+/// the settings of the user, which every project's bundle reads, unless it is
+/// `--local`. That covers `bundle config set path x` too, `--delete`, and the
+/// old `config KEY VALUE`.
 pub(crate) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
     if key == "asdf" {
         let (rest, word) = bundle_word(&unit.args, &[]);

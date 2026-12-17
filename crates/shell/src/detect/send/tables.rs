@@ -135,9 +135,11 @@ pub(super) const SINKS: &[&str] = &[
     "send-mailmessage",
 ];
 
-/// Programs beside [`NETWORK`] and [`SINKS`] that this rule sends with: the
-/// cloud copiers, which copy to a bucket, a TLS client, which sends its
-/// input, and `gh gist create`, which posts files.
+/// Programs beside [`NETWORK`] and [`SINKS`] that this rule sends with:
+///
+/// - the cloud copiers, which copy to a bucket
+/// - a TLS client, which sends its input
+/// - `gh gist create`, which posts files
 pub(super) const COPIERS: &[&str] = &["aws", "gsutil", "gcloud", "azcopy", "az", "openssl", "gh"];
 
 /// Programs that name a key or a certificate they use to log in, which they

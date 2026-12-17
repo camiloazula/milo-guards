@@ -45,13 +45,14 @@ pub(super) const ENV_OPTIONS: Getopt = Getopt {
     ],
 };
 
-/// How the program `spec` describes reads the word `text`, which starts
-/// with a dash, given the word `next` after it: whether it takes `next`,
-/// and the option that takes a value in it, by its long name, with that
-/// value. A bundle of short options ends at the first that takes a value,
-/// the rest of the word being the value (`-iCDIR`) or, when there is none,
-/// the next word. A long option is named by any prefix of it that no other
-/// starts with, and given its value after `=` or in the next word.
+/// How the program `spec` describes reads the word `text`, which starts with a
+/// dash, given the word `next` after it. It gives whether it takes `next`, and
+/// the option that takes a value in it, by its long name, with that value.
+///
+/// A bundle of short options ends at the first that takes a value. The rest of
+/// the word is the value (`-iCDIR`), or the next word when there is none. A
+/// long option is named by any prefix of it that no other starts with. Its
+/// value comes after `=` or in the next word.
 pub(crate) fn getopt(
     text: &str,
     next: Option<&Arg>,

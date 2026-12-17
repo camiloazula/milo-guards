@@ -19,9 +19,9 @@ pub(super) use redis::{redis, redis_lines, runs_script};
 use statements::statement;
 use tokenize::{tokenize, tokenize_prefix, Token};
 
-/// The SQL a client reads, with only the quoting that client has: where the
+/// The SQL a client reads, with only the quoting that client has. Where the
 /// dialects differ in a way that would hide or show a statement, each one is
-/// read as itself. A construct a dialect is not known to have is not read, so
+/// read as itself. A construct a dialect is not known to have is not read. So
 /// what it would hide is read as code, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Dialect {

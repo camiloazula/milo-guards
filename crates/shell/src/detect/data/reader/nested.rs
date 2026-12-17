@@ -93,9 +93,9 @@ const TABLE_KINDS: [&str; 7] = [
 ];
 
 /// Whether the `REPLACE` at `at` replaces a table, and with it the rows the
-/// table held: `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`, `ClickHouse`)
-/// and `ClickHouse`'s `REPLACE TABLE`. `REPLACE INTO` adds rows, and
-/// `replace(…)` is a function.
+/// table held. That is `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`,
+/// `ClickHouse`) and `ClickHouse`'s `REPLACE TABLE`. A `REPLACE INTO` adds
+/// rows, and `replace(…)` is a function.
 pub(super) fn replaces_table(tokens: &[Token], at: usize) -> bool {
     tokens
         .get(at + 1..)

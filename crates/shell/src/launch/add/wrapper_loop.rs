@@ -232,8 +232,8 @@ fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -
 }
 
 /// The key of the program of `unit` (see [`Unit::key`]), when it is one the
-/// guard can read: a program a brace list names, or only known when it runs,
-/// is added as it is, and `None` comes back.
+/// guard can read. A program a brace list names, or one only known when it
+/// runs, is added as it is, and `None` comes back.
 fn named_program(split: &mut Split, mut unit: Unit) -> Option<(Unit, String)> {
     if unit.shell == Shell::Posix {
         if let Some(program) = unit.program.known() {
@@ -285,9 +285,12 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     true
 }
 
-/// Settle what the line says about the program `key` of `unit`: the options
-/// of `zip` its environment gives, the variables a runner reads, the long
-/// options by their whole names, and whether `time` is the program.
+/// Settle what the line says about the program `key` of `unit`:
+///
+/// - the options of `zip` its environment gives
+/// - the variables a runner reads
+/// - the long options by their whole names
+/// - whether `time` is the program
 fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `ZIPOPT=-m zip …`: zip reads its options from there first, on Windows
     // too (`$env:ZIPOPT`, `set ZIPOPT=`).
@@ -303,7 +306,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
         unit.args = args;
     }
     // `time` is the shell's word only where it is written bare and the shell
-    // has it: a path (`/usr/bin/time`) and a plain `sh`'s `time` are the
+    // has it. A path (`/usr/bin/time`) and a plain `sh`'s `time` are the
     // program, which runs its first word.
     if key == "time" && (split.reading_shell.plain || unit.program.text() != key) {
         unit.form.plain_time = true;
@@ -414,9 +417,11 @@ fn git_bash_start(platform: &mut Platform, unit: &Unit) -> Launch {
     start(&args)
 }
 
-/// Note what the program `key` of `unit` has besides what it runs: the
-/// assignments a word that starts a command steps over, the project files a
-/// runner sets up from, and what a runner of bundler notes.
+/// Note what the program `key` of `unit` has besides what it runs:
+///
+/// - the assignments a word that starts a command steps over
+/// - the project files a runner sets up from
+/// - what a runner of bundler notes
 fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
     // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
     // word steps over are in front of the command after them.
@@ -437,8 +442,8 @@ fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
 }
 
 /// Whether `launched`, the script the runner `key` of `unit` runs, is the
-/// command `npm_config_call` sets, which runs once for each `npx`: its
-/// readings are bounded as a line's own text is.
+/// command `npm_config_call` sets. That command runs once for each `npx`, and
+/// its readings are bounded as a line's own text is.
 fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) -> bool {
     let Launch::Script(_, script, _) = launched else {
         return false;

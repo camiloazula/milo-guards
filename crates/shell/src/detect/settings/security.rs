@@ -84,12 +84,17 @@ impl Checker<'_> {
         }
     }
 
-    /// `spctl`: turning Gatekeeper off, adding a rule that lets what it
-    /// names pass Gatekeeper's check (`--add`), letting kernel extensions
-    /// load without the user's consent (`kext-consent disable`, or `add` of
-    /// a team), and letting the terminal's programs skip Gatekeeper
-    /// (`developer-mode enable-terminal`). An option or a command word only
-    /// known when it runs may be any of them.
+    /// `spctl`:
+    ///
+    /// - turning Gatekeeper off
+    /// - adding a rule that lets what it names pass Gatekeeper's check
+    ///   (`--add`)
+    /// - letting kernel extensions load without the user's consent
+    ///   (`kext-consent disable`, or `add` of a team)
+    /// - letting the terminal's programs skip Gatekeeper (`developer-mode
+    ///   enable-terminal`)
+    ///
+    /// An option or a command word only known when it runs may be any of them.
     pub(super) fn spctl(&mut self, args: &[Arg]) {
         let reason = if has_long(args, "master-disable", 8)
             || has_long(args, "global-disable", 8)

@@ -80,9 +80,9 @@ pub(crate) fn split_input(key: &str, args: &[Arg]) -> Option<Arg> {
 /// The most names of pieces the guard judges for one command.
 pub(super) const MOST_PIECES: usize = 32;
 
-/// The values of an option of `split` or `csplit`, by its letter and its
-/// long name, which may be written by any prefix of it that no other long
-/// option starts with, attached after `=` or as the next word.
+/// The values of an option of `split` or `csplit`, by its letter and its long
+/// name. The long name may be written as any prefix that no other long option
+/// starts with. The value is attached after `=` or is the next word.
 pub(super) fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> Vec<Arg> {
     let (all, valued) = if key == "csplit" {
         (&CSPLIT_ALL[..], CSPLIT_SHORT)
@@ -122,8 +122,8 @@ pub(super) fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> 
 /// The names `csplit` gives the suffix of its pieces by `format`.
 ///
 /// `format` is a `printf` format of one integer conversion (`%02d.txt`,
-/// `c%.0d`). The answer holds the names for the numbers of the first
-/// pieces, and the pattern of every name it makes (`chap*.md`). `None` for a
+/// `c%.0d`). The answer holds the names for the numbers of the first pieces,
+/// and the pattern of every name it makes (`chap*.md`). It is `None` for a
 /// format that is not one of those.
 pub(super) fn formatted_suffixes(format: &str) -> Option<(Vec<String>, String)> {
     let at = {
@@ -237,13 +237,18 @@ pub(super) struct Numbering<'a> {
     refused: bool,
 }
 
-/// The suffixes `split` or `csplit` gives its pieces, in order: letters, or
-/// digits for `-d` and for `csplit` (hex for `-x`), as many as `-a` (`-n` of
-/// `csplit`) says, two without it, and `split`'s `--additional-suffix` after
-/// it. The pieces a `-n N` makes, or every suffix when there are few, as far
-/// as [`MOST_PIECES`]; otherwise only the first. Also whether those are every
-/// suffix there can be, how long a suffix is, and what ends each name. `None`
-/// when the pieces go to the output (`split -n K/N`).
+/// The suffixes `split` or `csplit` gives its pieces, in order.
+///
+/// - They are letters, or digits for `-d` and for `csplit` (hex for `-x`).
+/// - Each has as many characters as `-a` says (`-n` of `csplit`), or two
+///   without it.
+/// - `split`'s `--additional-suffix` comes after them.
+///
+/// It gives the pieces a `-n N` makes, or every suffix when there are few, as
+/// far as [`MOST_PIECES`]. Otherwise it gives only the first. It also says
+/// whether those are every suffix there can be, how long a suffix is, and what
+/// ends each name. It is `None` when the pieces go to the output (`split -n
+/// K/N`).
 pub(super) fn piece_suffixes(
     key: &str,
     args: &[Arg],
@@ -260,10 +265,10 @@ pub(super) fn piece_suffixes(
         .unwrap_or(2)
         .clamp(1, 8);
     // GNU `split` reads `-d`, `-x`, `--numeric-suffixes[=FROM]` and
-    // `--hex-suffixes[=FROM]` in order: each says whether the names are
-    // numbers or hex digits, and one with a FROM says where they start, which
-    // it checks against the digits it allows then. One without a FROM leaves
-    // the FROM an earlier option gave.
+    // `--hex-suffixes[=FROM]` in order. Each says whether the names are numbers
+    // or hex digits. One with a FROM says where they start, and split checks it
+    // against the digits it allows then. One without a FROM leaves the FROM an
+    // earlier option gave.
     let numbering = read_numbering(args, valued);
     // A FROM refused when it was given writes no piece.
     if numbering.refused {
@@ -376,7 +381,7 @@ fn split_count(key: &str, args: &[Arg]) -> Result<Option<usize>, ()> {
 }
 
 /// The most pieces `csplit` makes from its patterns: one more than the
-/// patterns, and a count after one (`{N}`) repeats it N times more; `None`
+/// patterns. A count after one (`{N}`) repeats it N times more. It is `None`
 /// when one repeats as often as it can (`{*}`).
 pub(super) fn csplit_pieces(args: &[Arg]) -> Option<usize> {
     let mut pieces: usize = 1;
@@ -394,10 +399,11 @@ pub(super) fn csplit_pieces(args: &[Arg]) -> Option<usize> {
     Some(pieces)
 }
 
-/// What the pieces of `split` (its prefix, `x` without one) or `csplit`
-/// (`-f`'s, `xx` without one) are named, each as a path: the prefix and a
-/// suffix, a name in the folder the line is in. A prefix only known when it
-/// runs makes the name so. None when no piece is written to a file.
+/// What the pieces of `split` or `csplit` are named, each as a path. A name is
+/// the prefix and a suffix, in the folder the line is in. The prefix of `split`
+/// is its own, or `x`, and that of `csplit` is `-f`'s, or `xx`. A prefix only
+/// known when it runs makes the name so. None when no piece is written to a
+/// file.
 pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let prefix = if key == "csplit" {
         piece_option(key, args, "f", "prefix")
@@ -448,10 +454,10 @@ pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     names
 }
 
-/// `split --filter=CMD` (`--filter CMD`) runs `CMD` through the shell for
-/// each piece of its input, the piece on the command's input, with `$FILE`
-/// the piece's name (see [`pieces_names`]): the command is read once for
-/// each name. Itself alone without a command.
+/// `split --filter=CMD` (`--filter CMD`) runs `CMD` through the shell for each
+/// piece of its input. The piece is on the command's input, and `$FILE` is the
+/// piece's name (see [`pieces_names`]). The command is read once for each name.
+/// Without a command, it is `split` alone.
 pub(super) fn split_filter(args: &[Arg]) -> Launch {
     let mut names = pieces_names("split", args);
     if names.is_empty() {

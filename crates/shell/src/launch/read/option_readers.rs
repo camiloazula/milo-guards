@@ -13,10 +13,13 @@ use crate::Shell;
 pub(in crate::launch) const MULTI_CALL: [&str; 3] =
     ["xtables-nft-multi", "xtables-legacy-multi", "xtables-multi"];
 
-/// The program a multi-call firewall program runs: it also takes its own
-/// short names, `main4` for `iptables`, `main6` for `ip6tables` and
-/// `restore4`, `restore6`, `save4` and `save6` for their `-restore` and
-/// `-save`.
+/// The program a multi-call firewall program runs. It also takes its own short
+/// names:
+///
+/// - `main4` for `iptables`
+/// - `main6` for `ip6tables`
+/// - `restore4`, `restore6`, `save4` and `save6` for their `-restore` and
+///   `-save`
 pub(in crate::launch) fn applet(unit: &mut Unit) {
     let program = match unit.key().as_deref() {
         Some("main4") => "iptables",
@@ -37,8 +40,8 @@ pub(crate) fn runs(args: &[Arg], start: Option<usize>) -> Launch {
 }
 
 /// The index of the first argument at or after `start` that is not a
-/// `NAME=value` word: sudo sets those in the environment of the program
-/// after them (`sudo TF_CLI_ARGS=-destroy terraform apply`).
+/// `NAME=value` word. The `sudo` program sets those in the environment of the
+/// program after them (`sudo TF_CLI_ARGS=-destroy terraform apply`).
 pub(super) fn after_assignments(args: &[Arg], start: usize) -> usize {
     let mut at = start;
     while args.get(at).is_some_and(|arg| {
@@ -124,11 +127,12 @@ pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> Word {
 
 /// The commands a `getopt`-style program runs through a shell.
 ///
-/// They are the value of every option `letter` (also in a bundle, `-qc
-/// CMD`, or attached, `-cCMD`) or `--name` (also `--name=value`) before a
-/// `--`. Each one is read, so that neither the first nor the last can hide
-/// another. `short` and `long` are the other options that take a value,
-/// whose values are skipped. `None` when no such option is given.
+/// They are the value of every option `letter` or `--name` before a `--`. The
+/// letter may be in a bundle (`-qc CMD`) or attached (`-cCMD`), and the name
+/// may be `--name=value`. Each one is read, so that neither the first nor the
+/// last can hide another. The other options that take a value are `short` and
+/// `long`, and their values are skipped. It is `None` when no such option is
+/// given.
 pub(crate) fn getopt_script(
     args: &[Arg],
     letter: Option<char>,
@@ -155,9 +159,10 @@ pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
 }
 
 /// The index after the subcommand `word`, when it is the first word after the
-/// options of the program (read as [`after_getopt`] reads them): `None` when
-/// that word is another one, or there is none. See [`listed_subcommand`] for a
-/// subcommand among several, with the options a table lists.
+/// options of the program. The options are read as [`after_getopt`] reads them.
+/// It is `None` when that word is another one, or there is none. See
+/// [`listed_subcommand`] for a subcommand among several, with the options a
+/// table lists.
 pub(crate) fn getopt_subcommand(
     args: &[Arg],
     word: &str,
@@ -214,9 +219,9 @@ pub(crate) fn join(args: &[Arg]) -> Arg {
     }
 }
 
-/// Whether `key` runs its command through the user's own shell, which may be
-/// fish whatever shell's code names it (`bash -c 'script -c "set -U x 1"'`):
-/// `su -c`, `script -c` and GNU `parallel`.
+/// Whether `key` runs its command through the user's own shell: `su -c`,
+/// `script -c` and GNU `parallel`. That shell may be fish, whatever shell's
+/// code names it (`bash -c 'script -c "set -U x 1"'`).
 pub(in crate::launch) fn runs_users_shell(key: &str) -> bool {
     matches!(key, "su" | "script" | "parallel")
 }

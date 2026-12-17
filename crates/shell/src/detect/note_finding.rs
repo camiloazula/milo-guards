@@ -73,8 +73,9 @@ impl Checker<'_> {
     }
 
     /// [`Checker::add`] of a finding about `target`, a value read from the
-    /// argument `owned` (a secret a flow traced from the word that names
-    /// it, told when the flow read it): that argument is what it judged.
+    /// argument `owned`. That argument is what it judged. An example of
+    /// `target` is a secret a flow traced from the word that names it, told
+    /// when the flow read it.
     pub(super) fn add_from(
         &mut self,
         rule: Rule,
@@ -123,9 +124,10 @@ impl Checker<'_> {
         }
     }
 
-    /// What `act` finds, when an option that turns it on is given: as
-    /// found when it is written out, said as what the program may do when
-    /// only an argument only known when it runs may be it (see [`hedged`]).
+    /// What `act` finds, when an option that turns it on is given. It is as
+    /// found when the option is written out. When only an argument only known
+    /// when it runs may be it, it is said as what the program may do (see
+    /// [`hedged`]).
     pub(super) fn flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
         let before = self.found.len();
         match flagged {
@@ -138,9 +140,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The unit at `at` reads a file the code names without the guard
-    /// knowing the whole path (see [`Output::loose`]): it is `unknown`, unless
-    /// the unit found a key in the part that is known, from `before` on.
+    /// The unit at `at` reads a file the code names without the guard knowing
+    /// the whole path (see [`Output::loose`]). It is `unknown`, unless the unit
+    /// found a key in the part that is known, from `before` on.
     pub(super) fn loose(&mut self, at: usize, before: usize) {
         let Some(finding) = self.split.output.loose_reads.get(&at) else {
             return;

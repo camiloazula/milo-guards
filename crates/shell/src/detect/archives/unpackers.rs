@@ -115,10 +115,9 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any;
-    /// GNU cpio takes a unique prefix, and the modes and the options that
-    /// write nothing are read only from a prefix no other option starts
-    /// with.
+    /// The long option `name`, with its value attached with `=` if any. GNU
+    /// cpio takes a unique prefix. The modes and the options that write nothing
+    /// are read only from a prefix no other option starts with.
     fn long<'a>(
         &mut self,
         name: &str,
@@ -416,13 +415,12 @@ fn pax(args: &[Arg]) -> Archiving {
 /// The folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`.
 ///
 /// An operand after the archive's name that ends with a separator is the
-/// folder. Any other may be a folder that exists, which the line does not
-/// show, so each is a folder. With none that ends with a separator, and no
-/// `-op`, the working directory is one too. `-op<path>` names it as well, and
+/// folder. Any other may be a folder that exists, which the line does not show,
+/// so each is a folder. With none that ends with a separator, and no `-op`, the
+/// working directory is one too. The switch `-op<path>` names it as well, and
 /// `-ep3` restores the full paths stored in the archive. Switches are single
-/// words, not case-sensitive, anywhere before `--`. A command only known
-/// when it runs may be `x`, and a switch only known when it runs may be
-/// `-op`.
+/// words, not case-sensitive, anywhere before `--`. A command only known when
+/// it runs may be `x`, and a switch only known when it runs may be `-op`.
 fn rar(args: &[Arg]) -> Option<Unpack> {
     let mut positional: Vec<&Arg> = Vec::new();
     let mut folders = Vec::new();
@@ -731,9 +729,9 @@ struct ModuleArgs {
     filtered: bool,
 }
 
-/// What `python -m zipfile` or `python -m tarfile` writes: the folder
-/// `unpack` reads from the module's arguments, or the archive `-c`
-/// (`--create`) makes, the word after it (or attached to it).
+/// What `python -m zipfile` or `python -m tarfile` writes. It is the folder
+/// `unpack` reads from the module's arguments, or the archive `-c` (`--create`)
+/// makes. That archive is the word after `-c`, or attached to it.
 fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Archiving {
     match module_args(args) {
         Ok(read) => Archiving::unpacking(unpack(read)),

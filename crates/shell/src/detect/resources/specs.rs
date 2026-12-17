@@ -1,5 +1,7 @@
-//! The delete verbs of each cloud CLI, one constant each: how many of its first words
-//! a verb may be among, which words are one, and the reason a prompt shows.
+//! The delete verbs of each cloud CLI, one constant each.
+//!
+//! Each holds how many of its first words a verb may be among, which words are
+//! one, and the reason a prompt shows.
 
 use super::verbs::DeleteVerbs;
 

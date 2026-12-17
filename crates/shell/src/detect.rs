@@ -82,9 +82,10 @@ const ELEVATORS: [&str; 12] = [
 
 /// Whether a POSIX `sh` may be interactive.
 ///
-/// Only an interactive `sh` runs the file `ENV` names. It is one when given
-/// `-i`, or when given no `-c`, no script and no input of a file or text
-/// (`sh`, `sh -s`), since it then reads commands from a terminal.
+/// Only an interactive `sh` runs the file `ENV` names. An `sh` is interactive
+/// when given `-i`. It is also interactive when given no `-c`, no script, and
+/// no file or text as input (`sh`, `sh -s`). It then reads commands from a
+/// terminal.
 fn interactive(unit: &Unit) -> bool {
     let mut command = false;
     let mut operand = false;
@@ -186,12 +187,14 @@ const EXEC_WRAPPERS: [&str; 7] = [
 /// The extensions Windows runs a program by when its name has none.
 const WINDOWS_EXTENSIONS: [&str; 4] = [".bat", ".cmd", ".com", ".exe"];
 
-/// Whether setting the variable `name` leaves a program that starts no shell
-/// as it is: `BASH_ENV` and `ENV`, which only a shell reads, and a variable
-/// that sets a language or a display ([`crate::effect::harmless`]). Any
-/// other may change which program a bare name runs (`PATH`) or load code
-/// into the one it runs (`LD_PRELOAD`, `LD_LIBRARY_PATH`,
-/// `DYLD_INSERT_LIBRARIES`), which may start a bash.
+/// Whether setting the variable `name` leaves a program that starts no shell as
+/// it is.
+///
+/// `BASH_ENV` and `ENV` leave it, since only a shell reads them. So does a
+/// variable that sets a language or a display ([`crate::effect::harmless`]).
+/// Any other variable may change which program a bare name runs (`PATH`). It
+/// may also load code into the program it runs (`LD_PRELOAD`,
+/// `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`), and that code may start a bash.
 fn leaves_programs(name: &str) -> bool {
     ["BASH_ENV", shell_startup::SH_ENV]
         .iter()
@@ -303,9 +306,9 @@ struct Checker<'a> {
     /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
     /// downloads, copies, `tee`, `dd`.
     written: HashSet<String>,
-    /// Whether the line writes a file it cannot place (a target known only
-    /// when it runs, or after a `cd` to such a place): it has no key, but
-    /// may be a script the line runs.
+    /// Whether the line writes a file it cannot place. Its target is known only
+    /// when it runs, or comes after a `cd` to such a place. Such a file has no
+    /// key, but may be a script the line runs.
     unplaced_write: bool,
     /// The file name part of each pattern the line writes by (`*.ps1`), with
     /// the shell that wrote it: every file it matches is written.
@@ -320,10 +323,10 @@ struct Checker<'a> {
     /// cmdlet takes only when it runs, or more patterns, or longer ones,
     /// than are read ([`MAX_PATTERNS`]). Any script the line runs may be it.
     anywhere: bool,
-    /// Whether a unit of the line runs a template task of rails or rake
-    /// (`rails app:template`): the `LOCATION` of the environment of any
-    /// command that may run it (a function's call, an action that runs
-    /// later) is the template.
+    /// Whether a unit of the line runs a template task of rails or rake (`rails
+    /// app:template`). The template is the `LOCATION` in the environment of any
+    /// command that may run the task. Such a command is a function's call or an
+    /// action that runs later.
     templates: std::cell::Cell<Option<bool>>,
     /// What the options a line sets for rspec, rubocop and rake's test task load.
     ///
@@ -382,10 +385,12 @@ struct Checker<'a> {
     /// The findings a unit's step says of the whole line (what its flow of
     /// secrets comes to), for their ranges: no unit of it.
     whole: Vec<Finding>,
-    /// When the line is read for its ranges: where in memory each unit's
-    /// arguments and program, and each redirect's file, are (see
-    /// [`Owners`]), the unit being judged, and what each finding's rule
-    /// judged (see [`Checker::add`]).
+    /// What is kept when the line is read for its ranges:
+    ///
+    /// - where in memory each unit's arguments and program, and each redirect's
+    ///   file, are (see [`Owners`])
+    /// - the unit being judged
+    /// - what each finding's rule judged (see [`Checker::add`])
     owners: Owners,
     current: Option<Current>,
     idents: Option<HashMap<Finding, Option<Ident>>>,
@@ -544,9 +549,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Note a file the line writes from a folder it may not have when a
-    /// later run is read (see [`Output::unsure_writes`]): a script of that
-    /// name, in any folder, may be it.
+    /// Note a file the line writes from a folder it may not have when a later
+    /// run is read (see [`Output::unsure_writes`]). A script of that name, in
+    /// any folder, may be that file.
     fn written_anywhere(&mut self, target: &Arg, shell: Shell) {
         let Arg::Known(text) = target else {
             return;
@@ -618,9 +623,11 @@ impl Checker<'_> {
         })
     }
 
-    /// Judge `unit`, the one at `at`; `runs` says whether to judge a run of
-    /// a file the line wrote too, which a copy of it in another folder the
-    /// line may be in leaves to the unit itself (see [`Unit::others`]).
+    /// Judge `unit`, the one at `at`.
+    ///
+    /// `runs` says whether to also judge a run of a file the line wrote. A copy
+    /// of the unit in another folder the line may be in leaves that run to the
+    /// unit itself (see [`Unit::others`]).
     fn unit(&mut self, at: usize, unit: &Unit, runs: bool) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
@@ -752,12 +759,14 @@ impl Checker<'_> {
         }
     }
 
-    /// The places `arg` stands for: a pipeline's input is the files the
-    /// stage before it lists, when that stage lists files the guard can place.
-    /// Also whether the stage that listed them had wildcards match hidden
-    /// names. When the stage's first unit lists, so does each other listing
-    /// at that stage: a second reading of it (`ls -d .gi#t` as zsh reads it
-    /// with `extendedglob` on) or another listing in its group.
+    /// The places `arg` stands for.
+    ///
+    /// A pipeline's input is the files the stage before it lists, when that
+    /// stage lists files the guard can place. Also whether the stage that
+    /// listed them had wildcards match hidden names. When the stage's first
+    /// unit lists, so does each other listing at that stage. That is a second
+    /// reading of it (`ls -d .gi#t` as zsh reads it with `extendedglob` on), or
+    /// another listing in its group.
     fn expand(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
         if *arg != Arg::Input {
             return (vec![arg.clone()], false);
@@ -844,9 +853,9 @@ impl Checker<'_> {
         }
     }
 
-    /// A program that changes files in `folder` the line does not name
-    /// (a patch, an archive): when the folder can hold a protected path, it
-    /// may change it, and a folder only known when it runs can hold any.
+    /// A program that changes files in `folder` the line does not name (a
+    /// patch, an archive). When the folder can hold a protected path, the
+    /// program may change it. A folder only known when it runs can hold any.
     fn changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
         let words = match self.place(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
@@ -863,9 +872,9 @@ impl Checker<'_> {
             .place_into(scope.dir, arg, shell, scope.hidden, access)
     }
 
-    /// The words of a file a tool runs on its own that a write to `arg` is,
-    /// run from `dir` where a `cd` moved; with `below`, one that a recursive
-    /// copy to it can replace.
+    /// The words of the file a tool runs on its own, when a write to `arg` is
+    /// that file. The write runs from `dir`, where a `cd` moved. With `below`,
+    /// it is also a file that a recursive copy to `arg` can replace.
     fn startup(
         &self,
         shell: Shell,

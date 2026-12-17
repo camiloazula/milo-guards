@@ -20,9 +20,9 @@ impl Checker<'_> {
     ///   `--config`, or `.pre-commit-config.yaml`), the first from the
     ///   network. That is judged as a write of it is.
     /// - `run` and the others write neither.
-    /// - `try-repo REPO` clones a repository of hooks and runs them: a script
-    ///   it downloads when the repository is remote, code the guard does not
-    ///   read when it is a folder.
+    /// - `try-repo REPO` clones a repository of hooks and runs them. When the
+    ///   repository is remote, that is a script it downloads. When it is a
+    ///   folder, that is code the guard does not read.
     pub(super) fn pre_commit(&mut self, unit: &Unit, args: &[Arg]) {
         let values = |names: &[&str]| -> Vec<Arg> {
             let mut found = Vec::new();

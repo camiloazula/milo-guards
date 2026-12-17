@@ -21,9 +21,9 @@ pub(super) fn ssh_valued(key: &str) -> &'static str {
 /// The words of OpenSSH's programs and `sshfs` read as their own options, by stretch.
 ///
 /// Each stretch of them is read apart:
-/// - those of `ssh` are read before the host, and then again after it, up
-///   to the command (`ssh -- host -F f` reads `-F f` afresh, as `ssh host
-///   -F f` does);
+/// - those of `ssh` are read before the host, and then again after it, up to
+///   the command. So `ssh -- host -F f` reads `-F f` afresh, as `ssh host -F f`
+///   does;
 /// - those of `sshfs` anywhere;
 /// - the others' before their operands.
 ///
@@ -107,9 +107,10 @@ pub(crate) fn ssh_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
 }
 
 /// The values of the settings `keys` that the `-o` option `setting` of
-/// OpenSSH's programs gives (`sshfs`'s is a list of them). A setting only
-/// known when it runs may be one: its value, when its key is written out and
-/// is one of `keys`, and the whole of it when its key is not written out.
+/// OpenSSH's programs gives (`sshfs`'s is a list of them). A setting only known
+/// when it runs may be one. Then its value counts when its key is written out
+/// and is one of `keys`. The whole of it counts when its key is not written
+/// out.
 pub(super) fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
     let list = |text: &str| -> Vec<String> {
         if key == "sshfs" {
@@ -155,8 +156,8 @@ pub(super) fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg
 }
 
 /// The files OpenSSH's programs write: the log `ssh -E` appends to, and the
-/// known hosts files a host is added to (`-o UserKnownHostsFile`, a list of
-/// files in white space; `none` is none).
+/// known hosts files a host is added to. Those are named by `-o
+/// UserKnownHostsFile`, a list of files in white space, where `none` is none.
 pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let mut files = Vec::new();
     if matches!(key, "ssh" | "slogin" | "autossh") {
@@ -190,12 +191,15 @@ pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The `-o` settings of OpenSSH's programs that name a command it runs
-/// here, through the user's shell: `ProxyCommand`, `LocalCommand` and
-/// `KnownHostsCommand`, the name in any case and its value after `=` or
-/// white space (`none` runs nothing). And the program `scp -S` and `sftp
-/// -S` connect with, and the command `sftp -D` runs as its server. Every
-/// word is read, after the host too: OpenSSH reads its options there as
+/// The commands OpenSSH's programs run here, through the user's shell:
+///
+/// - the `-o` settings `ProxyCommand`, `LocalCommand` and `KnownHostsCommand`,
+///   the name in any case and its value after `=` or white space (`none` runs
+///   nothing)
+/// - the program `scp -S` and `sftp -S` connect with
+/// - the command `sftp -D` runs as its server
+///
+/// Every word is read, after the host too: OpenSSH reads its options there as
 /// well.
 pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
     let valued = ssh_valued(key);
@@ -234,10 +238,13 @@ pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
 }
 
 /// The libraries OpenSSH's programs are told to load, native code the guard
-/// does not read: `ssh -I LIB` (a PKCS#11 provider), and the
-/// `PKCS11Provider` and `SecurityKeyProvider` settings of `-o` (the key in
-/// any case; `none` loads none). A setting only known when it runs may be
-/// one.
+/// does not read:
+///
+/// - `ssh -I LIB` (a PKCS#11 provider)
+/// - the `PKCS11Provider` and `SecurityKeyProvider` settings of `-o`, the key
+///   in any case (`none` loads none)
+///
+/// A setting only known when it runs may be one.
 pub(super) fn ssh_libraries(key: &str, args: &[Arg]) -> Vec<Arg> {
     let valued = if key == "ssh" || key == "slogin" || key == "autossh" {
         "BbcDEeFIiJLlmMOoPpQRSWw"

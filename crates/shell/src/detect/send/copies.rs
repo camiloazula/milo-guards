@@ -22,7 +22,7 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-/// How `sftp` reads its options, for its `-b`: every short option of its
+/// How `sftp` reads its options, for its `-b`. Every short option of its
 /// `getopt` string that takes a value takes the rest of the word or the next
 /// word, whatever it looks like.
 const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
@@ -145,8 +145,10 @@ impl Checker<'_> {
     }
 
     /// Send each source of a copy to another machine that is on this one:
-    /// a secret it names, the workspace when `whole` copies a folder that
-    /// holds it, or a secret a search found.
+    ///
+    /// - a secret it names
+    /// - the workspace, when `whole` copies a folder that holds it
+    /// - a secret a search found
     fn send_copied_sources(&mut self, unit: &Unit, sources: &[Cow<'_, Arg>], whole: bool) {
         self.follows.set(Some(
             unit.key()
@@ -200,7 +202,7 @@ impl Checker<'_> {
     }
 
     /// The secret a file `find -exec` hands on stands for, for a copier that
-    /// names it in its sources: the listing the piped form is (see
+    /// names it in its sources. It is the listing the piped form is (see
     /// [`Self::listed_secret`]), with the names that start with a dot.
     fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
@@ -240,9 +242,10 @@ impl Checker<'_> {
 }
 
 /// The files an `sftp` batch puts, each with whether it is put whole (`put
-/// -r`): the first operand of each `put` and `reput` (the second is where
-/// it lands), and every operand of `mput`. A line is split into words as
-/// sftp splits it, with quotes and backslashes read.
+/// -r`). They are the first operand of each `put` and `reput`, and every
+/// operand of `mput`. The second operand of `put` and `reput` is where the file
+/// lands. A line is split into words as sftp splits it, with quotes and
+/// backslashes read.
 fn sftp_puts(text: &str) -> Vec<(String, bool)> {
     let mut files = Vec::new();
     for line in text.lines() {
@@ -306,10 +309,10 @@ fn sftp_words(line: &str) -> Vec<String> {
 /// one of each kind: an exclude list has to leave every one out.
 const SECRET_SAMPLES: [&str; 4] = [".env", ".env.local", ".envrc", "prod.env"];
 
-/// Whether a copy leaves out every file that holds secrets by its name:
-/// its `--exclude` patterns together match each of [`SECRET_SAMPLES`]
-/// (`--exclude '.env*' --exclude '*.env'`). `--exclude .env` alone still
-/// sends `.env.local` and `.envrc`.
+/// Whether a copy leaves out every file that holds secrets by its name. It does
+/// when its `--exclude` patterns together match each of [`SECRET_SAMPLES`]
+/// (`--exclude '.env*' --exclude '*.env'`). A lone `--exclude .env` still sends
+/// `.env.local` and `.envrc`.
 fn leaves_out_dotenv(args: &[Arg]) -> bool {
     let mut patterns = Vec::new();
     let mut iter = args.iter();
@@ -650,11 +653,11 @@ pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
 
 /// Whether the interpreter `key`'s option or command takes its code as the next word.
 ///
-/// That is an option that carries code (see
-/// [`crate::launch::code_options`]), alone or ending a bundle of short
-/// options (`perl -lne`). It is not one after an option that takes a value
-/// of its own (`php -d e`, `python3 -Wignore`). php's `-F` names a file it
-/// runs, which it reads. `deno eval` and `bun -p` take code too.
+/// That is an option that carries code (see [`crate::launch::code_options`]),
+/// alone or ending a bundle of short options (`perl -lne`). It is not one after
+/// an option that takes a value of its own (`php -d e`, `python3 -Wignore`).
+/// The `-F` of php names a file it runs, which it reads. Both `deno eval` and
+/// `bun -p` take code too.
 fn takes_code(key: &str, text: &str) -> bool {
     if (key == "deno" && text == "eval") || (key == "bun" && text == "-p") {
         return true;

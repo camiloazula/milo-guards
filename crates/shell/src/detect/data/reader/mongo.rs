@@ -117,9 +117,11 @@ fn read_script(script: &Script, holes: bool) -> SqlFindings {
             continue;
         };
         // What reaches the files and programs of the machine however it is
-        // used, called or not: a process, code run from text, the global
-        // object a name is looked up in, and the legacy shell's file
-        // functions.
+        // used, called or not:
+        // - a process
+        // - code run from text
+        // - the global object a name is looked up in
+        // - the legacy shell's file functions
         if call.named && reaches_machine(call.name) {
             reading.program = true;
             continue;
@@ -157,10 +159,11 @@ struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
-    /// The call the token at `at` is the name of: a name is called
-    /// (`db.dropDatabase()`) or a key (`{drop: 1}`); a string is a key
-    /// (`{"drop": 1}`) or a name in brackets that is called
-    /// (`db["dropDatabase"]()`).
+    /// The call the token at `at` is the name of.
+    ///
+    /// - A name is called (`db.dropDatabase()`) or is a key (`{drop: 1}`).
+    /// - A string is a key (`{"drop": 1}`) or a name in brackets that is called
+    ///   (`db["dropDatabase"]()`).
     fn at(tokens: &'a [Js], at: usize) -> Option<Self> {
         let token = tokens.get(at)?;
         let after = tokens.get(at + 1);
@@ -359,9 +362,9 @@ pub(super) enum Js {
     Symbol(char),
 }
 
-/// The tokens of a `MongoDB` shell script, with where each bracket closes
-/// and which bracket holds each token, found in one pass so that each
-/// question about the script is answered without reading it again.
+/// The tokens of a `MongoDB` shell script, with where each bracket closes and
+/// which bracket holds each token. They are found in one pass, so each question
+/// about the script is answered without reading it again.
 pub(super) struct Script {
     pub(super) tokens: Vec<Js>,
     /// For a `{`, `[` or `(`, the index just past the bracket that closes it
@@ -437,11 +440,17 @@ impl Script {
             .max(at + 1)
     }
 
-    /// Whether the filter that starts at `at` picks documents: an object
-    /// written out with a field in it (`{a: 1}`, `{"a.b": 1}`, `{$or: […]}`).
-    /// No filter (`)`), an empty one (`{}`), one with a spread from a value
-    /// (`{...f}`, `{a: 1, ...f}`, where `f` may hold any field) and one only
-    /// known when it runs (`f`, `$F`) pick every document there may be.
+    /// Whether the filter that starts at `at` picks documents. It does when it
+    /// is an object written out with a field in it (`{a: 1}`, `{"a.b": 1}`,
+    /// `{$or: […]}`).
+    ///
+    /// These pick every document there may be:
+    ///
+    /// - no filter (`)`)
+    /// - an empty one (`{}`)
+    /// - one with a spread from a value (`{...f}`, `{a: 1, ...f}`, where `f`
+    ///   may hold any field)
+    /// - one only known when it runs (`f`, `$F`)
     pub(super) fn picks(&self, at: usize) -> bool {
         self.tokens.get(at) == Some(&Js::Symbol('{'))
             && matches!(self.tokens.get(at + 1), Some(Js::Name(_) | Js::Quoted(_)))
@@ -483,8 +492,8 @@ impl Script {
             .map(|at| at + 2)
     }
 
-    /// Where the value of the key `name` of the object from `open` starts,
-    /// when the line shows it: `None` when the object has no such key, or
+    /// Where the value of the key `name` of the object from `open` starts, when
+    /// the line shows it. It is `None` when the object has no such key, or
     /// spreads a value that may set it.
     fn value_of(&self, open: usize, name: &str) -> Option<usize> {
         if self.spreads(open) {
@@ -515,11 +524,11 @@ impl Script {
         }
     }
 
-    /// Whether the operation of a `bulkWrite` written as the object from
-    /// `open` deletes every document there may be: a `deleteMany` whose
-    /// filter picks none (`{deleteMany: {filter: {}}}`, and in the client's
-    /// `bulkWrite` of mongosh 2.3, `{name: "deleteMany", filter: {}}`). An
-    /// operation with a spread that may make it one is read as one.
+    /// Whether the operation of a `bulkWrite` written as the object from `open`
+    /// deletes every document there may be. That is a `deleteMany` whose filter
+    /// picks none (`{deleteMany: {filter: {}}}`). In the client's `bulkWrite`
+    /// of mongosh 2.3, it is `{name: "deleteMany", filter: {}}`. An operation
+    /// with a spread that may make it one is read as one.
     fn bulk_deletes_all(&self, open: usize) -> bool {
         let named = self.key_of(open, "name");
         let operation = self.key_of(open, "deleteMany");
@@ -576,10 +585,10 @@ impl Script {
             }
     }
 
-    /// Whether the `delete` command written as the object from `open`
-    /// deletes every document there may be: one of its `deletes` has a
-    /// filter that picks none ([`Script::picks`]) and no `limit` of 1, or
-    /// the deletes are not written out.
+    /// Whether the `delete` command written as the object from `open` deletes
+    /// every document there may be. It does when one of its `deletes` has a
+    /// filter that picks none ([`Script::picks`]) and no `limit` of 1. It also
+    /// does when the deletes are not written out.
     fn deletes_all(&self, open: usize) -> bool {
         let Some(list) = self.value_of(open, "deletes") else {
             return true;

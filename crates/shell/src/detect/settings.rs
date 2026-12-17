@@ -36,9 +36,9 @@ impl Checker<'_> {
     /// An argument of one of these programs that may split into words when it
     /// runs (`iptables $flag`) may be the option that changes a setting. So a
     /// line the program's own reading finds nothing in is a change all the
-    /// same. `service`, `launchctl` and the other service managers take no
-    /// option that changes what their words do. Their own reading judges their
-    /// words one by one, an unknown one included.
+    /// same. Service managers such as `service` and `launchctl` take no option
+    /// that changes what their words do. Their own
+    /// reading judges their words one by one, an unknown one included.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn settings(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
@@ -169,9 +169,10 @@ impl Checker<'_> {
     }
 }
 
-/// The text an argument starts with that is the same however it expands:
-/// all of a known one, and of one only known when it runs, what comes
-/// before its first expansion, quote or wildcard (`gui/` of `gui/$UID`).
+/// The text an argument starts with that is the same however it expands. For a
+/// known argument that is all of it. For one only known when it runs, it is
+/// what comes before its first expansion, quote or wildcard (`gui/` of
+/// `gui/$UID`).
 fn literal_start(arg: &Arg) -> &str {
     let text = match arg {
         Arg::Template { text, .. } => text.as_str(),

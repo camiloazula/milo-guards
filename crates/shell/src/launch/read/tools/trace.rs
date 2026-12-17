@@ -41,14 +41,17 @@ pub(crate) fn strace(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, STRACE_SHORT, STRACE_LONG))
 }
 
-/// The short options of `nsenter` that take a value, the rest of the bundle
-/// or the next word: the target process (`-t`), the socket (`-N`) and the
-/// user and group ids (`-S`, `-G`).
+/// The short options of `nsenter` that take a value, the rest of the bundle or
+/// the next word:
+///
+/// - the target process (`-t`)
+/// - the socket (`-N`)
+/// - the user and group ids (`-S`, `-G`)
 pub(super) const NSENTER_VALUED: &str = "tNSG";
 
-/// The short options of `nsenter` whose value, a namespace's file or a
-/// folder, is only ever the rest of the bundle (`-m/proc/1/ns/mnt`,
-/// `-W/srv`): with nothing after them they take the target's.
+/// The short options of `nsenter` whose value, a namespace's file or a folder,
+/// is only ever the rest of the bundle (`-m/proc/1/ns/mnt`, `-W/srv`). With
+/// nothing after them they take the target's.
 pub(super) const NSENTER_ATTACHED: &str = "muinpCUTrwW";
 
 /// The long options of `nsenter` that take the next word as their value.
@@ -89,9 +92,9 @@ pub(super) const NSENTER_MOVES: &str = "wWrma";
 /// The long options of [`NSENTER_MOVES`].
 pub(super) const NSENTER_MOVES_LONG: &[&str] = &["wd", "wdns", "root", "mount", "all"];
 
-/// Whether `name`, a long option of `nsenter` as written without its
-/// `=value`, is one of `options`: by its full name, or, as `getopt_long`
-/// reads one, by a prefix of it that is no option's full name.
+/// Whether `name`, a long option of `nsenter` as written without its `=value`,
+/// is one of `options`. It may be its full name, or a prefix of it that is no
+/// option's full name, as `getopt_long` reads one.
 pub(super) fn nsenter_long(name: &str, options: &[&str]) -> bool {
     let exact = |option: &&str| *option == name;
     if NSENTER_LONG.iter().chain(NSENTER_FLAGS).any(exact) {
@@ -144,11 +147,11 @@ pub(super) fn nsenter_moves(text: &str) -> bool {
     false
 }
 
-/// `nsenter` runs the program after its options in the namespaces of
-/// another process, the init process's among them (`nsenter -t 1 -a`).
-/// The options of [`NSENTER_MOVES`] start it in a folder of that process's,
-/// or in one they are given inside its namespace, which the line does not
-/// show: where it runs is then only known when it does.
+/// `nsenter` runs the program after its options in the namespaces of another
+/// process, the init process's among them (`nsenter -t 1 -a`). The options of
+/// [`NSENTER_MOVES`] start it in a folder of that process's. Or they start it
+/// in one they are given inside its namespace, which the line does not show.
+/// Where it runs is then only known when it does.
 pub(crate) fn nsenter(args: &[Arg]) -> Launch {
     let start = after_options_by(args, |text, _| nsenter_word(text));
     let launch = runs(args, start);

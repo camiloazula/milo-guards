@@ -15,9 +15,9 @@ use crate::Rule;
 /// is only known when the line runs.
 pub(super) type NftWord = Option<String>;
 
-/// The commands in the operands of `nft`, which joins its arguments with
-/// spaces and reads them as one line: a command ends at `;` or a newline,
-/// whichever argument it is in.
+/// The commands in the operands of `nft`, which joins its arguments with spaces
+/// and reads them as one line. A command ends at `;` or a newline, whichever
+/// argument it is in.
 pub(super) fn nft_commands(words: &[&Arg]) -> Vec<Vec<NftWord>> {
     let mut commands = Vec::new();
     let mut current = Vec::new();

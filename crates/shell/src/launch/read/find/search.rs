@@ -133,14 +133,16 @@ enum Subject<'a> {
 /// One part of the expression.
 #[derive(Debug)]
 enum Node {
-    /// A test whose answer does not depend on the folder searched, for each
-    /// place in the order of [`SearchTarget::index`]; a file by its name gets
-    /// the answer of an ordinary entry.
+    /// A test whose answer does not depend on the folder searched. It holds an
+    /// answer for each place, in the order of [`SearchTarget::index`]. A file
+    /// by its name gets the answer of an ordinary entry.
     Fixed([Tri; PLACES]),
-    /// `-name` and its kin: the answer for each place (as [`Node::Fixed`]),
-    /// the pattern as written and as `find`'s matching reads it, whether it
-    /// compares without case (`-iname`), and whether it tests what a link
-    /// points to (`-lname`).
+    /// `-name` and its kin. It holds:
+    ///
+    /// - the answer for each place (as [`Node::Fixed`])
+    /// - the pattern as written, and as `find`'s matching reads it
+    /// - whether it compares without case (`-iname`)
+    /// - whether it tests what a link points to (`-lname`)
     Name {
         answers: [Tri; PLACES],
         raw: String,
@@ -420,9 +422,9 @@ impl Search {
     }
 }
 
-/// The ways a search of `start` spells the path of `.git` inside it: GNU
-/// find drops the trailing `/` of a folder (`./` gives `./.git`), and BSD
-/// and macOS find keep it (`.//.git`).
+/// The ways a search of `start` spells the path of `.git` inside it. GNU find
+/// drops the trailing `/` of a folder (`./` gives `./.git`). BSD and macOS find
+/// keep it (`.//.git`).
 fn git_spellings(start: &str) -> Vec<String> {
     let trimmed = start.trim_end_matches('/');
     let mut spellings = vec![format!("{trimmed}/.git")];
@@ -546,11 +548,11 @@ fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     }
 }
 
-/// A pattern as `find`'s matching (`fnmatch`) reads it, where a backslash
-/// makes the next character itself: `\*` is a star, `\H` is `H`. A backslash
-/// before a backslash is read as any character, wider than it is. `None` for
-/// a pattern with a backslash and a bracket, where the backslash escapes
-/// inside the bracket too: it is not read.
+/// A pattern as `find`'s matching (`fnmatch`) reads it, where a backslash makes
+/// the next character itself. So `\*` is a star, and `\H` is `H`. A backslash
+/// before a backslash is read as any character, wider than it is. It is `None`
+/// for a pattern with a backslash and a bracket. There the backslash escapes
+/// inside the bracket too, and the pattern is not read.
 fn fnmatch(text: &str) -> Option<String> {
     if !text.contains('\\') {
         return Some(text.to_string());
@@ -820,8 +822,8 @@ impl Parser<'_> {
             }
             text if TESTS.contains(&text) => Node::Fixed([Tri::Maybe; PLACES]),
             // Any other primary may be an action that hands on what it is run
-            // on, as NetBSD's `-printx` does; it is not counted as one, so
-            // the `-print` `find` adds when there is none is still read.
+            // on, as NetBSD's `-printx` does. It is not counted as one, so the
+            // `-print` `find` adds when there is none is still read.
             text if text.starts_with('-') && text.len() > 1 => Node::HandOn(Tri::Maybe),
             _ => return Err(Unread),
         };
@@ -875,9 +877,9 @@ impl Parser<'_> {
 ///
 /// The link tests are read alike, since a link may be named anything. For
 /// `.git`, the test says whether the pattern matches its name. For an entry
-/// inside it, it says whether it can match one of the names `.git` holds.
-/// `tested` says whether it tests what a link points to, which a file asked
-/// about by its name alone may be.
+/// inside it, it says whether it can match one of the names `.git` holds. The
+/// flag `tested` says whether it tests what a link points to. A file asked
+/// about by its name alone may be what a link points to.
 fn name_test(raw: &str, fold: bool, tested: Tested) -> Node {
     let Some(read) = fnmatch(raw) else {
         return Node::Fixed([Tri::Maybe; PLACES]);
@@ -912,9 +914,9 @@ enum Tested {
     Link,
 }
 
-/// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type
-/// f,d`): `.git` is a folder in a repository's own checkout, and a file, or
-/// a link, in a linked worktree or a submodule.
+/// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type f,d`).
+/// In a repository's own checkout, `.git` is a folder. In a linked worktree or
+/// a submodule it is a file, or a link.
 fn type_test(kinds: &str) -> Node {
     let on_folder = if kinds.contains('d') {
         Tri::True

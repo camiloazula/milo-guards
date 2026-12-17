@@ -147,9 +147,9 @@ impl Checker<'_> {
     }
 
     /// Whether `value` is the working folder, as a command's own `$PWD` or
-    /// `$(pwd)` spell it (see [`crate::unit::from_pwd`]): the shell expands it
-    /// to the folder the command runs in before git moves anywhere. It is
-    /// the workspace's own when that folder is.
+    /// `$(pwd)` spell it (see [`crate::unit::from_pwd`]). The shell expands it
+    /// to the folder the command runs in before git moves anywhere. It is the
+    /// workspace's own when that folder is.
     pub(crate) fn is_working_folder(&self, unit: &Unit, shell: Shell, value: &Arg) -> bool {
         let Arg::Template {
             text,
@@ -202,8 +202,8 @@ const AWS_OUTFILES: [(&str, &str); 15] = [
 ];
 
 /// The file a command of the AWS command line writes what it gets into
-/// ([`AWS_OUTFILES`]): its last operand, or, when an option the guard does
-/// not know may have taken a word as its value, every operand after the
+/// ([`AWS_OUTFILES`]). It is its last operand. When an option the guard does
+/// not know may have taken a word as its value, it is every operand after the
 /// command.
 pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key != "aws" {

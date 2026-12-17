@@ -35,11 +35,11 @@ pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
     split.note_prefixed(&words);
 }
 
-/// `launched`, what the program `key` of `unit` does, with the commands the
-/// line names for it in a variable it sets or an option run besides (see
-/// [`commands`]). A value the line sets once may be read at every program
-/// that reads it, so those readings are bounded as a line's own text is:
-/// past it, the line is unreadable.
+/// `launched`, what the program `key` of `unit` does, with the commands it runs
+/// besides (see [`commands`]). The line names those commands in a variable it
+/// sets or in an option. A value the line sets once may be read at every
+/// program that reads it. So those readings are bounded as a line's own text
+/// is, and past it the line is unreadable.
 pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched: Launch) -> Launch {
     let NamedCommands {
         shell,
@@ -178,8 +178,8 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
     }
 }
 
-/// Whether node, given code inline or from its input, is told to run code
-/// from a `data:` URL that is not read: by its own options, or by the
+/// Whether node, given code inline or from its input, is told to run code from
+/// a `data:` URL that is not read. It may be told by its own options, or by the
 /// `NODE_OPTIONS` it is given. Python is the same when `PYTHONPATH` puts a
 /// folder outside the workspace where its imports look.
 pub(in crate::launch) fn loads_foreign(key: &str, unit: &Unit, split: &Split) -> bool {

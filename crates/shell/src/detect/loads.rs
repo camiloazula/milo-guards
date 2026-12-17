@@ -53,10 +53,11 @@ pub(super) fn preloaded(key: &str, args: &[Arg], shell: Shell, semicolon: bool) 
     found
 }
 
-/// The files ruby's `-r` and perl's `-M` may load: the library looked up in
-/// each `-I` folder, with its extension (`-r s` is `s.rb`, `-MFoo::Bar=x` is
-/// `Foo/Bar.pm`), and for ruby a path (`-r ./s`, `-r/tmp/s.rb`) from where
-/// the line is.
+/// The files ruby's `-r` and perl's `-M` may load:
+///
+/// - the library looked up in each `-I` folder, with its extension (`-r s` is
+///   `s.rb`, `-MFoo::Bar=x` is `Foo/Bar.pm`)
+/// - for ruby, a path from where the line is (`-r ./s`, `-r/tmp/s.rb`)
 fn libraries(key: &str, read: &Options, shell: Shell, semicolon: bool) -> Vec<Arg> {
     let mut found = Vec::new();
     let includes = include_folders(key, read, semicolon);
@@ -188,13 +189,13 @@ pub(super) fn ruby_path(name: &str) -> bool {
 impl Checker<'_> {
     /// Judges the variables Ruby and its tools, and Perl, load code through.
     ///
-    /// Any program may hand them to a Ruby or a Perl it starts. `RUBYOPT` is
-    /// read for the libraries and load paths it names (`-r`, `-I`,
-    /// `--require`). Its other options change nothing about what is loaded,
-    /// so they are let be. The others are read for the folders and files they
-    /// name. A path outside the workspace, an option the guard cannot place
-    /// and a value only known when it runs are code it does not read.
-    /// `RAKEOPT` is rake's options, which it does not place.
+    /// Any program may hand them to a Ruby or a Perl it starts. The variable
+    /// `RUBYOPT` is read for the libraries and load paths it names (`-r`, `-I`,
+    /// `--require`). Its other options change nothing about what is loaded, so
+    /// they are let be. The others are read for the folders and files they
+    /// name. A path outside the workspace, an option the guard cannot place and
+    /// a value only known when it runs are code it does not read. The variable
+    /// `RAKEOPT` holds rake's options, which the guard does not place.
     pub(super) fn ruby_loaders(&mut self, unit: &Unit, key: &str) {
         // Windows reads the names of variables in any case, a POSIX machine
         // as written.
@@ -249,8 +250,8 @@ impl Checker<'_> {
 
     /// Reads one value of a Ruby loader variable, as [`Self::ruby_loaders`] does.
     ///
-    /// The line gives the value `value` of the variable `name` to a program,
-    /// by setting it, or for rake as an argument (`rake NAME=VALUE`).
+    /// The line gives the value `value` of the variable `name` to a program, by
+    /// setting it, or for rake as an argument (`rake NAME=VALUE`). The flag
     /// `windows` is whether the machine reads the names of variables in any
     /// case.
     pub(super) fn ruby_loader_value(
@@ -312,9 +313,9 @@ impl Checker<'_> {
                 None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
                 Some(loads) => self.runs_loads(unit, &loads, separator),
             },
-            // The options of rspec and of rake's test task, and of a JVM,
-            // are many; only the ones that load code are read, and the
-            // others change nothing about what is loaded.
+            // The options of rspec, of rake's test task, and of a JVM are many.
+            // Only the ones that load code are read, and the others change
+            // nothing about what is loaded.
             "SPEC_OPTS" | "RUBOCOP_OPTS" | "TESTOPTS" | "TESTOPT" | "TEST_OPTS" | "TEST_OPT" => {
                 // rake's test task hands its value to `sh` in the line that
                 // runs the tests, and its loader requires each word that is no
