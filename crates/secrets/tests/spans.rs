@@ -1,6 +1,8 @@
 //! A span is offsets, on character boundaries, and covers exactly what was
-//! found: replacing every span leaves the rest of the text byte for byte as
-//! it was, with multi-byte text around it. The plain texts are in
+//! found.
+//!
+//! Replacing every span leaves the rest of the text byte for byte as it was,
+//! with multi-byte text around it. The plain texts are in
 //! `tests/cases/spans.cases`.
 
 use crate::common;

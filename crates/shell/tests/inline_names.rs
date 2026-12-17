@@ -1,14 +1,21 @@
-//! The names and modules the inline reader follows, and those it does not:
-//! a module under another name, default values, a module handed on as a
-//! value, `with` and destructuring with a rest, every way JavaScript reaches a
-//! module, names read in their NFKC form or written with an escape, names
-//! bound in a class body or more than once, keys that are not plain names,
-//! names literal `exec` and `eval` code binds or uses, a dotted `__import__`,
-//! the value of `eval`, node's `module`, awaited imports of a computed value,
-//! assignments to a module or a builtin prototype, escapes the reader does not
-//! decode, and chains of names held to a bound.
+//! The names and modules the inline reader follows, and those it does not.
 //!
-//! The lines and their answers are in `tests/cases/inline_names.cases`; here
+//! The tests cover:
+//! - a module under another name, default values, and a module handed on as a
+//!   value;
+//! - `with`, and destructuring with a rest;
+//! - every way JavaScript reaches a module;
+//! - names read in their NFKC form, or written with an escape;
+//! - names bound in a class body, or more than once;
+//! - keys that are not plain names;
+//! - names that literal `exec` and `eval` code binds or uses;
+//! - a dotted `__import__`, the value of `eval`, and node's `module`;
+//! - awaited imports of a computed value;
+//! - assignments to a module or a builtin prototype;
+//! - escapes the reader does not decode;
+//! - chains of names held to a bound.
+//!
+//! The lines and their answers are in `tests/cases/inline_names.cases`. Here
 //! are the chains of names and the lines of many strings the tests make. The
 //! time a chain takes is in `tests/timing/`.
 

@@ -1,42 +1,55 @@
-//! PowerShell's own parser, asked about a batch of lines without running
-//! one.
+//! PowerShell's own parser, asked about a batch of lines without running one.
 //!
-//! PowerShell has no no-exec mode, but its parser is a .NET method,
-//! `[System.Management.Automation.Language.Parser]::ParseInput`, which reads
-//! a text into a tree and its errors and runs nothing. [`SNIPPET`] is the one
-//! PowerShell script of the repository, and the one exception to "Rust
-//! only" beside the release workflow's steps: PowerShell's parser is reached
-//! from PowerShell (or from .NET, which would be a second language too). It
-//! is the whole program `pwsh` is started with (`-NoProfile -NonInteractive
-//! -Command`), embedded here, with no line in its text: the lines are data,
-//! each encoded in base64 on a line of a file in the room, read with
-//! `[IO.File]::ReadAllLines` and decoded, then handed to `ParseInput` and to
-//! nothing else. What it prints is the parser's answer, encoded again.
+//! PowerShell has no no-exec mode. But its parser is a .NET method,
+//! `[System.Management.Automation.Language.Parser]::ParseInput`. It reads a
+//! text into a tree and its errors, and runs nothing.
 //!
-//! The parser does act on a few statements while it reads: `using module`
-//! and `using assembly` load what they name, and a `configuration` (and its
-//! `Import-DscResource`) loads DSC resources. A line that may hold one of
-//! those words, in any case and in any spelling PowerShell folds to them, is
-//! never handed to it ([`acted_on`]), and nor is one with a type literal
-//! that may name an assembly (`[Type, Assembly]`), which the parser may try
-//! to load to resolve it; the report counts them.
+//! [`SNIPPET`] is the one PowerShell script of the repository. Beside the
+//! release workflow's steps, it is the one exception to "Rust only".
+//! PowerShell's parser is reached from PowerShell, or from .NET, which would be
+//! a second language too.
 //!
-//! This half has not run anywhere yet: `pwsh` is off unless `--with pwsh` is
+//! It is the whole program `pwsh` is started with
+//! (`-NoProfile -NonInteractive -Command`), embedded here, with no line in its
+//! text. The lines are data. Each is encoded in base64 on a line of a file in
+//! the room. It is read with `[IO.File]::ReadAllLines`, decoded, and handed to
+//! `ParseInput` and to nothing else. What the program prints is the parser's
+//! answer, encoded again.
+//!
+//! The parser does act on a few statements while it reads. `using module` and
+//! `using assembly` load what they name. A `configuration`, and its
+//! `Import-DscResource`, loads DSC resources. So some lines are never handed to
+//! the parser ([`acted_on`]):
+//! - a line that may hold one of those words, in any case, and in any spelling
+//!   PowerShell folds to them;
+//! - a line with a type literal that may name an assembly (`[Type, Assembly]`),
+//!   which the parser may try to load to resolve it.
+//!
+//! The report counts them.
+//!
+//! This half has not run anywhere yet. `pwsh` is off unless `--with pwsh` is
 //! given, and CI's job does not give it (`docs/design/shell/grammars.md`).
 
 use crate::base64;
 use crate::room::{Failure, Limits, Room, Start};
 
-/// The PowerShell program: it reads the file `$env:GRAMMAR_CHECK_BATCH`, one
-/// line of base64 (UTF-8) to a line to parse, and prints, after its version,
-/// for each: `rejects OFFSET ERROR` (the first error's offset in UTF-16
-/// units and its id, in base64), or `accepts` and one `command NESTED
-/// WORD…` for each command of the tree (`NESTED` is `1` when it sits in a
-/// script block inside the line, which runs only when something calls it),
-/// then `end`. A word is `k` and the text of a parameter (`-Path:`), `s` and
-/// the value of a string, each in base64, or `?` for anything else (a
-/// variable, an expression, a number). An array of words (`a,b`) is its
-/// words.
+/// The PowerShell program.
+///
+/// It reads the file `$env:GRAMMAR_CHECK_BATCH`: one line of base64 (UTF-8) for
+/// each line to parse. It prints its version, then for each line:
+/// - `rejects OFFSET ERROR`: the first error's offset in UTF-16 units, and its
+///   id in base64;
+/// - or `accepts`, then one `command NESTED WORD…` for each command of the
+///   tree;
+/// - then `end`.
+///
+/// `NESTED` is `1` when the command sits in a script block inside the line,
+/// which runs only when something calls it. A word is one of these:
+/// - `k` and the text of a parameter (`-Path:`), in base64;
+/// - `s` and the value of a string, in base64;
+/// - `?` for anything else: a variable, an expression, a number.
+///
+/// An array of words (`a,b`) is its words.
 pub const SNIPPET: &str = r"
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
@@ -94,10 +107,12 @@ $out.Flush()
 const ACTED_ON: [&str; 4] = ["USING", "CONFIGURATION", "DSCRESOURCE", "REQUIRES"];
 
 /// Whether `line` may hold a word PowerShell's parser acts on while it reads
-/// ([`ACTED_ON`]), in any case: each character is compared by its upper
-/// case, as PowerShell compares a keyword (`ı` is `I`, `ſ` is `S`), with
-/// the characters between letters PowerShell does not read in a word dropped
-/// too, so no spelling of one gets through.
+/// ([`ACTED_ON`]), in any case.
+///
+/// Each character is compared by its upper case, as PowerShell compares a
+/// keyword: `ı` is `I`, and `ſ` is `S`. The characters between letters that
+/// PowerShell does not read in a word are dropped too. So no spelling of one
+/// gets through.
 pub fn acted_on(line: &str) -> bool {
     let folded: String = line
         .chars()
@@ -227,10 +242,12 @@ pub fn parse_batch(
     Ok(answers)
 }
 
-/// What the parser said of each of `lines`, or why it said nothing of that
-/// one, and its version: a batch that gives no answer is read again in two
-/// halves, down to the one line, so one line that breaks it costs no other
-/// line its answer. What stops the run stops it here too.
+/// What the parser said of each of `lines`, or why it said nothing of that one,
+/// and its version.
+///
+/// A batch that gives no answer is read again in two halves, down to the one
+/// line. So one line that breaks it costs no other line its answer. What stops
+/// the run stops it here too.
 pub fn parse_each(
     program: &std::path::Path,
     room: &Room,

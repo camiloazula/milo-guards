@@ -72,11 +72,16 @@ pub struct Options {
 pub struct Outcome {
     /// The report.
     pub report: String,
-    /// The exit code: 0 when every difference on a line of the case files is
-    /// known, every entry still is one, every line has an answer and nothing
-    /// private was found; 1 when not; 2 when the inputs are refused or a
-    /// required shell is not there; 3 when the run stopped because something
-    /// happened that a parse never does.
+    /// The exit code.
+    ///
+    /// It is one of these:
+    /// - 0 when every difference on a line of the case files is known, every
+    ///   entry still is one, every line has an answer and nothing private was
+    ///   found;
+    /// - 1 when not;
+    /// - 2 when the inputs are refused or a required shell is not there;
+    /// - 3 when the run stopped because something happened that a parse never
+    ///   does.
     pub code: i32,
 }
 

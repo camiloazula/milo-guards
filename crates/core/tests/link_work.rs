@@ -1,18 +1,25 @@
-//! The work of placing a path through the links the caller names, held to
-//! a count, not to the clock: one judged call has one budget of counted work
-//! for every walk it makes, a path is followed through no more links than
-//! any system follows, a link's target is read up to the longest any system
-//! keeps, and past any of these the path is only known when it runs, never
-//! a place. The tree of the links is built once, the first time a guard
-//! judges with them, and kept, so a call costs a lookup for each part of a
-//! path, however many links are named; its build has a budget of its own,
-//! holds at most so many links and places links named below links in so
-//! many rounds, and past any of these the links are lost, whatever the
-//! order of the list. A count is the same on every machine, so this runs in
-//! every build. It reads the counts through core's `__testing` feature.
+//! The work of placing a path through the links the caller names, held to a
+//! count, not to the clock.
 //!
-//! Each bound is held to the number written here, so a bound that is
-//! removed, or made ten times larger, fails.
+//! One judged call has one budget of counted work for every walk it makes. A
+//! path is followed through no more links than any system follows. A link's
+//! target is read up to the longest any system keeps. Past any of these, the
+//! path is only known when it runs, never a place.
+//!
+//! The tree of the links is built once, the first time a guard judges with
+//! them, and kept. So a call costs a lookup for each part of a path, however
+//! many links are named. The build has limits of its own:
+//! - a budget of its own;
+//! - at most so many links;
+//! - so many rounds to place links named below links.
+//!
+//! Past any of these the links are lost, whatever the order of the list.
+//!
+//! A count is the same on every machine, so this runs in every build. It reads
+//! the counts through core's `__testing` feature.
+//!
+//! Each bound is held to the number written here, so a bound that is removed,
+//! or made ten times larger, fails.
 
 use std::borrow::Cow;
 
@@ -152,9 +159,11 @@ fn a_chain_is_followed_as_far_as_any_system_follows_and_no_further() {
             "{count} links"
         );
     }
-    // The work of the longest chain followed: each hop reads the link and
-    // its one-part target, and the path as it reads there, in two landings,
-    // and each name a link of the chain lends the file once.
+    // The work of the longest chain followed.
+    //
+    // Each hop reads the link and its one-part target, and the path as it reads
+    // there, in two landings. Each name a link of the chain lends the file is
+    // read once.
     let work = link_work(&chain(HOPS), "l0/id_rsa", Flavour::Posix);
     assert!(work.work <= 3 * (6 + HOPS * 8), "{work:?}");
 }
@@ -181,9 +190,11 @@ fn a_target_longer_than_any_system_keeps_is_not_followed() {
     assert_eq!(place(&paths, "k/id_rsa"), Place::Unknown);
 }
 
-/// 100 links in `d`, each into a chain of 39 links whose targets are as
-/// long as a link's can be: every pattern in `d` picks each of them. (With
-/// ten times as many, building the tree alone would pass its own budget.)
+/// 100 links in `d`, each into a chain of 39 links whose targets are as long as
+/// a link's can be.
+///
+/// Every pattern in `d` picks each of them. With ten times as many, building
+/// the tree alone would pass its own budget.
 fn costly() -> Paths {
     let long = vec!["t"; 600].join("/");
     let mut links: Vec<Link> = (0..39)
@@ -270,9 +281,10 @@ fn nested_in(root: &str, depth: usize) -> (Vec<Link>, String) {
 
 #[test]
 fn links_nested_deeper_than_the_rounds_are_lost_in_any_order() {
-    // The first link is placed as named, and each round places one more
-    // level of nesting: the link the last round places is kept, and one
-    // still moving past it is lost.
+    // The first link is placed as named, and each round places one more level
+    // of nesting.
+    //
+    // The link the last round places is kept. One still moving past it is lost.
     for depth in [ROUNDS + 1, ROUNDS + 2, ROUNDS + 5] {
         let (links, path) = nested(depth);
         let mut reversed = links.clone();
@@ -297,8 +309,10 @@ fn links_nested_deeper_than_the_rounds_are_lost_in_any_order() {
 #[test]
 fn links_on_a_drive_are_held_as_early_as_any_other() {
     // The links are named under the folder of a mount (`/mnt/c`) and read on
-    // the drive: the tree of the first round holds them there too, so the
-    // links nested as deep as the rounds go are all placed.
+    // the drive.
+    //
+    // The tree of the first round holds them there too. So the links nested as
+    // deep as the rounds go are all placed.
     let on = |depth: usize| {
         let (links, path) = nested_in("/mnt/c/Users/me/repo", depth);
         let paths = posix().with_drive_mounts(["/mnt"]).with_links(links);
@@ -310,9 +324,10 @@ fn links_on_a_drive_are_held_as_early_as_any_other() {
 
 #[test]
 fn a_pattern_goes_through_as_many_links_as_any_system_follows() {
-    // `s` is a link to the folder it is in, `k` one to the keys: a pattern
-    // that picks `s` as many times as there are hops, and then `k`, is read
-    // to the end; one more is not, and is only known when it runs.
+    // Here `s` is a link to the folder it is in, and `k` one to the keys.
+    //
+    // A pattern that picks `s` as many times as there are hops, then `k`, is
+    // read to the end. One more is not, and is only known when it runs.
     let paths = posix().with_links([
         Link::new("/home/me/work/repo/s", "."),
         Link::new("/home/me/work/repo/k", "/home/me/.ssh"),
@@ -324,10 +339,12 @@ fn a_pattern_goes_through_as_many_links_as_any_system_follows() {
 
 #[test]
 fn a_name_lent_again_is_kept_while_there_is_room_for_it() {
-    // `/home/me/work/other/x` has `HOPS` names, one for each link to its
-    // folder; the folder they are in is where a link in `~/.ssh` lands, so
-    // the first of them is lent again as a name in `~/.ssh`. The names are
-    // kept up to `HOPS` and the first more.
+    // The path `/home/me/work/other/x` has `HOPS` names, one for each link to
+    // its folder.
+    //
+    // The folder they are in is where a link in `~/.ssh` lands. So the first of
+    // them is lent again as a name in `~/.ssh`. The names are kept up to
+    // `HOPS`, plus the first one more.
     let mut links: Vec<Link> = (0..HOPS)
         .map(|at| Link::new(format!("/home/me/work/repo/l{at}"), "/home/me/work/other"))
         .collect();
@@ -338,9 +355,10 @@ fn a_name_lent_again_is_kept_while_there_is_room_for_it() {
 
 #[test]
 fn a_pattern_does_not_read_links_that_land_somewhere_harmless() {
-    // Links to a folder of the workspace hold nothing serious: a pattern
-    // that can pick each of them does not match or read them, whatever their
-    // number, and the work is the same.
+    // Links to a folder of the workspace hold nothing serious.
+    //
+    // A pattern that can pick each of them does not match or read them,
+    // whatever their number. The work is the same.
     for count in [1, 100, 1_000] {
         let paths = posix().with_links((0..count).map(|at| {
             Link::new(
@@ -359,9 +377,10 @@ fn a_pattern_does_not_read_links_that_land_somewhere_harmless() {
 
 #[test]
 fn a_build_past_its_budget_holds_no_link_in_any_order() {
-    // A thousand links into the chain of long targets: placing where each
-    // lands passes the build's budget, so no link is held and every path is
-    // only known when it runs, in any order. A hundred fit.
+    // A thousand links into the chain of long targets pass the build's budget.
+    //
+    // Placing where each lands is too much work, so no link is held. Every path
+    // is then only known when it runs, in any order. A hundred fit.
     let long = vec!["t"; 600].join("/");
     let chain: Vec<Link> = (0..39)
         .map(|at| {
@@ -409,11 +428,13 @@ fn a_workspace_is_not_clear_when_no_link_is_held() {
 
 #[test]
 fn links_of_more_parts_than_are_held_hold_none() {
-    // Links of 21 parts each: the four of `/home/me/work/repo`, a name of
-    // 16 (its bytes count once for each 64, and once more), and a target
-    // of one; then one in `/data` of four parts to `/`, which has none, to
-    // make up the bound, and one of five to pass it. Past the bound no link
-    // is held, in any order; at it, every one is.
+    // Links of 21 parts each, up to the bound and one past it.
+    //
+    // Each has the four parts of `/home/me/work/repo`, a name of 16, and a
+    // target of one. A name's bytes count once for each 64, and once more. Then
+    // one link in `/data` of four parts, to `/`, which has none, makes up the
+    // bound. One of five parts passes it. Past the bound no link is held, in
+    // any order. At it, every one is.
     let name = format!("{:0>width$}", "", width = 15 * BYTES);
     let count = (PARTS - 4) / 21;
     assert_eq!(count * 21 + 4, PARTS);
@@ -512,9 +533,11 @@ fn links_below_links_are_placed_once_whatever_the_order() {
     }
 }
 
+/// A chain of links, each landing in the folder of the next.
+///
 /// `l0` in the workspace lands in `/d/0`, where `l1` lands in `/d/1`, and so
-/// on: what the last lands on (`~/.ssh`) is held by each folder above it,
-/// one link more for each round of working out what folders hold.
+/// on. What the last lands on (`~/.ssh`) is held by each folder above it. Each
+/// round of working out what folders hold adds one link more.
 fn holding_chain(count: usize) -> Paths {
     let mut links = vec![Link::new("/home/me/work/repo/l0", "/d/0")];
     links.extend((1..count).map(|at| {
@@ -532,9 +555,11 @@ fn holding_chain(count: usize) -> Paths {
 fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     let holder =
         |paths: &Paths| Resolver::new(paths).linked_holder(Spelling::Plain("."), Flavour::Posix);
-    // A chain a round can carry up to the workspace, link by link, holds
-    // the key; one longer than the rounds holds a place only known when it
-    // runs, never nothing.
+    // A chain a round can carry up to the workspace, link by link, holds the
+    // key.
+    //
+    // One longer than the rounds holds a place only known when it runs, never
+    // nothing.
     assert_eq!(holder(&holding_chain(ROUNDS)), Some("your SSH keys".into()));
     assert_eq!(
         holder(&holding_chain(ROUNDS + 3)),
@@ -542,9 +567,11 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     );
 }
 
-/// A path that goes through a link spends one unit for each part it takes off
-/// the queue and each it puts on it, so that `..` before and after a link are
-/// each counted once: the count is held to the number written here.
+/// A path through a link spends a unit for each part it takes off the queue and
+/// each it puts on.
+///
+/// So `..` before and after a link are each counted once. The count is held to
+/// the number written here.
 #[test]
 fn a_path_through_a_link_spends_the_work_of_each_of_its_parts() {
     let paths = posix().with_links([Link::new("/home/me/work/repo/l", "/data")]);
@@ -553,10 +580,12 @@ fn a_path_through_a_link_spends_the_work_of_each_of_its_parts() {
     assert_eq!(work("a/b/../../l/../x"), 36);
 }
 
-/// What a pattern that picks a secret spends of the one budget: a path with no
-/// wildcard is turned away before any is spent, and a pattern through a link
-/// to `/` on a machine that mounts its drives (WSL) is read again below the
-/// mount with the root the drives are read on, which is the work held here.
+/// What a pattern that picks a secret spends of the one budget.
+///
+/// A path with no wildcard is turned away before any is spent. On a machine
+/// that mounts its drives (WSL), a pattern through a link to `/` is read again
+/// below the mount. It is read with the root the drives are read on. That work
+/// is what is held here.
 #[test]
 fn a_pattern_through_a_link_spends_the_work_of_each_reading() {
     let paths = Paths::new("/mnt/c/Users/me/repo", "/home/me", ["/mnt/c/Users/me/repo"])

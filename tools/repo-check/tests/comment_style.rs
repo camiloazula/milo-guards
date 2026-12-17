@@ -1,8 +1,12 @@
-//! No more long comment sentences than each crate holds today.
+//! No more long comment sentences than each crate and tool holds today.
 //!
 //! Two counts are kept per crate, over the comments of `crates/<name>/src`:
 //! - sentences over 40 words, which no comment should hold;
 //! - sentences over 30 words, past the guideline's limit.
+//!
+//! One more count is kept for test and tool code: sentences over 30 words.
+//! It is kept per folder: each crate's `tests` and `examples`, and each
+//! package under `tools/`. A folder named `target` is not read.
 //!
 //! A count above its ceiling fails. A pull request that shortens comments
 //! lowers the ceiling to its new count, so the limit only goes down. The
@@ -66,6 +70,27 @@ const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
+/// The most sentences over [`GUIDELINE_WORDS`] the test and tool code of
+/// each folder may hold: the count of today. Lower a ceiling when a change
+/// brings its count down.
+///
+/// A folder is a crate's `tests` or `examples`, or a package under `tools/`.
+const TEST_AND_TOOL_CEILINGS: [(&str, usize); 13] = [
+    ("crates/code/tests", 0),
+    ("crates/core/tests", 0),
+    ("crates/file/tests", 0),
+    ("crates/guards/tests", 0),
+    ("crates/script/tests", 0),
+    ("crates/secrets/tests", 0),
+    ("crates/shell/examples", 0),
+    ("crates/shell/tests", 0),
+    ("crates/url/tests", 0),
+    ("tools/fuzz", 0),
+    ("tools/grammar-check", 0),
+    ("tools/repo-check", 0),
+    ("tools/testkit", 0),
+];
+
 /// The files (or, ending in `/`, the folders) whose comments are not
 /// counted, by their path under the repository.
 ///
@@ -85,7 +110,7 @@ fn root() -> PathBuf {
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.rs` file under `dir`.
+/// Every `.rs` file under `dir`, but in a folder named `target`.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries {
@@ -95,6 +120,9 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
             .file_type()
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         if kind.is_dir() {
+            if entry.file_name() == "target" {
+                continue;
+            }
             sources(&path, found)?;
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             found.push(path);
@@ -196,10 +224,11 @@ fn long_sentences(source: &str, most: usize) -> usize {
         .count()
 }
 
-/// The count of comment sentences over `most` words in `crates/<name>/src`.
-fn count_of(root: &Path, name: &str, most: usize) -> Result<usize, String> {
+/// The count of comment sentences over `most` words in `folder`, a path under
+/// the repository with `/` for separators. Frozen files are not counted.
+fn count_of(root: &Path, folder: &str, most: usize) -> Result<usize, String> {
     let mut files = Vec::new();
-    sources(&root.join("crates").join(name).join("src"), &mut files)?;
+    sources(&root.join(folder), &mut files)?;
     let mut total = 0;
     for file in files {
         let relative = file
@@ -217,19 +246,23 @@ fn count_of(root: &Path, name: &str, most: usize) -> Result<usize, String> {
     Ok(total)
 }
 
-/// The crates whose count of sentences over `most` words is above their
-/// ceiling in `ceilings`, each as a line that says so.
+/// The entries of `ceilings` whose count of sentences over `most` words is
+/// above their ceiling, each as a line that says so.
+///
+/// The function `folder` gives the folder an entry's name counts.
 fn over_ceilings(
     root: &Path,
     ceilings: &[(&str, usize)],
     most: usize,
+    folder: fn(&str) -> String,
 ) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for &(name, ceiling) in ceilings {
-        let count = count_of(root, name, most)?;
+        let folder = folder(name);
+        let count = count_of(root, &folder, most)?;
         if count > ceiling {
             problems.push(format!(
-                "crates/{name} has {count} comment sentences over {most} words, \
+                "{folder} has {count} comment sentences over {most} words, \
                  above its ceiling of {ceiling}: split the new one"
             ));
         }
@@ -239,28 +272,77 @@ fn over_ceilings(
 
 #[test]
 fn no_crate_holds_more_long_comment_sentences_than_its_ceiling() -> Result<(), String> {
-    let problems = over_ceilings(&root(), &CEILINGS, MOST_WORDS)?;
+    let problems = over_ceilings(&root(), &CEILINGS, MOST_WORDS, source_folder)?;
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     Ok(())
 }
 
 #[test]
 fn no_crate_holds_more_sentences_past_the_guideline_than_its_ceiling() -> Result<(), String> {
-    let problems = over_ceilings(&root(), &GUIDELINE_CEILINGS, GUIDELINE_WORDS)?;
+    let problems = over_ceilings(&root(), &GUIDELINE_CEILINGS, GUIDELINE_WORDS, source_folder)?;
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     Ok(())
 }
 
 #[test]
-fn every_crate_has_a_ceiling() -> Result<(), String> {
-    let root = root();
-    let mut folders: Vec<String> = fs::read_dir(root.join("crates"))
-        .map_err(|e| format!("cannot list crates: {e}"))?
+fn no_test_or_tool_folder_holds_more_sentences_past_the_guideline_than_its_ceiling(
+) -> Result<(), String> {
+    let problems = over_ceilings(
+        &root(),
+        &TEST_AND_TOOL_CEILINGS,
+        GUIDELINE_WORDS,
+        str::to_string,
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+/// The folder of `crates/<name>/src`, the code a crate's ceilings count.
+fn source_folder(name: &str) -> String {
+    format!("crates/{name}/src")
+}
+
+/// The folders under `parent` that hold a `Cargo.toml`, by name, sorted.
+fn packages(parent: &Path) -> Result<Vec<String>, String> {
+    let mut names: Vec<String> = fs::read_dir(parent)
+        .map_err(|e| format!("cannot list {}: {e}", parent.display()))?
         .filter_map(Result::ok)
         .filter(|entry| entry.path().join("Cargo.toml").is_file())
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
+    names.sort();
+    Ok(names)
+}
+
+#[test]
+fn every_test_and_tool_folder_has_a_ceiling() -> Result<(), String> {
+    let root = root();
+    let mut folders = Vec::new();
+    for name in packages(&root.join("crates"))? {
+        for part in ["tests", "examples"] {
+            if root.join("crates").join(&name).join(part).is_dir() {
+                folders.push(format!("crates/{name}/{part}"));
+            }
+        }
+    }
+    for name in packages(&root.join("tools"))? {
+        folders.push(format!("tools/{name}"));
+    }
     folders.sort();
+    let named: Vec<&str> = TEST_AND_TOOL_CEILINGS
+        .iter()
+        .map(|(name, _)| *name)
+        .collect();
+    assert_eq!(
+        folders, named,
+        "TEST_AND_TOOL_CEILINGS names each crate's `tests` and `examples`, and each tool"
+    );
+    Ok(())
+}
+
+#[test]
+fn every_crate_has_a_ceiling() -> Result<(), String> {
+    let folders = packages(&root().join("crates"))?;
     let named: Vec<&str> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(folders, named, "CEILINGS names each crate under `crates/`");
     let named: Vec<&str> = GUIDELINE_CEILINGS.iter().map(|(name, _)| *name).collect();

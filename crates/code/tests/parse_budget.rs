@@ -1,27 +1,37 @@
 //! The code the reader does not read, or reads only so far, held to counts and
-//! never to the clock. One count is of the work its readings do within a
-//! `Budget`, in `src/parse_budget.rs`. That work is `REPORT_BYTES`,
-//! `HANDED_BYTES` and `LOGGED_WEIGHT`, the drops and merges of versions over
-//! the code (`TANGLE_RATE` and `TANGLE_BASE`), the choices between the trees of
-//! two ways (`MAX_SELECTED`, `SELECTED_IN_ALL`), `MAX_QUIET` and
-//! `QUIET_IN_ALL`, and `WALK_BYTES`. Another is of the stars where Python
-//! allows none (`MAX_STARS_AFTER_OPERATORS`, in `src/python.rs`). The code is
-//! also held to the rule that code is not read through an error. The counts
-//! depend on the code only, so they are the same on every machine, and this
-//! runs in every build.
+//! never to the clock.
+//!
+//! One count is of the work its readings do within a `Budget`, in
+//! `src/parse_budget.rs`. That work is:
+//! - `REPORT_BYTES`, `HANDED_BYTES` and `LOGGED_WEIGHT`;
+//! - the drops and merges of versions over the code (`TANGLE_RATE` and
+//!   `TANGLE_BASE`);
+//! - the choices between the trees of two ways (`MAX_SELECTED`,
+//!   `SELECTED_IN_ALL`);
+//! - `MAX_QUIET` and `QUIET_IN_ALL`;
+//! - `WALK_BYTES`.
+//!
+//! Another count is of the stars where Python allows none
+//! (`MAX_STARS_AFTER_OPERATORS`, in `src/python.rs`). The code is also held to
+//! the rule that code is not read through an error. The counts depend on the
+//! code only. So they are the same on every machine, and this runs in every
+//! build.
 //!
 //! Each shape is read at each size, from a kilobyte to 64 KiB. These tests lift
 //! the reader's `MAX_LEN` (64 KiB) to the same length (see `MAX_LEN` below).
 //! Each shape is held to the count that stops it, written out here rather than
 //! read from the budget. So a bound made ten times larger, or taken away, fails
-//! here. The check is that the count is past its bound (it stopped the
-//! reading). The work also stayed within a ceiling far below what reading the
-//! code to its end costs. The answer is pinned: code whose reading is stopped,
-//! or that meets an error, is an `Unread` act alone, and is not understood. The
-//! counts hold for the tree-sitter runtime and grammars of `Cargo.lock`:
-//! another release may stop elsewhere, and
-//! `the_log_is_read_as_tree_sitter_writes_it` fails when the log the counts
-//! read changes its words.
+//! here.
+//!
+//! The check is that the count is past its bound, so it stopped the reading.
+//! The work must also stay within a ceiling far below what reading the code to
+//! its end costs. The answer is pinned: code whose reading is stopped, or that
+//! meets an error, is an `Unread` act alone, and is not understood.
+//!
+//! The counts hold for the tree-sitter runtime and grammars of `Cargo.lock`.
+//! Another release may stop elsewhere. The test
+//! `the_log_is_read_as_tree_sitter_writes_it` fails when the words of the log
+//! the counts read change.
 
 mod common;
 
@@ -43,11 +53,13 @@ mod scan;
 #[path = "parse_budget/walk.rs"]
 mod walk;
 
-/// The longest code read here. The reader reads no code longer than its
-/// `MAX_LEN` (64 KiB). These tests lift that limit to the length the budget was
-/// measured to, which is the same now. So the budget stays held to every shape
-/// it stops, at every length it was measured at. It is held within the limit,
-/// and would be past it should the limit rise.
+/// The longest code read here.
+///
+/// The reader reads no code longer than its `MAX_LEN` (64 KiB). These tests
+/// lift that limit to the length the budget was measured to, which is the same.
+/// So the budget stays held to every shape it stops, at every length it was
+/// measured at. It is held within the limit, and would be past it should the
+/// limit rise.
 const MAX_LEN: usize = testing::MEASURED_LEN;
 
 /// The sizes, in KB, each row is read at.

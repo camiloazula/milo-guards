@@ -1,7 +1,12 @@
-//! The other sets of directories a guard judges on: `as_spelled` (no link,
-//! no drive mount, no Windows home), `mounts_alone` (the links dropped, the
-//! mounts kept) and `also_judged_on` (those that are named), and that two
-//! `Links` are equal when they name the same links.
+//! The other sets of directories a guard judges on, and when two `Links` are
+//! equal.
+//!
+//! The sets are:
+//! - `as_spelled`: no link, no drive mount, no Windows home;
+//! - `mounts_alone`: the links dropped, the mounts kept;
+//! - `also_judged_on`: those that are named.
+//!
+//! Two `Links` are equal when they name the same links.
 
 use milo_guards_core::{Link, Links, Paths, Protected, Secret};
 

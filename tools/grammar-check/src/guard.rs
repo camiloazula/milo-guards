@@ -1,6 +1,7 @@
-//! How the shell guard read a line: whether its grammar read the line itself
-//! whole, the programs it read at the line's own depth with their words, and
-//! whether it answered safe.
+//! How the shell guard read a line.
+//!
+//! That is whether its grammar read the line itself whole, the programs it read
+//! at the line's own depth with their words, and whether it answered safe.
 
 use milo_guards_shell::testing::{self, Grammar};
 use milo_guards_shell::{explain, ArgKind, Paths, Shell};

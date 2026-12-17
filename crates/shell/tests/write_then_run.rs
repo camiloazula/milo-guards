@@ -1,17 +1,22 @@
-//! A script the line writes and then runs is `unknown`: the line writes it,
-//! so what it does is not in the line. However it is run (handed to a POSIX
-//! shell, run as the program itself by its path, with `powershell -File`,
-//! `pwsh -File` or `Invoke-Command -FilePath`, by cmd's look in the working
-//! folder before `PATH`), and however it is written (by a redirect, a
-//! download, a copy, a write cmdlet's named or positional path, a database
-//! client's output). Where the name the line writes cannot be read for sure
-//! (a pattern, an operand that may be a list, a name only known when it
-//! runs, more patterns than the guard reads), a run that may be of that file
-//! is not safe either. The work for each run is bounded whatever the line
-//! writes.
+//! A script the line writes and then runs is `unknown`: the line writes it, so
+//! what it does is not in the line.
 //!
-//! The lines and their answers are in `tests/cases/write_then_run.cases`;
-//! here are the script a finding names and the lines made of many names or
+//! That holds however it is run:
+//! - handed to a POSIX shell;
+//! - run as the program itself, by its path;
+//! - with `powershell -File`, `pwsh -File` or `Invoke-Command -FilePath`;
+//! - by cmd's look in the working folder before `PATH`.
+//!
+//! It also holds however it is written: by a redirect, a download, a copy, a
+//! write cmdlet's named or positional path, or a database client's output.
+//!
+//! The name the line writes may not be readable for sure. It may be a pattern,
+//! an operand that may be a list, a name only known when it runs, or more
+//! patterns than the guard reads. Then a run that may be of that file is not
+//! safe either. The work for each run is bounded, whatever the line writes.
+//!
+//! The lines and their answers are in `tests/cases/write_then_run.cases`. Here
+//! are the script a finding names, and the lines made of many names or
 //! patterns. The time long lines take is in `tests/timing/`.
 
 use crate::common;
@@ -98,9 +103,11 @@ fn a_new_item_of_very_many_files_makes_any_file() {
     );
 }
 
-/// The same pattern again is one pattern, a few distinct ones are each read,
-/// and a line that writes by more than the guard reads, or by a pattern too
-/// long to match cheaply, writes any file.
+/// The same pattern again is one pattern, and a few distinct ones are each
+/// read.
+///
+/// A line that writes by more than the guard reads, or by a pattern too long to
+/// match cheaply, writes any file.
 #[test]
 fn a_line_that_writes_by_too_many_patterns_writes_any_file() {
     // Distinct patterns, none of which a `.sh` script's name matches.

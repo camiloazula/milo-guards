@@ -101,9 +101,10 @@ pub fn long_item_cmdlet_lines() -> [String; 9] {
     ]
 }
 
-/// A line of many substitutions and many redirects on one command: the
-/// shell, what makes the line of so many of each, and the counts of each at
-/// the length limit.
+/// A line of many substitutions and many redirects on one command.
+///
+/// Each row is the shell, what makes the line of so many of each, and the
+/// counts of each at the length limit.
 pub type RedirectsAndSubstitutions = (Shell, fn(usize, usize) -> String, usize, usize);
 
 /// The lines of [`RedirectsAndSubstitutions`]: where a command starts is
@@ -191,9 +192,10 @@ pub fn redirects_and_substitutions() -> [RedirectsAndSubstitutions; 9] {
 }
 
 /// A group that calls many functions with several redirects on it, and one
-/// redirected call for each of as many definitions. (Each definition moves
-/// to an absolute folder: a relative one makes the line a little deeper each
-/// time, and a path that deep costs time of its own.)
+/// redirected call for each definition.
+///
+/// Each definition moves to an absolute folder. A relative one makes the line a
+/// little deeper each time, and a path that deep costs time of its own.
 pub fn many_functions_that_move_the_line() -> [String; 2] {
     let count = 1_600;
     let definitions = repeated(count, |i| format!("f{i}() {{ cd /a; }}; "));
@@ -251,9 +253,11 @@ pub fn input_redirects_over_many_units() -> [String; 5] {
     ]
 }
 
-/// `exec` given many options, then as many redirects of the shell's own
-/// that open a descriptor (`exec -c -c … 3<x 3<x …`), half of `size` each:
-/// whether the `exec` has a command is told once for the line, not for each
+/// An `exec` given many options, then as many redirects that open a descriptor,
+/// half of `size` each.
+///
+/// The line is `exec -c -c … 3<x 3<x …`, and the redirects are the shell's own.
+/// Whether the `exec` has a command is told once for the line, not for each
 /// redirect.
 pub fn exec_options_then_redirects(size: usize) -> String {
     format!(

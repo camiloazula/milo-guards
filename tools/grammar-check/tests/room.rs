@@ -1,10 +1,15 @@
-//! Each layer of the room (`src/room.rs`), held on its own, with programs
-//! that are not shells and no line at all: the environment a program is
-//! started with is the room's and nothing else, it starts in the room's
-//! working folder, its input is closed, it is killed past its time, what it
-//! prints past the cap is read and dropped, a program it leaves holding its
-//! output stops the run, and so does a file left in the room or a word on
-//! the standard output of a shell that must print none.
+//! Each layer of the room (`src/room.rs`), held on its own, with programs that
+//! are not shells and no line at all.
+//!
+//! The tests show:
+//! - the environment a program is started with is the room's and nothing else;
+//! - it starts in the room's working folder;
+//! - its input is closed;
+//! - it is killed past its time;
+//! - what it prints past the cap is read and dropped;
+//! - a program it leaves holding its output stops the run;
+//! - so does a file left in the room, or a word on the standard output of a
+//!   shell that must print none.
 
 #![allow(
     clippy::disallowed_methods,
@@ -141,11 +146,12 @@ fn a_program_left_holding_the_output_stops_the_run() {
 
 #[test]
 fn a_program_started_beside_another_does_not_inherit_its_pipes() {
-    // Long-lived programs started while short ones are: were a long one to
-    // inherit a short one's pipe while it is made, the short one's room
-    // would find its output held open after it ended, and stop. Without the
-    // room's lock around a start this failed about one run in ten here; it is
-    // a check of the lock, not a proof of it.
+    // Long-lived programs started while short ones are.
+    //
+    // If a long one inherited a short one's pipe while it is made, the short
+    // one's room would find its output held open after it ended, and stop.
+    // Without the room's lock around a start, this fails about one run in ten
+    // here. It is a check of the lock, not a proof of it.
     let folder = std::env::temp_dir().join(format!(
         "grammar-check-room-beside-{}",
         grammar_check::room::id()

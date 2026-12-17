@@ -1,14 +1,15 @@
-//! No answer depends on how the host's C library classes a character. The
-//! scanners of the bash, PowerShell and JavaScript grammars ask the library
-//! whether a character is a space, a letter or a digit, and the libraries
-//! disagree past ASCII, so the guard hands no grammar one: a POSIX text is
-//! written with each as a letter of its length before the grammar reads it,
-//! and a line that holds one where a scanner may ask is `unknown`.
+//! No answer depends on how the host's C library classes a character.
 //!
-//! The lines and their answers are in `tests/cases/host_classes.cases`; here
-//! is what a case file cannot say: the same answer for every character a
-//! library may class, wherever it stands, and a line nested deeply with one
-//! at each level.
+//! The scanners of the bash, PowerShell and JavaScript grammars ask the library
+//! whether a character is a space, a letter or a digit. The libraries disagree
+//! past ASCII, so the guard hands no grammar such a character. A POSIX text is
+//! written with each one as a letter of its length before the grammar reads it.
+//! A line that holds one where a scanner may ask is `unknown`.
+//!
+//! The lines and their answers are in `tests/cases/host_classes.cases`. Here is
+//! what a case file cannot say. Every character a library may class gets the
+//! same answer, wherever it stands. A line nested deeply with one at each level
+//! does too.
 
 use crate::common;
 
@@ -21,8 +22,10 @@ fn every_case_holds() {
 }
 
 /// A character past ASCII that some C library may read as a space or a blank,
-/// of each length, with ones whose low 16 bits are one (U+13000 for U+3000,
-/// to Microsoft's library).
+/// of each length.
+///
+/// It comes with ones whose low 16 bits are such a character to Microsoft's
+/// library, such as U+13000 for U+3000.
 const BLANKS: &[&str] = &[
     "\u{85}",
     "\u{a0}",
@@ -64,10 +67,12 @@ fn rules(line: &str) -> Vec<Rule> {
         .collect()
 }
 
-/// Where a character stands in each line below, and whether the line is
-/// unknown for a blank there: outside quotes, in the code of a quoted
-/// substitution, after a bare `$` and in a here-document; not where a run of
-/// text starts or follows an expansion.
+/// Where a character stands in each line below, and whether the line is unknown
+/// for a blank there.
+///
+/// It is unknown outside quotes, in the code of a quoted substitution, after a
+/// bare `$`, and in a here-document. It is not unknown where a run of text
+/// starts, or where it follows an expansion.
 const PLACES: &[(&str, bool)] = &[
     ("ls a{c}b", true),
     ("ls {c}", true),

@@ -1,18 +1,24 @@
-//! Variables a shell runs or expands later. `PS4` and `BASH_ENV` hold text a
-//! shell runs later: `$(…)` in `PS4` runs with each `set -x` line, and
-//! `BASH_ENV` is expanded and then run as a script by every non-interactive
-//! bash, so a `BASH_ENV` file is a script it runs that the line does not
-//! show, by anything that may start bash (inline code among them), and `ENV`
-//! one an interactive POSIX sh runs. The value is read as bash reads it:
-//! prompt escapes decoded, subscripts of the variable, declarations behind
-//! `builtin` and `command`, and `$PWD` as the folder the line moved to, which
-//! is plain only when the line wrote that folder out. Arithmetic, `${!x}` and
-//! `${x@P}` read any variable's value again, and run the code it holds.
+//! Variables a shell runs or expands later.
 //!
-//! The lines and their answers are in `tests/cases/shell_variables.cases`;
-//! here are the bounds past which a value is only known when it runs. The
-//! time the lines made of many assignments or reads take is in
-//! `tests/timing/`.
+//! `PS4` and `BASH_ENV` hold text a shell runs later. A `$(…)` in `PS4` runs
+//! with each `set -x` line. Every non-interactive bash expands `BASH_ENV` and
+//! runs it as a script. So a `BASH_ENV` file is a script the line does not
+//! show, run by anything that may start bash, inline code among them. The
+//! variable `ENV` names one an interactive POSIX sh runs.
+//!
+//! The value is read as bash reads it:
+//! - prompt escapes decoded;
+//! - subscripts of the variable;
+//! - declarations behind `builtin` and `command`;
+//! - `$PWD` as the folder the line moved to, which is plain only when the line
+//!   wrote that folder out.
+//!
+//! Arithmetic, `${!x}` and `${x@P}` read any variable's value again, and run
+//! the code it holds.
+//!
+//! The lines and their answers are in `tests/cases/shell_variables.cases`. Here
+//! are the bounds past which a value is only known when it runs. The time of
+//! lines made of many assignments or reads is in `tests/timing/`.
 
 use crate::common;
 

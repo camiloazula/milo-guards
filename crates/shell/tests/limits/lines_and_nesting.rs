@@ -141,9 +141,12 @@ fn a_script_cmd_or_powershell_starts_is_read_with_the_levels_left_to_the_line() 
 
 #[test]
 fn inline_code_under_more_than_a_quarter_of_the_levels_is_not_read() {
-    // `MAX_LEVELS_ABOVE_CODE` in `unit/limits.rs`: the code reader walks its own
-    // tree on top of the line's, so past this many levels of the line above
-    // it, inline code is unreadable, and below it is read as before.
+    // `MAX_LEVELS_ABOVE_CODE` in `unit/limits.rs`: how deep in the line inline
+    // code may sit.
+    //
+    // The code reader walks its own tree on top of the line's. So past this
+    // many levels of the line above it, inline code is unreadable. Below it,
+    // the code is read as before.
     let python = |above: usize| {
         format!(
             "{}python3 -c 'import os; os.system(\"rm -rf /\")'{}",
@@ -177,12 +180,13 @@ fn inline_code_under_more_than_a_quarter_of_the_levels_is_not_read() {
 
 #[test]
 fn the_longest_chain_of_lists_that_reads_is_the_limit() {
-    // The POSIX grammar makes the left side of each `&&` and `||` a list of
-    // its own, a level of the tree deeper, so a chain of them is as deep as
-    // it is long, and past the depth limit is unreadable. The walk reads the
-    // lists on the left in a loop, not by recursing, but counts each as a
-    // level all the same.
-    // Two lists to a unit of two operators.
+    // A chain of `&&` and `||` is as deep as it is long, and past the depth
+    // limit is unreadable.
+    //
+    // The POSIX grammar makes the left side of each `&&` and `||` a list of its
+    // own, a level of the tree deeper. The walk reads the lists on the left in
+    // a loop, not by recursing, but counts each as a level all the same. A unit
+    // of two operators makes two lists.
     for (unit, expected) in [
         ("echo x && ", 397),
         ("echo x || ", 397),
@@ -234,10 +238,11 @@ fn the_most_shells_in_shells_that_read_is_the_limit() {
 
 #[test]
 fn a_script_a_builtin_or_a_variable_holds_is_one_shell_deeper() {
-    // `let` reads its words as the arithmetic `(( … ))` holds, and the value
-    // of `PROMPT_COMMAND` is a script the shell runs later: each is read one
-    // level deeper than what holds it, so with eight shells around it the
-    // text is too deep, where a plain `echo` is read.
+    // Texts the shell reads one level deeper than what holds them.
+    //
+    // `let` reads its words as the arithmetic `(( … ))` holds. The value of
+    // `PROMPT_COMMAND` is a script the shell runs later. So with eight shells
+    // around it, the text is too deep, where a plain `echo` is read.
     for inner in ["let x=1", "PROMPT_COMMAND='rm -rf /'"] {
         let found = edge(12, |n| {
             let mut line = inner.to_string();
@@ -252,10 +257,12 @@ fn a_script_a_builtin_or_a_variable_holds_is_one_shell_deeper() {
 
 #[test]
 fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
-    // `MAX_HEREDOCS` in `pre_parse_limits.rs`: the bash grammar holds every here-document
-    // started on a line until the line ends, and takes time that grows with
-    // the square of how many, so a POSIX script is counted before it is
-    // parsed. The edge is found by the reason the limit gives.
+    // `MAX_HEREDOCS` in `pre_parse_limits.rs`: here-documents are counted
+    // before a POSIX script is parsed.
+    //
+    // The bash grammar holds every here-document started on a line until the
+    // line ends. It takes time that grows with the square of how many there
+    // are. The edge is found by the reason the limit gives.
     let why = "too many here-documents";
     let found = edge(2_000, |n| {
         !stopped_by(&"cat <<A; ".repeat(n), Shell::Posix, why)
@@ -266,11 +273,13 @@ fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
         !stopped_by(&"cat <<A; \\\n".repeat(n), Shell::Posix, why)
     });
     assert_eq!(found, 256);
-    // Here-strings are not here-documents, and here-documents after a command
-    // on lines of their own, closed or not, cost no more than the text:
-    // neither counts. (With no command before the `<<` the grammar is slow,
-    // which no count reaches: the budget of what its lexer reads stops it,
-    // see `timing/`.)
+    // Here-strings, and here-documents after a command on lines of their own,
+    // are not counted.
+    //
+    // Here-strings are not here-documents. Here-documents after a command on
+    // lines of their own, closed or not, cost no more than the text. With no
+    // command before the `<<`, the grammar is slow, which no count reaches. The
+    // budget of what its lexer reads stops it instead (see `timing/`).
     for line in [
         "cat <<< a; ".repeat(2_000),
         "cat <<EOF\n".repeat(2_000),
@@ -285,10 +294,11 @@ fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
     }
 }
 
-/// `text` written so that the grammar of `shell` reads it as plain text
-/// and the counts before parsing still count it: in a double-quoted string
-/// in a POSIX shell and PowerShell, and in cmd, whose counts do not read a
-/// string, with each byte escaped by `^`.
+/// The text `text` written so the grammar of `shell` reads it as plain text,
+/// while the counts still count it.
+///
+/// In a POSIX shell and PowerShell, it is in a double-quoted string. In cmd,
+/// whose counts do not read a string, each byte is escaped by `^`.
 pub(crate) fn counted_text(text: &str, shell: Shell) -> String {
     if shell == Shell::Cmd {
         let escaped: String = text

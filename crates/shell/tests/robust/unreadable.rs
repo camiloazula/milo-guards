@@ -83,15 +83,18 @@ fn nesting_the_count_of_open_parens_cannot_see_is_stopped_by_the_walk() {
     reason = "the guard starts no thread; this test starts one for the stack it is given"
 )]
 fn the_longest_chains_are_read_on_a_small_stack() {
-    // The POSIX grammar makes the left side of each `&&` and `||` a list of
-    // its own (`a && b && c` is `(a && b) && c`), so a chain at the length
-    // limit is thousands of levels deep, and a walk that recursed into them
-    // overflowed the stack of a debug build: an abort, which no caller can
-    // catch. The walk of each grammar nests as deep as the tree, to the
-    // depth limit, so its frame is kept small, and what reads a chain apart
-    // from the walk reads it in a loop. Each chain is read on a thread with
-    // a test thread's 2 MiB stack, in every shell, whatever stack the test
-    // runner gives its own.
+    // Long chains of `&&` and `||` must not overflow a debug build's stack.
+    //
+    // The POSIX grammar makes the left side of each `&&` and `||` a list of its
+    // own: `a && b && c` is `(a && b) && c`. So a chain at the length limit is
+    // thousands of levels deep. A walk that recursed into them would overflow
+    // the stack of a debug build. That is an abort, which no caller can catch.
+    //
+    // The walk of each grammar nests as deep as the tree, to the depth limit,
+    // so its frame is kept small. What reads a chain apart from the walk reads
+    // it in a loop. Each chain is read on a thread with a test thread's 2 MiB
+    // stack, in every shell. That holds whatever stack the test runner gives
+    // its own threads.
     let fit = |head: &str, unit: &str, tail: &str| {
         let room = 64 * 1024 - head.len() - tail.len();
         head.to_string() + &unit.repeat(room / unit.len()) + tail
@@ -170,9 +173,10 @@ fn here_documents_are_read_in_any_number_unless_too_many_wait_on_one_line() {
     let many = "cat <<EOF\nx\nEOF\n".repeat(4_000);
     // And here-strings, of any number.
     let strings = "cat <<< a; ".repeat(1_000);
-    // Too many here-documents started on one line are not read: the grammar
-    // takes time that grows with the square of how many wait for the end of
-    // the line, closed or not.
+    // Too many here-documents started on one line are not read.
+    //
+    // The grammar takes time that grows with the square of how many wait for
+    // the end of the line, closed or not.
     let waiting = "cat <<EOF; ".repeat(300) + "\nEOF\n";
     let continued = "cat <<EOF; \\\n".repeat(300) + "\nEOF\n";
     for line in [&waiting, &continued] {
@@ -277,9 +281,11 @@ fn a_trap_in_a_substitution_in_a_trap_is_not_safe() {
 
 #[test]
 fn rspec_patterns_of_many_braces_or_alternatives_are_unknown_and_never_panic() {
-    // Each is bounded before its braces are expanded, at any length past the
-    // most a pattern is read to (4 KiB) up to the limit: the pattern is only
-    // known when it runs.
+    // Each is bounded before its braces are expanded, at any length from past 4
+    // KiB up to the limit.
+    //
+    // 4 KiB is the most a pattern is read to. The pattern is only known when it
+    // runs.
     for size in [8 * 1024, 16 * 1024, 64 * 1024] {
         for (what, line) in rspec_pattern_shapes(size) {
             assert!(line.len() <= 64 * 1024, "{what}: {}", line.len());
@@ -290,10 +296,11 @@ fn rspec_patterns_of_many_braces_or_alternatives_are_unknown_and_never_panic() {
 
 #[test]
 fn a_package_runner_read_two_ways_many_times_is_not_safe() {
-    // `bun -F x --package run` reads two ways, and each leads to another
-    // `bun`: the readings share the wrappers a line may have and the forks
-    // it may make, so the work does not double at each group, never
-    // recurses without a bound, and a line past them is unreadable.
+    // `bun -F x --package run` reads two ways, and each leads to another `bun`.
+    //
+    // The readings share the wrappers a line may have and the forks it may
+    // make. So the work does not double at each group, and never recurses
+    // without a bound. A line past them is unreadable.
     for group in PACKAGE_RUNNERS {
         for count in [16, 20, 40, 600, 2_000] {
             let line = format!("{}rm -rf ~", group.repeat(count));
@@ -320,9 +327,10 @@ fn a_package_runner_read_two_ways_many_times_is_not_safe() {
 #[test]
 fn words_zsh_reads_another_way_many_times_are_not_safe() {
     // With `extendedglob` on, a command with a word zsh reads another way is
-    // judged both ways: each is a fork, counted against the line's, and a
-    // loop body makes the line be read again, once. A line past the forks is
-    // unreadable.
+    // judged both ways.
+    //
+    // Each way is a fork, counted against the line's forks. A loop body makes
+    // the line be read again, once. A line past the forks is unreadable.
     for count in [16, 33, 800] {
         for (head, tail) in EXTENDED_GLOB {
             let line = format!("{head}{}rm -rf .gi#t; {tail}", "ls a#b; ".repeat(count));
@@ -358,9 +366,11 @@ fn a_wrapper_given_its_folder_or_its_options_many_times_is_not_safe() {
 
 #[test]
 fn a_long_alias_used_many_times_with_words_is_not_safe() {
-    // Each use with words runs the alias's last command with them, so the
-    // words it takes from the alias are counted: past as many as the
-    // longest line holds, a use is not expanded and the line is unreadable.
+    // Each use with words runs the alias's last command with them, so the words
+    // it takes from the alias are counted.
+    //
+    // Past as many as the longest line holds, a use is not expanded and the
+    // line is unreadable.
     let paths = posix();
     let line = long_alias(64 * 1024);
     let assessment = judge(&line, Shell::Posix, &paths);
@@ -388,8 +398,10 @@ fn a_long_chain_of_variable_copies_sends_the_secret() {
 #[test]
 fn input_redirects_over_many_units_are_read_and_the_secret_one_holds_is_sent() {
     // Each redirect is read once for the whole group it covers, not once for
-    // each unit in it (the time is in `timing/`); the last line has a
-    // variable that holds a secret, named in a here-document and sent.
+    // each unit in it.
+    //
+    // The time is in `timing/`. The last line has a variable that holds a
+    // secret, named in a here-document and sent.
     let lines = input_redirects_over_many_units();
     for line in &lines {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
@@ -404,10 +416,11 @@ fn input_redirects_over_many_units_are_read_and_the_secret_one_holds_is_sent() {
 
 #[test]
 fn a_wrapper_that_names_its_output_many_times_is_not_safe() {
-    // Each output option is a write of its own, read once; `script` reads
-    // its options among its operands, both ways `-F` reads; and a command
-    // `strace -o '|…'` pipes to is a script of its own, nested no deeper than
-    // any other. (`-o '|ls'` writes nowhere.)
+    // Each output option is a write of its own, read once.
+    //
+    // `script` reads its options among its operands, both ways `-F` reads. A
+    // command `strace -o '|…'` pipes to is a script of its own, nested no
+    // deeper than any other. The option `-o '|ls'` writes nowhere.
     for count in [16, 2_000] {
         let numbered = (0..count).fold(String::new(), |words, i| words + &format!("-O a{i} "));
         let lines = OUTPUT_SHAPES

@@ -1,22 +1,28 @@
-//! The real shells: where each is, which version it is, and how bash is
-//! asked whether it accepts a line without running it.
+//! The real shells: where each is, which version it is, and how bash is asked
+//! about a line without running it.
 //!
-//! bash is started as `bash --noprofile --norc -r -n`, in a [`Room`], with
-//! the line on its standard input and nothing else. `-n` is its no-exec
-//! mode: it reads every command and runs none, and expands no word, so all
-//! it can say is whether it accepts the line and, when it does not, its first
-//! error (`tests/no_line_runs.rs` holds it to that: it opens no file a line
-//! names, looks up no program or builtin, and answers the same whether a
-//! named file exists or not). `--noprofile --norc` read no startup file, and
-//! the room's environment has no `BASH_ENV`; `-r` (restricted) refuses what a
+//! bash is started as `bash --noprofile --norc -r -n`, in a [`Room`], with the
+//! line on its standard input and nothing else. Its flag `-n` is its no-exec
+//! mode: it reads every command and runs none, and expands no word. So all it
+//! can say is whether it accepts the line, and when it does not, its first
+//! error.
+//!
+//! `tests/no_line_runs.rs` holds it to that. It opens no file a line names, and
+//! looks up no program or builtin. It answers the same whether a named file
+//! exists or not.
+//!
+//! The flags `--noprofile --norc` read no startup file, and the room's
+//! environment has no `BASH_ENV`. The flag `-r` (restricted) refuses what a
 //! line could still do if one ran, and does not change how a line parses.
 //!
-//! zsh is not one of them: its no-exec mode (`zsh -n`) still expands words
-//! (it opens the file of a `$(< FILE)`, takes `~` from the password database
-//! whatever `HOME` it is given, looks up the program of `=cmd`), and its exit
-//! status is not a parse verdict (`! cmd` ends with 1, a list left unfinished
-//! at the end of the text is accepted). It is neither parse-only nor an
-//! answer of accept or reject, so it is never started.
+//! zsh is not one of them. Its no-exec mode (`zsh -n`) still expands words:
+//! - it opens the file of a `$(< FILE)`;
+//! - it takes `~` from the password database, whatever `HOME` it is given;
+//! - it looks up the program of `=cmd`.
+//!
+//! Its exit status is not a parse verdict either. `! cmd` ends with 1, and a
+//! list left unfinished at the end of the text is accepted. It is neither
+//! parse-only nor an answer of accept or reject, so it is never started.
 
 #![allow(
     clippy::disallowed_methods,
@@ -64,11 +70,12 @@ impl Kind {
     }
 }
 
-/// The flags bash starts with that read no startup file: no profile (for a
-/// login shell) and no `.bashrc` (for an interactive one). This tool starts
-/// neither, and `BASH_ENV` never reaches bash (the room clears the
-/// environment), so they matter only were `-n` to fail; the tests hold them
-/// by the arguments the room is given.
+/// The flags bash starts with that read no startup file.
+///
+/// They read no profile, for a login shell, and no `.bashrc`, for an
+/// interactive one. This tool starts neither. `BASH_ENV` never reaches bash,
+/// since the room clears the environment. So they matter only if `-n` were to
+/// fail. The tests hold them by the arguments the room is given.
 pub const BASH_STARTUP: [&str; 2] = ["--noprofile", "--norc"];
 
 /// The flags that keep a line from running: restricted mode, then no-exec
@@ -165,11 +172,12 @@ pub fn parse_bash(path: &Path, room: &Room, line: &str) -> Result<Verdict, Failu
 }
 
 /// What bash's end says of a line: its exit code and what it printed.
-/// bash refuses a line with 2, and bash 5 an array assignment it cannot
-/// read with 1; bash 3.2 says `syntax error` of such an assignment and ends
-/// with 0. A syntax error is a refusal whatever the code; a warning alone
-/// (a here-document that ends at the end of the text) is a line bash
-/// accepts and runs.
+///
+/// bash refuses a line with 2. bash 5 refuses an array assignment it cannot
+/// read with 1. bash 3.2 says `syntax error` of such an assignment and ends
+/// with 0. A syntax error is a refusal whatever the code. A warning alone, such
+/// as a here-document that ends at the end of the text, means bash accepts and
+/// runs the line.
 pub fn verdict_of(code: Option<i32>, stderr: &str) -> Result<Verdict, String> {
     let error = first_error(stderr);
     let syntax = stderr

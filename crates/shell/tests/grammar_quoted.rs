@@ -1,10 +1,13 @@
-//! How `testing::grammar` says the guard read a PowerShell line whose word
-//! is a variable and a path (`$HOME/notes.txt`): the grammar errors on it,
-//! and the guard reads it again with such words in double quotes. When that
-//! reading has no error and every word it quoted is an argument of a
-//! command, the line is read in full (`Grammar::Quoted`); in any other case
-//! it stays an error. The tool in `tools/grammar-check` holds a line the
-//! guard answers safe to being read in full, so it asks this.
+//! How `testing::grammar` says the guard read a PowerShell line whose word is a
+//! variable and a path.
+//!
+//! An example word is `$HOME/notes.txt`. The grammar errors on it, so the guard
+//! reads it again with such words in double quotes. If that reading has no
+//! error and every word it quoted is a command's argument, the line is read in
+//! full (`Grammar::Quoted`). In any other case it stays an error.
+//!
+//! The tool in `tools/grammar-check` holds a line the guard answers safe to
+//! being read in full, so it asks this.
 
 use crate::common;
 

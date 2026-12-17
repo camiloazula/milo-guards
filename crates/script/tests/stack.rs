@@ -1,13 +1,18 @@
-//! The script guard's judging of code at the bounds of the code reader's scan before a parse fit a
-//! thread of a small stack. tree-sitter's parser goes back through its
-//! stack by recursion as it merges the ways it reads code, and the reader
-//! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than half a mebibyte (the most measured, 0.45 MiB,
-//! a shell line's here-document of Python nested 399 deep), against the
-//! 2 MiB a thread Rust or tokio starts is given; under a shell line's own
-//! levels, in the shell guard's `tests/stack.rs`, the most is 0.64 MiB.
-//! `just timing` runs this in an optimized build too, where the thread has
-//! 1 MiB.
+//! The script guard's judging of code at the bounds of the reader's scan before
+//! a parse fits a small stack.
+//!
+//! tree-sitter's parser goes back through its stack by recursion as it merges
+//! the ways it reads code. The reader walks the tree it builds by recursion
+//! too.
+//!
+//! Within the bounds of the scan, a reading needs less than half a mebibyte.
+//! The most measured is 0.45 MiB, for a shell line's here-document of Python
+//! nested 399 deep. A thread that Rust or tokio starts gets 2 MiB. Under a
+//! shell line's own levels, in the shell guard's `tests/stack.rs`, the most is
+//! 0.64 MiB.
+//!
+//! The `just timing` recipe runs this in an optimized build too, where the
+//! thread has 1 MiB.
 
 mod common;
 
@@ -16,10 +21,12 @@ use milo_guards_code::MAX_TREE_DEPTH;
 use milo_guards_script::Language::{JavaScript, Python, Ruby};
 use milo_guards_script::{judge, MAX_LEN};
 
-/// The most stack a reading may take: a thread of 1 MiB in an optimized
-/// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.73 MiB, under a shell line), and 4 MiB
-/// in the instrumented one of `just coverage`.
+/// The most stack a reading may take.
+///
+/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
+/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
+/// 1.73 MiB, under a shell line. The instrumented build of `just coverage` gets
+/// 4 MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {
@@ -29,10 +36,15 @@ const STACK: usize = if cfg!(coverage) {
 };
 
 /// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`: nested just within the depth the scan
-/// lets through, by each opener it counts; the `await`s before a `/` and
-/// the stars where Python allows none it lets through, nested so; chains
-/// no scan counts; and shapes it refuses.
+/// length limit, as `(python, code)`.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - the `await`s before a `/`, and the stars where Python allows none, that
+///   the scan lets through, nested the same way;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
 fn at_the_bounds() -> Vec<(bool, String)> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str| {
@@ -67,12 +79,15 @@ fn at_the_bounds() -> Vec<(bool, String)> {
         (false, fill("", "(a,await /(")),
         (true, "(".repeat(MAX_LEN - 64) + &"+*a".repeat(4)),
         (false, "(".repeat(MAX_LEN - 64) + &"(await /".repeat(4)),
-        // Spaces the grammars pass over and the lexers' own comments,
-        // where a scan that read them otherwise once read no mark and no
-        // depth: a zero-width space between an operator and its star, or
-        // an `await` and its `/`, an HTML-like comment holding a backtick,
-        // a comment holding a `>` in a JSX tag, and a backtick before a
-        // triple quote in Python.
+        // Spaces the grammars pass over, and the lexers' own comments.
+        //
+        // A scan that read these otherwise would find no mark and no depth in
+        // them. The rows are:
+        // - a zero-width space between an operator and its star;
+        // - a zero-width space between an `await` and its `/`;
+        // - an HTML-like comment holding a backtick;
+        // - a comment holding a `>` in a JSX tag;
+        // - a backtick before a triple quote in Python.
         (true, fill("", "+\u{200b}*a")),
         (true, fill("", "+\x0b*a")),
         (true, fill("x = `\'\'\'`\n", "+*a")),
@@ -103,20 +118,29 @@ fn at_the_bounds() -> Vec<(bool, String)> {
 }
 
 /// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit: nested just within the depth the scan lets through, by
-/// each opener it counts (brackets, the blocks of `begin`, `do` and `->`,
-/// literals and their `#{…}` fields as deep as the grammar's scanner holds
-/// them), heredocs as many as it holds, a path worked out of a chain the
-/// reader follows, chains no scan counts, and shapes it refuses.
+/// length limit.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - as many heredocs as the scanner holds;
+/// - a path worked out of a chain the reader follows;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
+///
+/// The openers are brackets, the blocks of `begin`, `do` and `->`, and literals
+/// and their `#{…}` fields. Literals count as deep as the grammar's scanner
+/// holds them.
 fn ruby_at_the_bounds() -> Vec<String> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str, tail: &str| {
         let count = (MAX_LEN - 64 - head.len() - tail.len()) / unit.len();
         format!("{head}{}{tail}\n", unit.repeat(count))
     };
-    // As many levels as fit the length limit, at most `count`: a block of
-    // `begin` and `end` takes ten bytes, so the limit holds fewer than the
-    // depth the scan allows.
+    // As many levels as fit the length limit, at most `count`.
+    //
+    // A block of `begin` and `end` takes ten bytes, so the limit holds fewer
+    // than the depth the scan allows.
     let nested = |open: &str, middle: &str, close: &str, count: usize| {
         let fits = (MAX_LEN - 64 - middle.len()) / (open.len() + close.len());
         let count = count.min(fits);
@@ -198,13 +222,18 @@ fn judging_at_the_bounds_fits_a_small_stack() {
         .unwrap();
 }
 
-/// Ruby that took tree-sitter-ruby's scanner to the assertion that aborts the
-/// process (a heredoc's word longer than it holds), each past a context the scan
-/// before a parse once misread: a `%` literal, `__dir__`, `__END__`,
-/// `=begin`, a `/` after a value, a quoted word, and white space or a
-/// character Ruby or the grammar reads otherwise (a no-break space, U+3000,
-/// a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`, `\r`). The
-/// raw text alone refuses each.
+/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
+/// process.
+///
+/// Each holds a heredoc's word longer than the scanner holds. Each comes after
+/// a context that a scan before a parse could misread:
+/// - a `%` literal, `__dir__`, `__END__` or `=begin`;
+/// - a `/` after a value, or a quoted word;
+/// - white space or a character Ruby or the grammar reads otherwise: a no-break
+///   space, U+3000, a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`
+///   or `\r`.
+///
+/// The raw text alone refuses each.
 fn ruby_crashes() -> Vec<String> {
     let word = "A".repeat(300);
     let plain = [

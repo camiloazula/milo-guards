@@ -46,11 +46,12 @@ fn the_files_a_wrapper_names_are_told_apart_in_linear_time() {
 
 // ---- files written and then run ----
 
-/// Each run on a line costs a bounded amount whatever the line writes, so a
-/// long line that writes by patterns and runs scripts is read in time that
-/// grows with its length. When each run was matched against every pattern,
-/// with each extension, a line of 24 KB took seconds in an optimized build
-/// and minutes in a debug one.
+/// Each run on a line costs a bounded amount, whatever the line writes.
+///
+/// So a long line that writes by patterns and runs scripts is read in time that
+/// grows with its length. If each run were matched against every pattern, with
+/// each extension, a line of 24 KB would take seconds in an optimized build. In
+/// a debug build it would take minutes.
 #[test]
 #[cfg_attr(
     any(coverage, debug_assertions),
@@ -207,9 +208,10 @@ fn the_files_database_clients_write_are_read_in_linear_time() {
             line
         },
     );
-    // Many clients of one stage that writes many files, and a run: the files
-    // are read only to a count, reached between 16 and 24 KB, so the line is
-    // held to a bound at each size up to and past it.
+    // Many clients of one stage that writes many files, and a run.
+    //
+    // The files are read only to a count, reached between 16 and 24 KB. So the
+    // line is held to a bound at each size up to and past it.
     assert_within(
         "a stage of outputs to many clients",
         Duration::from_secs(1),
@@ -237,12 +239,16 @@ fn the_files_database_clients_write_are_read_in_linear_time() {
 )]
 fn commands_variables_and_options_name_are_read_in_linear_time() {
     let _serial = serial();
-    // A variable set again before each program that reads it copied the list
-    // of values at each (now shared, `unit::Noted`), a chain of `sg` read the
-    // rest of the line again at each (now its plain words are the program
-    // and its arguments), and ssh's settings are each a line of their own.
-    // Each row, at the length limit and a quarter as long, takes about four
-    // times as long as the other.
+    // Three shapes that must each be read once.
+    //
+    // A variable set again before each program that reads it must not copy the
+    // list of values at each. The list is shared (`unit::Noted`). A chain of
+    // `sg` must not read the rest of the line again at each. Its plain words
+    // are the program and its arguments. Each of ssh's settings is a line of
+    // its own.
+    //
+    // Each row is written at the length limit and a quarter as long. The long
+    // one takes about four times as long as the short one.
     let distinct = |unit: fn(usize) -> String| {
         move |size: usize| {
             let mut line = String::new();
@@ -292,9 +298,11 @@ fn commands_variables_and_options_name_are_read_in_linear_time() {
 fn a_long_sed_script_is_read_in_linear_time() {
     let _serial = serial();
     // The script is split once for each way a delimiter may end a part, and
-    // each command it finds is judged once: a script of many commands, many
-    // files it writes (each a different one, or the same), many words that
-    // are expansions, many brackets and many `-e` scripts.
+    // each command it finds is judged once.
+    //
+    // The rows are a script of many commands, and many files it writes, each
+    // different or the same. They also include many words that are expansions,
+    // many brackets, and many `-e` scripts.
     let posix = paths_for(Shell::Posix);
     let distinct = |each: fn(usize) -> String| {
         move |size: usize| {
@@ -376,10 +384,12 @@ fn a_long_sed_script_is_read_in_linear_time() {
 fn words_a_value_is_spliced_into_are_read_in_linear_time() {
     let _serial = serial();
     let paths = posix();
-    // A value of the line with several words, put before a variable it does
-    // not give in each word of a command, or in a command repeated: the words
-    // are counted against the budget of readings, so a longer line is read to
-    // it and no further.
+    // A value of the line with several words, put before a variable it does not
+    // give.
+    //
+    // It is in each word of a command, or in a command repeated. The words are
+    // counted against the budget of readings. So a longer line is read up to
+    // the budget and no further.
     let shapes: [Shape; 4] = [
         ("one command of spliced words", |size| {
             format!("X=\"-T a b c\"; curl{}", filled(" $X$Y", size, 24))
@@ -417,15 +427,19 @@ fn words_a_value_is_spliced_into_are_read_in_linear_time() {
 )]
 fn code_of_many_chdirs_is_read_in_linear_time() {
     let _serial = serial();
-    // The places the code may be in were built before they were counted, each
-    // run of `chdir`s from the first holding a copy of its targets. That
-    // count is held in every build by `src/inline_code/apply.rs`'s own test, and
-    // the memory by `memory.rs`; this row holds only the time to what
-    // `steady_by` holds any row to: at each size the code four times as long
-    // takes at most ten times as long. The quadratic read took 5 to 8 times
-    // (it is a part of the time of the line), so this row does not tell it
-    // from a linear one, only a read much worse than it; the reader reads no
-    // code past 64 KiB, so the time grows with the code to it and stops.
+    // Code of many `chdir`s, held to the ratio `steady_by` holds any row to.
+    //
+    // The places the code may be in must not be built before they are counted.
+    // Built first, each run of `chdir`s from the first holds a copy of its
+    // targets. The own test of `src/inline_code/apply.rs` holds that count in
+    // every build, and `memory.rs` holds the memory.
+    //
+    // This row holds only the time. At each size, the code four times as long
+    // takes at most ten times as long. The quadratic read takes 5 to 8 times as
+    // long, since it is only a part of the line's time. So this row does not
+    // tell it from a linear one, only a read much worse than it. The reader
+    // reads no code past 64 KiB, so the time grows with the code up to that and
+    // stops.
     let paths = posix();
     for (what, head, unit, tail) in CHDIR_SHAPES {
         let held = steady_by(

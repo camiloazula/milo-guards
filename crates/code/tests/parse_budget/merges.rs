@@ -11,12 +11,15 @@ use super::{fit, held, within, MAX_LEN, QUIET_IN_ALL, REPORT_BASE, REPORT_BYTES,
 #[test]
 pub(super) fn ways_merged_around_a_list_s_elements_are_stopped() {
     // JavaScript's `await` read as a name between operators, with a list's
-    // element every few units (`- await ` sixteen times, then `[a,a]`: 3.8 s
-    // for 64 KB, each step costing more than the last as merged ways
-    // multiply), which a count that started again at a list's element let
-    // through: held at every size by the drops and merges over the code and
-    // the choices between the trees of two ways, alone, after 60 KB of other
-    // code and inside `eval`.
+    // element every few units.
+    //
+    // The shape is `- await ` sixteen times, then `[a,a]`. Each step costs more
+    // than the last as merged ways multiply: 3.8 s for 64 KB. A count that
+    // started again at a list's element would let it through.
+    //
+    // It is held at every size by two counts: the drops and merges over the
+    // code, and the choices between the trees of two ways. That holds alone,
+    // after 60 KB of other code, and inside `eval`.
     let before = "x = 1;\n".repeat(8_500);
     for element in ["[a,a]", "(a,a)", "{a,a}", "f(a,a)", "`${a}${a}`"] {
         for every in [1, 2, 4, 16, 32, 64] {
@@ -72,11 +75,13 @@ pub(super) fn modules_and_enums_compiled_to_javascript_are_read_whole() {
 
 #[test]
 pub(super) fn literals_read_two_ways_are_read_whole() {
-    // Valid literals the grammar reads two ways at once (an object or array
-    // that may be a pattern, starred names that may be a target, a `with`
-    // whose items may be a tuple): each element is built as it goes, so the
-    // versions merge at no cost, and the literal is read, and the delete
-    // after it found, at the size first measured and at the length limit.
+    // Valid literals the grammar reads two ways at once.
+    //
+    // They are an object or array that may be a pattern, starred names that may
+    // be a target, and a `with` whose items may be a tuple. Each element is
+    // built as it goes, so the versions merge at no cost. The literal is read,
+    // and the delete after it found. That holds at the size first measured, and
+    // at the length limit.
     type Element = fn(usize) -> String;
     let rows: [(Language, &str, Element, &str, usize); 12] = [
         (
@@ -160,11 +165,13 @@ pub(super) fn literals_read_two_ways_are_read_whole() {
 
 #[test]
 pub(super) fn pieces_each_within_the_bounds_of_a_parse_are_held_together() {
-    // Code a parse reads to its end within its own bounds, at a cost the
-    // bounds of one parse let through, read in piece after piece of one
-    // line: the budget carries the drops and merges left over from each
-    // parse to the next, and adds up the choices between the trees of two
-    // ways, and stops the pieces after the first few, whatever their number.
+    // Code a parse reads to its end within its own bounds, read in piece after
+    // piece of one line.
+    //
+    // Each piece costs what the bounds of one parse let through. The budget
+    // carries the drops and merges left over from each parse to the next. It
+    // adds up the choices between the trees of two ways. It stops the pieces
+    // after the first few, whatever their number.
     let rows: [(&str, &str, usize, usize); 2] = [
         ("", "- await [a,a]", 4 * 1024, 3),
         ("", "- await - await [a,a]", 8 * 1024, 4),
@@ -195,9 +202,10 @@ pub(super) fn pieces_each_within_the_bounds_of_a_parse_are_held_together() {
 
 #[test]
 pub(super) fn pieces_that_each_meet_an_error_are_held_to_the_reports() {
-    // Code that meets an error spends nothing past the reports that led to
-    // it, and does not spend the budget: a line of many such pieces is held
-    // to the reports of the line.
+    // Code that meets an error spends nothing past the reports that led to it.
+    //
+    // It does not spend the budget. So a line of many such pieces is held to
+    // the reports of the line.
     let budget = Budget::new(MAX_LEN);
     let mut readings = 0;
     while !budget.is_spent() && readings < 2_000 {

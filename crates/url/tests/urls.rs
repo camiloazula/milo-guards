@@ -1,8 +1,15 @@
-//! A URL judged by its host and scheme: what is safe, what is risky and under
-//! which rule (a local machine, an address in no public range, a metadata
-//! service, credentials, a scheme that is not the web, what cannot be read),
-//! and the words and the target each finding carries. The cases are in
-//! `tests/cases/urls.cases`; what stays here is made in a loop or checks
+//! A URL judged by its host and scheme.
+//!
+//! The tests cover what is safe, what is risky and under which rule:
+//! - a local machine;
+//! - an address in no public range;
+//! - a metadata service;
+//! - credentials;
+//! - a scheme that is not the web;
+//! - what cannot be read.
+//!
+//! They also cover the words and the target each finding carries. The cases are
+//! in `tests/cases/urls.cases`. What stays here is made in a loop, or checks
 //! every answer of that file.
 
 use crate::common;

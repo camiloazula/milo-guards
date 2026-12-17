@@ -1,6 +1,8 @@
-//! Whatever the text, judging it ends, never panics, never calls a URL or an
-//! address it could not read safe, judges an address as the host of a URL
-//! with it, and never repeats a password.
+//! Whatever the text, judging it ends, never panics, and never calls a URL or
+//! address it could not read safe.
+//!
+//! It judges an address as the host of a URL with it, and never repeats a
+//! password.
 
 use milo_guards_core::testing::{posix, windows};
 use milo_guards_url::{judge, judge_address, Rule};
@@ -202,10 +204,12 @@ fn random_text_is_never_an_address_judged_unread_or_unlike_a_url_host() {
             }
             _ => (trimmed.to_string(), false),
         };
-        // A text that holds none of what a URL holds around its host is
-        // judged as the host of a URL with it, whenever that URL's host is
-        // an address (a zone that is not read, or holds a control
-        // character, leaves it unread); and it is safe only then.
+        // A text with none of what a URL holds around its host is judged as the
+        // host of a URL with it.
+        //
+        // That holds whenever that URL's host is an address. A zone that is not
+        // read, or holds a control character, leaves it unread. The text is
+        // safe only then.
         let plain = !unzoned.contains(['/', '?', '#', '\\', '@', '%']);
         let host = urls_of(&unzoned).into_iter().find_map(|url| {
             let parsed = url::Url::parse(&url).ok()?;

@@ -15,9 +15,11 @@ pub(crate) fn delete_in(shell: Shell) -> &'static str {
 
 #[test]
 fn a_delete_among_plain_words_and_separators_is_never_safe() {
-    // A line of plain words, separators and one delete: nothing in it can
-    // make the delete inert (no quote, no comment, no here-document), so a
-    // safe verdict is a false one, whatever else the line holds.
+    // A line of plain words, separators and one delete.
+    //
+    // Nothing in it can make the delete inert: no quote, no comment, no
+    // here-document. So a safe verdict is a false one, whatever else the line
+    // holds.
     const WORDS: [&str; 7] = ["echo", "ls", "pwd", ":", "é", "\u{fffd}", "~"];
     // What ends a command in each shell: `;` is a separator in POSIX shell
     // and PowerShell, and a space in cmd.
@@ -59,13 +61,15 @@ fn a_delete_among_plain_words_and_separators_is_never_safe() {
     assert!(wrong.is_empty(), "called safe:\n{}", wrong.join("\n"));
 }
 
-/// What `shell` reads as a plain word, where another shell reads syntax: the
-/// pieces an unfinished line may end in that are not unfinished there. cmd
-/// has no single quotes, backticks, `$(`, `${` or braces. (PowerShell's
-/// grammar reads a `<<` as a plain word, but PowerShell refuses a `<`, so
-/// the line is unreadable there.) The list is kept apart from the guard, so
-/// a safe verdict for a line that ends in one of these is not mistaken for a
-/// false one.
+/// What `shell` reads as a plain word, where another shell reads syntax.
+///
+/// These are the pieces an unfinished line may end in that do not leave it
+/// unfinished in `shell`. cmd has no single quotes, backticks, `$(`, `${` or
+/// braces. PowerShell's grammar reads a `<<` as a plain word, but PowerShell
+/// refuses a `<`, so the line is unreadable there.
+///
+/// The list is kept apart from the guard. So a safe verdict for a line that
+/// ends in one of these is not mistaken for a false one.
 pub(crate) fn literal_in(shell: Shell) -> &'static [&'static str] {
     match shell {
         Shell::Cmd => &[
@@ -77,9 +81,11 @@ pub(crate) fn literal_in(shell: Shell) -> &'static [&'static str] {
 
 #[test]
 fn a_line_left_open_is_risky_unless_its_shell_reads_the_end_as_plain() {
-    // Plain words, then a quote, a substitution, a bracket or a here-
-    // document left open (or an operator with nothing after it), then more
-    // plain words: the shell has not been given a whole line.
+    // Plain words, then something left open, then more plain words: the shell
+    // has not been given a whole line.
+    //
+    // What is left open is a quote, a substitution, a bracket or a
+    // here-document, or an operator with nothing after it.
     const WORDS: [&str; 5] = ["echo", "ls", "pwd", "é", "~"];
     const OPEN: [&str; 17] = [
         "'", "\"", "`", "$(", "$((", "${", "$'", "(", "((", "<<EOF", "<<-EOF", "<<'EOF'", "\0",

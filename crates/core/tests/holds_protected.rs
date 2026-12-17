@@ -1,9 +1,13 @@
-//! `Resolver::holds_protected`: the protected path a program can reach when
-//! it changes files below a folder that the line does not name (a search, a
-//! patch, an archive, a recursive copy): one the folder is, is under or
-//! holds, whatever else the folder is. The cases are in
-//! `tests/cases/holds_protected.cases`; `holds_protected_picked`, which takes
-//! the names a search may act on, is tested here.
+//! `Resolver::holds_protected`: the protected path a program can reach below a
+//! folder the line does not name.
+//!
+//! Such programs are a search, a patch, an archive or a recursive copy. The
+//! protected path is one the folder is, is under or holds, whatever else the
+//! folder is.
+//!
+//! The cases are in `tests/cases/holds_protected.cases`. The function
+//! `holds_protected_picked`, which takes the names a search may act on, is
+//! tested here.
 
 use crate::common;
 
@@ -12,9 +16,11 @@ fn a_folder_holds_the_protected_paths_below_it() {
     common::cases::check("holds_protected");
 }
 
-/// What a search picks by name below a folder: a protected file whose name
-/// it never acts on is not reached, while the folder it is in, the file
-/// itself, a protected folder of any name and a file on Windows still are.
+/// What a search picks by name below a folder.
+///
+/// A protected file whose name it never acts on is not reached. The folder that
+/// file is in, the file itself, a protected folder of any name, and a file on
+/// Windows still are.
 #[test]
 fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     use milo_guards_core::{Flavour, Protected, Resolver, Spelling};

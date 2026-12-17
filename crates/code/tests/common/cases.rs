@@ -1,26 +1,30 @@
-//! The code reader's case files: what the words of a case mean here, and the
-//! runner that checks every case of a file. The format is in CONTRIBUTING.md;
-//! the reading of it is shared with the guards (see [`format`]).
+//! The code reader's case files: what the words of a case mean, and the runner.
 //!
-//! A case is `WHAT ANSWER... | CODE`:
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the guards (see [`format`]).
 //!
-//! - `WHAT` is `python`, `javascript`, `ruby` or `perl` (code in that language), `python2`
-//!   (Python code a Python 2 interpreter runs) or `module` (a module
-//!   specifier, as `import` and `require` are given);
-//! - the answer is one or more fields: `acts="..."` (the acts `read` finds,
-//!   as `common::shown` spells them; `acts=""` is none) and
-//!   `understand=yes|importing|no` (what `understand` says: understood, and
-//!   understood though it imports when it runs, or not understood) for
-//!   `python` and `javascript`; `understand=` alone for `python2`
-//!   (`understand_python2`); `other_encoding=yes|no`
-//!   (`declares_other_encoding`) for `python`; `parses=yes|no` (`parses`),
-//!   `stops=yes|no` (whether the reader stops on it: its budget is spent),
-//!   `input=yes|no` (`gives_input`) and
-//!   `shell_list=yes|no` (`gives_shell_a_list`) for `python` and
-//!   `javascript`;
-//!   `data_url=yes|no`
-//!   (`is_data_url`) and `foreign=yes|no` (`is_foreign_module`) for
-//!   `module`.
+//! A case is `WHAT ANSWER... | CODE`.
+//!
+//! `WHAT` is one of these:
+//! - `python`, `javascript`, `ruby` or `perl`: code in that language;
+//! - `python2`: Python code a Python 2 interpreter runs;
+//! - `module`: a module specifier, as `import` and `require` are given.
+//!
+//! The answer is one or more fields. For `python` and `javascript`:
+//! - `acts="..."`: the acts `read` finds, as `common::shown` spells them, where
+//!   `acts=""` is none;
+//! - `understand=yes|importing|no`: what `understand` says, which is
+//!   understood, understood though it imports when it runs, or not understood;
+//! - `parses=yes|no`: what `parses` says;
+//! - `stops=yes|no`: whether the reader stops on it, its budget spent;
+//! - `input=yes|no`: what `gives_input` says;
+//! - `shell_list=yes|no`: what `gives_shell_a_list` says.
+//!
+//! For the other kinds:
+//! - `understand=` alone for `python2`, from `understand_python2`;
+//! - `other_encoding=yes|no` for `python`, from `declares_other_encoding`;
+//! - `data_url=yes|no` for `module`, from `is_data_url`;
+//! - `foreign=yes|no` for `module`, from `is_foreign_module`.
 
 #![allow(
     dead_code,
@@ -165,9 +169,10 @@ pub fn answer(case: &Case, field: &str) -> String {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     let cases = load(name);
     let wrong: Vec<String> = cases.iter().flat_map(wrong).collect();

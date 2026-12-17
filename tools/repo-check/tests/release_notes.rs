@@ -1,9 +1,10 @@
-//! From 0.2.0 every release has its notes, `docs/releases/X.Y.Z.md`, which
-//! the release workflow publishes as the tag's release on GitHub once the
-//! crates are on crates.io, and refuses a tag without. Every version
-//! CHANGELOG.md names from 0.2.0 on has its page, every page is a version
-//! the changelog names, and `release.yml` still refuses a tag with no page
-//! and still publishes it.
+//! From 0.2.0 every release has its notes, `docs/releases/X.Y.Z.md`.
+//!
+//! The release workflow publishes the notes as the tag's release on GitHub,
+//! once the crates are on crates.io. It refuses a tag without notes. Every
+//! version CHANGELOG.md names from 0.2.0 on has its page. Every page is a
+//! version the changelog names. And `release.yml` still refuses a tag with no
+//! page, and still publishes it.
 
 #![allow(
     clippy::disallowed_methods,

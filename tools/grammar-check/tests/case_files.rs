@@ -1,8 +1,9 @@
-//! The tool's reader of case files (`src/cases.rs`) holds to the real format:
-//! it reads every case file of the repository, every guard's, refuses none,
-//! and finds a case on every line that has one, with the text a case of each
-//! escape decodes to. A change to the format that it does not know fails
-//! here, not in what the tool compares.
+//! The tool's reader of case files (`src/cases.rs`) holds to the real format.
+//!
+//! It reads every case file of the repository, every guard's, and refuses none.
+//! It finds a case on every line that has one, with the text a case of each
+//! escape decodes to. A change to the format that it does not know fails here,
+//! not in what the tool compares.
 
 #![allow(
     clippy::disallowed_methods,

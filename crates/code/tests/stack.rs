@@ -1,21 +1,28 @@
-//! The code reader's readings of code at the bounds of the code reader's scan before a parse fit a
-//! thread of a small stack. tree-sitter's parser goes back through its
-//! stack by recursion as it merges the ways it reads code, and the reader
-//! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than half a mebibyte (the most measured, 0.45 MiB,
-//! a shell line's here-document of Python nested 399 deep), against the
-//! 2 MiB a thread Rust or tokio starts is given; under a shell line's own
-//! levels, in the shell guard's `tests/stack.rs`, the most is 0.64 MiB.
-//! `just timing` runs this in an optimized build too, where the thread has
-//! 1 MiB.
+//! The code reader's readings at the bounds of its scan before a parse fit a
+//! thread of a small stack.
+//!
+//! tree-sitter's parser goes back through its stack by recursion as it merges
+//! the ways it reads code. The reader walks the tree it builds by recursion
+//! too.
+//!
+//! Within the bounds of the scan, a reading needs less than half a mebibyte.
+//! The most measured is 0.45 MiB, for a shell line's here-document of Python
+//! nested 399 deep. A thread that Rust or tokio starts gets 2 MiB. Under a
+//! shell line's own levels, in the shell guard's `tests/stack.rs`, the most is
+//! 0.64 MiB.
+//!
+//! The `just timing` recipe runs this in an optimized build too, where the
+//! thread has 1 MiB.
 
 use milo_guards_code::Language::{JavaScript, Perl, Python, Ruby};
 use milo_guards_code::{parses, read, understand, Act, MAX_LEN, MAX_TREE_DEPTH};
 
-/// The most stack a reading may take: a thread of 1 MiB in an optimized
-/// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.73 MiB, under a shell line), and 4 MiB
-/// in the instrumented one of `just coverage`.
+/// The most stack a reading may take.
+///
+/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
+/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
+/// 1.73 MiB, under a shell line. The instrumented build of `just coverage` gets
+/// 4 MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {
@@ -25,10 +32,15 @@ const STACK: usize = if cfg!(coverage) {
 };
 
 /// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`: nested just within the depth the scan
-/// lets through, by each opener it counts; the `await`s before a `/` and
-/// the stars where Python allows none it lets through, nested so; chains
-/// no scan counts; and shapes it refuses.
+/// length limit, as `(python, code)`.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - the `await`s before a `/`, and the stars where Python allows none, that
+///   the scan lets through, nested the same way;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
 fn at_the_bounds() -> Vec<(bool, String)> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str| {
@@ -75,12 +87,15 @@ fn at_the_bounds() -> Vec<(bool, String)> {
         (false, fill("", "(a,await /(")),
         (true, "(".repeat(MAX_LEN - 64) + &"+*a".repeat(4)),
         (false, "(".repeat(MAX_LEN - 64) + &"(await /".repeat(4)),
-        // Spaces the grammars pass over and the lexers' own comments,
-        // where a scan that read them otherwise once read no mark and no
-        // depth: a zero-width space between an operator and its star, or
-        // an `await` and its `/`, an HTML-like comment holding a backtick,
-        // a comment holding a `>` in a JSX tag, and a backtick before a
-        // triple quote in Python.
+        // Spaces the grammars pass over, and the lexers' own comments.
+        //
+        // A scan that read these otherwise would find no mark and no depth in
+        // them. The rows are:
+        // - a zero-width space between an operator and its star;
+        // - a zero-width space between an `await` and its `/`;
+        // - an HTML-like comment holding a backtick;
+        // - a comment holding a `>` in a JSX tag;
+        // - a backtick before a triple quote in Python.
         (true, fill("", "+\u{200b}*a")),
         (true, fill("", "+\x0b*a")),
         (true, fill("x = `\'\'\'`\n", "+*a")),
@@ -111,20 +126,29 @@ fn at_the_bounds() -> Vec<(bool, String)> {
 }
 
 /// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit: nested just within the depth the scan lets through, by
-/// each opener it counts (brackets, the blocks of `begin`, `do` and `->`,
-/// literals and their `#{…}` fields as deep as the grammar's scanner holds
-/// them), heredocs as many as it holds, a path worked out of a chain the
-/// reader follows, chains no scan counts, and shapes it refuses.
+/// length limit.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - as many heredocs as the scanner holds;
+/// - a path worked out of a chain the reader follows;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
+///
+/// The openers are brackets, the blocks of `begin`, `do` and `->`, and literals
+/// and their `#{…}` fields. Literals count as deep as the grammar's scanner
+/// holds them.
 fn ruby_at_the_bounds() -> Vec<String> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str, tail: &str| {
         let count = (MAX_LEN - 64 - head.len() - tail.len()) / unit.len();
         format!("{head}{}{tail}\n", unit.repeat(count))
     };
-    // As many levels as fit the length limit, at most `count`: a block of
-    // `begin` and `end` takes ten bytes, so the limit holds fewer than the
-    // depth the scan allows.
+    // As many levels as fit the length limit, at most `count`.
+    //
+    // A block of `begin` and `end` takes ten bytes, so the limit holds fewer
+    // than the depth the scan allows.
     let nested = |open: &str, middle: &str, close: &str, count: usize| {
         let fits = (MAX_LEN - 64 - middle.len()) / (open.len() + close.len());
         let count = count.min(fits);
@@ -186,9 +210,11 @@ fn ruby_at_the_bounds() -> Vec<String> {
 }
 
 /// Perl at the bounds of the reader's scan before a parse, each within the
-/// length limit and each parsed: nested just within the depth the scan lets
-/// through, by each bracket it counts, the quotes and the heredocs the
-/// grammar's scanner holds, and a run of statements as long as the limit.
+/// length limit and each parsed.
+///
+/// The rows are code nested just within the depth the scan lets through, by
+/// each bracket it counts. They also hold the quotes and heredocs the grammar's
+/// scanner holds, and a run of statements as long as the limit.
 fn perl_at_the_bounds() -> Vec<String> {
     let deep = MAX_TREE_DEPTH - 1;
     let nested = |open: &str, close: &str| {
@@ -212,9 +238,11 @@ fn perl_at_the_bounds() -> Vec<String> {
         quotes(40),
         heredocs(7),
         format!("print <<~{word};\n  a\n{word}\n"),
-        // A `=` is where the scanner asks for its column, which it walks
-        // the line back to find: the work budget stops code as dense with
-        // them as `$x = 1;` is (see the crate's design page).
+        // A `=` is where the scanner asks for its column, walking the line back
+        // to find it.
+        //
+        // The work budget stops code as dense with them as `$x = 1;` is (see
+        // the crate's design page).
         "foo(1, 2);\n".repeat((MAX_LEN - 64) / 11),
         format!(
             "print \"a\";\n{}",
@@ -324,12 +352,18 @@ fn javascript_and_python_shapes() -> Vec<(bool, String)> {
 
 /// Ruby code, each past one bound alone.
 fn ruby_one_bound() -> Vec<String> {
-    // Ruby, each past one bound alone: a heredoc's word longer than it holds, a
-    // ninth heredoc open at once, 65 literals open one in another's field,
-    // a `%` literal nested 201 deep, 151 `#{` in a string that reads none
-    // (counted on the bytes alone), 52 heredocs' starts in a string, past
-    // the 256 bytes the scanner's state may hold for them, and, on the bytes
-    // alone, brackets past the depth in a string, and nested past it as code.
+    // Ruby, each row past one bound alone.
+    //
+    // The rows are:
+    // - a heredoc's word longer than the scanner holds;
+    // - a ninth heredoc open at once;
+    // - 65 literals, each open in another's field;
+    // - a `%` literal nested 201 deep;
+    // - 151 `#{` in a string that reads none, counted on the bytes alone;
+    // - 52 heredocs' starts in a string, past the 256 bytes the scanner's state
+    //   may hold for them;
+    // - on the bytes alone, brackets past the depth in a string;
+    // - brackets nested past the depth as code.
     let delete = "File.delete('/home/me')\n";
     let heredocs = |count: usize| {
         let words: Vec<String> = (0..count).map(|i| format!("<<W{i}")).collect();
@@ -365,10 +399,16 @@ fn ruby_one_bound() -> Vec<String> {
 
 /// Perl code, each past one bound alone.
 fn perl_one_bound() -> Vec<String> {
-    // Perl, each past one bound alone (and not parsed): 41 quotes that are no plain strings, a ninth
-    // heredoc, a word of nine characters, a quoted one a line's end cuts,
-    // brackets past the depth in a string and nested past it as code, and a
-    // blank the libraries class differently.
+    // Perl, each row past one bound alone, and not parsed.
+    //
+    // The rows are:
+    // - 41 quotes that are not plain strings;
+    // - a ninth heredoc;
+    // - a word of nine characters;
+    // - a quoted word cut by a line's end;
+    // - brackets past the depth in a string;
+    // - brackets nested past the depth as code;
+    // - a blank the C libraries class differently.
     let delete = "unlink('/home/me');\n";
     vec![
         format!("print {};\n{delete}", vec!["\"a)\""; 21].join(", ")),
@@ -396,13 +436,20 @@ fn perl_one_bound() -> Vec<String> {
     reason = "the readings run on a thread with a small stack"
 )]
 fn code_only_one_bound_stops_is_not_read() {
-    // Valid code, each with a delete after it, that one bound of the scan
-    // alone stops, so that a bound taken away fails here: nested past the
-    // depth, five `await`s before a `/`, five spaces only the grammar
-    // passes over, five stars where Python allows none, a backtick in
-    // Python, and, counted on the bytes alone, 300 stars after an operator
-    // and brackets past the depth, all in strings; and Ruby's (below). Read
-    // on a thread of [`STACK`] bytes, each is an `Unread` alone.
+    // Valid code that one bound of the scan alone stops, each with a delete
+    // after it.
+    //
+    // So a bound taken away fails here. The rows are:
+    // - code nested past the depth;
+    // - five `await`s before a `/`;
+    // - five spaces only the grammar passes over;
+    // - five stars where Python allows none;
+    // - a backtick in Python;
+    // - on the bytes alone, 300 stars after an operator, in strings;
+    // - on the bytes alone, brackets past the depth, in strings;
+    // - Ruby's rows, below.
+    //
+    // Read on a thread of [`STACK`] bytes, each is an `Unread` alone.
     let shapes = javascript_and_python_shapes();
     let ruby = ruby_one_bound();
     let perl = perl_one_bound();
@@ -441,13 +488,18 @@ fn code_only_one_bound_stops_is_not_read() {
         .unwrap();
 }
 
-/// Ruby that took tree-sitter-ruby's scanner to the assertion that aborts the
-/// process (a heredoc's word longer than it holds), each past a context the scan
-/// before a parse once misread: a `%` literal, `__dir__`, `__END__`,
-/// `=begin`, a `/` after a value, a quoted word, and white space or a
-/// character Ruby or the grammar reads otherwise (a no-break space, U+3000,
-/// a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`, `\r`). The
-/// raw text alone refuses each.
+/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
+/// process.
+///
+/// Each holds a heredoc's word longer than the scanner holds. Each comes after
+/// a context that a scan before a parse could misread:
+/// - a `%` literal, `__dir__`, `__END__` or `=begin`;
+/// - a `/` after a value, or a quoted word;
+/// - white space or a character Ruby or the grammar reads otherwise: a no-break
+///   space, U+3000, a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`
+///   or `\r`.
+///
+/// The raw text alone refuses each.
 fn ruby_crashes() -> Vec<String> {
     let word = "A".repeat(300);
     let plain = [

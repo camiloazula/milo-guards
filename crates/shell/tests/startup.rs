@@ -1,13 +1,14 @@
-//! Files a tool runs on its own (`.vscode/tasks.json`, `.envrc`, `.husky/*`,
-//! `.github/workflows/*`...): a line that writes one, at any depth in a
-//! workspace folder and however it is spelled, is `overwrite` with "a file a
-//! tool runs on its own"; a line that reads one, or deletes one, is safe; and
-//! the files that only run when someone asks (`Makefile`, `justfile`,
-//! `package.json`) stay safe.
+//! Files a tool runs on its own, such as `.vscode/tasks.json`, `.envrc`,
+//! `.husky/*` and `.github/workflows/*`.
 //!
-//! The lines and their answers are in `tests/cases/startup.cases`; here are
-//! the lines made for every place on the list (each writer, read and delete
-//! of each, in every shell) and the target a finding names.
+//! A line that writes one is `overwrite`, with "a file a tool runs on its own".
+//! That holds at any depth in a workspace folder and however it is spelled. A
+//! line that reads one, or deletes one, is safe. Files that only run when
+//! someone asks, such as `Makefile`, `justfile` and `package.json`, stay safe.
+//!
+//! The lines and their answers are in `tests/cases/startup.cases`. Here are the
+//! lines made for every place on the list: each writer, read and delete of
+//! each, in every shell. Here too is the target a finding names.
 
 use crate::common;
 

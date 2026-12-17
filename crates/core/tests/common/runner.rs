@@ -1,37 +1,46 @@
-//! The path model's case files: what the words of a case mean here, and the
-//! runner that checks every case of a file. The format is in CONTRIBUTING.md;
-//! the reading of it is shared with the guards (see [`format`]).
+//! The path model's case files: what the words of a case mean, and the runner.
+//!
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the guards (see [`format`]).
 //!
 //! A case is `FLAVOUR[@PATHS] [home] [hidden] [deep] ANSWER... | PATH`:
-//!
-//! - `FLAVOUR` is `posix` or `windows`, how the path is spelled;
+//! - `FLAVOUR` is `posix` or `windows`, how the path is spelled.
 //! - `PATHS` names the machine the path is judged on: `posix`, `macos`,
 //!   `windows`, or a `paths` declaration earlier in the file. Without it, a
-//!   POSIX path is judged on `posix` and a Windows one on `windows`;
-//! - `home` gives the path as `Spelling::Home` (the part below the home
-//!   directory), not `Spelling::Plain`; `hidden` says a wildcard matches a
-//!   leading dot, and `deep` that a folder is read whole;
-//! - the answer is one or more fields, each a question asked of
-//!   `Resolver` and the answer it must give: `place=`, `into=` (a write
-//!   into it, `place_into`) and `place_hidden=` give a place (below);
-//!   `startup=`, `below=` (`startup_below`), `picks=` (`picks_secret`),
+//!   POSIX path is judged on `posix` and a Windows one on `windows`.
+//! - `home` gives the path as `Spelling::Home`, the part below the home
+//!   directory, not `Spelling::Plain`.
+//! - `hidden` says a wildcard matches a leading dot.
+//! - `deep` says a folder is read whole.
+//!
+//! The answer is one or more fields. Each is a question asked of `Resolver` and
+//! the answer it must give:
+//! - `place=`, `into=` (a write into it, `place_into`) and `place_hidden=` give
+//!   a place, below.
+//! - `startup=`, `below=` (`startup_below`), `picks=` (`picks_secret`),
 //!   `holds=` (`holds_protected`), `named=` (`named_secret`), `kernel=` and
-//!   `git=` give their words, or `none`; `absolute=` and `opened=` give the path, or `none`; `reaches=`
-//!   (`reaches_secret`) and `network=` (`spelling::network`) give `yes` or
-//!   `no`.
+//!   `git=` give their words, or `none`.
+//! - `absolute=` and `opened=` give the path, or `none`.
+//! - `reaches=` (`reaches_secret`) and `network=` (`spelling::network`) give
+//!   `yes` or `no`.
 //!
-//! A place is `inside`, `outside`, `unknown`, `disk`, `null`, `registry`,
-//! `temp` (a temporary folder itself), `in_temp` (below one), `workspace`
-//! (a workspace folder itself), `holds_workspace`, `home` (the home
-//! directory itself), `holds_home`, or a kind and its words: `top:WORDS`,
-//! `secret:WORDS`, `startup:WORDS`, `history:WORDS` and `protected:WORDS`.
+//! A place is one of these:
+//! - `inside`, `outside`, `unknown`, `disk`, `null` or `registry`;
+//! - `temp`, a temporary folder itself, or `in_temp`, below one;
+//! - `workspace`, a workspace folder itself, or `holds_workspace`;
+//! - `home`, the home directory itself, or `holds_home`;
+//! - a kind and its words: `top:WORDS`, `secret:WORDS`, `startup:WORDS`,
+//!   `history:WORDS` or `protected:WORDS`.
 //!
-//! A declaration is `paths NAME FIELDS`, as the shell guard's: `base=MACHINE`,
-//! or `cwd=` and `home=`; `workspace=` (one for each folder, after the
-//! base's), `folder=` or `file=` (a protected path) and `secret_folder=` or
-//! `secret_file=` (a secret the caller names), each followed by its `words=`;
-//! `drive_mount=` for each folder drives are mounted in, `windows_home=`, and
-//! `link=` for each link the caller resolved, followed by its `to=`.
+//! A declaration is `paths NAME FIELDS`, as in the shell guard. Its fields are:
+//! - `base=MACHINE`, or `cwd=` and `home=`;
+//! - `workspace=`, one for each folder, after the base's;
+//! - `folder=` or `file=`, a protected path, followed by its `words=`;
+//! - `secret_folder=` or `secret_file=`, a secret the caller names, followed by
+//!   its `words=`;
+//! - `drive_mount=`, for each folder drives are mounted in;
+//! - `windows_home=`;
+//! - `link=`, for each link the caller resolved, followed by its `to=`.
 
 #![allow(
     dead_code,
@@ -234,9 +243,10 @@ pub fn answer(case: &Case, ask: &str) -> String {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     guard_runner::check_cases(name, cases, wrong);
 }

@@ -10,15 +10,18 @@ use super::{fit, MAX_AWAITED_SLASHES, MAX_LEN};
 
 #[test]
 pub(super) fn javascript_with_await_before_a_slash_is_not_read() {
-    // tree-sitter-javascript reads an `await` before a `/` both as a name
-    // divided and as the keyword before a regular expression; inside a
+    // More than four `await`s before a `/`, anywhere in the text, and the code
+    // is not read.
+    //
+    // tree-sitter-javascript reads an `await` before a `/` two ways: as a name
+    // divided, and as the keyword before a regular expression. Inside a
     // bracket, a template's field or a conditional left open, the two ways
-    // merge at each one, and each merge goes back through the whole stack,
-    // which grows with the code, in time that grows with its square and
-    // recursion as deep as the stack. More than four such `await`s,
-    // anywhere in the text, and the
-    // code is not read, before it is parsed: alone, after 60 KB of other
-    // code and inside `eval`.
+    // merge at each one. Each merge goes back through the whole stack, which
+    // grows with the code. That takes time that grows with the code's square,
+    // and recursion as deep as the stack.
+    //
+    // So the code is not read, before it is parsed. That holds alone, after 60
+    // KB of other code, and inside `eval`.
     let before = "x = 1;\n".repeat(8_500);
     for opener in ["(", "(a,", "`${", "a?a:", "a?", "a(", "!(", "f(a,", "{a:"] {
         for keyword in ["", "typeof ", "void "] {
@@ -54,10 +57,12 @@ pub(super) fn javascript_with_await_before_a_slash_is_not_read() {
 
 #[test]
 pub(super) fn code_nested_past_the_walk_s_depth_is_not_read() {
-    // The parser goes back through its stack, as deep as the openers left
-    // unclosed, by recursion: past the depth the reader walks, code is not
-    // read, before it is parsed, by bracket, a format string's field and a
-    // template's field alike; within it, it is read.
+    // Code nested past the depth the reader walks is not read, before it is
+    // parsed.
+    //
+    // The parser goes back through its stack by recursion, as deep as the
+    // openers left unclosed. The rule holds for a bracket, a format string's
+    // field and a template's field alike. Within the depth, the code is read.
     let rows: [(Language, &str, &str, &str); 17] = [
         (Python, "(", "a", ")"),
         (Python, "[", "a", "]"),
@@ -129,12 +134,16 @@ pub(super) const ODD_SPACES: [&str; 12] = [
 
 #[test]
 pub(super) fn code_with_spaces_only_its_grammar_passes_over_is_not_read() {
-    // A space the grammar passes over where the scan once read a name
-    // (`+\u{200b}*a` scanned as `+`, a name and `*`, no star counted, and
-    // parsed with its stars; an `await` and a `/` with one between them read
-    // as no `await` before a `/`): more than four of them outside the
-    // strings and comments, and the code is not read, before it is parsed,
-    // whatever the shape; four, and it is parsed.
+    // Spaces the grammar passes over, where a scan could read a name.
+    //
+    // Examples are `+\u{200b}*a`, which such a scan reads as `+`, a name and
+    // `*`, with no star counted, while the grammar parses its stars. An `await`
+    // and a `/` with such a space between them would read as no `await` before
+    // a `/`.
+    //
+    // More than four of them outside the strings and comments, and the code is
+    // not read, before it is parsed, whatever the shape. With four, it is
+    // parsed.
     for space in ODD_SPACES {
         let rows: [(Language, String); 5] = [
             (Python, format!("+{space}*a")),
@@ -183,10 +192,12 @@ pub(super) fn code_with_spaces_only_its_grammar_passes_over_is_not_read() {
 
 #[test]
 pub(super) fn python_strings_start_where_its_grammar_starts_them() {
-    // tree-sitter-python takes any run of `f`, `t`, `r`, `b` and `u`
-    // before a quote for a string's prefix, and a backtick for a quote
-    // (a backtick before a triple quote is the start of a string to the
-    // grammar, as it is to the scan).
+    // What tree-sitter-python takes for a string's prefix and quote.
+    //
+    // It takes any run of `f`, `t`, `r`, `b` and `u` before a quote for a
+    // string's prefix. It takes a backtick for a quote. A backtick before a
+    // triple quote is the start of a string to the grammar, as it is to the
+    // scan.
     for prefix in ["ff", "fu", "fff", "Ft", "tR", "uF", "rTb"] {
         let unit = format!("{prefix}'{{a + *b}}'\n");
         refused(&fit("", &unit, "", 4 * 1024), &unit);
@@ -199,16 +210,23 @@ pub(super) fn python_strings_start_where_its_grammar_starts_them() {
 
 #[test]
 pub(super) fn what_hides_from_the_scan_of_the_text_is_counted_on_its_bytes() {
-    // A head that the scan of the text reads otherwise than the grammar
-    // does hides what comes after it from that scan: a named escape whose
-    // braces hold quotes (`f"\N{"""}"`), a format spec that holds a quote
-    // (`f"{a:"}"""`), a backslash before a NUL (a line's continuation to
-    // tree-sitter-python), a `lambda:` or `:=` in a field; and in
-    // JavaScript a BOM, a space or a line before a hashbang, a CR in an
-    // HTML-like comment or a regular expression, U+2028 in one, a
-    // backslash and a CRLF in a string, and `export` read as a name. Counted on the
-    // bytes alone, the stars, the `await`s and the brackets are not read
-    // past their bounds, whatever comes before them.
+    // A head the scan reads otherwise than the grammar hides what comes after
+    // it from that scan.
+    //
+    // In Python, such heads are:
+    // - a named escape whose braces hold quotes (`f"\N{"""}"`);
+    // - a format spec that holds a quote (`f"{a:"}"""`);
+    // - a backslash before a NUL, a line's continuation to tree-sitter-python;
+    // - a `lambda:` or `:=` in a field.
+    //
+    // In JavaScript, they are:
+    // - a BOM, a space or a line before a hashbang;
+    // - a CR in an HTML-like comment or a regular expression, or U+2028 in one;
+    // - a backslash and a CRLF in a string;
+    // - `export` read as a name.
+    //
+    // The stars, the `await`s and the brackets are counted on the bytes alone.
+    // So past their bounds they are not read, whatever comes before them.
     let python_heads = [
         "x = f\"\\N{\"\"\"}\"\n",
         "x = f\"{a:\"}\"\"\"\n",
@@ -273,15 +291,19 @@ pub(super) fn javascript_conditionals_on_lines_of_their_own_are_read() {
 
 #[test]
 pub(super) fn what_a_comment_holds_cancels_nothing_counted_before_it() {
-    // Closers in a comment once cancelled the openers before them on the
-    // bytes alone: after a head that misleads the reading of the text,
-    // `{a:` 400 times then `/*` and `}` 400 times and `*/`, repeated to
-    // 48 KB, nests some 12,000 blocks to the grammar and overflowed a thread
-    // of 1 MiB; and a `#` hid the star after it from the back-scan, so
-    // `+#\n*a` repeated behind a misleading head took 1.86 GB at 8 KB. Now
-    // an opener counts wherever it is and a closer in a comment closes only
-    // what the comment opened, and a star is looked for on both sides of a
-    // comment.
+    // Closers in a comment must not cancel the openers before them on the bytes
+    // alone.
+    //
+    // After a head that misleads the reading of the text, take `{a:` 400 times,
+    // then `/*`, `}` 400 times and `*/`, repeated to 48 KB. To the grammar that
+    // nests some 12,000 blocks, which overflows a thread of 1 MiB if the
+    // comment's closers cancel the openers.
+    //
+    // A `#` must not hide the star after it from the back-scan either. If it
+    // does, `+#\n*a` repeated behind a misleading head takes 1.86 GB at 8 KB.
+    //
+    // So an opener counts wherever it is, and a closer in a comment closes only
+    // what the comment opened. A star is looked for on both sides of a comment.
     let unit = "{a:".repeat(400) + "/*" + &"}".repeat(400) + "*/";
     for head in [
         "<!-- a\r`\n",

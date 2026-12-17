@@ -1,34 +1,39 @@
-//! Three Rust versions are named here, each in several places, and each must
-//! be named the same everywhere it is.
+//! Three Rust versions are named here, each in several places, and each must be
+//! named the same everywhere.
 //!
-//! The pinned toolchain, `channel` in rust-toolchain.toml, is the one the
-//! gate and CI build with: each workflow that installs Rust names it in its
-//! `RUSTUP_TOOLCHAIN` variable and in the `toolchain:` input of each Rust
-//! install step. Every workflow in `.github/workflows` is read. It is the
-//! one toolchain file of the workspace: no other is in a folder rustup reads
-//! one in when cargo runs here (the root, the workspace's members and
-//! excluded folders, and the folders between), but the fuzz tool's.
+//! The pinned toolchain is `channel` in rust-toolchain.toml. The gate and CI
+//! build with it. Each workflow that installs Rust names it in its
+//! `RUSTUP_TOOLCHAIN` variable, and in the `toolchain:` input of each Rust
+//! install step. Every workflow in `.github/workflows` is read.
 //!
-//! The fuzz tool's, `tools/fuzz/rust-toolchain.toml`, names the nightly
-//! cargo-fuzz builds the fuzz targets with, by its date (`nightly-YYYY-MM-DD`,
-//! never a moving `nightly`), and nothing of the workspace builds with it.
-//! The `fuzz` job of fuzz.yml installs it beside the pinned one, in one
-//! install step of its own, and overrides nothing: the runner names it to
-//! the cargo-fuzz it starts. No other job installs it.
+//! It is the one toolchain file of the workspace but the fuzz tool's. No other
+//! is in a folder rustup reads one in when cargo runs here. Those folders are
+//! the root, the workspace's members and excluded folders, and the folders
+//! between.
 //!
-//! The oldest the crates support, `rust-version` in Cargo.toml, which every
-//! crate inherits, is at most the pinned one. The `oldest-rust` job of
-//! ci.yml installs it and overrides `RUSTUP_TOOLCHAIN` with it, alone in its
-//! own `env:`; no other job overrides the toolchain. A workflow is read line
-//! by line, keys as `ci_jobs.rs` reads them; every line but a comment and a
-//! `name:` is read for what could pick a Rust, whether a key reads it or
-//! not: `RUSTUP_TOOLCHAIN` or a `toolchain` anywhere but in the keys above,
-//! `cargo +…` and `rustc +…` (white space and joined lines made one), and
-//! `rustup` but to add a component or a target or to show the toolchain.
-//! The justfile names it in `oldest_rust`, which its `oldest-rust` recipe
-//! builds and tests with; the README says the crates declare it, and
-//! CONTRIBUTING.md how to install it. clippy.toml names no `msrv`, so clippy
-//! reads `rust-version` too.
+//! The fuzz tool's file, `tools/fuzz/rust-toolchain.toml`, names the nightly
+//! cargo-fuzz builds the fuzz targets with. It names it by its date
+//! (`nightly-YYYY-MM-DD`), never a moving `nightly`. Nothing of the workspace
+//! builds with it. The `fuzz` job of fuzz.yml installs it beside the pinned
+//! one, in one install step of its own, and overrides nothing. The runner names
+//! it to the cargo-fuzz it starts. No other job installs it.
+//!
+//! The oldest Rust the crates support is `rust-version` in Cargo.toml, which
+//! every crate inherits. It is at most the pinned one. The `oldest-rust` job of
+//! ci.yml installs it, and overrides `RUSTUP_TOOLCHAIN` with it, alone in its
+//! own `env:`. No other job overrides the toolchain.
+//!
+//! A workflow is read line by line, keys as `ci_jobs.rs` reads them. Every line
+//! but a comment and a `name:` is read for what could pick a Rust, whether a
+//! key reads it or not:
+//! - `RUSTUP_TOOLCHAIN` or a `toolchain` anywhere but in the keys above;
+//! - `cargo +…` and `rustc +…`, with white space and joined lines made one;
+//! - `rustup`, but to add a component or a target, or to show the toolchain.
+//!
+//! The justfile names the oldest Rust in `oldest_rust`, which its `oldest-rust`
+//! recipe builds and tests with. The README says the crates declare it, and
+//! CONTRIBUTING.md says how to install it. clippy.toml names no `msrv`, so
+//! clippy reads `rust-version` too.
 
 #![allow(
     clippy::disallowed_methods,
@@ -104,9 +109,11 @@ fn dated(channel: &str) -> Result<(), String> {
     }
 }
 
-/// The lines of the justfile's recipe of the same name, as written: what a
-/// caller builds (default features, and the shell guard without them), then
-/// the tests (every feature, and the shell guard's test without `inline`).
+/// The lines of the justfile's recipe of the same name, as written.
+///
+/// First what a caller builds: default features, and the shell guard without
+/// them. Then the tests: every feature, and the shell guard's test without
+/// `inline`.
 const OLDEST_RECIPE: [&str; 4] = [
     "cargo +{{oldest_rust}} build --workspace --locked",
     "cargo +{{oldest_rust}} build -p milo-guards-shell --no-default-features --locked",

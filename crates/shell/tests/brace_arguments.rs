@@ -1,8 +1,10 @@
-//! A brace list or a sequence among a program's arguments is read as the
-//! words the shell spells it out into, before the program's options are
-//! read, for every program: a shell or an interpreter, a launcher, a wrapper
-//! and every other. A part only known when the line runs, and a list that
-//! makes too many words, is a word only known then.
+//! A brace list or a sequence among a program's arguments is read as the words
+//! the shell spells it out into.
+//!
+//! That happens before the program's options are read, for every program: a
+//! shell or an interpreter, a launcher, a wrapper and every other. A part only
+//! known when the line runs is a word only known then. So is a list that makes
+//! too many words.
 //!
 //! The lines and their answers are in `tests/cases/brace_arguments.cases`.
 

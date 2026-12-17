@@ -1,18 +1,17 @@
-//! Where a `cd`, `pushd` or cmd `cd` leaves the line, so the line that
-//! follows is judged from there.
+//! Where a `cd`, `pushd` or cmd `cd` leaves the line, so the line that follows
+//! is judged from there.
 //!
 //! `pushd` takes its own options before the folder, as `cd` does: `-n` (the
 //! stack changes and the shell stays), `-L` and `-P`. None of them is the
-//! folder, and an option the guard does not know makes the folder only known
-//! when it runs.
+//! folder. An option the guard does not know makes the folder only known when
+//! it runs.
 //!
-//! cmd's `cd` without `/d` sets another drive's working directory and does
-//! not leave the drive the line is on, so a later relative path is judged
-//! against where the line really is. A path on a drive's own working
-//! directory (`D:x`) is unknown, and a `cd` with more than one word goes to
-//! the words joined as written.
+//! cmd's `cd` without `/d` sets another drive's working directory and does not
+//! leave the line's drive. So a later relative path is judged against where the
+//! line really is. A path on a drive's own working directory (`D:x`) is
+//! unknown. A `cd` with more than one word goes to the words joined as written.
 //!
-//! The lines and their answers are in `tests/cases/cd.cases`; here are the
+//! The lines and their answers are in `tests/cases/cd.cases`. Here are the
 //! paths a line after `pushd` lists.
 
 use crate::common;

@@ -1,8 +1,11 @@
 //! What the path model says about keys, credentials and the paths that reach
-//! them by another spelling: the kind of a sensitive place, names without
-//! case, Windows short names, other users' homes, long paths and drive-
-//! relative paths. The cases, each a spelling a review could try, are in
-//! `tests/cases/sensitive.cases`; what is left here is made in a loop or asks
+//! them by another spelling.
+//!
+//! It covers the kind of a sensitive place, names without case, Windows short
+//! names, other users' homes, long paths and drive-relative paths.
+//!
+//! The cases, each a spelling a review could try, are in
+//! `tests/cases/sensitive.cases`. What is left here is made in a loop, or asks
 //! the API itself.
 
 use crate::common;
@@ -53,11 +56,14 @@ fn a_drive_relative_path_is_one_file_with_its_absolute_spelling() {
 
 #[test]
 fn only_the_names_ntfs_folds_make_the_workspace_the_workspace() {
-    // The Kelvin sign, the Ångström sign, the Ohm sign and the capital sharp
-    // s fold to `k`, `å`, `ω` and `ß` in the widest reading (APFS), not on
-    // NTFS: a folder by those names is another folder, so it is not the
-    // workspace's own. Matching too much here would open a hole. Where
-    // matching too much fails closed, the wide fold stays (the `kim` cases).
+    // Four signs fold to other letters in the widest reading (APFS), not on
+    // NTFS.
+    //
+    // The Kelvin sign, the Ångström sign, the Ohm sign and the capital sharp s
+    // fold to `k`, `å`, `ω` and `ß`. A folder by those names is another folder,
+    // so it is not the workspace's own. Matching too much here would open a
+    // hole. Where matching too much fails closed, the wide fold stays (the
+    // `kim` cases).
     for (workspace, other) in [
         ("work", "wor\u{212a}"),
         ("WORK", "wor\u{212a}"),

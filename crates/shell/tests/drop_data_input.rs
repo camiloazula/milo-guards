@@ -1,14 +1,20 @@
-//! The text a database client gets, read as the client gets it: what
-//! `printf` and `echo` print (their escapes, octal, and what a shell leaves as
-//! written), what `cat` passes on, here-documents and templates, every program
-//! of a stage and every client after it, SQL that runs SQL it holds, and what
-//! a client or its server reads in it (backslashes, the client's variables).
-//! A text only known when it runs is `unknown`; a text that says too much is
+//! The text a database client gets, read as the client gets it.
+//!
+//! That covers:
+//! - what `printf` and `echo` print: their escapes, octal, and what a shell
+//!   leaves as written;
+//! - what `cat` passes on, here-documents and templates;
+//! - every program of a stage, and every client after it;
+//! - SQL that runs SQL it holds;
+//! - what a client or its server reads in it: backslashes, and the client's
+//!   variables.
+//!
+//! A text only known when it runs is `unknown`. A text that says too much is
 //! not read. What each client does with a statement is in `drop_data.rs`.
 //!
-//! The lines and their answers are in `tests/cases/drop_data_input.cases`;
-//! here are the stages that say too much and SQL nested in SQL. The time of
-//! many clients on one line is in `tests/timing/`.
+//! The lines and their answers are in `tests/cases/drop_data_input.cases`. Here
+//! are the stages that say too much, and SQL nested in SQL. The time of many
+//! clients on one line is in `tests/timing/`.
 
 use crate::common;
 

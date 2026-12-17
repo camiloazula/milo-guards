@@ -1,12 +1,16 @@
-//! Where in the line each finding is, as `locate` says: its cases in
-//! `tests/cases/locate.cases` (a word as written, a redirect, nested code,
-//! the line as the caller passed it, a word that reads the same as the
-//! target but is not what the rule judged), and what a case line cannot
-//! hold: that the range of every finding of every case of every case file
-//! moves with what is put in front of its line, byte for byte, also when
-//! what is put in front holds the very word a finding covers. Every case of
-//! every case file is also held to `locate`'s agreement with `judge` and
-//! to ranges that read as their targets, in `tests/common` (`misplaced`).
+//! Where in the line each finding is, as `locate` says.
+//!
+//! The cases are in `tests/cases/locate.cases`. They cover a word as written, a
+//! redirect, nested code, and the line as the caller passed it. They also cover
+//! a word that reads the same as the target but is not what the rule judged.
+//!
+//! Here is what a case line cannot hold. The range of every finding of every
+//! case moves with what is put in front of its line, byte for byte. That holds
+//! also when what is put in front holds the very word a finding covers.
+//!
+//! Every case of every case file is also held to `locate`'s agreement with
+//! `judge`, and to ranges that read as their targets. That is in `tests/common`
+//! (`misplaced`).
 
 use crate::common;
 
@@ -19,7 +23,9 @@ fn every_case_holds() {
 }
 
 /// What may be put in front of a line of `shell` without changing what it
-/// finds: white space, and a command that does nothing with a word of
+/// finds.
+///
+/// That is white space, and a command that does nothing with a word of
 /// characters of two, three and four bytes.
 fn fronts(shell: Shell) -> [&'static str; 2] {
     match shell {
@@ -60,11 +66,13 @@ fn same_findings(at: &[Located], moved: &[Located]) -> bool {
             .all(|(at, moved)| at.finding == moved.finding)
 }
 
-/// What is wrong with `moved`, what `locate` gives a line with `front` put
-/// in front of it, against `at`, what it gives the line, `len` bytes long,
-/// when they give the same findings: each is at the same bytes, `front.len()`
-/// on, and covers the same; a range of the whole line may be of the whole
-/// new line, and one that covers the line is.
+/// What is wrong with `moved`, against `at`, when the two give the same
+/// findings.
+///
+/// `moved` is what `locate` gives the line with `front` put in front of it.
+/// `at` is what it gives the line alone, `len` bytes long. Each finding must be
+/// at the same bytes, `front.len()` on, and cover the same. A range of the
+/// whole line may be of the whole new line. One that covers the line is.
 fn moved_wrong(at: &[Located], moved: &[Located], front: &str, len: usize) -> Option<String> {
     at.iter().zip(moved).find_map(|(at, moved)| {
         let want = if at.covers == Covers::Line {
@@ -75,9 +83,11 @@ fn moved_wrong(at: &[Located], moved: &[Located], front: &str, len: usize) -> Op
         // A part placed at the whole line (a script the guard read from no
         // one word) is placed at the whole of the new one.
         let whole = at.range == (0..len) && moved.range == (0..front.len() + len);
-        // A front the line's grammar cannot read on with it (a value as a
-        // later stage of a PowerShell pipeline) may leave a word as no more
-        // than the part that holds the target: still the same word.
+        // A front the line's grammar cannot read on with may shrink a word to
+        // the part that holds the target.
+        //
+        // Such a front is a value as a later stage of a PowerShell pipeline.
+        // The part is still the same word.
         let widened = at.covers == Covers::Target && moved.covers == Covers::Part;
         ((moved.range != want && !whole) || (moved.covers != at.covers && !widened)).then(|| {
             format!(
@@ -88,13 +98,16 @@ fn moved_wrong(at: &[Located], moved: &[Located], front: &str, len: usize) -> Op
     })
 }
 
-/// A command that prints `word`, the word a finding covers, quoted so that
-/// nothing in it runs or expands, to put in front of a line of `shell`: it
-/// reads the same as the target, so a range the guard found by searching
-/// for a word that reads as the target would move to it. Each with whether
-/// it leaves the line's statements as they were (`;`), so that every range
-/// moves with it; after `&&` or `|` the line is grouped with it, and only a
-/// target's range is held to move.
+/// A command that prints `word`, the word a finding covers, to put in front of
+/// a line of `shell`.
+///
+/// The word is quoted so nothing in it runs or expands. It reads the same as
+/// the target. So a range the guard found by searching for a word that reads as
+/// the target would move to it.
+///
+/// Each comes with whether it leaves the line's statements as they were (`;`),
+/// so that every range moves with it. After `&&` or `|` the line is grouped
+/// with it, and only a target's range is held to move.
 fn fronts_with(shell: Shell, word: &str) -> Vec<(String, bool)> {
     match shell {
         Shell::Posix => {

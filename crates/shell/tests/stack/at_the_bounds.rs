@@ -5,10 +5,15 @@ use crate::{MAX_LEN, MAX_LINE, MAX_TREE_DEPTH, STACK};
 use milo_guards_shell::{effect, judge, Shell};
 
 /// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`: nested just within the depth the scan
-/// lets through, by each opener it counts; the `await`s before a `/` and
-/// the stars where Python allows none it lets through, nested so; chains
-/// no scan counts; and shapes it refuses.
+/// length limit, as `(python, code)`.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - the `await`s before a `/`, and the stars where Python allows none, that
+///   the scan lets through, nested the same way;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
 pub(crate) fn at_the_bounds() -> Vec<(bool, String)> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str| {
@@ -43,12 +48,15 @@ pub(crate) fn at_the_bounds() -> Vec<(bool, String)> {
         (false, fill("", "(a,await /(")),
         (true, "(".repeat(MAX_LEN - 64) + &"+*a".repeat(4)),
         (false, "(".repeat(MAX_LEN - 64) + &"(await /".repeat(4)),
-        // Spaces the grammars pass over and the lexers' own comments,
-        // where a scan that read them otherwise once read no mark and no
-        // depth: a zero-width space between an operator and its star, or
-        // an `await` and its `/`, an HTML-like comment holding a backtick,
-        // a comment holding a `>` in a JSX tag, and a backtick before a
-        // triple quote in Python.
+        // Spaces the grammars pass over, and the lexers' own comments.
+        //
+        // A scan that read these otherwise would find no mark and no depth in
+        // them. The rows are:
+        // - a zero-width space between an operator and its star;
+        // - a zero-width space between an `await` and its `/`;
+        // - an HTML-like comment holding a backtick;
+        // - a comment holding a `>` in a JSX tag;
+        // - a backtick before a triple quote in Python.
         (true, fill("", "+\u{200b}*a")),
         (true, fill("", "+\x0b*a")),
         (true, fill("x = `\'\'\'`\n", "+*a")),
@@ -79,20 +87,29 @@ pub(crate) fn at_the_bounds() -> Vec<(bool, String)> {
 }
 
 /// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit: nested just within the depth the scan lets through, by
-/// each opener it counts (brackets, the blocks of `begin`, `do` and `->`,
-/// literals and their `#{…}` fields as deep as the grammar's scanner holds
-/// them), heredocs as many as it holds, a path worked out of a chain the
-/// reader follows, chains no scan counts, and shapes it refuses.
+/// length limit.
+///
+/// The rows are:
+/// - code nested just within the depth the scan lets through, by each opener it
+///   counts;
+/// - as many heredocs as the scanner holds;
+/// - a path worked out of a chain the reader follows;
+/// - chains no scan counts;
+/// - shapes the scan refuses.
+///
+/// The openers are brackets, the blocks of `begin`, `do` and `->`, and literals
+/// and their `#{…}` fields. Literals count as deep as the grammar's scanner
+/// holds them.
 pub(crate) fn ruby_at_the_bounds() -> Vec<String> {
     let deep = MAX_TREE_DEPTH - 1;
     let fill = |head: &str, unit: &str, tail: &str| {
         let count = (MAX_LEN - 64 - head.len() - tail.len()) / unit.len();
         format!("{head}{}{tail}\n", unit.repeat(count))
     };
-    // As many levels as fit the length limit, at most `count`: a block of
-    // `begin` and `end` takes ten bytes, so the limit holds fewer than the
-    // depth the scan allows.
+    // As many levels as fit the length limit, at most `count`.
+    //
+    // A block of `begin` and `end` takes ten bytes, so the limit holds fewer
+    // than the depth the scan allows.
     let nested = |open: &str, middle: &str, close: &str, count: usize| {
         let fits = (MAX_LEN - 64 - middle.len()) / (open.len() + close.len());
         let count = count.min(fits);
@@ -186,10 +203,12 @@ fn here_documents_at_the_bounds_fit_a_small_stack() {
         .unwrap();
 }
 
-/// Lines with brace lists at the bounds of their expansion: lists nested in
-/// one word to the most it spells out and past it, a word of as many lists as
-/// the length limit allows, and a list in a shell inside shells, each
-/// within the length limit.
+/// Lines with brace lists at the bounds of their expansion, each within the
+/// length limit.
+///
+/// They are lists nested in one word, to the most it spells out and past it.
+/// They also include a word of as many lists as the length limit allows, and a
+/// list in a shell inside shells.
 pub(crate) fn brace_lists_at_the_bounds() -> Vec<String> {
     let mut lines = Vec::new();
     for depth in [1, 12, 13, 200, MAX_TREE_DEPTH, MAX_LINE / 6] {
@@ -285,13 +304,18 @@ fn a_shell_line_with_many_letters_it_does_not_know_nested_deep_fits_a_small_stac
         .unwrap();
 }
 
-/// Ruby that took tree-sitter-ruby's scanner to the assertion that aborts the
-/// process (a heredoc's word longer than it holds), each past a context the scan
-/// before a parse once misread: a `%` literal, `__dir__`, `__END__`,
-/// `=begin`, a `/` after a value, a quoted word, and white space or a
-/// character Ruby or the grammar reads otherwise (a no-break space, U+3000,
-/// a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`, `\r`). The
-/// raw text alone refuses each.
+/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
+/// process.
+///
+/// Each holds a heredoc's word longer than the scanner holds. Each comes after
+/// a context that a scan before a parse could misread:
+/// - a `%` literal, `__dir__`, `__END__` or `=begin`;
+/// - a `/` after a value, or a quoted word;
+/// - white space or a character Ruby or the grammar reads otherwise: a no-break
+///   space, U+3000, a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`
+///   or `\r`.
+///
+/// The raw text alone refuses each.
 pub(crate) fn ruby_crashes() -> Vec<String> {
     let word = "A".repeat(300);
     let plain = [

@@ -1,10 +1,13 @@
 //! The case-file format (CONTRIBUTING.md, "Case files"), read as far as this
-//! tool needs it: the words before ` | ` and the line after it, with its
-//! escapes. It is a reader of its own, not the guards' shared one (which
-//! lives in a crate's test folder and is no dependency a package can name),
-//! and it is strict: a line it does not understand is refused, never
-//! guessed at, so a change to the format fails `tests/case_files.rs`, which
-//! reads every real case file with it, rather than changing what is read.
+//! tool needs it.
+//!
+//! It reads the words before ` | `, and the line after it with its escapes. It
+//! is a reader of its own, not the guards' shared one. That one lives in a
+//! crate's test folder, and no package can name it as a dependency.
+//!
+//! It is strict: a line it does not understand is refused, never guessed at. So
+//! a change to the format fails `tests/case_files.rs`, which reads every real
+//! case file with it. It does not silently change what is read.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -53,9 +56,10 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
 type Parsed = (Vec<Word>, Option<String>);
 
 /// The words and text of one line; `None` when it is blank or a comment.
-/// The words are read one by one, and the text starts at the first `| ` (or
-/// a last `|`, an empty text) that stands where a word would, so a quoted
-/// value may hold a ` | `.
+///
+/// The words are read one by one. The text starts at the first `| ` that stands
+/// where a word would, or at a last `|`, for an empty text. So a quoted value
+/// may hold a ` | `.
 fn record(line: &str) -> Result<Option<Parsed>, String> {
     if line.chars().any(char::is_control) {
         return Err("a raw control character".to_string());

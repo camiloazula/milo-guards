@@ -1,11 +1,11 @@
-//! The shell guard without the reader of inline code: the `inline` feature
-//! off. The line is still found (`python3 -c CODE`, `node -e CODE`, a
-//! here-document fed to an interpreter), but none of the code is read, so
-//! every such line is `unknown`, whatever the code is, and neither grammar is
-//! built.
+//! The shell guard without the reader of inline code: the `inline` feature off.
 //!
-//! This test is only compiled without the feature, which `--all-features`
-//! never is; `just no-inline` runs it:
+//! The line is still found: `python3 -c CODE`, `node -e CODE`, or a
+//! here-document fed to an interpreter. But none of the code is read. So every
+//! such line is `unknown`, whatever the code is, and neither grammar is built.
+//!
+//! This test is only compiled without the feature, which `--all-features` never
+//! is. The `just no-inline` recipe runs it:
 //!
 //! ```text
 //! cargo test -p milo-guards-shell --no-default-features --test inline_off

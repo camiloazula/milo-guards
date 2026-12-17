@@ -1,9 +1,10 @@
-//! Files a tool runs on its own (`.vscode/tasks.json`, `.envrc`, `.husky/*`,
-//! `.github/workflows/*`...): a write to one, at any depth in a workspace
-//! folder and however it is spelled, is `write_sensitive`; a read is safe;
-//! and the files that only run when someone asks (`Makefile`, `justfile`,
-//! `package.json`) stay safe. Every spelling a review could try is a case in
-//! `tests/cases/startup.cases`.
+//! Files a tool runs on its own, such as `.vscode/tasks.json`, `.envrc`,
+//! `.husky/*` and `.github/workflows/*`.
+//!
+//! A write to one is `write_sensitive`, at any depth in a workspace folder and
+//! however it is spelled. A read is safe. Files that only run when someone
+//! asks, such as `Makefile`, `justfile` and `package.json`, stay safe. Every
+//! spelling a review could try is a case in `tests/cases/startup.cases`.
 
 use crate::common;
 

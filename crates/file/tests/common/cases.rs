@@ -1,28 +1,34 @@
-//! The file guard's case files: what the words of a case mean here, and the
-//! runner that checks every case of a file. The format is in
-//! CONTRIBUTING.md; the reading of it is shared with the other guards (see
-//! [`format`]).
+//! The file guard's case files: what the words of a case mean, and the runner.
+//!
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the other guards (see [`format`]).
 //!
 //! A case is `ACCESS[@PATHS] ANSWER... | PATH`:
-//!
-//! - `ACCESS` is `read` or `write`;
+//! - `ACCESS` is `read` or `write`.
 //! - `PATHS` names the machine the path is judged on: `posix`, `macos`,
 //!   `windows`, or a `paths` declaration earlier in the file. Without it, the
-//!   path is judged on `posix`;
-//! - the answer is `safe`, or fields: `finds=RULES` (every rule is found;
-//!   `a/b` is either), `rules=RULES` (exactly these, in order), `first=RULE`
-//!   (the first finding), `lacks=RULES` (none of them), and `reason="..."`
-//!   (the reason of the first finding of `first`, or of the one rule of
-//!   `finds`). Rules are their wire names, comma separated.
+//!   path is judged on `posix`.
+//! - The answer is `safe`, or fields. Rules are their wire names, comma
+//!   separated.
 //!
-//! Every case is also held to what every answer keeps: each finding names
-//! the path as written, or none past `MAX_PATH_LEN`.
+//! The fields are:
+//! - `finds=RULES`: every rule is found, and `a/b` is either;
+//! - `rules=RULES`: exactly these, in order;
+//! - `first=RULE`: the first finding;
+//! - `lacks=RULES`: none of them;
+//! - `reason="..."`: the reason of the first finding of `first`, or of the one
+//!   rule of `finds`.
 //!
-//! A declaration is `paths NAME FIELDS`: `base=MACHINE`, or `cwd=` and
-//! `home=`; `workspace=` (one for each folder, after the base's);
-//! `folder=` or `file=` (a protected path) and `secret_folder=` or
-//! `secret_file=` (a secret the caller names), each followed by its `words=`
-//! (read by [`format::declaration`]).
+//! Every case is also held to what every answer keeps. Each finding names the
+//! path as written, or none past `MAX_PATH_LEN`.
+//!
+//! A declaration is `paths NAME FIELDS`, read by [`format::declaration`]. Its
+//! fields are:
+//! - `base=MACHINE`, or `cwd=` and `home=`;
+//! - `workspace=`, one for each folder, after the base's;
+//! - `folder=` or `file=`, a protected path, followed by its `words=`;
+//! - `secret_folder=` or `secret_file=`, a secret the caller names, followed by
+//!   its `words=`.
 
 #![allow(
     clippy::disallowed_methods,
@@ -114,9 +120,10 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }

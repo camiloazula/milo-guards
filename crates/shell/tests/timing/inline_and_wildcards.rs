@@ -35,17 +35,20 @@ fn long_inline_code_is_read_in_linear_time() {
 )]
 fn many_calls_with_names_of_two_long_strings_are_read_in_a_tenth_of_a_second() {
     let _serial = serial();
-    // Four names that each hold one of two strings of 3.8 KB, among the words
-    // of each of many calls that start a program, and a delete after them:
-    // 4,900 lists of 15 KB at 16 KiB, which the shell judged in 0.33 s (0.76 s
-    // for the call of 3 KiB, 86 MB). The reader holds the bytes of the lists
-    // of all its calls (`LISTED_BYTES` in `milo-guards-code`, held there in
-    // every build): the calls past what the code may build are one list each,
-    // and the line takes some 20 ms. The bar is the tenth of a second, a
-    // third of what the shape took, for the lines of 16 KiB and the rows that
-    // did not grow with the length limit; the lines of 64 KiB are held to how
-    // their time grows, in the test after this one, and the count by the
-    // reader's `tests/argument_lists.rs`.
+    // Many calls that start a program, each with four names of two 3.8 KB
+    // strings, and a delete after them.
+    //
+    // Unbounded, that makes 4,900 lists of 15 KB at 16 KiB. The shell takes
+    // 0.33 s to judge them. For the call of 3 KiB it takes 0.76 s and 86 MB.
+    //
+    // The reader holds the bytes of the lists of all its calls (`LISTED_BYTES`
+    // in `milo-guards-code`, held there in every build). So the calls past what
+    // the code may build are one list each, and the line takes some 20 ms.
+    //
+    // The bar is a tenth of a second, a third of the unbounded time. It holds
+    // the lines of 16 KiB, and the rows that do not grow with the length limit.
+    // The lines of 64 KiB are held to how their time grows, in the next test.
+    // The count is held by the reader's `tests/argument_lists.rs`.
     const BAR: Duration = Duration::from_millis(100);
     let rows = long_program_calls(16 * 1024)
         .into_iter()
@@ -68,9 +71,11 @@ fn many_calls_with_names_of_two_long_strings_are_read_in_a_tenth_of_a_second() {
 fn many_calls_with_names_of_two_long_strings_take_at_most_ten_times_as_long_at_four_times_the_length(
 ) {
     let _serial = serial();
-    // The same calls at 16 KiB and at the length limit, 64 KiB (some 120 ms):
-    // the longer line takes at most ten times as long as the shorter, which a
-    // machine's speed cancels out of (`steady_by`).
+    // The same calls at 16 KiB and at the length limit, 64 KiB, which takes
+    // some 120 ms.
+    //
+    // The longer line takes at most ten times as long as the shorter, so a
+    // machine's speed cancels out (`steady_by`).
     let paths = posix();
     for at in 0..4 {
         let held = steady_by(
@@ -109,11 +114,12 @@ fn names_each_set_to_twice_the_one_before_are_read_in_bounded_time() {
 )]
 fn a_long_run_of_posix_class_openers_in_a_word_is_read_in_a_bound() {
     let _serial = serial();
-    // A bracket whose only `]`s close `[:a:]`-style elements has no end, and
-    // each `[` after it must not scan to the end of the word again: a run of
-    // them read in minutes before. zsh's reading of a word with
-    // `extendedglob` on finds its brackets once too: a run of `[` that never
-    // closes read in seconds.
+    // A bracket whose only `]`s close `[:a:]`-style elements has no end.
+    //
+    // Each `[` after it must not scan to the end of the word again. Done that
+    // way, a run of them takes minutes. zsh's reading of a word with
+    // `extendedglob` on finds its brackets once too. Done naively, a run of `[`
+    // that never closes takes seconds.
     let runs = [
         "[[:a:]".repeat(10_600),
         "[[.x.]".repeat(10_600),
@@ -137,9 +143,8 @@ fn a_long_run_of_posix_class_openers_in_a_word_is_read_in_a_bound() {
             assert!(line.len() <= 64 * 1024, "{}", line.len());
             let elapsed = took(&line, Shell::Posix, &posix());
             // The read is linear: about a tenth of a second in an optimized
-            // build.
-            // The quadratic one took ten seconds for the `mv` line alone in
-            // a release build, and minutes at the full length.
+            // build. A quadratic read takes ten seconds for the `mv` line alone
+            // in a release build, and minutes at the full length.
             assert!(
                 under(&head(&line), elapsed, Duration::from_secs(6)),
                 "took {elapsed:?} for a line of {} bytes: {}",
@@ -159,9 +164,10 @@ fn a_long_run_of_posix_class_openers_in_a_word_is_read_in_a_bound() {
 )]
 fn a_long_hidden_listing_is_read_quickly() {
     let _serial = serial();
-    // Each place is also judged for the secret it may reach, so a line of
-    // this many is slow in the debug build for that alone; these are far
-    // over the `MAX_HIDDEN_MATCHES` pairs the hidden match reads.
+    // Each place is also judged for the secret it may reach, so a line of this
+    // many is slow in a debug build.
+    //
+    // These are far over the `MAX_HIDDEN_MATCHES` pairs the hidden match reads.
     for line in long_hidden_listings() {
         // Each of the thousands of words is resolved against the protected
         // names, which costs about a millisecond in a debug build; a
@@ -182,10 +188,11 @@ fn a_long_hidden_listing_is_read_quickly() {
 )]
 fn long_lists_and_pipelines_of_the_item_cmdlets_are_read_quickly() {
     let _serial = serial();
-    // Each item of a list is found by where it sits, a stage is handed the
-    // output of the one it reads once for the line, and the patterns of an
-    // `-Include` are matched a bounded number of times: each grows the work
-    // by a step, not by a scan.
+    // Each step grows the work by a step, not by a scan.
+    //
+    // Each item of a list is found by where it sits. A stage is handed the
+    // output of the one it reads once for the line. The patterns of an
+    // `-Include` are matched a bounded number of times.
     for line in long_item_cmdlet_lines() {
         let took = took(&line, Shell::PowerShell, &windows());
         assert!(

@@ -1,8 +1,13 @@
-//! The links the caller has resolved (`Paths::links`): a path through one is
-//! placed where it lands, `..` after it climbing from there, a link to a
-//! link followed again up to the system's own limit, and a pattern that can
-//! pick one read through it too. The cases are in `tests/cases/resolved_links.cases`;
-//! what the API itself does is tested here.
+//! The links the caller has resolved (`Paths::links`).
+//!
+//! What the tests hold:
+//! - a path through a link is placed where it lands, and `..` after it climbs
+//!   from there;
+//! - a link to a link is followed again, up to the system's own limit;
+//! - a pattern that can pick a link is read through it too.
+//!
+//! The cases are in `tests/cases/resolved_links.cases`. What the API itself
+//! does is tested here.
 
 use crate::common;
 
@@ -33,10 +38,12 @@ const QUESTIONS: [&str; 14] = [
     "network",
 ];
 
-/// A link no path of the cases goes through, and on Windows a drive mount
-/// none is spelled through, turn the walk through links on: every question
-/// of every case of the other files gets the answer it gets without them,
-/// so the walk lands where the spelling did.
+/// Links no path goes through must not change any answer.
+///
+/// Such links are a link no path of the cases goes through, and on Windows a
+/// drive mount none is spelled through. They turn the walk through links on.
+/// Every question of every case of the other files must get the answer it gets
+/// without them. So the walk lands where the spelling did.
 #[test]
 fn a_link_no_path_goes_through_changes_no_answer() {
     let mut wrong = Vec::new();
@@ -153,9 +160,11 @@ fn the_workspace_a_path_is_in_is_spelled_as_the_caller_spelled_it() {
     assert_eq!(resolver.flavour(), Flavour::Posix);
 }
 
-/// A workspace a link lands in, or above, is not clear: a name there may be
-/// one the link lends (`~/.config` a link to the `dotfiles/config` the
-/// workspace is in), though no link is in the workspace.
+/// A workspace a link lands in, or above, is not clear.
+///
+/// A name there may be one the link lends, though no link is in the workspace.
+/// An example is `~/.config` as a link to the `dotfiles/config` the workspace
+/// is in.
 #[test]
 fn a_workspace_a_link_lands_around_is_not_clear() {
     let clear = |target: &str| {

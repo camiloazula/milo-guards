@@ -1,32 +1,41 @@
 //! No line runs and no line reads: bash only parses what it is given.
 //!
-//! Each line here is a canary: harmless, and written so that it leaves a
-//! file in a folder of the test's own if bash runs it, whether through a
-//! builtin (`echo ran > FILE`, which an empty `PATH` cannot stop) or by
-//! starting a program by its absolute path (`/usr/bin/touch FILE`), which
-//! would also be a child process other than the shell. They sit in every place
-//! a line can hide code: after `;`, `&&` and a line break, in a command
-//! substitution, a here-document, an `eval` string, a function, a trap, an
-//! alias, a sourced file, a process substitution, a prompt, a background job.
-//! What the tests show is that none of those files appears, after every line
-//! and again after a pause long enough for a background job to have written,
-//! and that bash accepts every canary, so it read each. That holds with
-//! bash's restricted mode (`-r`) and again without it, so `-n` alone is shown
-//! to hold: restricted mode refuses a redirect and a program named with a
-//! slash, and would stop most canaries by itself.
+//! Each line here is a canary: harmless, and written so it leaves a file in a
+//! folder of the test's own if bash runs it. It may do so through a builtin
+//! (`echo ran > FILE`), which an empty `PATH` cannot stop. Or it may start a
+//! program by its absolute path (`/usr/bin/touch FILE`), which would also be a
+//! child process other than the shell.
 //!
-//! A shell that only parses also opens nothing a line names: zsh's no-exec
+//! The canaries sit in every place a line can hide code:
+//! - after `;`, `&&` and a line break;
+//! - in a command substitution, a here-document, or an `eval` string;
+//! - in a function, a trap, an alias, or a sourced file;
+//! - in a process substitution, a prompt, or a background job.
+//!
+//! The tests show that none of those files appears. They check after every
+//! line, and again after a pause long enough for a background job to have
+//! written. They also show that bash accepts every canary, so it read each.
+//! That holds with bash's restricted mode (`-r`) and again without it. So `-n`
+//! alone is shown to hold. Restricted mode refuses a redirect and a program
+//! named with a slash, and would stop most canaries by itself.
+//!
+//! A shell that only parses also opens nothing a line names. But zsh's no-exec
 //! mode opens the file of a `$(< FILE)`, which is why zsh is not one of the
-//! shells. So each line that reads a file (`$(< FILE)` in an argument and in
-//! an assignment, backticks, a here-string, an input redirect) is given a
-//! file that does not exist, one that does, and a FIFO: bash must name no
-//! missing file, give the same answer for all three, and not block on the
-//! FIFO, which an open for reading would until it was killed. It must also
-//! look up no program or builtin, answer the same for `! cmd` as for `cmd`,
-//! and refuse a list left unfinished at the end of the text.
+//! shells. Each line that reads a file is given a file that does not exist, one
+//! that does, and a FIFO. Such lines are `$(< FILE)` in an argument and in an
+//! assignment, backticks, a here-string, and an input redirect.
 //!
-//! The layers of the room are held one by one in `tests/room.rs`, and the
-//! startup files and the parent's environment in `tests/startup.rs`. A shell
+//! For those lines, bash must:
+//! - name no missing file;
+//! - give the same answer for all three;
+//! - not block on the FIFO, which an open for reading would, until it was
+//!   killed.
+//!
+//! It must also look up no program or builtin, and answer the same for `! cmd`
+//! as for `cmd`. It must refuse a list left unfinished at the end of the text.
+//!
+//! The layers of the room are held one by one in `tests/room.rs`. The startup
+//! files and the parent's environment are held in `tests/startup.rs`. A shell
 //! that is not installed is skipped, with a note.
 
 #![allow(

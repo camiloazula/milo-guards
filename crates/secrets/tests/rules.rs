@@ -1,10 +1,13 @@
-//! Texts by rule: each text must break its rule, and the spelling variants a
-//! reviewer would try are rows of their own. A Discord bot token is found by
-//! its own shape (its first part is a user id in base64url, digits when
-//! decoded), and the real passwords and tokens beside the rows of `safe.rs`
-//! are still found. The texts that hold no value shaped like a real key are
-//! in `tests/cases/rules.cases`; what stays here builds such a value in Rust,
-//! so that none sits in the repository.
+//! Texts by rule: each text must break its rule.
+//!
+//! The spelling variants a reviewer would try are rows of their own. A Discord
+//! bot token is found by its own shape: its first part is a user id in
+//! base64url, digits when decoded. The real passwords and tokens beside the
+//! rows of `safe.rs` are still found.
+//!
+//! The texts that hold no value shaped like a real key are in
+//! `tests/cases/rules.cases`. What stays here builds such a value in Rust, so
+//! that none sits in the repository.
 
 use crate::common;
 

@@ -1,6 +1,8 @@
-//! What the tests share: the directories paths are judged against, a check
-//! that names every row that came out wrong at once, and (in [`cases`]) the
-//! runner of the case files in `tests/cases`.
+//! What the tests share.
+//!
+//! That is the directories paths are judged against, and a check that names
+//! every wrong row at once. The runner of the case files in `tests/cases` is in
+//! [`cases`].
 
 #![allow(dead_code, unreachable_pub, unused_imports)]
 

@@ -1,8 +1,9 @@
-//! The secrets a caller names (`Paths::secrets`): a read of one breaks
-//! `read_secret` in the caller's words, inside the workspace too, however it
-//! is spelled, and a write to one `write_sensitive`; a path also protected
-//! keeps `write_protected` for a write. The cases are in
-//! `tests/cases/named_secrets.cases`.
+//! The secrets a caller names (`Paths::secrets`).
+//!
+//! A read of one breaks `read_secret`, in the caller's words. That holds inside
+//! the workspace too, however the path is spelled. A write to one breaks
+//! `write_sensitive`. A path that is also protected keeps `write_protected` for
+//! a write. The cases are in `tests/cases/named_secrets.cases`.
 
 use crate::common;
 

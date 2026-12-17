@@ -1,6 +1,8 @@
-//! Base64 (RFC 4648, with padding), how a line reaches PowerShell and how
-//! its parser's answer comes back: text that holds no quote, space or line
-//! break of its own, so no line can be read as part of the script.
+//! Base64 (RFC 4648, with padding): how a line reaches PowerShell, and how its
+//! parser's answer comes back.
+//!
+//! Base64 text holds no quote, space or line break of its own. So no line can
+//! be read as part of the script.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 

@@ -1,45 +1,52 @@
-//! The promises every entry point of the guards keeps for any input, each a
-//! function that panics on an input that breaks one, and the one way an
-//! input is made of bytes. The fuzz targets in `tools/fuzz` call [`check`]
-//! on what `libFuzzer` makes, and the gate's `tests/promises.rs` on case
-//! lines changed at random, so `just verify` holds the same promises on
-//! every change. The fuzz package includes this file by its path, with
-//! [`super::seeds`] beside it, and it uses only the guards, their test
-//! machines and their `__testing` counts.
+//! The promises every entry point of the guards keeps for any input, and how an
+//! input is made of bytes.
+//!
+//! Each promise is a function that panics on an input that breaks it. The fuzz
+//! targets in `tools/fuzz` call [`check`] on what `libFuzzer` makes. The gate's
+//! `tests/promises.rs` calls it on case lines changed at random. So
+//! `just verify` holds the same promises on every change. The fuzz package
+//! includes this file by its path, with [`super::seeds`] beside it. It uses
+//! only the guards, their test machines and their `__testing` counts.
 //!
 //! What every entry point promises, whatever the input:
-//!
-//! - it returns: no panic, and inside the limits, which the fuzzer holds to
-//!   a time and a memory limit for each input, and the counts below hold to
-//!   a budget where a guard keeps one;
-//! - the same input gives the same answer twice, and a risky answer always
+//! - It returns: no panic, and inside the limits. The fuzzer holds each input
+//!   to a time and a memory limit. The counts below hold a guard to its budget,
+//!   where it keeps one.
+//! - The same input gives the same answer twice, and a risky answer always
 //!   names a finding.
 //!
-//! And for each:
+//! The shell guard ([`shell`]) promises:
+//! - A line `judge` calls unreadable is never safe, never reads-only, has no
+//!   paths and is drawn so.
+//! - `judge`, `effect`, `explain` and `effect_paths` agree, as every case of
+//!   the shell guard's case files must (`disagreements` in its `tests/common`).
+//!   `effect_paths` locates what a reads-only line reads.
+//! - The bytes its lexers are handed stay within their budget, past which the
+//!   line is unreadable.
 //!
-//! - the shell guard ([`shell`]): a line `judge` calls unreadable is
-//!   never safe, never reads-only, has no paths and is drawn so; `judge`,
-//!   `effect`, `explain` and `effect_paths` (which locates what a reads-only
-//!   line reads) agree, as every case of the shell guard's case files is
-//!   held to (`disagreements` in its `tests/common`); and the bytes its
-//!   lexers are handed stay within their budget, past which the line is
-//!   unreadable;
-//! - the file guard ([`file`]): a path that is no one literal path, or is
-//!   too long, is unreadable, and every finding names the path as written;
-//! - the URL guard ([`url`] and [`address`]): an unreadable finding carries
-//!   no target, a control character inside a URL leaves it unread, a text
-//!   with a `%` is never a safe address, and white space around either
-//!   changes nothing;
-//! - the secrets guard ([`secrets`]): a span for each finding, of its rule,
-//!   in order, apart, on character boundaries and inside the text, and a
-//!   finding never holds the value its span covers;
-//! - the code reader ([`code`]): its parses stay within the budget, code
-//!   whose reading is stopped is not read and not understood, a reading
-//!   through one [`Budget`] is the reading `read` gives, a spent budget
-//!   stops every reading after it, and code that is understood parses, has
-//!   no control character and only opens files;
-//! - the script guard ([`script`]): code that does not parse is never safe,
-//!   and safe code is code the reader understands.
+//! The file guard ([`file`]) promises that a path that is no one literal path,
+//! or is too long, is unreadable. Every finding names the path as written.
+//!
+//! The URL guard ([`url`] and [`address`]) promises:
+//! - an unreadable finding carries no target;
+//! - a control character inside a URL leaves it unread;
+//! - a text with a `%` is never a safe address;
+//! - white space around either changes nothing.
+//!
+//! The secrets guard ([`secrets`]) promises a span for each finding, of its
+//! rule. The spans are in order, apart, on character boundaries and inside the
+//! text. A finding never holds the value its span covers.
+//!
+//! The code reader ([`code`]) promises:
+//! - its parses stay within the budget;
+//! - code whose reading is stopped is not read and not understood;
+//! - a reading through one [`Budget`] is the reading `read` gives;
+//! - a spent budget stops every reading after it;
+//! - code that is understood parses, has no control character and only opens
+//!   files.
+//!
+//! The script guard ([`script`]) promises that code that does not parse is
+//! never safe. Safe code is code the reader understands.
 
 #![allow(
     dead_code,
@@ -132,10 +139,14 @@ impl Target {
 /// How many machines an input may pick from: see [`machine`].
 pub const MACHINES: u8 = 6;
 
-/// The machine `index` names, of [`MACHINES`]: the test machines (a POSIX
-/// one, a Mac and a Windows one), each of the POSIX and the Windows one with
-/// a protected path and a secret the caller names, and a POSIX machine that
-/// mounts the Windows drives (WSL, Git Bash), with its Windows home.
+/// The machine `index` names, of [`MACHINES`].
+///
+/// The machines are:
+/// - the test machines: a POSIX one, a Mac and a Windows one;
+/// - the POSIX and the Windows one again, each with a protected path and a
+///   secret the caller names;
+/// - a POSIX machine that mounts the Windows drives (WSL, Git Bash), with its
+///   Windows home.
 #[must_use]
 pub fn machine(index: u8) -> Paths {
     match index % MACHINES {
@@ -163,9 +174,12 @@ pub fn machine(index: u8) -> Paths {
     }
 }
 
-/// The input of a target: its first byte picks how the text is judged (the
-/// machine, and the access or the language where the target takes one), and
-/// the rest is the text, read as UTF-8 with each byte that is not replaced.
+/// The input of a target: its first byte picks how the text is judged, and the
+/// rest is the text.
+///
+/// The first byte picks the machine, and the access or the language where the
+/// target takes one. The text is read as UTF-8, with each byte that is not
+/// replaced.
 #[must_use]
 pub fn decode(data: &[u8]) -> (u8, Cow<'_, str>) {
     match data.split_first() {
@@ -246,10 +260,12 @@ fn says_why<R: std::fmt::Debug>(assessment: &milo_guards::Assessment<R>, what: &
 
 // ---- the shell guard ----
 
-/// The bytes past its budget a lexer may be handed before its parse sees
-/// it is past: the piece that took it there (`LEXED_PIECE`, and up to three
-/// more to end where a character does), and each look the lexer takes after
-/// that, as `tests/lexer_budget.rs` of the shell guard allows.
+/// The bytes past its budget a lexer may be handed before its parse sees it is
+/// past.
+///
+/// That is the piece that took it there (`LEXED_PIECE`, and up to three more to
+/// end where a character does). Then each look the lexer takes after that, as
+/// the shell guard's `tests/lexer_budget.rs` allows.
 const LEXED_OVERRUN: usize = 2 * shell::testing::LEXED_PIECE;
 
 /// The promises of the shell guard for `line`, run by `which` on `paths`.
@@ -496,9 +512,11 @@ pub fn secrets(text: &str) {
 
 // ---- the code reader ----
 
-/// What understood code may do to a file: open one, at a path the reader
-/// may not follow (`open('/home/me/.ssh/id_' + n)` is a read below the
-/// folder, and the path it did not read).
+/// What understood code may do to a file: open one, at a path the reader may
+/// not follow.
+///
+/// For example, `open('/home/me/.ssh/id_' + n)` is a read below the folder, and
+/// of the path it did not read.
 fn opens_only(act: &Act) -> bool {
     matches!(
         act,
