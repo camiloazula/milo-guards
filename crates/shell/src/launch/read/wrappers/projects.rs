@@ -4,7 +4,7 @@ use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
     packages, rake_values, requires_bundler, uv_run, variable_values, Opts, Word, UV_VALUES,
 };
-use crate::unit::{Arg, Unit};
+use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
 use std::rc::Rc;
 
@@ -14,13 +14,13 @@ pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
     let mut wrappers = unit.wrappers.clone();
     wrappers.push(key.to_string());
     Unit {
-        lookalikes: unit.lookalikes_after(program),
+        arg_marks: ArgMarks::of_lookalikes(unit.lookalikes_after(program)),
         wrappers,
         stdin: unit.stdin.clone(),
         startup: Rc::clone(&unit.startup),
         depth: unit.depth,
         names: unit.names.clone(),
-        place: unit.place.clone(),
+        line_part: unit.line_part.clone(),
         words: unit.words.after(program),
         ..Unit::new(
             unit.shell,

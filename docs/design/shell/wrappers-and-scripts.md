@@ -301,7 +301,7 @@ by how it is written (a name that is not quoted or escaped, an optional `+`,
 `=`), as the shell reads it, not by the value it makes: `'X'=v`, `"X"=v`,
 `X\=v` and `{X,Y}=v` are no assignment, the shell takes each for the program.
 The walk that reads a command says so for each argument, from the written
-word, in the unit's `lookalikes`, which goes with the arguments when a wrapper
+word, in the unit's `arg_marks`, which goes with the arguments when a wrapper
 is taken off, and a word is stepped over only when it is not one: so at any
 depth, `not not 'X'=/bin/rm -rf ~`, `time ! time 'X'=…` and `coproc NAME {
 'X'=…; }` read the word as the program, a path judged where it lands

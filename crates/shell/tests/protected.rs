@@ -11,7 +11,7 @@
 
 use crate::common;
 
-use common::{classify, posix};
+use common::{judge_agreeing, posix};
 use milo_guards_shell::{Protected, Rule, Shell};
 
 #[test]
@@ -26,7 +26,7 @@ fn a_permission_change_of_a_protected_folder_says_so() {
     let paths =
         posix().with_protected([Protected::folder("/home/me/.agent", "the agent's settings")]);
     let line = "chmod 777 ~/.agent/rules";
-    let assessment = classify(line, Shell::Posix, &paths);
+    let assessment = judge_agreeing(line, Shell::Posix, &paths);
     assert!(
         assessment
             .findings()

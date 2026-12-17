@@ -14,7 +14,7 @@ mod tokenize;
 
 use commands::meta;
 pub(super) use mongo::mongo;
-use nested::{Scope, MAX_DEPTH};
+use nested::{SqlContext, MAX_DEPTH};
 pub(super) use redis::{redis, redis_lines, runs_script};
 use statements::statement;
 use tokenize::{tokenize, tokenize_prefix, Token};
@@ -147,7 +147,7 @@ impl Dialect {
 /// A file a client command or a statement writes: `\o FILE`, `.output FILE`,
 /// `COPY … TO 'FILE'`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Written {
+pub(super) struct SqlOutputFile {
     /// The name as the client is given it.
     pub(super) name: String,
     /// Whether it is a folder written into (`EXPORT DATABASE 'DIR'`).
@@ -185,7 +185,7 @@ const MAX_ACTS: usize = 32;
 /// they write and the programs they run, as the text shows them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Acts {
-    pub(super) writes: Vec<Written>,
+    pub(super) writes: Vec<SqlOutputFile>,
     pub(super) programs: Vec<Program>,
     /// It moves the client to another folder (`\cd`, `.cd`): a relative file
     /// it writes, and a program it runs, are somewhere the line does not
@@ -215,7 +215,7 @@ impl Acts {
     reason = "five independent findings, each read on its own"
 )]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(super) struct Reading {
+pub(super) struct SqlFindings {
     /// It drops, truncates or empties something.
     pub(super) destroys: bool,
     /// Part of it is only known when it runs, or cannot be read.
@@ -233,7 +233,7 @@ pub(super) struct Reading {
     pub(super) acts: Acts,
 }
 
-impl Reading {
+impl SqlFindings {
     pub(super) const UNREADABLE: Self = Self {
         destroys: false,
         unreadable: true,
@@ -277,7 +277,7 @@ impl Reading {
     }
 
     /// Note a file it writes.
-    fn write(&mut self, write: Written) {
+    fn write(&mut self, write: SqlOutputFile) {
         if self.acts.writes.contains(&write) {
             return;
         }
@@ -310,8 +310,8 @@ impl Reading {
 /// in such a reading, what is before a string that never closes runs. The
 /// statements that end before it count. Only the open tail, which is not a
 /// statement the client sends, is left out.
-pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> Reading {
-    let scope = Scope {
+pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> SqlFindings {
+    let scope = SqlContext {
         dialect,
         holes,
         in_do: false,
@@ -320,7 +320,7 @@ pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> Reading {
     };
     let mut reading = read_sql(text, scope);
     for &backslash in dialect.other_backslash() {
-        if let Some(other) = read_sql_prefix(text, Scope { backslash, ..scope }) {
+        if let Some(other) = read_sql_prefix(text, SqlContext { backslash, ..scope }) {
             reading.merge(other);
         }
     }
@@ -332,7 +332,7 @@ pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> Reading {
 /// The client sends each statement when it ends. If a string, comment or
 /// `$$` string is never closed, the statements before it are read and the
 /// open tail is not. `None` when it is nested too deep.
-fn read_sql_prefix(text: &str, scope: Scope) -> Option<Reading> {
+fn read_sql_prefix(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     if scope.depth > MAX_DEPTH {
         return None;
     }
@@ -349,13 +349,13 @@ fn read_sql_prefix(text: &str, scope: Scope) -> Option<Reading> {
 }
 
 /// What the SQL in `text` does, read in `scope`.
-fn read_sql(text: &str, scope: Scope) -> Reading {
-    try_read_sql(text, scope).unwrap_or(Reading::UNREADABLE)
+fn read_sql(text: &str, scope: SqlContext) -> SqlFindings {
+    try_read_sql(text, scope).unwrap_or(SqlFindings::UNREADABLE)
 }
 
 /// What the SQL in `text` does, read in `scope`; `None` when it cannot be
 /// cut into tokens or is nested too deep.
-fn try_read_sql(text: &str, scope: Scope) -> Option<Reading> {
+fn try_read_sql(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     // SQL in a string in SQL, so deep that it is not read.
     if scope.depth > MAX_DEPTH {
         return None;
@@ -365,8 +365,8 @@ fn try_read_sql(text: &str, scope: Scope) -> Option<Reading> {
 }
 
 /// What the statements in `tokens` do.
-fn read_tokens(tokens: &[Token], scope: Scope) -> Reading {
-    let mut reading = Reading::default();
+fn read_tokens(tokens: &[Token], scope: SqlContext) -> SqlFindings {
+    let mut reading = SqlFindings::default();
     let mut start = 0;
     for at in 0..=tokens.len() {
         let token = tokens.get(at);

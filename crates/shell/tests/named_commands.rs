@@ -21,7 +21,7 @@ const TOO_MANY: &str = "runs the command a variable sets too many times to read"
 /// Whether the line is unreadable for running a command a variable sets
 /// more times, or with more values, than the guard reads.
 fn too_many(line: &str) -> bool {
-    common::classify(line, milo_guards_shell::Shell::Posix, &common::posix())
+    common::judge_agreeing(line, milo_guards_shell::Shell::Posix, &common::posix())
         .findings()
         .iter()
         .any(|finding| finding.reason == TOO_MANY)
@@ -59,7 +59,8 @@ fn the_commands_variables_name_share_a_budget_of_readings() {
 #[test]
 fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
     let target = |line: &str| {
-        let assessment = common::classify(line, milo_guards_shell::Shell::Posix, &common::posix());
+        let assessment =
+            common::judge_agreeing(line, milo_guards_shell::Shell::Posix, &common::posix());
         assessment.findings()[0].target.clone()
     };
     for line in [
@@ -145,7 +146,7 @@ fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
 /// that setting, not the ones after it in the list.
 #[test]
 fn a_setting_of_a_list_shows_only_itself() {
-    let assessment = common::classify(
+    let assessment = common::judge_agreeing(
         "sshfs h:/ m -o Include=$Y,ssh_command=$X,b=$Z",
         milo_guards_shell::Shell::Posix,
         &common::posix(),

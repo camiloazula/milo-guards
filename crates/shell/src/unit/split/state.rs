@@ -41,7 +41,7 @@ pub(crate) use program_env::ProgramEnv;
 pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;
 pub(crate) use redirections::Redirections;
-pub(crate) use saved_places::{Exit, Moved, Place, Pwd};
+pub(crate) use saved_places::{Exit, Moved, Pwd, SavedLocation};
 pub(crate) use shell_options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use variables::Variables;
 pub(crate) use work_counts::Work;

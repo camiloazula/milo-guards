@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use super::split_ranges::code_here;
-use super::{Edit, Fit, Here, Kind, Map, Placed, Placing, Spot, Text, Uncompared};
+use super::{Edit, Fit, Here, Kind, LinePart, Map, Placing, Spot, Text, Uncompared};
 use crate::unit::Arg;
 
 /// What the walk keeps for the ranges of the line's findings, when
@@ -266,7 +266,7 @@ impl Ranges {
     /// Where the walk is now, for a unit, a redirect or a finding read
     /// here.
     #[inline(never)]
-    pub(crate) fn placed_here(&self) -> Placed {
+    pub(crate) fn placed_here(&self) -> LinePart {
         Uncompared(self.as_deref().map(|placing| Rc::new(placing.here())))
     }
 

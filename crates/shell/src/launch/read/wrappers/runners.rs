@@ -333,7 +333,7 @@ fn runs_located_program(key: &str, unit: &Unit) -> Launch {
     let Some((from, program)) = located(key, &unit.args) else {
         return Launch::Itself;
     };
-    let found = Found {
+    let found = RunnerProgram {
         key,
         unit,
         from,
@@ -355,7 +355,7 @@ fn runs_located_program(key: &str, unit: &Unit) -> Launch {
 
 /// Where the program of a package runner stands among the arguments of the
 /// line, as [`located`] finds it.
-struct Found<'a> {
+struct RunnerProgram<'a> {
     key: &'a str,
     unit: &'a Unit,
     /// Where the runner's own options start.
@@ -364,7 +364,7 @@ struct Found<'a> {
     program: Option<usize>,
 }
 
-impl Found<'_> {
+impl RunnerProgram<'_> {
     fn args(&self) -> &[Arg] {
         &self.unit.args
     }

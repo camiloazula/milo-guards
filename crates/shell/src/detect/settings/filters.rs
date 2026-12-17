@@ -3,7 +3,7 @@
 
 use super::options::{
     first_word, getopt_operands, has_long, is_option, short_options, takes_value, unknown_option,
-    Given, Word,
+    ShortOptionValue, Word,
 };
 use super::valued::{firewall_cmd_valued, socketfilterfw_valued, PFCTL_VALUED};
 use super::{firewall, FIREWALL_UNKNOWN};
@@ -301,8 +301,8 @@ impl Checker<'_> {
         for (letter, given) in short_options(args, PFCTL_VALUED) {
             risky |= match (letter, given) {
                 ('d', _) => true,
-                ('F', Given::Attached(modifier)) => flushes(modifier),
-                ('F', Given::Next(modifier)) => modifier.known().is_none_or(flushes),
+                ('F', ShortOptionValue::Attached(modifier)) => flushes(modifier),
+                ('F', ShortOptionValue::Next(modifier)) => modifier.known().is_none_or(flushes),
                 _ => false,
             };
             loads |= letter == 'f';

@@ -441,7 +441,7 @@ impl Walker<'_> {
             source
         };
         self.exported_word(&word, &source);
-        let written = shell_startup::Written {
+        let written = shell_startup::AssignmentForm {
             expanded: source.contains(['$', '`']),
             pwd: source.contains("PWD"),
         };
@@ -633,7 +633,7 @@ impl Walker<'_> {
         ) {
             // The words are values already, so the line can no longer say
             // whether `$PWD` was one of them: it is taken as if it was.
-            let written = shell_startup::Written {
+            let written = shell_startup::AssignmentForm {
                 expanded: true,
                 pwd: true,
             };
@@ -794,7 +794,7 @@ impl Walker<'_> {
 
     /// The `NAME=value` words of `words`, read as assignments that set a
     /// variable the shell runs later.
-    pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::Written) {
+    pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::AssignmentForm) {
         for word in words {
             if let Some((name, mut value)) = shell_startup::word(word) {
                 if shell_startup::appends(word) && unit::names_one_path(&name) {
@@ -819,7 +819,7 @@ impl Walker<'_> {
         }
         let written = node.child_by_field_name("value")?;
         let text = unit::text(&written, source);
-        let how = shell_startup::Written {
+        let how = shell_startup::AssignmentForm {
             expanded: text.contains(['$', '`']),
             pwd: text.contains("PWD"),
         };

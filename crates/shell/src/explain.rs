@@ -193,7 +193,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
     // word is placed once for each folder. A runner read many ways hands
     // thousands of copies of a few words on. A loop runs one word in
     // thousands of units.
-    let mut placed = Placed::new();
+    let mut placed = LandingCache::new();
     let mut folders = Folders::new();
     Explanation {
         command: command.to_string(),
@@ -270,13 +270,13 @@ fn resolved(
 /// wildcards match hidden names, and its text. The folder is the whole
 /// [`Arg`], not its text: `cd '$Y'` and `cd $Y` spell the same text, but one
 /// is a folder the text names and the other one only known when it runs.
-type Placed<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
+type LandingCache<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
 
 fn of_unit<'a>(
     unit: &'a Unit,
     findings: &[Finding],
     resolver: &ShellResolver,
-    placed: &mut Placed<'a>,
+    placed: &mut LandingCache<'a>,
     folders: &mut Folders,
 ) -> UnitExplanation {
     // In a POSIX shell the first `--` ends the options: what follows it is an

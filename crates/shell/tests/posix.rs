@@ -13,7 +13,7 @@
 use crate::common;
 
 use common::lines::FIND_EXPRESSIONS;
-use common::{classify, posix, rules};
+use common::{judge_agreeing, posix, rules};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -25,12 +25,12 @@ fn every_case_holds() {
 fn a_trap_finding_names_its_action_as_written() {
     let paths = posix();
     // A locale-translated action is reported as the whole word.
-    let assessment = classify("trap $\"rm -rf ~\" EXIT", Shell::Posix, &paths);
+    let assessment = judge_agreeing("trap $\"rm -rf ~\" EXIT", Shell::Posix, &paths);
     let [finding] = assessment.findings() else {
         panic!("one finding");
     };
     assert_eq!(finding.target.as_deref(), Some("$\"rm -rf ~\""));
-    let assessment = classify("trap 'rm -rf ~' EXIT", Shell::Posix, &paths);
+    let assessment = judge_agreeing("trap 'rm -rf ~' EXIT", Shell::Posix, &paths);
     let [finding] = assessment.findings() else {
         panic!("one finding");
     };
@@ -45,7 +45,7 @@ fn a_trap_finding_names_its_action_as_written() {
         "trap \"echo hi > $f\" EXIT",
         "trap 'a'\"$x\" EXIT",
     ] {
-        for finding in classify(line, Shell::Posix, &paths).findings() {
+        for finding in judge_agreeing(line, Shell::Posix, &paths).findings() {
             let target = finding.target.as_deref().unwrap_or_default();
             assert!(!target.contains("__v"), "{line}: {finding:?}");
             assert!(line.contains(target), "{line}: {finding:?}");
@@ -56,12 +56,12 @@ fn a_trap_finding_names_its_action_as_written() {
     for _ in 0..12 {
         line = format!("trap '{}' EXIT", line.replace('\'', "'\\''"));
     }
-    assert!(!classify(&line, Shell::Posix, &paths).is_safe());
+    assert!(!judge_agreeing(&line, Shell::Posix, &paths).is_safe());
 }
 
 #[test]
 fn a_finding_says_what_and_where() {
-    let assessment = classify("rm -rf ~ && git push --force", Shell::Posix, &posix());
+    let assessment = judge_agreeing("rm -rf ~ && git push --force", Shell::Posix, &posix());
     let findings = assessment.findings();
     assert_eq!(findings.len(), 2, "{findings:?}");
     assert_eq!(findings[0].rule, Rule::Delete);
@@ -73,7 +73,7 @@ fn a_finding_says_what_and_where() {
         "rewrites or deletes branches on the remote"
     );
 
-    let sudo = classify("sudo rm -rf /", Shell::Posix, &posix());
+    let sudo = judge_agreeing("sudo rm -rf /", Shell::Posix, &posix());
     let reasons: Vec<&str> = sudo
         .findings()
         .iter()

@@ -1,16 +1,16 @@
 //! Reading a client's command line: its options, the statement each gives and the programs it
 //! runs.
 
-use super::clients::{Client, Language, Loose, Operands};
+use super::clients::{Client, ClientLanguage, Loose, Operands};
 use super::embedded::Embedded;
 use super::reader;
-use super::reader::{Dialect, Program, Reading};
+use super::reader::{Dialect, Program, SqlFindings};
 use crate::unit::{Arg, Unit};
 use crate::{Purpose, Shell};
 
 /// What `statements` has read so far and the words it has yet to read.
 struct Walk<'a> {
-    given: Given,
+    given: ClientStatements,
     iter: std::slice::Iter<'a, Arg>,
     /// Whether an option's value may be missing when the next word starts
     /// with `-`.
@@ -106,7 +106,7 @@ fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
 
 /// What a client's command line gives it to run.
 #[derive(Default)]
-pub(super) struct Given {
+pub(super) struct ClientStatements {
     /// The statements its options carry.
     pub(super) statements: Vec<Arg>,
     /// The files of statements it names (`psql -f`, `mongosh x.js`).
@@ -125,7 +125,7 @@ pub(super) struct Given {
 pub(super) enum Asked<'u> {
     /// A client of a database server, and what its statements are written
     /// in.
-    Server(Given, Language),
+    Server(ClientStatements, ClientLanguage),
     /// `sqlite3` or `duckdb`, which open a file.
     Embedded(Embedded<'u>, Dialect),
 }
@@ -226,9 +226,9 @@ impl Client {
 
     /// The statements the command line gives, from the options that carry
     /// one, and the files of statements it names.
-    pub(super) fn statements(&self, args: &[Arg]) -> Given {
+    pub(super) fn statements(&self, args: &[Arg]) -> ClientStatements {
         let mut walk = Walk {
-            given: Given::default(),
+            given: ClientStatements::default(),
             iter: args.iter(),
             loose: matches!(self.loose, Loose::Every),
         };
@@ -392,19 +392,19 @@ impl Client {
 }
 
 /// What the text `arg`, written in `language`, does.
-pub(super) fn read_text(language: Language, arg: &Arg) -> Reading {
+pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     let Some((text, holes)) = statement_text(arg) else {
-        return Reading::UNREADABLE;
+        return SqlFindings::UNREADABLE;
     };
     let mut reading = match language {
-        Language::Sql(dialect) => reader::sql(text, dialect, holes),
-        Language::Mongo => reader::mongo(text, holes),
-        Language::Redis => reader::redis_lines(text, holes),
+        ClientLanguage::Sql(dialect) => reader::sql(text, dialect, holes),
+        ClientLanguage::Mongo => reader::mongo(text, holes),
+        ClientLanguage::Redis => reader::redis_lines(text, holes),
     };
     // A command substitution prints what it likes, a whole statement too,
     // where a variable stands for a value.
     if runs(arg) {
-        reading.merge(Reading::UNREADABLE);
+        reading.merge(SqlFindings::UNREADABLE);
     }
     reading
 }
@@ -412,7 +412,7 @@ pub(super) fn read_text(language: Language, arg: &Arg) -> Reading {
 /// Note the command line `value` a client runs: the line when it is
 /// written out, and a program the line does not show when it is not, or is
 /// `None` (the one the environment names).
-fn run_value(acts: &mut Reading, value: Option<&Arg>) {
+fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     match value.and_then(Arg::known) {
         Some(line) if !line.trim().is_empty() => acts.run(Program::Line(line.to_string())),
         _ => acts.program = true,
@@ -423,15 +423,15 @@ fn run_value(acts: &mut Reading, value: Option<&Arg>) {
 /// (`programs`) and its environment tell it to run: `mysql --pager=CMD`, and
 /// `PAGER=CMD psql` as `\setenv PAGER CMD`.
 pub(super) fn given_programs(
-    acts: &mut Reading,
+    acts: &mut SqlFindings,
     unit: &Unit,
     programs: &[Option<Arg>],
-    language: Language,
+    language: ClientLanguage,
 ) {
     for program in programs {
         run_value(acts, program.as_ref());
     }
-    if language == Language::Sql(Dialect::Postgres) {
+    if language == ClientLanguage::Sql(Dialect::Postgres) {
         for (name, value) in unit.argument_variables.iter() {
             if crate::unit::PSQL_PROGRAMS.contains(&name.as_str()) {
                 // An empty value turns the pager or editor off.

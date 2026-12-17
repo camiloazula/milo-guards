@@ -16,7 +16,7 @@
 
 use crate::common;
 
-use common::{check, classify, posix, windows};
+use common::{check, judge_agreeing, posix, windows};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -65,7 +65,7 @@ fn the_finding_names_the_script_and_says_why() {
         } else {
             windows()
         };
-        let assessment = classify(line, shell, &paths);
+        let assessment = judge_agreeing(line, shell, &paths);
         assert!(
             assessment.findings().iter().any(|finding| {
                 finding.rule == Rule::Unknown

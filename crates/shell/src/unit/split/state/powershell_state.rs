@@ -42,7 +42,7 @@ pub(crate) struct PowerShellState {
     /// in a `cd` may be one of another provider, not a disk.
     pub(in crate::unit) psdrive: bool,
     /// The drives the line makes with `New-PSDrive`, for the paths on them.
-    pub(crate) drives: Vec<crate::path::Made>,
+    pub(crate) drives: Vec<crate::path::MadeDrive>,
     /// The lookalike characters a backtick `u{…}` made in a PowerShell string.
     ///
     /// Each is a space that is not an ASCII one, a dash or a typographic

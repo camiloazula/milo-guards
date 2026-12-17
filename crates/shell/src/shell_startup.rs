@@ -235,7 +235,7 @@ pub(crate) fn prompt(text: &str) -> Prompt<'_> {
 
 /// How an assignment was written.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Written {
+pub(crate) struct AssignmentForm {
     /// Whether the name was written with an expansion in it.
     pub(crate) expanded: bool,
     /// Whether the value may hold `$PWD`: it is judged against every `cd` of
@@ -356,7 +356,7 @@ pub(crate) fn read(
     name: &str,
     value: &Arg,
     depth: usize,
-    written: Written,
+    written: AssignmentForm,
 ) -> Option<Startup> {
     // `CDPATH=x cd sub` moves to a folder the line made: `PWD` is its name.
     if name == "CDPATH" {
@@ -379,7 +379,7 @@ pub(crate) fn read(
     if !VARIABLES.contains(&name) {
         return None;
     }
-    let Written { expanded, pwd } = written;
+    let AssignmentForm { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
     let command = name == PROMPT_COMMAND;
     let text = match value {
@@ -485,7 +485,7 @@ pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup
                 &name,
                 &value,
                 depth,
-                Written {
+                AssignmentForm {
                     expanded: false,
                     pwd: true,
                 },

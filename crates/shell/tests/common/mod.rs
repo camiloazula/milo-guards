@@ -68,11 +68,13 @@ pub fn as_printed(text: &str) -> String {
         .collect()
 }
 
-/// the shell guard's `judge`, and the line's `effect` and `explain` held to agree with it
-/// (see [`disagreements`]): the tests of a finding's target and of what a
-/// line nested too deep gives judge their lines through this, so each line
-/// they name goes through both too, as every case of a case file does.
-pub fn classify(command: &str, shell: Shell, paths: &Paths) -> milo_guards_shell::Assessment {
+/// The shell guard's `judge`, with the line's `effect` and `explain` held to
+/// agree with it (see [`disagreements`]).
+///
+/// The tests of a finding's target and of what a line nested too deep gives
+/// judge their lines through this. So each line they name goes through both
+/// too, as every case of a case file does.
+pub fn judge_agreeing(command: &str, shell: Shell, paths: &Paths) -> milo_guards_shell::Assessment {
     let wrong = disagreements(shell, paths, [command]);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     judge(command, shell, paths)

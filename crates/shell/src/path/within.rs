@@ -187,7 +187,7 @@ pub(super) fn share_root(dir: &str) -> Option<Root> {
 
 /// How a listing hands on what it finds, as [`listed`] reads it.
 #[derive(Clone, Copy)]
-pub(crate) struct Found {
+pub(crate) struct ListingShape {
     /// The listing is narrowed to files inside its folders (a filter or
     /// `-Exclude`).
     pub(crate) filtered: bool,
@@ -209,8 +209,8 @@ pub(crate) struct Found {
 /// - A folder listed whole (`.`, `~`) hands everything in it: the folder
 ///   itself and what it holds (see [`WHOLE`]). The exception is an item
 ///   handed on as itself (`Get-Item`, not `whole`).
-pub(crate) fn listed(text: &str, found: Found) -> Vec<String> {
-    let Found {
+pub(crate) fn listed(text: &str, found: ListingShape) -> Vec<String> {
+    let ListingShape {
         filtered,
         recurses,
         whole,

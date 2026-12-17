@@ -2,7 +2,7 @@
 //! of this machine.
 
 use super::build::{build_options, spelled_long};
-use super::{Folders, Given};
+use super::{Folders, MountOption};
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::Shell;
@@ -41,7 +41,7 @@ pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg
 /// `build`, [`sent_to_build`] reads some words as what the build is sent:
 /// one that does not start as an option, and `--ssh` and `--file` written
 /// with an expansion.
-pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<Given> {
+pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<MountOption> {
     let mut given = Vec::new();
     let mut at = 0;
     while let Some(arg) = options.get(at) {
@@ -52,7 +52,7 @@ pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<G
                     || spelled_long(arg, unit.shell)
                         .is_some_and(|(name, _)| matches!(name, "ssh" | "file")));
             if !sent && (may_split(arg, unit.shell) || starts_as_option(arg, unit.shell)) {
-                given.push(Given::Unread(arg.clone()));
+                given.push(MountOption::Unread(arg.clone()));
             }
             continue;
         };
@@ -67,9 +67,9 @@ pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<G
                 let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
                 at += used - 1;
                 match (name, value) {
-                    ("volume", Some(value)) => given.push(Given::Volume(value)),
-                    ("secret", Some(value)) => given.push(Given::Secret(value)),
-                    (_, Some(value)) => given.push(Given::Mount(value)),
+                    ("volume", Some(value)) => given.push(MountOption::Volume(value)),
+                    ("secret", Some(value)) => given.push(MountOption::Secret(value)),
+                    (_, Some(value)) => given.push(MountOption::Mount(value)),
                     _ => {}
                 }
             }
@@ -83,7 +83,7 @@ pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<G
             let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
             let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
             at += used - 1;
-            given.extend(value.map(Given::Volume));
+            given.extend(value.map(MountOption::Volume));
         }
     }
     given

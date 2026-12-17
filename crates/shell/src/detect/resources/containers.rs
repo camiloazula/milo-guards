@@ -2,7 +2,8 @@
 //! clusters.
 
 use super::args::{
-    command, computed, dry_run, flags, given, helped, is_one_of, rehearsal, turned_on, words, Given,
+    command, computed, dry_run, flags, given, helped, is_one_of, rehearsal, turned_on, words,
+    GoFlagValue,
 };
 use super::scale::{count_of, Replicas};
 use super::stacks::sub;
@@ -243,7 +244,7 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
                 .into_iter()
                 .filter_map(|arg| given(arg, "force"))
                 .next_back()
-                .is_some_and(|given| given != Given::Off) =>
+                .is_some_and(|given| given != GoFlagValue::Off) =>
         {
             Destroys("deletes and recreates cluster objects", target)
         }

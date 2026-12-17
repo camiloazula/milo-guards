@@ -352,9 +352,9 @@ impl Walker<'_> {
             let name = name.as_str();
             let value = Arg::Unknown(text.to_string());
             let spelled = if arg.known().is_none() {
-                Spelled::OnlyWhenRun
+                NameKnown::OnlyWhenRun
             } else {
-                Spelled::Written
+                NameKnown::Written
             };
             self.env_name_unread(name, spelled, &value, Shells::Started);
         }
@@ -364,11 +364,11 @@ impl Walker<'_> {
     ///
     /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`.
     /// The name is written `name`, which may be a wildcard. Or it is only
-    /// known when it runs (`Spelled::OnlyWhenRun`), and any variable may be
+    /// known when it runs (`NameKnown::OnlyWhenRun`), and any variable may be
     /// it. The file a shell runs first (`BASH_ENV`) is noted for every shell
     /// the line starts when `shells` is `Started`.
-    fn env_name_unread(&mut self, name: &str, spelled: Spelled, value: &Arg, shells: Shells) {
-        let unknown = spelled == Spelled::OnlyWhenRun;
+    fn env_name_unread(&mut self, name: &str, spelled: NameKnown, value: &Arg, shells: Shells) {
+        let unknown = spelled == NameKnown::OnlyWhenRun;
         let startup = shells == Shells::Started;
         let pattern = name.contains(['*', '?', '[']);
         let is = |special: &str| {
@@ -510,7 +510,7 @@ impl Walker<'_> {
                         .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
-                None => self.env_name_unread("", Spelled::OnlyWhenRun, &value, Shells::Left),
+                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
             }
             if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
                 if !shell_startup::push(&mut unit.startup, entry.clone()) {
@@ -886,7 +886,7 @@ impl Walker<'_> {
 
 /// How the name of a variable is known.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Spelled {
+enum NameKnown {
     /// Written out in the line.
     Written,
     /// Only known when the line runs, so any variable may be it.

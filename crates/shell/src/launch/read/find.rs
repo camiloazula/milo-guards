@@ -10,7 +10,7 @@ mod search;
 
 use crate::unit::{option_start, Arg};
 use crate::Shell;
-use search::{git_inside, Reach, Search};
+use search::{git_inside, FolderReach, Search};
 
 /// The tests of `find` whose next argument is a pattern, a number or a
 /// type.
@@ -155,17 +155,17 @@ pub(crate) fn find_targets(args: &[Arg]) -> Vec<Arg> {
     let mut targets = Vec::new();
     for (start, reach) in starts.into_iter().zip(reach) {
         match (start, reach) {
-            (Arg::Known(text), Reach::Whole) => {
+            (Arg::Known(text), FolderReach::Whole) => {
                 targets.push(Arg::Known(crate::path::whole_of(&text)));
             }
-            (start, Reach::Whole) => targets.push(start),
-            (Arg::Known(text), Reach::Inside { git }) => {
+            (start, FolderReach::Whole) => targets.push(start),
+            (Arg::Known(text), FolderReach::Inside { git }) => {
                 targets.push(Arg::Known(crate::path::found_in(&text)));
                 if git {
                     targets.push(Arg::Known(git_inside(&text)));
                 }
             }
-            (other, Reach::Inside { .. }) => targets.push(other),
+            (other, FolderReach::Inside { .. }) => targets.push(other),
         }
     }
     targets

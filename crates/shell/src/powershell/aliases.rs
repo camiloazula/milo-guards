@@ -59,7 +59,7 @@ pub(super) struct Resolved {
 /// A name the line sets, what it stands for, and the key of the command it
 /// stands for, worked out when it is set.
 #[derive(Debug)]
-struct Named {
+struct AliasEntry {
     /// In lower case: PowerShell's names ignore case.
     name: String,
     stands: Stands,
@@ -92,7 +92,7 @@ pub(crate) struct Aliases {
     /// Each name (in lower case: PowerShell's names ignore case) with what it
     /// stands for, each pair once, and the key of the command it stands for,
     /// worked out when it is set.
-    set: Vec<Named>,
+    set: Vec<AliasEntry>,
     /// What each name a command was named by resolves to, worked out once and
     /// forgotten when the line sets one more name, so a command costs one
     /// lookup however many targets its name has.
@@ -129,7 +129,7 @@ impl Aliases {
             Stands::Command(command) => Some(unit::key(command, Shell::PowerShell)),
             Stands::Unknown | Stands::Function => None,
         };
-        self.set.push(Named { name, stands, key });
+        self.set.push(AliasEntry { name, stands, key });
         self.resolved.clear();
         Set::Noted
     }
@@ -152,7 +152,7 @@ impl Aliases {
         let mut next = 0;
         while let Some(from) = seen.get(next).cloned() {
             next += 1;
-            for Named { stands, key, .. } in self.set.iter().filter(|set| set.name == from) {
+            for AliasEntry { stands, key, .. } in self.set.iter().filter(|set| set.name == from) {
                 match stands {
                     Stands::Command(command) => {
                         if let Some(key) = key.as_ref().filter(|key| !keys.contains(key)) {

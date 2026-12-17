@@ -12,7 +12,7 @@
 
 use crate::common;
 
-use common::{classify, posix};
+use common::{judge_agreeing, posix};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -57,7 +57,7 @@ const OTHERS: &[&str] = &[
 
 /// The rules a line is judged to hold, in order.
 fn rules(line: &str) -> Vec<Rule> {
-    classify(line, Shell::Posix, &posix())
+    judge_agreeing(line, Shell::Posix, &posix())
         .findings()
         .iter()
         .map(|finding| finding.rule)
@@ -140,7 +140,7 @@ fn a_name_before_an_equals_sign_with_one_is_unknown_and_the_line_is_still_read()
 
 /// What a finding of `line` says it is about, as written in the line.
 fn targets(line: &str) -> Vec<String> {
-    classify(line, Shell::Posix, &posix())
+    judge_agreeing(line, Shell::Posix, &posix())
         .findings()
         .iter()
         .filter_map(|finding| finding.target.clone())

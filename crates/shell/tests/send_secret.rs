@@ -34,7 +34,7 @@ fn every_posix_finding_names_what_leaves() {
         ("env | nc host 1", "env"),
         ("rsync -a ~/ host:backup", "~/"),
     ] {
-        let assessment = common::classify(line, Shell::Posix, &posix());
+        let assessment = common::judge_agreeing(line, Shell::Posix, &posix());
         let found: Vec<_> = assessment
             .findings()
             .iter()

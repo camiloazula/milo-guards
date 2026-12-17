@@ -79,7 +79,7 @@ fn shell_of(through: Through, unit: &Unit) -> Shell {
 
 /// The commands a program runs that the line names, and the shell it hands
 /// them to.
-pub(in crate::launch) struct Named {
+pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) shell: Shell,
     /// Each command, with whether a variable named it.
     pub(in crate::launch) commands: Vec<(Arg, bool)>,
@@ -143,7 +143,7 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
 
 /// The commands the program `key` of `unit` runs that the line names, each
 /// with whether a variable named it, and the shell it hands them to.
-pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
+pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     let key = editing_key(key, unit);
     let mut found = Vec::new();
     let mut through = Through::System;
@@ -204,7 +204,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         _ => Vec::new(),
     };
     found.extend(options.into_iter().map(|line| (line, false)));
-    Named {
+    NamedCommands {
         shell: shell_of(through, unit),
         commands: found,
         too_many,

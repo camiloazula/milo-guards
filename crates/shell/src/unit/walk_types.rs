@@ -146,7 +146,7 @@ pub(crate) struct Redirect {
 pub(crate) struct Opening {
     /// The units it applies to, by index in [`Output::units`]: those the
     /// shell opens it for (a redirect after a list or a pipeline is the last
-    /// command's alone, see [`Written::placed`]).
+    /// command's alone, see [`RedirectForm::placed`]).
     pub(crate) units: Range<usize>,
     /// The number of the descriptor.
     pub(crate) number: u64,
@@ -171,7 +171,7 @@ pub(crate) struct Opening {
 /// none and the operator names none either (`<&` is the input's, `>&` the
 /// output's), or when the number is no number (`{fd}`).
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Written {
+pub(crate) struct RedirectForm {
     pub(crate) descriptor: Option<u64>,
     pub(crate) width: usize,
     pub(crate) from: Vec<Dir>,

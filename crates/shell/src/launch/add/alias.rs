@@ -182,16 +182,14 @@ pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     unit.form.plain_time = last.form.plain_time;
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
     // Which words only read as assignments, when both units know theirs.
-    unit.lookalikes =
-        if last.lookalikes.len() == last.args.len() && used.lookalikes.len() == used.args.len() {
-            last.lookalikes
-                .iter()
-                .chain(&used.lookalikes)
-                .copied()
-                .collect()
+    let (last_looks, used_looks) = (last.arg_marks.lookalikes(), used.arg_marks.lookalikes());
+    unit.arg_marks.set_lookalikes(
+        if last_looks.len() == last.args.len() && used_looks.len() == used.args.len() {
+            last_looks.iter().chain(&used_looks).copied().collect()
         } else {
             Vec::new()
-        };
+        },
+    );
     unit.wrappers.extend(last.wrappers.iter().cloned());
     unit
 }

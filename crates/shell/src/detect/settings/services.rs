@@ -8,7 +8,7 @@
 //! service ([`Checker::disable_service`]).
 
 use super::literal_start;
-use super::options::{first_word, getopt_walk, has_long, short_options, Given, Word};
+use super::options::{first_word, getopt_walk, has_long, short_options, ShortOptionValue, Word};
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -208,9 +208,9 @@ impl Checker<'_> {
             .iter()
             .filter(|(letter, _)| *letter == 'f')
             .filter_map(|(_, given)| match given {
-                Given::Attached(text) => Some(Arg::Known((*text).to_string())),
-                Given::Next(arg) => Some((*arg).clone()),
-                Given::Nothing => None,
+                ShortOptionValue::Attached(text) => Some(Arg::Known((*text).to_string())),
+                ShortOptionValue::Next(arg) => Some((*arg).clone()),
+                ShortOptionValue::Nothing => None,
             })
             .collect();
         if !files.is_empty()
@@ -252,11 +252,11 @@ impl Checker<'_> {
         let stops = walk.unknown
             || options.iter().any(|(letter, given)| match (letter, given) {
                 ('d' | 'D' | 'p' | 'P', _) => true,
-                ('s', Given::Attached(signal)) => pauses(signal) || once && ends(signal),
-                ('s', Given::Next(signal)) => signal
+                ('s', ShortOptionValue::Attached(signal)) => pauses(signal) || once && ends(signal),
+                ('s', ShortOptionValue::Next(signal)) => signal
                     .known()
                     .is_none_or(|signal| pauses(signal) || once && ends(signal)),
-                ('s', Given::Nothing) => false,
+                ('s', ShortOptionValue::Nothing) => false,
                 (letter, _) => once && S6_SVC_ENDS.contains(*letter),
             });
         if stops {

@@ -57,7 +57,7 @@ pub(super) fn has_long(args: &[Arg], full: &str, least: usize) -> bool {
 }
 
 /// What a short option was given.
-pub(super) enum Given<'a> {
+pub(super) enum ShortOptionValue<'a> {
     /// Nothing: it is last, or takes no value.
     Nothing,
     /// The rest of its bundle (`-Fall`).
@@ -70,15 +70,18 @@ pub(super) enum Given<'a> {
 /// bundle in order, and for a letter in `takes_value` the rest of the bundle
 /// or else the next argument as its value, which ends the bundle. Options
 /// end at `--`.
-pub(super) fn short_options<'a>(args: &'a [Arg], takes_value: &str) -> Vec<(char, Given<'a>)> {
+pub(super) fn short_options<'a>(
+    args: &'a [Arg],
+    takes_value: &str,
+) -> Vec<(char, ShortOptionValue<'a>)> {
     OptionArgs::read(args, OptionSpec::new().shorts(takes_value))
         .short_options()
         .into_iter()
         .map(|(letter, value)| {
             let given = match value {
-                None => Given::Nothing,
-                Some(Value::Attached(rest)) => Given::Attached(rest),
-                Some(Value::Next(next)) => Given::Next(next),
+                None => ShortOptionValue::Nothing,
+                Some(Value::Attached(rest)) => ShortOptionValue::Attached(rest),
+                Some(Value::Next(next)) => ShortOptionValue::Next(next),
             };
             (letter, given)
         })

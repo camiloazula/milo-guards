@@ -36,7 +36,7 @@ impl Split {
                 args: std::iter::once(unit.program.clone())
                     .chain(unit.args.iter().cloned())
                     .collect(),
-                lookalikes: Vec::new(),
+                arg_marks: unit.arg_marks.with_lookalikes(Vec::new()),
                 words: Worded::default(),
                 ..unit.clone()
             };
@@ -55,7 +55,7 @@ impl Split {
                     return None;
                 }
                 copy.program = copy.args.remove(0);
-                copy.lookalikes = Vec::new();
+                copy.arg_marks.set_lookalikes(Vec::new());
                 copy.words = Worded::default();
                 Some(copy)
             })

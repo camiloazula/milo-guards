@@ -62,7 +62,7 @@ pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]
     if items.is_empty() {
         items.extend(positionals.next().unwrap_or_default());
     }
-    if params.unbound || unit.joined.len() != unit.args.len() {
+    if params.unbound || !unit.knows_lists() {
         items.extend(positionals.flatten());
     }
     items.extend(unit.args.iter().filter(|arg| is_splat(arg)));
@@ -188,7 +188,7 @@ pub(super) fn from_pipe(unit: &Unit) -> bool {
 /// The operands of a `Copy-Item` or `Move-Item`, the paths its parameters
 /// name, and the readings of its positions.
 #[derive(Clone, Copy)]
-struct Readings<'a> {
+struct ItemArgs<'a> {
     operands: &'a [&'a Arg],
     paths: &'a [&'a Arg],
     positions: &'a [Vec<&'a Arg>],
@@ -273,7 +273,7 @@ impl Checker<'_> {
             self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
             return;
         }
-        let readings = Readings {
+        let readings = ItemArgs {
             operands: &operands,
             paths: &paths,
             positions: &positions,
@@ -288,10 +288,10 @@ impl Checker<'_> {
         unit: &Unit,
         key: &str,
         params: &Params<'_>,
-        readings: &Readings<'_>,
+        readings: &ItemArgs<'_>,
         recursive: bool,
     ) {
-        let Readings {
+        let ItemArgs {
             operands,
             paths,
             positions,

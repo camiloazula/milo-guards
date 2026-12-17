@@ -21,7 +21,7 @@ use crate::unit::cd_target::Dir;
 pub(crate) struct LocationStacks {
     /// Each stack the line saved a folder on, by name in lower case, with
     /// the folders saved, the last on top.
-    pub(in crate::unit::split) stacks: Vec<(String, Vec<Saved>)>,
+    pub(in crate::unit::split) by_name: Vec<(String, Vec<Saved>)>,
     /// The stack `Push-Location` and `Pop-Location` use when not given one,
     /// which `Set-Location -StackName` picks.
     pub(in crate::unit::split) default: Stack,

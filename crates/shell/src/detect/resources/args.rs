@@ -210,7 +210,7 @@ fn brace_words(text: &str) -> bool {
 
 /// What a Go-style boolean flag (`-destroy`, `--destroy=false`) is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Given {
+pub(super) enum GoFlagValue {
     On,
     Off,
     /// A value only known when it runs, or one the flag does not read.
@@ -218,7 +218,7 @@ pub(super) enum Given {
 }
 
 /// What `arg` gives the flag `name`, or `None` when it is not that flag.
-pub(super) fn given(arg: &Arg, name: &str) -> Option<Given> {
+pub(super) fn given(arg: &Arg, name: &str) -> Option<GoFlagValue> {
     let text = written(arg).strip_prefix('-')?;
     let text = text.strip_prefix('-').unwrap_or(text);
     let value = if text == name {
@@ -227,12 +227,12 @@ pub(super) fn given(arg: &Arg, name: &str) -> Option<Given> {
         text.strip_prefix(name)?.strip_prefix('=')?
     };
     if arg.known().is_none() {
-        return Some(Given::Unknown);
+        return Some(GoFlagValue::Unknown);
     }
     Some(match value.to_ascii_lowercase().as_str() {
-        "false" | "f" | "0" | "no" | "off" => Given::Off,
-        "true" | "t" | "1" | "client" | "server" => Given::On,
-        _ => Given::Unknown,
+        "false" | "f" | "0" | "no" | "off" => GoFlagValue::Off,
+        "true" | "t" | "1" | "client" | "server" => GoFlagValue::On,
+        _ => GoFlagValue::Unknown,
     })
 }
 
@@ -246,7 +246,7 @@ pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
     flags(args, &[])
         .into_iter()
         .filter_map(|arg| given(arg, name))
-        .any(|given| given != Given::Off)
+        .any(|given| given != GoFlagValue::Off)
 }
 
 /// Whether a flag that makes a line only rehearse is turned on.
@@ -259,7 +259,7 @@ pub(super) fn rehearsal(args: &[Arg], values: &[&str], name: &str) -> bool {
         .into_iter()
         .filter_map(|arg| given(arg, name))
         .next_back()
-        == Some(Given::On)
+        == Some(GoFlagValue::On)
 }
 
 /// Whether an object-store line only rehearses: `--dry-run` (or `short`,
@@ -269,11 +269,11 @@ pub(super) fn rehearsed(args: &[Arg], values: &[&str], short: Option<&str>) -> b
     flags(args, values)
         .into_iter()
         .filter_map(|arg| match (arg.known(), short) {
-            (Some(text), Some(short)) if text == short => Some(Given::On),
+            (Some(text), Some(short)) if text == short => Some(GoFlagValue::On),
             _ => given(arg, "dry-run"),
         })
         .next_back()
-        == Some(Given::On)
+        == Some(GoFlagValue::On)
 }
 
 /// Whether a kubectl line only rehearses: `--dry-run=client` or `=server`

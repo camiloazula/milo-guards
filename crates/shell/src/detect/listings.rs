@@ -249,7 +249,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     let whole = unit.key()?.as_str() != "get-item";
     let mut found = found_by(
         places,
-        path::Found {
+        path::ListingShape {
             filtered,
             recurses,
             whole,
@@ -286,7 +286,7 @@ pub(super) fn passes_on(
 }
 
 /// What a listing of `places` finds, as paths the resolver reads.
-fn found_by(places: Vec<Arg>, found: path::Found) -> Vec<Arg> {
+fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
     places
         .into_iter()
         .flat_map(|place| match place {

@@ -4,10 +4,11 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::located::{Placed, Worded};
+use crate::located::{LinePart, Worded};
 use crate::shell_startup::Startup;
 use crate::Shell;
 
+mod arg_marks;
 mod args;
 mod cd_target;
 mod driver;
@@ -18,6 +19,7 @@ mod unit_facts;
 mod variables;
 mod walk_types;
 
+pub(crate) use arg_marks::ArgMarks;
 pub(crate) use unit_facts::{Acts, Form, ReadAs, Standing};
 
 pub(crate) use args::{
@@ -45,8 +47,8 @@ pub(crate) use option_spec::{
     after_options, has_flag, option_values, OptionArgs, OptionSpec, Value,
 };
 pub(crate) use split::{
-    Added, Binding, Exit, Importing, Link, List, OpensBefore, Place, Platform, ReadingShell,
-    RepeatBody, Split, Variables,
+    Added, Binding, Exit, Importing, Link, List, OpensBefore, Platform, ReadingShell, RepeatBody,
+    SavedLocation, Split, Variables,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
@@ -57,7 +59,7 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Defining, Flag, Hidden, Nested, OpensFrom, Written,
+    referenced, AliasCommands, Defining, Flag, Hidden, Nested, OpensFrom, RedirectForm,
 };
 
 /// One argument as the program receives it.
@@ -144,14 +146,9 @@ pub(crate) struct Unit {
     pub(crate) shell: Shell,
     pub(crate) program: Arg,
     pub(crate) args: Vec<Arg>,
-    /// Which of `args` read as a `NAME=value` assignment but are not written
-    /// as one (`'X'=v`, `"X"=v`, `X\=v`, `{X,Y}=v`): the shell takes such a
-    /// word for the program, not for an assignment. Set where the words are
-    /// read, in step with `args`; empty when none is known to be, or when
-    /// `args` was changed since (see [`Unit::lookalike`]). A `time` written
-    /// quoted or escaped (`'time'`, `\time`) is marked too: it is the
-    /// program, not the shell's word.
-    pub(crate) lookalikes: Vec<bool>,
+    /// What the walk marked on each of `args`: an assignment lookalike, a
+    /// `Get-Process` listing, a word on a comma list.
+    pub(crate) arg_marks: ArgMarks,
     /// What shape the unit's program word has.
     pub(crate) form: Form,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
@@ -205,18 +202,6 @@ pub(crate) struct Unit {
     /// of its own members (`$_.Parent`, `$_ + 1`). So it is not the processes
     /// the pipeline hands it.
     pub(crate) unread_item: bool,
-    /// For a `Stop-Process`, whether each argument holds a `Get-Process` listing.
-    ///
-    /// The listing rules judge those (`-Id (Get-Process node).Id`). It is in
-    /// step with `args`. It is empty for any other unit, and for one that
-    /// lost them; then no argument counts as read this way.
-    pub(crate) listed: Vec<bool>,
-    /// For a PowerShell unit the walk reads, whether each argument goes on
-    /// the comma list of the one before it (`Set-Content a,b x`: `b`), in
-    /// step with `args`; empty for any other unit. A cmdlet is handed the
-    /// items of a list as one argument, which the words alone cannot show:
-    /// see [`Unit::list`].
-    pub(crate) joined: Vec<bool>,
     /// The values of the variables a program reads as its own arguments, by name.
     ///
     /// These are the values the line gives them where the program runs (see
@@ -251,7 +236,7 @@ pub(crate) struct Unit {
     /// Where in the caller's line it was read, when the line is read for
     /// its ranges (see [`crate::located`]); it takes no part in what the
     /// unit is.
-    pub(crate) place: Placed,
+    pub(crate) line_part: LinePart,
     /// The words its program and arguments were read from, when the line
     /// is read for its ranges (see [`crate::located::Words`]); it takes no
     /// part in what the unit is.
@@ -329,7 +314,7 @@ impl Unit {
             acts: Acts::default(),
             program,
             args,
-            lookalikes: Vec::new(),
+            arg_marks: ArgMarks::default(),
             wrappers: Vec::new(),
             stage,
             reads: Reads::Nothing,
@@ -341,34 +326,50 @@ impl Unit {
             startup: Rc::default(),
             listings: Vec::new(),
             unread_item: false,
-            listed: Vec::new(),
-            joined: Vec::new(),
             argument_variables: Noted::default(),
             depth: 0,
             names: None,
-            place: Placed::default(),
+            line_part: LinePart::default(),
             words: Worded::default(),
         }
     }
 
     /// Whether the argument at `at` reads as a `NAME=value` assignment but
-    /// is not written as one (see [`Unit::lookalikes`]): the program, where
-    /// a word that starts a command of its own steps over assignments.
+    /// is not written as one (see [`arg_marks::ArgMark::lookalike`]).
+    ///
+    /// Such a word is the program, where a word that starts a command of its
+    /// own steps over assignments.
+    ///
+    /// It is `false` for every argument when the marks were set for other
+    /// arguments than the unit has now.
     pub(crate) fn lookalike(&self, at: usize) -> bool {
-        self.lookalikes.len() == self.args.len() && self.lookalikes.get(at).copied() == Some(true)
+        self.arg_marks.lookalikes_set() == self.args.len() && self.arg_marks.at(at).lookalike
     }
 
-    /// [`Unit::lookalikes`] of what is left of the unit when its first
+    /// The lookalike marks of what is left of the unit when its first
     /// `start` arguments come off and the one at `start` is the program.
     pub(crate) fn lookalikes_after(&self, start: usize) -> Vec<bool> {
-        if self.lookalikes.len() == self.args.len() {
-            self.lookalikes
+        if self.arg_marks.lookalikes_set() == self.args.len() {
+            self.arg_marks
+                .lookalikes()
                 .get(start + 1..)
                 .unwrap_or_default()
                 .to_vec()
         } else {
             Vec::new()
         }
+    }
+
+    /// Whether the argument at `at` holds a `Get-Process` listing (see
+    /// [`arg_marks::ArgMark::listed`]).
+    pub(crate) fn listed(&self, at: usize) -> bool {
+        self.arg_marks.at(at).listed
+    }
+
+    /// Whether the unit knows which of its arguments go on a comma list:
+    /// the walk marked them, for the arguments it has now.
+    pub(crate) fn knows_lists(&self) -> bool {
+        self.arg_marks.joined_set() == self.args.len()
     }
 
     /// The comma list that `arg`, one of the unit's arguments, starts.
@@ -382,8 +383,8 @@ impl Unit {
         items.extend(
             self.args[at + 1..]
                 .iter()
-                .zip(&self.joined[at + 1..])
-                .take_while(|(_, joined)| **joined)
+                .zip(self.arg_marks.from(at + 1))
+                .take_while(|(_, mark)| mark.joined)
                 .map(|(item, _)| item),
         );
         Some(items)
@@ -393,13 +394,13 @@ impl Unit {
     /// one before it; `None` when the unit does not know its lists (see
     /// [`Unit::list`]).
     pub(crate) fn continues(&self, arg: &Arg) -> Option<bool> {
-        self.at(arg).map(|at| self.joined[at])
+        self.at(arg).map(|at| self.arg_marks.at(at).joined)
     }
 
     /// Where `arg` is among the unit's arguments, when it is one of them
     /// and the unit knows its lists.
     fn at(&self, arg: &Arg) -> Option<usize> {
-        if self.joined.len() != self.args.len() {
+        if !self.knows_lists() {
             return None;
         }
         // Found by where it sits in memory, so a long list costs one step
@@ -709,8 +710,8 @@ pub(crate) struct Write {
     pub(crate) dir: Dir,
     /// As [`Unit::hidden`].
     pub(crate) hidden: bool,
-    /// As [`Unit::place`]: the command it is on.
-    pub(crate) place: Placed,
+    /// As [`Unit::line_part`]: the command it is on.
+    pub(crate) line_part: LinePart,
     /// The word of its file, when the line is read for its ranges: by its
     /// place in [`crate::located::Placing::spots`].
     pub(crate) spot: Option<usize>,
@@ -720,13 +721,13 @@ pub(crate) struct Write {
     /// write is judged from there. But a later run of a file the line wrote
     /// has its own reading of those folders. So this write is not counted
     /// among the files written.
-    pub(crate) also: bool,
+    pub(crate) in_other_folder: bool,
     /// Whether `dir` is one of those other folders only through a value.
     ///
     /// The command as written leads somewhere that a reading with a value of
     /// a `cd` leads to as well (see [`Readings::valued_others`]). No `cd` that
     /// failed left the line there.
-    pub(crate) valued: bool,
+    pub(crate) other_folder_by_value: bool,
 }
 
 impl Write {

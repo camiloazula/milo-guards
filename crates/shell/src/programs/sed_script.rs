@@ -61,7 +61,7 @@ struct Piece {
 
 /// What the parts of one reading of a script found.
 #[derive(Default)]
-struct Found {
+struct SedEffects {
     runs: bool,
     writes: Vec<Arg>,
     reads: Vec<Arg>,
@@ -210,15 +210,15 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
         }
         before.push(count);
     }
-    let mut found: Option<Found> = None;
+    let mut found: Option<SedEffects> = None;
     for brackets in [false, true] {
-        let mut reading = Reading {
+        let mut reading = SedPass {
             chars: &chars,
             at: 0,
             brackets,
             holes: &holes,
             before: &before,
-            found: Found::default(),
+            found: SedEffects::default(),
         };
         if reading.script().is_some() {
             let one = reading.found;
@@ -284,7 +284,7 @@ fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
 }
 
 /// One reading of the joined script.
-struct Reading<'a> {
+struct SedPass<'a> {
     chars: &'a [char],
     at: usize,
     /// Whether a bracket expression holds a delimiter (BSD's and POSIX's
@@ -294,10 +294,10 @@ struct Reading<'a> {
     /// script how many expansions come before it.
     holes: &'a [String],
     before: &'a [usize],
-    found: Found,
+    found: SedEffects,
 }
 
-impl Reading<'_> {
+impl SedPass<'_> {
     fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }

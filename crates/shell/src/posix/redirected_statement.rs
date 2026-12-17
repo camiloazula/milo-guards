@@ -9,7 +9,7 @@ use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
 use crate::posix::node_kinds;
-use crate::unit::{OpensBefore, OpensFrom, Split, Stage, Written};
+use crate::unit::{OpensBefore, OpensFrom, RedirectForm, Split, Stage};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -319,7 +319,7 @@ impl Walker<'_> {
         {
             if let Some((target, input)) = self.file_redirect(child) {
                 let file = self.file_word(child);
-                let written = Written {
+                let written = RedirectForm {
                     placed: opened_on.clone(),
                     ..self.written(child, on)
                 };
@@ -329,7 +329,7 @@ impl Walker<'_> {
                 self.split.feed(own.clone(), text);
             }
             if self.opens_no_file(child) {
-                let written = Written {
+                let written = RedirectForm {
                     placed: opened_on.clone(),
                     ..self.written(child, on)
                 };

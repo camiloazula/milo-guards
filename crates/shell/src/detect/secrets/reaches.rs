@@ -6,7 +6,7 @@ use crate::unit::{has_flag, Arg, Unit};
 use crate::Shell;
 
 /// Where a read is made from.
-pub(super) struct Scope<'a> {
+pub(super) struct ReadOrigin<'a> {
     pub(super) shell: Shell,
     pub(super) dir: Option<&'a Arg>,
     pub(super) hidden: bool,
@@ -18,7 +18,7 @@ pub(super) struct Scope<'a> {
 /// given, and for what `find` found. With `found`, the place is one of the
 /// files it walked to, so the folder it started from is the place's parent.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Reach {
+pub(super) struct WalkReach {
     pub(super) recursive: bool,
     pub(super) found: bool,
     /// Whether the program opens what it finds through the links it meets

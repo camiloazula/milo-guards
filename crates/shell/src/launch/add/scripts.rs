@@ -181,7 +181,7 @@ pub(super) fn add_plain(
 
 /// Which reading of a script a `sh` is given is made.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reading {
+pub(super) enum ScriptReading {
     /// The first, as bash or any other shell reads it.
     First,
     /// The second, as dash reads it (see [`both_readings`]).
@@ -193,8 +193,8 @@ pub(super) enum Reading {
 /// reading (`second`) of what a `sh` is given (see [`both_readings`]). Any
 /// other shell has the word, and what is not a shell (`eval`, `trap`) runs
 /// its script where it stands (`outer`).
-pub(super) fn time_is_program(key: &str, outer: bool, reading: Reading) -> bool {
-    let second = reading == Reading::Second;
+pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) -> bool {
+    let second = reading == ScriptReading::Second;
     match ShellFamily::of(key) {
         Some(ShellFamily::Dash) if !key.starts_with("posh") => true,
         Some(ShellFamily::Ash) => true,
@@ -224,9 +224,9 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
         key,
         outer.plain,
         if plain {
-            Reading::Second
+            ScriptReading::Second
         } else {
-            Reading::First
+            ScriptReading::First
         },
     );
     outer
