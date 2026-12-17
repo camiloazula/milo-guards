@@ -185,60 +185,64 @@ pub(super) fn mapped(program: Launch) -> Launch {
     }
 }
 
+/// The options of `bwrap` that take one value.
+const BWRAP_ONE: [&str; 33] = [
+    "--args",
+    "--argv0",
+    "--userns",
+    "--userns2",
+    "--pidns",
+    "--uid",
+    "--gid",
+    "--hostname",
+    "--chdir",
+    "--unsetenv",
+    "--lock-file",
+    "--sync-fd",
+    "--remount-ro",
+    "--overlay-src",
+    "--tmp-overlay",
+    "--ro-overlay",
+    "--exec-label",
+    "--file-label",
+    "--proc",
+    "--dev",
+    "--tmpfs",
+    "--mqueue",
+    "--dir",
+    "--seccomp",
+    "--add-seccomp-fd",
+    "--block-fd",
+    "--userns-block-fd",
+    "--info-fd",
+    "--json-status-fd",
+    "--cap-add",
+    "--cap-drop",
+    "--perms",
+    "--size",
+];
+
+/// The options of `bwrap` that take two values.
+const BWRAP_TWO: [&str; 14] = [
+    "--setenv",
+    "--bind",
+    "--bind-try",
+    "--dev-bind",
+    "--dev-bind-try",
+    "--ro-bind",
+    "--ro-bind-try",
+    "--bind-fd",
+    "--ro-bind-fd",
+    "--file",
+    "--bind-data",
+    "--ro-bind-data",
+    "--symlink",
+    "--chmod",
+];
+
 /// `bwrap [OPTIONS] PROGRAM…`: its options take none, one, two or three
 /// values; past one it does not know, where the program starts is not read.
 pub(super) fn bwrap(args: &[Arg]) -> Launch {
-    const ONE: [&str; 33] = [
-        "--args",
-        "--argv0",
-        "--userns",
-        "--userns2",
-        "--pidns",
-        "--uid",
-        "--gid",
-        "--hostname",
-        "--chdir",
-        "--unsetenv",
-        "--lock-file",
-        "--sync-fd",
-        "--remount-ro",
-        "--overlay-src",
-        "--tmp-overlay",
-        "--ro-overlay",
-        "--exec-label",
-        "--file-label",
-        "--proc",
-        "--dev",
-        "--tmpfs",
-        "--mqueue",
-        "--dir",
-        "--seccomp",
-        "--add-seccomp-fd",
-        "--block-fd",
-        "--userns-block-fd",
-        "--info-fd",
-        "--json-status-fd",
-        "--cap-add",
-        "--cap-drop",
-        "--perms",
-        "--size",
-    ];
-    const TWO: [&str; 14] = [
-        "--setenv",
-        "--bind",
-        "--bind-try",
-        "--dev-bind",
-        "--dev-bind-try",
-        "--ro-bind",
-        "--ro-bind-try",
-        "--bind-fd",
-        "--ro-bind-fd",
-        "--file",
-        "--bind-data",
-        "--ro-bind-data",
-        "--symlink",
-        "--chmod",
-    ];
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
@@ -247,8 +251,8 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
         at += match text {
             "--" => return mapped(runs(args, Some(at + 1))),
             _ if !text.starts_with("--") => return mapped(runs(args, Some(at))),
-            _ if ONE.contains(&text) => 2,
-            _ if TWO.contains(&text) => 3,
+            _ if BWRAP_ONE.contains(&text) => 2,
+            _ if BWRAP_TWO.contains(&text) => 3,
             "--overlay" => 4,
             _ if text.starts_with("--unshare-")
                 || text.starts_with("--share-")

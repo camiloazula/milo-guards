@@ -87,97 +87,106 @@ pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     let word = word?;
     let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
     let mut iter = rest[at + 1..].iter().peekable();
-    // The word after an option that may have a value, when it is not an
-    // option itself (`-g FILE`).
-    fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
-        match iter.peek() {
-            Some(next) if next.known().is_none_or(|text| !text.starts_with('-')) => {
-                iter.next().cloned()
-            }
-            _ => None,
-        }
-    }
     match gem_command(word.known()?)? {
         // `install` and `update` read the gems a file lists with `-g`, which
         // is read as OptionParser reads it: in a bundle (`-Ng FILE`), joined
         // (`-gFILE`), by a start of its long name (`--fil`).
-        "install" | "update" => {
-            let mut flagged = false;
-            let mut file = None;
-            while let Some(arg) = iter.next() {
-                let Some(text) = arg.known() else { continue };
-                if text == "--" {
-                    break;
-                }
-                if let Some(long) = text.strip_prefix("--") {
-                    let (name, joined) = long
-                        .split_once('=')
-                        .map_or((long, None), |(name, joined)| (name, Some(joined)));
-                    if name.len() >= 2 && "file".starts_with(name) {
-                        flagged = true;
-                        file = joined
-                            .map(|joined| Arg::Known(joined.to_string()))
-                            .or_else(|| placed(&mut iter));
-                    } else if joined.is_none() && GEM_FILE_VALUES.contains(&text) {
-                        iter.next();
-                    }
-                } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
-                    for (at, letter) in bundle.char_indices() {
-                        let after = &bundle[at + letter.len_utf8()..];
-                        match letter {
-                            'g' => {
-                                flagged = true;
-                                file = if after.is_empty() {
-                                    placed(&mut iter)
-                                } else {
-                                    Some(Arg::Known(after.to_string()))
-                                };
-                                break;
-                            }
-                            'i' | 'n' | 'v' | 's' | 'P' | 'C' => {
-                                if after.is_empty() {
-                                    iter.next();
-                                }
-                                break;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            // `-g` alone is the `Gemfile` of the folder the line runs in.
-            flagged.then(|| file.unwrap_or_else(|| Arg::Known("Gemfile".to_string())))
-        }
+        "install" | "update" => file_to_install(&mut iter),
         // `build` evaluates the gemspec it is given, the one of the folder
         // when none (RubyGems 3.4 builds it from `-C DIR`).
-        "build" => {
-            let mut dir = None;
-            let mut operand = None;
-            while let Some(arg) = iter.next() {
-                match arg.known() {
-                    Some("-C") => dir = iter.next().cloned(),
-                    Some(text) if text.starts_with("-C") => {
-                        dir = Some(Arg::Known(text[2..].to_string()));
-                    }
-                    Some(text) if GEM_FILE_VALUES.contains(&text) => {
-                        iter.next();
-                    }
-                    Some(text) if text.starts_with('-') => {}
-                    _ => {
-                        operand.get_or_insert_with(|| arg.clone());
-                    }
-                }
-            }
-            match (dir, operand) {
-                (Some(dir), _) => Some(match dir.known() {
-                    Some(text) => Arg::Known(format!("{}/gemspec", text.trim_end_matches('/'))),
-                    None => dir,
-                }),
-                (None, Some(file)) => Some(file),
-                (None, None) => Some(Arg::Known("Gemfile".to_string())),
-            }
+        "build" => Some(gemspec_to_build(&mut iter)),
+        _ => None,
+    }
+}
+
+/// The word after an option that may have a value, when it is not an
+/// option itself (`-g FILE`).
+fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
+    match iter.peek() {
+        Some(next) if next.known().is_none_or(|text| !text.starts_with('-')) => {
+            iter.next().cloned()
         }
         _ => None,
+    }
+}
+
+/// The file of gems `gem install` or `gem update` reads with `-g`, from
+/// the words after the command in `iter`.
+fn file_to_install(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
+    let mut flagged = false;
+    let mut file = None;
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else { continue };
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, joined) = long
+                .split_once('=')
+                .map_or((long, None), |(name, joined)| (name, Some(joined)));
+            if name.len() >= 2 && "file".starts_with(name) {
+                flagged = true;
+                file = joined
+                    .map(|joined| Arg::Known(joined.to_string()))
+                    .or_else(|| placed(iter));
+            } else if joined.is_none() && GEM_FILE_VALUES.contains(&text) {
+                iter.next();
+            }
+        } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
+            for (at, letter) in bundle.char_indices() {
+                let after = &bundle[at + letter.len_utf8()..];
+                match letter {
+                    'g' => {
+                        flagged = true;
+                        file = if after.is_empty() {
+                            placed(iter)
+                        } else {
+                            Some(Arg::Known(after.to_string()))
+                        };
+                        break;
+                    }
+                    'i' | 'n' | 'v' | 's' | 'P' | 'C' => {
+                        if after.is_empty() {
+                            iter.next();
+                        }
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    // `-g` alone is the `Gemfile` of the folder the line runs in.
+    flagged.then(|| file.unwrap_or_else(|| Arg::Known("Gemfile".to_string())))
+}
+
+/// The gemspec `gem build` evaluates, from the words after the command in
+/// `iter`.
+fn gemspec_to_build(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Arg {
+    let mut dir = None;
+    let mut operand = None;
+    while let Some(arg) = iter.next() {
+        match arg.known() {
+            Some("-C") => dir = iter.next().cloned(),
+            Some(text) if text.starts_with("-C") => {
+                dir = Some(Arg::Known(text[2..].to_string()));
+            }
+            Some(text) if GEM_FILE_VALUES.contains(&text) => {
+                iter.next();
+            }
+            Some(text) if text.starts_with('-') => {}
+            _ => {
+                operand.get_or_insert_with(|| arg.clone());
+            }
+        }
+    }
+    match (dir, operand) {
+        (Some(dir), _) => match dir.known() {
+            Some(text) => Arg::Known(format!("{}/gemspec", text.trim_end_matches('/'))),
+            None => dir,
+        },
+        (None, Some(file)) => file,
+        (None, None) => Arg::Known("Gemfile".to_string()),
     }
 }
 

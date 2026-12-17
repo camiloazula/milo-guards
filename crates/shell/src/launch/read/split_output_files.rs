@@ -170,44 +170,57 @@ pub(super) fn formatted_suffixes(format: &str) -> Option<(Vec<String>, String)> 
     let literal = |text: &str| text.replace("%%", "%");
     let names = (0..MOST_PIECES)
         .map(|number| {
-            let mut digits = match conversion {
-                'o' => format!("{number:o}"),
-                'x' => format!("{number:x}"),
-                'X' => format!("{number:X}"),
-                _ => number.to_string(),
-            };
-            if let Some(precision) = precision {
-                if precision == 0 && number == 0 {
-                    digits.clear();
-                }
-                while digits.len() < precision.min(64) {
-                    digits.insert(0, '0');
-                }
-            }
-            if flags.contains('#') && number != 0 {
-                match conversion {
-                    'x' => digits.insert_str(0, "0x"),
-                    'X' => digits.insert_str(0, "0X"),
-                    'o' => digits.insert(0, '0'),
-                    _ => {}
-                }
-            }
-            if flags.contains('+') && "di".contains(conversion) {
-                digits.insert(0, '+');
-            }
-            while digits.len() < width {
-                if flags.contains('-') {
-                    digits.push(' ');
-                } else if flags.contains('0') && precision.is_none() {
-                    digits.insert(0, '0');
-                } else {
-                    digits.insert(0, ' ');
-                }
-            }
+            let digits = formatted_number(number, conversion, flags, precision, width);
             format!("{}{digits}{}", literal(before), literal(after))
         })
         .collect();
     Some((names, format!("{}*{}", literal(before), literal(after))))
+}
+
+/// The text a `printf` integer `conversion`, with its `flags`, `precision`
+/// and `width`, gives `number`.
+fn formatted_number(
+    number: usize,
+    conversion: char,
+    flags: &str,
+    precision: Option<usize>,
+    width: usize,
+) -> String {
+    let mut digits = match conversion {
+        'o' => format!("{number:o}"),
+        'x' => format!("{number:x}"),
+        'X' => format!("{number:X}"),
+        _ => number.to_string(),
+    };
+    if let Some(precision) = precision {
+        if precision == 0 && number == 0 {
+            digits.clear();
+        }
+        while digits.len() < precision.min(64) {
+            digits.insert(0, '0');
+        }
+    }
+    if flags.contains('#') && number != 0 {
+        match conversion {
+            'x' => digits.insert_str(0, "0x"),
+            'X' => digits.insert_str(0, "0X"),
+            'o' => digits.insert(0, '0'),
+            _ => {}
+        }
+    }
+    if flags.contains('+') && "di".contains(conversion) {
+        digits.insert(0, '+');
+    }
+    while digits.len() < width {
+        if flags.contains('-') {
+            digits.push(' ');
+        } else if flags.contains('0') && precision.is_none() {
+            digits.insert(0, '0');
+        } else {
+            digits.insert(0, ' ');
+        }
+    }
+    digits
 }
 
 /// What the options `-d`, `-x`, `--numeric-suffixes` and `--hex-suffixes` of
@@ -251,30 +264,7 @@ pub(super) fn piece_suffixes(
     // numbers or hex digits, and one with a FROM says where they start, which
     // it checks against the digits it allows then. One without a FROM leaves
     // the FROM an earlier option gave.
-    let mut numbering = Numbering::default();
-    for text in args.iter().filter_map(Arg::known) {
-        if text == "--" {
-            break;
-        }
-        if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            match unit::long_named(name, &SPLIT_ALL) {
-                Some("numeric-suffixes") => numbering.set(false, value),
-                Some("hex-suffixes") => numbering.set(true, value),
-                _ => {}
-            }
-        } else if text.len() > 1 && text.starts_with('-') {
-            for letter in text[1..].chars().take_while(|c| !valued.contains(*c)) {
-                match letter {
-                    'd' => numbering.set(false, None),
-                    'x' => numbering.set(true, None),
-                    _ => {}
-                }
-            }
-        }
-    }
+    let numbering = read_numbering(args, valued);
     // A FROM refused when it was given writes no piece.
     if numbering.refused {
         return None;
@@ -314,18 +304,7 @@ pub(super) fn piece_suffixes(
     // one of them to the output, and no file.
     let mut count = None;
     if !csplit {
-        if let Some(text) = piece_option(key, args, "n", "number").pop() {
-            if let Some(text) = text.known() {
-                let number = text
-                    .strip_prefix("l/")
-                    .or_else(|| text.strip_prefix("r/"))
-                    .unwrap_or(text);
-                if number.contains('/') {
-                    return None;
-                }
-                count = number.parse::<usize>().ok();
-            }
-        }
+        count = split_count(key, args).ok()?;
     }
     let wanted = match count {
         Some(count) => count.min(room.saturating_sub(start)),
@@ -346,6 +325,54 @@ pub(super) fn piece_suffixes(
         })
         .collect();
     Some((suffixes, complete, width, extra))
+}
+
+/// How `split`'s options say its pieces are numbered, read in order.
+fn read_numbering<'a>(args: &'a [Arg], valued: &str) -> Numbering<'a> {
+    let mut numbering = Numbering::default();
+    for text in args.iter().filter_map(Arg::known) {
+        if text == "--" {
+            break;
+        }
+        if let Some(long) = text.strip_prefix("--") {
+            let (name, value) = long
+                .split_once('=')
+                .map_or((long, None), |(name, value)| (name, Some(value)));
+            match unit::long_named(name, &SPLIT_ALL) {
+                Some("numeric-suffixes") => numbering.set(false, value),
+                Some("hex-suffixes") => numbering.set(true, value),
+                _ => {}
+            }
+        } else if text.len() > 1 && text.starts_with('-') {
+            for letter in text[1..].chars().take_while(|c| !valued.contains(*c)) {
+                match letter {
+                    'd' => numbering.set(false, None),
+                    'x' => numbering.set(true, None),
+                    _ => {}
+                }
+            }
+        }
+    }
+    numbering
+}
+
+/// The number of pieces `split -n` asks for, if it names one it reads; an
+/// error when they go to the output (`-n K/N`).
+fn split_count(key: &str, args: &[Arg]) -> Result<Option<usize>, ()> {
+    let mut count = None;
+    if let Some(text) = piece_option(key, args, "n", "number").pop() {
+        if let Some(text) = text.known() {
+            let number = text
+                .strip_prefix("l/")
+                .or_else(|| text.strip_prefix("r/"))
+                .unwrap_or(text);
+            if number.contains('/') {
+                return Err(());
+            }
+            count = number.parse::<usize>().ok();
+        }
+    }
+    Ok(count)
 }
 
 /// The most pieces `csplit` makes from its patterns: one more than the
