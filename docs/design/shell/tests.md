@@ -2,6 +2,10 @@
 
 Part of [the shell guard's design](../shell.md).
 
+This page is about the tests of the shell guard.
+It covers the case files and the agreement checks, the test files, and which file holds a rule's cases.
+It ends with what the tests hold the guard to: no panics, safe verdicts it must earn, time and work, and the limits.
+
 ## The case files
 
 A case is one line and the answer it must get: safe, or the rules it must
@@ -93,8 +97,8 @@ Some cases of this guard live elsewhere:
 
 Notes on a few files:
 
-- `tests/inline_off.rs` starts with `#![cfg(...)]`. `tests/cases.rs` does
-  not count a line of it as a repeat of the same line with the same answer
+- `tests/inline_off.rs` starts with `#![cfg(...)]`. The file `tests/cases.rs`
+  does not count a line of it as a repeat of the same line with the same answer
   in a case file of the other build.
 - `tests/names.rs` writes the expected names as a `match` with no fallback
   arm. A new rule does not compile until it is named there.
@@ -152,152 +156,224 @@ shells. A file named here without `.cases` is `tests/cases/<name>.cases`.
 
 Each promise below names the file that holds it.
 
-- **Never panics, and `judge`, `effect` and `explain` agree.** (The wide run
-  is `wide_random_lines_never_panic_and_stay_quick` in `tests/timing/`;
-  `tests/robust/` keeps the narrower `random_lines_never_panic`.) Thousands of
-  seeded random lines (a small linear congruential generator, so a failure
-  names its seed) joined from a wide set of pieces: quotes, substitutions and
-  brackets left open, here-documents with no end, here-strings, NUL, a line cut
-  through a character or with bytes no text holds read back lossily, and
-  PowerShell and cmd metacharacters. The same noise goes through `effect` and
-  `explain`, which must agree with `judge`.
-- **A line left open is risky, and a delete is never safe.** (In
-  `tests/limits/`.) Safe is a verdict the guard has to earn, so the tests say
-  what a safe line may be, apart from the guard. A line of plain words,
-  separators and one delete (written for the shell) is never safe: nothing in it
-  can make the delete inert. A line of plain words that ends in a quote,
-  substitution, bracket or here-document left open, or an operator with nothing
-  after it, is never safe either, unless its shell reads that ending as a plain
-  word: the test keeps a list of those per shell (cmd has no single quotes or
-  backticks; PowerShell's grammar reads `<<` as a word, but PowerShell refuses a
-  `<`, so the guard calls the line unreadable and it is not on the list), and a
-  table pins both sides. That a line is read at all is not the claim: a program
-  the guard does not know is safe.
-- **A line too long or too nested comes back unreadable** (and `Unknown` for
-  `effect`). (In `tests/robust/`; `tests/limits/` measures where the edges
-  are.)
-- **The time.** (In `tests/timing/`, and only there: no other test file
-  reads the clock. It runs its tests one at a time, in a binary of its own,
-  and `just timing` runs that binary alone, so no heavy test shares the
-  machine with a clock; in CI it is a job of its own, `timing`, apart from the
-  deterministic `verify`. A test that checked both an answer and a time is two:
-  the answer beside the rules it checks, in every build, and the time here,
-  with the line made once in `tests/common/lines.rs`.) Every test that reads
-  the clock runs in the optimized build of `just timing` only, and is ignored
-  in the instrumented build of `just coverage` and the debug build of `just
-  test`, which are several times slower. A fixed bound leaves room for a
-  machine several times slower and busy with another gate: about ten times
-  what an optimized build takes here. A shape that must be read in time that
-  grows with its length is checked by comparing two lengths
-  (`assert_linear`), not one length against a fixed bound, so a slow or busy
-  machine, which slows both, does not fail it. A shape read only to a count,
-  such as `pwsh -wd:x …` or a stage that feeds many clients, comes back early
-  past the count, so its longer line may be the quicker; `assert_linear`
-  fails on that, and the shape is held instead at each of several lengths,
-  below and past the count, to the line four times as long taking at most
-  ten times as long (`steady_by`), which a machine's speed cancels out of
-  too; a stage that feeds many clients is held to a fixed bound at each
-  length (`assert_within`). A fixed bound keeps
-  at least four times room over what an optimized build takes here with
-  another gate running beside it; a row that comes past half of its bound on
-  GitHub's runner, or ever failed there, is held to how its time grows or to
-  a count of work instead, never given a wider bound. Each timed row prints
-  its share of its bound, and `just timing` shows it, so the timing job's log
-  holds every row's margin on the runner. The worst of the
-  random lines classifies within 500 ms. A line at the length limit in each
-  of twenty shapes in each shell (a chain, a pipeline and a conjunction with
-  each shell's own separator: `;` is no separator in cmd, `&` is), and the
-  shapes that once stalled a grammar or a rule, are each held to the time of
-  the same shape a quarter as long (with `judge` and `effect` together
-  for the first); the ones PowerShell or a grammar's log reads only to a
-  count (brackets left open, the noise it recovers from at every token) are
-  held to how their time grows at each of five lengths from 1 KB, each
-  against the line four times as long (`Stops`). At the
-  length limit the slowest, `Set-Content @p` after a table it binds, takes
-  most of a second in an optimized build on a busy machine, and most are far
-  quicker. The lines `tests/robust/` judges are timed with `explain` and the
-  drawing of its tree too, each held to the bound: for a shape that grows to
-  fill the line, a line of 64 KB against one of 16 KB; for a line whose time
-  its length does not set (traps nested 26 deep, redirects over many units),
-  a fixed bound with at least four times room; for wrappers read only to a
-  count, `steady_by`. Lines that made `find -exec` build
-  gigabytes (a place of 25,000 bytes and an argument of 17,000 `{}`), and
-  ones of several levels, are held to 2 s at the length limit, which an
-  optimized build here takes a tenth of or less, as are `parallel` lines that
-  would build megabytes of jobs and the other wrappers that read their words
-  as a command (`wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`,
-  `limactl shell`, `sem`, the secret runners).
-  Lines of assignments of `$RANDOM` (`D=/x/$RANDOM; ` and `ZIPOPT=-q$RANDOM; `
-  repeated), and of values of a variable a program reads with a command after
-  each, so that every command asks which library the line made it load (a
-  `GIT_SSH_COMMAND` appended where it may not run, `PAGER=a0; ls; PAGER=a1; ls;`),
-  are held to linear time.
-  PowerShell lines that use a name the line sets as an alias, to a hundred
-  commands or to one, in every command after it, are held to linear time.
-  A folder of half the line after a `cd` (literal, through a variable, in a
-  double-quoted string, after `|| true`, with `touch`, `cat`, a script and a
-  function called after it) and commands in the other half are held to
-  linear time and, in `tests/memory.rs`, to 64 MB. Loops with a `cd`, and function bodies a `cd` comes after, are
-  held to linear time: one after another, a hundred deep around a long body,
-  a function called after `cd`s to many folders, and a `TRAPEXIT` function
-  after many `cd`s that may fail. cmd lines with the `'VBS` marker, read once
-  as a comment and once more as the command (markers after spaces, after
-  tabs, after quoted words, and with a caret already), are held to linear
-  time.
-- **The work a grammar is let do.** (In `tests/lexer_budget.rs`, in every
-  build.) A line cmd's grammar reads in quadratic time below the budget the
-  guard stops it at is held to the count the budget is, not to the clock.
-  The rows, each repeated to fill the line: cmd's statements after a `;` or
-  a `&` (`cd x; echo y > NUL; `, `echo y > NUL; ` and `echo y & `), whose
-  grammar reads on to the end of the line at the start of each statement,
-  only to return the command word (the `'VBS` branch of its `comment` token
-  can start at any command word, and only a line break ends it); `echo `
-  then `$((1<<2)); echo `, and `for %%i in (a) do `, which grow the same way;
-  and `@`, `()` and `(echo) `, which reach the budget by 2 to 4 KB. Each
-  costs the rest of the line at each statement or token until `MAX_LEXED`
-  stops it, at 4 to 16 KB; the guard cannot read less of such a line without
-  changing its tree, and so its answers. Their time measured the machine,
-  not the guard: GitHub's runner took about twenty times as long as this
-  machine on `cd x; echo y > NUL; `, against two to four times on lines read
-  in linear time, and failed a 250 ms bound that left ten times room here;
-  the other rows hand the lexer as much, and were never timed there, since
-  the timed table stopped at its first failing row (it now names every
-  one). The count is the bytes the grammar's lexer is handed for the line,
-  which the guard keeps to enforce the budget, so it is the same number on
-  every machine. At each of seven lengths from 1 KB to the limit the bytes
-  handed stay within `MAX_LEXED` times the text parsed plus `MAX_LEXED_BASE`
-  (and the one piece a parse reads past it before it stops) and within a
-  written ceiling (6,292,000 bytes, the budget of today at the length
-  limit), so a raise of either constant fails it; the line is stopped
-  ("takes too long to read") only past the budget, and the answer is pinned.
-  The POSIX grammar's shapes that reach the same budget (`>`, `<`, `()`,
-  `f() ` and `(echo) ` among them) stay timed until the runner shows them out
-  of line with the machine. PowerShell's `${` left open and nested was
-  timed too, and failed the 250 ms bound on the runner alone: about 263 ms
-  at 312 deep, against 9 ms here. It does not reach the budget: its lexer
-  is handed the nest hundreds of times over (379,199 bytes for a line of
-  800 at 400 deep), and what bounds that is the recoveries counted
-  (`MAX_RECOVERIES`, from 256 deep) and the depth past which a nest is
-  refused unread, together. The row is held to the exact bytes handed at
-  nine depths, with the answer pinned at each (read whole with an error up
-  to 255 deep, stopped from 256, refused past 400), and so are the
-  costliest neighbours found at 400 deep, `${` followed by a space, a
-  name, a `;` or a `|`, the last handed 1,182,355 bytes for 1,200: a
-  change to either limit, or a grammar that hands more, fails there. The
-  time of such a line is not held anywhere: by the row's ratio the last
-  would take the runner most of a second, which is an estimate. The count is read through
-  `milo_guards_shell::testing`, behind the crate's `__testing` feature, which
-  only its own tests turn on (a dev-dependency on itself): it reads the
-  counts the guard keeps anyway, changes nothing the guard answers, and is
-  not for callers (hidden from the docs, and it may change without notice).
-- **The limits.** (In `tests/limits/`, another binary of its own, for the
-  same reason: each search reads many long lines.) The table above, found by measuring and held on both sides:
-  the longest line, the deepest bracket nesting for each opener in each shell,
-  the most shells in shells, wrappers in front of a program, finds in finds,
-  here-documents started on a line, the `find -exec` work (in places, at a
-  fixed weight), the jobs, sources and bytes `parallel` builds, brackets still open and cmd's `&` and `|` that still read:
-  the last two inside a string, where the grammar sees no nesting, so the count
-  alone is measured. One past each is unreadable, so a later
-  change to a limit, or to how deep a grammar nests, fails loudly. `find`s
-  eight places wide and sixteen deep, and five thousand deep, are unreadable
-  and return at once.
+### Never panics, and `judge`, `effect` and `explain` agree
+
+**Never panics, and `judge`, `effect` and `explain` agree.**
+The wide run is `wide_random_lines_never_panic_and_stay_quick` in `tests/timing/`.
+`tests/robust/` keeps the narrower `random_lines_never_panic`.
+
+They use thousands of seeded random lines.
+The generator is a small linear congruential one, so a failure names its seed.
+The lines are joined from a wide set of pieces:
+
+- quotes, substitutions and brackets left open;
+- here-documents with no end, and here-strings;
+- NUL;
+- a line cut through a character, or with bytes no text holds, read back lossily;
+- PowerShell and cmd metacharacters.
+
+The same noise goes through `effect` and `explain`, which must agree with `judge`.
+
+### A line left open is risky, and a delete is never safe
+
+**A line left open is risky, and a delete is never safe.** (In `tests/limits/`.)
+Safe is a verdict the guard has to earn.
+So the tests say what a safe line may be, apart from the guard.
+
+A line of plain words, separators and one delete, written for the shell, is never safe.
+Nothing in it can make the delete inert.
+
+A line of plain words with one of these endings is never safe either:
+
+- a quote, substitution, bracket or here-document left open;
+- an operator with nothing after it.
+
+The exception is an ending its shell reads as a plain word.
+The test keeps a list of those per shell, and a table pins both sides.
+cmd has no single quotes or backticks.
+PowerShell's grammar reads `<<` as a word.
+But PowerShell refuses a `<`, so the guard calls the line unreadable, and it is not on the list.
+
+That a line is read at all is not the claim: a program the guard does not know is safe.
+
+### A line too long or too nested comes back unreadable
+
+**A line too long or too nested comes back unreadable**, and `Unknown` for `effect`.
+That is held in `tests/robust/`.
+`tests/limits/` measures where the edges are.
+
+### The time
+
+**The time.** This is held in `tests/timing/`, and only there: no other test file reads the clock.
+
+How the timing tests run:
+
+- `tests/timing/` runs its tests one at a time, in a binary of its own.
+- `just timing` runs that binary alone, so no heavy test shares the machine with a clock.
+- In CI it is a job of its own, `timing`, apart from the deterministic `verify`.
+- A test that checked both an answer and a time is two. The answer is beside the rules it checks, in every build. The time is here, with the line made once in `tests/common/lines.rs`.
+- Every test that reads the clock runs in the optimized build of `just timing` only.
+- It is ignored in the instrumented build of `just coverage` and the debug build of `just test`, which are several times slower.
+
+#### Kinds of bound
+
+A fixed bound leaves room for a machine several times slower and busy with another gate.
+That is about ten times what an optimized build takes here.
+
+A shape that must be read in time that grows with its length is checked by comparing two lengths (`assert_linear`).
+It is not checked as one length against a fixed bound.
+So a slow or busy machine, which slows both, does not fail it.
+
+Some shapes are read only to a count, such as `pwsh -wd:x …` or a stage that feeds many clients.
+They come back early past the count, so their longer line may be the quicker.
+`assert_linear` fails on that.
+So the shape is held instead at each of several lengths, below and past the count.
+The line four times as long must take at most ten times as long (`steady_by`).
+A machine's speed cancels out of that too.
+A stage that feeds many clients is held to a fixed bound at each length (`assert_within`).
+
+A fixed bound keeps at least four times room over what an optimized build takes here, with another gate running beside it.
+A row may come past half of its bound on GitHub's runner, or fail there.
+Then it is held to how its time grows, or to a count of work instead.
+It is never given a wider bound.
+
+Each timed row prints its share of its bound, and `just timing` shows it.
+So the timing job's log holds every row's margin on the runner.
+
+#### What is timed
+
+The worst of the random lines classifies within 500 ms.
+
+There are twenty shapes in each shell, each at the length limit.
+They include a chain, a pipeline and a conjunction, with each shell's own separator.
+In cmd, `;` is no separator, and `&` is.
+They also include the shapes that have stalled a grammar or a rule.
+Each is held to the time of the same shape a quarter as long.
+For the first, that is `judge` and `effect` together.
+
+PowerShell or a grammar's log reads some shapes only to a count.
+Those are brackets left open, and the noise it recovers from at every token.
+They are held to how their time grows at each of five lengths from 1 KB.
+Each is held against the line four times as long (`Stops`).
+
+At the length limit, the slowest is `Set-Content @p` after a table it binds.
+It takes most of a second in an optimized build on a busy machine.
+Most are far quicker.
+
+The lines `tests/robust/` judges are timed with `explain` and the drawing of its tree too.
+Each is held to its bound:
+
+- for a shape that grows to fill the line, a line of 64 KB against one of 16 KB;
+- for a line whose time its length does not set (traps nested 26 deep, redirects over many units), a fixed bound with at least four times room;
+- for wrappers read only to a count, `steady_by`.
+
+Some lines could make `find -exec` build gigabytes, such as a place of 25,000 bytes and an argument of 17,000 `{}`.
+They, and ones of several levels, are held to 2 s at the length limit.
+An optimized build here takes a tenth of that, or less.
+The same bound holds these:
+
+- `parallel` lines that would build megabytes of jobs;
+- the other wrappers that read their words as a command: `wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`, `limactl shell`, `sem`, and the secret runners.
+
+These are held to linear time:
+
+- Lines of assignments of `$RANDOM`: `D=/x/$RANDOM; ` and `ZIPOPT=-q$RANDOM; ` repeated.
+- Lines of values of a variable a program reads, with a command after each. So every command asks which library the line made it load. Examples are a `GIT_SSH_COMMAND` appended where it may not run, and `PAGER=a0; ls; PAGER=a1; ls;`.
+- PowerShell lines that use a name the line sets as an alias, in every command after it. The alias may be to a hundred commands, or to one.
+- A folder of half the line after a `cd`, and commands in the other half. The `cd` may be literal, through a variable, in a double-quoted string, or after `|| true`. It may come with `touch`, `cat`, a script, and a function called after it. `tests/memory.rs` also holds these to 64 MB.
+- Loops with a `cd`, and function bodies a `cd` comes after. That is one after another, a hundred deep around a long body, and a function called after `cd`s to many folders. It is also a `TRAPEXIT` function after many `cd`s that may fail.
+- cmd lines with the `'VBS` marker, read once as a comment and once more as the command. The markers come after spaces, after tabs, after quoted words, and with a caret already.
+
+### The work a grammar is let do
+
+**The work a grammar is let do.** This is held in `tests/lexer_budget.rs`, in every build.
+
+Some lines cmd's grammar reads in quadratic time, below the budget the guard stops it at.
+Each is held to the count the budget is, not to the clock.
+
+#### The rows
+
+The rows are these, each repeated to fill the line:
+
+- cmd's statements after a `;` or a `&` (`cd x; echo y > NUL; `, `echo y > NUL; ` and `echo y & `). The grammar reads on to the end of the line at the start of each statement, only to return the command word. The `'VBS` branch of its `comment` token can start at any command word, and only a line break ends it;
+- `echo ` then `$((1<<2)); echo `, and `for %%i in (a) do `, which grow the same way;
+- `@`, `()` and `(echo) `, which reach the budget by 2 to 4 KB.
+
+Each costs the rest of the line at each statement or token, until `MAX_LEXED` stops it, at 4 to 16 KB.
+The guard cannot read less of such a line without changing its tree, and so its answers.
+
+#### Why a count and not the clock
+
+The time of these lines measures the machine, not the guard.
+GitHub's runner takes about twenty times as long as this machine on `cd x; echo y > NUL; `.
+On lines read in linear time it takes two to four times as long.
+So it failed a 250 ms bound that left ten times room here.
+The other rows hand the lexer as much, and were never timed there.
+The timed table stopped at its first failing row; it now names every one.
+
+The count is the bytes the grammar's lexer is handed for the line.
+The guard keeps that count to enforce the budget, so it is the same number on every machine.
+
+#### What the count is held to
+
+At each of seven lengths, from 1 KB to the limit, the bytes handed stay within two bounds:
+
+- `MAX_LEXED` times the text parsed, plus `MAX_LEXED_BASE`, and the one piece a parse reads past it before it stops;
+- a written ceiling: 6,292,000 bytes, the budget of today at the length limit.
+
+So a raise of either constant fails it.
+The line is stopped ("takes too long to read") only past the budget, and the answer is pinned.
+
+The POSIX grammar's shapes that reach the same budget stay timed, until the runner shows them out of line with the machine.
+They include `>`, `<`, `()`, `f() ` and `(echo) `.
+
+#### PowerShell's `${` left open
+
+PowerShell's `${` left open and nested was timed too.
+It failed the 250 ms bound on the runner alone: about 263 ms at 312 deep, against 9 ms here.
+
+It does not reach the budget.
+Its lexer is handed the nest hundreds of times over: 379,199 bytes for a line of 800 at 400 deep.
+What bounds that is two things together:
+
+- the recoveries counted (`MAX_RECOVERIES`, from 256 deep);
+- the depth past which a nest is refused unread.
+
+The row is held to the exact bytes handed at nine depths, with the answer pinned at each.
+It is read whole with an error up to 255 deep, stopped from 256, and refused past 400.
+So are the costliest neighbours found at 400 deep: `${` followed by a space, a name, a `;` or a `|`.
+The last is handed 1,182,355 bytes for 1,200.
+A change to either limit, or a grammar that hands more, fails there.
+
+The time of such a line is not held anywhere.
+By the row's ratio, the last would take the runner most of a second, which is an estimate.
+
+#### How the count is read
+
+The count is read through `milo_guards_shell::testing`, behind the crate's `__testing` feature.
+Only its own tests turn that on, by a dev-dependency on itself.
+It reads the counts the guard keeps anyway, and changes nothing the guard answers.
+It is not for callers: it is hidden from the docs, and it may change without notice.
+
+### The limits
+
+**The limits.** These are held in `tests/limits/`, another binary of its own, for the same reason: each search reads many long lines.
+
+The table above is found by measuring, and held on both sides.
+It holds these:
+
+- the longest line;
+- the deepest bracket nesting, for each opener in each shell;
+- the most shells in shells;
+- the most wrappers in front of a program;
+- the most finds in finds;
+- the most here-documents started on a line;
+- the `find -exec` work, in places, at a fixed weight;
+- the jobs, sources and bytes `parallel` builds;
+- the brackets still open, and cmd's `&` and `|`, that still read.
+
+The last two are inside a string, where the grammar sees no nesting, so the count alone is measured.
+
+One past each is unreadable.
+So a later change to a limit, or to how deep a grammar nests, fails loudly.
+Nests of `find`s eight places wide and sixteen deep, and five thousand deep, are unreadable and return at once.

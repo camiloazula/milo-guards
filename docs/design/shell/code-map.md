@@ -29,7 +29,7 @@ step and the function to start reading at.
 `judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
 same `Reading`: one split and one set of findings.
 
-The pre-parse limits run inside the split, not before it. `script_in` in
+The pre-parse limits run inside the split, not before it. The function `script_in` in
 `unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
 parsed: the line itself, and every script nested in it.
 
@@ -269,7 +269,7 @@ missing here or named here and not there.
 `Split` (`unit/split.rs`) is the walk's state. Each field is a group of
 what belongs together. A method that needs one group is on that group's
 type, so a call says which state it touches: `split.options.hide()`,
-`split.locations.places()`. `Split`'s own methods are the steps that join
+`split.locations.places()`. The type `Split` has its own methods for the steps that join
 groups: `push`, `problem`, `write_at`, `begin_body` and more.
 
 `unit/split.rs` holds the struct and a table of the groups: what each
@@ -331,7 +331,7 @@ is two layers. The edge between them is that no file in `launch/read/` names
 
 - `launch/read/` is pure. Each file reads one program or one family of
   programs, and answers with a `Launch`: what the program does with its
-  arguments. `read/families.rs` holds `launch`, which picks the reader by the
+  arguments. The file `read/families.rs` holds `launch`, which picks the reader by the
   program's name from its `FAMILIES` table. A reader imports from `read/`
   and from the rest of the crate, never from `add/`.
 - `launch/add/` is the driver. It takes `&mut Split` and applies a `Launch`.
@@ -408,12 +408,12 @@ you at steps 2 to 4. A variant missing from `ALL` fails `names.rs`.
 5. **The check.** Write a `Checker` method in a file under `detect/`, and
    call it from `judge_unit` in `detect.rs`.
 6. **Its cases.** Add safe and risky lines to a case file in
-   `crates/shell/tests/cases/`: its own `<rule>.cases`, with the test file
-   `crates/shell/tests/<rule>.rs` beside it and a `mod` line in
+   `crates/shell/tests/cases/`, its own `<rule>.cases`. Put the test file
+   `crates/shell/tests/<rule>.rs` beside it, and a `mod` line in
    `crates/shell/tests/suite.rs`
    ([the test files](tests.md#which-file-holds-a-rules-cases)).
 7. **The docs.** Add its wire name to the shell row of the rules table in `README.md`
-   ("The rules a finding can carry") and a row to the table in
+   ("The rules a finding can carry"). Add a row to the table in
    [rules.md](rules.md). If it has a page of its own, link it from
    [the shell guard's design](../shell.md).
 8. **The release.** Add a line under Unreleased in `CHANGELOG.md`, marked

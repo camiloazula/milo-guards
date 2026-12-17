@@ -26,7 +26,7 @@ published.
 
 | Folder | What it is | In the workspace? | Checked by |
 | --- | --- | --- | --- |
-| `tools/repo-check` | The checks of the repository itself: the contract, CI's jobs, the toolchain copies, release notes, documentation links, the code maps, comment length, file sizes, the test lists and the summaries `just --list` shows. Its code is tests only. | Yes: `just test` and `just coverage` run its tests. | its own tests |
+| `tools/repo-check` | The checks of the repository itself: the contract, CI's jobs, the toolchain copies, release notes, documentation links, the code maps, comment length, page style, file sizes, the test lists and the summaries `just --list` shows. Its code is tests only. | Yes: `just test` and `just coverage` run its tests. | its own tests |
 | `tools/testkit` | The shared reading of the case-file format and the seeded generator, a dev-dependency of the crates' tests. | Yes | `crates/core/tests/cases.rs` (the format) |
 | `tools/grammar-check` | Holds the shell guard's grammars to how the real shells parse each line of its case files ([Shell](shell/grammars.md#the-grammars-beside-the-real-shells)). It starts processes, which no crate under `crates/` may. | No: a package of its own, with its own `Cargo.lock`. No gate builds it; `just grammars` runs it. | `tools/repo-check/tests/contract/` |
 | `tools/fuzz` | A fuzz target for each entry point of the guards, and a runner that seeds a target from the case files, starts cargo-fuzz and keeps what it finds out of what it prints ([docs/maintainers.md](../maintainers.md#fuzzing)). It builds with a dated nightly Rust named in its own `rust-toolchain.toml`. | No: a package of its own, with its own `Cargo.lock`. `just fuzz` runs it. | `tools/repo-check/tests/contract/` |
@@ -265,6 +265,7 @@ answer is not. There are four kinds of test, and each has its place:
 | `tools/repo-check/tests/comment_style.rs` | no crate holds more comment sentences over 30 words (the guideline) or over 40 words than its ceiling for each |
 | `tools/repo-check/tests/doc_links.rs` | every relative link and fragment in a Markdown file resolves, and every repository path in backticks exists |
 | `tools/repo-check/tests/recipe_summaries.rs` | every recipe `just --list` shows has a one-line summary that starts with a capital and ends with a full stop |
+| `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/` holds more sentences over 30 words than its ceiling |
 | `tools/repo-check/tests/file_size.rs` | no Rust file is over a thousand lines |
 | `tools/repo-check/tests/release_notes.rs` | every release from 0.2.0 on has its page in `docs/releases/` |
 | `tools/repo-check/tests/suite_lists.rs` | every test file of a crate runs exactly once: in its `suite` binary or as a `[[test]]` of its own |

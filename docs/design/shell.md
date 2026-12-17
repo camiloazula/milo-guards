@@ -13,22 +13,28 @@ locate(line, shell, &paths) -> Vec<Located>
 explain(line, shell, &paths) -> Explanation
 ```
 
-`shell` is a `Shell` (`Posix`, `PowerShell` or `Cmd`), which is
-`#[non_exhaustive]`: a shell with a grammar of its own may be added, so a
-caller's `match` on it needs a fallback arm. `paths` comes from
-`Paths::new(cwd, home, workspaces)`.
-The answer is `Safe`, or `Risky` with every finding: a rule, a reason a prompt
-can show, the argument it is about, and, where there is a real way out, what
-to do instead ([below](shell/rules.md#what-to-do-instead)). The guard reads the line and
-never runs it. It touches neither the file system nor the environment.
+The argument `shell` is a `Shell`: `Posix`, `PowerShell` or `Cmd`.
+`Shell` is `#[non_exhaustive]`, since a shell with a grammar of its own may be added.
+So a caller's `match` on it needs a fallback arm.
+The argument `paths` comes from `Paths::new(cwd, home, workspaces)`.
 
-`effect` is a second answer from the same split: does the line only read? See
-[Reads only](shell/effect.md#reads-only). `effect_paths` lists the paths a
-reads-only line reads, so a caller that can look at the disk checks them: see
-[The paths a line reads](shell/effect.md#the-paths-a-line-reads). `explain` shows how a line was read, for a person
-debugging a verdict: see [Explaining a line](shell/effect.md#explaining-a-line). `locate`
-gives `judge`'s findings with where in the line each is: see
-[Where a finding is](shell/finding-ranges.md#where-a-finding-is).
+The answer is `Safe`, or `Risky` with every finding.
+A finding holds these:
+
+- a rule;
+- a reason a prompt can show;
+- the argument it is about;
+- where there is a real way out, what to do instead ([below](shell/rules.md#what-to-do-instead)).
+
+The guard reads the line and never runs it.
+It touches neither the file system nor the environment.
+
+There are four more answers from the same split:
+
+- `effect` says whether the line only reads. See [Reads only](shell/effect.md#reads-only).
+- `effect_paths` lists the paths a reads-only line reads, so a caller that can look at the disk checks them. See [The paths a line reads](shell/effect.md#the-paths-a-line-reads).
+- `explain` shows how a line was read, for a person debugging a verdict. See [Explaining a line](shell/effect.md#explaining-a-line).
+- `locate` gives the findings of `judge` with where in the line each is. See [Where a finding is](shell/finding-ranges.md#where-a-finding-is).
 
 The guard only reports. What to do about a finding is the caller's choice, and
 nothing here knows about asking, refusing or modes. The types are core's; see
@@ -43,13 +49,19 @@ A line is judged in three steps.
 3. **Combine**: the line is safe only when no unit is risky. A risky line
    carries every finding.
 
-The modules follow the steps. `posix`, `powershell` and `cmd` split a line with
-their grammar. `launch` takes wrappers off and reads scripts handed to shells.
-`unit` holds the unit and the helpers that read its arguments. `detect` holds
-the rules. `variable_values` keeps what a POSIX line sets its variables to,
-for the places bash reads a value again as code. `path` is the shell's side
-of the path model. `inline_code` finds the code an interpreter is given
-inline and turns what `milo-guards-code` reads in it into units (see [Inline code](shell/inline-code.md#inline-code) and [Code](code.md)).
+The modules follow the steps:
+
+| Module | What it does |
+| --- | --- |
+| `posix`, `powershell`, `cmd` | split a line with their grammar |
+| `launch` | takes wrappers off, and reads scripts handed to shells |
+| `unit` | holds the unit, and the helpers that read its arguments |
+| `detect` | holds the rules |
+| `variable_values` | keeps what a POSIX line sets its variables to, for the places bash reads a value again as code |
+| `path` | the shell's side of the path model |
+| `inline_code` | finds the code an interpreter is given inline, and turns what `milo-guards-code` reads in it into units |
+
+For the last, see [Inline code](shell/inline-code.md#inline-code) and [Code](code.md).
 
 ## The pages
 
