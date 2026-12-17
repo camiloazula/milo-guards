@@ -181,9 +181,9 @@ impl Reader<'_> {
     }
 
     /// A name, attribute or call that is a name (`__import__('os')`) in the
-    /// place `field` of the last of `above`: unread when it is a call the
-    /// reader cannot follow handed on, or a module put where its attributes
-    /// are not looked up by name.
+    /// place `field` of the last of `above`. It is unread when it is a call the
+    /// reader cannot follow handed on. It is also unread when it is a module
+    /// put where its attributes are not looked up by name.
     pub(super) fn used<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(parent) = above.last() else {
             return;
@@ -259,10 +259,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A name bound in the body of a class is an attribute of the class
-    /// (`class C: o = os`, `C.o.remove(…)`), not a name of its own: an import
-    /// there, or an assignment of a module or of a call the reader knows, is
-    /// one it does not follow.
+    /// A name bound in the body of a class is an attribute of the class (`class
+    /// C: o = os`, `C.o.remove(…)`), not a name of its own. So the reader does
+    /// not follow an import there, or an assignment of a module or of a call it
+    /// knows.
     pub(super) fn class_binding<'t>(&mut self, node: Node<'t>, above: &[Ancestor<'t>]) {
         // The nodes above are looked through: units of the reader's work.
         if !self.budget.walk(above.len()) {
@@ -301,12 +301,13 @@ impl Reader<'_> {
         MODULES.contains(&name) || HOLDERS.contains(&name) || self.modules.contains(name)
     }
 
-    /// Whether a module is put where the reader loses it: anywhere but as the
-    /// object of an attribute (`os.remove`), the value of a name it records
-    /// (`o = os`, also in a chain), a name being set, or a statement of its
-    /// own. Handed to a call, held in a list, a dict or a loop, returned or
-    /// given as a default it may come back under a name the reader does not
-    /// follow (`f(os)` with `def f(o): o.remove(...)`).
+    /// Whether a module is put where the reader loses it. The reader keeps a
+    /// module that is the object of an attribute (`os.remove`), the value of a
+    /// name it records (`o = os`, also in a chain), a name being set, or a
+    /// statement of its own. Anywhere else loses it. Handed to a call, held in
+    /// a list, a dict or a loop, returned or given as a default it may come
+    /// back under a name the reader does not follow (`f(os)` with `def f(o):
+    /// o.remove(...)`).
     pub(super) fn escapes<'t>(
         &mut self,
         node: Node<'t>,

@@ -2,13 +2,12 @@
 //! they name, found with tree-sitter-ruby.
 //!
 //! A call is found by its receiver and its name (`File.delete`,
-//! `FileUtils.rm_rf`, `system`), its receiver a constant as written
-//! (`FileUtils::Verbose` is `FileUtils`, `Kernel` and `self` are none); a
+//! `FileUtils.rm_rf`, `system`). Its receiver is a constant as written:
+//! `FileUtils::Verbose` is `FileUtils`, and `Kernel` and `self` are none. A
 //! path is a literal string, `Dir.home`, `ENV["HOME"]`, `File.join`,
-//! `File.expand_path`, `Pathname`, `+` and `#{…}` made only of those. A
-//! name the code sets is a path only known when it runs. What the reader
-//! has no row for is an `Unread` act, or an `Opaque` one where it is given
-//! a path.
+//! `File.expand_path`, `Pathname`, and `+` and `#{…}` made only of those. A
+//! name the code sets is a path only known when it runs. What the reader has no
+//! row for is an `Unread` act, or an `Opaque` one where it is given a path.
 
 use std::collections::HashSet;
 
@@ -81,11 +80,11 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     reader.reading
 }
 
-/// Whether the first line of `code`, a `#!` line, makes Ruby run more than
-/// the code when it runs it as a file: Ruby applies the switches on it
-/// (`-r` and `-I` load files, `-C` changes the folder, `-x` skips lines),
-/// and runs as the program it names a line that has no `ruby` in it. Whatever
-/// is on the line after its program, any word that starts with a `-`, counts.
+/// Whether the first line of `code`, a `#!` line, makes Ruby run more than the
+/// code when it runs it as a file. Ruby applies the switches on it: `-r` and
+/// `-I` load files, `-C` changes the folder, and `-x` skips lines. A line that
+/// has no `ruby` in it names a program, and Ruby runs that program. Whatever is
+/// on the line after its program, any word that starts with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
         return false;
@@ -100,11 +99,11 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
     matches!(parse(budget, code), Parsed::Tree(_))
 }
 
-/// Whether `code` may hand a program it starts something to read on its
-/// input: an option `in` or `stdin_data` (`Open3.capture2('sh', stdin_data:
-/// …)`), a `popen` of `Open3` (which hands back the program's input), and
-/// `IO.popen` given more than its command (`IO.popen('sh', 'w')`). Code that
-/// does not parse may.
+/// Whether `code` may hand a program it starts something to read on its input.
+/// That is an option `in` or `stdin_data` (`Open3.capture2('sh', stdin_data:
+/// …)`), or a `popen` of `Open3`, which hands back the program's input. It is
+/// also `IO.popen` given more than its command (`IO.popen('sh', 'w')`). Code
+/// that does not parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     // Code not read, as code that does not parse, may.
     let Parsed::Tree(tree) = parse(budget, code) else {
@@ -169,11 +168,11 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Ruby, within what is left of `budget`. Code whose
-/// openers nest deeper than [`MAX_TREE_DEPTH`] (as the text is read, or on
-/// its bytes alone), that goes past what the grammar's scanner holds, or that
-/// holds a character the scanner reads by the host's C library (see
-/// [`pre_parse_scan::ruby`]), is not read.
+/// Parse `code` as Ruby, within what is left of `budget`. Some code is not
+/// read. That is code whose openers nest deeper than [`MAX_TREE_DEPTH`], as the
+/// text is read or on its bytes alone. It is also code that goes past what the
+/// grammar's scanner holds, or that holds a character the scanner reads by the
+/// host's C library (see [`pre_parse_scan::ruby`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {
         let scanned = pre_parse_scan::ruby(code);

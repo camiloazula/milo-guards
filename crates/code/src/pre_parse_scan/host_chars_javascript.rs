@@ -1,31 +1,31 @@
 //! Where JavaScript holds a character its grammar's scanner reads by the C
 //! library of the host.
 //!
-//! tree-sitter-javascript's scanner asks the C library whether a character is
-//! a space (`iswspace`) at the start of a token, after a statement, in the
-//! text of JSX and in the lookahead of an automatic semicolon; whether it is a
-//! letter (`iswalpha`) in that lookahead right after `in` and `instanceof`;
-//! and whether it is a digit (`iswdigit`) right after a `.` there and after a
-//! `?.`. The libraries disagree past ASCII: glibc's and Apple's C locale class
-//! no other character, musl's and Microsoft's class Unicode's, each by its own
-//! table, and Microsoft's reads a character past U+FFFF by its low 16 bits.
-//! The same code could then be read one way on one host and another way on
-//! the next, so code that holds a blank where the scanner may ask, or a
-//! character past ASCII at the places it asks about a letter or a digit, is
-//! not read, and the reader's answer is the same on every host. A letter, an
-//! identifier, an emoji or a word of another script anywhere else is read as
-//! its ASCII twin is.
+//! tree-sitter-javascript's scanner asks the C library about some characters.
+//! It asks whether a character is a space (`iswspace`) at the start of a token,
+//! after a statement, in the text of JSX, and in the lookahead of an automatic
+//! semicolon. It asks whether it is a letter (`iswalpha`) in that lookahead
+//! right after `in` and `instanceof`. It asks whether it is a digit
+//! (`iswdigit`) right after a `.` there and after a `?.`. The libraries
+//! disagree past ASCII: glibc's and Apple's C locale class no other character,
+//! musl's and Microsoft's class Unicode's, each by its own table, and
+//! Microsoft's reads a character past U+FFFF by its low 16 bits. The same code
+//! could then be read one way on one host and another way on the next. So code
+//! is not read when it holds a blank where the scanner may ask, or a character
+//! past ASCII where it asks about a letter or a digit. The reader's answer is
+//! then the same on every host. A letter, an identifier, an emoji or a word of
+//! another script anywhere else is read as its ASCII twin is.
 //!
-//! The scanner asks nothing inside the token of a string, of a template's
-//! text, of a regular expression or of a comment: those are the places a
-//! character past ASCII may stand. Anything else counts, so where the scan
-//! cannot tell code from a regular expression (a `/` after a `)`, a `]`, a
-//! `}`, `++`, `--` or a keyword that may end a value), or from JSX (a `<`
-//! where an operand goes), and where an HTML-like comment may start, every
-//! character that counts after it does. A string, a template and a regular
-//! expression end where the grammar ends them: an escape is read as the
-//! grammar reads it (a backslash and a line break of `\r\n` is one), and a
-//! regular expression ends at a `\n` and no other line break.
+//! The scanner asks nothing inside the token of a string, of a template's text,
+//! of a regular expression or of a comment: those are the places a character
+//! past ASCII may stand. Anything else counts. The scan cannot always tell code
+//! from a regular expression: a `/` after a `)`, a `]`, a `}`, `++`, `--` or a
+//! keyword that may end a value. Nor can it always tell code from JSX: a `<`
+//! where an operand goes. After such a place, and where an HTML-like comment
+//! may start, every character that counts does. A string, a template and a
+//! regular expression end where the grammar ends them. An escape is read as the
+//! grammar reads it: a backslash and a line break of `\r\n` is one. A regular
+//! expression ends at a `\n` and no other line break.
 
 /// What the last token that is not white space was.
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -98,8 +98,8 @@ pub(super) fn ruby_doc_end(text: &[u8], at: usize) -> Option<usize> {
 }
 
 /// Whether the line that holds the `#` at `at` in a heredoc's body ends with
-/// the heredoc's `word` (see [`host_chars_ruby::line_ends_with`]), read once for
-/// each line: where the line ends is kept, and the answer with it.
+/// the heredoc's `word` (see [`host_chars_ruby::line_ends_with`]), read once
+/// for each line: where the line ends is kept, and the answer with it.
 pub(super) fn heredoc_word_line(scan: &mut RubyScan, text: &[u8], at: usize, word: &[u8]) -> bool {
     match scan.word_line {
         Some((line_end, ends)) if at < line_end => ends,
@@ -141,7 +141,7 @@ pub(super) fn heredoc_end(text: &[u8], at: usize, word: &[u8]) -> End {
     }
 }
 
-/// The heredoc on top of `pre_parse_scan` has ended: the next one's body starts on
+/// The heredoc on top of `scan` has ended: the next one's body starts on
 /// the next line.
 pub(super) fn heredoc_ended(scan: &mut RubyScan) {
     if scan.queue.is_empty() {

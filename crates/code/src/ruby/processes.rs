@@ -144,10 +144,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The options of a call that starts a program, for the acts it added
-    /// from `before` on: `chdir:` runs them from that directory, a file the
-    /// program's output or input is redirected to is written or read, and
-    /// an environment given makes them a program started with one.
+    /// The options of a call that starts a program, for the acts it added from
+    /// `before` on. `chdir:` runs them from that directory. A file the
+    /// program's output or input is redirected to is written or read. An
+    /// environment given makes them a program started with one.
     pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, environed: bool) {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in given {

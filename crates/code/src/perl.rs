@@ -2,16 +2,16 @@
 //! they name, found with ts-parser-perl (behind the crate's `perl`
 //! feature).
 //!
-//! A call is found by its name as written, bare or qualified
-//! (`unlink`, `CORE::unlink`, `File::Path::rmtree`), with or without
-//! parentheses. A path is a literal string (`'…'`, `"…"` that interpolates
-//! nothing or only `$ENV{HOME}`, `q()`, `qq()`), `$ENV{HOME}` (the home
-//! directory), a `.` join of those, `File::Spec->catfile` or `catdir` of
-//! those, or `glob('…')`. What the code sets is a path only known when it
-//! runs. A call the reader has no row for, that is neither a built-in that
-//! only works on values nor a sub the code declares, is an `Unread` act: Perl
-//! has no import that is not a `use`, and a `use` of anything beyond a few
-//! pragmas and the modules the reader has rows for is `Unread` too.
+//! A call is found by its name as written, bare or qualified (`unlink`,
+//! `CORE::unlink`, `File::Path::rmtree`), with or without parentheses. A path
+//! is a literal string (`'…'`, `"…"` that interpolates nothing or only
+//! `$ENV{HOME}`, `q()`, `qq()`), `$ENV{HOME}` (the home directory), a `.` join
+//! of those, `File::Spec->catfile` or `catdir` of those, or `glob('…')`. What
+//! the code sets is a path only known when it runs. A call the reader has no
+//! row for is an `Unread` act, unless it is a built-in that only works on
+//! values or a sub the code declares. Perl has no import that is not a `use`. A
+//! `use` of anything beyond a few pragmas and the modules the reader has rows
+//! for is `Unread` too.
 //!
 //! Nothing is understood (see [`crate::read_whole`]): [`read`] finds the acts,
 //! and a caller that finds none in Perl says unknown.
@@ -72,10 +72,10 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     reader.reading
 }
 
-/// Whether the first line of `code`, a `#!` line, makes Perl run more than
-/// the code when it runs it as a file: Perl applies the switches on it (`-n`,
-/// `-p`, `-i`, `-M`, `-I`, `-x` …), and runs as the program it names a line
-/// that has no `perl` in it. Whatever is on the line after its program, any
+/// Whether the first line of `code`, a `#!` line, makes Perl run more than the
+/// code when it runs it as a file. Perl applies the switches on it (`-n`, `-p`,
+/// `-i`, `-M`, `-I`, `-x` …). A line that has no `perl` in it names a program,
+/// and Perl runs that program. Whatever is on the line after its program, any
 /// word that starts with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
@@ -114,11 +114,11 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words: a call that starts a
-/// program (`system`, `exec`, `open2`, `open3`, a list `open` of a pipe) given
-/// more than one word, an array, or a program in a block (`system { $p }
-/// @args`). On Windows Perl joins such words into a line a shell may read.
-/// Code that does not parse may.
+/// Whether `code` may hand a shell a list of words. That is a call that starts
+/// a program (`system`, `exec`, `open2`, `open3`, a list `open` of a pipe)
+/// given more than one word, an array, or a program in a block (`system { $p }
+/// @args`). On Windows Perl joins such words into a line a shell may read. Code
+/// that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
@@ -149,12 +149,12 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// grammar's scanner holds, or that holds a character the scanner reads by the
 /// host's C library (see [`pre_parse_scan::perl`]), is not read.
 ///
-/// The grammar closes some constructs the code leaves open at its end with a
-/// token of its own that holds no text (`print (` and `foo(1,` get a `)`
-/// that is not there) or with an `unterminated_quote`, where Perl raises:
-/// such code is code with an error. And a `pod` that starts a line in the
-/// middle of an expression (`my $x` and then `=foo();`) is read by the
-/// grammar as a document, where Perl reads an assignment: a document is read
+/// Such code is code with an error. The grammar closes some constructs the code
+/// leaves open at its end, where Perl raises. It closes them with a token of
+/// its own that holds no text (`print (` and `foo(1,` get a `)` that is not
+/// there), or with an `unterminated_quote`. And a `pod` that starts a line in
+/// the middle of an expression (`my $x` and then `=foo();`) is read by the
+/// grammar as a document. Perl reads an assignment there. A document is read
 /// only after a statement that ends (see [`Reader::visit`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     let parsed = parse_budget::parse(budget, &ts_parser_perl::LANGUAGE.into(), code, |code| {

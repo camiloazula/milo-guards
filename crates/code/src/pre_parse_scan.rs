@@ -1,7 +1,7 @@
-//! What the reader reads of code before it hands it to a grammar: a scan of
-//! its text, in one pass with a stack of its own (no recursion), that says
-//! how deep its brackets nest and counts the marks of the shapes a grammar
-//! reads two ways at a cost no count of the parse sees. It only ever refuses
+//! What the reader reads of code before it hands it to a grammar: a scan of its
+//! text. The scan is one pass with a stack of its own (no recursion). It says
+//! how deep the brackets nest. It also counts the marks of the shapes a grammar
+//! reads two ways, at a cost no count of the parse sees. It only ever refuses
 //! code: code it passes is parsed and read as before.
 
 use crate::parse_budget::MAX_TREE_DEPTH;
@@ -51,10 +51,10 @@ pub(crate) struct Scanned {
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
-    /// The characters past ASCII JavaScript or Ruby holds where its
-    /// grammar's scanner may ask the host's C library about them (see
-    /// [`host_chars_javascript::javascript`] and [`host_chars_ruby`]): code that holds any is not
-    /// read.
+    /// The characters past ASCII JavaScript or Ruby holds where its grammar's
+    /// scanner may ask the host's C library about them (see
+    /// [`host_chars_javascript::javascript`] and [`host_chars_ruby`]): code
+    /// that holds any is not read.
     pub(crate) classed: usize,
 }
 

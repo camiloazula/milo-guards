@@ -14,9 +14,9 @@ use super::walk::opens_for_writing;
 use super::Reader;
 
 impl Reader<'_> {
-    /// A call the reader has no row for (not a delete, a write, a read or a
-    /// command it follows): it may read, write or delete a file, or run
-    /// anything, so the line is `unknown`, unless the call is one of an
+    /// A call the reader has no row for: not a delete, a write, a read or a
+    /// command it follows. It may read, write or delete a file, or run
+    /// anything, so the line is `unknown`. The exception is a call on an
     /// explicit list of calls that touch nothing ([`Self::touches_nothing`]).
     /// When it is given a path, as a string or built from the home directory,
     /// the path is what is judged: `unknown`, or `read_secret` when it is a
@@ -58,14 +58,14 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing: a builtin
-    /// that only computes (`print`, `len`), a function or class the code
-    /// defines (its own calls are read where they are written), a function of
-    /// a module that only looks at names or computes (`os.path`, `json`,
-    /// `re`, `math`), or a method of a string, a list, a dictionary, a file
-    /// object or a regular expression on a value of the code's own. Anything
-    /// else (a function of any other module, a method it has no row for, a
-    /// name it does not know, a call of a call) is not.
+    /// Whether a call the reader has no row for touches nothing. Such a call is
+    /// a builtin that only computes (`print`, `len`). It may be a function or
+    /// class the code defines, whose own calls are read where they are written.
+    /// It may be a function of a module that only looks at names or computes
+    /// (`os.path`, `json`, `re`, `math`). Or it is a method of a string, a
+    /// list, a dictionary, a file object or a regular expression on a value of
+    /// the code's own. Anything else (a function of any other module, a method
+    /// it has no row for, a name it does not know, a call of a call) is not.
     pub(super) fn touches_nothing(
         &mut self,
         function: Node<'_>,
@@ -326,10 +326,10 @@ impl Reader<'_> {
                 .value(node, 0)
                 .is_some_and(|literal| opens_for_writing(&literal));
         }
-        // A `pathlib` path is known to be a file, so its `open` is read as
-        // the builtin is: the call reads only when its mode is a string
-        // literal that reads (or is left out), and may write when the mode is
-        // a value only known when it runs, is spread in, or is not a string.
+        // A `pathlib` path is known to be a file, so its `open` is read as the
+        // builtin is. The call reads only when its mode is a string literal
+        // that reads, or is left out. It may write when the mode is a value
+        // only known when it runs, is spread in, or is not a string.
         if !writes_file && self.path_like(receiver, 0) {
             let mode = args.get(0, &["mode"]);
             writes_file = args.splat_at == Some(0)

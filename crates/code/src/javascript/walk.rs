@@ -51,11 +51,12 @@ impl Reader<'_> {
         });
     }
 
-    /// Whether a module is put where the reader loses it: anywhere but as the
-    /// object of a member (`fs.rmSync`), the value of a name it records
-    /// (`const fs = require('fs')`, also in a chain or a destructuring), a
-    /// name being set, `typeof`, or a statement of its own. Handed to a call,
-    /// held in an array or an object, returned or looped over it may come
+    /// Whether a module is put where the reader loses it. The reader keeps a
+    /// module that is the object of a member (`fs.rmSync`), or the value of a
+    /// name it records (`const fs = require('fs')`, also in a chain or a
+    /// destructuring). It also keeps one that is a name being set, under
+    /// `typeof`, or a statement of its own. Anywhere else loses it. Handed to a
+    /// call, held in an array or an object, returned or looped over it may come
     /// back under a name the reader does not follow (`(f =>
     /// f.rmSync(…))(require('fs'))`).
     pub(super) fn escapes<'t>(

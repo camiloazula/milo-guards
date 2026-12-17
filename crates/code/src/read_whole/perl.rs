@@ -33,11 +33,11 @@
 //!   `sort` on a declared array, `keys`/`values` of a declared hash,
 //!   `exists`/`delete` of an element of one.
 //!
-//! Not in it: loops, `sub`, `package`, `use`, `require`, `do`, `eval`,
-//! `local`, `our`, `return`, `die`, `exit`, labels, quote-like operators,
-//! patterns, `=~`, here-documents, backticks, `<…>`, file tests, `->`, `\`,
-//! `&name`, `*name`, `$$x`, `${ … }`, a name nothing declared (so no `%ENV`,
-//! `@ARGV`, `$_` or punctuation variable) and a bareword that is not a call
+//! Not in it: loops, `sub`, `package`, `use`, `require`, `do`, `eval`, `local`,
+//! `our`, `return`, `die`, `exit`, labels, quote-like operators, patterns,
+//! `=~`, here-documents, backticks, `<…>`, file tests, `->`, `\`, `&name`,
+//! `*name`, `$$x` and `${ … }`. Nor is a name nothing declared, so no `%ENV`,
+//! `@ARGV`, `$_` or punctuation variable. Nor is a bareword that is not a call
 //! on the list, a hash key or `STDOUT`/`STDERR` after `print`.
 
 use std::collections::HashMap;
@@ -458,10 +458,11 @@ impl<'a> Parser<'a> {
             return None;
         }
         // `print $fh -1` prints to the handle `$fh`, and `print $fh /2 …/`
-        // matches a pattern: after a scalar and white space, Perl may read
-        // the scalar as a handle and an operator that no white space follows
-        // as the start of a term (`/…/`, `?…?`, `<…>`, `%h`, `*g`, `-1`), so
-        // the text after it may be code the reader takes for a string.
+        // matches a pattern. After a scalar and white space, Perl may read the
+        // scalar as a handle. It may then read an operator that no white space
+        // follows as the start of a term (`/…/`, `?…?`, `<…>`, `%h`, `*g`,
+        // `-1`). So the text after it may be code the reader takes for a
+        // string.
         if self.previous == Previous::Scalar
             && at > 0
             && matches!(self.s.get(at - 1), Some(b' ' | b'\t' | b'\n'))

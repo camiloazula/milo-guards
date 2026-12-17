@@ -1,22 +1,23 @@
-//! The code the reader does not read, or reads only so far, held to a count
-//! of the work its readings do within a `Budget` (`REPORT_BYTES`,
+//! The code the reader does not read, or reads only so far, held to counts and
+//! never to the clock. One count is of the work its readings do within a
+//! `Budget`, in `src/parse_budget.rs`. That work is `REPORT_BYTES`,
 //! `HANDED_BYTES` and `LOGGED_WEIGHT`, the drops and merges of versions over
-//! the code (`TANGLE_RATE` and `TANGLE_BASE`), the choices between the
-//! trees of two ways (`MAX_SELECTED`, `SELECTED_IN_ALL`), `MAX_QUIET` and
-//! `QUIET_IN_ALL`, and `WALK_BYTES`, in `src/parse_budget.rs`), to the stars where
-//! Python allows none (`MAX_STARS_AFTER_OPERATORS`, in `src/python.rs`), and
-//! to the rule that code is not read through an error,
-//! never to the clock. The counts depend on the code only, so they are the
-//! same on every machine, and this runs in every build.
+//! the code (`TANGLE_RATE` and `TANGLE_BASE`), the choices between the trees of
+//! two ways (`MAX_SELECTED`, `SELECTED_IN_ALL`), `MAX_QUIET` and
+//! `QUIET_IN_ALL`, and `WALK_BYTES`. Another is of the stars where Python
+//! allows none (`MAX_STARS_AFTER_OPERATORS`, in `src/python.rs`). The code is
+//! also held to the rule that code is not read through an error. The counts
+//! depend on the code only, so they are the same on every machine, and this
+//! runs in every build.
 //!
-//! Each shape is read at each size, from a kilobyte to 64 KiB (past the
-//! reader's `MAX_LEN`, 64 KiB, which these tests lift to the same: see
-//! `MAX_LEN` below), and held to the count that stops it, written out here rather than read
-//! from the budget, so that a bound made ten times larger, or taken away,
-//! fails here: the count is past its bound (it stopped the reading), and
-//! the work stayed within a ceiling far below what reading the code to its
-//! end costs. The answer is pinned: code whose reading is stopped, or that
-//! meets an error, is an `Unread` act alone, and is not understood. The
+//! Each shape is read at each size, from a kilobyte to 64 KiB. These tests lift
+//! the reader's `MAX_LEN` (64 KiB) to the same length (see `MAX_LEN` below).
+//! Each shape is held to the count that stops it, written out here rather than
+//! read from the budget. So a bound made ten times larger, or taken away, fails
+//! here. The check is that the count is past its bound (it stopped the
+//! reading). The work also stayed within a ceiling far below what reading the
+//! code to its end costs. The answer is pinned: code whose reading is stopped,
+//! or that meets an error, is an `Unread` act alone, and is not understood. The
 //! counts hold for the tree-sitter runtime and grammars of `Cargo.lock`:
 //! another release may stop elsewhere, and
 //! `the_log_is_read_as_tree_sitter_writes_it` fails when the log the counts
@@ -42,11 +43,11 @@ mod scan;
 #[path = "parse_budget/walk.rs"]
 mod walk;
 
-/// The longest code read here: the reader reads no code longer than its
-/// `MAX_LEN` (64 KiB), and these tests lift that limit to the length the
-/// budget was measured to (the same now), so the budget stays held to every shape it
-/// stops at every length it was measured at, as it is within the limit and
-/// would be past it should the limit rise.
+/// The longest code read here. The reader reads no code longer than its
+/// `MAX_LEN` (64 KiB). These tests lift that limit to the length the budget was
+/// measured to, which is the same now. So the budget stays held to every shape
+/// it stops, at every length it was measured at. It is held within the limit,
+/// and would be past it should the limit rise.
 const MAX_LEN: usize = testing::MEASURED_LEN;
 
 /// The sizes, in KB, each row is read at.
@@ -76,19 +77,19 @@ const NAMES_KEPT: usize = 32 * 1024 * 1024;
 const LISTED_BYTES: usize = 16;
 const LISTED_BASE: usize = 256 * 1024;
 
-/// How far past a bound a count may go before the reading sees it: the
-/// parse looks at its counts at each report (each 100 steps) and each piece
-/// of text handed (256 bytes, and three more to end where a character does,
-/// counted twelve times with the log on), and the walk at each unit.
+/// How far past a bound a count may go before the reading sees it. The parse
+/// looks at its counts at each report (each 100 steps) and at each piece of
+/// text handed. A piece is 256 bytes, and three more to end where a character
+/// does, counted twelve times with the log on. The walk looks at each unit.
 const OVER_REPORTS: usize = 1;
 const OVER_HANDED: usize = 259 * LOGGED_WEIGHT;
 const OVER_TANGLED: usize = 16;
 const OVER_SELECTED: usize = 4096;
-/// The lists of one call, which the budget sees after it builds them: at
-/// most the bytes of one call's lists (`MAX_LISTED_BYTES`) and the shortened
-/// text of each word it replaced by one only known when the code runs (up to
-/// 243 bytes each, as many as the names' expansions allow; the worst shape
-/// measured spends some 11 KiB past the base).
+/// The lists of one call, which the budget sees after it builds them. They are
+/// at most the bytes of one call's lists (`MAX_LISTED_BYTES`), plus the
+/// shortened text of each word it replaced by one only known when the code
+/// runs. That text is up to 243 bytes each, for as many words as the names'
+/// expansions allow. The worst shape measured spends some 11 KiB past the base.
 const OVER_LISTED: usize = 256 * 1024 + 64 * 32 * 1024;
 
 /// Whether the reading was stopped by the drops and merges of versions over
@@ -134,9 +135,9 @@ fn within(len: usize, work: Work, at: &str) {
     }
 }
 
-/// Read and ask of `code` in `language`, each within a budget of its own:
-/// the work of both is within it, and when `stopped`, each was stopped and
-/// the answer is that the code is not read; when not, neither was.
+/// Read and ask of `code` in `language`, each within a budget of its own. The
+/// work of both is within it. When `stopped`, each was stopped and the answer
+/// is that the code is not read. When not, neither was.
 fn check(language: Language, code: &str, stopped: bool, at: &str) -> (Work, Work) {
     assert!(code.len() <= MAX_LEN, "{at}: {} bytes", code.len());
     let (reading, read) = testing::read(language, code);
@@ -152,10 +153,10 @@ fn check(language: Language, code: &str, stopped: bool, at: &str) -> (Work, Work
     (read, asked)
 }
 
-/// `code` meets an error and is not read through it: an `Unread` alone,
-/// not understood, not parsed, and may give input and hand a shell a list;
-/// it spends nothing past the reports that led to the error, and does not
-/// spend the budget.
+/// `code` meets an error and is not read through it. It gives an `Unread`
+/// alone, is not understood and not parsed, and may give input and hand a shell
+/// a list. It spends nothing past the reports that led to the error, and does
+/// not spend the budget.
 fn not_read_for_an_error(language: Language, code: &str, at: &str) -> Work {
     assert!(code.len() <= MAX_LEN, "{at}: {} bytes", code.len());
     let budget = Budget::new(code.len());

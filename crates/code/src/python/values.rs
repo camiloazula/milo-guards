@@ -29,11 +29,12 @@ impl Reader<'_> {
         self.read_nodes(&[node])
     }
 
-    /// The paths the join of `nodes` (one, or a root and what is under it)
-    /// may name, as a read takes them: each string a name is set to; the
-    /// start a path is known to have, as the folder it is under, when the
-    /// rest is only known when the code runs; and a path the reader does not
-    /// follow, besides, when it was worked out from a name it dropped.
+    /// The paths the join of `nodes` (one, or a root and what is under it) may
+    /// name, as a read takes them. They are each string a name is set to. When
+    /// the rest is only known when the code runs, they are the start a path is
+    /// known to have, as the folder it is under. When the path was worked out
+    /// from a name the reader dropped, they also hold a path the reader does
+    /// not follow.
     pub(super) fn read_nodes(&mut self, nodes: &[Node<'_>]) -> Vec<Arg> {
         let Some(first) = nodes.first().copied() else {
             return Vec::new();
@@ -117,16 +118,15 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The dotted name `node` stands for, once the names `import` bound are
-    /// put back: `shutil.rmtree`, `os.path.join`. `None` for what is not a
-    /// name.
+    /// The dotted name `node` stands for, once the names `import` bound are put
+    /// back: `shutil.rmtree`, `os.path.join`. `None` for what is not a name.
     /// The name a chain of assignments (`a = b = c`) ends in, from its first
-    /// assignment, `level` deep: each assignment in it is a level, as when
-    /// each is asked for in turn, and each is given the name the chain ends
-    /// in. Followed in one loop, so a chain of thousands (`x = a = a = …`)
-    /// costs each of its assignments the few steps to the end, or to one
-    /// whose name is known, not a call of [`Self::qualified`] for each
-    /// assignment after it, which took a second at the length limit.
+    /// assignment, `level` deep. Each assignment in it is a level, as when each
+    /// is asked for in turn. Each is given the name the chain ends in. The
+    /// chain is followed in one loop. So a chain of thousands (`x = a = a = …`)
+    /// costs each of its assignments the few steps to the end, or to one whose
+    /// name is known. A call of [`Self::qualified`] for each assignment after
+    /// it took a second at the length limit.
     pub(super) fn qualified_chain(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         let mut links = Vec::new();
         let mut value = node;
@@ -164,10 +164,10 @@ impl Reader<'_> {
         if !self.budget.walk(1) {
             return None;
         }
-        // Code found too deep to read is read no further: the walk that
-        // would use what the passes before it work out stops at its root,
-        // so they work out no more, and each chain too deep for the limit
-        // is told once, not again for each of its links.
+        // Code found too deep to read is read no further. The walk that would
+        // use what the passes before it work out stops at its root, so they
+        // work out no more. Each chain too deep for the limit is told once, not
+        // again for each of its links.
         if self.reading.deep && !self.cache.walking {
             return None;
         }

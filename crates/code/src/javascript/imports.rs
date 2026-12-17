@@ -30,16 +30,16 @@ impl<'s> Reader<'s> {
         kind(name).is_some() || self.holds_calls(name)
     }
 
-    /// Whether literal code `eval` runs shares names with this code, in a
-    /// way the reader would not see: the code runs in this code's scope, so a
-    /// name it binds is a name here (`eval("var m = require('fs')")`, then
-    /// `m.rm(…)`), and a name this code bound is one there (`const f =
-    /// require('fs')`, then `eval("f.rm(…)")`). The nested code is read
-    /// apart, from a table of its own. So when it binds a name to what the
-    /// reader follows other than the name stands for here, or uses a name
-    /// bound here to such a thing, the line is not read. The same is asked of
-    /// the code inside the nested code, at any depth; past the depth that can
-    /// be read, it is yes.
+    /// Whether literal code `eval` runs shares names with this code, in a way
+    /// the reader would not see. The code runs in this code's scope. So a name
+    /// it binds is a name here (`eval("var m = require('fs')")`, then
+    /// `m.rm(…)`). And a name this code bound is one there (`const f =
+    /// require('fs')`, then `eval("f.rm(…)")`). The nested code is read apart,
+    /// from a table of its own. So when it binds a name to what the reader
+    /// follows other than the name stands for here, or uses a name bound here
+    /// to such a thing, the line is not read. The same is asked of the code
+    /// inside the nested code, at any depth; past the depth that can be read,
+    /// it is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
         if self.nesting >= parse_budget::MAX_DEPTH {
             return true;

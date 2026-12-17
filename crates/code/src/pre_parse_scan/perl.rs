@@ -1,16 +1,15 @@
 //! The scan of Perl code before its parse (see [`perl`]), behind the crate's
 //! `perl` feature.
 //!
-//! ts-parser-perl 2.1.2's scanner (`src/scanner.c`) was read whole for what
-//! it asks of the host and what it holds, and the scan keeps the code from
-//! going past each of these. Perl's lexing is too much a matter of what
-//! the parser expects (`/` divides or starts a pattern, `<` is less than,
-//! a glob or a heredoc) for a scan with no grammar to read where a
-//! string, a comment or a document starts, so every count here is made on the
-//! bytes alone, strings, comments and `=pod` text included, and only ever
-//! counts more than the scanner holds. What this costs is that code that
-//! holds more of these than the limits below is not read, as real code seldom
-//! does.
+//! ts-parser-perl 2.1.2's scanner (`src/scanner.c`) was read whole for what it
+//! asks of the host and what it holds, and the scan keeps the code from going
+//! past each of these. Perl's lexing is too much a matter of what the parser
+//! expects for a scan with no grammar to read where a string, a comment or a
+//! document starts. A `/` divides or starts a pattern, and a `<` is less than,
+//! a glob or a heredoc. So every count here is made on the bytes alone,
+//! strings, comments and `=pod` text included. It only ever counts more than
+//! the scanner holds. What this costs is that code that holds more of these
+//! than the limits below is not read, as real code seldom does.
 //!
 //! What the scanner holds:
 //!
@@ -81,24 +80,24 @@
 //!   (`get_column` walks back to the start of the line); the budget on a
 //!   parse and `tests/timing.rs` hold what that costs.
 //!
-//! What it asks of the host is one call: `iswspace(c)` at `scanner.c:1036`,
-//! where a sigil or an arrow is followed in a string, a pattern or a heredoc
-//! that interpolates (`"a@ b"`, `"$ x"`, `"->  "`) by a blank (the parser then
-//! offers `TOKEN_NO_INTERP_EXTRA_ZW`). Past ASCII the libraries disagree
-//! about what is a space (glibc's and Apple's C locale class no other
-//! character as one, musl's and Microsoft's class Unicode's, each by its own
-//! table, and Microsoft's reads a character past U+FFFF by its low 16 bits),
-//! so the same string would be cut in two places on two hosts. Every other
-//! class of a character is read by the scanner's own tables
-//! (`tsp_unicode.h`), the same on every host. The scan counts a blank past
-//! ASCII (see [`super::host_chars_javascript::blank`]) and the controls U+001C to U+001F
+//! What it asks of the host is one call: `iswspace(c)` at `scanner.c:1036`. It
+//! asks where a sigil or an arrow is followed by a blank in a string, a pattern
+//! or a heredoc that interpolates (`"a@ b"`, `"$ x"`, `"-> "`). The parser then
+//! offers `TOKEN_NO_INTERP_EXTRA_ZW`. Past ASCII the libraries disagree about
+//! what is a space, so the same string would be cut in two places on two hosts.
+//! glibc's and Apple's C locale class no other character as one. musl's and
+//! Microsoft's class Unicode's, each by its own table. Microsoft's reads a
+//! character past U+FFFF by its low 16 bits. Every other class of a character
+//! is read by the scanner's own tables (`tsp_unicode.h`), the same on every
+//! host. The scan counts a blank past ASCII (see
+//! [`super::host_chars_javascript::blank`]) and the controls U+001C to U+001F
 //! anywhere in the code, since it cannot tell the text of a string from code
 //! (see above): code that holds any is not read.
 //!
-//! Pod and the text after `__END__` and `__DATA__` are text to the scanner, which
-//! calls nothing and keeps nothing while it reads them; the counts above
-//! take them in, as every byte of the code, and nothing here is
-//! read differently in them.
+//! Pod and the text after `__END__` and `__DATA__` are text to the scanner,
+//! which calls nothing and keeps nothing while it reads them. The counts above
+//! take them in, as every byte of the code. Nothing here is read differently in
+//! them.
 
 use super::host_chars_javascript::blank;
 use super::{raw_depth, Scanned};

@@ -8,33 +8,34 @@ use crate::source::shorten;
 #[cfg(test)]
 mod tests;
 
-/// The argument lists a call that starts a program may run with, when a word
-/// of the list may be any of several strings (a name a loop sets to each of
-/// them): one list for each choice of one string for each word, so each is
-/// judged. Past [`MAX_CHOICES`] lists, or [`MAX_LISTED`] arguments and
-/// [`MAX_LISTED_BYTES`] bytes in all the lists (the lists as they would end,
-/// with every word of the call in each), the words that are left are each one
-/// word only known when it runs: a call of thousands of words with a name of
-/// two strings among them is one list, not hundreds that each hold the
-/// thousands. A word with no choice is one only known when it runs too, and
-/// so is a word that would take the lists past the bytes they may hold.
+/// The argument lists a call that starts a program may run with, when a word of
+/// the list may be any of several strings (a name a loop sets to each of them).
+/// There is one list for each choice of one string for each word, so each is
+/// judged. The lists are bounded to [`MAX_CHOICES`] lists, or [`MAX_LISTED`]
+/// arguments and [`MAX_LISTED_BYTES`] bytes in all of them. The bytes count the
+/// lists as they would end, with every word of the call in each. Past the
+/// bounds, each word that is left is one word only known when it runs. So a
+/// call of thousands of words with a name of two strings among them is one
+/// list, not hundreds that each hold the thousands. A word with no choice is
+/// one only known when it runs too, and so is a word that would take the lists
+/// past the bytes they may hold.
 ///
-/// A word with one choice is put at the end of each list as it is, so a
-/// list of many words is built in time that grows with its words, not with
-/// their square: only a word with several choices copies the lists, and
-/// that can happen only a few times before the bounds are reached.
+/// A word with one choice is put at the end of each list as it is. So a list of
+/// many words is built in time that grows with its words, not with their
+/// square. Only a word with several choices copies the lists, and that can
+/// happen only a few times before the bounds are reached.
 ///
 /// The bytes of the lists are spent from `budget` (see
-/// [`parse_budget::LISTED_BYTES`]), and what is left of it bounds the lists a call
-/// may fork into: past it a call is one list, each word of several choices
-/// and each word longer than [`LONG_WORD`] one only known when it runs. The
-/// reading goes on, and every act after the call is read, never stopped for
-/// this count: each later call costs its own words.
+/// [`parse_budget::LISTED_BYTES`]). What is left of it bounds the lists a call
+/// may fork into. Past it, a call is one list. Then each word of several
+/// choices, and each word longer than [`LONG_WORD`], is one only known when it
+/// runs. The reading goes on, and every act after the call is read, never
+/// stopped for this count: each later call costs its own words.
 ///
-/// Each path a word held that a bound made one only known when it runs (a
-/// string, or the folder a path is under) is put in `collapsed`, so the
+/// A bound may make a word one only known when it runs. Each path that word
+/// held (a string, or the folder a path is under) is put in `collapsed`. The
 /// reader keeps it as a path handed to a call it does not know (see
-/// [`Collapsed`]): a key among the strings of a name is still judged.
+/// [`Collapsed`]), so a key among the strings of a name is still judged.
 pub(crate) fn argument_lists(
     words: Vec<Vec<Arg>>,
     budget: &Budget,
@@ -57,8 +58,8 @@ pub(crate) fn charged(word: &Arg) -> usize {
 }
 
 /// The longest word a list holds as it is once the budget of the lists is
-/// spent: a longer one is a word only known when the code runs, so a name of
-/// a few KB put in each of thousands of calls is not copied into each.
+/// spent. A longer one is a word only known when the code runs. So a name of a
+/// few KB put in each of thousands of calls is not copied into each.
 pub(crate) const LONG_WORD: usize = 256;
 
 /// The most arguments all the lists of one call may hold together, as they

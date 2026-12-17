@@ -105,10 +105,11 @@ impl Reader<'_> {
         }
     }
 
-    /// An assignment (also augmented, or the target of a `for`, `with ... as`)
-    /// to a member of a module, of a name bound to one, or of a builtin class
-    /// (`os.path.join = f`, `Path.__truediv__ = f`, `str.join = f`) changes
-    /// what the calls the reader models do: code the reader does not follow.
+    /// Some assignments change what the calls the reader models do, so the
+    /// reader does not follow the code. They are an assignment to a member of a
+    /// module, of a name bound to one, or of a builtin class (`os.path.join =
+    /// f`, `Path.__truediv__ = f`, `str.join = f`). An augmented assignment
+    /// counts, and so does the target of a `for` or a `with ... as`.
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         let target = match node.kind() {
             node_kinds::AS_PATTERN => node.child_by_field_name("alias"),

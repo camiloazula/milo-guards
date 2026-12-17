@@ -24,16 +24,16 @@ impl<'s> Reader<'s> {
             .map_or_else(|| fresh(name), |value| rebase(value))
     }
 
-    /// Whether literal code that `exec`, `eval` or a profiler runs shares
-    /// names with this code, in a way the reader would not see: the code runs
-    /// in this code's namespace, so a name it binds is a name here
-    /// (`exec("import shutil as j")`, then `j.rmtree(…)`), and a name this
-    /// code bound is one there (`import shutil as s`, then `exec("s.rmtree(…)")`
-    /// ). The nested code is read apart, from a table of its own. So when it
-    /// binds a name to what the reader follows other than the name stands
-    /// for here, or uses a name bound here to such a thing, the line is not
-    /// read. The same is asked of the code inside the nested code, at any
-    /// depth; past the depth that can be read, it is yes.
+    /// Whether literal code that `exec`, `eval` or a profiler runs shares names
+    /// with this code, in a way the reader would not see. The code runs in this
+    /// code's namespace. So a name it binds is a name here (`exec("import
+    /// shutil as j")`, then `j.rmtree(…)`). And a name this code bound is one
+    /// there (`import shutil as s`, then `exec("s.rmtree(…)")` ). The nested
+    /// code is read apart, from a table of its own. So when it binds a name to
+    /// what the reader follows other than the name stands for here, or uses a
+    /// name bound here to such a thing, the line is not read. The same is asked
+    /// of the code inside the nested code, at any depth; past the depth that
+    /// can be read, it is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
         if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
@@ -185,11 +185,11 @@ impl<'s> Reader<'s> {
     }
 
     /// Record that `name` stands for `value`. A name is one thing in the
-    /// reader's table wherever and however often it is written, so a name
+    /// reader's table wherever and however often it is written. A name may be
     /// bound again to something else (`import os`, then `if 0: import json as
-    /// os`; a binding in a function that is never called) is a name the
-    /// reader cannot follow, when either of the two is one it looks for:
-    /// the line is unread.
+    /// os`; a binding in a function that is never called). When either of the
+    /// two is one the reader looks for, it cannot follow the name, and the line
+    /// is unread.
     pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {

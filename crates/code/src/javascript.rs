@@ -90,11 +90,11 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words: a call given an array
-/// of words and options that are not an object written out without a
-/// spread (a name, a call, `{ ...o }`), which may hold `shell: true`, or any
-/// call with a spread among its arguments. An object written out is read for `shell`
-/// where the call is read. Code that does not parse may.
+/// Whether `code` may hand a shell a list of words. One such call is given an
+/// array of words, and options that may hold `shell: true` because they are not
+/// an object written out without a spread (a name, a call, `{ ...o }`). Any
+/// call with a spread among its arguments is another. An object written out is
+/// read for `shell` where the call is read. Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = end_hashbang(code);
     // Code not read, as code that does not parse, may.
@@ -144,12 +144,13 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`. Code whose
-/// brackets and templates nest deeper than [`MAX_TREE_DEPTH`] (as the text is
-/// read, or on its bytes alone),
-/// with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before a `/` (see
-/// [`pre_parse_scan::javascript`]), or with more than [`pre_parse_scan::MAX_ODD_SPACES`] spaces
-/// of [`pre_parse_scan::odd_space`] outside its strings and comments, is not read.
+/// Parse `code` as JavaScript, within what is left of `budget`. Some code is
+/// not read. That is code whose brackets and templates nest deeper than
+/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
+/// code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before
+/// a `/` (see [`pre_parse_scan::javascript`]). And it is code with more than
+/// [`pre_parse_scan::MAX_ODD_SPACES`] spaces of [`pre_parse_scan::odd_space`]
+/// outside its strings and comments.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(
         budget,
@@ -167,9 +168,9 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     )
 }
 
-/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends
-/// it: at any line terminator, which is `\r`, U+2028 and U+2029 as well as
-/// `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
+/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends it.
+/// JavaScript ends it at any line terminator: `\r`, U+2028 and U+2029 as well
+/// as `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
 /// another terminator would be read as part of the comment, and not read.
 pub(crate) fn end_hashbang(code: &str) -> String {
     if code.starts_with("#!") {

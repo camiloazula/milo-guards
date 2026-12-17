@@ -88,12 +88,12 @@ impl Reader<'_> {
         }
     }
 
-    /// The web's `setTimeout('code')` and `setInterval('code')` run a string
-    /// as code, and Deno follows it (node and bun throw): code the reader
-    /// would have to take from the string, so a first argument that is, or
-    /// may be, a string is code it does not read. A function (a name, an
-    /// arrow, a call) is walked where it is written. Handed on with `.call`,
-    /// `.apply` or `.bind` the argument is not the first.
+    /// The web's `setTimeout('code')` and `setInterval('code')` run a string as
+    /// code, and Deno follows it (node and bun throw). The reader would have to
+    /// take that code from the string. So a first argument that is, or may be,
+    /// a string is code it does not read. A function (a name, an arrow, a call)
+    /// is walked where it is written. Handed on with `.call`, `.apply` or
+    /// `.bind` the argument is not the first.
     fn timer_code(&mut self, node: Node<'_>, name: Option<&str>) {
         let Some(name) = name else {
             return;
@@ -687,10 +687,10 @@ impl Reader<'_> {
         words
     }
 
-    /// An argument of a program as the strings it may be: a string the code
-    /// writes out as it is; else each string a name the code sets stands for,
-    /// the start it is known to have (`'/home/me/.ssh/' + name`), or a word
-    /// only known when the code runs.
+    /// An argument of a program as the strings it may be. A string the code
+    /// writes out is taken as it is. Otherwise it is each string a name the
+    /// code sets stands for, or the start it is known to have
+    /// (`'/home/me/.ssh/' + name`), or a word only known when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {
@@ -715,13 +715,13 @@ impl Reader<'_> {
         }
     }
 
-    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module, a file
-    /// of the workspace's own as `node worker.js` is. Not so when the module
-    /// is a word that is only known when it runs or starts with `-` (node
-    /// reads it as an option: `fork('-e', ['code'])` runs the code), or when
-    /// the options name the program (`execPath`) or the options it is run
-    /// with (`execArgv`: `['-e', 'code']`), or are not an object literal that
-    /// shows what it holds.
+    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module, a file of
+    /// the workspace's own as `node worker.js` is. Not so in three cases. The
+    /// first is a module that is a word only known when it runs, or that starts
+    /// with `-`: node reads it as an option, and `fork('-e', ['code'])` runs
+    /// the code. The second is options that name the program (`execPath`) or
+    /// the options it is run with (`execArgv`: `['-e', 'code']`). The third is
+    /// options that are not an object literal that shows what it holds.
     pub(super) fn fork(&mut self, args: &Args<'_>, call: Node<'_>) {
         let module = args.get(0).and_then(|node| self.value(node, 0));
         // A module outside the workspace is not the workspace's own code.

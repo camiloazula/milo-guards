@@ -66,10 +66,10 @@ pub(super) enum Escape {
     Dropped,
 }
 
-/// The character an escape of a double-quoted string stands for, where it
-/// is one character the reader knows, or none for a backslash before a
-/// line's end, which Ruby drops with it; `None` for a code (`\x41`,
-/// `\u{…}`, `\101`, `\C-a`), which the reader does not work out.
+/// The character an escape of a double-quoted string stands for, where it is
+/// one character the reader knows. It is none for a backslash before a line's
+/// end, which Ruby drops with it. It is `None` for a code (`\x41`, `\u{…}`,
+/// `\101`, `\C-a`), which the reader does not work out.
 pub(super) fn unescape(escape: &str) -> Option<Escape> {
     let mut chars = escape.chars();
     if chars.next() != Some('\\') {

@@ -56,12 +56,12 @@ pub const MAX_AWAITED_SLASHES: usize = crate::pre_parse_scan::MAX_AWAITED_SLASHE
 /// hold outside its strings and comments before it is not read.
 pub const MAX_ODD_SPACES: usize = crate::pre_parse_scan::MAX_ODD_SPACES;
 
-/// What the scan of `code` in `language` before its parse finds: how deep
-/// its openers nest (counted up to one past the reader's `MAX_TREE_DEPTH`),
-/// its marks of a costly shape (in Python the stars where Python allows
-/// none, in JavaScript the `await`s before a `/`), the spaces other than
-/// ASCII ones outside its strings and comments, and, in Python, its
-/// backticks there, each counted up to one past its bound.
+/// What the scan of `code` in `language` before its parse finds, each counted
+/// up to one past its bound. That is how deep its openers nest, up to one past
+/// the reader's `MAX_TREE_DEPTH`. It is also its marks of a costly shape: in
+/// Python the stars where Python allows none, in JavaScript the `await`s before
+/// a `/`. And it is the spaces other than ASCII ones outside its strings and
+/// comments, and, in Python, its backticks there.
 #[must_use]
 pub fn scan(language: Language, code: &str) -> (usize, usize, usize, usize) {
     let scanned = scanned(language, code);
@@ -173,7 +173,7 @@ pub struct Work {
     /// The parses that met an error and were stopped there.
     pub errors: usize,
     /// The most the scans of the code before its parses found its openers
-    /// nested, and their marks of a costly shape (see [`pre_parse_scan`]).
+    /// nested, and their marks of a costly shape (see [`scan`]).
     pub depth: usize,
     pub marks: usize,
     /// Whether a parse went past a limit and was stopped.

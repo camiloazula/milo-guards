@@ -412,10 +412,10 @@ impl Reader<'_> {
         }
     }
 
-    /// `timeit.timeit(stmt, setup)`, `cProfile.run(statement)`:
-    /// the code they run is read as Python when it is a literal, a callable
-    /// (`lambda`) is walked where it is written, and anything else (a name, a
-    /// computed string, `*args`) is code only known when it runs.
+    /// `timeit.timeit(stmt, setup)`, `cProfile.run(statement)`. The code they
+    /// run is read as Python when it is a literal. A callable (`lambda`) is
+    /// walked where it is written. Anything else (a name, a computed string,
+    /// `*args`) is code only known when it runs.
     pub(super) fn runs_code(&mut self, args: &Args<'_>, call: Node<'_>, setup: bool) {
         const CODE: [&str; 4] = ["stmt", "statement", "command", "expression"];
         let mut pieces = Vec::new();
@@ -555,10 +555,10 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// An argument of a program as the strings it may be: a string the code
-    /// writes out as it is; else each string a name the code sets stands for,
-    /// the start it is known to have (`'/home/me/.ssh/' + name`), or a word
-    /// only known when the code runs.
+    /// An argument of a program as the strings it may be. A string the code
+    /// writes out is taken as it is. Otherwise it is each string a name the
+    /// code sets stands for, or the start it is known to have
+    /// (`'/home/me/.ssh/' + name`), or a word only known when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {

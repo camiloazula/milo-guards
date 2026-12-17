@@ -14,15 +14,15 @@ use super::tables::{CONFIG, PATH, TAR, ZIP};
 use super::{parse, translate_newlines, Reader};
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads
-    /// of files ([`Self::read_target`]): by an assignment, or by a loop over
+    /// Note each string a name is set to anywhere in the code, for the reads of
+    /// files ([`Self::read_target`]): by an assignment, or by a loop over
     /// strings written out, or a folder it is somewhere under (`for p in
     /// Path(d).glob('*')`). Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]): a name set to more, or to
-    /// a string built from one of those, is dropped, and a read of it is
-    /// code the reader does not follow. A name grown in place (`k += …`) is
-    /// dropped too. Whatever else the name is set to adds none. The names
-    /// the code sets to an archive or a config parser are noted here as well.
+    /// all and a length for each ([`Constants`]). A name set to more, or to a
+    /// string built from one of those, is dropped. A read of it is code the
+    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
+    /// Whatever else the name is set to adds none. The names the code sets to
+    /// an archive or a config parser are noted here as well.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -204,15 +204,15 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to
-    /// a string the reader can work out whole (`loose`): an unpacking, an
-    /// `as`, a parameter, a `def`, a `class`, a `del`, a `case` pattern, and
-    /// everything the literal code that `exec` and `eval` run binds, at any
-    /// depth, since it runs in this code's names. A name set by plain
-    /// assignment, a walrus, a `for` or an augmented assignment is left to
-    /// [`Self::note_round`], which reads what it is set to. `nested` is set
-    /// for code inside `exec`: there every name is loose. Whether the code
-    /// nests too deeply to list them.
+    /// Every name `root` binds, and, of those, the ones that are not set to a
+    /// string the reader can work out whole (`loose`). The loose ones are an
+    /// unpacking, an `as`, a parameter, a `def`, a `class`, a `del` and a
+    /// `case` pattern. Everything the literal code that `exec` and `eval` run
+    /// binds is loose too, at any depth, since it runs in this code's names. A
+    /// name set by plain assignment, a walrus, a `for` or an augmented
+    /// assignment is left to [`Self::note_round`], which reads what it is set
+    /// to. `nested` is set for code inside `exec`: there every name is loose.
+    /// Whether the code nests too deeply to list them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,
@@ -514,9 +514,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The folder that what `node` lists is under, when the code gives it:
+    /// The folder that what `node` lists is under, when the code gives it.
     /// `Path(d).glob(…)`, `.rglob(…)`, `.iterdir()` and `glob.glob(d + '/*')`
-    /// list paths that start with it, so a name a loop sets to each is a path
+    /// list paths that start with it. So a name a loop sets to each is a path
     /// somewhere below the folder. `sorted(…)`, `list(…)` and the like are
     /// looked through.
     pub(super) fn listed_under(&mut self, node: Node<'_>, level: usize) -> Option<String> {

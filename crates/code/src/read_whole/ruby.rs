@@ -96,12 +96,12 @@ pub(super) const RUBY_METHODS: [&str; 71] = [
 #[cfg(feature = "ruby")]
 pub(super) const RUBY_FILE_METHODS: [&str; 5] = ["read", "readlines", "write", "exist?", "file?"];
 
-/// Whether a call of `File`'s methods names the one file it opens by a string
-/// written whole (no `#{`, no escape: `"\x7c"` is `|`) that does not start
-/// with `|`, and gives it options that only read: `read` and `readlines` take
-/// a hash of `chomp`, `encoding`, `external_encoding` and `binmode` only (any
-/// other key may be a `mode` or `flags` that writes, and a hash splat or a
-/// hash only known when it runs may hold them).
+/// Whether a call of `File`'s methods names the one file it opens, and gives it
+/// options that only read. The file is named by a string written whole (no
+/// `#{`, no escape: `"\x7c"` is `|`) that does not start with `|`. `read` and
+/// `readlines` take a hash of `chomp`, `encoding`, `external_encoding` and
+/// `binmode` only. Any other key may be a `mode` or `flags` that writes. A hash
+/// splat, or a hash only known when it runs, may hold them.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
     let Some(arguments) = call.child_by_field_name("arguments") else {
@@ -179,11 +179,11 @@ pub(super) fn ruby_math(name: &str, constant: bool) -> bool {
 }
 
 /// Ruby code that is read whole: the same subset as Python and JavaScript,
-/// written for Ruby. Its text is ASCII, so no encoding reads it otherwise;
-/// a name is a local only past an assignment to it, as Ruby reads one (any
-/// other is a call of a method of that name); no constant but `Math`, no
-/// global or instance variable, no block, no `%` literal, heredoc, regular
-/// expression, command string or symbol with `#{…}`.
+/// written for Ruby. Its text is ASCII, so no encoding reads it otherwise. A
+/// name is a local only past an assignment to it, as Ruby reads one; any other
+/// is a call of a method of that name. It holds no constant but `Math`, and no
+/// global or instance variable. It holds no block, and no `%` literal, heredoc,
+/// regular expression, command string or symbol with `#{…}`.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
     if !code.is_ascii() || crate::ruby::shebang_runs_more(code) {
@@ -231,16 +231,16 @@ pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
     whole
 }
 
-/// Whether an escape of a double-quoted string is one the grammar and Ruby
-/// read as long as each other: a backslash and a letter of the short list
-/// (`\n`, `\s`, `\\`, `\"`, `\#`, …), an escaped line end, one to three octal
-/// digits, `\x` and one or two hex digits, and `\u` and four. The grammar
-/// reads a backslash and one character, but for the codes, so `\c`, `\C` and
-/// `\M` end where the next character does; Ruby reads each with the character
-/// after it (`\c"`, `\C-"`, `\M-"`: a quote too), so a string the grammar
-/// closes at the next quote runs on in Ruby, and the code in between is part
-/// of it to the grammar and is run by Ruby. Any other escape (`\z`, `\8`,
-/// `\u{…}`) is left to Ruby.
+/// Whether an escape of a double-quoted string is one the grammar and Ruby read
+/// as long as each other. Those are a backslash and a letter of the short list
+/// (`\n`, `\s`, `\\`, `\"`, `\#`, …), and an escaped line end. They are also
+/// one to three octal digits, `\x` and one or two hex digits, and `\u` and
+/// four. The grammar reads a backslash and one character, but for the codes, so
+/// `\c`, `\C` and `\M` end where the next character does. Ruby reads each with
+/// the character after it, a quote too (`\c"`, `\C-"`, `\M-"`). So a string the
+/// grammar closes at the next quote runs on in Ruby. The code in between is
+/// part of the string to the grammar, and is run by Ruby. Any other escape
+/// (`\z`, `\8`, `\u{…}`) is left to Ruby.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_escape(escape: &str) -> bool {
     let Some(rest) = escape.strip_prefix('\\') else {
@@ -267,12 +267,12 @@ pub(super) fn ruby_escape(escape: &str) -> bool {
     }
 }
 
-/// Whether a comment is one Ruby reads as the grammar does: a `#` comment,
-/// or an embedded document that starts at `=begin` and white space and ends
-/// at its last line, which starts with `=end` and white space, with no
-/// other `=end` in it (the grammar ends a document at the first, in a line
-/// or at its start, which Ruby does not, and code Ruby runs is then a string
-/// to the grammar).
+/// Whether a comment is one Ruby reads as the grammar does. That is a `#`
+/// comment, or an embedded document that starts at `=begin` and white space.
+/// The document ends at its last line, which starts with `=end` and white
+/// space, with no other `=end` in it. The grammar ends a document at the first
+/// `=end`, in a line or at its start, and Ruby does not. Code Ruby runs is then
+/// a string to the grammar.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_comment(comment: &str) -> bool {
     if !comment.starts_with('=') {

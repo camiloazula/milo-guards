@@ -64,13 +64,13 @@ impl Reader<'_> {
         }));
     }
 
-    /// A call the reader has no row for (not a delete, a write, a read or a
-    /// command it follows), also a `new`: it may read, write or delete a
-    /// file, or run anything, so the line is `unknown`, unless the call is one
-    /// of an explicit list of calls that touch nothing
+    /// A call the reader has no row for: not a delete, a write, a read or a
+    /// command it follows. A `new` counts too. It may read, write or delete a
+    /// file, or run anything, so the line is `unknown`. The exception is a call
+    /// on an explicit list of calls that touch nothing
     /// ([`Self::touches_nothing`]). When it is given a path, as a string or
-    /// built from the home directory, the path is what is judged: `unknown`,
-    /// or `read_secret` when it is a key.
+    /// built from the home directory, the path is what is judged: `unknown`, or
+    /// `read_secret` when it is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,
@@ -104,15 +104,15 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing: a global
-    /// function or class that only computes (`String`, `parseInt`, `Map`), a
-    /// function or class the code defines (its own calls are read where they
-    /// are written), a function of a module that only looks at names or
-    /// computes (`path`, `JSON`, `Object`, `console`), or a method of a
-    /// string, an array, a map, a promise or a stream on a value of the
-    /// code's own. Anything else (a function of any other module, one a name
-    /// bound from a module stands for, a method it has no row for, a call of a
-    /// call) is not.
+    /// Whether a call the reader has no row for touches nothing. Such a call is
+    /// a global function or class that only computes (`String`, `parseInt`,
+    /// `Map`). It may be a function or class the code defines, whose own calls
+    /// are read where they are written. It may be a function of a module that
+    /// only looks at names or computes (`path`, `JSON`, `Object`, `console`).
+    /// Or it is a method of a string, an array, a map, a promise or a stream on
+    /// a value of the code's own. Anything else (a function of any other
+    /// module, one a name bound from a module stands for, a method it has no
+    /// row for, a call of a call) is not.
     pub(super) fn touches_nothing(&mut self, function: Node<'_>, name: Option<&str>) -> bool {
         let mut function = function;
         // `(function () {…})()`, `(x => …)()`.

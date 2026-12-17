@@ -23,13 +23,13 @@ struct Bound {
 }
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads
-    /// of files ([`Self::read_target`]): by an assignment, or by a loop over
+    /// Note each string a name is set to anywhere in the code, for the reads of
+    /// files ([`Self::read_target`]): by an assignment, or by a loop over
     /// strings written out. Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]): a name set to more, or to a
-    /// string built from one of those, is dropped, and a read of it is code
-    /// the reader does not follow. A name grown in place (`k += …`) is
-    /// dropped too. Whatever else the name is set to adds none.
+    /// all and a length for each ([`Constants`]). A name set to more, or to a
+    /// string built from one of those, is dropped. A read of it is code the
+    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
+    /// Whatever else the name is set to adds none.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -183,15 +183,15 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to
-    /// a string the reader can work out whole (`loose`): an unpacking, a
-    /// parameter, a `catch`, a function or a class, an increment, a property
-    /// of the global object, and everything the literal code that `eval` runs
-    /// binds, at any depth, since it runs in this code's scope. A name set by
-    /// a plain declaration, assignment, `for` or augmented assignment is left
-    /// to [`Self::note_round`], which reads what it is set to. `nested` is
-    /// set for code inside `eval`: there every name is loose. Whether the
-    /// code nests too deeply to list them.
+    /// Every name `root` binds, and, of those, the ones that are not set to a
+    /// string the reader can work out whole (`loose`). The loose ones are an
+    /// unpacking, a parameter, a `catch`, a function or a class, an increment,
+    /// and a property of the global object. Everything the literal code that
+    /// `eval` runs binds is loose too, at any depth, since it runs in this
+    /// code's scope. A name set by a plain declaration, assignment, `for` or
+    /// augmented assignment is left to [`Self::note_round`], which reads what
+    /// it is set to. `nested` is set for code inside `eval`: there every name
+    /// is loose. Whether the code nests too deeply to list them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,

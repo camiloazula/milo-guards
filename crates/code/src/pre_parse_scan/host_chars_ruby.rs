@@ -1,15 +1,15 @@
 //! Where Ruby holds a character its grammar's scanner reads by the C library
 //! of the host (see [`super::ruby()`], which counts them).
 //!
-//! tree-sitter-ruby's scanner asks the C library whether a character is a
-//! space (`iswspace`), a letter (`iswalpha`, `iswupper`, `iswlower`), a letter
-//! or a digit (`iswalnum`) or a digit (`iswdigit`), and the libraries disagree
-//! past ASCII: glibc's and Apple's C locale class no other character, musl's
-//! and Microsoft's class Unicode's, each by its own table, and Microsoft's
-//! reads a character past U+FFFF by its low 16 bits. The same code could then
-//! be read one way on one host and another way on the next, so code that holds
-//! a character past ASCII where the scanner asks of it is not read. The
-//! places it asks, in `src/scanner.c` of tree-sitter-ruby 0.23.1:
+//! tree-sitter-ruby's scanner asks the C library whether a character is a space
+//! (`iswspace`), a letter (`iswalpha`, `iswupper`, `iswlower`), a letter or a
+//! digit (`iswalnum`) or a digit (`iswdigit`). The libraries disagree past
+//! ASCII. glibc's and Apple's C locale class no other character. musl's and
+//! Microsoft's class Unicode's, each by its own table. Microsoft's reads a
+//! character past U+FFFF by its low 16 bits. The same code could then be read
+//! one way on one host and another way on the next, so code that holds a
+//! character past ASCII where the scanner asks of it is not read. The places it
+//! asks, in `src/scanner.c` of tree-sitter-ruby 0.23.1:
 //!
 //! - in code, after a `\`, and after a `&`, a `*` and a `**`, whether the
 //!   character is a space (`scan_whitespace` and the operators): [`in_code`];
@@ -29,11 +29,11 @@
 //! - right after the end of a regular expression, whether a character is a
 //!   lower case letter, which is a flag: [`after_regex`].
 //!
-//! A character past ASCII anywhere else (a string's text, a comment, a name
-//! not followed by `:` or `!`, a `%` literal's delimiter, which the scanner
-//! reads as one it does not know) is read as its ASCII twin is, whatever the
-//! host. Where the scan cannot tell what the text is, every character past
-//! ASCII counts (see [`super::ruby()`]).
+//! A character past ASCII anywhere else is read as its ASCII twin is, whatever
+//! the host. That covers a string's text, a comment, a name not followed by `:`
+//! or `!`, and a `%` literal's delimiter, which the scanner reads as one it
+//! does not know. Where the scan cannot tell what the text is, every character
+//! past ASCII counts (see [`super::ruby()`]).
 
 use super::host_chars_javascript::blank;
 

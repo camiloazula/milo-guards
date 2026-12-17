@@ -11,11 +11,12 @@ use super::node_kinds;
 use super::Reader;
 
 impl Reader<'_> {
-    /// An assignment (also augmented) to a member of a module, of a name
-    /// bound to one, of `process`, `Deno` or `Bun`, of a builtin class or its
-    /// `prototype`, or of any `__proto__` (`path.resolve = f`,
-    /// `String.prototype.concat = f`) changes what the calls the reader
-    /// models do: code the reader does not follow.
+    /// Some assignments change what the calls the reader models do, so the
+    /// reader does not follow the code. They are an assignment, also augmented,
+    /// to a member of a module or of a name bound to one. Members of `process`,
+    /// `Deno` or `Bun`, of a builtin class or its `prototype`, and any
+    /// `__proto__` count too (`path.resolve = f`, `String.prototype.concat =
+    /// f`).
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         if let Some(left) = node.child_by_field_name("left") {
             if self.assigns_to_global_member(left, 0) {

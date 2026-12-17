@@ -258,9 +258,9 @@ pub(super) const BUILTIN_CLASSES: [&str; 24] = [
 /// is `require`).
 pub(super) const GLOBAL: &str = "globalThis";
 
-/// `this`, which is the global object in `node -e` and is taken for it
-/// where a member of it is named; it is not one of [`ROOTS`], so a `this[key]`
-/// of a class is not a lookup the reader cannot follow.
+/// `this`, which is the global object in `node -e`, and is taken for it where a
+/// member of it is named. It is not one of [`ROOTS`], so a `this[key]` of a
+/// class is not a lookup the reader cannot follow.
 pub(super) const THIS: &str = "this";
 
 /// What a name stands for in code that has bound nothing: itself, and the
@@ -276,10 +276,10 @@ pub(super) fn fresh(name: &str) -> String {
 /// The names the global object holds itself under.
 pub(super) const GLOBALS: [&str; 3] = ["globalThis", "global", "window"];
 
-/// `object.property` as a name: a member of the global object is the name
-/// alone (and the global object's own names are the global object again,
-/// `global.global.require`), and a `default` is the object it is the default
-/// of: the default export of a module is the module (`import * as ns from
+/// `object.property` as a name. A member of the global object is the name
+/// alone. The global object's own names are the global object again
+/// (`global.global.require`). A `default` is the object it is the default of,
+/// since the default export of a module is the module (`import * as ns from
 /// 'fs'; ns.default.rmSync`).
 pub(super) fn member(object: &str, property: &str) -> String {
     if object == GLOBAL || object == THIS {

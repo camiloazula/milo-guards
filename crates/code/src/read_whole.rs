@@ -4,11 +4,11 @@
 //! The readers find the calls that delete, write, move and run, and the paths
 //! they name. What they find is kept whatever the code looks like. But a line
 //! whose code they find nothing in is only safe when the code is nothing else
-//! than a few plain statements the guard reads in full: an allow-list of what
-//! the grammar may hold, not a list of what is known to be dangerous. Code
-//! that has anything else in it (a function, a class, a loop, an import off
-//! the list, a call off the list, a name nothing bound) is `unknown`, because
-//! the reader has no row for what it does.
+//! than a few plain statements the guard reads in full. Those statements are an
+//! allow-list of what the grammar may hold, not a list of what is known to be
+//! dangerous. Code that has anything else in it (a function, a class, a loop,
+//! an import off the list, a call off the list, a name nothing bound) is
+//! `unknown`, because the reader has no row for what it does.
 //!
 //! The subset, for Python and for JavaScript alike:
 //!
@@ -28,10 +28,9 @@
 //! - it reaches into nothing: no attribute that starts with an underscore, and
 //!   in JavaScript no member other than `length` and the methods on the list.
 //!
-//! Ruby is held to more, and Perl to a smaller subset that is not read from
-//! the grammar's tree but from the text, in `perl`: Perl's lexer
-//! reads a `/`, a `<` or a `{` by what comes before it, which no grammar
-//! reproduces.
+//! Ruby is held to more. Perl is held to a smaller subset, read from the text
+//! in `perl` and not from the grammar's tree. Perl's lexer reads a `/`, a `<`
+//! or a `{` by what comes before it, which no grammar reproduces.
 
 use tree_sitter::Node;
 
@@ -100,10 +99,10 @@ fn has_odd_character(code: &str) -> bool {
     })
 }
 
-/// Whether a name is plain ASCII letters, digits, `_` and `$`: Python reads a
-/// name in its NFKC form (a full-width `＿＿class＿＿` is `__class__`) and
-/// JavaScript reads an escape in one (`console`), so a name written any
-/// other way is not the name the checks above see.
+/// Whether a name is plain ASCII letters, digits, `_` and `$`. Python reads a
+/// name in its NFKC form (a full-width `＿＿class＿＿` is `__class__`). JavaScript
+/// reads an escape in one (`console`). So a name written any other way is not
+/// the name the checks above see.
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -126,9 +125,9 @@ fn has_statement(root: Node<'_>, comment: &str) -> bool {
 }
 
 /// Perl code that is read whole: it parses with no error, and the text is in
-/// the subset of `perl`, which is written over the text and not over
-/// the tree, since Perl's lexer reads a `/`, a `<` or a `{` by what came
-/// before it, and no grammar does.
+/// the subset of `perl`. That subset is written over the text and not over the
+/// tree. Perl's lexer reads a `/`, a `<` or a `{` by what came before it, and
+/// no grammar does.
 #[cfg(feature = "perl")]
 fn perl(code: &str, budget: &Budget) -> bool {
     matches!(crate::perl::parse(budget, code), Parsed::Tree(_)) && perl::accepts(code)

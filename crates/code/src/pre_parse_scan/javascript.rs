@@ -1,7 +1,7 @@
-//! The scan of JavaScript code: how deep its brackets, templates and JSX
-//! nest, told apart from regular expressions and divisions, and how many
-//! times an `await` stands before a `/`, counted in one pass over its
-//! bytes before a grammar reads it.
+//! The scan of JavaScript code, in one pass over its bytes before a grammar
+//! reads it. It counts how deep its brackets, templates and JSX nest, told
+//! apart from regular expressions and divisions. It also counts how many times
+//! an `await` stands before a `/`.
 
 use super::{
     host_chars_javascript as host, name_byte, odd_at, opening, raw_awaits, raw_depth, Frame, Next,

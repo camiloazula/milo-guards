@@ -38,11 +38,11 @@ pub(super) fn record(
 /// The argument a `require` call names its module in, when there is one.
 pub(super) struct Source<'t>(pub(super) Option<Node<'t>>);
 
-/// The argument that names the module when a call to `name` is a `require`
-/// (also `process.getBuiltinModule`, Bun's `import.meta.require`, and
-/// `require.call(this, 'fs')`, `require.apply(this, ['fs'])`): `None` when it
-/// is not one, and a [`Source`] with no node when the module is not an
-/// argument the reader can find.
+/// The argument that names the module when a call to `name` is a `require`.
+/// That includes `process.getBuiltinModule`, Bun's `import.meta.require`,
+/// `require.call(this, 'fs')` and `require.apply(this, ['fs'])`. It is `None`
+/// when the call is not one. It is a [`Source`] with no node when the module is
+/// not an argument the reader can find.
 pub(super) fn require_source<'t>(name: Option<&str>, args: &Args<'t>) -> Option<Source<'t>> {
     let name = name?;
     if kind(name) == Some(Kind::Require) {

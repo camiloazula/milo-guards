@@ -12,10 +12,10 @@ use super::Reader;
 
 impl Reader<'_, '_> {
     /// Whether the options a read (`File.read`, `readlines`, `foreach`) is
-    /// given open the file for writing, or may: a `mode` that is not a string
-    /// of a mode that only reads (a number is flags), `flags`, `open_args`,
-    /// or a hash only known when it runs, wherever they are given (`mode:`,
-    /// `:mode =>`, `{mode: …}`).
+    /// given open the file for writing, or may. Such options are a `mode` that
+    /// is not a string of a mode that only reads (a number is flags), `flags`,
+    /// `open_args`, or a hash only known when it runs. They count wherever they
+    /// are given (`mode:`, `:mode =>`, `{mode: …}`).
     pub(super) fn opens_for_write(&mut self, args: &[Node<'_>]) -> bool {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in args.iter().skip(1) {
