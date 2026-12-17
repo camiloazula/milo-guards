@@ -27,7 +27,7 @@ files ([Shell](shell.md#the-grammars-beside-the-real-shells)). It starts
 processes, which no crate under `crates/` may, so it lives outside them, is
 never published, and is a package of its own that the workspace excludes,
 with its own `Cargo.lock`: no gate of the workspace builds it, and no release
-sees it. `contract.rs` holds it to that: it is excluded and `publish =
+sees it. `tools/repo-check/tests/contract/` holds it to that: it is excluded and `publish =
 false`, no crate depends on it, its lints, edition and oldest Rust are the
 workspace's, every package its lockfile holds is in the workspace's at the
 same version and source, so it builds what the gates build and `just
@@ -39,7 +39,7 @@ which cargo-fuzz builds with libFuzzer and a dated nightly Rust named in its
 own `rust-toolchain.toml` (the workspace never builds with it), and a runner
 that seeds a target from the case files, starts cargo-fuzz and keeps what it
 finds out of what it prints ([CONTRIBUTING.md](../../CONTRIBUTING.md#fuzzing)).
-`contract.rs` holds it as it holds the grammar tool, with two differences:
+`tools/repo-check/tests/contract/` holds it as it holds the grammar tool, with two differences:
 its lockfile may hold, beside the workspace's packages, the fuzzing harness
 (`libfuzzer-sys` and what it alone builds on) and nothing else, which `just
 deny` and `just advisories` read too; and its one file that names `process`
@@ -138,7 +138,7 @@ the command line of a program the code starts, for the machine's shell, for
 the caller to ask the shell guard about and add what it finds
 (`crates/guards/tests/script_targets.rs`); the code stays `unknown`.
 
-`crates/guards/tests/contract/` reads every `Cargo.toml` and fails when a
+`tools/repo-check/tests/contract/` reads every `Cargo.toml` and fails when a
 guard depends on another guard, or when core depends on anything. It reads
 `package = "..."` and `path = "..."` values too, and the root manifest's
 `[workspace.dependencies]`, so a renamed dependency, a path dependency or a
@@ -176,8 +176,8 @@ What enforces each promise, and where:
 
 | Promise | Enforced by |
 | --- | --- |
-| No I/O, no environment | `contract.rs` and the `disallowed-*` lists in `clippy.toml` |
-| Dependency direction | `contract.rs` |
+| No I/O, no environment | `tools/repo-check/tests/contract/` and the `disallowed-*` lists in `clippy.toml` |
+| Dependency direction | `tools/repo-check/tests/contract/` |
 | Never panics | each guard's `tests/robust.rs` (seeded random noise through every grammar), and for the shell guard also `tests/timing.rs` (wider noise, and the time a line may take); the front door's `tests/promises.rs` (the case lines changed at random, through every entry point); the fuzz targets of `tools/fuzz`, which follow coverage, outside the gate (`just fuzz`); clippy warns on `unwrap`, `expect` and `panic!` outside tests |
 | What cannot be read is risky | each guard's `tests/robust.rs` for a line that is too long or too deeply nested; for the shell guard also `tests/limits.rs` for a line left open and for the limits; the guard's own tables of risky lines for the rest |
 | Deterministic | it follows from the first promise; `tests/promises.rs` and the fuzz targets also hold every entry point to the same answer twice |
@@ -238,21 +238,24 @@ answer is not. There are three kinds of test, and each has its place:
   `agree.rs` (the shell and the file guard give one answer), `agree_code.rs`
   (the script and the shell guard give one answer for the same code),
   `script_targets.rs` (the shell guard reads the script guard's targets as
-  the machine's shell runs them), `ci_jobs.rs`
+  the machine's shell runs them), `everyday.rs` (the everyday
+  commands stay safe, its lines in `tests/cases/everyday.cases`),
+  `everyday_answers.rs` (the answers of a few thousand everyday commands,
+  made by `tests/cases/everyday_answers.templates`, are the ones their
+  record, `tests/cases/everyday_answers.cases`, holds; `just everyday`
+  prints its report, and `just everyday-record` rewrites the record,
+  [CONTRIBUTING.md](../../CONTRIBUTING.md#the-everyday-answers)).
+- A test of the repository itself is in `tools/repo-check/tests`, an
+  unpublished workspace member, not in a guard's crate: `ci_jobs.rs`
   (CI's jobs run the recipes of `just verify`, `just test` on Windows
   and macOS, `just oldest-rust` on Linux, `just grammars` outside the
   gate, and the two recipes that need the
   network, `just advisories` and `just semver`, each in a job of its own;
   the semver job keeps no credentials and installs the cargo-semver-checks
   CONTRIBUTING.md names, and the justfile's `next_bump` it reads agrees
-  with the changelog), `contract.rs` (the contract
-  and the direction of the dependencies), `everyday.rs` (the everyday
-  commands stay safe, its lines in `tests/cases/everyday.cases`),
-  `everyday_answers.rs` (the answers of a few thousand everyday commands,
-  made by `tests/cases/everyday_answers.templates`, are the ones their
-  record, `tests/cases/everyday_answers.cases`, holds; `just everyday`
-  prints its report, and `just everyday-record` rewrites the record,
-  [CONTRIBUTING.md](../../CONTRIBUTING.md#the-everyday-answers)) and
+  with the changelog),
+  `tools/repo-check/tests/contract/` (the contract
+  and the direction of the dependencies) and
   `toolchain.rs` (the places that name each of the two Rust versions
   agree: the pinned one the gate builds with, and `rust-version`, the
   oldest the crates support, which only the `oldest-rust` job installs).

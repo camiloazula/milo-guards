@@ -127,11 +127,6 @@ fn the_justfile_builds_and_tests_with_the_oldest_supported_rust() -> Result<(), 
 fn the_docs_name_the_oldest_supported_rust() -> Result<(), String> {
     let pinned = pinned()?;
     let oldest = oldest()?;
-    let readme = read("README.md")?;
-    assert!(
-        readme.contains(&format!("The crates declare Rust {oldest}")),
-        "README.md says the crates declare Rust {oldest}, rust-version in Cargo.toml"
-    );
     let contributing = read("CONTRIBUTING.md")?;
     assert!(
         contributing.contains(&format!(

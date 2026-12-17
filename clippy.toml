@@ -1,7 +1,7 @@
 # The minimum supported Rust version is `rust-version` in Cargo.toml, which
 # clippy reads: it stops clippy suggesting APIs newer than that version, and
 # `incompatible_msrv` fails on any it finds. No `msrv` is set here, so that
-# version is named once (`crates/guards/tests/toolchain.rs` holds it). Clippy
+# version is named once (`tools/repo-check/tests/toolchain/` holds it). Clippy
 # does not see a language feature newer than it, or a dependency that needs a
 # newer Rust: `just oldest-rust` builds and tests with it for those.
 
@@ -38,7 +38,7 @@ allow-panic-in-tests = true
 # The contract (docs/design/architecture.md): a guard does no I/O, reads no
 # environment, starts nothing, keeps no clock and writes nowhere, so the same
 # input gives the same answer on every machine. These lists make clippy refuse
-# the calls; `crates/guards/tests/contract.rs` scans the source for the same
+# the calls; `tools/repo-check/tests/contract/` scans the source for the same
 # uses as a second check. A test that must read a file allows the lint at the
 # top of its own file, with a reason.
 disallowed-methods = [

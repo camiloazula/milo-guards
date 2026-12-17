@@ -2,12 +2,14 @@
 //! job runs every recipe of it but `timing`, in its order, and the `timing`
 //! job runs `just timing` alone. A recipe added to `verify` and not to CI
 //! fails here. The `timing` job is a required check, and the comment above
-//! it and CONTRIBUTING.md must say so. The `test` job runs `just test` alone, on Windows and on
+//! it must say so. The `test` job runs `just test` alone, on Windows and on
 //! macOS, and the `oldest-rust` job runs `just oldest-rust` alone, on Linux:
 //! a job removed, a system dropped or another command fails here too. The
 //! `grammars` job runs `just grammars --require bash --entries` alone, a
 //! recipe `just verify` does not run: it starts bash, and is not part of the
-//! gate; PowerShell is not run there yet, and bash is required. The two
+//! gate; PowerShell is not run there yet, and bash is required. The `typos`
+//! job runs `just typos` alone, a recipe `just verify` does not run either:
+//! it needs typos-cli and is advisory. The two
 //! recipes that need the network, `advisories` (the advisory database) and
 //! `semver` (each crate's last release on crates.io), are not part of
 //! `just verify` either, and each has a job of its own, on Linux, that runs
@@ -23,7 +25,7 @@
 //! log.
 //!
 //! The workflow is read line by line, as plain block YAML: each job under
-//! `jobs:`, each key by where it sits, comments skipped. In the eight jobs
+//! `jobs:`, each key by where it sits, comments skipped. In the nine jobs
 //! held here, some ways a job could run less than it shows are refused, never
 //! read: the keys `if:` (but the fuzz job's one, above), `continue-on-error:`, `needs:`, `shell:`,
 //! `include:`, `exclude:` and `working-directory:`; a quoted key, an explicit
