@@ -3,9 +3,9 @@
 use tree_sitter::Node;
 
 use super::ARITHMETIC_TESTS;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::posix::Walker;
-use crate::{unit, values, Rule};
+use crate::{unit, variable_values, Rule};
 
 impl Walker<'_> {
     /// `$((x))` in the body of a here-document, which the grammar reads as a
@@ -36,14 +36,14 @@ impl Walker<'_> {
         while let Some(at) = stack.pop() {
             let text = unit::text(&at, self.source);
             match at.kind() {
-                kinds::COMMAND_SUBSTITUTION => {
+                node_kinds::COMMAND_SUBSTITUTION => {
                     output = true;
                     continue;
                 }
-                kinds::PROCESS_SUBSTITUTION => continue,
-                kinds::ARITHMETIC_EXPANSION if at.id() != node.id() => continue,
-                kinds::EXPANSION if text.starts_with("${#") => continue,
-                kinds::EXPANSION if text.starts_with("${!") => {
+                node_kinds::PROCESS_SUBSTITUTION => continue,
+                node_kinds::ARITHMETIC_EXPANSION if at.id() != node.id() => continue,
+                node_kinds::EXPANSION if text.starts_with("${#") => continue,
+                node_kinds::EXPANSION if text.starts_with("${!") => {
                     if let Some((name, rest)) = Self::parts(text) {
                         if !Self::listing(&name, rest) {
                             let (named, _) = self.split.variables.values.named_by(name.name);
@@ -53,32 +53,35 @@ impl Walker<'_> {
                     }
                     continue;
                 }
-                kinds::SPECIAL_VARIABLE_NAME => {
+                node_kinds::SPECIAL_VARIABLE_NAME => {
                     if matches!(text, "@" | "*") {
-                        found.push(values::POSITIONAL.to_string());
+                        found.push(variable_values::POSITIONAL.to_string());
                     }
                     continue;
                 }
-                kinds::SUBSCRIPT => {
+                node_kinds::SUBSCRIPT => {
                     if let Some(name) = at.child_by_field_name("name") {
                         found.push(unit::text(&name, self.source).to_string());
                     }
                     continue;
                 }
-                kinds::VARIABLE_NAME => {
+                node_kinds::VARIABLE_NAME => {
                     found.push(text.to_string());
                     continue;
                 }
-                kinds::WORD | kinds::NUMBER | kinds::STRING_CONTENT | kinds::RAW_STRING => {
-                    found.extend(values::names(text));
+                node_kinds::WORD
+                | node_kinds::NUMBER
+                | node_kinds::STRING_CONTENT
+                | node_kinds::RAW_STRING => {
+                    found.extend(variable_values::names(text));
                     continue;
                 }
                 // `x = 1` and `i=0` (in a `for ((…))`) set `x`, not read it.
-                kinds::VARIABLE_ASSIGNMENT => {
+                node_kinds::VARIABLE_ASSIGNMENT => {
                     stack.extend(at.child_by_field_name("value"));
                     continue;
                 }
-                kinds::BINARY_EXPRESSION => {
+                node_kinds::BINARY_EXPRESSION => {
                     let mut cursor = at.walk();
                     let plain = at
                         .children(&mut cursor)
@@ -103,10 +106,10 @@ impl Walker<'_> {
         let site = unit::text(&node, self.source);
         if output {
             self.split
-                .problem(Rule::Unknown, values::OUTPUT, Some(site));
+                .problem(Rule::Unknown, variable_values::OUTPUT, Some(site));
         }
         if !names.is_empty() {
-            values::arithmetic(self.split, &names, site, self.depth);
+            variable_values::arithmetic(self.split, &names, site, self.depth);
         }
     }
 
@@ -123,7 +126,8 @@ impl Walker<'_> {
         let parts: Vec<Node<'_>> = node
             .named_children(&mut cursor)
             .filter(|child| {
-                child.kind() != kinds::DO_GROUP && child.kind() != kinds::COMPOUND_STATEMENT
+                child.kind() != node_kinds::DO_GROUP
+                    && child.kind() != node_kinds::COMPOUND_STATEMENT
             })
             .collect();
         for part in parts {
@@ -153,14 +157,14 @@ impl Walker<'_> {
         while let Some(at) = stack.pop() {
             if matches!(
                 at.kind(),
-                kinds::COMMAND_SUBSTITUTION | kinds::PROCESS_SUBSTITUTION
+                node_kinds::COMMAND_SUBSTITUTION | node_kinds::PROCESS_SUBSTITUTION
             ) {
                 continue;
             }
             let mut cursor = at.walk();
-            let arithmetic = at.kind() == kinds::BINARY_EXPRESSION
+            let arithmetic = at.kind() == node_kinds::BINARY_EXPRESSION
                 && at.children(&mut cursor).any(|child| {
-                    child.kind() == kinds::TEST_OPERATOR
+                    child.kind() == node_kinds::TEST_OPERATOR
                         && ARITHMETIC_TESTS.contains(&unit::text(&child, self.source))
                 });
             if arithmetic {

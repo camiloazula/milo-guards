@@ -2,10 +2,10 @@
 
 use tree_sitter::Node;
 
-use crate::posix::join::backtick_codes;
-use crate::posix::kinds;
+use crate::posix::line_continuations::backtick_codes;
+use crate::posix::node_kinds;
 use crate::posix::Walker;
-use crate::{startup, unit, values, Rule, Shell};
+use crate::{shell_startup, unit, variable_values, Rule, Shell};
 
 impl Walker<'_> {
     /// Whether a `${!…}` lists names or keys (`${!x@}`, `${!x*}`,
@@ -24,30 +24,35 @@ impl Walker<'_> {
         if let Some((name, rest)) = Self::parts(site) {
             let listing = Self::listing(&name, rest);
             if name.bang && !listing && !name.special {
-                values::indirect(self.split, name.name, site, self.depth);
+                variable_values::indirect(self.split, name.name, site, self.depth);
             }
             if rest == "@P" && !name.special {
                 if name.bang {
                     let (named, _) = self.split.variables.values.named_by(name.name);
                     for named in named {
-                        values::prompt(self.split, &named, site, self.depth);
+                        variable_values::prompt(self.split, &named, site, self.depth);
                     }
                 } else {
-                    values::prompt(self.split, name.name, site, self.depth);
+                    variable_values::prompt(self.split, name.name, site, self.depth);
                 }
             }
             let offset = rest
                 .strip_prefix(':')
                 .filter(|offset| !offset.starts_with(['-', '=', '?', '+']));
             if let (false, Some(offset)) = (name.bang, offset) {
-                values::arithmetic(self.split, &values::names(offset), site, self.depth);
+                variable_values::arithmetic(
+                    self.split,
+                    &variable_values::names(offset),
+                    site,
+                    self.depth,
+                );
             }
         }
         if self.in_double_quotes(node) {
             let mut quoted = Vec::new();
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                if child.kind() == kinds::CONCATENATION {
+                if child.kind() == node_kinds::CONCATENATION {
                     let mut inner = child.walk();
                     quoted.extend(child.named_children(&mut inner));
                 } else {
@@ -57,8 +62,8 @@ impl Walker<'_> {
             for part in quoted {
                 let text = unit::text(&part, self.source);
                 let inner = match part.kind() {
-                    kinds::RAW_STRING => text.strip_prefix('\''),
-                    kinds::ANSI_C_STRING => text.strip_prefix("$'"),
+                    node_kinds::RAW_STRING => text.strip_prefix('\''),
+                    node_kinds::ANSI_C_STRING => text.strip_prefix("$'"),
                     _ => None,
                 }
                 .and_then(|inner| inner.strip_suffix('\''));
@@ -88,7 +93,7 @@ impl Walker<'_> {
     /// Read `text`, written in single quotes the shell takes as text, as the
     /// inside of double quotes: its `$(…)`, backticks and `${…}` run.
     pub(super) fn quoted_text(&mut self, text: &str) {
-        if let Some(quoted) = startup::quote(text) {
+        if let Some(quoted) = shell_startup::quote(text) {
             unit::script(self.split, &quoted, Shell::Posix, self.depth + 1);
         } else {
             self.split.problem(
@@ -106,8 +111,8 @@ impl Walker<'_> {
         let mut up = node.parent();
         while let Some(parent) = up {
             match parent.kind() {
-                kinds::STRING | kinds::HEREDOC_BODY => return true,
-                kinds::EXPANSION | kinds::CONCATENATION => up = parent.parent(),
+                node_kinds::STRING | node_kinds::HEREDOC_BODY => return true,
+                node_kinds::EXPANSION | node_kinds::CONCATENATION => up = parent.parent(),
                 _ => return false,
             }
         }

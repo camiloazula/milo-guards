@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 use crate::unit::variables::RubyValue;
 
 /// Where the walk was when an action that runs later began.

@@ -28,7 +28,7 @@ use std::rc::Rc;
 
 mod map;
 mod resolve;
-mod split_places;
+mod split_ranges;
 mod words;
 
 use self::map::Piece;

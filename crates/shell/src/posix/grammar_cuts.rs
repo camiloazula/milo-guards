@@ -8,7 +8,7 @@ use tree_sitter::Node;
 
 use super::{gap_has_escaped_blank, Walker};
 use crate::launch;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::source_text;
 use crate::unit::{self, Arg};
 use crate::Rule;
@@ -23,37 +23,37 @@ use crate::Rule;
 /// and after a name, the first argument.
 pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     let node = match node.kind() {
-        kinds::COMMAND_NAME => node.named_child(0)?,
-        kinds::VARIABLE_ASSIGNMENT => node.child_by_field_name("value")?,
-        kinds::FILE_REDIRECT => {
+        node_kinds::COMMAND_NAME => node.named_child(0)?,
+        node_kinds::VARIABLE_ASSIGNMENT => node.child_by_field_name("value")?,
+        node_kinds::FILE_REDIRECT => {
             let mut cursor = node.walk();
             let last = node
                 .children_by_field_name("destination", &mut cursor)
                 .last();
             last?
         }
-        kinds::HERESTRING_REDIRECT => {
+        node_kinds::HERESTRING_REDIRECT => {
             let mut cursor = node.walk();
             let last = node.named_children(&mut cursor).last();
             last?
         }
         _ => node,
     };
-    if node.kind() != kinds::CONCATENATION {
+    if node.kind() != node_kinds::CONCATENATION {
         return None;
     }
     let last = node.child(u32::try_from(node.child_count().checked_sub(1)?).ok()?)?;
-    if last.is_named() || last.kind() != kinds::DOLLAR || last.end_byte() != node.end_byte() {
+    if last.is_named() || last.kind() != node_kinds::DOLLAR || last.end_byte() != node.end_byte() {
         return None;
     }
     let next = node.next_sibling().or_else(|| {
         let parent = node.parent()?;
         matches!(
             parent.kind(),
-            kinds::VARIABLE_ASSIGNMENT
-                | kinds::FILE_REDIRECT
-                | kinds::HERESTRING_REDIRECT
-                | kinds::COMMAND_NAME
+            node_kinds::VARIABLE_ASSIGNMENT
+                | node_kinds::FILE_REDIRECT
+                | node_kinds::HERESTRING_REDIRECT
+                | node_kinds::COMMAND_NAME
         )
         .then(|| parent.next_sibling())
         .flatten()
@@ -61,7 +61,10 @@ pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     (next.start_byte() == node.end_byte()
         && matches!(
             next.kind(),
-            kinds::WORD | kinds::NUMBER | kinds::CONCATENATION | kinds::COMMAND_NAME
+            node_kinds::WORD
+                | node_kinds::NUMBER
+                | node_kinds::CONCATENATION
+                | node_kinds::COMMAND_NAME
         )
         && after_name(unit::text(&next, source)).is_some())
     .then_some(next)
@@ -177,7 +180,9 @@ pub(super) fn dropped_dashes(
         if let Some(from) = before.filter(|_| {
             matches!(
                 node.kind(),
-                kinds::FILE_REDIRECT | kinds::HERESTRING_REDIRECT | kinds::HEREDOC_REDIRECT
+                node_kinds::FILE_REDIRECT
+                    | node_kinds::HERESTRING_REDIRECT
+                    | node_kinds::HEREDOC_REDIRECT
             ) && source
                 .get(node.start_byte()..)
                 .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
@@ -239,15 +244,15 @@ fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>>
 pub(super) fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
     match redirect.kind() {
-        kinds::FILE_REDIRECT => redirect
+        node_kinds::FILE_REDIRECT => redirect
             .children_by_field_name("destination", &mut cursor)
             .skip(1)
             .filter(|word| !cut_off(*word, source) && !names_redirect(*word, source))
             .collect(),
-        kinds::HEREDOC_REDIRECT => {
+        node_kinds::HEREDOC_REDIRECT => {
             let opened = redirect
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == kinds::HEREDOC_START)
+                .find(|child| child.kind() == node_kinds::HEREDOC_START)
                 .map(|start| start.end_position().row);
             let mut cursor = redirect.walk();
             redirect
@@ -269,7 +274,7 @@ pub(super) fn names_by_pattern(name: Node<'_>, source: &str) -> bool {
         if part.is_named()
             && !matches!(
                 part.kind(),
-                kinds::COMMAND_NAME | kinds::CONCATENATION | kinds::WORD
+                node_kinds::COMMAND_NAME | node_kinds::CONCATENATION | node_kinds::WORD
             )
         {
             let from = part.start_byte().saturating_sub(start);

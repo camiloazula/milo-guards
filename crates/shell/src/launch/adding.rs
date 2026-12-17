@@ -14,10 +14,10 @@ use super::{
     MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
-use crate::said::Said;
+use crate::finding_message::Said;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
-use crate::zipopt::Names;
-use crate::{dotglob, inline, startup, unit, Rule, Shell};
+use crate::zip_env_options::Names;
+use crate::{dotglob, inline_code, shell_startup, unit, Rule, Shell};
 /// [`add_unit`], where at most `wrappers` more may come off and the first
 /// launch is `given` when there is one (one reading of a line that
 /// [`Launch::Either`] reads two ways). Both readings share the wrappers
@@ -283,7 +283,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
-    if let Some(args) = crate::longs::whole(key, &unit.args) {
+    if let Some(args) = crate::gnu_long_options::whole(key, &unit.args) {
         unit.args = args;
     }
     // `time` is the shell's word only where it is written bare and the shell
@@ -579,8 +579,8 @@ fn add_inline(
     split: &mut Split,
     mut unit: Unit,
     key: &str,
-    language: inline::Language,
-    code: &inline::Code,
+    language: inline_code::Language,
+    code: &inline_code::Code,
     depth: usize,
 ) {
     // The paths in the code are read as POSIX ones, and a command it runs as
@@ -593,7 +593,7 @@ fn add_inline(
     }
     let at = split.output.units.len();
     split.push(unit);
-    inline::apply_all(split, at, language, code, depth + 1);
+    inline_code::apply_all(split, at, language, code, depth + 1);
     split.launch_done();
 }
 
@@ -614,7 +614,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
     // `data:` URL first: that code runs and is not read, so the line stays
     // unknown whatever its input holds.
     let data = loads_foreign(key, &unit, split);
-    let source = match (reads, inline::language(key), &unit.stdin) {
+    let source = match (reads, inline_code::language(key), &unit.stdin) {
         (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
             Some((language, code.clone()))
         }
@@ -622,7 +622,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
     };
     if let Some((language, code)) = source {
         split.push(unit);
-        inline::apply_input(split, language, &code, depth + 1);
+        inline_code::apply_input(split, language, &code, depth + 1);
         return;
     }
     unit.reads = reads;
@@ -727,7 +727,7 @@ pub(super) fn runs_after(
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
     let files = if key == "env" && unit.shell == Shell::Posix {
-        startup::env(split, &unit.args[..start], depth)
+        shell_startup::env(split, &unit.args[..start], depth)
     } else {
         Vec::new()
     };
@@ -737,7 +737,7 @@ pub(super) fn runs_after(
         applet(&mut unit);
     }
     for file in files {
-        if !startup::push(&mut unit.startup, file) {
+        if !shell_startup::push(&mut unit.startup, file) {
             split.startup_overflow();
         }
     }

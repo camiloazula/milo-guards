@@ -1,10 +1,10 @@
 //! The rules: each reads a unit's program, flags, operands and redirects,
 //! and judges every path by where it resolves.
 
+use crate::finding_message::Said;
 use crate::located::{Ident, Owned};
 use crate::path::{self, Access, Place, Replaces, ShellResolver};
-use crate::said::Said;
-use crate::startup;
+use crate::shell_startup;
 use milo_guards_core::spelling::glob;
 
 use std::borrow::Cow;
@@ -25,10 +25,10 @@ use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
 pub(crate) use loads::{rubyopt_loads, Load};
-use owners::{address, Current, Owners};
 use runs::script_operand;
 pub(crate) use transfers::{aria2c_hooks, curl_long_names};
 use transfers::{expanded, formats_from_files, logged_to};
+use word_owners::{address, Current, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
 pub(crate) use writes::written_by;
@@ -38,16 +38,15 @@ use writes::{
 
 mod code;
 mod compressors;
+mod containers_and_ssh;
 mod data;
 mod downloads;
 mod editors;
-mod elsewhere;
 mod files;
-mod found;
 mod judge;
 mod listings;
 mod loads;
-mod owners;
+mod note_finding;
 mod patches;
 mod processes;
 mod regex;
@@ -60,6 +59,7 @@ mod send;
 mod settings;
 mod system;
 mod transfers;
+mod word_owners;
 mod wording;
 mod writes;
 
@@ -113,7 +113,7 @@ fn interactive(unit: &Unit) -> bool {
 
 /// Builtins that start no program: they print, test, move or set a variable,
 /// so a `BASH_ENV` file is not run for them (one set in front of a special
-/// builtin stays set for the rest of the line: see `startup::SPECIAL`).
+/// builtin stays set for the rest of the line: see `shell_startup::SPECIAL`).
 pub(crate) const STARTS_NOTHING: [&str; 21] = [
     "echo", "printf", "true", "false", ":", "cd", "export", "unset", "set", "pwd", "test", "[",
     "read", "declare", "typeset", "local", "readonly", "shift", "exit", "return", "wait",
@@ -209,7 +209,7 @@ pub(crate) const DOWNLOADERS: [&str; 10] = [
 /// into the one it runs (`LD_PRELOAD`, `LD_LIBRARY_PATH`,
 /// `DYLD_INSERT_LIBRARIES`), which may start a bash.
 fn leaves_programs(name: &str) -> bool {
-    ["BASH_ENV", startup::SH_ENV]
+    ["BASH_ENV", shell_startup::SH_ENV]
         .iter()
         .any(|known| known.eq_ignore_ascii_case(name))
         || crate::effect::harmless(name)
@@ -625,11 +625,11 @@ impl Checker<'_> {
     fn unit(&mut self, at: usize, unit: &Unit, runs: bool) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows
         // (`xcopy -E src dst` in Git Bash) is judged as cmd's rules judge
-        // it, on the words the program is given (see [`crate::gitbash`]),
+        // it, on the words the program is given (see [`crate::git_bash`]),
         // in place of the POSIX rules; what one reading finds that another
         // found too is said once.
         if self.split.on_windows() || self.resolver.mounted() {
-            let views = crate::gitbash::views(unit, &self.split.platform.slashed, self.resolver);
+            let views = crate::git_bash::views(unit, &self.split.platform.slashed, self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
                 for view in &views {
@@ -642,7 +642,7 @@ impl Checker<'_> {
         }
         // `robocopy -E -MOVE` and `schtasks -delete` in cmd or PowerShell take
         // `-` for the `/` that starts an option, as the program does.
-        if let Some(read) = crate::gitbash::dashes(unit) {
+        if let Some(read) = crate::git_bash::dashes(unit) {
             self.unit_as_read(at, &read, runs);
             return;
         }
@@ -650,7 +650,7 @@ impl Checker<'_> {
         // POSIX rules, which read a word `//E` of such a program as the
         // option it is to the program (and not as a folder of a share).
         if self.split.mounted() {
-            if let Some(read) = crate::gitbash::switches(unit) {
+            if let Some(read) = crate::git_bash::switches(unit) {
                 self.unit_as_read(at, &read, runs);
                 return;
             }

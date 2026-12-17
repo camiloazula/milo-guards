@@ -4,7 +4,7 @@ use milo_guards_core::reasons::UNREAD;
 
 use super::repository::remote_repository;
 use crate::detect::Checker;
-use crate::said::Said;
+use crate::finding_message::Said;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {

@@ -1,7 +1,7 @@
 //! Where the line was: the `PWD` it leaves, and the places a walk sets aside to put back.
 
 use super::LocationStacks;
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 
 /// What the line does to `PWD`, read from the whole line.
 #[derive(Debug, Default)]

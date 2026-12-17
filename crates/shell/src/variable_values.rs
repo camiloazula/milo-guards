@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 mod held;
 
-use crate::startup;
+use crate::shell_startup;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
 
@@ -199,8 +199,9 @@ impl Values {
         if holds_code(&text) {
             entry.codes.push(text.clone());
         }
-        let prompt = startup::prompt(&text);
-        if startup::runs(&prompt.text) || prompt.undecoded && prompt.text.contains(['$', '(', '`'])
+        let prompt = shell_startup::prompt(&text);
+        if shell_startup::runs(&prompt.text)
+            || prompt.undecoded && prompt.text.contains(['$', '(', '`'])
         {
             entry.prompts.push(prompt.text.into_owned());
         }
@@ -347,7 +348,7 @@ impl Values {
         // `${x%p}` and the others that take a pattern off the value, or put
         // a word in place of it: what they make of each value the line gives
         // `x`. One the guard cannot work out is a value it does not keep.
-        if let Some(form) = crate::trimmed::trimmed(name) {
+        if let Some(form) = crate::parameter_trimming::trimmed(name) {
             let (kept, dropped) = self.own(form.name, trail, steps)?;
             let mut texts: Vec<String> = Vec::with_capacity(kept.len());
             for text in &kept {
@@ -672,7 +673,7 @@ fn index_names(text: &str) -> Vec<String> {
 /// Read `text`, a value bash expands again, as the script its `$(…)`,
 /// backticks and `${…}` are, where the read runs.
 fn run(split: &mut Split, text: &str, depth: usize) {
-    if let Some(quoted) = startup::quote(text) {
+    if let Some(quoted) = shell_startup::quote(text) {
         unit::script(split, &quoted, Shell::Posix, depth + 1);
     } else {
         split.problem(

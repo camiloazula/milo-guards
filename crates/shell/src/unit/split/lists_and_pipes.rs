@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use super::{Exit, Link, List, Split};
-use crate::unit::locations::moves_to;
+use crate::unit::cd_target::moves_to;
 
 impl Split {
     /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`]

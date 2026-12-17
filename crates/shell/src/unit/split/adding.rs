@@ -2,12 +2,12 @@
 //! shell options, folders and environment it changes are noted.
 
 use super::Split;
-use crate::extended::{AUTO_CD, EXTENDED_GLOB};
-use crate::unit::locations::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
-use crate::unit::parse::sets_environment;
-use crate::unit::walk::Flag;
+use crate::extended_glob::{AUTO_CD, EXTENDED_GLOB};
+use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
+use crate::unit::driver::sets_environment;
+use crate::unit::walk_types::Flag;
 use crate::unit::{Arg, Unit};
-use crate::{dotglob, extended, Shell};
+use crate::{dotglob, extended_glob, Shell};
 
 impl Split {
     /// Add a unit, run where the line has moved to; a `cd` moves the line.
@@ -79,7 +79,7 @@ impl Split {
         if let Some(on) = unit
             .key()
             .filter(|_| unit.shell == Shell::Posix)
-            .and_then(|key| extended::change(EXTENDED_GLOB, &key, &unit.args))
+            .and_then(|key| extended_glob::change(EXTENDED_GLOB, &key, &unit.args))
         {
             if on {
                 self.extend_glob();
@@ -107,7 +107,7 @@ impl Split {
         if unit.shell == Shell::Posix
             && unit
                 .key()
-                .and_then(|key| extended::change(AUTO_CD, &key, &unit.args))
+                .and_then(|key| extended_glob::change(AUTO_CD, &key, &unit.args))
                 == Some(true)
         {
             self.turn_autocd_on();

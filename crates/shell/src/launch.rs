@@ -4,7 +4,7 @@
 //! `Invoke-Expression`) has that script split in its own grammar. A package
 //! runner (`npx`, `uvx`, `bunx`) is a wrapper for the program it names.
 
-use crate::inline::{self, Code, Language};
+use crate::inline_code::{self, Code, Language};
 use crate::located::Source;
 use crate::unit::{self, Arg, Reads, Split, Unit};
 use crate::{Rule, Shell};
@@ -23,11 +23,11 @@ mod nix;
 mod npm;
 mod packages;
 mod parallel;
-mod pieces;
 mod programs;
 mod readers;
 mod scripts;
 mod simple;
+mod split_output_files;
 mod sudo;
 mod tools;
 mod wrappers;
@@ -41,8 +41,6 @@ use commands::{
 pub(super) use commands::{coproc, is_stdin, sourced};
 pub(crate) use commands::{coproc_name, is_assignment, is_assignment_word, opens_group, Operands};
 use dispatch::{inner, launch, started_in, Hands, Launched};
-use pieces::split_filter;
-pub(crate) use pieces::{pieces_names, split_input};
 pub(crate) use programs::expression_script;
 use programs::{
     archiver, aria2c, bwrap, emulated, faketime, fzf, man_commands, mapfile, mapped, proot,
@@ -58,6 +56,8 @@ use scripts::{
     add_plain, add_script, both_readings, enter_shell, fish_aliases, fish_launch, Launching,
 };
 use simple::SimpleWrapper;
+use split_output_files::split_filter;
+pub(crate) use split_output_files::{pieces_names, split_input};
 pub(crate) use sudo::sudo_edits;
 use sudo::{sudo, RUN0_VALUES};
 
@@ -302,18 +302,20 @@ fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<ShellF
 /// `NODE_OPTIONS` it is given. Python is the same when `PYTHONPATH` puts a
 /// folder outside the workspace where its imports look.
 fn loads_foreign(key: &str, unit: &Unit, split: &Split) -> bool {
-    match inline::language(key) {
+    match inline_code::language(key) {
         Some(Language::JavaScript) if is_node(key) => {
-            inline::loads_foreign_code(&unit.args)
-                || inline::options_load_foreign_code(split.program_env.node_options.values())
+            inline_code::loads_foreign_code(&unit.args)
+                || inline_code::options_load_foreign_code(split.program_env.node_options.values())
         }
-        Some(Language::Python) => inline::path_loads_foreign_code(&split.program_env.python_path),
+        Some(Language::Python) => {
+            inline_code::path_loads_foreign_code(&split.program_env.python_path)
+        }
         // `ruby -r lib`, `-I dir`, `-x`: code it loads first, or reads
         // otherwise, which the guard does not read.
-        Some(Language::Ruby) => !inline::ruby_reads_input(key, &unit.args),
+        Some(Language::Ruby) => !inline_code::ruby_reads_input(key, &unit.args),
         // `perl -M Mod`, `-I dir`, `-x`, `-d`: code it loads first, or finds
         // elsewhere.
-        Some(Language::Perl) => !inline::perl_reads_input(&unit.args),
+        Some(Language::Perl) => !inline_code::perl_reads_input(&unit.args),
         _ => false,
     }
 }

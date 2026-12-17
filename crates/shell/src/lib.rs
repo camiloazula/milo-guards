@@ -49,35 +49,35 @@
 //! the same way on every host, so a Windows line is judged on macOS as it
 //! would be on Windows.
 
-mod brace;
-mod classes;
+mod brace_expansion;
 mod cmd;
 mod detect;
 mod dotglob;
 mod effect;
 mod explain;
-mod extended;
-mod fish;
-mod gitbash;
-mod inline;
+mod extended_glob;
+mod finding_message;
+mod fish_words;
+mod git_bash;
+mod gnu_long_options;
+mod host_char_classes;
+mod inline_code;
 mod launch;
 mod located;
-mod longs;
+mod parameter_trimming;
 mod path;
 mod posix;
 mod powershell;
-mod said;
-mod sed;
+mod pre_parse_limits;
+mod sed_script;
+mod shell_startup;
 mod source_text;
-mod startup;
-mod tangled;
 #[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
-mod trimmed;
 mod unit;
-mod values;
-mod zipopt;
+mod variable_values;
+mod zip_env_options;
 
 pub use effect::{Effect, How, Reach, ReadPath};
 pub use explain::{

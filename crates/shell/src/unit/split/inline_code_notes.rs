@@ -12,7 +12,7 @@ use crate::unit::variables::{
     OVERFLOW_MAIN,
 };
 use crate::unit::Arg;
-use crate::{inline, Finding, Rule, Shell};
+use crate::{inline_code, Finding, Rule, Shell};
 
 impl Split {
     /// Give each unit the values of the grants (a range of units, and the
@@ -162,7 +162,7 @@ impl Split {
         Finding {
             rule: Rule::Unknown,
             reason: UNREAD_FULLY.to_string(),
-            target: Some(inline::shorten(code)),
+            target: Some(inline_code::shorten(code)),
             instead: None,
         }
     }

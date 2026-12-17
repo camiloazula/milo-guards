@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use super::{Notice, Split};
 use crate::unit::limits::{MAX_BODIES, MAX_MOVING_FUNCTIONS};
-use crate::unit::walk::{AliasCommands, Defining, Reaching};
+use crate::unit::walk_types::{AliasCommands, Defining, Reaching};
 use crate::unit::Unit;
 use crate::Rule;
 

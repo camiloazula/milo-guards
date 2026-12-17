@@ -10,8 +10,8 @@ use milo_guards_core::reasons::{
 };
 
 use super::{shorten, Code};
+use crate::finding_message::Said;
 use crate::launch;
-use crate::said::Said;
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Finding, Rule, Shell};
 
@@ -70,7 +70,7 @@ pub(crate) fn apply_all(
     let pieces: Vec<Arg> = code
         .pieces
         .iter()
-        .map(|piece| match crate::brace::ansi_word(piece) {
+        .map(|piece| match crate::brace_expansion::ansi_word(piece) {
             Some(text) if ansi => Arg::Known(text),
             _ => piece.clone(),
         })

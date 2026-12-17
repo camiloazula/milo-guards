@@ -1,7 +1,7 @@
 //! The lists of commands joined by `&&` or `||`, and what they leave for the
 //! commands after them.
 
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 
 /// A list of commands joined by `&&` or `||` being read, from
 /// [`Split::list_start`] to [`Split::list_end`].

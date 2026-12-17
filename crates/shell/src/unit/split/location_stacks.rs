@@ -1,6 +1,6 @@
 //! PowerShell's location stacks, as the line leaves them.
 
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 
 /// PowerShell's location stacks as the line leaves them: `Push-Location`
 /// saves where the line is on a stack, and `Pop-Location` goes back to the

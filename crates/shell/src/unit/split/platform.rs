@@ -19,7 +19,7 @@ pub(crate) struct Platform {
     pub(in crate::unit) mounted_start: bool,
     /// The words the line writes with one `/`, which Git Bash hands a Windows
     /// program as a path (`/d` is `D:/`, `/etc` is a folder of Git) and
-    /// Cygwin as written: an option or a path (see [`crate::gitbash`]). Not
+    /// Cygwin as written: an option or a path (see [`crate::git_bash`]). Not
     /// the words written `//`, which are options.
     pub(crate) slashed: HashSet<String>,
 }

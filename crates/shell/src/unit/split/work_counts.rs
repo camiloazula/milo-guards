@@ -54,7 +54,7 @@ pub(crate) struct Work {
     /// bytes, one for each (see [`read_from_variable`]).
     pub(in crate::unit) variable_bytes: usize,
     /// The bytes of words the brace lists and sequences in the line's
-    /// commands have been spelled out into so far (see [`crate::brace`]).
+    /// commands have been spelled out into so far (see [`crate::brace_expansion`]).
     pub(crate) spelled_bytes: usize,
     /// How many words they were: a line may spell out about as many as
     /// words of its own length would be.

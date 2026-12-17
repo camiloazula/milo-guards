@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::{normal, SESSION_MEMBERS};
 use crate::powershell::blocks;
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit;
 
 /// What an assigned value says of the session: whether it may reach it for
@@ -20,21 +20,21 @@ pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>
     let mut direct = false;
     let mut names = Vec::new();
     unit::for_each_node_until(value, |node| match node.kind() {
-        kinds::ASSIGNMENT_EXPRESSION => {
+        node_kinds::ASSIGNMENT_EXPRESSION => {
             let mut cursor = node.walk();
             let left = node
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == kinds::LEFT_ASSIGNMENT_EXPRESSION);
+                .find(|child| child.kind() == node_kinds::LEFT_ASSIGNMENT_EXPRESSION);
             if let Some(left) = left {
                 unit::for_each_node(left, |inner| {
-                    if inner.kind() == kinds::VARIABLE {
+                    if inner.kind() == node_kinds::VARIABLE {
                         names.push(normal(unit::text(&inner, source)));
                     }
                 });
             }
             false
         }
-        kinds::VARIABLE => {
+        node_kinds::VARIABLE => {
             let text = unit::text(&node, source);
             let name = normal(text);
             if name == "executioncontext" {
@@ -44,12 +44,12 @@ pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>
             }
             false
         }
-        kinds::MEMBER_NAME => {
+        node_kinds::MEMBER_NAME => {
             direct |= blocks::called(node, source)
                 .is_some_and(|name| SESSION_MEMBERS.contains(&name.as_str()));
             true
         }
-        kinds::COMMAND => {
+        node_kinds::COMMAND => {
             direct |= reads_session(node, source);
             true
         }
@@ -131,7 +131,7 @@ pub(super) fn member_name(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let name = node
         .named_children(&mut cursor)
-        .filter(|child| child.kind() == kinds::MEMBER_NAME)
+        .filter(|child| child.kind() == node_kinds::MEMBER_NAME)
         .last();
     name
 }
@@ -140,7 +140,7 @@ pub(super) fn member_name(node: Node<'_>) -> Option<Node<'_>> {
 pub(super) fn unwrap_parens(node: Node<'_>) -> Node<'_> {
     let mut node = blocks::unwrap(node);
     for _ in 0..unit::MAX_TREE_DEPTH {
-        if node.kind() != kinds::PARENTHESIZED_EXPRESSION {
+        if node.kind() != node_kinds::PARENTHESIZED_EXPRESSION {
             break;
         }
         match node.named_child(0) {

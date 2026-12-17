@@ -6,10 +6,10 @@ use super::assignments::{
     declaration_fails, declared_name, effects_of_declaration, plain_name, Declared,
 };
 use super::Walker;
-use crate::brace::Spelled;
-use crate::posix::kinds;
+use crate::brace_expansion::Spelled;
+use crate::posix::node_kinds;
 use crate::unit::{Arg, Flag, Stage};
-use crate::{brace, dotglob, startup, unit};
+use crate::{brace_expansion, dotglob, shell_startup, unit};
 
 impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
@@ -73,7 +73,7 @@ impl Walker<'_> {
         let words: Vec<Arg> = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                kinds::VARIABLE_ASSIGNMENT => {
+                node_kinds::VARIABLE_ASSIGNMENT => {
                     Arg::Unknown(unit::text(&child, self.source).to_string())
                 }
                 _ => self.arg(child),
@@ -137,7 +137,7 @@ impl Walker<'_> {
     pub(super) fn refer(&mut self, target: Option<&str>) {
         match target {
             None => self.forget(None),
-            Some(name) if !startup::named_file(name) => {
+            Some(name) if !shell_startup::named_file(name) => {
                 let value = Arg::Unknown(format!("{name} through a reference"));
                 self.with_branches(1, |walker| {
                     walker.split.note_variable(name, value, false, walker.depth);
@@ -161,7 +161,7 @@ impl Walker<'_> {
         let words = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                kinds::VARIABLE_ASSIGNMENT => {
+                node_kinds::VARIABLE_ASSIGNMENT => {
                     Arg::Unknown(unit::text(&child, self.source).to_string())
                 }
                 _ => self.arg(child),
@@ -188,19 +188,19 @@ impl Walker<'_> {
         }
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() != kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
+            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
                 self.split.hide();
             }
-            if child.kind() != kinds::VARIABLE_ASSIGNMENT {
+            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
                 let text = unit::text(&child, self.source);
                 // What the declaration is given is read as written: a brace
                 // list in it makes words the guard does not read for what it
                 // sets.
-                if brace::spell(text, self.split) != Spelled::Plain {
+                if brace_expansion::spell(text, self.split) != Spelled::Plain {
                     self.split.unspelled(Some(text));
                 }
-                let written = startup::Written {
+                let written = shell_startup::Written {
                     expanded: text.contains(['$', '`']),
                     pwd: text.contains("PWD"),
                 };

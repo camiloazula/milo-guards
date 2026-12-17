@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::locations::Dir;
+use super::cd_target::Dir;
 use super::Arg;
 use crate::Shell;
 
@@ -19,7 +19,7 @@ pub(crate) enum Flag {
 /// off switch, which is an error in the other shell and so clears only its
 /// own; hidden names match when either is on.
 ///
-/// zsh's `extendedglob` (see [`crate::extended`]) is kept with them: it
+/// zsh's `extendedglob` (see [`crate::extended_glob`]) is kept with them: it
 /// does not make a wildcard match a leading dot, but reaches as far and is
 /// given back the same way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -5,8 +5,8 @@ use super::config::{
 };
 use crate::detect::hedged;
 use crate::detect::Checker;
+use crate::finding_message::Said;
 use crate::launch::{git_global, git_long, is_submodule, Global};
-use crate::said::Said;
 use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Arg, Unit};
 use crate::{Rule, Shell};
 
