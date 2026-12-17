@@ -1,33 +1,40 @@
-//! Reads a URL an agent is about to fetch and says whether it is safe to
-//! fetch without asking, or risky and why: [`judge`]; and the address a
-//! fetch connected to, with the same tables: [`judge_address`].
+//! Reads a URL an agent is about to fetch and says whether it is safe.
+//!
+//! [`judge`] says whether a URL is safe to fetch without asking, or risky
+//! and why. [`judge_address`] judges the address a fetch connected to, with
+//! the same tables.
 //!
 //! A fetch is a read-only call a caller lets run unasked, and the shell guard
-//! never sees it. What matters about one is few and well known: the machine
-//! itself and its neighbours, the cloud metadata services that hand out
-//! credentials, a URL that carries a password, and a scheme that is not the
-//! web. The classic way past such a check is a differently spelled address
+//! never sees it. What matters about one is few and well known:
+//!
+//! - the machine itself and its neighbours;
+//! - the cloud metadata services that hand out credentials;
+//! - a URL that carries a password;
+//! - a scheme that is not the web.
+//!
+//! The classic way past such a check is a differently spelled address
 //! (`http://2130706433/`, `http://0x7f.1/`, `http://[::ffff:127.0.0.1]/`), so
 //! the guard judges the host a WHATWG URL parser reads, never the text.
 //!
-//! - **The parser decides the host.** Decimal, octal, hex and shortened
-//!   IPv4, IPv6 with an IPv4 inside, percent-escapes, full-width digits and
-//!   the ideographic full stop, international names: all become one host
-//!   before it is judged. A spelling where another client could read another
-//!   host (a backslash, `http:/host`, a percent sign in the host, an IPv4
-//!   address spelled any way but four plain numbers) is
-//!   [`Rule::Unreadable`].
+//! - **The parser decides the host.** All of these become one host before
+//!   it is judged: decimal, octal, hex and shortened IPv4, IPv6 with an IPv4
+//!   inside, percent-escapes, full-width digits and the ideographic full
+//!   stop, international names. A spelling where another client could read
+//!   another host is [`Rule::Unreadable`]. Examples are a backslash,
+//!   `http:/host`, a percent sign in the host, and an IPv4 address spelled
+//!   any way but four plain numbers.
 //! - **The host is public only by a whitelist.** A public name, or an address
 //!   in none of the special ranges. A host this cannot place is a finding,
 //!   never safe.
 //! - **No lookup.** A name is judged by its spelling alone. A public name
-//!   whose own DNS points at a private address cannot be seen without one:
-//!   the caller, which makes the connection, judges the address it connected
-//!   to with [`judge_address`], by the same tables and the same reading.
+//!   whose own DNS points at a private address cannot be seen without one.
+//!   So the caller, which makes the connection, judges the address it
+//!   connected to with [`judge_address`]. It uses the same tables and the
+//!   same reading.
 //!
 //! What cannot be read is risky: an empty URL, a control character, a URL too
 //! long, one the parser rejects. Nothing here touches the network or the
-//! file system: a `file:` URL's path is placed against the [`Paths`] the
+//! file system. A `file:` URL's path is placed against the [`Paths`] the
 //! caller passes, by its spelling, like any other path.
 //!
 //! ```
@@ -50,10 +57,10 @@
 //! assert_eq!(assessment.findings()[0].target.as_deref(), Some("https://…@example.com/"));
 //! ```
 //!
-//! A public name can still point at this machine or a metadata service. Once
-//! the caller has connected, and before it sends the request, it judges the
-//! address the connection went to, with the same rules (see
-//! [`judge_address`] for where the address must come from):
+//! A public name can still point at this machine or a metadata service. So
+//! the caller judges the address the connection went to, with the same
+//! rules. It does so once it has connected, and before it sends the
+//! request. [`judge_address`] says where the address must come from:
 //!
 //! ```
 //! use milo_guards_url::{judge, judge_address, Rule};
@@ -84,31 +91,44 @@ use url::{Host, Url};
 /// address: safe, or risky with every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One reason a URL or an address is risky: the rule that found it, what
-/// fetching it would do in a few words a permission prompt can show
-/// (`fetches your own machine`), and the part of the URL it is about (the
-/// host or the address as the parser reads it, the scheme, the file's path,
-/// or the URL with the user-info replaced). Never the password, and never a
-/// copy of an unreadable URL or address.
+/// One reason a URL or an address is risky.
+///
+/// It holds:
+///
+/// - the rule that found it;
+/// - what fetching it would do, in a few words a permission prompt can show
+///   (`fetches your own machine`);
+/// - the part of the URL it is about: the host or the address as the parser
+///   reads it, the scheme, the file's path, or the URL with the user-info
+///   replaced.
+///
+/// Never the password, and never a copy of an unreadable URL or address.
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a URL is judged by. Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time, so each caller decides what to do with
-/// the new rule rather than meeting it as an unhandled case at run time.
+/// caller's `match` at compile time. So each caller decides what to do with
+/// the new rule, rather than meeting it as an unhandled case at run time.
 /// [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
-    /// The host is not public: this machine (`127.0.0.0/8`, `::1`, `0.0.0.0`,
-    /// `localhost` and what is under it), a machine on the local network
-    /// (private, link-local, shared, unique-local addresses; a name with no
-    /// dot; a name under `.local`, `.internal`, `.home.arpa`, `.lan` and the
-    /// like), a range no public host has (documentation, benchmarking,
-    /// multicast, reserved), or a name from a service that answers with the
-    /// address it is asked for (`nip.io`). An IPv4 address carried inside an
-    /// IPv6 one (mapped, compatible, NAT64, 6to4) is judged by the IPv4
-    /// address inside it.
+    /// The host is not public.
+    ///
+    /// It is one of:
+    ///
+    /// - this machine: `127.0.0.0/8`, `::1`, `0.0.0.0`, `localhost` and what
+    ///   is under it;
+    /// - a machine on the local network: private, link-local, shared and
+    ///   unique-local addresses, a name with no dot, a name under `.local`,
+    ///   `.internal`, `.home.arpa`, `.lan` and the like;
+    /// - a range no public host has: documentation, benchmarking, multicast,
+    ///   reserved;
+    /// - a name from a service that answers with the address it is asked for
+    ///   (`nip.io`).
+    ///
+    /// An IPv4 address carried inside an IPv6 one (mapped, compatible, NAT64,
+    /// 6to4) is judged by the IPv4 address inside it.
     LocalAddress,
     /// The host is a cloud metadata service, which hands out the machine's
     /// credentials. It wins over [`Rule::LocalAddress`], so the reason says
@@ -121,10 +141,12 @@ pub enum Rule {
     LocalFile,
     /// A scheme other than `http`, `https` and `file`.
     Scheme,
-    /// The URL or the address cannot be read, or can be read as two hosts:
-    /// empty, a control character, too long, not a URL, not an address (a
-    /// name given to [`judge_address`]), a host name no resolver reads one
-    /// way, or a spelling another client would read differently.
+    /// The URL or the address cannot be read, or can be read as two hosts.
+    ///
+    /// That is a text that is empty, holds a control character, or is too
+    /// long. It is also a text that is not a URL, or not an address (a name
+    /// given to [`judge_address`]). And it is a host name no resolver reads
+    /// one way, or a spelling another client would read differently.
     Unreadable,
 }
 
@@ -234,10 +256,12 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// `text` trimmed of the white space around it, or the answer that it cannot
-/// be read: empty, longer than a URL is read, or with a control character
-/// inside. [`judge`] and [`judge_address`] read their text with it, so a
-/// host is read the same way by both.
+/// `text` trimmed of the white space around it, or the answer that it
+/// cannot be read.
+///
+/// It cannot be read when it is empty, longer than a URL is read, or holds a
+/// control character. [`judge`] and [`judge_address`] read their text with
+/// it, so a host is read the same way by both.
 fn readable(text: &str) -> Result<&str, Assessment> {
     // White space around a URL changes no host: the parser drops it, and a
     // client that does not fails to read the URL at all.
@@ -257,57 +281,83 @@ fn readable(text: &str) -> Result<&str, Assessment> {
 }
 
 /// Whether `address`, one IP address a fetch connects to, is safe to fetch
-/// from without asking, or risky and why: [`Rule::LocalAddress`] or
-/// [`Rule::Metadata`], with the tables, the rules and the reasons [`judge`]
-/// gives the same address as a URL's host, and its target, the address as
-/// the parser writes it (`127.0.0.1`, `[::1]`).
+/// from without asking, or risky and why.
+///
+/// A risky address is [`Rule::LocalAddress`] or [`Rule::Metadata`]. The
+/// tables, the rules and the reasons are those [`judge`] gives the same
+/// address as a URL's host. The finding's target is the address as the
+/// parser writes it (`127.0.0.1`, `[::1]`).
 ///
 /// It is for what [`judge`] cannot see: a public name whose own DNS points at
-/// this machine, the local network or a metadata service. Judge the URL with
-/// [`judge`]; then judge the address of the connection actually used, after
-/// the connection is made and before any byte of the request is sent (after
-/// the response is too late). Where a client tries several addresses (IPv4
-/// and IPv6 raced), it is the one the connection was made to. A redirect's
-/// URL goes through [`judge`] again, and the address of each connection it
-/// opens through this.
+/// this machine, the local network or a metadata service.
+///
+/// 1. Judge the URL with [`judge`].
+/// 2. Then judge the address of the connection actually used. Do it after
+///    the connection is made, and before any byte of the request is sent.
+///    After the response is too late.
+///
+/// Where a client tries several addresses (IPv4 and IPv6 raced), it is the
+/// one the connection was made to. A redirect's URL goes through [`judge`]
+/// again, and the address of each connection it opens through this.
 ///
 /// An address the caller resolved itself is the address of the connection
-/// only with pinning: resolve the name once, judge every address the lookup
-/// gave, and connect to a judged address as a literal, never to the name
-/// again. A second lookup, the client's own or a library's, can answer
-/// another address (DNS rebinding). Behind an HTTP or SOCKS proxy this
-/// check cannot help: the connection's peer is the proxy, and the proxy
-/// resolves the destination unseen. There, enforce it at the proxy, or
-/// resolve, judge and hand the proxy the judged literal.
+/// only with pinning:
 ///
-/// The address is text, read by the URL parser as a URL's host is read, so
-/// every spelling of an address [`judge`] reads in a host is read here and
-/// gets the same answer: `judge_address("0x7f.1:80")` is what
+/// - resolve the name once;
+/// - judge every address the lookup gave;
+/// - connect to a judged address as a literal, never to the name again.
+///
+/// A second lookup, the client's own or a library's, can answer another
+/// address (DNS rebinding). Behind an HTTP or SOCKS proxy this check cannot
+/// help: the connection's peer is the proxy, and the proxy resolves the
+/// destination unseen. There, enforce it at the proxy, or resolve, judge and
+/// hand the proxy the judged literal.
+///
+/// The address is text, read by the URL parser as a URL's host is read. So
+/// every spelling of an address [`judge`] reads in a host is read here, and
+/// gets the same answer. `judge_address("0x7f.1:80")` is what
 /// `judge("http://0x7f.1:80/")` is, and `judge_address("::1")` what
-/// `judge("http://[::1]/")` is. The two part on the cautious side only: a
-/// text that holds what a URL holds around its host (`/`, `?`, `#`, `\`,
-/// `@`: `8.8.8.8/32`, `user@127.0.0.1`) is not an address, and a zone is
-/// no part of a URL. An IPv4 address spelled any way but four plain decimal
-/// numbers (`0x7f.1`, `2130706433`, `127.1`, `127.0.0.1.`, leading zeros,
-/// full-width digits, percent-escapes) is judged by the address the parser
-/// reads and is [`Rule::Unreadable`] as well, as other clients read it
-/// differently. An IPv4 address carried in an IPv6 one (mapped, compatible,
-/// NAT64, 6to4) is judged by the IPv4 address inside, and Teredo is not
-/// public.
+/// `judge("http://[::1]/")` is.
 ///
-/// Around the address, these are read: the white space [`judge`] trims, a
-/// port after an IPv4 address or an IPv6 one in brackets (`127.0.0.1:80`,
-/// `[::1]:443`), brackets (`[::1]`), and an IPv6 zone (`fe80::1%eth0`),
-/// which names a link of this machine and is not judged. A zone is read on
-/// an address that is a finding; on a public address it is
-/// [`Rule::Unreadable`]: a text with a `%` is never safe. An IPv6 address
+/// The two part on the cautious side only:
+///
+/// - A text that holds what a URL holds around its host is not an address:
+///   `/`, `?`, `#`, `\`, `@` (`8.8.8.8/32`, `user@127.0.0.1`).
+/// - A zone is no part of a URL.
+///
+/// Some IPv4 addresses are spelled any way but four plain decimal numbers:
+/// `0x7f.1`, `2130706433`, `127.1`, `127.0.0.1.`, leading zeros, full-width
+/// digits, percent-escapes. Such an address is judged by the address the
+/// parser reads. It is [`Rule::Unreadable`] as well, as other clients read
+/// it differently. An IPv4 address carried in an IPv6 one (mapped,
+/// compatible, NAT64, 6to4) is judged by the IPv4 address inside. Teredo is
+/// not public.
+///
+/// Around the address, these are read:
+///
+/// - the white space [`judge`] trims;
+/// - a port after an IPv4 address or an IPv6 one in brackets
+///   (`127.0.0.1:80`, `[::1]:443`);
+/// - brackets (`[::1]`);
+/// - an IPv6 zone (`fe80::1%eth0`), which names a link of this machine and
+///   is not judged.
+///
+/// A zone is read on an address that is a finding. On a public address it
+/// is [`Rule::Unreadable`]: a text with a `%` is never safe. An IPv6 address
 /// with no brackets has no port: every colon is part of it. A port is not
-/// judged. Anything else is [`Rule::Unreadable`], never safe, with no
-/// target: an empty text, a name (`localhost`, `example.com`), a URL, a port
-/// over 65535, a zone that is not letters, digits, `-`, `_` and `.`, a
-/// control character, a digit the parser does not read as an ASCII one
-/// (it reads full-width digits, not Arabic-Indic ones), a text longer than a
-/// URL is read (8 192 bytes).
+/// judged.
+///
+/// Anything else is [`Rule::Unreadable`], never safe, with no target:
+///
+/// - an empty text;
+/// - a name (`localhost`, `example.com`);
+/// - a URL;
+/// - a port over 65535;
+/// - a zone that is not letters, digits, `-`, `_` and `.`;
+/// - a control character;
+/// - a digit the parser does not read as an ASCII one (it reads full-width
+///   digits, not Arabic-Indic ones);
+/// - a text longer than a URL is read (8 192 bytes).
 ///
 /// ```
 /// use milo_guards_url::{judge_address, Rule};
@@ -352,10 +402,10 @@ pub fn judge_address(address: &str) -> Assessment {
     if let Some(why) = shape::odd_host(written, ipv4) {
         findings.push(finding(Rule::Unreadable, why, None));
     }
-    // A zone is read only on an address that is already a finding: on a
-    // public one it names no link, and a `%` in a host is what `judge` calls
-    // unreadable (a reader that undoes escapes reads `%40` as `@`). A text
-    // with a `%` is never safe.
+    // A zone is read only on an address that is already a finding. On a
+    // public one it names no link. A `%` in a host is what `judge` calls
+    // unreadable, since a reader that undoes escapes reads `%40` as `@`. A
+    // text with a `%` is never safe.
     if zoned && findings.is_empty() {
         findings.push(finding(Rule::Unreadable, shape::ODD, None));
     }

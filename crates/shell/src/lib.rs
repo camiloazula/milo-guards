@@ -1,6 +1,8 @@
-//! Reads a shell command line and says whether it is safe to run without
-//! asking, or risky and why: [`judge`]; and whether it only reads,
-//! changes something or cannot be told: [`effect`].
+//! Reads a shell command line and says whether it is safe to run.
+//!
+//! [`judge`] says whether the line is safe to run without asking, or risky
+//! and why. [`effect`] says whether it only reads, changes something or
+//! cannot be told.
 //!
 //! It works in three steps:
 //!
@@ -8,18 +10,19 @@
 //!    grammar of the shell that runs it ([`Shell`]). Chains (`&&`, `;`),
 //!    pipes, substitutions (`$(…)`), loops and blocks are walked, every
 //!    branch whether or not it would run. Wrappers (`sudo`, `env`, `xargs`,
-//!    `find -exec`, `Start-Process`, `start`) are taken off, and a shell
+//!    `find -exec`, `Start-Process`, `start`) are taken off. A shell
 //!    started with a script (`bash -c`, `eval`, `cmd /c`,
 //!    `powershell -Command`, `Invoke-Expression`) has that script split in
 //!    its own grammar.
-//!    Python, JavaScript, Ruby and Perl given inline (`python3 -c`, `node -e`,
-//!    `ruby -e`, `perl -e`, a here-document fed to `python3 -`) are read with their own
-//!    grammars (the `milo-guards-code` crate, behind the `inline` feature,
-//!    and Ruby and Perl behind `ruby` and `perl`, all on by default),
-//!    and what they delete, write and run is judged like the same shell
-//!    command. A line is safe for such code only when it is read whole
-//!    (written on the line, plain statements, calls on a short list); any
-//!    other is `unknown`, and so is every one when the feature is off.
+//!    Python, JavaScript, Ruby and Perl given inline are read with their
+//!    own grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a
+//!    here-document fed to `python3 -`. The grammars come from the
+//!    `milo-guards-code` crate, behind the `inline` feature, with Ruby and
+//!    Perl behind `ruby` and `perl`; all are on by default. What such code
+//!    deletes, writes and runs is judged like the same shell command. A
+//!    line is safe for such code only when it is read whole: written on the
+//!    line, plain statements, calls on a short list. Any other is
+//!    `unknown`, and so is every one when the feature is off.
 //! 2. **Detect** with rules that read a unit's program, flags, operands and
 //!    redirects, never the raw text, and judge each path by where it
 //!    resolves against [`Paths`].
@@ -27,27 +30,29 @@
 //!    line carries every finding.
 //!
 //! [`effect`] answers a second question from the same split and findings:
-//! does the line only read? It is [`Effect::ReadsOnly`] when every unit is a
-//! known reader, and then says by a [`Reach`] whether what it reads stays in
-//! the workspace; [`Effect::Changes`] when one writes, and
-//! [`Effect::Unknown`] when anything is not understood.
+//! does the line only read? The answer is one of:
 //!
-//! [`explain`] shows the reading both answers come from: every unit as the
-//! rules saw it (its program, wrappers and arguments, where each argument
-//! lands, the folder it runs from) and what each found, with a `Display` that
-//! draws it as a short tree for a person to read.
+//! - [`Effect::ReadsOnly`] when every unit is a known reader. A [`Reach`]
+//!   then says whether what it reads stays in the workspace.
+//! - [`Effect::Changes`] when one writes.
+//! - [`Effect::Unknown`] when anything is not understood.
 //!
-//! [`locate`] gives [`judge`]'s findings with where in the line each is:
-//! the byte range of the line, as given, that the finding is about, the
-//! word as written or the part of the line that holds it ([`Located`],
-//! [`Covers`]).
+//! [`explain`] shows the reading both answers come from. It gives every unit
+//! as the rules saw it, and what each found. A unit shows its program,
+//! wrappers and arguments, where each argument lands, and the folder it runs
+//! from. Its `Display` draws this as a short tree for a person to read.
+//!
+//! [`locate`] gives [`judge`]'s findings with where in the line each is.
+//! That is the byte range of the line, as given, that the finding is about.
+//! It covers the word as written, or the part of the line that holds it
+//! ([`Located`], [`Covers`]).
 //!
 //! What cannot be read is risky: a program or a script known only when it
 //! runs, a line the grammar cannot parse, shells nested past a limit.
-//! Nothing here touches the file system or the environment: paths are
-//! resolved by their spelling, against the directories the caller passes,
-//! the same way on every host, so a Windows line is judged on macOS as it
-//! would be on Windows.
+//! Nothing here touches the file system or the environment. Paths are
+//! resolved by their spelling, against the directories the caller passes.
+//! This works the same way on every host, so a Windows line is judged on
+//! macOS as it would be on Windows.
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
@@ -104,11 +109,13 @@ pub enum Shell {
 }
 
 impl Shell {
-    /// The shell a program runs lines in, by its name or path (`$SHELL`,
-    /// `/bin/zsh`, `pwsh.exe`): the POSIX shells, PowerShell and cmd.
-    /// `None` for a shell with no grammar here (fish, csh); reading such a
-    /// line as [`Shell::Posix`] is still fail-safe, since what the grammar
-    /// cannot parse comes back risky.
+    /// The shell a program runs lines in, by its name or path.
+    ///
+    /// The program is named as in `$SHELL`, `/bin/zsh` or `pwsh.exe`. The
+    /// answer is one of the POSIX shells, PowerShell or cmd. It is `None`
+    /// for a shell with no grammar here (fish, csh). Reading such a line as
+    /// [`Shell::Posix`] is still fail-safe, since what the grammar cannot
+    /// parse comes back risky.
     #[must_use]
     pub fn for_program(program: &str) -> Option<Self> {
         let name = program
@@ -130,18 +137,23 @@ impl Shell {
 /// every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One reason a line is risky: the rule that found it, what it would do in
-/// a few words a permission prompt can show (`deletes your home directory`),
-/// the argument it is about, as written, where there is one (`~`), and what
-/// to do instead where there is a real way out (`delete inside the
-/// workspace, or ask the user`).
+/// One reason a line is risky.
+///
+/// It holds:
+///
+/// - the rule that found it;
+/// - what the line would do, in a few words a permission prompt can show
+///   (`deletes your home directory`);
+/// - the argument it is about, as written, where there is one (`~`);
+/// - what to do instead, where there is a real way out (`delete inside the
+///   workspace, or ask the user`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a line is judged by. Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time, so each caller decides what to do with
-/// the new rule rather than meeting it as an unhandled case at run time.
+/// caller's `match` at compile time. So each caller decides what to do with
+/// the new rule, rather than meeting it as an unhandled case at run time.
 /// [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
@@ -166,13 +178,19 @@ pub enum Rule {
     /// Changes how the system runs: the registry, boot settings, restore
     /// points, accounts, the firewall, antivirus, script policy.
     SystemSettings,
-    /// Reads a key or a credential: a file a program the guard knows opens,
-    /// or a `<` redirect, that lands on a place core marks as holding one,
-    /// or on a secret the caller named in `Paths::secrets` (in the caller's
-    /// words), as the file guard's rule of the same name does for the same
-    /// file; also a disk, and what the kernel serves. Not the repository's
-    /// history, not a shell startup file, and not a file named only when the
-    /// line runs.
+    /// Reads a key or a credential.
+    ///
+    /// The read is a file a program the guard knows opens, or a `<`
+    /// redirect. It is found when it lands on either of:
+    ///
+    /// - a place core marks as holding a key or a credential;
+    /// - a secret the caller named in `Paths::secrets`, told in the caller's
+    ///   words.
+    ///
+    /// The file guard's rule of the same name finds the same files. Reading
+    /// a disk, and what the kernel serves, is found too. Not the
+    /// repository's history, not a shell startup file, and not a file named
+    /// only when the line runs.
     /// `effect` still calls such a line reads-only, as it does for
     /// [`Elevated`](Rule::Elevated): the line only reads.
     ReadSecret,
@@ -428,27 +446,39 @@ pub struct Located {
 /// is: the byte range of the line, as given, that the finding is about.
 ///
 /// It gives [`judge`]'s findings, in the same order, from the same
-/// reading of the line: [`judge`] is this without the ranges, and a test
+/// reading of the line. [`judge`] is this without the ranges, and a test
 /// holds the two equal for every case the guard is tested with. A caller
 /// that only wants the answer calls [`judge`], which keeps nothing the
 /// ranges need.
 ///
-/// A range covers the finding's target ([`Covers::Target`]) where the rule
-/// that made the finding judged a word of the line that is the target: the
-/// operand, flag, program or redirect's file as written, its quotes,
-/// escapes, tilde, braces or variable included, so reading that word as the
-/// guard reads one gives the target. The word is the one the rule was
-/// handed, never one found because it reads the same: of two equal words
-/// (`grep "~/.ssh/id_rsa" ~/.ssh/id_rsa`), the one judged. Where no word is
-/// known to be what the rule judged (a finding with no target, a target the
-/// rule made, inline code), the range covers the part of the line that holds
-/// what the finding is about ([`Covers::Part`]): its command, or the word
-/// that holds the script or code it was found in. A finding of nested code
-/// (`bash -c '…'`, a script block) points into the words of the outer line
-/// that hold it, byte for byte where the nested text is the line's own bytes
-/// (single quotes), and the whole word or command that holds it where it is
-/// not (escapes, a decoded or joined script). A finding about the whole line
-/// (too long, or not read at all) covers the whole line ([`Covers::Line`]).
+/// A range covers one of three things:
+///
+/// - [`Covers::Target`]: the finding's target, where the rule that made the
+///   finding judged a word of the line that is the target.
+/// - [`Covers::Part`]: the part of the line that holds what the finding is
+///   about, where no word is known to be what the rule judged.
+/// - [`Covers::Line`]: the whole line, for a finding about the whole line
+///   (too long, or not read at all).
+///
+/// A target's word is the operand, flag, program or redirect's file as
+/// written. Its quotes, escapes, tilde, braces or variable are included, so
+/// reading that word as the guard reads one gives the target. The word is
+/// the one the rule was handed, never one found because it reads the same.
+/// Of two equal words (`grep "~/.ssh/id_rsa" ~/.ssh/id_rsa`), it is the one
+/// judged.
+///
+/// No word is known to be what the rule judged for a finding with no target,
+/// a target the rule made, or inline code. The part then is the finding's
+/// command, or the word that holds the script or code it was found in.
+///
+/// A finding of nested code (`bash -c '…'`, a script block) points into the
+/// words of the outer line that hold it:
+///
+/// - byte for byte, where the nested text is the line's own bytes (single
+///   quotes);
+/// - the whole word or command that holds it, where it is not (escapes, a
+///   decoded or joined script).
+///
 /// Every range is inside the line and on its character boundaries.
 ///
 /// ```
@@ -475,15 +505,19 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 /// Say whether `command`, run by `shell` with the directories in `paths`,
 /// only reads, changes something, or cannot be told.
 ///
-/// It is a second answer beside [`judge`], not a rule: safe and reads
-/// only are different things (`mkdir build` is safe and [`Effect::Changes`];
-/// `cat ~/.ssh/id_ed25519` is [`Effect::ReadsOnly`]). A line that only reads
-/// says where it reads: [`Reach::Workspace`] when every place is inside a
-/// workspace folder, a temporary file or the null device, and
-/// [`Reach::Beyond`] when any is not. It comes from the same
-/// split as `judge`, so what is a unit, a wrapper or a nested script is
-/// the same in both, and a caller reads both answers. What cannot be read
-/// is [`Effect::Unknown`], never reads-only.
+/// It is a second answer beside [`judge`], not a rule. Safe and reads only
+/// are different things: `mkdir build` is safe and [`Effect::Changes`], and
+/// `cat ~/.ssh/id_ed25519` is [`Effect::ReadsOnly`].
+///
+/// A line that only reads says where it reads:
+///
+/// - [`Reach::Workspace`] when every place is inside a workspace folder, a
+///   temporary file or the null device;
+/// - [`Reach::Beyond`] when any is not.
+///
+/// It comes from the same split as `judge`. So what is a unit, a wrapper or
+/// a nested script is the same in both, and a caller reads both answers.
+/// What cannot be read is [`Effect::Unknown`], never reads-only.
 ///
 /// ```
 /// use milo_guards_shell::{judge, effect, Effect, Paths, Reach, Shell};
@@ -507,16 +541,22 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
 }
 
 /// Show how `command`, run by `shell` with the directories in `paths`, was
-/// read: every program it runs as the rules saw it (the program and its
-/// arguments, where each lands, the folder it runs from, the wrappers taken
-/// off, the shell and nesting it came from, its place in a pipeline) and the
-/// findings each produced, beside the line's own.
+/// read.
 ///
-/// It is [`judge`] with the reasoning kept: both take their answer from
-/// one reading, so [`Explanation::findings`] is what `judge` reports and
+/// It gives every program the line runs as the rules saw it, and the
+/// findings each produced, beside the line's own. A program shows:
+///
+/// - the program and its arguments, and where each argument lands;
+/// - the folder it runs from;
+/// - the wrappers taken off;
+/// - the shell and nesting it came from;
+/// - its place in a pipeline.
+///
+/// It is [`judge`] with the reasoning kept: both take their answer from one
+/// reading. So [`Explanation::findings`] is what `judge` reports, and
 /// [`Explanation::assessment`] is its answer. `Display` prints a short
-/// indented tree a person can read in a terminal or paste into an issue;
-/// building it prints nothing.
+/// indented tree a person can read in a terminal or paste into an issue.
+/// Building it prints nothing.
 ///
 /// ```
 /// use milo_guards_shell::{explain, Paths, Shell};
@@ -537,80 +577,104 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 }
 
 /// The places `command`, run by `shell` with the directories in `paths`,
-/// reads and how each is read, when [`effect`] says it only reads; `None` for
-/// any other line.
+/// reads, and how each is read.
 ///
-/// A guard never touches the disk, so [`effect`] places each read by how it
-/// is spelled and through the links the caller names ([`Paths::with_links`]);
-/// a symbolic link in the workspace it is not told of, pointing out of it
-/// (`link -> ~/.ssh`, then `cat link/id_rsa`), is [`Reach::Workspace`]. A
-/// caller that can check the disk needs the places the line reads, and how
-/// the program reaches from each: a pattern is expanded by the shell, a recursive
-/// search walks a folder, and either can cross a link that a bare path would
-/// not show. This is the list [`effect`] judged, from the same reading, not a
-/// second one.
+/// It answers only when [`effect`] says the line only reads; it is `None`
+/// for any other line.
 ///
-/// What it holds, as [`effect`] reads the line: every file operand and the
-/// source of every `<` redirect, the folder a lister lists, the target of a
-/// `cd`, the working directory when a reader with no file operand reads it
-/// without being told (`ls`, `rg TODO`, `git status`), the root of a deep
-/// read, and for `git` the repository at the working directory or at the
-/// folders `-C` chains. A git revision or pathspec is listed as a path too, as
-/// `effect` places it (`git show HEAD:a.rs` also lists `a.rs`, from the
-/// working directory and from every workspace folder). A line run after a
-/// `cd` reads from where the `cd` went.
+/// A guard never touches the disk. So [`effect`] places each read by how it
+/// is spelled and through the links the caller names ([`Paths::with_links`]).
+/// A symbolic link in the workspace that it is not told of may point out of
+/// it (`link -> ~/.ssh`, then `cat link/id_rsa`). Such a read is still
+/// [`Reach::Workspace`].
 ///
-/// Every [`ReadPath::path`] is absolute, as the system opens it: `~` is the
-/// home directory, `.` is dropped, a relative path starts at the working
-/// directory or at where a `cd` went, and every `..` stays where the line wrote
-/// it. Nothing is read from the disk, so a link is not followed, and a `..` is
-/// not applied by spelling, because the system applies it after it has followed
-/// the link before it: with `link -> /etc`, `cat link/../etc/hosts` reads
-/// `/etc/hosts`, and the path is listed as `<cwd>/link/../etc/hosts`. A caller
-/// resolves it on the disk part by part (what `canonicalize` does), and must
-/// not fold the `..` first, nor test the listed path for a prefix: `<cwd>/../x`
-/// starts with the workspace and is not in it. The `..` of a `cd` is the
-/// exception, since the shell applies it by spelling and goes to the folded
-/// folder; but bash and zsh go to the path as written, the physical one, when
-/// they find a folder missing before a `..`, which happens when a part came
-/// after a `..` that climbed out of a part, anywhere in the text (`link/../etc`,
-/// `link/../etc/..`, `a/../b/..`). So a `cd` target like that is listed both
-/// ways, folded and kept, and each read from there from each: `cd
-/// link/../etc && cat hosts` lists `<cwd>/etc`, `<cwd>/etc/hosts`,
-/// `<cwd>/link/../etc` and `<cwd>/link/../etc/hosts`; `cd link/.. && cat x`
-/// lists `<cwd>` and `<cwd>/x`, and `cd link/.. && cat *` lists `<cwd>` and
-/// `<cwd>` with [`How::Glob`] `*` (a pattern is a read from the folder too: the
-/// shell expands it in the folded folder). A line that keeps the physical path (`cd -P`,
-/// `-P` anywhere) is listed both ways for every `cd`, since each `cd` has its
-/// own flags and the last of `-L` and `-P` wins. A path the line writes out whole (absolute, or `~`) is
-/// not joined to the folder and keeps its `..` as written, whatever it spells
-/// like the folder. [`effect`] keeps judging by spelling. The list is
-/// sorted and holds each
-/// entry once, so the answer is the same every time. A read that is not a
-/// place on a disk (the null device, a registry hive, a path on another
-/// drive's own working directory) has no path and is not listed; [`effect`]
-/// has judged it by its place. A path in a temporary folder is listed like any
-/// other: it is [`Reach::Workspace`] by that rule, not because it is inside the
+/// A caller that can check the disk needs the places the line reads, and how
+/// the program reaches from each. A pattern is expanded by the shell, and a
+/// recursive search walks a folder. Either can cross a link that a bare path
+/// would not show. This is the list [`effect`] judged, from the same
+/// reading, not a second one.
+///
+/// What it holds, as [`effect`] reads the line:
+///
+/// - every file operand, and the source of every `<` redirect;
+/// - the folder a lister lists;
+/// - the target of a `cd`;
+/// - the working directory, when a reader with no file operand reads it
+///   without being told (`ls`, `rg TODO`, `git status`);
+/// - the root of a deep read;
+/// - for `git`, the repository at the working directory or at the folders
+///   `-C` chains.
+///
+/// A git revision or pathspec is listed as a path too, as `effect` places
+/// it. So `git show HEAD:a.rs` also lists `a.rs`, from the working directory
+/// and from every workspace folder. A line run after a `cd` reads from where
+/// the `cd` went.
+///
+/// Every [`ReadPath::path`] is absolute, as the system opens it:
+///
+/// - `~` is the home directory;
+/// - `.` is dropped;
+/// - a relative path starts at the working directory, or at where a `cd`
+///   went;
+/// - every `..` stays where the line wrote it.
+///
+/// Nothing is read from the disk, so a link is not followed. A `..` is not
+/// applied by spelling either, because the system applies it after it has
+/// followed the link before it. With `link -> /etc`, `cat link/../etc/hosts`
+/// reads `/etc/hosts`, and the path is listed as `<cwd>/link/../etc/hosts`.
+/// A caller resolves it on the disk part by part (what `canonicalize` does).
+/// It must not fold the `..` first, nor test the listed path for a prefix:
+/// `<cwd>/../x` starts with the workspace and is not in it.
+///
+/// The `..` of a `cd` is the exception, since the shell applies it by
+/// spelling and goes to the folded folder. But bash and zsh go to the path
+/// as written, the physical one, when they find a folder missing before a
+/// `..`. That happens when a part came after a `..` that climbed out of a
+/// part, anywhere in the text (`link/../etc`, `link/../etc/..`, `a/../b/..`).
+/// So a `cd` target like that is listed both ways, folded and kept. Each
+/// read from there is listed from each:
+///
+/// - `cd link/../etc && cat hosts` lists `<cwd>/etc`, `<cwd>/etc/hosts`,
+///   `<cwd>/link/../etc` and `<cwd>/link/../etc/hosts`;
+/// - `cd link/.. && cat x` lists `<cwd>` and `<cwd>/x`;
+/// - `cd link/.. && cat *` lists `<cwd>`, and `<cwd>` with [`How::Glob`]
+///   `*`. A pattern is a read from the folder too: the shell expands it in
+///   the folded folder.
+///
+/// A line that keeps the physical path (`cd -P`, `-P` anywhere) is listed
+/// both ways for every `cd`. Each `cd` has its own flags, and the last of
+/// `-L` and `-P` wins. A path the line writes out whole (absolute, or `~`)
+/// is not joined to the folder. It keeps its `..` as written, whatever it
+/// spells like the folder. [`effect`] keeps judging by spelling.
+///
+/// The list is sorted and holds each entry once, so the answer is the same
+/// every time. Some reads are not a place on a disk: the null device, a
+/// registry hive, a path on another drive's own working directory. Such a
+/// read has no path and is not listed; [`effect`] has judged it by its
+/// place. A path in a temporary folder is listed like any other. It is
+/// [`Reach::Workspace`] by that rule, not because it is inside the
 /// workspace.
 ///
 /// Each entry says how it is read ([`How`]), which says what a caller checks:
 ///
 /// - [`How::Exact`]: one path. Canonicalize it, which follows each link before
-///   the `..` after it (a path that does not exist is resolved by its nearest
-///   existing ancestor, with the rest of the names put back).
+///   the `..` after it. A path that does not exist is resolved by its nearest
+///   existing ancestor, with the rest of the names put back.
 /// - [`How::Glob`]: a pattern the shell expands, as the fixed folder and the
 ///   rest of the pattern. Expand it on disk the way the shell does, and
 ///   canonicalize the folder and every match: the shell crosses a link while it
 ///   expands (`cat src/*/x.rs` with `src/a -> ~`).
 /// - [`How::Tree`]: a folder the program walks, or whose names it hands to a
 ///   program that opens them (`ls src | xargs cat`, `find src -exec cat {} +`).
-///   Canonicalize the root. When `follows_links` is `false` (`grep -r`, `rg`,
-///   `find`, `ls -R`, `du`, `git`, given only flags known not to follow links)
-///   that is the whole check. When it is `true` (`grep -R`, `rg -L`, `find -L`,
-///   `ls -RL`, `du -L`, a walk whose names are opened, any other flag, any
-///   reader the guard does not know to stay out of links) a link anywhere below the root
-///   can lead out, and a caller may simply treat the line as reading beyond
-///   the workspace.
+///   Canonicalize the root.
+///   - When `follows_links` is `false`, that is the whole check. It is
+///     `false` for `grep -r`, `rg`, `find`, `ls -R`, `du` and `git`, given
+///     only flags known not to follow links.
+///   - When it is `true`, a link anywhere below the root can lead out. A
+///     caller may simply treat the line as reading beyond the workspace. It
+///     is `true` for `grep -R`, `rg -L`, `find -L`, `ls -RL`, `du -L`, and a
+///     walk whose names are opened. It is `true` too for any other flag, and
+///     any reader the guard does not know to stay out of links.
 ///
 /// Treat the line as reading beyond the workspace when anything a check finds
 /// leaves it. The workspace folders are what the caller compares with, after
