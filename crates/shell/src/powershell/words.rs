@@ -148,46 +148,7 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
                     }
                 }
             },
-            '"' => {
-                // The plain text since the last expansion, read with its
-                // backticks when the expansion or the closing quote ends it.
-                let mut inner = String::new();
-                let mut plain = |inner: &mut String, text: &mut String, odd: &mut bool| {
-                    let (part, splits) = unescape_expandable(inner);
-                    *odd |= part.contains(['$', '`']);
-                    text.push_str(&part);
-                    made.extend(splits);
-                    inner.clear();
-                };
-                loop {
-                    match chars.next()? {
-                        '`' => {
-                            inner.push('`');
-                            inner.push(chars.next()?);
-                        }
-                        '"' if chars.peek() == Some(&'"') => {
-                            chars.next();
-                            inner.push('"');
-                        }
-                        '"' => break,
-                        '$' => match expansion(&mut chars)? {
-                            Dollar::Itself => inner.push('$'),
-                            Dollar::Variable => {
-                                plain(&mut inner, &mut text, &mut odd);
-                                text.push_str("${}");
-                                expands = expands.or(Some(false));
-                            }
-                            Dollar::Runs => {
-                                plain(&mut inner, &mut text, &mut odd);
-                                text.push_str("${}");
-                                expands = Some(true);
-                            }
-                        },
-                        c => inner.push(c),
-                    }
-                }
-                plain(&mut inner, &mut text, &mut odd);
-            }
+            '"' => read_double_quoted(&mut chars, &mut text, &mut made, &mut expands, &mut odd)?,
             c => text.push(c),
         }
     }
@@ -199,6 +160,57 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
         made,
         expands,
     })
+}
+
+/// Read a double-quoted string of a parameter word, after its opening
+/// quote, into `text`: each expansion as `${}`, and what each `` `u{…} ``
+/// made in `made`. `None` when it is never closed.
+fn read_double_quoted(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    text: &mut String,
+    made: &mut Vec<char>,
+    expands: &mut Option<bool>,
+    odd: &mut bool,
+) -> Option<()> {
+    // The plain text since the last expansion, read with its
+    // backticks when the expansion or the closing quote ends it.
+    let mut inner = String::new();
+    let mut plain = |inner: &mut String, text: &mut String, odd: &mut bool| {
+        let (part, splits) = unescape_expandable(inner);
+        *odd |= part.contains(['$', '`']);
+        text.push_str(&part);
+        made.extend(splits);
+        inner.clear();
+    };
+    loop {
+        match chars.next()? {
+            '`' => {
+                inner.push('`');
+                inner.push(chars.next()?);
+            }
+            '"' if chars.peek() == Some(&'"') => {
+                chars.next();
+                inner.push('"');
+            }
+            '"' => break,
+            '$' => match expansion(chars)? {
+                Dollar::Itself => inner.push('$'),
+                Dollar::Variable => {
+                    plain(&mut inner, text, odd);
+                    text.push_str("${}");
+                    *expands = expands.or(Some(false));
+                }
+                Dollar::Runs => {
+                    plain(&mut inner, text, odd);
+                    text.push_str("${}");
+                    *expands = Some(true);
+                }
+            },
+            c => inner.push(c),
+        }
+    }
+    plain(&mut inner, text, odd);
+    Some(())
 }
 
 /// Whether the parameter word `source` ends in a `$` that is not escaped,

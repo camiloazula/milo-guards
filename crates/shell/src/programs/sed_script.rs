@@ -86,29 +86,7 @@ pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            match name {
-                "expression" => {
-                    given = true;
-                    match value {
-                        Some(_) => scripts.push((arg, "--expression=".len())),
-                        None => scripts.extend(iter.next().map(|script| (script, 0))),
-                    }
-                }
-                "file" => {
-                    given = true;
-                    acts.script_file = acts.script_file.or(Some(arg));
-                    if value.is_none() {
-                        iter.next();
-                    }
-                }
-                "line-length" if value.is_none() => {
-                    iter.next();
-                }
-                _ => {}
-            }
+            given |= read_long(arg, long, &mut iter, &mut scripts, &mut acts);
             continue;
         }
         if text.len() < 2 || !text.starts_with('-') {
@@ -162,6 +140,43 @@ pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
     }
     read_scripts(&scripts, &mut acts);
     acts
+}
+
+/// Read the long option `arg` of `sed` (`long` after its `--`), taking its
+/// value from `iter` when it is not attached. Gives whether it gives a
+/// script.
+fn read_long<'a>(
+    arg: &'a Arg,
+    long: &str,
+    iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
+    scripts: &mut Vec<(&'a Arg, usize)>,
+    acts: &mut Acts<'a>,
+) -> bool {
+    let mut given = false;
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    match name {
+        "expression" => {
+            given = true;
+            match value {
+                Some(_) => scripts.push((arg, "--expression=".len())),
+                None => scripts.extend(iter.next().map(|script| (script, 0))),
+            }
+        }
+        "file" => {
+            given = true;
+            acts.script_file = acts.script_file.or(Some(arg));
+            if value.is_none() {
+                iter.next();
+            }
+        }
+        "line-length" if value.is_none() => {
+            iter.next();
+        }
+        _ => {}
+    }
+    given
 }
 
 /// Read the scripts, joined in the order they were given, one to a line.

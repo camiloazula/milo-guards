@@ -176,23 +176,7 @@ fn split_member(value: &Arg, under: Option<&Arg>, shell: Shell, members: &mut Ve
 /// The option `-I` is a command to GNU tar and a list of members to bsdtar,
 /// and `tar` may be either.
 pub(crate) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
-    let mut read = TarRead {
-        shell,
-        key,
-        extract: false,
-        other_mode: false,
-        pack: false,
-        to_stdout: false,
-        removes_files: false,
-        absolute: false,
-        unknown: false,
-        folders: Vec::new(),
-        under: None,
-        members: Vec::new(),
-        commands: Vec::new(),
-        rewrites: false,
-        archives: Vec::new(),
-    };
+    let mut read = TarRead::new(shell, key);
     let mut iter = args.iter().enumerate();
     while let Some((at, arg)) = iter.next() {
         let Some(text) = arg.known() else {
@@ -321,7 +305,29 @@ const TAR_COMMANDS: [&str; 5] = [
     "rsh-command",
 ];
 
-impl TarRead<'_> {
+impl<'a> TarRead<'a> {
+    /// A reading of the program `key`'s arguments in `shell`, with nothing
+    /// read yet.
+    fn new(shell: Shell, key: &'a str) -> Self {
+        TarRead {
+            shell,
+            key,
+            extract: false,
+            other_mode: false,
+            pack: false,
+            to_stdout: false,
+            removes_files: false,
+            absolute: false,
+            unknown: false,
+            folders: Vec::new(),
+            under: None,
+            members: Vec::new(),
+            commands: Vec::new(),
+            rewrites: false,
+            archives: Vec::new(),
+        }
+    }
+
     /// The value of an option, taken as a member when it may split into
     /// words when it runs (see [`split_member`]), which may then hold the
     /// mode.
