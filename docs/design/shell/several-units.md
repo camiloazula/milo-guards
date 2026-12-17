@@ -126,8 +126,9 @@ A redirect on the last command of a list keeps it one list:
 
 So this line stays safe:
 
-- `cd a && make > log && cd ../b && make > log && cd ../c && make > log &&
-  cd ../d && make > log && cd .. && ./run`.
+```sh
+cd a && make > log && cd ../b && make > log && cd ../c && make > log && cd ../d && make > log && cd .. && ./run
+```
 
 ### Files written in more than one folder
 
