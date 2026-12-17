@@ -66,9 +66,9 @@ impl Table {
         Some(1)
     }
 
-    /// What a launcher that runs the program after these options, from the
-    /// word at `from`, runs: the program, or a command that is not read past
-    /// an option the table does not name.
+    /// What a launcher runs that runs the program after these options, from the
+    /// word at `from`. It is the program, or a command that is not read past an
+    /// option the table does not name.
     fn after(&self, args: &[Arg], from: usize) -> Launch {
         match after_known(args, from, |text| self.read(text)) {
             Ok(at) => runs(args, Some(at)),
@@ -77,9 +77,9 @@ impl Table {
     }
 }
 
-/// task-spooler's `tsp [OPTIONS] COMMAND…`: it queues the command, which it
-/// runs later. `-L`, `-D`, `-W` and `-N` take a value; an option that acts
-/// on the queue (`-l`, `-t`, `-k`, …) runs no command.
+/// task-spooler's `tsp [OPTIONS] COMMAND…`: it queues the command and runs it
+/// later. The options `-L`, `-D`, `-W` and `-N` take a value. An option that
+/// acts on the queue (`-l`, `-t`, `-k`, …) runs no command.
 pub(super) fn tsp(args: &[Arg]) -> Launch {
     const ACTS: &str = "KClStcpoisrwkTuUhV";
     const TABLE: Table = Table {
@@ -164,9 +164,11 @@ pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
     )
 }
 
-/// util-linux's `runuser`: `-c CMD` (`--command`, wherever it stands, as
-/// getopt finds it) runs a shell line as the user; with `-u USER` the
-/// command after the options runs as that user, with no shell.
+/// util-linux's `runuser`.
+///
+/// `-c CMD` runs a shell line as the user. It may be written `--command`, and
+/// stands wherever getopt finds it. With `-u USER`, the command after the
+/// options runs as that user, with no shell.
 pub(super) fn runuser(args: &[Arg]) -> Launch {
     const TABLE: Table = Table {
         values: &[
@@ -210,8 +212,8 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
     ) {
         return launch;
     }
-    // After `--` the words are the user and what is handed to the shell,
-    // which runs the line after a `-c` there (`runuser -- root -c CMD`,
+    // After `--` the words are the user and what is handed to the shell. The
+    // shell runs the line after a `-c` there (`runuser -- root -c CMD`,
     // `runuser root -- -c CMD`).
     if let Some(dash) = args.iter().position(|arg| arg.known() == Some("--")) {
         let after = &args[dash + 1..];
@@ -374,10 +376,9 @@ pub(super) fn cgexec(args: &[Arg]) -> Launch {
 
 /// `capsh [OPTIONS] [-- ARGS…]`: what it runs.
 ///
-/// Its options are each one word (`--caps=…`, `--user=…`). The words after
-/// `--` are handed to bash, or to the shell `--shell=` names (`capsh -- -c
-/// 'cmd'` runs `bash -c 'cmd'`). `==` runs capsh again with the words after
-/// it.
+/// Its options are each one word (`--caps=…`, `--user=…`). The words after `--`
+/// are handed to bash, or to the shell `--shell=` names (`capsh -- -c 'cmd'`
+/// runs `bash -c 'cmd'`). A `==` runs capsh again with the words after it.
 pub(super) fn capsh(unit: &Unit) -> Launch {
     let args = &unit.args;
     let mut shell = "/bin/bash".to_string();
@@ -417,9 +418,9 @@ pub(super) fn as_user(args: &[Arg]) -> Launch {
     }
 }
 
-/// runit's `chpst [OPTIONS] PROGRAM…`: its options read as `getopt` reads
-/// them; `-C DIR` starts the program in `DIR`, and `-/ ROOT` in a file
-/// system rooted at `ROOT`, so a path it names may be any folder.
+/// runit's `chpst [OPTIONS] PROGRAM…`, whose options read as `getopt` reads
+/// them. With `-C DIR` it starts the program in `DIR`. With `-/ ROOT` it starts
+/// it in a file system rooted at `ROOT`, so a path it names may be any folder.
 pub(super) fn chpst(args: &[Arg]) -> Launch {
     const VALUED: &str = "uUbe/CnlLmdopfcrt";
     let start = after_getopt(args, VALUED, &[]);
@@ -438,10 +439,15 @@ pub(super) fn chpst(args: &[Arg]) -> Launch {
     }
 }
 
-/// daemontools' and runit's programs that run the program after a word of
-/// their own: `setuidgid USER`, `envuidgid USER`, `envdir DIR` (whose files
-/// set its environment), `softlimit [OPTIONS]`, `setlock [-nNxX] FILE` and
-/// `pgrphack`.
+/// daemontools' and runit's programs that run the program after a word of their
+/// own:
+///
+/// - `setuidgid USER`
+/// - `envuidgid USER`
+/// - `envdir DIR`, whose files set its environment
+/// - `softlimit [OPTIONS]`
+/// - `setlock [-nNxX] FILE`
+/// - `pgrphack`
 pub(super) fn daemontools(key: &str, args: &[Arg]) -> Launch {
     match key {
         "setuidgid" | "envuidgid" | "envdir" => runs(args, Some(1)),

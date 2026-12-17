@@ -8,11 +8,16 @@ use crate::located::Source;
 use crate::unit::{Arg, Reads};
 use crate::Shell;
 
-/// A POSIX shell: `-c` runs its first operand; a script file is its own
-/// business; `--version` and `--help` print; with none of them, it reads
-/// commands from its input. A letter or a long option that the shell's table
-/// does not know, or that means one thing in one shell of that name and
-/// another in another (`sh -O`), is not guessed at: the line is unknown.
+/// A POSIX shell.
+///
+/// - `-c` runs its first operand.
+/// - A script file is its own business.
+/// - `--version` and `--help` print.
+/// - With none of them, it reads commands from its input.
+///
+/// A letter or a long option the shell's table does not know is not guessed at:
+/// the line is unknown. Nor is one that means one thing in one shell of that
+/// name and another in another (`sh -O`).
 pub(crate) fn shell(key: &str, args: &[Arg], line: Shell) -> Launch {
     match ShellFamily::of(key) {
         Some(ShellFamily::Fish) => fish(key, args).unwrap_or_else(|| generic(key, args)),
@@ -22,8 +27,8 @@ pub(crate) fn shell(key: &str, args: &[Arg], line: Shell) -> Launch {
 }
 
 /// How bash reads the word `text` that has one dash and the name of a long
-/// option (`-rcfile`): as the option, which it takes. `sh` may be bash, or
-/// read the same word as a cluster of flags.
+/// option (`-rcfile`). Bash reads it as the option, which it takes. An `sh` may
+/// be bash, or may read the same word as a cluster of flags.
 pub(crate) enum Dashed {
     /// A cluster of flags, or no long option of the shell.
     No,
@@ -45,9 +50,9 @@ pub(crate) fn single_dash(key: &str, text: &str) -> Dashed {
     }
 }
 
-/// The words of `args` that the shell `key` reads as a long option spelled
-/// with one dash (`-rcfile`): those among the words that start its
-/// arguments while each is a long option; any other `-word` is a cluster of
+/// The words of `args` that the shell `key` reads as a long option spelled with
+/// one dash (`-rcfile`). Those are the words among the ones that start its
+/// arguments while each is a long option. Any other `-word` is a cluster of
 /// flags.
 pub(crate) fn dashed_options(key: &str, args: &[Arg]) -> Vec<usize> {
     let mut found = Vec::new();
@@ -78,9 +83,9 @@ pub(super) fn generic(key: &str, args: &[Arg]) -> Launch {
 pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) -> Launch {
     let mut command = false;
     let mut stdin = false;
-    // Whether every word so far is a long option: bash reads one with a
-    // single dash only in the run of them that starts its arguments, and
-    // reads any other `-word` as a cluster of flags.
+    // Whether every word so far is a long option. Bash reads one with a single
+    // dash only in the run of them that starts its arguments. It reads any
+    // other `-word` as a cluster of flags.
     let mut leading = true;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -179,14 +184,20 @@ pub(super) fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
     }
 }
 
-/// csh and tcsh: the word after `-c` is the command, whatever it is, and
-/// each later `-c` has one more; the other words after it are what the
-/// command is given, but for one that may split into several words. Without a command, the first word that is no option is
-/// the script, or the input when it names it (`/dev/stdin`), and the options
-/// end there, and at `--` and after `-b`. A word that starts like an option
-/// after `-c` is not guessed at. A word that may be several when the `line`'s
-/// shell expands it (see [`crate::unit::may_split`]), or a wildcard a POSIX
-/// shell expands into the names it matches, may be options.
+/// csh and tcsh.
+///
+/// - The word after `-c` is the command, whatever it is, and each later `-c`
+///   has one more.
+/// - The other words after it are what the command is given, except one that
+///   may split into several words.
+/// - Without a command, the first word that is no option is the script, or the
+///   input when it names it (`/dev/stdin`).
+///
+/// The options end at the script, at `--`, and after `-b`. A word that starts
+/// like an option after `-c` is not guessed at. A word that may be several when
+/// the `line`'s shell expands it may be options (see
+/// [`crate::unit::may_split`]). So may a wildcard a POSIX shell expands into
+/// the names it matches.
 pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut codes: Vec<Arg> = Vec::new();
     let mut flags = CshFlags {
@@ -343,8 +354,11 @@ fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
 }
 
 /// `trap ACTION SIGNAL…`: the action is a script that runs later, in this
-/// shell. `trap -p` and `trap -l` print, `trap - SIGNAL` puts the default
-/// back and `trap '' SIGNAL` ignores the signal: none runs anything.
+/// shell. None of these runs anything:
+///
+/// - `trap -p` and `trap -l` print
+/// - `trap - SIGNAL` puts the default back
+/// - `trap '' SIGNAL` ignores the signal
 pub(crate) fn trap(args: &[Arg]) -> Launch {
     match trap_operands(args) {
         None => Launch::Itself,

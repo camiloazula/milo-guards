@@ -95,8 +95,8 @@ pub(super) struct Flow {
     /// [`MAX_PASSES`] follow: what it sends is not known.
     unfollowed: bool,
     /// Whether a copy, move, link or archive the line makes names too many
-    /// paths to follow (see [`copied_by`]): what it writes may be any file
-    /// of where it writes, so what the line sends is not known.
+    /// paths to follow (see [`copied_by`]). What it writes may then be any file
+    /// in the place it writes to, so what the line sends is not known.
     unlisted: bool,
     /// A secret the unit itself reads: an argument that names one, the
     /// environment, a variable that holds one, a file redirected onto it.
@@ -176,9 +176,9 @@ impl Flow {
         self.stage_of.get(at).copied().flatten()
     }
 
-    /// The secret an earlier stage of the pipeline `stage` is in reads, or
-    /// of a pipeline that one runs in, and so on outwards: what a unit at
-    /// `stage` is handed.
+    /// The secret that an earlier stage of the pipeline `stage` is in reads. It
+    /// is also looked for in the pipeline that one runs in, and so on outwards.
+    /// This is what a unit at `stage` is handed.
     fn piped(&self, mut stage: Stage) -> Option<&Hit> {
         loop {
             let read = self
@@ -275,26 +275,29 @@ impl Checker<'_> {
         }
     }
 
-    /// Sending a secret: an upload that names a file, a copy to another
-    /// machine, a program that sends what it is piped or redirected, and a
-    /// sender handed one by a substitution.
+    /// Sending a secret:
+    ///
+    /// - an upload that names a file
+    /// - a copy to another machine
+    /// - a program that sends what it is piped or redirected
+    /// - a sender handed one by a substitution
     pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
         if !self.flow.active {
             return;
         }
         self.say_flow_limits();
-        // A call of a function or an alias sends what it is given when its
-        // body sends. A use of an alias with words of its own is followed by
-        // the command it runs: the alias's last command with the words after
-        // its own, which is judged as such.
+        // A call of a function or an alias sends what it is given when its body
+        // sends. A use of an alias with words of its own is followed by the
+        // command it runs. That is the alias's last command with the words
+        // after its own, judged as such.
         self.call(at);
         // A file named under a folder only known when it runs is sent by
         // its name (`curl -T "$PWD/.env"`).
         let named = self.named_send(unit);
         let unit: &Unit = &named;
         // A `for` over words written out sends each word in place of its
-        // variable (`for f in ~/.ssh/id_rsa x; do curl -T "$f" …; done`), as
-        // the read rule reads it.
+        // variable (`for f in ~/.ssh/id_rsa x; do curl -T "$f" …; done`). The
+        // read rule reads it the same way.
         let enclosing: Vec<_> = self
             .split
             .output
@@ -348,9 +351,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Send each file `unit` uploads that is a secret, in `unit` and in each
-    /// of its `copies` with a loop's words put in; one only known when it
-    /// runs may be any secret.
+    /// Send each file `unit` uploads that is a secret. That holds in `unit` and
+    /// in each of its `copies`, with a loop's words put in. A file only known
+    /// when it runs may be any secret.
     fn send_uploads(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
         for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
             for file in uploads(unit, key) {

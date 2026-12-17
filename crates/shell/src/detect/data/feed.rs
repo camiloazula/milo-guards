@@ -53,9 +53,9 @@ pub(crate) struct Cache {
     /// How many commands deep the client being read runs behind a container
     /// or a remote shell.
     pub(super) behind: usize,
-    /// For a line run in a container or on another machine, the input the
-    /// command that runs it is given: what its units read when nothing else
-    /// on that line feeds them.
+    /// For a line run in a container or on another machine: the input the
+    /// command that runs it is given. It is what the line's units read when
+    /// nothing else on that line feeds them.
     pub(super) inherited: Option<Rc<Input>>,
     /// How deep the line is in the programs database clients run, and what
     /// reading them has used of the line's budget.
@@ -159,9 +159,9 @@ pub(super) struct Upstream {
     pub(super) unseen: bool,
 }
 
-/// Whether `target`, the file of a redirect or an option given in `shell`,
-/// is the null device, which holds nothing. `nul` is the null device on
-/// Windows only: on POSIX it is a file like any other.
+/// Whether `target`, the file of a redirect or an option given in `shell`, is
+/// the null device, which holds nothing. The name `nul` is the null device on
+/// Windows only; on POSIX it is a file like any other.
 fn null_device(target: &Arg, shell: Shell) -> bool {
     match target {
         Arg::Null => true,
@@ -172,9 +172,9 @@ fn null_device(target: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// Whether a file a client is told to run statements from in `shell` is a
-/// file: not its own input (`-f -`), which is read as its input, and not the
-/// null device.
+/// Whether a file a client is told to run statements from in `shell` is a file.
+/// It is not when it is the client's own input (`-f -`), which is read as its
+/// input, or the null device.
 pub(super) fn runs_file(file: &Arg, shell: Shell) -> bool {
     !(null_device(file, shell) || is_stdin(file))
 }
@@ -194,8 +194,8 @@ enum Producer {
     /// It hands on what it is given (`cat`, `tee`, `Out-String`).
     ///
     /// `changes` is set when it leaves some of it out or changes it (`grep`,
-    /// `sed`), so that the client gets a text the line does not show. `files`
-    /// is set when it also hands on files.
+    /// `sed`), so that the client gets a text the line does not show. The flag
+    /// `files` is set when it also hands on files.
     Passes { changes: bool, files: bool },
     /// It prints nothing: `true`, `test`, `sleep`.
     Silent,
@@ -266,10 +266,10 @@ fn hands_on_item(unit: &Unit) -> bool {
         .is_some_and(|body| body.trim() == "$_")
 }
 
-/// Whether a POSIX `cat` reads its input (it has no file operand, or `-` or
-/// `/dev/stdin` among its operands, whatever its options, none of which takes
-/// a value), and whether it reads a file. An operand only known when it runs
-/// may be either.
+/// Whether a POSIX `cat` reads its input, and whether it reads a file. It reads
+/// its input when it has no file operand, or has `-` or `/dev/stdin` among its
+/// operands. Its options do not change that, and none of them takes a value. An
+/// operand only known when it runs may be either.
 fn cat_reads(unit: &Unit) -> (bool, bool) {
     let mut options = true;
     let mut input = false;
@@ -544,9 +544,9 @@ impl Checker<'_> {
         })
     }
 
-    /// The input of the line at the unit at `at`, which reads it: what an
-    /// `exec` before it redirected, or what the command that runs this line
-    /// in a container or on another machine is given.
+    /// The input of the line at the unit at `at`, which reads it. It is what an
+    /// `exec` before it redirected, or what the command that runs this line in
+    /// a container or on another machine is given.
     fn line_input(&mut self, at: usize, up: &mut Upstream) {
         let execs: Vec<usize> = self
             .execs()

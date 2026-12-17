@@ -3,9 +3,10 @@
 //! - `sort -o`, and Windows' `sort /o`;
 //! - the files and folders of `git`'s `config --file`, `clone`, `archive`,
 //!   `format-patch`, `bundle create` and `--output` of its diffs;
-//! - the local file a copy writes from a bucket (`s3cmd get` and `sync`,
-//!   `mc cp`, `s5cmd cp`), a storage account (`az storage blob download`), a
-//!   pod (`kubectl cp`) or a release (`gh release download`).
+//! - the local file a copy writes from a bucket (`s3cmd get` and `sync`, `mc
+//!   cp`, `s5cmd cp`) or a storage account (`az storage blob download`);
+//! - the local file a copy writes from a pod (`kubectl cp`) or a release (`gh
+//!   release download`).
 //!
 //! Each is judged as a write where it lands, as the file of a copy is.
 
@@ -93,7 +94,7 @@ fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     places
 }
 
-/// A word of a command that is no option, and whether an option the guard does
+/// A word of a command that is no option. Also whether an option the guard does
 /// not know the arity of comes right before it, which may have taken it as its
 /// value.
 struct Word {
@@ -136,9 +137,12 @@ fn is_remote(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| text.contains("://"))
 }
 
-/// `az storage blob download --file F`, `az storage file download --dest D`,
-/// `az storage blob download-batch -d D`, `az storage blob directory download
-/// -d D`: the file or folder the download writes.
+/// The file or folder a download writes, for these commands:
+///
+/// - `az storage blob download --file F`
+/// - `az storage file download --dest D`
+/// - `az storage blob download-batch -d D`
+/// - `az storage blob directory download -d D`
 fn azure(args: &[Arg]) -> Vec<Arg> {
     let words = words(args);
     let words: Vec<&str> = words.iter().filter_map(|word| word.arg.known()).collect();
@@ -180,8 +184,8 @@ fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
     let Some(at) = words.iter().position(|word| word.arg.known() == Some("cp")) else {
         return Vec::new();
     };
-    // `kubectl` itself takes options before the verb, and `cp` may be the
-    // value of one: it is the verb only as the first word, or after a word an
+    // `kubectl` itself takes options before the verb, and `cp` may be the value
+    // of one. So `cp` is the verb only as the first word, or after a word an
     // option may have taken.
     if words[..at].iter().any(|word| !word.shifted) {
         return Vec::new();
@@ -203,10 +207,15 @@ fn is_pod_path(arg: &Arg) -> bool {
     name.is_some_and(|name| !name.is_empty() && name.matches('/').count() <= 1)
 }
 
-/// The short options of `az storage blob download` that take a value and
-/// are not the files it writes: the container (`-c`), the blob (`-n`), the
-/// source (`-s`), the group (`-g`), the output format (`-o`) and a pattern
-/// (`-p`).
+/// The short options of `az storage blob download` that take a value and are
+/// not the files it writes:
+///
+/// - the container (`-c`)
+/// - the blob (`-n`)
+/// - the source (`-s`)
+/// - the group (`-g`)
+/// - the output format (`-o`)
+/// - a pattern (`-p`)
 const AZ_VALUED: &str = "cnsgop";
 
 /// The short options of `gh release download` and `gh run download` that
@@ -314,8 +323,8 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
 }
 
 /// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
-/// only reads: with a read option (`--get`, `--list`), the verb `get` or
-/// `list`, or no value to give a key. The repository's own config
+/// only reads. It only reads with a read option (`--get`, `--list`), the verb
+/// `get` or `list`, or no value to give a key. The repository's own config
 /// (`.git/config`) is `--local`'s.
 fn config_file(rest: &[Arg]) -> Vec<Arg> {
     let rest = whole(rest, &["file", "get", "get-all", "get-regexp", "list"]);
