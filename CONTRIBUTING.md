@@ -362,7 +362,7 @@ here and in the job together.
 `just grammars` is not part of `just verify` either. It holds the shell
 guard's grammars to how bash parses each POSIX line of the case files and of
 a generated set
-([Shell](docs/design/shell.md#the-grammars-beside-the-real-shells) says what
+([Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells) says what
 it compares and what it cannot), so its answer depends on bash's version. It
 needs `bash`; a shell that is not on `PATH` is skipped, and the report says
 so and which version it compared against (`just grammars --require bash`
