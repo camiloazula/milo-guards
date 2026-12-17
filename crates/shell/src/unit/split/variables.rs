@@ -24,7 +24,7 @@ pub(crate) struct Variables {
     pub(in crate::unit) loop_variables: Vec<String>,
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).
-    pub(crate) values: crate::values::Values,
+    pub(crate) values: crate::variable_values::Values,
     /// The variables the line made read-only, whose later assignments fail
     /// (`readonly`, `declare -r`), so what an assignment gives one is not
     /// surely what it holds after.

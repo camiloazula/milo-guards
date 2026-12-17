@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::startup::Startup;
+use crate::shell_startup::Startup;
 use crate::unit::variables::{Carried, NodeOptions, Noted};
 use crate::unit::Arg;
 
@@ -22,8 +22,8 @@ pub(crate) struct ProgramEnv {
     pub(crate) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
     /// reads them as options before its own. Each value the line may give
-    /// either (see [`crate::zipopt::ZipEnv`]).
-    pub(crate) zip_env: crate::zipopt::ZipEnv,
+    /// either (see [`crate::zip_env_options::ZipEnv`]).
+    pub(crate) zip_env: crate::zip_env_options::ZipEnv,
     /// What a script that runs in this shell (`eval`) set of the variables
     /// above, for the unit that ran it to hand on: its own wrappers' values
     /// are put back off after it, and these stay for the rest of the line.

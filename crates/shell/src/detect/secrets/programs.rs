@@ -218,11 +218,13 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         "curl" | "wget" => fetched(unit.shell, key, args),
         // `docker cp FILE CONTAINER:PATH` reads the file to put in the
         // container.
-        "docker" | "podman" | "nerdctl" => crate::detect::elsewhere::container_copy(key, args)
-            .0
-            .into_iter()
-            .map(Cow::Owned)
-            .collect(),
+        "docker" | "podman" | "nerdctl" => {
+            crate::detect::containers_and_ssh::container_copy(key, args)
+                .0
+                .into_iter()
+                .map(Cow::Owned)
+                .collect()
+        }
         // aria2c reads the files it takes options and addresses from
         // (`-i`, `--conf-path`), its cookies, `netrc`, keys and certificates.
         "aria2c" => crate::detect::transfers::aria2c_read_files(args)
@@ -238,7 +240,12 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         // given to edit.
         "sed" | "gsed" => {
             let mut places = table::extra_paths(unit, key).unwrap_or_default();
-            places.extend(crate::sed::read(args).reads.into_iter().map(Cow::Owned));
+            places.extend(
+                crate::sed_script::read(args)
+                    .reads
+                    .into_iter()
+                    .map(Cow::Owned),
+            );
             places
         }
         _ => table::extra_paths(unit, key).unwrap_or_default(),

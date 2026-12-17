@@ -5,11 +5,11 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::{variable_name, variables, Walker};
-use crate::powershell::kinds;
-use crate::said::Said;
-use crate::startup;
+use crate::finding_message::Message;
+use crate::powershell::node_kinds;
+use crate::shell_startup;
 use crate::unit::{self, Arg, Stage, Unit};
-use crate::zipopt::Names;
+use crate::zip_env_options::Names;
 use crate::{Rule, Shell};
 
 /// The .NET methods that read a file they are given by name: `[IO.File]`'s
@@ -111,7 +111,7 @@ pub(super) fn process_by_id(text: &str) -> Option<String> {
 fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
     let Some(list) = children
         .iter()
-        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+        .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
         .and_then(|list| list.named_child(0))
     else {
         return Vec::new();
@@ -208,10 +208,12 @@ impl Walker<'_> {
     pub(super) fn opens_stream(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node_until(node, |inner| {
-            if found || (inner.id() != node.id() && inner.kind() == kinds::ASSIGNMENT_EXPRESSION) {
+            if found
+                || (inner.id() != node.id() && inner.kind() == node_kinds::ASSIGNMENT_EXPRESSION)
+            {
                 return false;
             }
-            if inner.kind() == kinds::MEMBER_NAME {
+            if inner.kind() == node_kinds::MEMBER_NAME {
                 found = unit::text(&inner, self.source).eq_ignore_ascii_case("getstream");
             }
             !found
@@ -222,7 +224,7 @@ impl Walker<'_> {
     /// Whether the object of a method call is a network stream: one opened
     /// in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
-        if object.kind() == kinds::VARIABLE {
+        if object.kind() == node_kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
                 .is_some_and(|name| self.streams.contains(&name));
         }
@@ -254,7 +256,7 @@ impl Walker<'_> {
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
         let names = children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let unit = |program: &str, args: Vec<Arg>| {
@@ -271,7 +273,7 @@ impl Walker<'_> {
         // The type a static method is called on (`[IO.File]`), as written.
         let type_name = children
             .first()
-            .filter(|object| object.kind() == kinds::TYPE_LITERAL)
+            .filter(|object| object.kind() == node_kinds::TYPE_LITERAL)
             .map(|object| {
                 unit::text(object, self.source)
                     .trim_matches(['[', ']'])
@@ -368,7 +370,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
+            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
             .map(|child| child.kind());
         let arguments = self.call_arguments(children);
         let targets: Vec<Arg> = match operator {
@@ -378,7 +380,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         for target in targets {
@@ -414,7 +416,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let operator = node
             .children(&mut cursor)
-            .find(|child| matches!(child.kind(), kinds::DOUBLE_COLON | kinds::DOT))
+            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
             .map(|child| child.kind());
         let arguments = argument_nodes(children);
         // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
@@ -436,7 +438,7 @@ impl Walker<'_> {
                 let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
                     return false;
                 };
-                let literal = object.kind() == kinds::TYPE_LITERAL;
+                let literal = object.kind() == node_kinds::TYPE_LITERAL;
                 if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
                     return false;
                 }
@@ -452,7 +454,7 @@ impl Walker<'_> {
         };
         let names = children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .map(|list| variables(*list, self.source))
             .unwrap_or_default();
         let push = |walker: &mut Self, program: &str, args: Vec<Arg>| {
@@ -487,14 +489,14 @@ impl Walker<'_> {
     /// `[IO.Compression.ZipArchiveMode]::Read`.
     fn reads_only(&self, mode: Node<'_>) -> bool {
         let mode = blocks::unwrap(mode);
-        if mode.kind() == kinds::MEMBER_ACCESS {
+        if mode.kind() == node_kinds::MEMBER_ACCESS {
             let mut cursor = mode.walk();
             let parts: Vec<Node<'_>> = mode.named_children(&mut cursor).collect();
             return match parts.as_slice() {
                 [object, member] => {
-                    object.kind() == kinds::TYPE_LITERAL
+                    object.kind() == node_kinds::TYPE_LITERAL
                         && names_type(*object, self.source, "system.io.compression.ziparchivemode")
-                        && member.kind() == kinds::MEMBER_NAME
+                        && member.kind() == node_kinds::MEMBER_NAME
                         && unit::text(member, self.source).eq_ignore_ascii_case("read")
                 }
                 _ => false,
@@ -516,7 +518,7 @@ impl Walker<'_> {
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let Some(member) = children
             .iter()
-            .find(|child| child.kind() == kinds::MEMBER_NAME)
+            .find(|child| child.kind() == node_kinds::MEMBER_NAME)
         else {
             return false;
         };
@@ -620,10 +622,10 @@ impl Walker<'_> {
     fn unknown_type(&self, node: Node<'_>, children: &[Node<'_>]) -> bool {
         let mut cursor = node.walk();
         node.children(&mut cursor)
-            .any(|child| child.kind() == kinds::DOUBLE_COLON)
+            .any(|child| child.kind() == node_kinds::DOUBLE_COLON)
             && children
                 .first()
-                .is_some_and(|object| blocks::unwrap(*object).kind() != kinds::TYPE_LITERAL)
+                .is_some_and(|object| blocks::unwrap(*object).kind() != node_kinds::TYPE_LITERAL)
     }
 
     /// A call that builds code from text or runs it: its text is read when
@@ -637,12 +639,12 @@ impl Walker<'_> {
         // Code built from a download runs what it downloads.
         if children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .is_some_and(|list| self.downloads(*list))
         {
             self.split.problem(
                 Rule::RunDownloaded,
-                Said::downloaded_script(),
+                Message::run_downloaded(),
                 Some(unit::text(&node, self.source)),
             );
         }
@@ -661,7 +663,7 @@ impl Walker<'_> {
             if name.eq_ignore_ascii_case("NODE_OPTIONS") {
                 self.split.program_env.node_options.push(value.clone());
             }
-            startup::environment(self.split, Some(name), value.clone(), self.depth);
+            shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
             let sure = self.split.sure();
             self.split
                 .program_env
@@ -669,7 +671,7 @@ impl Walker<'_> {
                 .set(name, &value, Names::Folded, sure);
         } else {
             // A name only known when it runs may be `BASH_ENV`.
-            startup::environment(
+            shell_startup::environment(
                 self.split,
                 None,
                 Arg::Unknown(unit::text(&node, self.source).to_string()),

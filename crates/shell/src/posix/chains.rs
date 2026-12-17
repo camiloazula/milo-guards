@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::lists::{first_named, is_negated};
 use super::Walker;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::unit::Arg;
 use crate::{dotglob, unit};
 
@@ -40,14 +40,14 @@ impl Walker<'_> {
                 break false;
             };
             match parent.kind() {
-                kinds::ARITHMETIC_EXPANSION
-                | kinds::C_STYLE_FOR_STATEMENT
-                | kinds::COMPOUND_STATEMENT => break true,
-                kinds::BINARY_EXPRESSION
-                | kinds::UNARY_EXPRESSION
-                | kinds::POSTFIX_EXPRESSION
-                | kinds::PARENTHESIZED_EXPRESSION
-                | kinds::TERNARY_EXPRESSION => {}
+                node_kinds::ARITHMETIC_EXPANSION
+                | node_kinds::C_STYLE_FOR_STATEMENT
+                | node_kinds::COMPOUND_STATEMENT => break true,
+                node_kinds::BINARY_EXPRESSION
+                | node_kinds::UNARY_EXPRESSION
+                | node_kinds::POSTFIX_EXPRESSION
+                | node_kinds::PARENTHESIZED_EXPRESSION
+                | node_kinds::TERNARY_EXPRESSION => {}
                 _ => break false,
             }
             if let Some(&known) = self.arithmetic.get(&parent.id()) {
@@ -101,7 +101,7 @@ impl Walker<'_> {
     ) {
         let mut pending = vec![node];
         while let Some(node) = pending.pop() {
-            let assigning = node.kind() == kinds::BINARY_EXPRESSION && {
+            let assigning = node.kind() == node_kinds::BINARY_EXPRESSION && {
                 let mut cursor = node.walk();
                 let found = node
                     .children(&mut cursor)
@@ -168,7 +168,7 @@ impl Walker<'_> {
             if let Some(&known) = self.negations.get(&at.id()) {
                 break known;
             }
-            if at.kind() != kinds::LIST {
+            if at.kind() != node_kinds::LIST {
                 break is_negated(at);
             }
             spine.push(at);
@@ -182,7 +182,7 @@ impl Walker<'_> {
                 let mut cursor = list.walk();
                 let rest: Vec<_> = list
                     .named_children(&mut cursor)
-                    .filter(|child| child.kind() != kinds::COMMENT)
+                    .filter(|child| child.kind() != node_kinds::COMMENT)
                     .skip(1)
                     .collect();
                 found = rest.into_iter().any(is_negated);
@@ -199,7 +199,7 @@ impl Walker<'_> {
     pub(super) fn holds_ignore_assignment(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node(node, |inner| {
-            found |= inner.kind() == kinds::EXPANSION && self.assigns_ignore(inner);
+            found |= inner.kind() == node_kinds::EXPANSION && self.assigns_ignore(inner);
         });
         found
     }

@@ -1,71 +1,71 @@
 //! The walk of a line: `Split` holds everything it learns of the line, unit by
 //! unit, and the state it keeps of folders, bodies and repeats.
 
-use super::locations::Dir;
+use super::cd_target::Dir;
 #[cfg(feature = "__testing")]
-use super::parse::Parsed;
+use super::driver::Parsed;
 use crate::located::Placing;
-use crate::startup::Startup;
-use crate::{startup, Rule};
+use crate::shell_startup::Startup;
+use crate::{shell_startup, Rule};
 
 mod adding;
+mod and_or_lists;
 mod assignments;
 pub(crate) use assignments::Added;
 mod bodies;
+mod body_records;
 mod cds;
-mod chain;
 mod cmd_state;
-mod code;
 mod definitions;
 mod depth;
+mod effect_only;
 mod flags;
-mod flow;
 mod folders;
 mod functions;
-mod kept;
+mod inline_code_notes;
+mod limit_notices;
+mod lists_and_pipes;
+mod location_stacks;
 mod locations;
 mod notes;
-mod notices;
-mod opens;
-pub(crate) use opens::OpensBefore;
-mod options;
+mod opens_from;
+pub(crate) use opens_from::OpensBefore;
 mod output;
-mod places;
 mod platform;
-mod powershell;
+mod powershell_state;
 mod problems;
 mod program_env;
 mod reading_shell;
 mod readings;
 mod redirections;
 mod redirects;
-mod rerun;
-mod stacks;
+mod saved_places;
+mod shell_options;
 mod variables;
-mod work;
+mod work_counts;
 mod zsh_repeat;
 
+pub(crate) use and_or_lists::{Link, List, Lists};
+pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
 pub(crate) use cds::Cds;
-pub(crate) use chain::{Link, List, Lists};
 pub(crate) use cmd_state::CmdState;
 pub(crate) use definitions::Definitions;
 pub(crate) use depth::Depth;
-pub(crate) use kept::Kept;
+pub(crate) use effect_only::EffectOnly;
+pub(crate) use limit_notices::{Notice, Notices};
+pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
 pub(crate) use locations::Locations;
-pub(crate) use notices::{Notice, Notices};
-pub(crate) use options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use output::{Binding, Importing, Output, Read, Runs};
-pub(crate) use places::{Exit, Moved, Place, Pwd};
 pub(crate) use platform::Platform;
-pub(crate) use powershell::PowerShellState;
+pub(crate) use powershell_state::PowerShellState;
 pub(crate) use program_env::ProgramEnv;
 pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;
 pub(crate) use redirections::Redirections;
-pub(crate) use rerun::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
-pub(crate) use stacks::{LocationStacks, Saved, Stack};
+pub(crate) use saved_places::{Exit, Moved, Place, Pwd};
+pub(crate) use shell_options::{Autocd, ExtendedGlob, ShellOptions};
 pub(crate) use variables::Variables;
-pub(crate) use work::Work;
+pub(crate) use work_counts::Work;
 pub(crate) use zsh_repeat::{RepeatBody, Repeating, Repeats, ZshRepeat};
 
 /// Everything the walk learns of a line, unit by unit, and the state it keeps
@@ -132,7 +132,7 @@ pub(crate) struct Split {
     pub(crate) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line, kept only when it is read for
     /// `effect`, so `judge` costs what it did.
-    pub(crate) kept: Kept,
+    pub(crate) effect_only: EffectOnly,
     /// What the walk keeps for the ranges of the line's findings, when
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).
@@ -189,7 +189,7 @@ impl Split {
 
     /// Note a `BASH_ENV` file the line sets, for each shell it starts after.
     pub(crate) fn add_startup(&mut self, entry: Startup) {
-        if !startup::push(&mut self.program_env.startup, entry) {
+        if !shell_startup::push(&mut self.program_env.startup, entry) {
             self.startup_overflow();
         }
     }

@@ -298,7 +298,7 @@ made to return a default), builds it, and runs the crate's tests: a change
 no test fails on is a missed mutant, a branch no case would catch going
 wrong. Run it by hand, one crate at a time, before a release and when a
 guard's rules change; a run of a crate's files that changed
-(`just mutants milo-guards-shell --file crates/shell/src/startup.rs`) or
+(`just mutants milo-guards-shell --file crates/shell/src/shell_startup.rs`) or
 of a diff (`--in-diff`) is quicker. `crate` is a package's name, and the
 recipe refuses any other (cargo-mutants alone would test nothing and
 pass). It runs four jobs at once (`just jobs=2 mutants <crate>`, or

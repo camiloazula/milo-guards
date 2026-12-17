@@ -494,7 +494,7 @@ impl Checker<'_> {
         // The commands of the script that run a program or write a
         // file; one it cannot split or read is not read.
         let script_args = self.sed_script_args(shell, args);
-        let acts = crate::sed::read(&script_args);
+        let acts = crate::sed_script::read(&script_args);
         if let Some(script) = acts.runs {
             self.add(
                 Rule::Unknown,

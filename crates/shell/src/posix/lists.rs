@@ -5,7 +5,7 @@
 use tree_sitter::Node;
 
 use super::{Tail, Walker};
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::unit::{self, Stage};
 
 /// The command a redirect after `node` belongs to, when `node` is a list, a
@@ -16,22 +16,22 @@ use crate::unit::{self, Stage};
 pub(super) fn last_simple(node: Node<'_>) -> Option<Node<'_>> {
     if !matches!(
         node.kind(),
-        kinds::LIST | kinds::PIPELINE | kinds::NEGATED_COMMAND
+        node_kinds::LIST | node_kinds::PIPELINE | node_kinds::NEGATED_COMMAND
     ) {
         return None;
     }
     let mut last = node;
     while matches!(
         last.kind(),
-        kinds::LIST | kinds::PIPELINE | kinds::NEGATED_COMMAND
+        node_kinds::LIST | node_kinds::PIPELINE | node_kinds::NEGATED_COMMAND
     ) {
         let mut cursor = last.walk();
         last = last
             .named_children(&mut cursor)
-            .filter(|child| child.kind() != kinds::COMMENT)
+            .filter(|child| child.kind() != node_kinds::COMMENT)
             .last()?;
     }
-    (last.kind() == kinds::COMMAND).then_some(last)
+    (last.kind() == node_kinds::COMMAND).then_some(last)
 }
 
 /// Whether `node` is a plain word, or holds only plain words and the
@@ -43,12 +43,18 @@ pub(super) fn plain(node: Node<'_>) -> bool {
     // A word holds no part; a number may (`1$(x)`), and is then not plain.
     let parts = matches!(
         kind,
-        kinds::COMMAND | kinds::COMMAND_NAME | kinds::FILE_REDIRECT | kinds::HERESTRING_REDIRECT
+        node_kinds::COMMAND
+            | node_kinds::COMMAND_NAME
+            | node_kinds::FILE_REDIRECT
+            | node_kinds::HERESTRING_REDIRECT
     );
     if !parts
         && !matches!(
             kind,
-            kinds::WORD | kinds::RAW_STRING | kinds::NUMBER | kinds::FILE_DESCRIPTOR
+            node_kinds::WORD
+                | node_kinds::RAW_STRING
+                | node_kinds::NUMBER
+                | node_kinds::FILE_DESCRIPTOR
         )
     {
         return false;
@@ -68,19 +74,19 @@ pub(super) fn plain(node: Node<'_>) -> bool {
 /// see [`Walker::unstaged`]).
 fn heads_list(node: Node<'_>) -> bool {
     match node.kind() {
-        kinds::LIST => true,
-        kinds::REDIRECTED_STATEMENT => redirected_list(node).is_some(),
-        kinds::PIPELINE => first_named(node).and_then(redirected_list).is_some(),
+        node_kinds::LIST => true,
+        node_kinds::REDIRECTED_STATEMENT => redirected_list(node).is_some(),
+        node_kinds::PIPELINE => first_named(node).and_then(redirected_list).is_some(),
         _ => false,
     }
 }
 
 /// The list a redirect on its last command wraps, when `node` is one.
 pub(super) fn redirected_list(node: Node<'_>) -> Option<Node<'_>> {
-    (node.kind() == kinds::REDIRECTED_STATEMENT)
+    (node.kind() == node_kinds::REDIRECTED_STATEMENT)
         .then(|| node.child_by_field_name("body"))
         .flatten()
-        .filter(|body| body.kind() == kinds::LIST)
+        .filter(|body| body.kind() == node_kinds::LIST)
 }
 
 /// The first named child of `node` that is not a comment.
@@ -88,7 +94,7 @@ pub(super) fn first_named(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let first = node
         .named_children(&mut cursor)
-        .find(|child| child.kind() != kinds::COMMENT);
+        .find(|child| child.kind() != node_kinds::COMMENT);
     first
 }
 
@@ -97,7 +103,7 @@ fn last_child(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let last = node
         .named_children(&mut cursor)
-        .filter(|child| child.kind() != kinds::COMMENT)
+        .filter(|child| child.kind() != node_kinds::COMMENT)
         .last();
     last
 }
@@ -109,12 +115,12 @@ fn redirected_last(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
         match parent.kind() {
-            kinds::REDIRECTED_STATEMENT => {
+            node_kinds::REDIRECTED_STATEMENT => {
                 return parent
                     .child_by_field_name("body")
                     .is_some_and(|body| body.id() == node.id());
             }
-            kinds::LIST if last_child(parent).is_some_and(|last| last.id() == node.id()) => {
+            node_kinds::LIST if last_child(parent).is_some_and(|last| last.id() == node.id()) => {
                 node = parent;
             }
             _ => return false,
@@ -129,7 +135,7 @@ fn redirected_last(node: Node<'_>) -> bool {
 pub(super) fn is_negated(node: Node<'_>) -> bool {
     let mut cursor = node.walk();
     loop {
-        if cursor.node().kind() == kinds::NEGATED_COMMAND {
+        if cursor.node().kind() == node_kinds::NEGATED_COMMAND {
             return true;
         }
         if cursor.goto_first_child() {
@@ -164,9 +170,9 @@ pub(super) fn list_ids(node: Node<'_>) -> Vec<usize> {
     let mut last = node;
     while matches!(
         last.kind(),
-        kinds::LIST | kinds::PIPELINE | kinds::NEGATED_COMMAND
+        node_kinds::LIST | node_kinds::PIPELINE | node_kinds::NEGATED_COMMAND
     ) {
-        if last.kind() == kinds::LIST {
+        if last.kind() == node_kinds::LIST {
             ids.push(last.id());
         }
         let Some(next) = last_child(last) else { break };
@@ -178,11 +184,11 @@ pub(super) fn list_ids(node: Node<'_>) -> Vec<usize> {
 /// Whether `node` is a here-document's redirect that holds the rest of its
 /// pipeline: `<<EOF | nc host 1`.
 pub(super) fn piped_heredoc(node: Node<'_>) -> bool {
-    node.kind() == kinds::HEREDOC_REDIRECT && {
+    node.kind() == node_kinds::HEREDOC_REDIRECT && {
         let mut cursor = node.walk();
         let found = node
             .named_children(&mut cursor)
-            .any(|part| part.kind() == kinds::PIPELINE);
+            .any(|part| part.kind() == node_kinds::PIPELINE);
         found
     }
 }
@@ -352,7 +358,7 @@ impl Walker<'_> {
             let Some((stage, level)) = self.list_child(reading, child) else {
                 continue;
             };
-            if reading.link.is_none() && child.kind() == kinds::LIST {
+            if reading.link.is_none() && child.kind() == node_kinds::LIST {
                 if self.enter(child, level, false) {
                     self.list_open(open, child, stage, level);
                 } else {
@@ -387,7 +393,7 @@ impl Walker<'_> {
         // on the left may not have moved the line. When that side ends
         // the shell (`cd s || exit`), the rest of the line runs only
         // where the left side took it.
-        if child.kind() == kinds::DOUBLE_PIPE {
+        if child.kind() == node_kinds::DOUBLE_PIPE {
             // A redirect the grammar holds on the whole list is on its
             // last command (`cd s || exit 2> e`).
             // A left side that may succeed when its `cd` failed (`! cd
@@ -463,11 +469,11 @@ impl Walker<'_> {
     /// `disable` may have changed what the name stands for.
     fn exits(&self, node: Node<'_>) -> bool {
         let mut node = node;
-        while node.kind() == kinds::COMPOUND_STATEMENT {
+        while node.kind() == node_kinds::COMPOUND_STATEMENT {
             // `{ …; exit & }` ends only the background process.
             let Some(last) = last_child(node).filter(|last| {
                 last.next_sibling()
-                    .is_none_or(|next| next.kind() != kinds::AMPERSAND)
+                    .is_none_or(|next| next.kind() != node_kinds::AMPERSAND)
             }) else {
                 return false;
             };
@@ -483,10 +489,12 @@ impl Walker<'_> {
         let redirected = node.named_children(&mut cursor).any(|child| {
             matches!(
                 child.kind(),
-                kinds::FILE_REDIRECT | kinds::HEREDOC_REDIRECT | kinds::HERESTRING_REDIRECT
+                node_kinds::FILE_REDIRECT
+                    | node_kinds::HEREDOC_REDIRECT
+                    | node_kinds::HERESTRING_REDIRECT
             )
         });
-        node.kind() == kinds::COMMAND
+        node.kind() == node_kinds::COMMAND
             && node
                 .child_by_field_name("name")
                 .is_some_and(|name| unit::text(&name, self.source) == "exit")

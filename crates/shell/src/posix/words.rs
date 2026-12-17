@@ -5,11 +5,11 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::cuts::{after_name, cut_after, cut_chain};
+use super::grammar_cuts::{after_name, cut_after, cut_chain};
 use super::{bare_balance, Walker, OPAQUE};
-use crate::brace::{self, Made, Spelled};
+use crate::brace_expansion::{self, Made, Spelled};
 use crate::launch;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::source_text;
 use crate::unit::{self, Arg};
 
@@ -171,7 +171,7 @@ pub(super) enum Delimiter {
 pub(super) fn runs_command(node: Node<'_>) -> bool {
     let mut runs = false;
     unit::for_each_node(node, |inner| {
-        runs |= inner.kind() == kinds::COMMAND_SUBSTITUTION;
+        runs |= inner.kind() == node_kinds::COMMAND_SUBSTITUTION;
     });
     runs
 }
@@ -227,7 +227,7 @@ pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Ar
 /// `~"/x"`, `~'/x'`, `~\/x`, `~a"b"/x`. Asked only of a word whose value
 /// starts with `~`: one from `$HOME` (`"$HOME"/x`) is the home directory.
 fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
-    let concatenated = node.kind() == kinds::CONCATENATION;
+    let concatenated = node.kind() == node_kinds::CONCATENATION;
     let first = if concatenated {
         node.named_child(0)
     } else {
@@ -238,7 +238,7 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
     };
     let text = unit::text(&first, source);
     match first.kind() {
-        kinds::WORD | kinds::NUMBER => {
+        node_kinds::WORD | node_kinds::NUMBER => {
             let prefix = text.split('/').next().unwrap_or(text);
             text.starts_with("\\~")
                 || prefix.contains('\\')
@@ -246,8 +246,8 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
                 // the quoted text.
                 || (concatenated && !text.contains('/') && node.named_child_count() > 1)
         }
-        kinds::RAW_STRING | kinds::ANSI_C_STRING => true,
-        kinds::STRING => text.starts_with("\"~") || text == "\"\"",
+        node_kinds::RAW_STRING | node_kinds::ANSI_C_STRING => true,
+        node_kinds::STRING => text.starts_with("\"~") || text == "\"\"",
         _ => false,
     }
 }
@@ -302,9 +302,9 @@ impl Walker<'_> {
         let text: &str = self.source;
         let source = text.get(range)?;
         let spelled = if zsh {
-            brace::elements(source, self.split)
+            brace_expansion::elements(source, self.split)
         } else {
-            brace::spell(source, self.split)
+            brace_expansion::spell(source, self.split)
         };
         match spelled {
             Spelled::Plain => None,
@@ -440,7 +440,7 @@ impl Walker<'_> {
     ) -> Option<()> {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            kinds::WORD | kinds::NUMBER => {
+            node_kinds::WORD | node_kinds::NUMBER => {
                 let mut escaped = false;
                 for c in source.chars() {
                     if escaped {
@@ -453,12 +453,12 @@ impl Walker<'_> {
                     }
                 }
             }
-            kinds::RAW_STRING
-            | kinds::STRING
-            | kinds::SIMPLE_EXPANSION
-            | kinds::EXPANSION
-            | kinds::COMMAND_SUBSTITUTION
-            | kinds::ARITHMETIC_EXPANSION => {
+            node_kinds::RAW_STRING
+            | node_kinds::STRING
+            | node_kinds::SIMPLE_EXPANSION
+            | node_kinds::EXPANSION
+            | node_kinds::COMMAND_SUBSTITUTION
+            | node_kinds::ARITHMETIC_EXPANSION => {
                 if let Arg::Known(text) = self.arg(node) {
                     chars.extend(text.chars().map(|c| (c, false)));
                 } else {
@@ -466,7 +466,7 @@ impl Walker<'_> {
                     *unknown = true;
                 }
             }
-            kinds::CONCATENATION => {
+            node_kinds::CONCATENATION => {
                 let mut cursor = node.walk();
                 for part in node.children(&mut cursor) {
                     if !part.is_named() {
@@ -533,7 +533,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            kinds::WORD | kinds::NUMBER => {
+            node_kinds::WORD | node_kinds::NUMBER => {
                 // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
                 if let Some(rest) = source
                     .strip_prefix("~+")
@@ -558,18 +558,18 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            kinds::RAW_STRING => Arg::Known(
+            node_kinds::RAW_STRING => Arg::Known(
                 source
                     .strip_prefix('\'')
                     .and_then(|inner| inner.strip_suffix('\''))
                     .unwrap_or(source)
                     .to_string(),
             ),
-            kinds::STRING => self.string(node),
+            node_kinds::STRING => self.string(node),
             // `'rm -rf '"$d"`: known text and expansions side by side. A
             // value only when every part is; otherwise a template, which a
             // script can still be read from.
-            kinds::CONCATENATION => {
+            node_kinds::CONCATENATION => {
                 let mut value = String::new();
                 let mut template = String::new();
                 let mut partial = false;
@@ -606,9 +606,9 @@ impl Walker<'_> {
                         Arg::Unknown(_) | Arg::Input | Arg::Null
                             if matches!(
                                 part.kind(),
-                                kinds::SIMPLE_EXPANSION
-                                    | kinds::EXPANSION
-                                    | kinds::COMMAND_SUBSTITUTION
+                                node_kinds::SIMPLE_EXPANSION
+                                    | node_kinds::EXPANSION
+                                    | node_kinds::COMMAND_SUBSTITUTION
                             ) =>
                         {
                             partial = true;
@@ -630,8 +630,8 @@ impl Walker<'_> {
                     Arg::Known(value)
                 }
             }
-            kinds::SIMPLE_EXPANSION | kinds::EXPANSION => self.variable(source),
-            kinds::COMMAND_NAME => match node.named_child(0) {
+            node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION => self.variable(source),
+            node_kinds::COMMAND_NAME => match node.named_child(0) {
                 Some(child) => self.arg(child),
                 None => Arg::Unknown(source.to_string()),
             },
@@ -661,22 +661,24 @@ impl Walker<'_> {
             template.push_str(&gap);
             let written = unit::text(&child, self.source);
             match child.kind() {
-                kinds::STRING_CONTENT => {
+                node_kinds::STRING_CONTENT => {
                     let text = unescape_quoted(written);
                     value.push_str(&text);
                     template.push_str(&text);
                 }
-                kinds::SIMPLE_EXPANSION | kinds::EXPANSION => match self.variable(written) {
-                    Arg::Known(text) => {
-                        value.push_str(&text);
-                        template.push_str(&text);
+                node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION => {
+                    match self.variable(written) {
+                        Arg::Known(text) => {
+                            value.push_str(&text);
+                            template.push_str(&text);
+                        }
+                        Arg::Unknown(_) | Arg::Template { .. } | Arg::Input | Arg::Null => {
+                            partial = true;
+                            runs |= runs_command(child);
+                            template.push_str(OPAQUE);
+                        }
                     }
-                    Arg::Unknown(_) | Arg::Template { .. } | Arg::Input | Arg::Null => {
-                        partial = true;
-                        runs |= runs_command(child);
-                        template.push_str(OPAQUE);
-                    }
-                },
+                }
                 _ => {
                     partial = true;
                     runs |= runs_command(child);

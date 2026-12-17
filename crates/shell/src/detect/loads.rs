@@ -7,8 +7,8 @@ use milo_guards_core::reasons::UNREAD;
 
 use super::runs::{PathKind, TempFolders};
 use super::{Checker, MOST_OPTION_VALUES};
+use crate::finding_message::Message;
 use crate::launch::{is_node, loads_ruby_libraries, options, Options};
-use crate::said::Said;
 use crate::unit::{Arg, Unit};
 use crate::{path, Rule, Shell};
 
@@ -431,7 +431,7 @@ impl Checker<'_> {
         match value.known() {
             Some(text) if text.trim().is_empty() => {}
             Some(text) if is_fetched(text) => {
-                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
+                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
             }
             Some(_) => self.add(Rule::Unknown, UNREAD, None),
             None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),

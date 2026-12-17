@@ -118,7 +118,7 @@ pub(crate) struct Here {
     /// part of the text being read (`Some(text)` of the source a grammar
     /// read), by where it is in memory: the range, and whether it is the
     /// line's bytes there.
-    pub(crate) at: Option<(Range<usize>, bool)>,
+    pub(crate) target_range: Option<(Range<usize>, bool)>,
 }
 
 /// Where a unit or a redirect was read, when the line is read for its

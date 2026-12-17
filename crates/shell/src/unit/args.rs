@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use super::options::{has_flag, OptionArgs, OptionSpec};
+use super::option_spec::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
 

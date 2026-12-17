@@ -8,18 +8,18 @@ use tree_sitter::Node;
 
 use super::arguments::{Arguments, LostWords, ZshReading};
 use super::assignments::bare_word;
-use super::cuts::{cut_before, cut_chain, names_by_pattern};
+use super::command_scope::CommandScope;
 use super::exports::Assigned;
+use super::grammar_cuts::{cut_before, cut_chain, names_by_pattern};
 use super::lists::{dashes_before_heredoc, plain};
-use super::scope::CommandScope;
 use super::words::{quoted_time, spelled_arguments};
 use super::{msys_drive, msys_switch, Walker};
 use crate::dotglob;
-use crate::extended::{self, Reading};
+use crate::extended_glob::{self, Reading};
 use crate::launch;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
+use crate::shell_startup::{self, Startup};
 use crate::source_text;
-use crate::startup::{self, Startup};
 use crate::unit::{self, Arg, Stage, Unit};
 use crate::{Rule, Shell};
 
@@ -61,7 +61,7 @@ struct CommandParts {
 /// in the words a brace list makes as in the line as written. A word
 /// written with one `/` is kept, for a Windows program to be read both as
 /// the option it is to Cygwin and as the path Git Bash hands it (see
-/// [`crate::gitbash`]).
+/// [`crate::git_bash`]).
 struct MsysWords {
     on_windows: bool,
     slashed: Vec<String>,
@@ -70,7 +70,7 @@ struct MsysWords {
 impl MsysWords {
     fn fix(&mut self, args: &mut [Arg]) {
         for arg in args.iter() {
-            if let Some(text) = arg.known().filter(|text| crate::gitbash::slashed(text)) {
+            if let Some(text) = arg.known().filter(|text| crate::git_bash::slashed(text)) {
                 self.slashed.push(text.to_string());
             }
         }
@@ -99,7 +99,7 @@ fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = command.walk();
     command
         .children(&mut cursor)
-        .filter(|child| child.kind() == kinds::VARIABLE_ASSIGNMENT)
+        .filter(|child| child.kind() == node_kinds::VARIABLE_ASSIGNMENT)
         .collect()
 }
 
@@ -158,7 +158,7 @@ impl Walker<'_> {
         let outlives = called
             .program
             .known()
-            .is_some_and(|name| startup::SPECIAL.contains(&name));
+            .is_some_and(|name| shell_startup::SPECIAL.contains(&name));
         let startup = self.startup_files(&assignments, outlives);
         let program = called.program.known();
         self.declared(program, &arguments.args);
@@ -247,7 +247,7 @@ impl Walker<'_> {
         let mut skipped = 0;
         while let Some(first) = nodes.get(skipped).copied().filter(|first| {
             launch::is_assignment(unit::text(first, self.source))
-                && first.kind() != kinds::COMMAND_NAME
+                && first.kind() != node_kinds::COMMAND_NAME
         }) {
             self.split.problem(
                 Rule::Unknown,
@@ -275,7 +275,7 @@ impl Walker<'_> {
         // `bash <(curl -s https://x)`: a process substitution whose commands
         // download, run as a script, is a download.
         for arg in nodes.iter() {
-            if arg.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
+            if arg.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
                 self.split
                     .output
                     .downloads
@@ -337,7 +337,7 @@ impl Walker<'_> {
         }
         if program
             .known()
-            .is_some_and(|name| startup::read_into(name, args))
+            .is_some_and(|name| shell_startup::read_into(name, args))
         {
             self.split.problem(
                 Rule::Unknown,
@@ -356,7 +356,7 @@ impl Walker<'_> {
             if let Some(file) = self.startup(*assignment) {
                 if outlives {
                     self.split.add_startup(file);
-                } else if !startup::push(&mut files, file) {
+                } else if !shell_startup::push(&mut files, file) {
                     self.split.startup_overflow();
                 }
             }
@@ -566,7 +566,7 @@ impl Walker<'_> {
 
     /// What the word at `node` reads as when zsh reads it with
     /// `extendedglob` on and that differs from the word as written (see
-    /// [`extended::reading`]): a plain pattern, two that take its names
+    /// [`extended_glob::reading`]): a plain pattern, two that take its names
     /// between them, or a place only known when it runs. `None` while the
     /// option is off, and for a word with nothing the option changes.
     pub(super) fn zsh_reading(&self, node: Node<'_>) -> Option<Vec<Arg>> {
@@ -576,7 +576,7 @@ impl Walker<'_> {
         let mut chars = Vec::new();
         let mut unknown_value = false;
         self.word_chars(node, &mut chars, &mut unknown_value)?;
-        let reading = extended::reading(&chars)?;
+        let reading = extended_glob::reading(&chars)?;
         let unknown = || vec![Arg::Unknown(unit::text(&node, self.source).to_string())];
         if unknown_value {
             return Some(unknown());
@@ -618,9 +618,9 @@ impl Walker<'_> {
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                if child.kind() == kinds::VARIABLE_ASSIGNMENT {
+                if child.kind() == node_kinds::VARIABLE_ASSIGNMENT {
                     walker.children(child, None, level + 1);
-                } else if child.kind() == kinds::FILE_REDIRECT {
+                } else if child.kind() == node_kinds::FILE_REDIRECT {
                     walker.walk_redirect(child, None, level, own.clone());
                 } else {
                     walker.walk(child, None, level + 1);
@@ -695,7 +695,7 @@ impl Walker<'_> {
         let args = node
             .named_children(&mut cursor)
             .map(|child| match child.kind() {
-                kinds::VARIABLE_ASSIGNMENT => {
+                node_kinds::VARIABLE_ASSIGNMENT => {
                     Arg::Unknown(unit::text(&child, self.source).to_string())
                 }
                 _ => self.arg(child),
@@ -709,7 +709,7 @@ impl Walker<'_> {
     /// `$(<file)` prints the file, as `cat file` does.
     #[inline(never)]
     pub(super) fn substituted(&mut self, node: Node<'_>) {
-        if node.kind() != kinds::COMMAND_SUBSTITUTION {
+        if node.kind() != node_kinds::COMMAND_SUBSTITUTION {
             return;
         }
         let mut cursor = node.walk();
@@ -742,7 +742,7 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
                 match child.kind() {
-                    kinds::COMMAND => {
+                    node_kinds::COMMAND => {
                         let downloader = child
                             .child_by_field_name("name")
                             .and_then(|name| self.arg(name).known().map(str::to_string))
@@ -754,7 +754,9 @@ impl Walker<'_> {
                             return true;
                         }
                     }
-                    kinds::PIPELINE | kinds::LIST | kinds::REDIRECTED_STATEMENT if level < 4 => {
+                    node_kinds::PIPELINE | node_kinds::LIST | node_kinds::REDIRECTED_STATEMENT
+                        if level < 4 =>
+                    {
                         pending.push((child, level + 1));
                     }
                     _ => {}

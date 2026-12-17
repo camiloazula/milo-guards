@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit;
 
 /// The text of the first node under `root` that holds a `<` PowerShell reads
@@ -34,14 +34,16 @@ pub(super) fn refused_input<'s>(root: Node<'_>, source: &'s str) -> Option<&'s s
             return false;
         }
         match node.kind() {
-            kinds::COMMENT
-            | kinds::STOP_PARSING
-            | kinds::VERBATIM_STRING_CHARACTERS
-            | kinds::VERBATIM_HERE_STRING_CHARACTERS
-            | kinds::VARIABLE
-            | kinds::BRACED_VARIABLE => false,
+            node_kinds::COMMENT
+            | node_kinds::STOP_PARSING
+            | node_kinds::VERBATIM_STRING_CHARACTERS
+            | node_kinds::VERBATIM_HERE_STRING_CHARACTERS
+            | node_kinds::VARIABLE
+            | node_kinds::BRACED_VARIABLE => false,
             // The text of a string is text; what a `$(…)` in it holds is code.
-            kinds::EXPANDABLE_STRING_LITERAL | kinds::EXPANDABLE_HERE_STRING_LITERAL => true,
+            node_kinds::EXPANDABLE_STRING_LITERAL | node_kinds::EXPANDABLE_HERE_STRING_LITERAL => {
+                true
+            }
             _ => {
                 if holds_operator(node, source) {
                     found = Some(unit::text(&node, source));

@@ -5,8 +5,8 @@ use super::config::{
 };
 use crate::detect::hedged;
 use crate::detect::Checker;
+use crate::finding_message::Message;
 use crate::launch::{git_global, git_long, is_submodule, Global};
-use crate::said::Said;
 use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Arg, Unit};
 use crate::{Rule, Shell};
 
@@ -61,7 +61,7 @@ impl Checker<'_> {
         if let Some((rule, said)) = command.judge(false) {
             self.add(rule, said, repository);
         } else if let Some((rule, said)) = command.judge(true) {
-            let said = Said {
+            let said = Message {
                 reason: hedged(&said.reason),
                 ..said
             };
@@ -219,7 +219,7 @@ impl Subcommand<'_> {
     /// What the line does with the options it shows, or, with `maybe`, with
     /// an argument only known when it runs taken as an option that throws
     /// work away.
-    fn judge(&self, maybe: bool) -> Option<(Rule, Said)> {
+    fn judge(&self, maybe: bool) -> Option<(Rule, Message)> {
         match self.name {
             "push" => self.push_said(maybe),
             "filter-branch" | "filter-repo" => {
@@ -239,14 +239,14 @@ impl Subcommand<'_> {
     }
 
     /// The commands that throw away changes, a branch, a tag or a stash.
-    fn discards(&self, maybe: bool) -> Option<(Rule, Said)> {
+    fn discards(&self, maybe: bool) -> Option<(Rule, Message)> {
         let first = self.first();
         let lists = self.flag(Some('l'), Some("list"));
         let may = |short, long| self.may(maybe, short, long);
         Some(match self.name {
             "reset" if may(None, Some("hard")) => (
                 Rule::GitDiscard,
-                Said::instead("throws away uncommitted changes", STASH_FIRST),
+                Message::instead("throws away uncommitted changes", STASH_FIRST),
             ),
             "clean"
                 if (self.force_needless || may(Some('f'), Some("force")))
@@ -254,7 +254,7 @@ impl Subcommand<'_> {
             {
                 (
                     Rule::GitDiscard,
-                    Said::instead(
+                    Message::instead(
                         "deletes untracked files",
                         match clean_dry_run(self.rest) {
                             Some(dry) if !self.elsewhere => {
@@ -266,15 +266,15 @@ impl Subcommand<'_> {
                 )
             }
             "checkout" if may(Some('f'), Some("force")) || self.discards_paths() => {
-                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+                (Rule::GitDiscard, Message::instead(CHANGES, STASH_FIRST))
             }
             "restore"
                 if !self.flag(Some('S'), Some("staged")) || may(Some('W'), Some("worktree")) =>
             {
-                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+                (Rule::GitDiscard, Message::instead(CHANGES, STASH_FIRST))
             }
             "switch" if may(None, Some("discard-changes")) || may(Some('f'), Some("force")) => {
-                (Rule::GitDiscard, Said::instead(CHANGES, STASH_FIRST))
+                (Rule::GitDiscard, Message::instead(CHANGES, STASH_FIRST))
             }
             "stash" if matches!(first, Some("drop" | "clear")) => {
                 (Rule::GitDiscard, "deletes stashed changes".into())
@@ -286,7 +286,7 @@ impl Subcommand<'_> {
             {
                 (
                     Rule::GitDiscard,
-                    Said::instead(
+                    Message::instead(
                         "deletes a branch even if it is not merged",
                         "use `git branch -d`, which keeps a branch that is not merged",
                     ),
@@ -348,7 +348,7 @@ impl Subcommand<'_> {
 
     /// A `git gc` that prunes at once: `--prune=now` or `--prune=all`, also
     /// as a prefix of the option, or an argument that may be it.
-    fn gc_said(&self, maybe: bool) -> Option<(Rule, Said)> {
+    fn gc_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let prunes = (maybe && self.unread(None, Some("prune")))
             || self.rest.iter().filter_map(Arg::known).any(|text| {
                 text.split_once('=').is_some_and(|(name, value)| {
@@ -365,7 +365,7 @@ impl Subcommand<'_> {
 
     /// A push that rewrites or deletes: a force (in any form), a mirror, a
     /// delete or a prune, or a refspec that forces or deletes.
-    fn push_said(&self, maybe: bool) -> Option<(Rule, Said)> {
+    fn push_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let pushes = self.may(maybe, Some('f'), Some("force"))
             || self.flag(None, Some("force-with-lease"))
             || self.flag(None, Some("force-if-includes"))
@@ -386,7 +386,7 @@ impl Subcommand<'_> {
     /// deletes or is only known when it runs is read as a plain force,
     /// with no advice: the lease is already written, and leasing a
     /// delete still deletes.
-    fn push(&self, maybe: bool) -> Said {
+    fn push(&self, maybe: bool) -> Message {
         let forces = self.flag(Some('f'), Some("force"))
             || (maybe && self.unread(Some('f'), Some("force")))
             || self
@@ -416,7 +416,7 @@ impl Subcommand<'_> {
             if lease || deletes {
                 REWRITES.into()
             } else {
-                Said::instead(REWRITES, "use `git push --force-with-lease`")
+                Message::instead(REWRITES, "use `git push --force-with-lease`")
             }
         } else if leased {
             "rewrites a branch on the remote unless someone pushed since".into()

@@ -2,7 +2,7 @@
 //! gave them.
 
 use crate::unit::{Arg, Binding, Unit};
-use crate::values::Splits;
+use crate::variable_values::Splits;
 use crate::Shell;
 
 /// An expansion in the spelling of an argument.
@@ -104,7 +104,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
 /// its `}`), for the six operators that give the word as a value (`:-`, `-`,
 /// `:=`, `=`, `:+`, `+`), the two that give the variable's own
 /// (`:?`, `?`) and those that take a pattern off it or put a word in place
-/// of one (`%`, `#`, `/`, doubled or not, read by [`crate::trimmed`]). `None` for any other `${…}`, and for a word the guard does
+/// of one (`%`, `#`, `/`, doubled or not, read by [`crate::parameter_trimming`]). `None` for any other `${…}`, and for a word the guard does
 /// not take apart by its text: a command substitution or a backtick in it, or
 /// a quote inside double quotes, where what a quote means depends on how the
 /// shell reads the word.

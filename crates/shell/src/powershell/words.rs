@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use super::quoting::variable_word;
 use super::session::place_variable;
 use super::Walker;
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::source_text;
 use crate::unit::{self, Arg, Split};
 
@@ -442,8 +442,8 @@ impl Walker<'_> {
     pub(super) fn name(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            kinds::COMMAND_NAME => Arg::Known(unescape(source)),
-            kinds::COMMAND_NAME_EXPR | kinds::PATH_COMMAND_NAME => {
+            node_kinds::COMMAND_NAME => Arg::Known(unescape(source)),
+            node_kinds::COMMAND_NAME_EXPR | node_kinds::PATH_COMMAND_NAME => {
                 let mut cursor = node.walk();
                 let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 match children.as_slice() {
@@ -465,7 +465,7 @@ impl Walker<'_> {
         // arms: they are stable only from Rust 1.95, newer than the oldest the
         // crates support (`rust-version`), and clippy does not catch them.
         match node.kind() {
-            kinds::GENERIC_TOKEN => match bare_expansion(source) {
+            node_kinds::GENERIC_TOKEN => match bare_expansion(source) {
                 None => Arg::Known(unescape(source)),
                 Some(runs) => {
                     let attached = if runs {
@@ -480,7 +480,7 @@ impl Walker<'_> {
                     })
                 }
             },
-            kinds::COMMAND_PARAMETER => match attached_path(source, self.split) {
+            node_kinds::COMMAND_PARAMETER => match attached_path(source, self.split) {
                 Some(word) => word,
                 None => match quoted_parameter(source) {
                     Some(Parameter {
@@ -503,11 +503,11 @@ impl Walker<'_> {
                     None => Arg::Unknown(source.to_string()),
                 },
             },
-            kinds::INTEGER_LITERAL
-            | kinds::DECIMAL_INTEGER_LITERAL
-            | kinds::HEXADECIMAL_INTEGER_LITERAL
-            | kinds::REAL_LITERAL => Arg::Known(source.to_string()),
-            kinds::UNARY_EXPRESSION | kinds::ARRAY_LITERAL_EXPRESSION => {
+            node_kinds::INTEGER_LITERAL
+            | node_kinds::DECIMAL_INTEGER_LITERAL
+            | node_kinds::HEXADECIMAL_INTEGER_LITERAL
+            | node_kinds::REAL_LITERAL => Arg::Known(source.to_string()),
+            node_kinds::UNARY_EXPRESSION | node_kinds::ARRAY_LITERAL_EXPRESSION => {
                 let mut cursor = node.walk();
                 let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 match children.as_slice() {
@@ -515,11 +515,11 @@ impl Walker<'_> {
                     _ => Arg::Unknown(source.to_string()),
                 }
             }
-            kinds::STRING_LITERAL => self.string(node),
-            kinds::VARIABLE => self.variable(source),
-            kinds::MEMBER_ACCESS => match node.named_child(0) {
+            node_kinds::STRING_LITERAL => self.string(node),
+            node_kinds::VARIABLE => self.variable(source),
+            node_kinds::MEMBER_ACCESS => match node.named_child(0) {
                 Some(object)
-                    if object.kind() == kinds::VARIABLE
+                    if object.kind() == node_kinds::VARIABLE
                         && self.is_item(unit::text(&object, self.source)) =>
                 {
                     Arg::Input
@@ -537,15 +537,15 @@ impl Walker<'_> {
         };
         let text = unit::text(&literal, self.source);
         match literal.kind() {
-            kinds::VERBATIM_STRING_CHARACTERS => Arg::Known(
+            node_kinds::VERBATIM_STRING_CHARACTERS => Arg::Known(
                 text.strip_prefix('\'')
                     .and_then(|inner| inner.strip_suffix('\''))
                     .unwrap_or(text)
                     .replace("''", "'"),
             ),
-            kinds::EXPANDABLE_STRING_LITERAL | kinds::EXPANDABLE_HERE_STRING_LITERAL => {
+            node_kinds::EXPANDABLE_STRING_LITERAL | node_kinds::EXPANDABLE_HERE_STRING_LITERAL => {
                 // `"…"` or `@"` … `"@`.
-                let here = literal.kind() == kinds::EXPANDABLE_HERE_STRING_LITERAL;
+                let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
                 let quotes = if here { 2 } else { 1 };
                 let start = literal.start_byte() + quotes;
                 let end = literal.end_byte().saturating_sub(quotes).max(start);
@@ -561,7 +561,7 @@ impl Walker<'_> {
                     ));
                     splits.extend(made);
                     value.push_str(&before);
-                    if child.kind() != kinds::VARIABLE {
+                    if child.kind() != node_kinds::VARIABLE {
                         return self.unknown_string(literal, source);
                     }
                     match self.variable(unit::text(&child, self.source)) {
@@ -593,7 +593,7 @@ impl Walker<'_> {
                 self.split.note_splitting(&splits);
                 Arg::Known(value)
             }
-            kinds::VERBATIM_HERE_STRING_CHARACTERS => Arg::Known(
+            node_kinds::VERBATIM_HERE_STRING_CHARACTERS => Arg::Known(
                 text.trim_start_matches("@'")
                     .trim_end_matches("'@")
                     .trim_matches(['\r', '\n'])
@@ -616,7 +616,7 @@ impl Walker<'_> {
     /// anything else, or a `$` or backtick of its own (an escaped `` `$ ``, a
     /// lone `$`), which a reader of the text would take for an expansion.
     fn template(&self, literal: Node<'_>) -> Option<(String, bool)> {
-        let here = literal.kind() == kinds::EXPANDABLE_HERE_STRING_LITERAL;
+        let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
         let quotes = if here { 2 } else { 1 };
         let start = literal.start_byte() + quotes;
         let end = literal.end_byte().saturating_sub(quotes).max(start);
@@ -638,12 +638,14 @@ impl Walker<'_> {
             true
         };
         for child in literal.named_children(&mut cursor) {
-            if !matches!(child.kind(), kinds::VARIABLE | kinds::SUB_EXPRESSION)
-                || !plain(self.source.get(at..child.start_byte())?, &mut text)
+            if !matches!(
+                child.kind(),
+                node_kinds::VARIABLE | node_kinds::SUB_EXPRESSION
+            ) || !plain(self.source.get(at..child.start_byte())?, &mut text)
             {
                 return None;
             }
-            runs |= child.kind() == kinds::SUB_EXPRESSION;
+            runs |= child.kind() == node_kinds::SUB_EXPRESSION;
             text.push_str("${}");
             at = child.end_byte();
         }
@@ -694,40 +696,43 @@ impl Walker<'_> {
         let mut node = node;
         for _ in 0..unit::MAX_TREE_DEPTH {
             match node.kind() {
-                kinds::ARRAY_LITERAL_EXPRESSION
-                | kinds::UNARY_EXPRESSION
-                | kinds::PARENTHESIZED_EXPRESSION
-                | kinds::STATEMENT_LIST
-                | kinds::PIPELINE
-                | kinds::LOGICAL_EXPRESSION
-                | kinds::BITWISE_EXPRESSION
-                | kinds::COMPARISON_EXPRESSION
-                | kinds::ADDITIVE_EXPRESSION
-                | kinds::MULTIPLICATIVE_EXPRESSION
-                | kinds::FORMAT_EXPRESSION
-                | kinds::RANGE_EXPRESSION => match only_child(node) {
+                node_kinds::ARRAY_LITERAL_EXPRESSION
+                | node_kinds::UNARY_EXPRESSION
+                | node_kinds::PARENTHESIZED_EXPRESSION
+                | node_kinds::STATEMENT_LIST
+                | node_kinds::PIPELINE
+                | node_kinds::LOGICAL_EXPRESSION
+                | node_kinds::BITWISE_EXPRESSION
+                | node_kinds::COMPARISON_EXPRESSION
+                | node_kinds::ADDITIVE_EXPRESSION
+                | node_kinds::MULTIPLICATIVE_EXPRESSION
+                | node_kinds::FORMAT_EXPRESSION
+                | node_kinds::RANGE_EXPRESSION => match only_child(node) {
                     Some(only) => node = only,
                     None => return false,
                 },
-                kinds::SUB_EXPRESSION | kinds::ARRAY_EXPRESSION => match only_child(node) {
+                node_kinds::SUB_EXPRESSION | node_kinds::ARRAY_EXPRESSION => match only_child(node)
+                {
                     Some(only) => node = only,
                     None => return node.named_child_count() == 0,
                 },
                 // A pipeline gives what its last stage does.
-                kinds::PIPELINE_CHAIN => {
+                node_kinds::PIPELINE_CHAIN => {
                     let count = node.named_child_count();
                     match node
                         .named_child(u32::try_from(count.saturating_sub(1)).unwrap_or(u32::MAX))
                     {
-                        Some(last) if last.kind() == kinds::COMMAND => {
+                        Some(last) if last.kind() == node_kinds::COMMAND => {
                             return self.command_key(last).as_deref() == Some("out-null")
                         }
                         Some(only) if count == 1 => node = only,
                         _ => return false,
                     }
                 }
-                kinds::COMMAND => return self.command_key(node).as_deref() == Some("out-null"),
-                kinds::VARIABLE => {
+                node_kinds::COMMAND => {
+                    return self.command_key(node).as_deref() == Some("out-null")
+                }
+                node_kinds::VARIABLE => {
                     return matches!(self.variable(unit::text(&node, self.source)), Arg::Null)
                 }
                 _ => return false,

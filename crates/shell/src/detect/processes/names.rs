@@ -218,7 +218,7 @@ pub(super) struct Matcher {
     pieces: Vec<Piece>,
     /// The pieces that each take one character.
     needed: usize,
-    pub(super) at: Vec<bool>,
+    pub(super) marked: Vec<bool>,
     pub(super) next: Vec<bool>,
 }
 
@@ -232,7 +232,7 @@ impl Matcher {
         Self {
             pieces,
             needed,
-            at: vec![false; room],
+            marked: vec![false; room],
             next: vec![false; room],
         }
     }
@@ -255,16 +255,16 @@ impl Matcher {
                 }
             }
         };
-        self.at.fill(false);
-        self.at[0] = true;
-        spread(&mut self.at);
-        let mut first = part == 0 && self.at[end];
+        self.marked.fill(false);
+        self.marked[0] = true;
+        spread(&mut self.marked);
+        let mut first = part == 0 && self.marked[end];
         let text = name.chars().chain(suffix.chars());
         for (count, c) in text.map(|c| c.to_ascii_lowercase()).enumerate() {
             self.next.fill(false);
             let mut alive = false;
             for (index, piece) in pieces.iter().enumerate() {
-                if !self.at[index] {
+                if !self.marked[index] {
                     continue;
                 }
                 let to = match piece {
@@ -280,12 +280,12 @@ impl Matcher {
                 return (first, false);
             }
             spread(&mut self.next);
-            std::mem::swap(&mut self.at, &mut self.next);
+            std::mem::swap(&mut self.marked, &mut self.next);
             if count + 1 == part {
-                first = self.at[end];
+                first = self.marked[end];
             }
         }
-        (first, self.at[end])
+        (first, self.marked[end])
     }
 }
 

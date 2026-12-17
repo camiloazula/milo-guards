@@ -3,8 +3,7 @@
 
 use super::wrappers::{runner, runner_in, running, running_package, DELETERS};
 use super::{after_options, after_options_by, is_stdin, join, Launch, Word};
-use crate::fish::{self};
-use crate::inline;
+use crate::inline_code;
 use crate::unit::{Arg, Reads};
 
 mod clusters;
@@ -134,13 +133,15 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
             })
     });
     // Code in a `data:` URL that node loads first runs, and is not read.
-    let code = code || (is_node(key) && inline::loads_foreign_code(args));
+    let code = code || (is_node(key) && inline_code::loads_foreign_code(args));
     // `ipython --InteractiveShellApp.exec_lines=… x.py` runs code first.
     let code = code || read.runs_code;
     let file = read.script.is_some() || read.module.is_some();
     let stdin = args.iter().any(|arg| arg.known().is_some_and(is_stdin));
     // Inline Python, JavaScript, Ruby and Perl are read, not left to the caller.
-    if let (Some(language), Some(source)) = (inline::language(key), inline::code(key, args)) {
+    if let (Some(language), Some(source)) =
+        (inline_code::language(key), inline_code::code(key, args))
+    {
         return Launch::Inline(language, source);
     }
     // `perl -pi -e 's/a/b/' FILE` is an in-place edit like `sed -i`: its
@@ -149,7 +150,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
         return Launch::Itself;
     }
     // `python3 --version` prints and exits: it reads no input.
-    if !code && !stdin && !file && inline::prints(key, args) {
+    if !code && !stdin && !file && inline_code::prints(key, args) {
         return Launch::Itself;
     }
     if code || stdin {

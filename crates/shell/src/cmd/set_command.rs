@@ -5,10 +5,10 @@ use tree_sitter::Node;
 use super::{
     expand, unescape, unquoted_any, unquoted_operator, without_substitutions, Scan, Walker,
 };
-use crate::cmd::kinds;
+use crate::cmd::node_kinds;
 use crate::unit::Arg;
-use crate::zipopt::Names;
-use crate::{startup, unit};
+use crate::zip_env_options::Names;
+use crate::{shell_startup, unit};
 
 impl Walker<'_> {
     /// `call set NAME=value`: `call` runs the line it is given in this
@@ -56,14 +56,14 @@ impl Walker<'_> {
             // `call set /p NAME` and the like: the name may be any.
             self.split
                 .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
-            startup::environment(self.split, None, unknown, self.depth);
+            shell_startup::environment(self.split, None, unknown, self.depth);
             return;
         };
         let (name, value) = (name.trim(), value.trim());
         if name.contains(['%', '!']) {
             self.split
                 .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
-            startup::environment(self.split, None, unknown, self.depth);
+            shell_startup::environment(self.split, None, unknown, self.depth);
             return;
         }
         let value = if switched || value.contains(['%', '!', '&', '|', '<', '>']) {
@@ -87,7 +87,7 @@ impl Walker<'_> {
         // `set /p NAME=prompt`: the grammar holds the name a level down.
         if let Some(prompt) = children
             .iter()
-            .find(|child| child.kind() == kinds::PROMPT_ASSIGNMENT)
+            .find(|child| child.kind() == node_kinds::PROMPT_ASSIGNMENT)
             .copied()
         {
             let mut cursor = prompt.walk();
@@ -100,9 +100,9 @@ impl Walker<'_> {
         // `set %n%=x.sh`: a name only known when it runs may be `BASH_ENV`.
         if children
             .iter()
-            .any(|child| child.kind() == kinds::VARIABLE_REFERENCE)
+            .any(|child| child.kind() == node_kinds::VARIABLE_REFERENCE)
         {
-            startup::environment(
+            shell_startup::environment(
                 self.split,
                 None,
                 Arg::Unknown(source.to_string()),
@@ -111,7 +111,7 @@ impl Walker<'_> {
         }
         let Some(written_name) = children
             .iter()
-            .find(|child| child.kind() == kinds::VARIABLE_NAME)
+            .find(|child| child.kind() == node_kinds::VARIABLE_NAME)
             .map(|name| unit::text(name, self.source).trim())
         else {
             return;
@@ -132,14 +132,14 @@ impl Walker<'_> {
     fn sets_arithmetic(&mut self, children: &[Node<'_>], source: &str) -> bool {
         let Some(sum) = children
             .iter()
-            .find(|child| child.kind() == kinds::ARITHMETIC_ASSIGNMENT)
+            .find(|child| child.kind() == node_kinds::ARITHMETIC_ASSIGNMENT)
         else {
             return false;
         };
         let text = unit::text(sum, self.source);
         for name in arithmetic_names(text) {
-            if startup::named_file(name) {
-                startup::environment(
+            if shell_startup::named_file(name) {
+                shell_startup::environment(
                     self.split,
                     Some(name),
                     Arg::Unknown(source.to_string()),
@@ -156,10 +156,10 @@ impl Walker<'_> {
         let plain = children.iter().all(|child| {
             matches!(
                 child.kind(),
-                kinds::SET_KEYWORD
-                    | kinds::VARIABLE_NAME
-                    | kinds::ASSIGNMENT_VALUE
-                    | kinds::QUOTED_ASSIGNMENT_VALUE
+                node_kinds::SET_KEYWORD
+                    | node_kinds::VARIABLE_NAME
+                    | node_kinds::ASSIGNMENT_VALUE
+                    | node_kinds::QUOTED_ASSIGNMENT_VALUE
             )
         });
         let written = children
@@ -167,12 +167,12 @@ impl Walker<'_> {
             .find(|child| {
                 matches!(
                     child.kind(),
-                    kinds::ASSIGNMENT_VALUE | kinds::QUOTED_ASSIGNMENT_VALUE
+                    node_kinds::ASSIGNMENT_VALUE | node_kinds::QUOTED_ASSIGNMENT_VALUE
                 )
             })
             .map_or("", |value| {
                 let text = unit::text(value, self.source);
-                if value.kind() == kinds::QUOTED_ASSIGNMENT_VALUE {
+                if value.kind() == node_kinds::QUOTED_ASSIGNMENT_VALUE {
                     text
                 } else {
                     unquoted_operator(text).map_or(text, |at| &text[..at])
@@ -224,7 +224,7 @@ impl Walker<'_> {
                 .map(|(spelled, _)| spelled.trim())
                 .filter(|spelled| target.function && spelled.starts_with(written_name))
                 .unwrap_or(written_name);
-            startup::environment(self.split, Some(name), value, self.depth);
+            shell_startup::environment(self.split, Some(name), value, self.depth);
             return;
         }
         match &target.terraform {
@@ -264,8 +264,8 @@ impl Target {
         let target = Self {
             node_options: name.eq_ignore_ascii_case("NODE_OPTIONS"),
             terraform: unit::argument_variable(name),
-            startup: startup::named_file(name),
-            function: startup::function_variable(name, true),
+            startup: shell_startup::named_file(name),
+            function: shell_startup::function_variable(name, true),
         };
         let read = zip
             || target.node_options

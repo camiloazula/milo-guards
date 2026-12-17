@@ -52,7 +52,7 @@ pub(super) fn aria2c(unit: &Unit) -> Launch {
 
 /// `install -s --strip-program=PROG`: `install` runs the program on each
 /// file it copies, with the file as its argument, which is only known when it
-/// runs. A long option may be any start of its name (see [`crate::longs`]).
+/// runs. A long option may be any start of its name (see [`crate::gnu_long_options`]).
 #[inline(never)]
 pub(super) fn strip_program(args: &[Arg]) -> Launch {
     let programs = unit::option_values(args, "", &["strip-program"], "gmoSt");
