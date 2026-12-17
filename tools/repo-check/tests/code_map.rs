@@ -65,7 +65,6 @@ fn mapped_modules(page: &str) -> BTreeSet<String> {
 }
 
 #[test]
-#[ignore = "the page lands with the module renames"]
 fn every_module_of_the_shell_guard_is_a_row_of_the_code_map_and_every_row_a_module(
 ) -> Result<(), String> {
     let root = root();
