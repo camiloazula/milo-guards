@@ -1,0 +1,49 @@
+//! The groups of [`Split`](super::Split), one file each: the data of the
+//! group and the methods that need only it.
+
+mod and_or_lists;
+mod body_records;
+mod cds;
+mod cmd_state;
+mod definitions;
+mod depth;
+mod effect_only;
+mod limit_notices;
+mod location_stacks;
+mod locations;
+mod output;
+mod platform;
+mod powershell_state;
+mod program_env;
+mod reading_shell;
+mod readings;
+mod redirections;
+mod saved_places;
+mod shell_options;
+mod variables;
+mod work_counts;
+mod zsh_repeat;
+
+pub(crate) use and_or_lists::{Link, List, Lists};
+pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
+pub(crate) use cds::Cds;
+pub(crate) use cmd_state::CmdState;
+pub(crate) use definitions::Definitions;
+pub(crate) use depth::Depth;
+pub(crate) use effect_only::EffectOnly;
+pub(crate) use limit_notices::{Notice, Notices};
+pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
+pub(crate) use locations::Locations;
+pub(crate) use output::{Binding, Importing, Output, Read, Runs};
+pub(crate) use platform::Platform;
+pub(crate) use powershell_state::PowerShellState;
+pub(crate) use program_env::ProgramEnv;
+pub(crate) use reading_shell::ReadingShell;
+pub(crate) use readings::Readings;
+pub(crate) use redirections::Redirections;
+pub(crate) use saved_places::{Exit, Moved, Place, Pwd};
+pub(crate) use shell_options::{Autocd, ExtendedGlob, ShellOptions};
+pub(crate) use variables::Variables;
+pub(crate) use work_counts::Work;
+pub(super) use work_counts::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+pub(crate) use zsh_repeat::{RepeatBody, Repeating, Repeats, ZshRepeat};

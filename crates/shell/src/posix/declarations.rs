@@ -15,7 +15,7 @@ impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.note_assigned(true);
+        self.split.program_env.note_assigned(true);
         let mut cursor = node.walk();
         let names: Vec<&str> = node
             .named_children(&mut cursor)
@@ -90,7 +90,9 @@ impl Walker<'_> {
         if before {
             if effects.attributes.is_some() {
                 for name in &effects.names {
-                    self.split.lock(name.as_deref(), effects.attributes);
+                    self.split
+                        .variables
+                        .lock(name.as_deref(), effects.attributes);
                 }
             }
             return;
@@ -100,7 +102,7 @@ impl Walker<'_> {
         }
         if effects.locks || effects.unexports {
             for name in &effects.names {
-                self.split.lock(name.as_deref(), None);
+                self.split.variables.lock(name.as_deref(), None);
             }
         }
         if effects.unexports {
@@ -115,7 +117,7 @@ impl Walker<'_> {
     /// `declare -n NAME=target` does (see [`Self::refer`]).
     pub(super) fn reference_assigned(&mut self, name: &str, value: &Arg) {
         let name = name.split('[').next().unwrap_or(name);
-        if !self.split.is_reference(name) {
+        if !self.split.variables.is_reference(name) {
             return;
         }
         // A value that is no name (`R=-m`) is assigned to what `R` stands
@@ -147,9 +149,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `unset` and `export -n` take the variable out (see [`Split::forget`]).
+    /// `unset` and `export -n` take the variable out (see `ProgramEnv::forget`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
-        self.split.forget(name, false);
+        self.split.program_env.forget(name, false);
     }
 
     /// Whether the declaration `node` may fail (see [`declaration_fails`]).
@@ -189,7 +191,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
-                self.split.hide();
+                self.split.options.hide();
             }
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
@@ -214,6 +216,7 @@ impl Walker<'_> {
         // What its substitutions run is handed to it, as to a
         // command: `export $(cat .env)` sets what `cat` prints.
         self.split
+            .output
             .nest(own.clone(), own.end..self.split.output.units.len());
     }
 }

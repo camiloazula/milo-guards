@@ -192,7 +192,7 @@ impl Walker<'_> {
         // The units of the arguments walked since the last redirect: each
         // is read once, however many redirects there are.
         let len = self.split.output.units.len();
-        state.moved |= self.split.moves_in(state.seen..len);
+        state.moved |= self.split.output.moves_in(state.seen..len);
         state.seen = len;
         let from = if let Some(mover) = state.then {
             self.split.opens_moved_on(mover)
@@ -201,7 +201,7 @@ impl Walker<'_> {
         } else {
             self.split.starts_in(state.own.clone(), true)
         };
-        let outer = self.split.open_from(from);
+        let outer = self.split.redirections.open_from(from);
         match bare {
             Bare::Redirect { target: "", .. } => state.pending = true,
             Bare::Redirect { target, .. } => {
@@ -220,7 +220,7 @@ impl Walker<'_> {
             }
             _ => self.walk(child, None, level),
         }
-        self.split.open_from(outer);
+        self.split.redirections.open_from(outer);
         self.moved_on(state);
     }
 
@@ -228,7 +228,7 @@ impl Walker<'_> {
     /// read from where it went, and the command moves it on from there once
     /// all is read (see [`Split::step_out`]).
     fn moved_on(&mut self, state: &mut Redirects) {
-        if state.at_start && self.split.moved_since_start() {
+        if state.at_start && self.split.cds.moved_since_start() {
             state.at_start = false;
             state.then = self.split.step_out();
         }

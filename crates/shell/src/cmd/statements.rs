@@ -125,18 +125,19 @@ impl Walker<'_> {
             return;
         }
         // What is not the source as written is placed at the node.
-        self.split.enter_command(node.byte_range());
+        self.split.placing.enter_command(node.byte_range());
         if self.split.placing.is_some() {
             match written {
                 Some(written) => self
                     .split
+                    .placing
                     .begin_text(written, &[(text, ended_at(written, text))]),
-                None => self.split.begin_text(text, &[]),
+                None => self.split.placing.begin_text(text, &[]),
             }
         }
         self.read_text(node, reread, stage, level);
-        self.split.end_text();
-        self.split.leave_command();
+        self.split.placing.end_text();
+        self.split.placing.leave_command();
     }
 
     /// Read `text` (the text of `node`, which `phase` read, and the grammar
@@ -202,7 +203,7 @@ impl Walker<'_> {
         let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, true));
         let parsed = parsed.as_deref().unwrap_or(text);
         if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
-            self.split.text_read(!tree.root_node().has_error());
+            self.split.placing.text_read(!tree.root_node().has_error());
             assigned(self.split, tree.root_node(), text);
             if let Some(phase) = phase {
                 phase_problems(self.split, phase);

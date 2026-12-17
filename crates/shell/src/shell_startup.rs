@@ -221,7 +221,7 @@ pub(crate) struct Written {
     /// Whether the name was written with an expansion in it.
     pub(crate) expanded: bool,
     /// Whether the value may hold `$PWD`: it is judged against every `cd` of
-    /// the line, wherever it sits (see [`Split::pwd_used`]).
+    /// the line, wherever it sits (see `Locations::pwd_used`).
     pub(crate) pwd: bool,
 }
 
@@ -324,7 +324,7 @@ pub(crate) fn entry(split: &Split, name: Option<&str>, value: Arg) -> Option<Sta
         file: value,
         sh_only,
         expanded: false,
-        assigned: split.directory(),
+        assigned: split.locations.directory(),
     })
 }
 
@@ -339,7 +339,7 @@ pub(crate) fn read(
 ) -> Option<Startup> {
     // `CDPATH=x cd sub` moves to a folder the line made: `PWD` is its name.
     if name == "CDPATH" {
-        split.reassign(name);
+        split.variables.reassign(name);
     }
     // `ENV=x.sh sh -c true`: the file, whatever its value, as only a shell
     // that reads it is judged by it.
@@ -348,7 +348,7 @@ pub(crate) fn read(
             file: value.clone(),
             sh_only: true,
             expanded: written.expanded,
-            assigned: split.directory(),
+            assigned: split.locations.directory(),
         });
     }
     if function_variable(name, false) {
@@ -404,14 +404,14 @@ pub(crate) fn read(
         );
     }
     if pwd && !unknown && !named_by_expansion {
-        split.pwd_used(value.text());
+        split.locations.pwd_used(value.text());
     }
     match value {
         Arg::Known(file) if bash_env && !code && !file.is_empty() => Some(Startup {
             file: value.clone(),
             sh_only: false,
             expanded,
-            assigned: split.directory(),
+            assigned: split.locations.directory(),
         }),
         _ => None,
     }
@@ -578,7 +578,7 @@ fn plain(value: &Arg, split: &Split) -> bool {
             after.split_at(end)
         };
         let place = PLACES.contains(&name)
-            && !split.reassigned(name)
+            && !split.variables.reassigned(name)
             && (name != "PWD" || split.pwd_is_plain());
         if !(PLAIN.contains(&name) || place) {
             return false;

@@ -22,12 +22,12 @@ impl Walker<'_> {
             operator.ends_with('=') && !matches!(operator, "==" | "!=" | "<=" | ">=")
         });
         if assigns && self.assigns_in_chain(node) {
-            self.split.hide();
+            self.split.options.hide();
         }
         // `((PATH=1))` sets a variable the interpreter after it may
         // be given.
         let assigned = assigns && self.in_arithmetic(node);
-        self.split.note_assigned(assigned);
+        self.split.program_env.note_assigned(assigned);
         if let (true, Some(left)) = (assigned, node.child_by_field_name("left")) {
             self.set_by_operand(left);
         }
@@ -40,10 +40,10 @@ impl Walker<'_> {
     #[inline(never)]
     pub(super) fn expansion_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.assigns_ignore(node) {
-            self.split.hide();
+            self.split.options.hide();
         }
         let assigned = self.assigns_default(node);
-        self.split.note_assigned(assigned);
+        self.split.program_env.note_assigned(assigned);
         self.children(node, stage, level);
     }
 
@@ -54,10 +54,10 @@ impl Walker<'_> {
         let text = unit::text(&node, self.source);
         let bare = text.replace("++", "").replace("--", "");
         if bare.len() < text.len() && bare.trim() == dotglob::GLOBIGNORE {
-            self.split.hide();
+            self.split.options.hide();
         }
         let assigned = bare.len() < text.len() && self.in_arithmetic(node);
-        self.split.note_assigned(assigned);
+        self.split.program_env.note_assigned(assigned);
         if assigned {
             if let Some(operand) = node.named_child(0) {
                 self.set_by_operand(operand);
@@ -86,7 +86,7 @@ impl Walker<'_> {
                 .child_by_field_name("variable")
                 .is_some_and(|name| unit::text(&name, self.source) == dotglob::GLOBIGNORE)
         {
-            self.split.hide();
+            self.split.options.hide();
         }
         // `for f in *git(D); do rm -rf "$f"; done`: the body works
         // on names the qualifier let a wildcard match.
@@ -96,7 +96,7 @@ impl Walker<'_> {
                 .children_by_field_name("value", &mut cursor)
                 .any(|word| self.qualified(word))
         {
-            self.split.hide_functions();
+            self.split.options.hide_functions();
         }
         let function = self.function_start(node);
         // `if true; then …; fi` runs its body: a `cd` in it is no
@@ -106,6 +106,7 @@ impl Walker<'_> {
         // The variable of `for` and `select` is set for the body
         // (`for PATH in /x; do …`).
         self.split
+            .program_env
             .note_assigned(node.kind() == node_kinds::FOR_STATEMENT);
         self.split.depth.branches += 1;
         self.split.depth.always_taken += usize::from(taken);
@@ -187,7 +188,10 @@ impl Walker<'_> {
     /// does not hold it.
     #[inline(never)]
     pub(super) fn save_apart(&mut self) -> Box<(unit::Place, unit::Hidden)> {
-        Box::new((self.split.dir_snapshot(), self.split.hidden_snapshot()))
+        Box::new((
+            self.split.dir_snapshot(),
+            self.split.options.hidden_snapshot(),
+        ))
     }
 
     #[inline(never)]
@@ -198,6 +202,6 @@ impl Walker<'_> {
     pub(super) fn restore_apart(&mut self, saved: Box<(unit::Place, unit::Hidden)>) {
         let (outer, hidden) = *saved;
         self.split.restore_dir(outer);
-        self.split.restore_hidden(hidden);
+        self.split.options.restore_hidden(hidden);
     }
 }

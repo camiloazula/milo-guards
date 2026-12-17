@@ -1,72 +1,55 @@
-//! The walk of a line: `Split` holds everything it learns of the line, unit by
-//! unit, and the state it keeps of folders, bodies and repeats.
+//! The walk of a line: [`Split`] holds everything it learns of the line, unit
+//! by unit, in groups of what belongs together. Each field is a group.
+//!
+//! A method that needs one group is on that group's type, in `split/state/`:
+//! `split.options.hide()`, `split.locations.places()`. So a call says which
+//! state it touches. `Split`'s own methods, in `split/steps/`, are the steps
+//! that join groups: `push`, `problem`, `write_at`, `begin_body` and more.
+//!
+//! | Group | What it holds | Who reads it |
+//! |---|---|---|
+//! | `work` | how much work the walk has done, counted against the limits | `launch`, the walkers, brace expansion |
+//! | `platform` | what the caller and the line say of the machine | the rules, `launch` |
+//! | `output` | what the walk collects: units, writes, reads, findings | the rules, the walkers, `effect`, `locate` |
+//! | `redirections` | redirects, here-strings and the descriptors they open | the walkers, the rules |
+//! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | the walkers, `launch`, `effect` |
+//! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | the PowerShell walk, the rules |
+//! | `cmd` | cmd's current drive; whether command extensions are on | the cmd walk |
+//! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | the walkers, the rules |
+//! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | the POSIX walk, `launch` |
+//! | `program_env` | what the programs the line starts get in their environment | the walkers, `launch`, inline code |
+//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | the POSIX walk, `launch`, the rules |
+//! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `launch`, the POSIX walk |
+//! | `notices` | limit findings already said, each once | the steps |
+//! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | the walkers, `launch` |
+//! | `lists` | the `&&`/`\|\|` list being read | the POSIX and cmd walks |
+//! | `definitions` | functions and aliases the line defines, and calls of them | the rules, the POSIX walk, `launch` |
+//! | `bodies` | loops, function bodies and later actions read so far, and what each added | the steps, the driver |
+//! | `cds` | the `cd`s read, and where each is among the units | the walkers, the rules |
+//! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | the POSIX walk, `launch` |
+//! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `effect`, the walkers, `launch` |
+//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `locate`, the walkers, `launch` |
+//! | `grammar` | whether the grammar read the line whole; only with `__testing` | the crate's tests |
+//!
+//! "The walkers" are the walks of `posix/`, `powershell/` and `cmd/`; "the
+//! rules" are `detect/`; "the steps" are `split/steps/`. Every group is also
+//! read by the steps.
 
-use super::cd_target::Dir;
 #[cfg(feature = "__testing")]
 use super::driver::Parsed;
-use crate::located::Placing;
-use crate::shell_startup::Startup;
-use crate::{shell_startup, Rule};
+use crate::located::Ranges;
 
-mod adding;
-mod and_or_lists;
-mod assignments;
-pub(crate) use assignments::Added;
-mod bodies;
-mod body_records;
-mod cds;
-mod cmd_state;
-mod definitions;
-mod depth;
-mod effect_only;
-mod flags;
-mod folders;
-mod functions;
-mod inline_code_notes;
-mod limit_notices;
-mod lists_and_pipes;
-mod location_stacks;
-mod locations;
-mod notes;
-mod opens_from;
-pub(crate) use opens_from::OpensBefore;
-mod output;
-mod platform;
-mod powershell_state;
-mod problems;
-mod program_env;
-mod reading_shell;
-mod readings;
-mod redirections;
-mod redirects;
-mod saved_places;
-mod shell_options;
-mod variables;
-mod work_counts;
-mod zsh_repeat;
+mod state;
+mod steps;
 
-pub(crate) use and_or_lists::{Link, List, Lists};
-pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
-pub(crate) use cds::Cds;
-pub(crate) use cmd_state::CmdState;
-pub(crate) use definitions::Definitions;
-pub(crate) use depth::Depth;
-pub(crate) use effect_only::EffectOnly;
-pub(crate) use limit_notices::{Notice, Notices};
-pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
-pub(crate) use locations::Locations;
-pub(crate) use output::{Binding, Importing, Output, Read, Runs};
-pub(crate) use platform::Platform;
-pub(crate) use powershell_state::PowerShellState;
-pub(crate) use program_env::ProgramEnv;
-pub(crate) use reading_shell::ReadingShell;
-pub(crate) use readings::Readings;
-pub(crate) use redirections::Redirections;
-pub(crate) use saved_places::{Exit, Moved, Place, Pwd};
-pub(crate) use shell_options::{Autocd, ExtendedGlob, ShellOptions};
-pub(crate) use variables::Variables;
-pub(crate) use work_counts::Work;
-pub(crate) use zsh_repeat::{RepeatBody, Repeating, Repeats, ZshRepeat};
+pub(crate) use state::{
+    Autocd, Began, Binding, Bodies, Body, BodyStart, Cds, CmdState, Definitions, Depth, EffectOnly,
+    Exit, ExtendedGlob, FunctionRun, Importing, Later, Link, List, Lists, LocationStacks,
+    Locations, Moved, Notice, Notices, Output, Place, Platform, PowerShellState, ProgramEnv, Pwd,
+    Read, ReadingShell, Readings, Redirections, RepeatBody, Repeating, Repeats, Runs, Saved,
+    ShellOptions, Stack, Variables, Work, ZshRepeat,
+};
+pub(crate) use steps::{Added, OpensBefore};
 
 /// Everything the walk learns of a line, unit by unit, and the state it keeps
 /// of folders, bodies and repeats, in groups of what belongs together.
@@ -136,73 +119,5 @@ pub(crate) struct Split {
     /// What the walk keeps for the ranges of the line's findings, when
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).
-    pub(crate) placing: Option<Box<Placing>>,
-}
-
-impl Split {
-    /// Count one more fork of the line into two readings; `false` once
-    /// `most` forks have been made, when the line is not read any further.
-    pub(crate) fn fork(&mut self, most: usize) -> bool {
-        self.work.forks += 1;
-        self.work.forks <= most
-    }
-
-    /// Count `count` more commands given to a fish; `false` once `most` have
-    /// been, when the line is not read any further.
-    pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
-        self.work.fish_codes = self.work.fish_codes.saturating_add(count);
-        self.work.fish_codes <= most
-    }
-
-    /// The folder the `cd`s read so far moved the line to.
-    pub(crate) fn directory(&self) -> Dir {
-        self.locations.dir.clone()
-    }
-
-    /// Whether the line makes the shell keep the physical path (`cd -P`,
-    /// `set -P`), which follows a link before it applies a `..`.
-    pub(crate) fn physical(&self) -> bool {
-        self.locations.pwd.physical
-    }
-
-    /// Whether the line runs on Windows (see [`Platform::windows`]).
-    pub(crate) fn on_windows(&self) -> bool {
-        self.platform.windows
-    }
-
-    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
-    /// the drives (see [`Platform::mounted`]).
-    pub(crate) fn mounted(&self) -> bool {
-        self.platform.mounted
-    }
-
-    /// Note that the line has a `start` read as cmd's only because of the
-    /// mount (see [`Platform::mounted_start`]).
-    pub(crate) fn note_mounted_start(&mut self) {
-        self.platform.mounted_start = true;
-    }
-
-    /// Whether the line has a `start` read as cmd's only because of the mount.
-    pub(crate) fn has_mounted_start(&self) -> bool {
-        self.platform.mounted_start
-    }
-
-    /// Note a `BASH_ENV` file the line sets, for each shell it starts after.
-    pub(crate) fn add_startup(&mut self, entry: Startup) {
-        if !shell_startup::push(&mut self.program_env.startup, entry) {
-            self.startup_overflow();
-        }
-    }
-
-    /// The line sets more `BASH_ENV` files than are read: any shell it
-    /// starts may run one of those left out.
-    pub(crate) fn startup_overflow(&mut self) {
-        if self.notices.first(Notice::StartupFiles) {
-            self.problem(
-                Rule::Unknown,
-                "sets BASH_ENV to more files than the guard reads",
-                None,
-            );
-        }
-    }
+    pub(crate) placing: Ranges,
 }

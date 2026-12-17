@@ -1,0 +1,338 @@
+//! What the walk collects of a line besides its units: loops' bindings,
+//! redirects' reads and inline Python that imports.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::rc::Rc;
+
+use crate::located::Placed;
+use crate::unit::cd_target::{moves_to, Dir};
+use crate::unit::split::{Began, Later};
+use crate::unit::variables::{RubyValue, MOST_GRANTED, MOST_RUBY_VALUES};
+use crate::unit::walk_types::{referenced, Assigned, Nested};
+use crate::unit::{Arg, Stage, Unit, Write};
+use crate::{Finding, Shell};
+
+/// A `for` variable and the words it takes, over the units of the body.
+#[derive(Debug, Clone)]
+pub(crate) struct Binding {
+    pub(crate) variable: String,
+    pub(crate) words: Vec<String>,
+    /// What an unquoted expansion of the variable is split at.
+    pub(crate) ifs: Rc<crate::variable_values::Splits>,
+    /// The units added while the loop was read, by index in the split.
+    pub(crate) units: Range<usize>,
+    /// The redirects from a file added while it was read.
+    pub(crate) reads: Range<usize>,
+}
+
+/// A read a redirect makes: `< file`.
+#[derive(Debug, Clone)]
+pub(crate) struct Read {
+    pub(crate) shell: Shell,
+    pub(crate) target: Arg,
+    /// As [`Unit::dir`].
+    pub(crate) dir: Dir,
+    /// As [`Unit::hidden`].
+    pub(crate) hidden: bool,
+    /// As [`Write::place`].
+    pub(crate) place: Placed,
+    /// As [`Write::spot`].
+    pub(crate) spot: Option<usize>,
+}
+
+/// Inline Python read whole that imports a module (see
+/// [`Output::importing`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Importing {
+    /// The folder the line had moved to when the code ran.
+    pub(crate) dir: Dir,
+    /// When the code runs, which no one fact settles.
+    pub(crate) runs: Runs,
+    /// What it comes to when that folder is not the workspace's.
+    pub(crate) finding: Finding,
+    /// As [`Unit::place`]: the code.
+    pub(crate) place: Placed,
+    /// The shell the folder is written for.
+    pub(crate) shell: Shell,
+    /// Whether the code is only run on a machine that reads the names of
+    /// variables in any case (a Windows one), the project being named by a
+    /// variable written in another case.
+    pub(crate) windows_only: bool,
+    /// Whether the folder the code runs in matters: it does for Python's
+    /// imports and a project file, not for code that imports nothing.
+    pub(crate) folder: bool,
+}
+
+/// When inline code runs, besides where the line has it. Each flag says one
+/// thing, and neither follows from the other.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Runs {
+    /// Whether the code sits in a function body or a loop, which runs again
+    /// after any `cd` of the line.
+    pub(crate) repeated: bool,
+    /// Whether the code is in a body that runs later (a loop, a function, a
+    /// trap), so the environment it is given is the line's last: it is read
+    /// whole only when the line sets none.
+    pub(crate) late: bool,
+}
+
+/// What the walk collects of the line: its units, the files they write and
+/// read, and what it found.
+#[derive(Debug, Default)]
+pub(crate) struct Output {
+    /// The programs the line runs, in the order the walk read them.
+    pub(crate) units: Vec<Unit>,
+    /// The files the line's redirects write, in the order the walk read them.
+    pub(crate) writes: Vec<Write>,
+    /// The redirects' writes made where the line may be in more than one
+    /// folder, because a `cd` before them may not have run (see
+    /// [`Locations::elsewhere`]): when it did not, the file is in a folder the
+    /// walk
+    /// may no longer have once a later `cd` moves the line on, so a later
+    /// run of a script of its name, from any folder, may be it. Only that
+    /// judgement reads these.
+    pub(crate) unsure_writes: Vec<Write>,
+    /// The files redirected from (`< file`), where the line was.
+    pub(crate) reads: Vec<Read>,
+    /// What runs for a command inside its own arguments.
+    pub(crate) nested: Vec<Nested>,
+    /// The variables set from a substitution.
+    pub(crate) assigned: Vec<Assigned>,
+    /// The `for` loops over words written out, whose variable the body does
+    /// not set: a rule reads the body with each word in place.
+    pub(crate) bindings: Vec<Binding>,
+    /// What splitting itself found: what could not be read, scripts known
+    /// only when they run.
+    pub(crate) findings: Vec<Finding>,
+    /// For a unit that reads a file the code names without the guard knowing
+    /// the whole path (`open(n + '/x')`), by its place in `units`: the
+    /// finding that stands unless the unit finds a key in the part of the
+    /// path that is known, as `read_secret` then says it more exactly.
+    pub(crate) loose_reads: HashMap<usize, Finding>,
+    /// What inline code the guard found nothing in comes to when it is not
+    /// read whole (see [`crate::inline_code`]): `unknown`, said once, and only
+    /// when the line has no finding of its own, which already asks.
+    pub(crate) unread: Vec<Finding>,
+    /// The inline Python read whole that imports a module, with the folder
+    /// it runs in: Python puts that folder first where an import looks, so
+    /// outside the workspace (or where it is not known) a `json.py` there is
+    /// what `import json` loads. Judged with the directories, where the
+    /// line is judged.
+    pub(crate) importing: Vec<Importing>,
+    /// The process substitutions of the line whose commands download, as
+    /// written (`<(curl -s https://x)`): run as a script, each is a download.
+    pub(crate) downloads: HashSet<String>,
+    /// How many pipelines the walk has read.
+    pub(in crate::unit) pipeline_count: usize,
+    /// The stage of an outer pipeline that a pipeline runs in, when it runs
+    /// in a stage of another: `(a | b) | c` runs `a | b` in the first stage.
+    pub(crate) pipeline_parents: HashMap<usize, Stage>,
+}
+
+impl Output {
+    /// A new pipeline's number; `parent` is the stage of another pipeline it
+    /// runs in.
+    pub(crate) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
+        self.pipeline_count += 1;
+        if let Some(parent) = parent {
+            self.pipeline_parents.insert(self.pipeline_count, parent);
+        }
+        self.pipeline_count
+    }
+
+    /// An action read from text with its expansions replaced by a
+    /// placeholder shows `source`, as written, wherever the placeholder
+    /// would be the name of what a finding is about.
+    pub(crate) fn show_source(&mut self, began: Began, source: &str) {
+        let shown = |arg: &mut Arg| {
+            if arg.text().contains(crate::posix::OPAQUE) {
+                *arg = Arg::Unknown(source.to_string());
+            }
+        };
+        for unit in self.units.get_mut(began.units..).unwrap_or_default() {
+            shown(&mut unit.program);
+            unit.args.iter_mut().for_each(shown);
+        }
+        for write in self.writes.get_mut(began.writes..).unwrap_or_default() {
+            shown(&mut write.target);
+        }
+        for read in self.reads.get_mut(began.reads..).unwrap_or_default() {
+            shown(&mut read.target);
+        }
+        for finding in self.findings.get_mut(began.findings..).unwrap_or_default() {
+            if finding
+                .target
+                .as_deref()
+                .is_some_and(|target| target.contains(crate::posix::OPAQUE))
+            {
+                finding.target = Some(source.to_string());
+            }
+        }
+    }
+
+    /// Read an action that runs later from somewhere unknown.
+    pub(in crate::unit::split) fn move_later(&mut self, later: &Later) {
+        let moved = Rc::new(Arg::Unknown("where the line moves to".to_string()));
+        for unit in self.units.get_mut(later.units.clone()).unwrap_or_default() {
+            unit.dir = Some(moved.clone());
+        }
+        for write in self
+            .writes
+            .get_mut(later.writes.clone())
+            .unwrap_or_default()
+        {
+            write.dir = Some(moved.clone());
+        }
+        for read in self.reads.get_mut(later.reads.clone()).unwrap_or_default() {
+            read.dir = Some(moved.clone());
+        }
+        for code in self
+            .importing
+            .get_mut(later.importing.clone())
+            .unwrap_or_default()
+        {
+            code.dir = Some(moved.clone());
+        }
+    }
+
+    /// Give each unit the values of the grants (a range of units, and the
+    /// values each of them holds) that reach it, as ones the line may give
+    /// it. A unit is given no more than [`MOST_RUBY_VALUES`] of them, and a
+    /// value only known when it runs past that: the work is that of the
+    /// units and the grants, whatever the number of grants a unit is in.
+    pub(crate) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
+        // The distinct values of every grant, as far as they are kept; a
+        // grant of more is given the value only known when it runs.
+        let unknown: RubyValue = (
+            "RUBYOPT".to_string(),
+            Arg::Unknown("variables set past what is read".to_string()),
+        );
+        let mut distinct: Vec<RubyValue> = vec![unknown];
+        let mut held: Vec<Vec<usize>> = Vec::with_capacity(grants.len());
+        for (_, values) in grants {
+            let mut indexes = Vec::new();
+            for value in values {
+                let at = match distinct.iter().position(|seen| seen == value) {
+                    Some(at) => at,
+                    None if distinct.len() < MOST_GRANTED => {
+                        distinct.push(value.clone());
+                        distinct.len() - 1
+                    }
+                    None => 0,
+                };
+                if !indexes.contains(&at) {
+                    indexes.push(at);
+                }
+            }
+            held.push(indexes);
+        }
+        let end = self.units.len();
+        let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
+        for (at, (range, _)) in grants.iter().enumerate() {
+            let (from, to) = (range.start.min(end), range.end.min(end));
+            if from < to {
+                events.push((from, true, at));
+                events.push((to, false, at));
+            }
+        }
+        events.sort_unstable_by_key(|&(position, adds, _)| (position, adds));
+        // How many of the grants in force hold each distinct value.
+        let mut counts = vec![0usize; distinct.len()];
+        let mut at = 0;
+        while at < events.len() {
+            let position = events[at].0;
+            while let Some(&(_, adds, grant)) = events.get(at).filter(|event| event.0 == position) {
+                for &index in &held[grant] {
+                    if adds {
+                        counts[index] += 1;
+                    } else {
+                        counts[index] -= 1;
+                    }
+                }
+                at += 1;
+            }
+            let next = events.get(at).map_or(end, |event| event.0);
+            let mut current: Vec<RubyValue> = counts
+                .iter()
+                .zip(&distinct)
+                .filter(|(count, _)| **count > 0)
+                .map(|(_, value)| value.clone())
+                .collect();
+            if current.len() > MOST_RUBY_VALUES {
+                current.truncate(MOST_RUBY_VALUES);
+                current.push(distinct[0].clone());
+            }
+            self.give_values(position..next, &current);
+        }
+    }
+
+    /// Give each unit in `units` the values `values` among those it holds,
+    /// as ones the line may give it (`sure` is false): the units of a body
+    /// that runs again, or later, than the line gives them.
+    fn give_values(&mut self, units: Range<usize>, values: &[RubyValue]) {
+        if values.is_empty() {
+            return;
+        }
+        for unit in self.units.get_mut(units).unwrap_or_default() {
+            for (name, value) in values {
+                unit.argument_variables
+                    .push(name.clone(), value.clone(), false);
+            }
+        }
+    }
+
+    /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).
+    pub(crate) fn moves_in(&self, units: Range<usize>) -> bool {
+        self.units
+            .get(units)
+            .into_iter()
+            .flatten()
+            .any(|unit| moves_to(unit).is_some())
+    }
+
+    /// Note that the variable `name` is set from what runs in `inside` and
+    /// from the variables `value` names.
+    pub(crate) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
+        self.assign_uses(name, inside, referenced(value));
+    }
+
+    /// Note that the variable `name` is set from what runs in `inside` and
+    /// from the variables `uses`, as [`Self::assign`] does, the names already
+    /// read from the value (as PowerShell reads them, say).
+    pub(crate) fn assign_uses(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
+        if !inside.is_empty() || !uses.is_empty() {
+            self.assigned.push(Assigned {
+                name: name.to_string(),
+                inside,
+                uses,
+            });
+        }
+    }
+
+    /// Where `mover`, a unit that moves the line, moves it to from where
+    /// the line is now, as a path of its shell.
+    pub(in crate::unit::split) fn moved_on_to(&self, mover: usize) -> Option<(Arg, Shell)> {
+        let unit = self.units.get(mover)?;
+        let target = moves_to(unit)?;
+        // Where a `Pop-Location` goes back to was taken from its stack
+        // where it was first read.
+        let popped = unit.key().as_deref() == Some("pop-location");
+        Some((
+            if popped {
+                Arg::Unknown(unit.program.text().to_string())
+            } else {
+                target
+            },
+            unit.shell,
+        ))
+    }
+
+    /// Note that `inside`, a run of units, ran for the command whose own units
+    /// are `command`.
+    pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
+        if !inside.is_empty() && !command.is_empty() {
+            self.nested.push(Nested { command, inside });
+        }
+    }
+}

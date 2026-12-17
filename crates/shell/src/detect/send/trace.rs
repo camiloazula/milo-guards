@@ -333,7 +333,7 @@ impl Checker<'_> {
             .enumerate()
             .filter(|(_, unit)| unit.shell == Shell::Posix)
             .filter_map(|(at, unit)| {
-                let bodies = self.split.bodies_of(unit.program.known()?);
+                let bodies = self.split.definitions.bodies_of(unit.program.known()?);
                 (!bodies.is_empty()).then_some((at, bodies))
             })
             .collect()

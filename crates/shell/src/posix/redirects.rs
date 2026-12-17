@@ -296,9 +296,9 @@ impl Walker<'_> {
         level: usize,
         from: OpensFrom,
     ) {
-        let outer = self.split.open_from(from);
+        let outer = self.split.redirections.open_from(from);
         self.walk(redirect, stage, level + 1);
-        self.split.open_from(outer);
+        self.split.redirections.open_from(outer);
     }
 
     /// The backtick substitutions in the body of an unquoted here-document,
@@ -638,9 +638,9 @@ impl Walker<'_> {
             let dirs = self.split.opening_dirs();
             self.opened.insert(node.id(), dirs);
         }
-        let before = self.split.qualify(self.qualified(destination));
+        let before = self.split.options.qualify(self.qualified(destination));
         self.redirect_at(operator, destination, target, file);
-        self.split.restore_qualified(before);
+        self.split.options.restore_qualified(before);
     }
 
     /// What a redirect to `destination` reads and writes, once the words of

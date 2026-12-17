@@ -1,0 +1,111 @@
+//! What the walk knows of cmd: the drive it is on and whether command
+//! extensions are on.
+
+use crate::unit::args::is_switch;
+use crate::unit::cd_target::cmd_drive_switch;
+use crate::unit::{Arg, Unit};
+
+/// What the walk knows of cmd: the drive it is on and whether command
+/// extensions are on.
+#[derive(Debug, Default)]
+pub(crate) struct CmdState {
+    /// In cmd, the drive the line is on, upper case: where it started, then
+    /// where a drive switch, `cd /d` or `pushd` took it. `None` when it is
+    /// on no drive or is only known when it runs.
+    pub(in crate::unit) current: Option<char>,
+    /// Whether `drive` is only a guess: the move that put the line there
+    /// (`cd /d`, `pushd`, `D:`) may not have run.
+    pub(in crate::unit) guess: bool,
+    /// The drive the home directory is on.
+    pub(in crate::unit) home: Option<char>,
+    /// Whether the line may start a cmd that has command extensions off
+    /// (`cmd /e:off`), where the variables cmd defines itself are not
+    /// defined.
+    pub(crate) extensions_off: bool,
+}
+
+impl CmdState {
+    /// Where the cmd unit `unit`, which moves to `target`, takes the line,
+    /// and `None` when it leaves the line where it was. `cd` and `chdir`
+    /// without `/d` set the working directory of the drive they name and do
+    /// not change the drive the line is on, so a path on another drive does
+    /// not move the line; `/d`, `pushd` and a drive switch (`D:`) change the
+    /// drive. A move to another drive may not have run (a branch, a failed
+    /// `cd /d`), so the drive the line is then on is only a guess; when it is
+    /// not known, or only guessed, and the path names another drive, the
+    /// path may or may not have moved the line, so the place is not known
+    /// either.
+    pub(in crate::unit::split) fn cmd_target(&mut self, unit: &Unit, target: Arg) -> Option<Arg> {
+        if let Some(letter) = cmd_drive_switch(unit) {
+            self.change_drive(Some(letter.to_ascii_uppercase()));
+            return Some(target);
+        }
+        let key = unit.key().unwrap_or_default();
+        match key.as_str() {
+            "popd" => {
+                self.change_drive(None);
+                return Some(target);
+            }
+            "cd" | "chdir" | "pushd" => {}
+            // `cd..`, `cd\`: no drive in the name.
+            _ => return Some(target),
+        }
+        let Some(text) = target.known() else {
+            // A path only known when it runs may carry `/d`.
+            self.change_drive(None);
+            return Some(target);
+        };
+        // `/dD:\x` written together is read by cmd as `/d` and a path.
+        let glued = unit.args.iter().filter_map(Arg::known).any(|arg| {
+            arg.get(..2)
+                .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
+                && arg.len() > 2
+                && !is_switch(arg)
+        });
+        if glued {
+            self.change_drive(None);
+            return Some(Arg::Unknown(text.to_string()));
+        }
+        let switch = unit
+            .args
+            .first()
+            .and_then(Arg::known)
+            .is_some_and(|arg| arg.eq_ignore_ascii_case("/d"));
+        // The drive a path names: its own letter, or home's for `~`.
+        let named = if let Some(letter) = crate::path::drive_of(text) {
+            Some(Some(letter))
+        } else if text
+            .strip_prefix('~')
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
+        {
+            Some(self.home)
+        } else {
+            None
+        };
+        if switch || key == "pushd" {
+            // A network path is mapped to a drive letter the line does not
+            // name.
+            if text.starts_with(r"\\") || text.starts_with("//") {
+                self.change_drive(None);
+            } else if let Some(there) = named {
+                self.change_drive(there);
+            }
+            return Some(target);
+        }
+        match named {
+            // Only the drive's own working directory is shown: nothing moves.
+            Some(Some(_)) if text.len() == 2 => None,
+            None => Some(target),
+            Some(there) if there.is_some() && there == self.current => Some(target),
+            Some(_) if self.current.is_some() && !self.guess => None,
+            Some(_) => Some(Arg::Unknown(text.to_string())),
+        }
+    }
+
+    /// The line is now on `to` (`None`: not known). It is surely there only
+    /// when it surely was, and the move did not change the drive.
+    pub(in crate::unit::split) fn change_drive(&mut self, to: Option<char>) {
+        self.guess = !(to.is_some() && to == self.current && !self.guess);
+        self.current = to;
+    }
+}

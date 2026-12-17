@@ -363,7 +363,7 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
         .strip_prefix("${")
         .and_then(|rest| rest.strip_suffix('}'))
         .or_else(|| lower.strip_prefix('$'))?;
-    if split.reassigned(name) {
+    if split.variables.reassigned(name) {
         return None;
     }
     Some(format!("{}{}", place_variable(name)?, &source[end..]))
@@ -488,7 +488,7 @@ impl Walker<'_> {
                         made,
                         expands: None,
                     }) => {
-                        self.split.note_splitting(&made);
+                        self.split.powershell.note_splitting(&made);
                         Arg::Known(text)
                     }
                     Some(Parameter {
@@ -590,7 +590,7 @@ impl Walker<'_> {
                 };
                 // The value is the string as an argument; only a script read
                 // from it is not what it says (see `Split::note_splitting`).
-                self.split.note_splitting(&splits);
+                self.split.powershell.note_splitting(&splits);
                 Arg::Known(value)
             }
             node_kinds::VERBATIM_HERE_STRING_CHARACTERS => Arg::Known(
@@ -604,9 +604,11 @@ impl Walker<'_> {
     }
 
     /// A double-quoted string or here-string whose value is only known when
-    /// it runs, its text noted as a template (see [`Split::template`]).
+    /// it runs, its text noted as a template (see `PowerShellState::template`).
     fn unknown_string(&self, literal: Node<'_>, source: &str) -> Arg {
-        self.split.note_template(source, self.template(literal));
+        self.split
+            .powershell
+            .note_template(source, self.template(literal));
         Arg::Unknown(source.to_string())
     }
 
@@ -677,7 +679,7 @@ impl Walker<'_> {
             };
             let name = &after[..end];
             match crate::cmd::place(name) {
-                Some(place) if !self.split.reassigned(&format!("env:{name}")) => {
+                Some(place) if !self.split.variables.reassigned(&format!("env:{name}")) => {
                     value.push_str(place);
                 }
                 _ => return Arg::Unknown(word.to_string()),
@@ -764,7 +766,7 @@ impl Walker<'_> {
         if name == "null" {
             return Arg::Null;
         }
-        if self.split.reassigned(name) {
+        if self.split.variables.reassigned(name) {
             return Arg::Unknown(source.to_string());
         }
         let Some(value) = place_variable(name) else {
