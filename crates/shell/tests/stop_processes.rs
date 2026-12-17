@@ -10,7 +10,7 @@
 //! here is the place of `stop_unknown` among the rules. The time long
 //! patterns and the fork bomb scan take is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use milo_guards_shell::Rule;
 

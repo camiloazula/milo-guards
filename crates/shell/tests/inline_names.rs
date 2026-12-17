@@ -12,7 +12,7 @@
 //! are the chains of names and the lines of many strings the tests make. The
 //! time a chain takes is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{chain, doubled_names};
 use common::{check, posix};

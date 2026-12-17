@@ -6,7 +6,7 @@
 //! The lines and their answers are in `tests/cases/cmd_comments.cases`; the
 //! time long lines with the `'VBS` marker take is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::VBS_MARKERS;
 use common::windows;

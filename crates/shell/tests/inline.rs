@@ -9,7 +9,7 @@
 //! whose parse the reader stops. The time long code takes is in
 //! `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::inline::nest;
 use common::lines::{

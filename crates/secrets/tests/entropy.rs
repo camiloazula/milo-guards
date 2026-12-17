@@ -1,6 +1,6 @@
 //! The entropy pass is a function of its own, never a part of `find`.
 
-mod common;
+use crate::common;
 
 use common::fill;
 use milo_guards_secrets::{find, find_high_entropy, Rule};

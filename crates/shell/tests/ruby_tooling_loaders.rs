@@ -9,7 +9,7 @@
 //!
 //! The lines and their answers are in `tests/cases/ruby_tooling_loaders.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

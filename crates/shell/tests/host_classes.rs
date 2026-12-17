@@ -10,7 +10,7 @@
 //! library may class, wherever it stands, and a line nested deeply with one
 //! at each level.
 
-mod common;
+use crate::common;
 
 use common::{classify, posix};
 use milo_guards_shell::{Rule, Shell};

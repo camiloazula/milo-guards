@@ -3,7 +3,7 @@
 //! a disk: a device, a wildcard, and a path on another drive's own working
 //! directory.
 
-mod common;
+use crate::common;
 
 use milo_guards_core::{Flavour, Paths, Resolver, Spelling};
 use std::path::PathBuf;

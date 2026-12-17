@@ -15,7 +15,7 @@
 //! of two strings of 4 KB were 4,900 lists of 15 KB, which the shell guard
 //! judged in a third of a second.
 
-mod common;
+use crate::common;
 
 use common::shapes::{call, long_calls};
 use common::{arg, shown};

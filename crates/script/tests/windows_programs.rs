@@ -2,7 +2,7 @@
 //! wrote it, for cmd, and a program its words quoted for cmd. The cases are
 //! in `tests/cases/windows_programs.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_program_on_a_windows_machine_is_a_line_for_cmd() {

@@ -6,7 +6,7 @@
 //! config the guard does not read. The lines and their answers are in
 //! `tests/cases/unseen_runs_reads.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

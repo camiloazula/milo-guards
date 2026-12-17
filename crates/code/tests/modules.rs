@@ -2,7 +2,7 @@
 //! outside the code it reads (the cases are in `tests/cases/modules.cases`),
 //! and the shape of an argument.
 
-mod common;
+use crate::common;
 
 use milo_guards_code::{Arg, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 

@@ -4,7 +4,7 @@
 //! match, by the shell's own rules for hidden names. The cases are in
 //! `tests/cases/reaches_secret.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_folder_or_a_pattern_reaches_the_secrets_below_it() {

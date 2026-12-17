@@ -8,7 +8,7 @@
 //! `tests/cases/effect.cases`; what stays here are the lines made long or
 //! nested deep.
 
-mod common;
+use crate::common;
 
 use common::posix;
 use milo_guards_shell::{effect, Effect, Shell};

@@ -2,7 +2,7 @@
 //! (`Paths::links`): it is judged where the link lands. The cases are in
 //! `tests/cases/resolved_links.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_path_through_a_link_is_judged_where_it_lands() {

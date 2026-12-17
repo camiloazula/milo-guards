@@ -3,7 +3,7 @@
 //! path, and a pattern that can pick one is read through it. The cases are
 //! in `tests/cases/resolved_links.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

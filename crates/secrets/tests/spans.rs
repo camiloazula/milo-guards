@@ -3,7 +3,7 @@
 //! it was, with multi-byte text around it. The plain texts are in
 //! `tests/cases/spans.cases`.
 
-mod common;
+use crate::common;
 
 use common::{fill, pem, samples};
 use milo_guards_secrets::{find, find_spans, Span};

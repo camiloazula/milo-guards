@@ -10,7 +10,7 @@
 //! here are the stages that say too much and SQL nested in SQL. The time of
 //! many clients on one line is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::{nested_do_strings, too_much_said};
 use common::{check, posix};

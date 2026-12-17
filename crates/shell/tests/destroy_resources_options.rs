@@ -8,7 +8,7 @@
 //! The lines and their answers are in
 //! `tests/cases/destroy_resources_options.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

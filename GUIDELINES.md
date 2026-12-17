@@ -144,7 +144,8 @@ crates depend on each other and how that is enforced is in
   review**. A source file's own helpers are tested in its
   `#[cfg(test)] mod tests`; what a crate does and its edge cases in
   `crates/<crate>/tests/<what-it-checks>.rs`, with shared helpers in
-  `tests/common`; the front door end to end in `crates/guards/tests`.
+  `tests/common`; the front door end to end in `crates/guards/tests`. A new
+  file is added to the crate's `tests/suite.rs`, the one binary that runs them.
   [Architecture](docs/design/architecture.md#where-a-test-goes)
 - **A plain case goes in a case file**, one line to a case, never in a Rust
   table: `crates/<crate>/tests/cases/<what-it-checks>.cases`, checked by the

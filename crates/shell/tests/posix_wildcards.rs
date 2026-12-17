@@ -14,7 +14,7 @@
 //! the time a long run of class openers takes, and a write into a long
 //! pattern, is in `tests/timing/`.
 
-mod common;
+use crate::common;
 
 use common::lines::long_pattern_copy;
 use common::posix;

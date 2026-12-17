@@ -5,7 +5,7 @@
 //! `tests/cases/opened.cases`; what is left here holds the two answers to
 //! each other.
 
-mod common;
+use crate::common;
 
 use common::cases::{posix, windows};
 use milo_guards_core::{Flavour, Paths, Resolver, Spelling};

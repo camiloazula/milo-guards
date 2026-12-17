@@ -4,7 +4,7 @@
 //! against each secret place's names one for one. The cases are in
 //! `tests/cases/picks.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_pattern_picks_the_keys_its_parts_can_match() {

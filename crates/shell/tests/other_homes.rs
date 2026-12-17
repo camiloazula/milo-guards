@@ -5,7 +5,7 @@
 //! and what only reads it is still only known when it runs. The cases are in
 //! `tests/cases/other_homes.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

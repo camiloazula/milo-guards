@@ -2,7 +2,7 @@
 //! a sensitive file or a path only known when the code runs. The cases are
 //! in `tests/cases/delete.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_delete_beyond_the_workspace_is_delete() {

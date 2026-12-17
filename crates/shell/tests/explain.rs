@@ -5,7 +5,7 @@
 //! (see `common::disagreements`), so it can never disagree with `judge`;
 //! here is what it shows.
 
-mod common;
+use crate::common;
 
 use common::{posix, windows};
 use milo_guards_shell::{explain, judge, ArgKind, Explanation, Paths, Rule, Shell};

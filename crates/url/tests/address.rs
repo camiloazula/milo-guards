@@ -7,7 +7,7 @@
 //! from `judge_address` the finding `judge` gives, so a case added to any
 //! file later is checked too.
 
-mod common;
+use crate::common;
 
 use common::cases::{format, Case};
 use common::posix;

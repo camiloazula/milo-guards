@@ -4,7 +4,7 @@
 //! real key sits in the repository; the plain texts are in
 //! `tests/cases/rows.cases`.
 
-mod common;
+use crate::common;
 
 use common::{pem, samples};
 use milo_guards_secrets::{find, find_spans, Rule};

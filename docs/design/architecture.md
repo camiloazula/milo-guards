@@ -233,7 +233,11 @@ answer is not. There are three kinds of test, and each has its place:
   `#[cfg(test)] mod tests`.
 - A test of what a crate does, and of its edge cases, is in
   `crates/<crate>/tests/<what-it-checks>.rs`, one thing to a file, with the
-  helpers the files share in `tests/common`.
+  helpers the files share in `tests/common`. A crate links its test files as
+  one binary, `suite`: a new file is added to the crate's `tests/suite.rs`,
+  which lists them, unless it must stay a binary of its own (a `[[test]]` of
+  the crate's `Cargo.toml`: the ones the justfile names, such as `timing`,
+  and the ones that read process-wide state).
 - A test of the front door from end to end is in `crates/guards/tests`:
   `agree.rs` (the shell and the file guard give one answer), `agree_code.rs`
   (the script and the shell guard give one answer for the same code),

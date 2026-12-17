@@ -7,7 +7,7 @@
 //! The lines and their answers are in `tests/cases/send_secret.cases` and
 //! `tests/cases/read_secret.cases`; here are the targets.
 
-mod common;
+use crate::common;
 
 use milo_guards_shell::Shell;
 

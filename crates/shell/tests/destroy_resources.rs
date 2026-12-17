@@ -8,7 +8,7 @@
 //! here are what `sls` adds to a line's effect and the target a prompt can
 //! show.
 
-mod common;
+use crate::common;
 
 use common::{posix, windows};
 use milo_guards_shell::{effect, judge, Shell};

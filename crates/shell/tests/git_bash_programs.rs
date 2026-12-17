@@ -5,7 +5,7 @@
 //! or `//E`. On a POSIX machine they are names the guard knows nothing of, as
 //! they were. The cases are in `tests/cases/git_bash_programs.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn every_case_holds() {

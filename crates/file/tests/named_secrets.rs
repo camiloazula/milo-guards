@@ -4,7 +4,7 @@
 //! keeps `write_protected` for a write. The cases are in
 //! `tests/cases/named_secrets.cases`.
 
-mod common;
+use crate::common;
 
 #[test]
 fn a_read_of_a_named_secret_is_a_read_of_a_key() {
