@@ -15,19 +15,20 @@ pub fn parts(path: &str, flavour: Flavour) -> Vec<String> {
     Loc::at(Root::Unix).walk(path, flavour).parts
 }
 
-/// Whether `text` names a place on another machine: a share, spelled with two
-/// separators (`\\server\share`, `//server/share`) or as a long path
-/// (`\\?\UNC\server\share`, `\\.\UNC\server\share`,
-/// `\\?\GLOBALROOT\Device\Mup\server\share`). Touching it contacts the
-/// server, which is offered the user's Windows credentials. `false` on
-/// `Posix`, where two separators are one.
+/// Whether `text` names a place on another machine: a share.
+///
+/// A share is spelled with two separators (`\\server\share`,
+/// `//server/share`), or as a long path (`\\?\UNC\server\share`,
+/// `\\.\UNC\server\share`, `\\?\GLOBALROOT\Device\Mup\server\share`).
+/// Touching it contacts the server, which is offered the user's Windows
+/// credentials. `false` on `Posix`, where two separators are one.
 ///
 /// Core reads a share's root only when it holds no wildcard, and a `?` is
-/// one, so the root is read here: two separators start it, and what is not a
+/// one. So the root is read here: two separators start it. What is not a
 /// share is a long path or a device that is a disk (`\\?\C:\x`,
 /// `\\.\PhysicalDrive0`). Windows folds repeated separators and drops `.`
-/// parts, so `\\.\\UNC\host\share` and `\\.\.\UNC\host\share` are the same
-/// share; a `..` could undo any of it, so a path with one counts.
+/// parts. So `\\.\\UNC\host\share` and `\\.\.\UNC\host\share` are the same
+/// share. A `..` could undo any of it, so a path with one counts.
 #[must_use]
 pub fn network(text: &str, flavour: Flavour) -> bool {
     if flavour == Flavour::Posix {
@@ -56,33 +57,41 @@ pub fn network(text: &str, flavour: Flavour) -> bool {
     }
 }
 
-/// A device a path names, by its spelling: `/dev/null`, `/dev/fd/<digits>`
-/// and the disks under `/dev` on either flavour, and on Windows also the
-/// names Windows keeps for a device in every folder (`NUL`, `CON`, `AUX`,
-/// `PRN`, `COM1`, `LPT1`...), the same names in the `\\.\` device namespace
-/// (`\\.\NUL` is the null device), and the rest of that namespace, which is
-/// a disk (`\\.\PhysicalDrive0`).
+/// A device a path names, by its spelling.
+///
+/// On either flavour it is `/dev/null`, `/dev/fd/<digits>` or a disk under
+/// `/dev`. On Windows it is also:
+///
+/// - a name Windows keeps for a device in every folder (`NUL`, `CON`, `AUX`,
+///   `PRN`, `COM1`, `LPT1`...);
+/// - the same names in the `\\.\` device namespace (`\\.\NUL` is the null
+///   device);
+/// - the rest of that namespace, which is a disk (`\\.\PhysicalDrive0`).
 ///
 /// On POSIX an absolute path is judged where it lands, with `.` and `..`
-/// applied, so `/dev/./null` is the null device and `/dev/fd/../../etc` is
-/// not a device at all. A name that is not exactly a device
-/// (`/dev/fd`, `/dev/fd/3/x`) is not one. Nor is a spelling with any part
-/// after a descriptor, which could be a folder, so a `..` after it lands
-/// beside that folder's parent: that is any part after `fd/<name>` (digits,
-/// a wildcard, any name) and any part after `stdin`, `stdout` or `stderr`
-/// (links to the same descriptors), as in `/dev/fd/3*/../1` and
-/// `/dev/stdout/../null`. Nor is any spelling that goes on past `/dev/fd`
-/// with anything but one final number, `fd/..` included: on Linux `/dev/fd`
-/// is a link to `/proc/self/fd`, so `/dev/fd/..` is `/proc/self`, not
-/// `/dev`, and the resolver judges such a path both where its spelling lands
-/// and as a place only known when it runs. A wildcard part with more parts
-/// after it is no device either, since it can match `stdout` and be a
-/// folder: `/dev/std*/../null` and `/dev/*/../null` land beside it, not on
-/// `/dev/null`. A name that ends in `/`, `/.` or `/..` is no device
-/// either, for the same reason. On Windows `/dev/...` is a real folder on
-/// the current drive, so only the plain spellings count there, split at `/`
-/// and never normalised. A text with a `{` can expand to paths its spelling
-/// does not show, so it is never a device.
+/// applied. So `/dev/./null` is the null device, and `/dev/fd/../../etc` is
+/// not a device at all. These are no device:
+///
+/// - A name that is not exactly a device (`/dev/fd`, `/dev/fd/3/x`).
+/// - A spelling with any part after a descriptor, which could be a folder.
+///   A `..` after it lands beside that folder's parent. That is any part
+///   after `fd/<name>` (digits, a wildcard, any name). It is also any part
+///   after `stdin`, `stdout` or `stderr`, which are links to the same
+///   descriptors. Examples are `/dev/fd/3*/../1` and `/dev/stdout/../null`.
+/// - A spelling that goes on past `/dev/fd` with anything but one final
+///   number, `fd/..` included. On Linux `/dev/fd` is a link to
+///   `/proc/self/fd`, so `/dev/fd/..` is `/proc/self`, not `/dev`. The
+///   resolver judges such a path both where its spelling lands and as a
+///   place only known when it runs.
+/// - A wildcard part with more parts after it, since it can match `stdout`
+///   and be a folder. `/dev/std*/../null` and `/dev/*/../null` land beside
+///   it, not on `/dev/null`.
+/// - A name that ends in `/`, `/.` or `/..`, for the same reason.
+/// - A text with a `{`, which can expand to paths its spelling does not
+///   show.
+///
+/// On Windows `/dev/...` is a real folder on the current drive. So only the
+/// plain spellings count there, split at `/` and never normalised.
 #[must_use]
 pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
     // `\\.\NUL` is the null device in the device namespace, as `NUL` is.
@@ -119,11 +128,11 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
             return None;
         }
         // Nor is a spelling that goes on past `/dev/fd` with anything but
-        // one final number (see [`through_fd`]), or past `stdin`, `stdout`
-        // and `stderr`, which are links to the same `/proc/self/fd`
-        // entries: the descriptor could be a folder, and a `..` after it
-        // lands beside that folder's parent. The kernel drops `//` and `/.`,
-        // so an empty or `.` part changes nothing.
+        // one final number (see [`through_fd`]). Nor is one that goes on past
+        // `stdin`, `stdout` and `stderr`, which are links to the same
+        // `/proc/self/fd` entries. The descriptor could be a folder, and a
+        // `..` after it lands beside that folder's parent. The kernel drops
+        // `//` and `/.`, so an empty or `.` part changes nothing.
         if through_fd(&lower) {
             return None;
         }
@@ -202,11 +211,12 @@ pub(super) fn through_fd(text: &str) -> bool {
     false
 }
 
-/// Whether `text` is a name Windows keeps for a device in every folder:
-/// `NUL`, `CON`, `AUX`, `PRN`, `COM1` to `COM9` and `LPT1` to `LPT9` (and
-/// with `¹`, `²` or `³` for the digit), in any case, with or without a
-/// closing `:`. A name that only starts like one (`COM10`, `AUX.txt`) is a
-/// file.
+/// Whether `text` is a name Windows keeps for a device in every folder.
+///
+/// The names are `NUL`, `CON`, `AUX`, `PRN`, `COM1` to `COM9` and `LPT1` to
+/// `LPT9`, also with `¹`, `²` or `³` for the digit. They match in any
+/// case, with or without a closing `:`. A name that only starts like one
+/// (`COM10`, `AUX.txt`) is a file.
 pub(super) fn reserved_device(text: &str) -> bool {
     let name = text.strip_suffix(':').unwrap_or(text).to_ascii_lowercase();
     if matches!(name.as_str(), "nul" | "con" | "aux" | "prn") {

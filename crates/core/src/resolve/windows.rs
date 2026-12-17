@@ -22,9 +22,11 @@ pub(crate) fn windows_name(part: &str, last: bool) -> &str {
     }
 }
 
-/// Whether a Windows part is one [`windows_name`] cannot say the name of: it
-/// is nothing but dots and spaces (and not `.` or `..`), or a part before the
-/// last still ends in a dot or a space once its one trailing dot is gone.
+/// Whether a Windows part is one [`windows_name`] cannot say the name of.
+///
+/// It is when it is nothing but dots and spaces (and not `.` or `..`). It is
+/// also when a part before the last still ends in a dot or a space, once its
+/// one trailing dot is gone.
 pub(super) fn unreadable_name(part: &str, last: bool) -> bool {
     if matches!(part, "" | "." | "..") {
         return false;
@@ -33,11 +35,12 @@ pub(super) fn unreadable_name(part: &str, last: bool) -> bool {
         || (!last && part.strip_suffix('.').unwrap_or(part).ends_with([' ', '.']))
 }
 
-/// Whether `part` could be the 8.3 short name of `name`, which drops its
-/// dots and keeps its first six characters in capitals, then `~` and a number
-/// (`AGENT~1` for `.agent`, `SETTIN~1.YAM` for `settings.yaml`), or two
-/// characters, four hex digits and `~1` once names collide. Any other
-/// `NAME~N` is a plain name.
+/// Whether `part` could be the 8.3 short name of `name`.
+///
+/// A short name drops the dots of the name and keeps its first six
+/// characters in capitals, then `~` and a number (`AGENT~1` for `.agent`,
+/// `SETTIN~1.YAM` for `settings.yaml`). Once names collide it is two
+/// characters, four hex digits and `~1`. Any other `NAME~N` is a plain name.
 pub(super) fn short_name(part: &str, name: &str) -> bool {
     let Some((stem, ext)) = short_stem(name) else {
         return false;
@@ -101,14 +104,19 @@ pub(super) fn short_git(part: &str) -> bool {
     short_name(part, ".git")
 }
 
-/// A Windows path with the stream of its last part taken off
-/// (`x.txt:stream` is `x.txt`, `.git::$INDEX_ALLOCATION` is `.git`, and
-/// `${HOME}:x` is the home folder): a stream is a name of the file, or of
-/// the folder, it is a stream of, so it lands where that path does. `None`
-/// for a path with no stream on its last part, for a stream of nothing (a
-/// part that is no more than the stream), for a path whose name before the
-/// stream is a device, and for one with a wildcard before the first colon,
-/// which may be a pattern of a provider's drive.
+/// A Windows path with the stream of its last part taken off.
+///
+/// So `x.txt:stream` is `x.txt`, `.git::$INDEX_ALLOCATION` is `.git`, and
+/// `${HOME}:x` is the home folder. A stream is a name of the file, or of the
+/// folder, it is a stream of, so it lands where that path does.
+///
+/// It is `None` for:
+///
+/// - a path with no stream on its last part;
+/// - a stream of nothing, a part that is no more than the stream;
+/// - a path whose name before the stream is a device;
+/// - a path with a wildcard before the first colon, which may be a pattern
+///   of a provider's drive.
 pub(super) fn without_stream(path: Spelling<'_>, flavour: Flavour) -> Option<String> {
     if flavour != Flavour::Windows {
         return None;
@@ -170,11 +178,13 @@ pub(super) fn unc(text: &str) -> Option<(String, &str)> {
     unc_parts(rest)
 }
 
-/// What a Windows path starts from: a drive (`C:`), a share
-/// (`\\server\share`), or a long path (`\\?\C:\x`, `\\?\UNC\server\share`)
-/// read as the drive or the share it names; and what follows it. `None` for
-/// a path that starts at none of them, and for a long path that names
-/// neither (`\\?\GLOBALROOT\...`, `\\?\Volume{...}\...`), which is a device.
+/// What a Windows path starts from, and what follows it.
+///
+/// It starts from a drive (`C:`), a share (`\\server\share`), or a long path
+/// (`\\?\C:\x`, `\\?\UNC\server\share`) read as the drive or the share it
+/// names. It is `None` for a path that starts at none of them. It is `None`
+/// too for a long path that names neither (`\\?\GLOBALROOT\...`,
+/// `\\?\Volume{...}\...`), which is a device.
 pub(super) fn windows_root(text: &str) -> Option<(Root, &str)> {
     if let Some(rest) = verbatim(text) {
         if let Some((letter, tail)) = drive(rest) {
@@ -206,13 +216,15 @@ pub(super) fn share_root(share: String) -> Root {
 }
 
 /// The drive an administrative share is: `C$` on any server is the disk
-/// `C:`. The guard does not know this machine's own name, and `localhost`,
-/// an address of the loopback, the name the machine has and a DNS name it
-/// answers to all reach its disk, so the share of any server may be this
-/// machine's: it is read as the disk, and a path past it is judged as that
-/// drive's path, as serious as the same path on this machine. `share` is
-/// `server/share`; case does not count. `None` for any other share
-/// (`\\server\data`, `\\server\CC$`, `IPC$`).
+/// `C:`.
+///
+/// The guard does not know this machine's own name. And `localhost`, an
+/// address of the loopback, the name the machine has and a DNS name it
+/// answers to all reach its disk. So the share of any server may be this
+/// machine's. It is read as the disk, and a path past it is judged as that
+/// drive's path, as serious as the same path on this machine. The argument
+/// `share` is `server/share`; case does not count. `None` for any other
+/// share (`\\server\data`, `\\server\CC$`, `IPC$`).
 pub(super) fn share_drive(share: &str) -> Option<char> {
     let (_, share) = share.split_once('/')?;
     let mut chars = share.chars();
@@ -247,11 +259,13 @@ pub(super) fn disk_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `text`, spelled from an administrative share
-/// on any server (the machine's own name is not known), names: the path
-/// after a `C$` share on that drive, and the path after an `ADMIN$` share in
-/// the Windows folder, which is on `C:`, where Windows keeps it unless it was
-/// put elsewhere when it was set up. `None` for any other path.
+/// The path on the disk that `text` names, spelled from an administrative
+/// share on any server.
+///
+/// The machine's own name is not known, so any server counts. The path
+/// after a `C$` share is on that drive. The path after an `ADMIN$` share is
+/// in the Windows folder, which is on `C:`. Windows keeps it there unless it
+/// was put elsewhere when it was set up. `None` for any other path.
 pub(super) fn share_disk(text: &str) -> Option<String> {
     let (share, rest) = share_of(text)?;
     if let Some(letter) = share_drive(&share) {

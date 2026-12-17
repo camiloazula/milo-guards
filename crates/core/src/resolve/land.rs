@@ -2,15 +2,18 @@
 //! (`Paths::links`) are followed part by part, as the system follows them,
 //! through the drive mounts it names too (see `mount`).
 //!
-//! Nothing here reads the disk. The links are a tree of names, built once
-//! for the directories a `Paths` holds (all but the working directory) the
-//! first time a guard judges with them, so each part of a path costs one
-//! lookup whatever the number of links. Every walk of one resolver spends
-//! from one budget of counted work (`MOST_WORK`); a path the walk cannot
-//! finish (through more links than any system follows, through a link that
-//! cannot be read or placed, past the budget) is only known when it runs.
-//! The build spends from a budget of its own, [`MOST_BUILD`], and holds at
-//! most [`MOST_LINKS`] links of at most [`MOST_PARTS`] parts in all: past
+//! Nothing here reads the disk. The links are a tree of names. It is built
+//! once for the directories a `Paths` holds (all but the working directory),
+//! the first time a guard judges with them. So each part of a path costs one
+//! lookup, whatever the number of links.
+//!
+//! Every walk of one resolver spends from one budget of counted work
+//! (`MOST_WORK`). A path the walk cannot finish is only known when it runs.
+//! That is a path through more links than any system follows, through a
+//! link that cannot be read or placed, or past the budget.
+//!
+//! The build spends from a budget of its own, [`MOST_BUILD`]. It holds at
+//! most [`MOST_LINKS`] links of at most [`MOST_PARTS`] parts in all. Past
 //! any, no link is held and every path is only known when it runs, whatever
 //! the order of the list.
 
@@ -40,10 +43,12 @@ pub(crate) const MOST_TARGET: usize = 4_096;
 pub(crate) const MOST_LINKS: usize = 1 << 18;
 
 /// The most parts the names and targets of the links held may have, all
-/// together, a part counting once more for each [`PART_BYTES`] bytes in it:
-/// what the tree keeps, and the work and memory of its build, grow with
-/// them. Past it no link is held, and every path is only known when it
-/// runs. A link of ten parts with a target of four (`node_modules/pkg` to
+/// together.
+///
+/// A part counts once more for each [`PART_BYTES`] bytes in it. What the
+/// tree keeps, and the work and memory of its build, grow with the parts.
+/// Past it no link is held, and every path is only known when it runs. A
+/// link of ten parts with a target of four (`node_modules/pkg` to
 /// `.pnpm/pkg@1.0.0/node_modules/pkg`) counts 14: 74,898 of them fit.
 pub(crate) const MOST_PARTS: usize = 1 << 20;
 
@@ -95,8 +100,10 @@ struct Target {
 }
 
 /// What a folder holds through the links at or below it, for a tool that
-/// follows the links it meets: the most serious place one of them lands on,
-/// and whether what it lands on, read all the way down, reaches a key.
+/// follows the links it meets.
+///
+/// It is the most serious place one of them lands on, and whether what it
+/// lands on, read all the way down, reaches a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) place: Place,
@@ -239,10 +246,15 @@ fn key(paths: &Paths) -> Key {
     }
 }
 
-/// A path once it has landed: where, whether any link or mount moved it,
-/// the link itself when the path ends at one, the path as it reads at each
-/// link it went through, and the names of the links that land where it
-/// lands.
+/// A path once it has landed.
+///
+/// It holds:
+///
+/// - where it landed;
+/// - whether any link or mount moved it;
+/// - the link itself, when the path ends at one;
+/// - the path as it reads at each link it went through;
+/// - the names of the links that land where it lands.
 #[derive(Debug, Clone)]
 pub(super) struct Landed {
     pub(super) loc: Loc,
@@ -280,8 +292,9 @@ impl Landed {
     }
 }
 
-/// A reading of a pattern that picks a link or a drive: where it lands, and
-/// the parts of the pattern still to match there (`None` when none is
-/// left). `None` for one that goes through more links than are followed, or
-/// past the budget.
+/// A reading of a pattern that picks a link or a drive.
+///
+/// It is where the reading lands, and the parts of the pattern still to
+/// match there (`None` when none is left). It is `None` for one that goes
+/// through more links than are followed, or past the budget.
 pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;

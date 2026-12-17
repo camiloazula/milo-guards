@@ -20,18 +20,24 @@ pub(super) const GIT_DEPTH: usize = 6;
 /// token itself.
 pub(super) const TABLE_SIZE: usize = 128;
 
-/// Whether the POSIX pattern `pattern`, matched against a whole path as
-/// `find -path` matches one, where a `*` and a `?` take a `/` too, can match
-/// a path below the folder `git` (the path of a repository's `.git` as the
-/// search spells it, `./.git`). It can when it matches one made of the names
-/// of what `.git` holds (see [`can_match_git_entry`](super::can_match_git_entry)), up to six of them:
-/// `*/HEAD`, `./.git/*` and `*/refs/*` can, `*/__pycache__/*`, `*.o` and
-/// `./src/*` cannot. It also can when the pattern spells the `.git` part of
-/// the path with plain characters and goes on past it: such a pattern names
-/// a path inside `.git` whatever follows (`./.git/x`,
-/// `*/.git/refs/heads/my-branch`), while one that reaches it by a wildcard
-/// (`*/x`) is held to git's own names. With `fold`, the path compares
-/// without case (`-ipath`).
+/// Whether the POSIX pattern `pattern` can match a path below the folder
+/// `git`.
+///
+/// The pattern is matched against a whole path as `find -path` matches one,
+/// where a `*` and a `?` take a `/` too. `git` is the path of a repository's
+/// `.git` as the search spells it, `./.git`. The pattern can match in two
+/// ways:
+///
+/// - It matches a path made of the names of what `.git` holds, up to six of
+///   them (see [`can_match_git_entry`](super::can_match_git_entry)). So
+///   `*/HEAD`, `./.git/*` and `*/refs/*` can, and `*/__pycache__/*`, `*.o`
+///   and `./src/*` cannot.
+/// - It spells the `.git` part of the path with plain characters and goes on
+///   past it. Such a pattern names a path inside `.git` whatever follows
+///   (`./.git/x`, `*/.git/refs/heads/my-branch`). One that reaches it by a
+///   wildcard (`*/x`) is held to git's own names.
+///
+/// With `fold`, the path compares without case (`-ipath`).
 ///
 /// The work is at most [`path_reach_work`] of the pattern and `git`.
 #[must_use]
@@ -251,9 +257,11 @@ pub(super) fn spells_git_and_goes_on(
 }
 
 /// The work [`path_can_reach_git_entry`] may take for `pattern` and `git`,
-/// in steps of one token and one character: for each reading of the
-/// pattern, each of its tokens may be live for each character of `git`, of
-/// `.git`'s names and of the shapes of its objects, at each of six levels.
+/// in steps of one token and one character.
+///
+/// Take each reading of the pattern. Each of its tokens may be live for each
+/// character of `git`, of `.git`'s names and of the shapes of its objects,
+/// at each of six levels.
 /// A guard that asks it of many folders can bound the work by this.
 #[must_use]
 pub fn path_reach_work(pattern: &str, git: &str) -> usize {
@@ -279,23 +287,29 @@ pub(super) fn readings(pattern: &str) -> &'static [bool] {
 }
 
 /// Whether the pattern, whose first part is directly inside a repository's
-/// folder, can reach `.git`'s own entries: `parts` are the pattern's parts
-/// from its first wildcard part on, to the end of the path. That part must
-/// match `.git`. If it is the last part it takes `.git` itself, unless it is
-/// a catch-all as written (the whole folder is judged then). Otherwise the next part
-/// must match one of `.git`'s own entries (`*\objects` does, `*\bin` does
-/// not). A pattern that still holds a `..` is taken to reach it.
+/// folder, can reach `.git`'s own entries.
 ///
-/// On `Windows` each part is also read as Windows names it: the last part
-/// loses every trailing dot and space and a part before it one trailing dot,
-/// so `*git.` and `'*git '` are `*git`; the pattern as written is tried too.
+/// `parts` are the pattern's parts from its first wildcard part on, to the
+/// end of the path. That part must match `.git`. If it is the last part it
+/// takes `.git` itself, unless it is a catch-all as written; the whole
+/// folder is judged then. Otherwise the next part must match one of
+/// `.git`'s own entries (`*\objects` does, `*\bin` does not). A pattern that
+/// still holds a `..` is taken to reach it.
+///
+/// On `Windows` each part is also read as Windows names it. The last part
+/// loses every trailing dot and space, and a part before it one trailing
+/// dot. So `*git.` and `'*git '` are `*git`; the pattern as written is tried
+/// too.
+///
 /// A part also reaches `.git` when it can match its 8.3 short name, which
-/// drops the dot: `GIT~N`, or `GI`, four hex digits and `~N` (`GIT~?`, `*~1`);
-/// but only for a pattern that holds a literal `~`, so `*2024*`, `git*`
-/// and `*1` are not short names (PowerShell matches none, and `cmd` skips a
-/// folder a wildcard matches). A part that only trimming makes a catch-all (`*.` is `*`) is
-/// not the whole folder, which the caller judges for a catch-all as written:
-/// it matches `.git`, so it reaches it.
+/// drops the dot: `GIT~N`, or `GI`, four hex digits and `~N` (`GIT~?`,
+/// `*~1`). That holds only for a pattern that holds a literal `~`. So
+/// `*2024*`, `git*` and `*1` are not short names. PowerShell matches none,
+/// and `cmd` skips a folder a wildcard matches.
+///
+/// A part that only trimming makes a catch-all (`*.` is `*`) is not the
+/// whole folder, which the caller judges for a catch-all as written. It
+/// matches `.git`, so it reaches it.
 ///
 /// On POSIX a first part of `**` or `***` also stands for no folder, so the
 /// parts after it are tried as the pattern's own.

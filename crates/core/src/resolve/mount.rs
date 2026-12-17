@@ -1,11 +1,12 @@
-//! Where a POSIX path lands once the drives this machine shows in a mount
-//! the caller names (`Paths::drive_mounts`) are read as drives: under a
-//! mount's folder, a folder named for one letter is that drive, `/mnt/c`
-//! read as `C:\`, and a `..` above the drive's root is the mount's folder
-//! again.
+//! Where a POSIX path lands once the drives in a mount the caller names are
+//! read as drives.
+//!
+//! The mounts are `Paths::drive_mounts`. Under a mount's folder, a folder
+//! named for one letter is that drive: `/mnt/c` is read as `C:\`. A `..`
+//! above the drive's root is the mount's folder again.
 //!
 //! Nothing here reads the disk. The mounts' folders are a tree of names,
-//! built with the resolver, so each part of a path costs one lookup
+//! built with the resolver. So each part of a path costs one lookup,
 //! whatever the number of mounts. Every walk of one resolver spends from one
 //! budget of counted work ([`MOST_WORK`]): past it, a path is only known
 //! when it runs.
@@ -70,10 +71,11 @@ impl Clone for Budget {
     }
 }
 
-/// A reading of a pattern that picks a drive in a mount: where the drive
-/// lands with the plain parts after the one that picks it, and the parts of
-/// the pattern still to match there (`None` when none is left). `None` past
-/// the budget.
+/// A reading of a pattern that picks a drive in a mount.
+///
+/// It is where the drive lands with the plain parts after the one that
+/// picks it. With it go the parts of the pattern still to match there
+/// (`None` when none is left). It is `None` past the budget.
 pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;
 
 /// One name of the tree of mounts' folders.
@@ -89,9 +91,11 @@ struct Node {
 }
 
 /// The folders drives are mounted in, as one tree of names from each root
-/// a POSIX `/` is read on: the POSIX root, and on Windows the working
-/// directory's drive (Git Bash's `/` is in the folder it is installed in,
-/// which the guard reads as the root of that drive).
+/// a POSIX `/` is read on.
+///
+/// The roots are the POSIX root and, on Windows, the working directory's
+/// drive. Git Bash's `/` is in the folder it is installed in, which the
+/// guard reads as the root of that drive.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Mounts {
     nodes: Vec<Node>,
@@ -278,11 +282,13 @@ impl Mounts {
     }
 
     /// Where `raw` lands: its parts walked in order from its root, `..` kept
-    /// where it was written. Under a mount, a folder of one letter is that
-    /// drive, where `mapping` says a POSIX path is read (the root `/` is
-    /// on), and a `..` above the drive's root is the mount's folder again;
-    /// `entered` says the walk starts on a drive read through that folder (a
-    /// relative path in Git Bash). `None` past the budget.
+    /// where it was written.
+    ///
+    /// Under a mount, a folder of one letter is that drive. `mapping` says
+    /// where a POSIX path is read, that is which root `/` is on. A `..` above
+    /// the drive's root is the mount's folder again. `entered` says the walk
+    /// starts on a drive read through that folder, as a relative path in Git
+    /// Bash does. `None` past the budget.
     pub(super) fn land(
         &self,
         raw: Loc,
@@ -296,10 +302,12 @@ impl Mounts {
             .flatten()
     }
 
-    /// Every place `raw` lands (see [`land`](Self::land)): where one mount's
-    /// folder is below another's (`/mnt` and `/mnt/c`), a folder of one
-    /// letter in the first is both its drive and the way to the second, so
-    /// each is read. `None` among them for a walk past the budget.
+    /// Every place `raw` lands (see [`land`](Self::land)).
+    ///
+    /// One mount's folder may be below another's (`/mnt` and `/mnt/c`). Then
+    /// a folder of one letter in the first is both its drive and the way to
+    /// the second, so each is read. `None` among them is a walk past the
+    /// budget.
     pub(super) fn lands(
         &self,
         raw: Loc,
@@ -405,16 +413,19 @@ impl Mounts {
         Some(out)
     }
 
-    /// The readings of a pattern whose parts `tail`, from the folder it
-    /// starts in (`folder`, already landed), can pick a drive under a
-    /// mount: a part is matched against a folder's name on the way to the
-    /// mount (`matches` says how, with whether the name is on Windows), one
-    /// part to one name, a part of two or more stars (`**`) to any number of
-    /// them, and against each of `letters` at the mount, where `mapping`
-    /// says a POSIX path is read. The drive then lands with the plain parts
-    /// that follow, and what is left of the pattern from its next wildcard
-    /// part. Each name is matched once for each part, and every match is
-    /// counted against the budget: past it, the reading is `None`.
+    /// The readings of a pattern whose parts `tail` can pick a drive under a
+    /// mount, from the folder it starts in (`folder`, already landed).
+    ///
+    /// A part is matched against a folder's name on the way to the mount.
+    /// `matches` says how, with whether the name is on Windows. One part
+    /// matches one name, and a part of two or more stars (`**`) any number of
+    /// them. At the mount a part is matched against each of `letters`, where
+    /// `mapping` says a POSIX path is read.
+    ///
+    /// The drive then lands with the plain parts that follow, and what is
+    /// left of the pattern from its next wildcard part. Each name is matched
+    /// once for each part, and every match is counted against the budget.
+    /// Past it, the reading is `None`.
     pub(super) fn picked(
         &self,
         pattern: &Pattern<'_>,

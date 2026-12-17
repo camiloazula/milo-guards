@@ -1,10 +1,11 @@
-//! Where a path argument resolves, by its spelling alone: POSIX paths
-//! (`/home/me`) and Windows ones (`C:\Users\me`, `\\server\share`),
-//! whatever the host. Windows paths compare without case, as Windows does.
-//! Nothing reads the file system, so a symlink is judged by its own name,
-//! unless the caller names it (`Paths::links`, see `land`), and a POSIX
-//! spelling of a Windows drive by its own, unless the caller names the mount
-//! (`Paths::drive_mounts`, see `mount`).
+//! Where a path argument resolves, by its spelling alone.
+//!
+//! It reads POSIX paths (`/home/me`) and Windows ones (`C:\Users\me`,
+//! `\\server\share`), whatever the host. Windows paths compare without case,
+//! as Windows does. Nothing reads the file system. So a symlink is judged by
+//! its own name, unless the caller names it (`Paths::links`, see `land`).
+//! And a POSIX spelling of a Windows drive is judged by its own, unless the
+//! caller names the mount (`Paths::drive_mounts`, see `mount`).
 
 use crate::Sensitivity;
 
@@ -247,21 +248,24 @@ impl Loc {
         Self::at(Root::Unix).walk(text, Flavour::Posix)
     }
 
-    /// What macOS names the root and the data volume by. The data volume is
-    /// also mounted at `/System/Volumes/Data`, the boot volume is linked at
-    /// `/Volumes/<its name>`, and the data volume at `/Volumes/<its name> -
-    /// Data`, so `/System/Volumes/Data/Users/me` and
+    /// What macOS names the root and the data volume by.
+    ///
+    /// The data volume is also mounted at `/System/Volumes/Data`. The boot
+    /// volume is linked at `/Volumes/<its name>`, and the data volume at
+    /// `/Volumes/<its name> - Data`. So `/System/Volumes/Data/Users/me` and
     /// `/Volumes/Macintosh HD/Users/me` are `/Users/me`. The leading parts
-    /// are dropped, as often as they come, however the path was spelled:
-    /// every path is made absolute first (`~` and `..` applied, the working
-    /// directory prepended). Names compare as a Mac's file system does, by
+    /// are dropped, as often as they come, however the path was spelled.
+    /// Every path is made absolute first: `~` and `..` applied, the working
+    /// directory prepended. Names compare as a Mac's file system does, by
     /// the widest fold (`/Syſtem/Volumes/Data` is `/System/Volumes/Data`
-    /// there). Everything that fails closed when it matches too much (the
-    /// home directories, the secrets, protected paths) looks a path up with the
-    /// links dropped on every system; the workspace and the temporary folders
-    /// only on a Mac, where they are links, since elsewhere the paths do not
-    /// exist and matching them would make a path that creates folders look
-    /// inside the workspace.
+    /// there).
+    ///
+    /// Everything that fails closed when it matches too much looks a path up
+    /// with the links dropped, on every system. That is the home
+    /// directories, the secrets and protected paths. The workspace and the
+    /// temporary folders do so only on a Mac, where they are links.
+    /// Elsewhere the paths do not exist, and matching them would make a path
+    /// that creates folders look inside the workspace.
     fn firm(mut self) -> Self {
         while let Some(link) = self.link() {
             self.parts.drain(..link);
@@ -293,14 +297,16 @@ impl Loc {
     }
 
     /// The other spelling a protected path or a secret the caller named,
-    /// already [`firm`](Self::firm), is looked up by: for one under `/tmp`,
-    /// `/var` or `/etc`, the other side of the link a Mac makes from the root
-    /// into `/private` (`/tmp/x` and `/private/tmp/x` are one file there).
-    /// Each spelling is an entry of its own, so a path is judged as spelled,
-    /// and a pattern can pick either (`/private/*/x`, `/priv*/tmp/x`). Only
-    /// those lookups read it, where matching too much fails closed; core's
-    /// own secrets are listed under both spellings, and a workspace or a
-    /// temporary folder keeps its own. `None` for any other path.
+    /// already [`firm`](Self::firm), is looked up by.
+    ///
+    /// It is for one under `/tmp`, `/var` or `/etc`: the other side of the
+    /// link a Mac makes from the root into `/private`. `/tmp/x` and
+    /// `/private/tmp/x` are one file there. Each spelling is an entry of its
+    /// own, so a path is judged as spelled. A pattern can pick either
+    /// (`/private/*/x`, `/priv*/tmp/x`). Only those lookups read it, where
+    /// matching too much fails closed. Core's own secrets are listed under
+    /// both spellings, and a workspace or a temporary folder keeps its own.
+    /// `None` for any other path.
     fn other_spelling(&self) -> Option<Self> {
         if !matches!(self.root, Root::Unix) {
             return None;

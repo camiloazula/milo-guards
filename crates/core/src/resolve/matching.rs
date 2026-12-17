@@ -7,10 +7,15 @@ use crate::canonical;
 use crate::spelling::glob;
 use crate::spelling::glob::Dotglob;
 
-/// Whether a spelled name is the protected `name`: the same without case on
-/// every host (some file systems on POSIX hosts ignore it, and what a
-/// protected path is spelled as is the caller's to say), canonically the
-/// same (see [`same_canonical`]), or, on Windows, its 8.3 short name.
+/// Whether a spelled name is the protected `name`.
+///
+/// It is when it is any of:
+///
+/// - the same without case, on every host. Some file systems on POSIX hosts
+///   ignore case, and what a protected path is spelled as is the caller's to
+///   say;
+/// - canonically the same (see [`same_canonical`]);
+/// - on Windows, its 8.3 short name.
 pub(super) fn same_name(spelled: &str, name: &str, windows: bool) -> bool {
     same_fold(spelled, name)
         || same_canonical(spelled, name)
@@ -36,13 +41,14 @@ pub(super) fn same_canonical(a: &str, b: &str) -> bool {
 /// three readings, so more would be too many to read.
 pub(crate) const MOST_CLIMBING: usize = 4;
 
-/// The other readings of a POSIX pattern with parts that can match `..`: a
-/// part that starts with a literal dot and matches `..` (`.*`, `.?`, `.[.]`,
-/// `.[!a]`) stands for `.` and `..` as well as the names it picks, in an old
-/// shell that matches them (bash 3.2, dash; bash 5 and zsh do not, and the
-/// guard cannot know which runs the line). Each reading puts `.` or `..`
-/// for such a part; none when no part can. PowerShell and cmd wildcards are
-/// not read this way.
+/// The other readings of a POSIX pattern with parts that can match `..`.
+///
+/// Take a part that starts with a literal dot and matches `..`: `.*`, `.?`,
+/// `.[.]`, `.[!a]`. It stands for `.` and `..` as well as the names it
+/// picks, in an old shell that matches them (bash 3.2, dash). Bash 5 and
+/// zsh do not, and the guard cannot know which runs the line. Each reading
+/// puts `.` or `..` for such a part; there is none when no part can.
+/// PowerShell and cmd wildcards are not read this way.
 pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
     if flavour != Flavour::Posix || !text.contains('.') || !glob::has_wildcard(text) {
         return Vec::new();
@@ -81,16 +87,19 @@ pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
         .collect()
 }
 
-/// `c` as the widest reading of "the same without case" has it: the one
-/// character its upper case is, then the one its lower case is, so the long
+/// `c` as the widest reading of "the same without case" has it.
+///
+/// That is the one character its upper case is, then the one its lower
+/// case is. So the long
 /// s `ſ`, the Kelvin sign `K`, the Ångström sign `Å`, the Ohm sign `Ω` and the
-/// capital sharp s `ẞ` are an `s`, a `k`, an `å`, an `ω` and a `ß`; a
-/// character whose case is more than one stays itself. APFS folds this far;
-/// NTFS does not (its table maps `ſ` up and leaves the signs alone), so this
-/// is used only where matching too much fails closed (the home directory,
-/// the sensitive places, protected paths and `.git`), and never for the
-/// workspace or a temporary folder, where it would make another folder the
-/// agent's own.
+/// capital sharp s `ẞ` are an `s`, a `k`, an `å`, an `ω` and a `ß`.
+/// A character whose case is more than one stays itself.
+///
+/// APFS folds this far. NTFS does not: its table maps `ſ` up and leaves
+/// the signs alone. So this is used only where matching too much fails
+/// closed: the home directory, the sensitive places, protected paths and
+/// `.git`. It is never used for the workspace or a temporary folder, where
+/// it would make another folder the agent's own.
 pub(super) fn fold(c: char) -> char {
     let upper = single(c.to_uppercase()).unwrap_or(c);
     single(upper.to_lowercase()).unwrap_or(upper)
@@ -109,11 +118,13 @@ pub(super) fn same_fold(a: &str, b: &str) -> bool {
 }
 
 /// Whether a pattern part can pick `name`, the name of a protected path or
-/// of a secret the caller named: as [`pattern_matches`], or as the name
-/// itself, spelled out. A shell that finds no match for a pattern hands it on
-/// as written (`cat app/[id]/x.json` opens `app/[id]/x.json` when `[id]`
-/// matches no `i` or `d`), and a word the line quotes, escapes or gives a
-/// literal path parameter is that name, so a bracket or a star there may be a
+/// of a secret the caller named.
+///
+/// It picks it as [`pattern_matches`] does, or as the name itself, spelled
+/// out. A shell that finds no match for a pattern hands it on as written.
+/// So `cat app/[id]/x.json` opens `app/[id]/x.json` when `[id]` matches no
+/// `i` or `d`. A word the line quotes, escapes or gives a literal path
+/// parameter is that name too. So a bracket or a star there may be a
 /// character of the name. Matching it too fails closed.
 pub(super) fn named_matches(
     part: &str,
@@ -124,10 +135,10 @@ pub(super) fn named_matches(
 ) -> bool {
     pattern_matches(part, name, flavour, hidden, windows)
         // A name with a wildcard character in it can be a pattern part
-        // spelled out that the pattern does not match, and a name that is not
+        // spelled out that the pattern does not match. A name that is not
         // all ASCII can be the same name by a fold the pattern does not make
-        // (`ſ` for `s`, the Kelvin sign for `k`); any other is read as the
-        // pattern reads it already.
+        // (`ſ` for `s`, the Kelvin sign for `k`). Any other is read as
+        // the pattern reads it already.
         || ((has_wild_character(name) || !(part.is_ascii() && name.is_ascii()))
             && same_name(part, name, windows))
 }
@@ -163,9 +174,10 @@ pub(super) fn pattern_matches(
             )
     };
     // A pattern and a name that are not both ASCII are matched as well with
-    // the marks of both dropped, as APFS and HFS+ read them: the disk may keep
-    // either canonical spelling, so `caf?` and `caf[é]` pick `café` both ways
-    // (see [`same_canonical`]). Every caller fails closed on a match too many.
+    // the marks of both dropped, as APFS and HFS+ read them. The disk may
+    // keep either canonical spelling. So `caf?` and `caf[é]` pick `café`
+    // both ways (see [`same_canonical`]). Every caller fails closed on a
+    // match too many.
     fold(part, name)
         || (!(part.is_ascii() && name.is_ascii())
             && fold(
@@ -175,20 +187,21 @@ pub(super) fn pattern_matches(
         || (windows && short_form(name).is_some_and(|short| fold(part, &short)))
 }
 
-/// Whether a pattern part may pick `name` (see [`pattern_matches`]), by a
-/// test that is cheaper than matching and never says no where matching says
-/// yes: a pattern is matched against every protected path, startup file and
-/// secret below its folder, and a line can hold thousands of patterns, each
-/// its own (PowerShell's `sc *a0 x;.\b;sc *a1 x;.\b;…` to the length limit
-/// took half a second).
+/// Whether a pattern part may pick `name` (see [`pattern_matches`]).
 ///
-/// Every letter and digit of the part before its first `[` (a class) and
-/// first backtick (which makes the next character itself on Windows) is a
-/// literal of every reading of it, as written and in lower case, and a
+/// The test is cheaper than matching, and never says no where matching says
+/// yes. A pattern is matched against every protected path, startup file and
+/// secret below its folder. A line can hold thousands of patterns, each its
+/// own. PowerShell's `sc *a0 x;.\b;sc *a1 x;.\b;…` to the length limit took
+/// half a second.
+///
+/// Take every letter and digit of the part before its first `[` (a class)
+/// and first backtick (which makes the next character itself on Windows).
+/// Each is a literal of every reading of it, as written and in lower case. A
 /// literal takes one character of the name. An ASCII name holds no other
-/// character that such a literal takes without case, and its short name
-/// holds none but the name's own, `~`, `1` and `.`, so a name without one of
-/// them, in any case, is not picked. A name that is not ASCII is matched, as
+/// character that such a literal takes without case. Its short name holds
+/// none but the name's own, `~`, `1` and `.`. So a name without one of them,
+/// in any case, is not picked. A name that is not ASCII is matched, as
 /// a character of it may be one of these without case (the Kelvin sign is a
 /// `k`).
 pub(super) fn could_pick(part: &str, name: &str, windows: bool) -> bool {
@@ -210,10 +223,11 @@ pub(super) fn is_plain_pattern(part: &str) -> bool {
     part.is_ascii() && !part.contains(['[', '`'])
 }
 
-/// [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name,
-/// without building the pattern's tokens or a name in lower case for each
-/// name: as written and in lower case, the two readings of such a part pick
-/// a name the same without case in ASCII, which this matches. `hidden` is as
+/// [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name.
+///
+/// It builds no pattern tokens and no name in lower case for each name. The
+/// two readings of such a part, as written and in lower case, pick a name
+/// the same without case in ASCII. That is what this matches. `hidden` is as
 /// for [`glob::matches`]: without it a name that starts with `.` is picked
 /// only by a part that starts with one.
 pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: Dotglob) -> bool {
@@ -251,11 +265,13 @@ pub(super) fn is_globstar(part: &str) -> bool {
     part.len() >= 2 && part.bytes().all(|b| b == b'*')
 }
 
-/// Whether the pattern parts `tail` pick the names `names` in order. A part
-/// that is nothing but two or more stars may stand for any number of names
-/// (a shell with `globstar`) that a `*` could match, all the rest of them
-/// when it is the last, and the last name itself too. `whole` asks that every name be reached; when
-/// it is not, a pattern that ends first picks the folder holding the rest.
+/// Whether the pattern parts `tail` pick the names `names` in order.
+///
+/// A part that is nothing but two or more stars may stand for any number of
+/// names that a `*` could match, as in a shell with `globstar`. When it is
+/// the last, it stands for all the rest of them, and the last name itself
+/// too. `whole` asks that every name be reached. When it is not, a pattern
+/// that ends first picks the folder holding the rest.
 /// The pattern going on past the last name is below it, which counts only
 /// when `below` says the last name is a folder.
 pub(super) fn picks(
